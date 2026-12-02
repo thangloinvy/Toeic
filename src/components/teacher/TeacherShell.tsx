@@ -622,6 +622,7 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
                 students={workspace.students}
                 onUpsertCard={handleSaveVocabCard}
                 onBulkImportCards={handleBulkImportVocab}
+                onNotify={(m, t) => onNotify(m, t)}
                 onDeleteCard={async (id) => {
                   await dataService.deleteVocabCard(id);
                   setWorkspace((p) =>

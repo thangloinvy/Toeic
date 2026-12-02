@@ -29,7 +29,9 @@ import {
   demoDeleteSingleSubmission,
   demoGetAssignmentPublicInfo,
   demoGetStudentVocabDeck,
+  demoGetTeacherVocabPreview,
   demoGradeStudentVocabCard,
+  demoGradeVocabCardAsTeacher,
   demoResetAssignmentData,
   demoStartStudentExam,
   demoStartTeacherPreview,
@@ -45,6 +47,35 @@ import { getSupabaseClient, isSupabaseConfigured } from './supabaseClient';
 
 export function getExamDraftStorageKey(code: string): string {
   return `toeic_exam_draft_${code.trim().toUpperCase()}`;
+}
+
+const STUDENT_SESSION_KEY = 'toeic_student_session';
+
+export function saveStudentSession(studentId: string, pin: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    sessionStorage.setItem(
+      STUDENT_SESSION_KEY,
+      JSON.stringify({ studentId, pin: pin.trim() })
+    );
+  } catch {
+    // ignore
+  }
+}
+
+export function loadStudentSession(): { studentId: string; pin: string } | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = sessionStorage.getItem(STUDENT_SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { studentId?: string; pin?: string };
+    if (parsed?.studentId && parsed?.pin) {
+      return { studentId: parsed.studentId, pin: parsed.pin };
+    }
+    return null;
+  } catch {
+    return null;
+  }
 }
 
 export function clearAssignmentBrowserDraft(code: string): boolean {
@@ -1352,6 +1383,66 @@ export const dataService = {
       p_mastery_level: masteryLevel,
       p_next_review_at: nextReviewAt,
     });
+    if (error) throw new Error(error.message);
+    return data as VocabCardRecord;
+  },
+
+  async getTeacherVocabPreview(
+    studentId?: string | null
+  ): Promise<StudentVocabDeckPayload> {
+    if (!useLiveSupabase()) {
+      return demoGetTeacherVocabPreview(studentId);
+    }
+    const sb = getSupabaseClient()!;
+    const { data, error } = await sb.rpc('get_teacher_vocab_preview', {
+      p_student_id: studentId ?? null,
+    });
+    if (!error) return data as StudentVocabDeckPayload;
+
+    if (!isMissingRpcError(error.message)) {
+      throw new Error(error.message);
+    }
+
+    // Fallback query trực tiếp bằng quyền giáo viên đã đăng nhập
+    let studentQuery = sb.from('students').select('id, name');
+    if (studentId) {
+      studentQuery = studentQuery.eq('id', studentId);
+    }
+    const { data: stuRow, error: sErr } = await studentQuery.limit(1).single();
+    if (sErr || !stuRow) {
+      throw new Error(sErr?.message || 'Không tìm thấy hồ sơ học sinh.');
+    }
+    const { data: cards, error: cErr } = await sb
+      .from('vocab_cards')
+      .select('*')
+      .eq('student_id', stuRow.id)
+      .order('next_review_at', { ascending: true });
+    if (cErr) throw new Error(cErr.message);
+
+    return {
+      student: { id: stuRow.id, name: stuRow.name },
+      cards: (cards ?? []) as VocabCardRecord[],
+    };
+  },
+
+  async gradeVocabCardAsTeacher(
+    cardId: string,
+    masteryLevel: number,
+    nextReviewAt: string
+  ): Promise<VocabCardRecord> {
+    if (!useLiveSupabase()) {
+      return demoGradeVocabCardAsTeacher(cardId, masteryLevel, nextReviewAt);
+    }
+    const sb = getSupabaseClient()!;
+    const { data, error } = await sb
+      .from('vocab_cards')
+      .update({
+        mastery_level: Math.max(0, Math.min(5, masteryLevel)),
+        next_review_at: nextReviewAt,
+      })
+      .eq('id', cardId)
+      .select()
+      .single();
     if (error) throw new Error(error.message);
     return data as VocabCardRecord;
   },

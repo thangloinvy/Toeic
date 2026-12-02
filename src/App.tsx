@@ -72,6 +72,7 @@ export function App() {
       {route.portal === 'student_vocab' ? (
         <StudentVocabPortal
           studentId={route.studentId}
+          isPreviewMode={route.isPreview}
           onGoToExamPortal={() => handleOpenStudentPortal('')}
           onGoToTeacherPortal={handleGoTeacherPortal}
           onNotify={notify}

@@ -19,7 +19,7 @@ import {
   parseVocabBulkText,
   validateVocabDraftRow,
 } from '../../utils/vocabBulkParser';
-import { detectMediaTypeFromUrl } from '../../utils/vocabMedia';
+import { normalizeMediaUrl } from '../../utils/vocabMedia';
 import { Modal } from '../ui/Modal';
 
 interface BulkImportVocabModalProps {
@@ -106,15 +106,12 @@ export const BulkImportVocabModal: React.FC<BulkImportVocabModalProps> = ({
     setRows((prev) =>
       prev.map((r) => {
         if (r.id !== rowId) return r;
+        const norm = field === 'media_url' && value.trim() ? normalizeMediaUrl(value) : null;
         const nextMediaType =
-          field === 'media_url'
-            ? value.trim()
-              ? detectMediaTypeFromUrl(value)
-              : null
-            : r.media_type;
+          field === 'media_url' ? (norm ? norm.type : null) : r.media_type;
         return validateVocabDraftRow({
           ...r,
-          [field]: value,
+          [field]: field === 'media_url' && norm ? norm.url : value,
           media_type: nextMediaType,
         });
       })
@@ -141,18 +138,19 @@ export const BulkImportVocabModal: React.FC<BulkImportVocabModalProps> = ({
     try {
       await onBulkImport(
         studentId,
-        validRows.map((r) => ({
-          word: r.word,
-          common_trap_meaning: r.common_trap_meaning,
-          toeic_meaning: r.toeic_meaning,
-          example_sentence: r.example_sentence,
-          media_url: r.media_url.trim() || null,
-          media_type: r.media_url.trim()
-            ? (r.media_type ?? detectMediaTypeFromUrl(r.media_url))
-            : null,
-          source_label: 'Bulk Import',
-          cohort: 'recent',
-        })),
+        validRows.map((r) => {
+          const norm = r.media_url.trim() ? normalizeMediaUrl(r.media_url) : null;
+          return {
+            word: r.word,
+            common_trap_meaning: r.common_trap_meaning,
+            toeic_meaning: r.toeic_meaning,
+            example_sentence: r.example_sentence,
+            media_url: norm ? norm.url : null,
+            media_type: norm ? (r.media_type ?? norm.type) : null,
+            source_label: 'Bulk Import',
+            cohort: 'recent',
+          };
+        }),
         duplicateMode
       );
       setRawText('');

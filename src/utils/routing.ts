@@ -24,7 +24,7 @@ export function parseCurrentRoute(): ParsedRoute {
       portal: 'student_vocab',
       assignmentCode: null,
       studentId: vocabHashMatch[1] ? decodeURIComponent(vocabHashMatch[1]) : null,
-      isPreview: false,
+      isPreview,
     };
   }
 
@@ -34,7 +34,7 @@ export function parseCurrentRoute(): ParsedRoute {
       portal: 'student_vocab',
       assignmentCode: null,
       studentId: vocabPathMatch[1] ? decodeURIComponent(vocabPathMatch[1]) : null,
-      isPreview: false,
+      isPreview,
     };
   }
 
@@ -82,14 +82,18 @@ export function buildStudentExamLink(code: string, options?: { preview?: boolean
   return `${window.location.origin}/exam/${encodeURIComponent(code)}${previewSuffix}`;
 }
 
-export function buildStudentVocabLink(studentId?: string | null): string {
-  const suffix = studentId ? `/vocab/${encodeURIComponent(studentId)}` : '/vocab';
-  if (typeof window === 'undefined') return suffix;
+export function buildStudentVocabLink(
+  studentId?: string | null,
+  options?: { preview?: boolean }
+): string {
+  const basePath = studentId ? `/vocab/${encodeURIComponent(studentId)}` : '/vocab';
+  const previewSuffix = options?.preview ? '?mode=preview' : '';
+  if (typeof window === 'undefined') return `${basePath}${previewSuffix}`;
   if (window.location.protocol === 'file:') {
     const base = window.location.href.split('?')[0].split('#')[0];
-    return `${base}#${suffix}`;
+    return `${base}#${basePath}${previewSuffix}`;
   }
-  return `${window.location.origin}${suffix}`;
+  return `${window.location.origin}${basePath}${previewSuffix}`;
 }
 
 export function navigateToPath(path: string): void {

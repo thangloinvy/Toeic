@@ -459,6 +459,43 @@ export function demoGetStudentVocabDeck(
   };
 }
 
+export function demoGetTeacherVocabPreview(
+  studentId?: string | null
+): StudentVocabDeckPayload {
+  const snap = loadDemoSnapshot();
+  const student = studentId
+    ? snap.students.find((s) => s.id === studentId)
+    : snap.students[0];
+  if (!student) {
+    throw new Error('Không tìm thấy hồ sơ học sinh.');
+  }
+  const cards = snap.vocabCards
+    .filter((c) => c.student_id === student.id)
+    .sort((a, b) => a.next_review_at.localeCompare(b.next_review_at));
+  return {
+    student: { id: student.id, name: student.name },
+    cards,
+  };
+}
+
+export function demoGradeVocabCardAsTeacher(
+  cardId: string,
+  masteryLevel: number,
+  nextReviewAt: string
+): VocabCardRecord {
+  const snap = loadDemoSnapshot();
+  const card = snap.vocabCards.find((c) => c.id === cardId);
+  if (!card) throw new Error('Không tìm thấy thẻ từ vựng.');
+  const updated: VocabCardRecord = {
+    ...card,
+    mastery_level: Math.max(0, Math.min(5, masteryLevel)),
+    next_review_at: nextReviewAt,
+  };
+  snap.vocabCards = snap.vocabCards.map((c) => (c.id === cardId ? updated : c));
+  saveDemoSnapshot(snap);
+  return updated;
+}
+
 export function demoGradeStudentVocabCard(
   cardId: string,
   pin: string,

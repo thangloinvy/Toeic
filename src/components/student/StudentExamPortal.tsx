@@ -19,7 +19,11 @@ import {
   Volume2,
   XCircle,
 } from 'lucide-react';
-import { dataService, getExamDraftStorageKey } from '../../services/dataService';
+import {
+  dataService,
+  getExamDraftStorageKey,
+  saveStudentSession,
+} from '../../services/dataService';
 import { loadDemoSnapshot } from '../../services/demoStore';
 import {
   AnswerOption,
@@ -119,6 +123,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
   const [quickVocabDraft, setQuickVocabDraft] = useState<QuickAddVocabDraft | null>(null);
   const [vocabCardsList, setVocabCardsList] = useState<VocabCardRecord[]>([]);
   const [vocabStudents, setVocabStudents] = useState<StudentRecord[]>([]);
+  const [dueVocabCount, setDueVocabCount] = useState<number>(0);
 
   // Timed Question Hide (Luyện đọc nhanh câu hỏi)
   const [preReadDuration, setPreReadDuration] = useState<number>(12);
@@ -492,6 +497,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
     try {
       const payload = await dataService.startStudentExam(activeCode, pin.trim());
       setExamPayload(payload);
+      saveStudentSession(payload.student.id, pin.trim());
 
       // Restore saved draft if present for this assignment + PIN
       const rawDraft = localStorage.getItem(draftKey(payload.assignment.code));
@@ -622,6 +628,17 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
       });
 
       localStorage.removeItem(draftKey(examPayload.assignment.code));
+      saveStudentSession(examPayload.student.id, pin.trim());
+      void dataService
+        .getStudentVocabDeck(pin.trim(), examPayload.student.id)
+        .then((deck) => {
+          const nowMs = Date.now();
+          const due = deck.cards.filter(
+            (c) => new Date(c.next_review_at).getTime() <= nowMs
+          ).length;
+          setDueVocabCount(due);
+        })
+        .catch(() => setDueVocabCount(0));
       setSubmitResult(res);
       setPhase('submitted');
     } catch (err) {
@@ -927,7 +944,18 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
               </div>
             </div>
 
-            <div className="flex justify-center gap-3 pt-2">
+            <div className="flex flex-wrap justify-center gap-3 pt-2">
+              {!isPreviewMode && onGoToVocabPortal && examPayload?.student.id ? (
+                <button
+                  type="button"
+                  onClick={() => onGoToVocabPortal(examPayload.student.id)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 shadow-xs"
+                >
+                  <span>
+                    Ôn nhanh {dueVocabCount} từ vựng cần học hôm nay (SRS) →
+                  </span>
+                </button>
+              ) : null}
               {isPreviewMode ? (
                 <button
                   type="button"

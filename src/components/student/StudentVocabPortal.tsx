@@ -3,18 +3,20 @@ import {
   ArrowLeft,
   BookOpen,
   CheckCircle2,
+  Eye,
   KeyRound,
   Layers,
   RotateCcw,
   Sparkles,
   Volume2,
 } from 'lucide-react';
-import { dataService } from '../../services/dataService';
+import { dataService, loadStudentSession } from '../../services/dataService';
 import { VocabCardRecord } from '../../types';
 import { VocabMediaPreview } from '../vocab/VocabMediaPreview';
 
 interface StudentVocabPortalProps {
   studentId?: string | null;
+  isPreviewMode?: boolean;
   onGoToExamPortal: () => void;
   onGoToTeacherPortal: () => void;
   onNotify?: (msg: string, type?: 'success' | 'info' | 'error') => void;
@@ -52,6 +54,7 @@ function renderBoldKeywordSentence(sentence: string, keyword: string) {
 
 export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
   studentId,
+  isPreviewMode = false,
   onGoToExamPortal,
   onGoToTeacherPortal,
   onNotify,
@@ -61,6 +64,7 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
   const [error, setError] = useState('');
   const [student, setStudent] = useState<{ id: string; name: string } | null>(null);
   const [allCards, setAllCards] = useState<VocabCardRecord[]>([]);
+  const [liveClassGrading, setLiveClassGrading] = useState(false);
 
   // Active SRS Study Queue
   const [studyQueue, setStudyQueue] = useState<VocabCardRecord[]>([]);
@@ -69,6 +73,57 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
   const [flipped, setFlipped] = useState(false);
   const [grading, setGrading] = useState(false);
   const [reviewedCount, setReviewedCount] = useState(0);
+
+  // Auto-load khi ở chế độ Preview (giáo viên) hoặc đã có session PIN từ bài tập
+  useEffect(() => {
+    let cancelled = false;
+    if (isPreviewMode) {
+      setLoading(true);
+      setError('');
+      dataService
+        .getTeacherVocabPreview(studentId)
+        .then((payload) => {
+          if (cancelled) return;
+          setStudent(payload.student);
+          setAllCards(payload.cards);
+          setStudyMode('idle');
+        })
+        .catch((err) => {
+          if (!cancelled) {
+            setError(err instanceof Error ? err.message : 'Không thể mở Preview SRS.');
+          }
+        })
+        .finally(() => {
+          if (!cancelled) setLoading(false);
+        });
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    const session = loadStudentSession();
+    if (session && (!studentId || session.studentId === studentId)) {
+      setLoading(true);
+      setPin(session.pin);
+      dataService
+        .getStudentVocabDeck(session.pin, studentId ?? session.studentId)
+        .then((payload) => {
+          if (cancelled) return;
+          setStudent(payload.student);
+          setAllCards(payload.cards);
+          setStudyMode('idle');
+        })
+        .catch(() => {
+          // Session hết hạn hoặc PIN đổi -> hiện form nhập PIN bình thường
+        })
+        .finally(() => {
+          if (!cancelled) setLoading(false);
+        });
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [isPreviewMode, studentId]);
 
   const dueCards = useMemo(() => {
     const nowMs = Date.now();
@@ -146,12 +201,28 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
     const nextReviewIso = new Date(nextReviewMs).toISOString();
 
     try {
-      const updated = await dataService.gradeStudentVocabCard(
-        card.id,
-        pin.trim(),
-        nextMastery,
-        nextReviewIso
-      );
+      let updated: VocabCardRecord;
+      if (isPreviewMode && !liveClassGrading) {
+        // Preview Mode mặc định: chỉ cập nhật in-memory, không ghi đè tiến độ thật của HS
+        updated = {
+          ...card,
+          mastery_level: nextMastery,
+          next_review_at: nextReviewIso,
+        };
+      } else if (isPreviewMode && liveClassGrading) {
+        updated = await dataService.gradeVocabCardAsTeacher(
+          card.id,
+          nextMastery,
+          nextReviewIso
+        );
+      } else {
+        updated = await dataService.gradeStudentVocabCard(
+          card.id,
+          pin.trim(),
+          nextMastery,
+          nextReviewIso
+        );
+      }
       setAllCards((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
       setReviewedCount((n) => n + 1);
 
@@ -275,6 +346,35 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col">
+      {isPreviewMode ? (
+        <div className="bg-amber-500 text-slate-950 px-4 sm:px-6 py-2 border-b border-amber-600/30">
+          <div className="max-w-3xl mx-auto flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-extrabold inline-flex items-center gap-1.5">
+              <Eye className="w-4 h-4 shrink-0" />
+              <span>
+                Chế độ Xem thử SRS (Preview) —{' '}
+                {liveClassGrading
+                  ? 'Đang BẬT chấm trực tiếp trên lớp (lưu tiến độ thật)'
+                  : 'Không ghi đè tiến độ thật của học sinh'}
+              </span>
+            </span>
+            <button
+              type="button"
+              onClick={() => setLiveClassGrading((v) => !v)}
+              className={`px-2.5 py-1 rounded-lg font-bold border transition-colors ${
+                liveClassGrading
+                  ? 'bg-emerald-700 text-white border-emerald-800'
+                  : 'bg-white/90 text-slate-900 border-amber-600/30 hover:bg-white'
+              }`}
+            >
+              {liveClassGrading
+                ? '✓ Đang chấm trực tiếp trên lớp'
+                : 'Chấm trực tiếp trên lớp: TẮT'}
+            </button>
+          </div>
+        </div>
+      ) : null}
+
       <header className="bg-white border-b border-slate-200 px-4 sm:px-6 py-3">
         <div className="max-w-3xl mx-auto flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">

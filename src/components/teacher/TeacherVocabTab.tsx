@@ -4,9 +4,11 @@ import {
   BookOpen,
   CheckCircle2,
   Clock,
+  Copy,
   Edit3,
   Eye,
   FileSpreadsheet,
+  KeyRound,
   Pause,
   Play,
   Plus,
@@ -23,7 +25,7 @@ import {
   VocabCardRecord,
   VocabMediaType,
 } from '../../types';
-import { detectMediaTypeFromUrl } from '../../utils/vocabMedia';
+import { normalizeMediaUrl } from '../../utils/vocabMedia';
 import { buildStudentVocabLink } from '../../utils/routing';
 import { VocabMediaPreview } from '../vocab/VocabMediaPreview';
 import {
@@ -50,6 +52,7 @@ interface TeacherVocabTabProps {
     mode: VocabBulkImportMode
   ) => Promise<VocabBulkImportResult>;
   onDeleteCard: (id: string) => Promise<void>;
+  onNotify?: (msg: string, type?: 'success' | 'info' | 'error') => void;
 }
 
 function formatClock(sec: number): string {
@@ -63,6 +66,7 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
   onUpsertCard,
   onBulkImportCards,
   onDeleteCard,
+  onNotify,
 }) => {
   const [bulkModalOpen, setBulkModalOpen] = useState(false);
   const [search, setSearch] = useState('');
@@ -154,7 +158,7 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
       common_trap_meaning: trapMeaning.trim(),
       toeic_meaning: toeicMeaning.trim(),
       example_sentence: example.trim(),
-      media_url: mediaUrl.trim() || null,
+      media_url: mediaUrl.trim() ? normalizeMediaUrl(mediaUrl).url : null,
       media_type: mediaUrl.trim() ? mediaType : null,
       source_label: source.trim() || 'ETS',
       cohort,
@@ -345,11 +349,21 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold text-slate-900 tracking-tight">
-            Từ đa nghĩa & Collocations (In-Class SRS)
-          </h1>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-xl font-semibold text-slate-900 tracking-tight">
+              Từ đa nghĩa &amp; Collocations (In-Class SRS)
+            </h1>
+            {students[0] ? (
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold">
+                <KeyRound className="w-3 h-3" />
+                <span>
+                  {students[0].name} • PIN: <b>{students[0].pin_code}</b>
+                </span>
+              </span>
+            ) : null}
+          </div>
           <p className="text-sm text-slate-500 mt-0.5">
-            Đối chiếu 2 cột Nghĩa cũ hay nhầm vs Nghĩa công sở TOEIC & Kiểm tra miệng 5 phút đầu giờ
+            Đối chiếu 2 cột Nghĩa cũ hay nhầm vs Nghĩa công sở TOEIC &amp; Kiểm tra miệng 5 phút đầu giờ
           </p>
         </div>
 
@@ -397,18 +411,37 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
           ) : null}
 
           {students[0] ? (
-            <button
-              type="button"
-              onClick={() => {
-                const link = buildStudentVocabLink(students[0].id);
-                void navigator.clipboard?.writeText(link).catch(() => undefined);
-                window.open(link, '_blank', 'noopener');
-              }}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-lg hover:bg-indigo-100"
-              title="Mở & Copy Link học từ vựng SRS gửi học sinh tự ôn tại nhà"
-            >
-              <span>Cổng học SRS của HS</span>
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  const previewLink = buildStudentVocabLink(students[0].id, { preview: true });
+                  window.open(previewLink, '_blank', 'noopener');
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold text-amber-900 bg-amber-50 border border-amber-300 rounded-lg hover:bg-amber-100"
+                title="Mở ngay chế độ Xem thử cổng học SRS (bỏ qua mã PIN)"
+              >
+                <Eye className="w-4 h-4" />
+                <span>Xem thử cổng học SRS (Preview)</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const stu = students[0];
+                  const link = buildStudentVocabLink(stu.id);
+                  const msg = `Chào ${stu.name}, em vào link này để ôn từ vựng SRS hàng ngày nhé:\n• Link học từ vựng: ${link}\n• Mã PIN của em: ${stu.pin_code}`;
+                  navigator.clipboard
+                    ?.writeText(msg)
+                    .then(() => onNotify?.('Đã copy Link học SRS + Mã PIN gửi Học sinh!'))
+                    .catch(() => onNotify?.(`Link học từ vựng: ${link}`, 'info'));
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-lg hover:bg-indigo-100"
+                title="Copy link học từ vựng kèm mã PIN gửi cho học sinh"
+              >
+                <Copy className="w-4 h-4" />
+                <span>Copy Link gửi Học sinh</span>
+              </button>
+            </>
           ) : null}
         </div>
       </div>
@@ -489,7 +522,7 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
                     setMediaUrl(card.media_url ?? '');
                     setMediaType(
                       card.media_type ??
-                        (card.media_url ? detectMediaTypeFromUrl(card.media_url) : 'image')
+                        (card.media_url ? normalizeMediaUrl(card.media_url).type : 'image')
                     );
                     setSource(card.source_label);
                     setCohort(card.cohort);
@@ -536,7 +569,8 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
                 mediaUrl={card.media_url}
                 mediaType={card.media_type}
                 alt={card.word}
-                className="max-h-36 w-auto rounded-lg border border-slate-200 object-contain"
+                enableZoom
+                className="h-24 w-36 rounded-lg border border-slate-200 object-cover bg-slate-50"
               />
             ) : null}
           </div>
@@ -602,8 +636,9 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
                 value={mediaUrl}
                 onChange={(e) => {
                   const v = e.target.value;
-                  setMediaUrl(v);
-                  if (v.trim()) setMediaType(detectMediaTypeFromUrl(v));
+                  const norm = normalizeMediaUrl(v);
+                  setMediaUrl(norm.url || v);
+                  if (v.trim()) setMediaType(norm.type);
                 }}
                 placeholder="https://github.com/.../releases/download/.../clip.mp4 hoặc .gif/.png"
                 className="flex-1 px-3 py-1.5 text-xs border border-slate-200 rounded-lg"

@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, BookPlus, Check, Image, X } from 'lucide-react';
 import { StudentRecord, VocabCardRecord, VocabMediaType } from '../../types';
-import { detectMediaTypeFromUrl } from '../../utils/vocabMedia';
+import { normalizeMediaUrl } from '../../utils/vocabMedia';
 import { Modal } from '../ui/Modal';
 import { VocabMediaPreview } from './VocabMediaPreview';
 
@@ -267,8 +267,9 @@ export const QuickAddVocabModal: React.FC<QuickAddVocabModalProps> = ({
               value={mediaUrl}
               onChange={(e) => {
                 const v = e.target.value;
-                setMediaUrl(v);
-                if (v.trim()) setMediaType(detectMediaTypeFromUrl(v));
+                const norm = normalizeMediaUrl(v);
+                setMediaUrl(norm.url || v);
+                if (v.trim()) setMediaType(norm.type);
               }}
               placeholder="https://github.com/.../releases/download/.../clip.mp4 hoặc .gif/.png"
               className="flex-1 px-3 py-1.5 text-xs border border-slate-200 rounded-lg"

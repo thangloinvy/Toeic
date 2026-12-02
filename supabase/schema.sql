@@ -866,6 +866,72 @@ $$;
 grant execute on function public.get_student_vocab_deck(text, uuid) to anon, authenticated;
 grant execute on function public.grade_student_vocab_card(uuid, text, integer, timestamptz) to anon, authenticated;
 
+-- 8) Chế độ Xem thử SRS cho Giáo viên (bỏ qua PIN)
+create or replace function public.get_teacher_vocab_preview(p_student_id uuid default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_student record;
+  v_cards jsonb;
+begin
+  if auth.uid() is null then
+    raise exception 'Vui lòng đăng nhập tài khoản Giáo viên.';
+  end if;
+
+  if p_student_id is not null then
+    select * into v_student
+    from public.students
+    where id = p_student_id and teacher_id = auth.uid()
+    limit 1;
+  else
+    select * into v_student
+    from public.students
+    where teacher_id = auth.uid()
+    order by created_at asc
+    limit 1;
+  end if;
+
+  if v_student is null then
+    raise exception 'Không tìm thấy hồ sơ học sinh.';
+  end if;
+
+  select coalesce(jsonb_agg(
+    jsonb_build_object(
+      'id', c.id,
+      'student_id', c.student_id,
+      'word', c.word,
+      'part_of_speech', coalesce(c.part_of_speech, ''),
+      'common_trap_meaning', c.common_trap_meaning,
+      'toeic_meaning', c.toeic_meaning,
+      'example_sentence', c.example_sentence,
+      'media_url', c.media_url,
+      'media_type', c.media_type,
+      'source_label', c.source_label,
+      'cohort', c.cohort,
+      'next_review_at', c.next_review_at,
+      'mastery_level', c.mastery_level,
+      'created_at', c.created_at
+    ) order by c.next_review_at asc
+  ), '[]'::jsonb)
+  into v_cards
+  from public.vocab_cards c
+  where c.student_id = v_student.id;
+
+  return jsonb_build_object(
+    'student', jsonb_build_object(
+      'id', v_student.id,
+      'name', v_student.name
+    ),
+    'cards', v_cards
+  );
+end;
+$$;
+
+grant execute on function public.get_teacher_vocab_preview(uuid) to authenticated;
+
 -- Làm mới PostgREST schema cache ngay sau khi chạy migration
 notify pgrst, 'reload schema';
 

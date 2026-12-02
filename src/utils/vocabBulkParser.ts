@@ -1,5 +1,5 @@
 import { VocabMediaType } from '../types';
-import { detectMediaTypeFromUrl } from './vocabMedia';
+import { normalizeMediaUrl } from './vocabMedia';
 
 export interface ParsedVocabDraftRow {
   id: string;
@@ -152,6 +152,8 @@ export function parseVocabBulkText(rawText: string): ParsedVocabDraftRow[] {
       word = cells[0] ?? '';
     }
 
+    const normalizedMedia = mediaUrl ? normalizeMediaUrl(mediaUrl) : null;
+
     results.push(
       validateVocabDraftRow({
         id: `vbulk-${idx}-${Math.random().toString(36).slice(2, 7)}`,
@@ -160,8 +162,8 @@ export function parseVocabBulkText(rawText: string): ParsedVocabDraftRow[] {
         common_trap_meaning: commonTrap,
         toeic_meaning: toeicMeaning,
         example_sentence: exampleSentence,
-        media_url: mediaUrl,
-        media_type: mediaUrl ? detectMediaTypeFromUrl(mediaUrl) : null,
+        media_url: normalizedMedia?.url ?? '',
+        media_type: normalizedMedia ? normalizedMedia.type : null,
       })
     );
   });

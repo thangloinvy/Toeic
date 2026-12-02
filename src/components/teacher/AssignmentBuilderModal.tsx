@@ -11,7 +11,9 @@ import {
   FlaskConical,
   FolderGit2,
   Layers,
+  Pause,
   Pencil,
+  Play,
   Plus,
   RefreshCw,
   Trash2,
@@ -50,6 +52,10 @@ import {
   detectPartFromAudioFilename,
   extractAudioRangeNumbers,
 } from '../../utils/toeicClassifier';
+import {
+  AudioMappingProposal,
+  buildAudioMappingProposals,
+} from '../../utils/audioMapping';
 import { groupQuestionsForDisplay } from '../../utils/questionGrouping';
 
 interface AssignmentBuilderModalProps {
@@ -182,6 +188,11 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
   const [ghAssets, setGhAssets] = useState<GitHubReleaseAsset[]>([]);
   const [ghStatusMsg, setGhStatusMsg] = useState('');
   const [ghTargetPart, setGhTargetPart] = useState<'auto' | 1 | 2 | 3 | 4>('auto');
+  const [audioMappingProposals, setAudioMappingProposals] =
+    useState<AudioMappingProposal[] | null>(null);
+  const [previewAudioUrl, setPreviewAudioUrl] = useState<string | null>(null);
+  const previewAudioElRef = React.useRef<HTMLAudioElement | null>(null);
+  const previewStopTimerRef = React.useRef<number | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -480,86 +491,55 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
     }
   };
 
+  const stopPreviewAudio3s = () => {
+    if (previewStopTimerRef.current) {
+      window.clearTimeout(previewStopTimerRef.current);
+      previewStopTimerRef.current = null;
+    }
+    if (previewAudioElRef.current) {
+      previewAudioElRef.current.pause();
+      previewAudioElRef.current.currentTime = 0;
+    }
+    setPreviewAudioUrl(null);
+  };
+
+  const handleTogglePreviewAudio3s = (url: string) => {
+    if (previewAudioUrl === url) {
+      stopPreviewAudio3s();
+      return;
+    }
+    stopPreviewAudio3s();
+    setPreviewAudioUrl(url);
+    window.requestAnimationFrame(() => {
+      const el = previewAudioElRef.current;
+      if (!el) return;
+      el.src = url;
+      el.currentTime = 0;
+      void el.play().catch(() => undefined);
+      previewStopTimerRef.current = window.setTimeout(() => {
+        stopPreviewAudio3s();
+      }, 3200);
+    });
+  };
+
   const handleApplyGitHubAssetsToQuestions = () => {
     if (ghAssets.length === 0) return;
 
-    let linkedExisting = 0;
+    // Khi đã có câu hỏi trong đề: BẮT BUỘC dùng Strict Number Matching + mở Bảng xem trước khớp Audio
+    if (questions.length > 0) {
+      const proposals = buildAudioMappingProposals(questions, ghAssets);
+      if (proposals.length === 0) {
+        setGhStatusMsg('Đề hiện tại chưa có câu hỏi Listening (Part 1–4) nào để gắn Audio.');
+        return;
+      }
+      setAudioMappingProposals(proposals);
+      return;
+    }
+
     let createdCount = 0;
-    let skippedExtraAssets = 0;
-
     setQuestions((prev) => {
-      const hadExistingQuestions = prev.length > 0;
       const next = [...prev];
-      const consumedAssets = new Set<number>();
-
-      // 1a) Match filename ranges (e.g. "32-34.mp3") directly to Part 3/4 questions with matching source labels (Q32, Q33, Q34)
       ghAssets.forEach((asset, aIdx) => {
-        const base = asset.name.replace(/\.[^.]+$/, '');
-        const range = extractAudioRangeNumbers(base);
-        if (!range) return;
-        const matched = next
-          .map((q, qIdx) => ({ q, qIdx }))
-          .filter(
-            ({ q }) =>
-              (q.part === 3 || q.part === 4) &&
-              !q.audio_url &&
-              range.some((n) => new RegExp(`(?:^|\\D)0?${n}(?:$|\\D)`).test(q.source_label))
-          );
-        if (matched.length > 0) {
-          for (const { qIdx } of matched) {
-            next[qIdx] = { ...next[qIdx], audio_url: asset.downloadUrl };
-            linkedExisting += 1;
-          }
-          consumedAssets.add(aIdx);
-        }
-      });
-
-      // 1b) Sequential assignment for remaining unlinked Part 1-4 questions
-      // Part 3 & 4 share 1 audio across up to 3 consecutive Part 3/4 questions
-      let qCursor = 0;
-      for (let aIdx = 0; aIdx < ghAssets.length; aIdx += 1) {
-        if (consumedAssets.has(aIdx)) continue;
-        while (qCursor < next.length && (next[qCursor].part > 4 || Boolean(next[qCursor].audio_url))) {
-          qCursor += 1;
-        }
-        if (qCursor >= next.length) break;
-
-        const targetPart = next[qCursor].part;
-        if (targetPart === 3 || targetPart === 4) {
-          let groupCount = 0;
-          const seqGroupId = `grp-seq-${aIdx}-${Date.now().toString(36)}`;
-          while (
-            qCursor < next.length &&
-            groupCount < 3 &&
-            next[qCursor].part === targetPart &&
-            !next[qCursor].audio_url
-          ) {
-            next[qCursor] = {
-              ...next[qCursor],
-              audio_url: ghAssets[aIdx].downloadUrl,
-              group_id: next[qCursor].group_id || seqGroupId,
-            };
-            linkedExisting += 1;
-            groupCount += 1;
-            qCursor += 1;
-          }
-        } else {
-          next[qCursor] = { ...next[qCursor], audio_url: ghAssets[aIdx].downloadUrl };
-          linkedExisting += 1;
-          qCursor += 1;
-        }
-        consumedAssets.add(aIdx);
-      }
-
-      // 2) Chỉ tạo câu nháp từ MP3 khi đề hiện tại đang TRỐNG hoàn toàn.
-      // Tuyệt đối không nối thêm câu mới vào đề đã có sẵn câu hỏi!
-      if (hadExistingQuestions) {
-        skippedExtraAssets = ghAssets.length - consumedAssets.size;
-        return sortQuestionsByToeicPart(next);
-      }
-
-      ghAssets.forEach((asset, aIdx) => {
-        if (consumedAssets.has(aIdx)) return;
         const base = asset.name.replace(/\.[^.]+$/, '');
         const resolvedPart =
           ghTargetPart === 'auto'
@@ -618,15 +598,47 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
       setGhStatusMsg(
         `Đã tạo ${createdCount} câu Listening từ GitHub Releases (tự nhận diện Part từ tên file; các file Part 3/4 tự tách 3 câu chung 1 audio và xếp theo Part 1→7).`
       );
-    } else if (linkedExisting > 0) {
+    } else if (createdCount > 0) {
       setGhStatusMsg(
-        skippedExtraAssets > 0
-          ? `Đã gắn audio vào ${linkedExisting} câu Listening trong đề (bỏ qua ${skippedExtraAssets} file dư để giữ nguyên tổng số câu).`
-          : `Đã tự động gắn file audio từ GitHub Releases vào ${linkedExisting} câu Listening trong đề!`
+        `Đã tự động tạo ${createdCount} câu Listening từ GitHub Releases và xếp theo thứ tự Part 1→7.`
       );
-    } else {
-      setGhStatusMsg(`Đã gắn ${ghAssets.length} file audio từ GitHub Releases vào đề!`);
     }
+  };
+
+  const handleConfirmAudioMapping = () => {
+    if (!audioMappingProposals) return;
+    stopPreviewAudio3s();
+    let appliedCount = 0;
+    const unmatchedCount = audioMappingProposals.filter(
+      (p) => !p.selectedAssetUrl
+    ).length;
+
+    setQuestions((prev) => {
+      const next = [...prev];
+      for (const p of audioMappingProposals) {
+        if (!next[p.questionIdx]) continue;
+        if (p.selectedAssetUrl) {
+          next[p.questionIdx] = {
+            ...next[p.questionIdx],
+            audio_url: p.selectedAssetUrl,
+          };
+          appliedCount += 1;
+        } else {
+          next[p.questionIdx] = {
+            ...next[p.questionIdx],
+            audio_url: null,
+          };
+        }
+      }
+      return next;
+    });
+
+    setGhStatusMsg(
+      unmatchedCount > 0
+        ? `Đã xác nhận gắn Audio cho ${appliedCount} câu Listening (${unmatchedCount} câu chưa khớp được giữ trống).`
+        : `Đã xác nhận gắn Audio chính xác cho toàn bộ ${appliedCount} câu Listening!`
+    );
+    setAudioMappingProposals(null);
   };
 
   const handleOpenQuestionEditor = (idx: number) => {
@@ -2344,6 +2356,151 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Audio Mapping Preview Modal (Strict Number Matching) */}
+      <Modal
+        open={Boolean(audioMappingProposals)}
+        onClose={() => {
+          stopPreviewAudio3s();
+          setAudioMappingProposals(null);
+        }}
+        title="Bảng Xem Trước Khớp Audio Theo Số Câu Gốc"
+        subtitle="Kiểm tra kỹ từng file Audio khớp với đúng số câu TOEIC trước khi áp dụng (không khớp theo thứ tự mảng)"
+        maxWidthClass="max-w-3xl"
+      >
+        {audioMappingProposals ? (
+          <div className="space-y-4">
+            <audio ref={previewAudioElRef} className="hidden" />
+            <div className="border border-slate-200 rounded-xl overflow-hidden max-h-[380px] overflow-y-auto clean-scroll">
+              <table className="w-full text-xs text-left border-collapse">
+                <thead className="bg-slate-50 text-[11px] text-slate-500 uppercase sticky top-0 border-b border-slate-200">
+                  <tr>
+                    <th className="px-3 py-2.5">Câu hỏi</th>
+                    <th className="px-3 py-2.5">File Audio sẽ gắn</th>
+                    <th className="px-3 py-2.5">Trạng thái</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {audioMappingProposals.map((p, idx) => {
+                    const isMatched = Boolean(p.selectedAssetUrl);
+                    return (
+                      <tr
+                        key={p.questionIdx}
+                        className={isMatched ? 'bg-white' : 'bg-amber-50/40'}
+                      >
+                        <td className="px-3 py-2.5 font-medium text-slate-800">
+                          <div>
+                            Câu {p.questionNumberKey ?? p.questionIdx + 1} · Part {p.part}
+                          </div>
+                          <div className="text-[11px] text-slate-400">{p.sourceLabel}</div>
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <div className="flex items-center gap-1.5">
+                            <select
+                              value={p.selectedAssetUrl ?? ''}
+                              onChange={(e) => {
+                                const url = e.target.value || null;
+                                const found = ghAssets.find((a) => a.downloadUrl === url);
+                                setAudioMappingProposals((prev) =>
+                                  prev
+                                    ? prev.map((row, rIdx) =>
+                                        rIdx === idx
+                                          ? {
+                                              ...row,
+                                              selectedAssetUrl: url,
+                                              selectedAssetName: found?.name ?? null,
+                                              status: url ? 'matched' : 'unmatched',
+                                              statusNote: url
+                                                ? found
+                                                  ? 'Đã chọn thủ công'
+                                                  : 'Khớp chính xác'
+                                                : `Chưa tìm thấy file khớp cho Câu ${row.questionNumberKey ?? row.questionIdx + 1}`,
+                                            }
+                                          : row
+                                      )
+                                    : prev
+                                );
+                              }}
+                              className="flex-1 px-2 py-1.5 text-xs border border-slate-200 rounded-lg bg-white"
+                            >
+                              <option value="">-- Để trống (Không gắn) --</option>
+                              {ghAssets.map((a) => (
+                                <option key={a.downloadUrl} value={a.downloadUrl}>
+                                  {a.name}
+                                </option>
+                              ))}
+                            </select>
+                            {p.selectedAssetUrl ? (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleTogglePreviewAudio3s(p.selectedAssetUrl!)
+                                }
+                                className={`inline-flex items-center gap-1 px-2 py-1.5 text-[11px] font-semibold rounded-lg border shrink-0 ${
+                                  previewAudioUrl === p.selectedAssetUrl
+                                    ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                    : 'bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100'
+                                }`}
+                                title="Nghe thử 3 giây"
+                              >
+                                {previewAudioUrl === p.selectedAssetUrl ? (
+                                  <>
+                                    <Pause className="w-3 h-3" />
+                                    <span>Dừng</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Play className="w-3 h-3" />
+                                    <span>3s</span>
+                                  </>
+                                )}
+                              </button>
+                            ) : null}
+                          </div>
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <span
+                            className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border ${
+                              p.status === 'matched' && isMatched
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                : isMatched
+                                  ? 'bg-blue-50 text-blue-700 border-blue-200'
+                                  : 'bg-amber-50 text-amber-800 border-amber-200'
+                            }`}
+                          >
+                            {p.statusNote}
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => {
+                  stopPreviewAudio3s();
+                  setAudioMappingProposals(null);
+                }}
+                className="px-4 py-2 text-xs font-medium text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-50"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmAudioMapping}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700"
+              >
+                <Check className="w-3.5 h-3.5" />
+                <span>Xác nhận gắn Audio</span>
+              </button>
+            </div>
+          </div>
+        ) : null}
+      </Modal>
     </Modal>
   );
 };
