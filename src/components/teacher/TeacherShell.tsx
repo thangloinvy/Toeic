@@ -1,0 +1,505 @@
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  BarChart3,
+  Database,
+  Download,
+  FolderKanban,
+  Inbox,
+  Layers,
+  Link2,
+  LogOut,
+  RotateCcw,
+  Upload,
+} from 'lucide-react';
+import { dataService } from '../../services/dataService';
+import {
+  exportDemoSnapshotJson,
+  importDemoSnapshotJson,
+  resetDemoSnapshot,
+} from '../../services/demoStore';
+import {
+  AssignmentRecord,
+  ErrorBankRecord,
+  ErrorTag,
+  ScoreCheckpointRecord,
+  TeacherProfile,
+  TeacherTab,
+  WorkspaceSnapshot,
+} from '../../types';
+import { DraftQuestionInput } from '../../utils/bulkParser';
+import { AnalyzedAnswerRow } from '../../utils/reporting';
+import { getTodayDateString } from '../../utils/srs';
+import { ConfirmModal } from '../ui/ConfirmModal';
+import { AssignmentsTab } from './AssignmentsTab';
+import { SubmissionsInboxTab } from './SubmissionsInboxTab';
+import { SupabaseSettingsModal } from './SupabaseSettingsModal';
+import { TeacherAnalyticsTab } from './TeacherAnalyticsTab';
+import { TeacherErrorBankTab } from './TeacherErrorBankTab';
+import { TeacherVocabTab } from './TeacherVocabTab';
+
+interface TeacherShellProps {
+  teacher: TeacherProfile;
+  onSignOut: () => void;
+  onOpenStudentLink: (code: string) => void;
+  onNotify: (msg: string, type?: 'success' | 'error' | 'info') => void;
+}
+
+const NAV_ITEMS: Array<{
+  id: TeacherTab;
+  label: string;
+  shortLabel: string;
+  icon: React.ComponentType<{ className?: string }>;
+}> = [
+  { id: 'submissions', label: 'Bài đã nộp', shortLabel: 'Bài nộp', icon: Inbox },
+  { id: 'assignments', label: 'Giao bài & Link', shortLabel: 'Giao bài', icon: Link2 },
+  { id: 'error-bank', label: 'Kho Câu yếu', shortLabel: 'Câu yếu', icon: FolderKanban },
+  { id: 'analytics', label: 'Phân tích dài hạn', shortLabel: 'Phân tích', icon: BarChart3 },
+  { id: 'vocab', label: 'Từ đa nghĩa SRS', shortLabel: 'Từ vựng', icon: Layers },
+];
+
+export const TeacherShell: React.FC<TeacherShellProps> = ({
+  teacher,
+  onSignOut,
+  onOpenStudentLink,
+  onNotify,
+}) => {
+  const [activeTab, setActiveTab] = useState<TeacherTab>('submissions');
+  const [workspace, setWorkspace] = useState<WorkspaceSnapshot | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+
+  const [preselectedErrorIds, setPreselectedErrorIds] = useState<string[] | undefined>(undefined);
+  const [builderOpenFromErrorBank, setBuilderOpenFromErrorBank] = useState(false);
+
+  const [supabaseModalOpen, setSupabaseModalOpen] = useState(false);
+  const [resetDemoOpen, setResetDemoOpen] = useState(false);
+  const [seedingCloud, setSeedingCloud] = useState(false);
+  const importInputRef = useRef<HTMLInputElement | null>(null);
+
+  const loadWorkspace = async () => {
+    try {
+      setLoadError('');
+      const snap = await dataService.fetchWorkspace();
+      setWorkspace(snap);
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : 'Không thể tải dữ liệu.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadWorkspace();
+    const unsub = dataService.subscribeToSubmissions(() => {
+      void loadWorkspace();
+      onNotify('Có bài nộp mới từ học sinh vừa được đồng bộ!', 'info');
+    });
+    return unsub;
+  }, [teacher.id]);
+
+  const unreadSubmissions =
+    workspace?.submissions.filter((s) => s.status === 'submitted').length ?? 0;
+
+  const handleMarkReviewed = async (subId: string) => {
+    await dataService.markSubmissionReviewed(subId);
+    setWorkspace((prev) =>
+      prev
+        ? {
+            ...prev,
+            submissions: prev.submissions.map((s) =>
+              s.id === subId ? { ...s, status: 'reviewed' } : s
+            ),
+          }
+        : prev
+    );
+  };
+
+  const handleUpdateErrorItem = async (id: string, patch: Partial<ErrorBankRecord>) => {
+    const updated = await dataService.updateErrorBankItem(id, patch);
+    setWorkspace((prev) =>
+      prev
+        ? {
+            ...prev,
+            errorBank: prev.errorBank.map((e) => (e.id === id ? updated : e)),
+          }
+        : prev
+    );
+  };
+
+  const handleCreateErrorItemFromRow = async (
+    studentId: string,
+    row: AnalyzedAnswerRow,
+    tag?: ErrorTag
+  ) => {
+    const created = await dataService.addErrorBankItem(teacher.id, {
+      student_id: studentId,
+      question_id: row.question.id,
+      source_label: row.question.source_label,
+      part: row.question.part,
+      question_text: row.question.question_text,
+      passage_text: row.question.passage_text ?? null,
+      options: row.question.options,
+      correct_option: row.question.correct_option,
+      selected_option: row.answer.selected_option,
+      explanation: row.question.explanation,
+      evidence_sentence: row.question.evidence_sentence ?? null,
+      error_tags: tag ? [tag] : [],
+      teacher_note: '',
+      status: 'new',
+      consecutive_correct_count: 0,
+      visual_chunks: [],
+    });
+    setWorkspace((prev) =>
+      prev ? { ...prev, errorBank: [created, ...prev.errorBank] } : prev
+    );
+    onNotify('Đã thêm câu vào Kho Câu yếu.');
+  };
+
+  const handleCreateAssignment = async (
+    assignment: Omit<AssignmentRecord, 'id' | 'created_at'>,
+    questions: DraftQuestionInput[]
+  ) => {
+    const res = await dataService.createAssignmentWithQuestions(
+      teacher.id,
+      assignment,
+      questions
+    );
+    setWorkspace((prev) =>
+      prev
+        ? {
+            ...prev,
+            assignments: [res.assignment, ...prev.assignments],
+            questions: [...prev.questions, ...res.questions],
+          }
+        : prev
+    );
+    onNotify(`Đã tạo bài "${res.assignment.title}" (Mã: ${res.assignment.code}).`);
+    return res.assignment;
+  };
+
+  const handleDeleteAssignment = async (id: string) => {
+    await dataService.deleteAssignment(id);
+    await loadWorkspace();
+    onNotify('Đã xóa bài tập.', 'info');
+  };
+
+  const handleExportJson = () => {
+    const jsonStr = dataService.isLiveSupabase()
+      ? JSON.stringify(workspace, null, 2)
+      : exportDemoSnapshotJson();
+    const blob = new Blob([jsonStr], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `toeic-cbt-backup-${getTodayDateString()}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    onNotify('Đã xuất tệp sao lưu JSON.');
+  };
+
+  const handleImportFile = (file: File) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const snap = importDemoSnapshotJson(String(reader.result ?? ''));
+        setWorkspace(snap);
+        onNotify('Đã khôi phục dữ liệu từ tệp JSON!');
+      } catch (err) {
+        onNotify(err instanceof Error ? err.message : 'Lỗi đọc file JSON.', 'error');
+      }
+    };
+    reader.readAsText(file);
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-50 flex flex-col">
+      {/* Top Navbar (hidden when printing A4) */}
+      <header className="no-print sticky top-0 z-30 bg-white border-b border-slate-200">
+        <div className="max-w-[1400px] mx-auto px-4 sm:px-6">
+          <div className="flex items-center justify-between h-14 gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-8 h-8 rounded-lg bg-blue-600 text-white flex items-center justify-center font-bold text-sm shrink-0">
+                T1
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="font-semibold text-slate-900 text-sm truncate">
+                    TOEIC 1-1 Coach
+                  </span>
+                  <span className="hidden md:inline-block text-xs text-slate-500">
+                    • {teacher.name}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setSupabaseModalOpen(true)}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border ${
+                  dataService.isLiveSupabase()
+                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                    : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                }`}
+              >
+                <Database className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">
+                  {dataService.isLiveSupabase() ? 'Supabase Live' : 'Demo Sandbox'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleExportJson}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50"
+                title="Xuất dữ liệu JSON"
+              >
+                <Download className="w-3.5 h-3.5 text-blue-600" />
+                <span className="hidden lg:inline">Xuất JSON</span>
+              </button>
+
+              {!dataService.isLiveSupabase() ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => importInputRef.current?.click()}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50"
+                    title="Nhập dữ liệu JSON"
+                  >
+                    <Upload className="w-3.5 h-3.5 text-emerald-600" />
+                    <span className="hidden lg:inline">Nhập JSON</span>
+                  </button>
+                  <input
+                    ref={importInputRef}
+                    type="file"
+                    accept="application/json,.json"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) {
+                        handleImportFile(f);
+                        e.target.value = '';
+                      }
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setResetDemoOpen(true)}
+                    className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg"
+                    title="Khôi phục dữ liệu mẫu"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                  </button>
+                </>
+              ) : null}
+
+              <button
+                type="button"
+                onClick={onSignOut}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:text-rose-700 hover:bg-rose-50 rounded-lg"
+                title="Đăng xuất"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Đăng xuất</span>
+              </button>
+            </div>
+          </div>
+
+          <nav className="flex items-center gap-0.5 sm:gap-1 overflow-x-auto -mb-px">
+            {NAV_ITEMS.map((item) => {
+              const Icon = item.icon;
+              const active = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setActiveTab(item.id)}
+                  className={`inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 py-2.5 text-xs sm:text-sm font-medium border-b-2 whitespace-nowrap transition-colors ${
+                    active
+                      ? 'border-blue-600 text-blue-700 bg-blue-50/40'
+                      : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                  }`}
+                >
+                  <Icon className={`w-4 h-4 ${active ? 'text-blue-600' : 'text-slate-400'}`} />
+                  <span className="hidden md:inline">{item.label}</span>
+                  <span className="md:hidden">{item.shortLabel}</span>
+                  {item.id === 'submissions' && unreadSubmissions > 0 ? (
+                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[11px] font-bold bg-emerald-100 text-emerald-800 rounded-full tabular-nums">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                      {unreadSubmissions}
+                    </span>
+                  ) : null}
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+      </header>
+
+      <main className="flex-1 max-w-[1400px] w-full mx-auto px-4 sm:px-6 py-6">
+        {loading ? (
+          <div className="bg-white border border-slate-200 rounded-xl p-12 text-center text-sm text-slate-500">
+            Đang tải dữ liệu Cổng Giáo viên...
+          </div>
+        ) : loadError ? (
+          <div className="bg-rose-50 border border-rose-200 rounded-xl p-6 text-sm text-rose-800">
+            {loadError}
+          </div>
+        ) : workspace ? (
+          <>
+            {dataService.isLiveSupabase() && workspace.students.length === 0 ? (
+              <div className="mb-5 bg-blue-50 border border-blue-200 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div className="text-sm font-bold text-blue-950">
+                    Kết nối Supabase Live thành công!
+                  </div>
+                  <p className="text-xs text-blue-800 mt-0.5">
+                    Tài khoản của bạn chưa có học sinh và bài tập mẫu. Bạn có thể bấm nút bên cạnh để tạo ngay học sinh Minh Khôi (460 → 600, PIN 4601), bài HW-460 và 8 từ vựng mẫu lên Cloud.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={seedingCloud}
+                  onClick={async () => {
+                    setSeedingCloud(true);
+                    try {
+                      await dataService.seedInitialCloudData(teacher.id);
+                      await loadWorkspace();
+                      onNotify('Đã khởi tạo dữ liệu mẫu trên Supabase Cloud!');
+                    } catch (err) {
+                      onNotify(
+                        err instanceof Error ? err.message : 'Lỗi khởi tạo dữ liệu Supabase.',
+                        'error'
+                      );
+                    } finally {
+                      setSeedingCloud(false);
+                    }
+                  }}
+                  className="px-4 py-2 text-xs font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700 disabled:opacity-50 shrink-0"
+                >
+                  {seedingCloud ? 'Đang khởi tạo...' : 'Khởi tạo dữ liệu mẫu lên Supabase'}
+                </button>
+              </div>
+            ) : null}
+
+            {activeTab === 'submissions' ? (
+              <SubmissionsInboxTab
+                workspace={workspace}
+                onRefresh={() => void loadWorkspace()}
+                onMarkReviewed={handleMarkReviewed}
+                onUpdateErrorItem={handleUpdateErrorItem}
+                onCreateErrorItemFromRow={handleCreateErrorItemFromRow}
+                onNotify={(m) => onNotify(m)}
+              />
+            ) : null}
+
+            {activeTab === 'assignments' ? (
+              <AssignmentsTab
+                workspace={workspace}
+                preselectedErrorIds={preselectedErrorIds}
+                builderOpenExternal={builderOpenFromErrorBank}
+                onCloseBuilderExternal={() => {
+                  setBuilderOpenFromErrorBank(false);
+                  setPreselectedErrorIds(undefined);
+                }}
+                onCreateAssignment={handleCreateAssignment}
+                onDeleteAssignment={handleDeleteAssignment}
+                onOpenStudentLink={onOpenStudentLink}
+                onNotify={(m) => onNotify(m)}
+              />
+            ) : null}
+
+            {activeTab === 'error-bank' ? (
+              <TeacherErrorBankTab
+                errorBank={workspace.errorBank}
+                students={workspace.students}
+                onAddErrorItem={async (item) => {
+                  const created = await dataService.addErrorBankItem(teacher.id, item);
+                  setWorkspace((p) =>
+                    p ? { ...p, errorBank: [created, ...p.errorBank] } : p
+                  );
+                  onNotify('Đã thêm câu vào Kho Câu yếu.');
+                }}
+                onUpdateErrorItem={handleUpdateErrorItem}
+                onDeleteErrorItem={async (id) => {
+                  await dataService.deleteErrorBankItem(id);
+                  setWorkspace((p) =>
+                    p ? { ...p, errorBank: p.errorBank.filter((e) => e.id !== id) } : p
+                  );
+                  onNotify('Đã xóa câu khỏi Kho Câu yếu.', 'info');
+                }}
+                onBuildDrillFromErrorIds={(ids) => {
+                  setPreselectedErrorIds(ids);
+                  setBuilderOpenFromErrorBank(true);
+                  setActiveTab('assignments');
+                }}
+              />
+            ) : null}
+
+            {activeTab === 'analytics' ? (
+              <TeacherAnalyticsTab
+                workspace={workspace}
+                onUpsertStudent={async (stu) => {
+                  await dataService.upsertStudent(teacher.id, stu);
+                  await loadWorkspace();
+                  onNotify('Đã lưu hồ sơ học sinh.');
+                }}
+                onAddCheckpoint={async (cp: Omit<ScoreCheckpointRecord, 'id'>) => {
+                  await dataService.addCheckpoint(teacher.id, cp);
+                  await loadWorkspace();
+                  onNotify('Đã lưu mốc điểm mới.');
+                }}
+                onNotify={(m) => onNotify(m)}
+              />
+            ) : null}
+
+            {activeTab === 'vocab' ? (
+              <TeacherVocabTab
+                vocabCards={workspace.vocabCards}
+                students={workspace.students}
+                onUpsertCard={async (card) => {
+                  await dataService.upsertVocabCard(teacher.id, card);
+                  await loadWorkspace();
+                  onNotify(`Đã lưu từ "${card.word}".`);
+                }}
+                onDeleteCard={async (id) => {
+                  await dataService.deleteVocabCard(id);
+                  setWorkspace((p) =>
+                    p ? { ...p, vocabCards: p.vocabCards.filter((c) => c.id !== id) } : p
+                  );
+                  onNotify('Đã xóa thẻ từ vựng.', 'info');
+                }}
+              />
+            ) : null}
+          </>
+        ) : null}
+      </main>
+
+      <SupabaseSettingsModal
+        open={supabaseModalOpen}
+        onClose={() => setSupabaseModalOpen(false)}
+        onConfigChanged={(msg) => {
+          onNotify(msg, 'info');
+          onSignOut();
+        }}
+      />
+
+      <ConfirmModal
+        open={resetDemoOpen}
+        title="Khôi phục dữ liệu mẫu ban đầu?"
+        message="Đưa học sinh mẫu Minh Khôi (460 → 600), bài Micro-Homework HW-460 đã nộp sẵn, DRILL-P5, Error Bank và 8 từ đa nghĩa về trạng thái khởi tạo."
+        confirmLabel="Khôi phục dữ liệu mẫu"
+        onConfirm={() => {
+          const fresh = resetDemoSnapshot();
+          setWorkspace(fresh);
+          setResetDemoOpen(false);
+          onNotify('Đã khôi phục dữ liệu Demo ban đầu.', 'info');
+        }}
+        onCancel={() => setResetDemoOpen(false)}
+      />
+    </div>
+  );
+};

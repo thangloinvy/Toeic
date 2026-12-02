@@ -1,0 +1,578 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  BookOpen,
+  CheckCircle2,
+  Clock,
+  Edit3,
+  Eye,
+  Pause,
+  Play,
+  Plus,
+  RotateCcw,
+  Search,
+  Sparkles,
+  Trash2,
+} from 'lucide-react';
+import { StudentRecord, VocabCardRecord } from '../../types';
+import {
+  SrsGrade,
+  buildOralQuizDeck,
+  formatDateVi,
+  getTodayDateString,
+  gradeVocabCard,
+  isRecentVocab,
+} from '../../utils/srs';
+import { ConfirmModal } from '../ui/ConfirmModal';
+import { Modal } from '../ui/Modal';
+
+interface TeacherVocabTabProps {
+  vocabCards: VocabCardRecord[];
+  students: StudentRecord[];
+  onUpsertCard: (
+    card: Omit<VocabCardRecord, 'id' | 'created_at'> & { id?: string }
+  ) => Promise<void>;
+  onDeleteCard: (id: string) => Promise<void>;
+}
+
+function formatClock(sec: number): string {
+  const s = Math.max(0, sec);
+  return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+}
+
+export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
+  vocabCards,
+  students,
+  onUpsertCard,
+  onDeleteCard,
+}) => {
+  const [search, setSearch] = useState('');
+  const [cohortFilter, setCohortFilter] = useState<'all' | 'recent' | 'older'>('all');
+
+  // Oral 5-min SRS Quiz State
+  const [quizActive, setQuizActive] = useState(false);
+  const [quizDeck, setQuizDeck] = useState<VocabCardRecord[]>([]);
+  const [quizIdx, setQuizIdx] = useState(0);
+  const [quizFlipped, setQuizFlipped] = useState(false);
+  const [quizSec, setQuizSec] = useState(300);
+  const [quizRunning, setQuizRunning] = useState(false);
+  const [quizFinished, setQuizFinished] = useState(false);
+  const [quizResults, setQuizResults] = useState<
+    Array<{ card: VocabCardRecord; grade: SrsGrade }>
+  >([]);
+
+  // Add/Edit Modal
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editing, setEditing] = useState<VocabCardRecord | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<VocabCardRecord | null>(null);
+
+  const [word, setWord] = useState('');
+  const [pos, setPos] = useState('v.');
+  const [trapMeaning, setTrapMeaning] = useState('');
+  const [toeicMeaning, setToeicMeaning] = useState('');
+  const [example, setExample] = useState('');
+  const [source, setSource] = useState('ETS 2022');
+  const [cohort, setCohort] = useState<'recent' | 'older'>('recent');
+
+  useEffect(() => {
+    if (!quizActive || quizFinished || !quizRunning) return;
+    const id = window.setInterval(() => {
+      setQuizSec((p) => (p > 0 ? p - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [quizActive, quizFinished, quizRunning]);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return vocabCards.filter((c) => {
+      if (cohortFilter === 'recent' && !isRecentVocab(c)) return false;
+      if (cohortFilter === 'older' && isRecentVocab(c)) return false;
+      if (q) {
+        const hay = `${c.word} ${c.common_trap_meaning} ${c.toeic_meaning} ${c.example_sentence}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [vocabCards, search, cohortFilter]);
+
+  const startQuiz = () => {
+    const deck = buildOralQuizDeck(vocabCards, 8);
+    if (deck.length === 0) return;
+    setQuizDeck(deck);
+    setQuizIdx(0);
+    setQuizFlipped(false);
+    setQuizSec(300);
+    setQuizRunning(true);
+    setQuizFinished(false);
+    setQuizResults([]);
+    setQuizActive(true);
+  };
+
+  const handleGrade = async (grade: SrsGrade) => {
+    const cur = quizDeck[quizIdx];
+    if (!cur) return;
+    const updated = gradeVocabCard(cur, grade);
+    await onUpsertCard(updated);
+    setQuizResults((p) => [...p, { card: updated, grade }]);
+    if (quizIdx + 1 < quizDeck.length) {
+      setQuizIdx((i) => i + 1);
+      setQuizFlipped(false);
+    } else {
+      setQuizFinished(true);
+      setQuizRunning(false);
+    }
+  };
+
+  const handleSaveCard = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await onUpsertCard({
+      id: editing?.id,
+      student_id: editing?.student_id ?? students[0]?.id ?? 'stu-01',
+      word: word.trim(),
+      part_of_speech: pos.trim() || undefined,
+      common_trap_meaning: trapMeaning.trim(),
+      toeic_meaning: toeicMeaning.trim(),
+      example_sentence: example.trim(),
+      source_label: source.trim() || 'ETS',
+      cohort,
+      next_review_at: editing?.next_review_at ?? getTodayDateString(),
+      mastery_level: editing?.mastery_level ?? (cohort === 'recent' ? 1 : 2),
+    });
+    setModalOpen(false);
+  };
+
+  if (quizActive) {
+    const cur = quizDeck[quizIdx];
+    const recentInDeck = quizDeck.filter((c) => isRecentVocab(c)).length;
+
+    return (
+      <div className="max-w-3xl mx-auto space-y-5">
+        <div className="bg-white border border-slate-200 rounded-xl px-4 py-3 flex items-center justify-between">
+          <div>
+            <div className="text-sm font-bold text-slate-900">
+              Kiểm tra miệng 5 phút đầu giờ (In-Class SRS 50/50)
+            </div>
+            <div className="text-xs text-slate-500">
+              Trộn {recentInDeck} từ mới buổi trước + {quizDeck.length - recentInDeck} từ cũ 1–2 tuần trước
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2.5">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs font-bold tabular-nums">
+              <Clock className="w-3.5 h-3.5 text-blue-600" />
+              <span>{formatClock(quizSec)}</span>
+              <button
+                type="button"
+                onClick={() => setQuizRunning((r) => !r)}
+                className="ml-1 text-slate-500 hover:text-slate-900"
+              >
+                {quizRunning ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={() => setQuizActive(false)}
+              className="px-3 py-1.5 text-xs font-medium text-slate-600 bg-slate-100 rounded-lg hover:bg-slate-200"
+            >
+              Thoát
+            </button>
+          </div>
+        </div>
+
+        {quizFinished ? (
+          <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <h2 className="text-lg font-bold text-slate-900">
+                Hoàn thành kiểm tra đầu giờ — Đã lưu lịch SRS
+              </h2>
+              <span className="text-lg font-bold text-emerald-600 tabular-nums">
+                {quizResults.filter((r) => r.grade === 'solid').length}/{quizResults.length} thuộc chắc
+              </span>
+            </div>
+            <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
+              {quizResults.map(({ card, grade }) => (
+                <div key={card.id} className="flex items-center justify-between px-4 py-2.5 text-sm">
+                  <div>
+                    <b className="text-slate-900">{card.word}</b>
+                    <span className="text-xs text-slate-500 ml-2">{card.toeic_meaning}</span>
+                  </div>
+                  <div className="flex items-center gap-2 text-xs">
+                    <span className="font-semibold">
+                      {grade === 'solid' ? 'Thuộc chắc' : grade === 'vague' ? 'Nhớ mơ hồ' : 'Quên'}
+                    </span>
+                    <span className="text-slate-400">• Ôn lại {formatDateVi(card.next_review_at)}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={startQuiz}
+                className="inline-flex items-center gap-1 px-4 py-2 text-xs font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded-lg"
+              >
+                <RotateCcw className="w-3.5 h-3.5" /> Chạy lượt mới
+              </button>
+              <button
+                type="button"
+                onClick={() => setQuizActive(false)}
+                className="px-4 py-2 text-xs font-semibold text-white bg-slate-900 rounded-lg"
+              >
+                Xong
+              </button>
+            </div>
+          </div>
+        ) : cur ? (
+          <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-5">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-slate-500 tabular-nums">
+                Thẻ {quizIdx + 1} / {quizDeck.length}
+              </span>
+              <span
+                className={`text-xs font-semibold px-2.5 py-0.5 rounded-full border ${
+                  isRecentVocab(cur)
+                    ? 'bg-blue-50 text-blue-700 border-blue-200'
+                    : 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                }`}
+              >
+                {isRecentVocab(cur) ? 'Từ mới buổi trước' : 'Từ cũ 1–2 tuần trước'}
+              </span>
+            </div>
+
+            <div
+              onClick={() => setQuizFlipped((f) => !f)}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') setQuizFlipped((f) => !f);
+              }}
+              className="p-6 rounded-2xl bg-slate-50 border border-slate-200 text-center space-y-4 cursor-pointer"
+            >
+              <div className="text-3xl font-bold text-slate-900">
+                {cur.word}{' '}
+                {cur.part_of_speech ? (
+                  <span className="text-base font-medium text-slate-500">({cur.part_of_speech})</span>
+                ) : null}
+              </div>
+              <div className="max-w-xl mx-auto p-3.5 bg-white border border-slate-200 rounded-xl text-left text-sm text-slate-800">
+                <div className="text-[11px] font-semibold text-slate-400 uppercase mb-1">
+                  Câu ví dụ ({cur.source_label})
+                </div>
+                "{cur.example_sentence}"
+              </div>
+              {!quizFlipped ? (
+                <span className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-blue-600 text-white rounded-lg">
+                  <Eye className="w-3.5 h-3.5" /> Nhấp vào thẻ để hiện 2 cột nghĩa
+                </span>
+              ) : null}
+            </div>
+
+            {quizFlipped ? (
+              <div className="space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="p-4 rounded-xl bg-rose-50 border border-rose-200">
+                    <div className="flex items-center gap-1.5 text-xs font-semibold text-rose-700 mb-1">
+                      <AlertTriangle className="w-3.5 h-3.5" /> Nghĩa cũ hay nhầm
+                    </div>
+                    <p className="text-sm font-medium text-rose-900">{cur.common_trap_meaning}</p>
+                  </div>
+                  <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200">
+                    <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-700 mb-1">
+                      <CheckCircle2 className="w-3.5 h-3.5" /> Nghĩa công sở TOEIC
+                    </div>
+                    <p className="text-sm font-semibold text-emerald-950">{cur.toeic_meaning}</p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-3 gap-3">
+                  <button
+                    type="button"
+                    onClick={() => void handleGrade('forgot')}
+                    className="py-3 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-900"
+                  >
+                    <div className="text-sm font-bold">1. Quên</div>
+                    <div className="text-[11px] text-rose-700">Ôn lại sau 1 ngày</div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleGrade('vague')}
+                    className="py-3 rounded-xl border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-900"
+                  >
+                    <div className="text-sm font-bold">2. Nhớ mơ hồ</div>
+                    <div className="text-[11px] text-amber-700">Ôn lại sau 3 ngày</div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleGrade('solid')}
+                    className="py-3 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-900"
+                  >
+                    <div className="text-sm font-bold">3. Thuộc chắc</div>
+                    <div className="text-[11px] text-emerald-700">Ôn lại sau 7–14 ngày</div>
+                  </button>
+                </div>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold text-slate-900 tracking-tight">
+            Từ đa nghĩa & Collocations (In-Class SRS)
+          </h1>
+          <p className="text-sm text-slate-500 mt-0.5">
+            Đối chiếu 2 cột Nghĩa cũ hay nhầm vs Nghĩa công sở TOEIC & Kiểm tra miệng 5 phút đầu giờ
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={vocabCards.length === 0}
+            onClick={startQuiz}
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 disabled:opacity-40"
+          >
+            <Sparkles className="w-4 h-4" />
+            <span>Kiểm tra miệng 5 phút (50/50)</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setEditing(null);
+              setWord('');
+              setPos('v.');
+              setTrapMeaning('');
+              setToeicMeaning('');
+              setExample('');
+              setSource('ETS 2022');
+              setCohort('recent');
+              setModalOpen(true);
+            }}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Thêm từ mới</span>
+          </button>
+        </div>
+      </div>
+
+      <div className="bg-white border border-slate-200 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3">
+        <div className="relative flex-1 min-w-[220px]">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Tìm từ vựng, nghĩa hay câu ví dụ..."
+            className="w-full pl-9 pr-3 py-1.5 text-sm border border-slate-200 rounded-lg"
+          />
+        </div>
+
+        <div className="inline-flex bg-slate-100 p-0.5 rounded-lg border border-slate-200">
+          {([
+            ['all', `Tất cả (${vocabCards.length})`],
+            ['recent', 'Từ mới'],
+            ['older', 'Từ cũ 1–2 tuần'],
+          ] as const).map(([k, lbl]) => (
+            <button
+              key={k}
+              type="button"
+              onClick={() => setCohortFilter(k)}
+              className={`px-3 py-1 rounded-md text-xs font-medium ${
+                cohortFilter === k ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
+              }`}
+            >
+              {lbl}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        {filtered.map((card) => (
+          <div
+            key={card.id}
+            className="bg-white border border-slate-200 rounded-xl p-4 space-y-3"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="text-lg font-bold text-slate-900">{card.word}</span>
+                  {card.part_of_speech ? (
+                    <span className="text-xs px-1.5 py-0.5 bg-slate-100 text-slate-600 rounded">
+                      {card.part_of_speech}
+                    </span>
+                  ) : null}
+                  <span
+                    className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border ${
+                      isRecentVocab(card)
+                        ? 'bg-blue-50 text-blue-700 border-blue-200'
+                        : 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                    }`}
+                  >
+                    {isRecentVocab(card) ? 'Mới' : '1–2 tuần trước'}
+                  </span>
+                </div>
+                <div className="text-[11px] text-slate-400 mt-0.5 tabular-nums">
+                  {card.source_label} • Mức {card.mastery_level}/5 • Ôn tiếp:{' '}
+                  {formatDateVi(card.next_review_at)}
+                </div>
+              </div>
+
+              <div className="flex gap-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditing(card);
+                    setWord(card.word);
+                    setPos(card.part_of_speech ?? '');
+                    setTrapMeaning(card.common_trap_meaning);
+                    setToeicMeaning(card.toeic_meaning);
+                    setExample(card.example_sentence);
+                    setSource(card.source_label);
+                    setCohort(card.cohort);
+                    setModalOpen(true);
+                  }}
+                  className="p-1.5 text-slate-400 hover:text-blue-600 rounded-lg"
+                >
+                  <Edit3 className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDeleteTarget(card)}
+                  className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200">
+                <div className="text-[11px] font-semibold text-rose-700 mb-0.5">
+                  Nghĩa cũ hay nhầm
+                </div>
+                <div className="text-xs font-medium text-rose-900">
+                  {card.common_trap_meaning}
+                </div>
+              </div>
+              <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200">
+                <div className="text-[11px] font-semibold text-emerald-700 mb-0.5">
+                  Nghĩa công sở TOEIC
+                </div>
+                <div className="text-xs font-semibold text-emerald-950">{card.toeic_meaning}</div>
+              </div>
+            </div>
+
+            <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-100 text-xs text-slate-700 flex items-start gap-2">
+              <BookOpen className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
+              <span>"{card.example_sentence}"</span>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <Modal
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        title={editing ? 'Chỉnh sửa thẻ từ' : 'Thêm từ đa nghĩa / Collocation'}
+      >
+        <form onSubmit={handleSaveCard} className="space-y-3.5">
+          <div className="grid grid-cols-3 gap-3">
+            <input
+              type="text"
+              required
+              value={word}
+              onChange={(e) => setWord(e.target.value)}
+              placeholder="Từ vựng *"
+              className="col-span-2 px-3 py-2 text-sm border border-slate-200 rounded-lg"
+            />
+            <input
+              type="text"
+              value={pos}
+              onChange={(e) => setPos(e.target.value)}
+              placeholder="Loại từ (v./n.)"
+              className="px-3 py-2 text-sm border border-slate-200 rounded-lg"
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <input
+              type="text"
+              required
+              value={trapMeaning}
+              onChange={(e) => setTrapMeaning(e.target.value)}
+              placeholder="Nghĩa cũ hay nhầm *"
+              className="px-3 py-2 text-sm bg-rose-50/40 border border-rose-200 rounded-lg"
+            />
+            <input
+              type="text"
+              required
+              value={toeicMeaning}
+              onChange={(e) => setToeicMeaning(e.target.value)}
+              placeholder="Nghĩa công sở TOEIC *"
+              className="px-3 py-2 text-sm bg-emerald-50/40 border border-emerald-200 rounded-lg"
+            />
+          </div>
+          <textarea
+            rows={2}
+            required
+            value={example}
+            onChange={(e) => setExample(e.target.value)}
+            placeholder="Câu ví dụ gốc ETS *"
+            className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+          />
+          <div className="grid grid-cols-2 gap-3">
+            <input
+              type="text"
+              value={source}
+              onChange={(e) => setSource(e.target.value)}
+              placeholder="Nguồn đề"
+              className="px-3 py-2 text-sm border border-slate-200 rounded-lg"
+            />
+            <select
+              value={cohort}
+              onChange={(e) => setCohort(e.target.value as 'recent' | 'older')}
+              className="px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg"
+            >
+              <option value="recent">Từ mới buổi trước</option>
+              <option value="older">Từ cũ 1–2 tuần trước</option>
+            </select>
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setModalOpen(false)}
+              className="px-4 py-2 text-xs font-medium text-slate-600 bg-white border border-slate-200 rounded-lg"
+            >
+              Hủy
+            </button>
+            <button
+              type="submit"
+              className="px-4 py-2 text-xs font-semibold text-white bg-blue-600 rounded-lg"
+            >
+              Lưu thẻ từ
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      <ConfirmModal
+        open={Boolean(deleteTarget)}
+        title="Xóa thẻ từ?"
+        message={deleteTarget ? `Xóa từ "${deleteTarget.word}" khỏi kho SRS?` : ''}
+        confirmLabel="Xóa"
+        onConfirm={() => {
+          if (deleteTarget) void onDeleteCard(deleteTarget.id);
+          setDeleteTarget(null);
+        }}
+        onCancel={() => setDeleteTarget(null)}
+      />
+    </div>
+  );
+};

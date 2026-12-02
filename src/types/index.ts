@@ -1,0 +1,254 @@
+export type ToeicPart = 1 | 2 | 3 | 4 | 5 | 6 | 7;
+
+export const ERROR_TAGS = [
+  'Mẹo hỏng (nhìn 1 từ trước–sau)',
+  'Tách sai cụm S–V–O',
+  'Từ đa nghĩa',
+  'Đoán bừa Part 7',
+  'Bẫy đồng âm/lặp từ',
+  'Đọc chậm 8s Part 3–4',
+  'Bẫy Paraphrasing',
+  'Thiếu giờ',
+] as const;
+
+export type ErrorTag = (typeof ERROR_TAGS)[number];
+export type AnswerOption = 'A' | 'B' | 'C' | 'D';
+export type AssignmentType = 'micro_homework' | 'mini_test' | 'full_test' | 'weakness_drill';
+export type ErrorStatus = 'new' | 'reviewing' | 'mastered';
+export type SubmissionStatus = 'submitted' | 'reviewed';
+export type ChunkType = 'subject' | 'verb' | 'distractor' | 'evidence';
+
+export interface VisualChunkSpan {
+  id: string;
+  target: 'question' | 'passage';
+  start: number;
+  end: number;
+  type: ChunkType;
+}
+
+export interface StudentRecord {
+  id: string;
+  name: string;
+  pin_code: string;
+  current_listening: number;
+  current_reading: number;
+  target_score: number;
+  created_at: string;
+}
+
+export interface ScoreCheckpointRecord {
+  id: string;
+  student_id: string;
+  label: string;
+  listening: number;
+  reading: number;
+  recorded_at: string;
+  note?: string;
+}
+
+export interface AssignmentRecord {
+  id: string;
+  code: string;
+  title: string;
+  type: AssignmentType;
+  time_limit_minutes: number;
+  show_result_immediately: boolean;
+  student_id: string | null;
+  created_at: string;
+}
+
+export interface QuestionRecord {
+  id: string;
+  assignment_id: string;
+  order_index: number;
+  part: ToeicPart;
+  source_label: string;
+  passage_text?: string | null;
+  audio_url?: string | null;
+  question_text: string;
+  options: Record<AnswerOption, string>;
+  correct_option: AnswerOption;
+  explanation: string;
+  evidence_sentence?: string | null;
+}
+
+export type StudentQuestionPayload = Omit<
+  QuestionRecord,
+  'correct_option' | 'explanation' | 'evidence_sentence'
+>;
+
+export interface TimeLogByPartSeconds {
+  part1?: number;
+  part2?: number;
+  part3?: number;
+  part4?: number;
+  part5?: number;
+  part6?: number;
+  part7_single?: number;
+  part7_double?: number;
+  part7_triple?: number;
+}
+
+export interface SubmissionRecord {
+  id: string;
+  assignment_id: string;
+  student_id: string;
+  started_at: string;
+  submitted_at: string;
+  total_seconds: number;
+  score_correct: number;
+  score_total: number;
+  tab_switch_count: number;
+  time_log_by_part: TimeLogByPartSeconds;
+  status: SubmissionStatus;
+}
+
+export interface SubmissionAnswerRecord {
+  id: string;
+  submission_id: string;
+  question_id: string;
+  selected_option: AnswerOption | null;
+  initial_option?: AnswerOption | null;
+  is_correct: boolean;
+  is_lucky_guess: boolean;
+  time_spent_seconds: number;
+  answer_change_count: number;
+  audio_replay_count: number;
+}
+
+export interface ErrorBankRecord {
+  id: string;
+  student_id: string;
+  question_id?: string | null;
+  source_label: string;
+  part: ToeicPart;
+  question_text: string;
+  passage_text?: string | null;
+  options: Record<AnswerOption, string>;
+  correct_option: AnswerOption;
+  selected_option?: AnswerOption | null;
+  explanation: string;
+  evidence_sentence?: string | null;
+  error_tags: ErrorTag[];
+  teacher_note: string;
+  status: ErrorStatus;
+  consecutive_correct_count: number;
+  visual_chunks: VisualChunkSpan[];
+  created_at: string;
+}
+
+export interface VocabCardRecord {
+  id: string;
+  student_id: string;
+  word: string;
+  part_of_speech?: string;
+  common_trap_meaning: string;
+  toeic_meaning: string;
+  example_sentence: string;
+  source_label: string;
+  cohort: 'recent' | 'older';
+  next_review_at: string;
+  mastery_level: number;
+  created_at: string;
+}
+
+export interface TeacherProfile {
+  id: string;
+  email: string;
+  name: string;
+  mode: 'demo' | 'supabase';
+}
+
+export interface StudentPublicExamInfo {
+  id: string;
+  code: string;
+  title: string;
+  type: AssignmentType;
+  time_limit_minutes: number;
+  show_result_immediately: boolean;
+  student_name: string | null;
+  question_count: number;
+}
+
+export interface StudentExamStartPayload {
+  assignment: Omit<AssignmentRecord, 'student_id' | 'created_at'>;
+  student: { id: string; name: string };
+  questions: StudentQuestionPayload[];
+}
+
+export interface StudentAnswerSubmitItem {
+  question_id: string;
+  selected_option: AnswerOption | null;
+  initial_option: AnswerOption | null;
+  is_lucky_guess: boolean;
+  time_spent_seconds: number;
+  answer_change_count: number;
+  audio_replay_count: number;
+}
+
+export interface StudentSubmissionResult {
+  submission_id: string;
+  assignment_title: string;
+  student_name: string;
+  score_correct: number;
+  score_total: number;
+  total_seconds: number;
+  show_result_immediately: boolean;
+  review_items: Array<{
+    question_id: string;
+    order_index: number;
+    part: ToeicPart;
+    source_label: string;
+    question_text: string;
+    options: Record<AnswerOption, string>;
+    selected_option: AnswerOption | null;
+    correct_option: AnswerOption;
+    is_correct: boolean;
+    is_lucky_guess: boolean;
+    explanation: string;
+    evidence_sentence?: string | null;
+  }>;
+}
+
+export interface WorkspaceSnapshot {
+  students: StudentRecord[];
+  checkpoints: ScoreCheckpointRecord[];
+  assignments: AssignmentRecord[];
+  questions: QuestionRecord[];
+  submissions: SubmissionRecord[];
+  submissionAnswers: SubmissionAnswerRecord[];
+  errorBank: ErrorBankRecord[];
+  vocabCards: VocabCardRecord[];
+}
+
+export type TeacherTab = 'submissions' | 'assignments' | 'error-bank' | 'analytics' | 'vocab';
+
+export const ASSIGNMENT_TYPE_LABELS: Record<AssignmentType, string> = {
+  micro_homework: 'Micro-Homework 15p',
+  mini_test: 'Mini Test',
+  full_test: 'Full Test',
+  weakness_drill: 'Weakness Drill',
+};
+
+export const PART_TIME_TARGETS = [
+  { key: 'part5' as const, label: 'Part 5', targetMinutes: 14, fullLabel: 'Part 5 (≤ 14 phút)' },
+  { key: 'part6' as const, label: 'Part 6', targetMinutes: 8, fullLabel: 'Part 6 (≤ 8 phút)' },
+  {
+    key: 'part7_single' as const,
+    label: 'P7 Single',
+    targetMinutes: 30,
+    fullLabel: 'Part 7 Single (≤ 30 phút)',
+  },
+  {
+    key: 'part7_double' as const,
+    label: 'P7 Double',
+    targetMinutes: 12,
+    fullLabel: 'Part 7 Double (≤ 12 phút)',
+  },
+  {
+    key: 'part7_triple' as const,
+    label: 'P7 Triple',
+    targetMinutes: 11,
+    fullLabel: 'Part 7 Triple (11 phút cuối)',
+  },
+] as const;

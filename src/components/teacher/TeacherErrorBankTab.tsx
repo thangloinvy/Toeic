@@ -1,0 +1,559 @@
+import React, { useMemo, useState } from 'react';
+import {
+  FilterX,
+  Flame,
+  Plus,
+  Search,
+  Sparkles,
+  Trash2,
+} from 'lucide-react';
+import {
+  AnswerOption,
+  ERROR_TAGS,
+  ErrorBankRecord,
+  ErrorStatus,
+  ErrorTag,
+  StudentRecord,
+  ToeicPart,
+} from '../../types';
+import { ConfirmModal } from '../ui/ConfirmModal';
+import { Modal } from '../ui/Modal';
+
+interface TeacherErrorBankTabProps {
+  errorBank: ErrorBankRecord[];
+  students: StudentRecord[];
+  onAddErrorItem: (item: Omit<ErrorBankRecord, 'id' | 'created_at'>) => Promise<void>;
+  onUpdateErrorItem: (id: string, patch: Partial<ErrorBankRecord>) => Promise<void>;
+  onDeleteErrorItem: (id: string) => Promise<void>;
+  onBuildDrillFromErrorIds: (ids: string[]) => void;
+}
+
+const STATUS_BADGE: Record<ErrorStatus, { label: string; cls: string }> = {
+  new: { label: 'Mới sai', cls: 'bg-rose-50 text-rose-700 border-rose-200' },
+  reviewing: { label: 'Đang luyện lại', cls: 'bg-amber-50 text-amber-700 border-amber-200' },
+  mastered: { label: 'Đã vượt qua', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+};
+
+export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
+  errorBank,
+  students,
+  onAddErrorItem,
+  onUpdateErrorItem,
+  onDeleteErrorItem,
+  onBuildDrillFromErrorIds,
+}) => {
+  const [search, setSearch] = useState('');
+  const [partFilter, setPartFilter] = useState<ToeicPart | 'all'>('all');
+  const [statusFilter, setStatusFilter] = useState<ErrorStatus | 'untagged' | 'all'>('all');
+  const [tagFilter, setTagFilter] = useState<ErrorTag | 'all'>('all');
+  const [selectedIds, setSelectedIds] = useState<Record<string, boolean>>({});
+
+  const [addModalOpen, setAddModalOpen] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<ErrorBankRecord | null>(null);
+
+  // Manual quick-add form
+  const [mStudentId, setMStudentId] = useState(students[0]?.id ?? '');
+  const [mSource, setMSource] = useState('ETS 2022 – Test 2 – Q');
+  const [mPart, setMPart] = useState<ToeicPart>(5);
+  const [mQuestion, setMQuestion] = useState('');
+  const [mOptions, setMOptions] = useState<Record<AnswerOption, string>>({
+    A: '',
+    B: '',
+    C: '',
+    D: '',
+  });
+  const [mCorrect, setMCorrect] = useState<AnswerOption>('A');
+  const [mSelected, setMSelected] = useState<AnswerOption>('B');
+  const [mTags, setMTags] = useState<ErrorTag[]>(['Mẹo hỏng (nhìn 1 từ trước–sau)']);
+  const [mNote, setMNote] = useState('');
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return errorBank.filter((item) => {
+      if (partFilter !== 'all' && item.part !== partFilter) return false;
+      if (statusFilter === 'untagged' && item.error_tags.length > 0) return false;
+      if (
+        statusFilter !== 'all' &&
+        statusFilter !== 'untagged' &&
+        item.status !== statusFilter
+      ) {
+        return false;
+      }
+      if (tagFilter !== 'all' && !item.error_tags.includes(tagFilter)) return false;
+      if (q) {
+        const hay = `${item.source_label} ${item.question_text} ${item.teacher_note}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [errorBank, search, partFilter, statusFilter, tagFilter]);
+
+  const untaggedCount = errorBank.filter((e) => e.error_tags.length === 0).length;
+  const selectedIdList = Object.entries(selectedIds)
+    .filter(([, v]) => v)
+    .map(([k]) => k);
+
+  const handleToggleTag = (item: ErrorBankRecord, tag: ErrorTag) => {
+    const exists = item.error_tags.includes(tag);
+    const next = exists
+      ? item.error_tags.filter((t) => t !== tag)
+      : [...item.error_tags, tag];
+    void onUpdateErrorItem(item.id, { error_tags: next });
+  };
+
+  const handleSaveManual = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!mQuestion.trim()) return;
+    await onAddErrorItem({
+      student_id: mStudentId || students[0]?.id || 'stu-01',
+      question_id: null,
+      source_label: mSource.trim() || 'ETS Manual',
+      part: mPart,
+      question_text: mQuestion.trim(),
+      passage_text: null,
+      options: {
+        A: mOptions.A.trim() || 'Option A',
+        B: mOptions.B.trim() || 'Option B',
+        C: mOptions.C.trim() || 'Option C',
+        D: mOptions.D.trim() || 'Option D',
+      },
+      correct_option: mCorrect,
+      selected_option: mSelected,
+      explanation: mNote.trim(),
+      evidence_sentence: null,
+      error_tags: mTags,
+      teacher_note: mNote.trim(),
+      status: 'new',
+      consecutive_correct_count: 0,
+      visual_chunks: [],
+    });
+    setAddModalOpen(false);
+    setMQuestion('');
+    setMNote('');
+  };
+
+  return (
+    <div className="space-y-5">
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold text-slate-900 tracking-tight">
+            Kho Câu yếu (Error Bank)
+          </h1>
+          <p className="text-sm text-slate-500 mt-0.5">
+            Tự động đồng bộ từ bài nộp học sinh ({errorBank.length} câu •{' '}
+            <b className="text-blue-700">{untaggedCount} câu chờ gắn nhãn</b>)
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {selectedIdList.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => onBuildDrillFromErrorIds(selectedIdList)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700"
+            >
+              <Flame className="w-3.5 h-3.5" />
+              <span>Tạo bài Weakness Drill ({selectedIdList.length} câu)</span>
+            </button>
+          ) : filtered.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => onBuildDrillFromErrorIds(filtered.map((f) => f.id))}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded-lg hover:bg-blue-100"
+            >
+              <Flame className="w-3.5 h-3.5" />
+              <span>Tạo Drill từ {filtered.length} câu đang lọc</span>
+            </button>
+          ) : null}
+
+          <button
+            type="button"
+            onClick={() => setAddModalOpen(true)}
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Thêm câu yếu</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Filters */}
+      <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+          <div className="relative">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Tìm nguồn đề, câu hỏi, ghi chú..."
+              className="w-full pl-9 pr-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+          </div>
+
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value as ErrorStatus | 'untagged' | 'all')}
+            className="px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg"
+          >
+            <option value="all">Tất cả trạng thái</option>
+            <option value="untagged">Chờ gắn nhãn ({untaggedCount})</option>
+            <option value="new">Mới sai</option>
+            <option value="reviewing">Đang luyện lại</option>
+            <option value="mastered">Đã vượt qua</option>
+          </select>
+
+          <select
+            value={tagFilter}
+            onChange={(e) => setTagFilter(e.target.value as ErrorTag | 'all')}
+            className="px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg"
+          >
+            <option value="all">Tất cả nhãn lỗi</option>
+            {ERROR_TAGS.map((t) => (
+              <option key={t} value={t}>
+                {t}
+              </option>
+            ))}
+          </select>
+
+          <div className="flex items-center gap-1 overflow-x-auto">
+            <button
+              type="button"
+              onClick={() => setPartFilter('all')}
+              className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border ${
+                partFilter === 'all'
+                  ? 'bg-slate-900 text-white border-slate-900'
+                  : 'bg-white text-slate-600 border-slate-200'
+              }`}
+            >
+              All
+            </button>
+            {([1, 2, 3, 4, 5, 6, 7] as ToeicPart[]).map((p) => (
+              <button
+                key={p}
+                type="button"
+                onClick={() => setPartFilter(p)}
+                className={`px-2 py-1.5 rounded-lg text-xs font-medium border ${
+                  partFilter === p
+                    ? 'bg-blue-600 text-white border-blue-600'
+                    : 'bg-white text-slate-600 border-slate-200'
+                }`}
+              >
+                P{p}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {(search || partFilter !== 'all' || statusFilter !== 'all' || tagFilter !== 'all') ? (
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={() => {
+                setSearch('');
+                setPartFilter('all');
+                setStatusFilter('all');
+                setTagFilter('all');
+              }}
+              className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-slate-900"
+            >
+              <FilterX className="w-3.5 h-3.5" />
+              <span>Xóa bộ lọc</span>
+            </button>
+          </div>
+        ) : null}
+      </div>
+
+      {/* Error Bank List */}
+      <div className="space-y-3">
+        {filtered.map((item) => {
+          const st = STATUS_BADGE[item.status];
+          const waitingTag = item.error_tags.length === 0;
+          const stu = students.find((s) => s.id === item.student_id);
+
+          return (
+            <div
+              key={item.id}
+              className="bg-white border border-slate-200 rounded-xl p-4 space-y-3"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(selectedIds[item.id])}
+                    onChange={(e) =>
+                      setSelectedIds((p) => ({ ...p, [item.id]: e.target.checked }))
+                    }
+                    className="w-4 h-4 rounded border-slate-300 text-blue-600"
+                    title="Chọn câu này để tạo bài Weakness Drill"
+                  />
+                  <span className="px-2 py-0.5 text-xs font-bold bg-slate-900 text-white rounded">
+                    Part {item.part}
+                  </span>
+                  <span className="text-xs font-semibold text-slate-800">{item.source_label}</span>
+                  {stu ? (
+                    <span className="text-xs text-slate-500">• HS: {stu.name}</span>
+                  ) : null}
+                  {waitingTag ? (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-bold bg-blue-50 text-blue-700 border border-blue-200 rounded-full">
+                      <Sparkles className="w-3 h-3" /> Chờ gắn nhãn
+                    </span>
+                  ) : null}
+                  <span className="text-[11px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 tabular-nums">
+                    Đúng liên tiếp: {item.consecutive_correct_count}/2
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <select
+                    value={item.status}
+                    onChange={(e) =>
+                      void onUpdateErrorItem(item.id, { status: e.target.value as ErrorStatus })
+                    }
+                    className={`text-xs font-semibold px-2.5 py-1 rounded-full border ${st.cls}`}
+                  >
+                    <option value="new">Mới sai</option>
+                    <option value="reviewing">Đang luyện lại</option>
+                    <option value="mastered">Đã vượt qua</option>
+                  </select>
+
+                  <button
+                    type="button"
+                    onClick={() => setDeleteTarget(item)}
+                    className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg"
+                    title="Xóa"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+
+              <p className="text-sm font-medium text-slate-900">{item.question_text}</p>
+
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 text-xs">
+                {(['A', 'B', 'C', 'D'] as const).map((opt) => {
+                  const isCorrect = opt === item.correct_option;
+                  const isSel = opt === item.selected_option;
+                  return (
+                    <div
+                      key={opt}
+                      className={`px-2.5 py-1.5 rounded-lg border truncate ${
+                        isCorrect
+                          ? 'bg-emerald-50 border-emerald-300 text-emerald-900 font-semibold'
+                          : isSel
+                            ? 'bg-rose-50 border-rose-300 text-rose-900'
+                            : 'bg-slate-50 border-slate-200 text-slate-600'
+                      }`}
+                    >
+                      <b>{opt}.</b> {item.options[opt]}
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {ERROR_TAGS.map((tag) => {
+                  const active = item.error_tags.includes(tag);
+                  return (
+                    <button
+                      key={tag}
+                      type="button"
+                      onClick={() => handleToggleTag(item, tag)}
+                      className={`px-2 py-0.5 rounded-full text-[11px] font-medium border transition-colors ${
+                        active
+                          ? 'bg-blue-600 text-white border-blue-600'
+                          : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                      }`}
+                    >
+                      {tag}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {item.teacher_note ? (
+                <p className="text-xs text-slate-600 bg-slate-50 border border-slate-100 rounded-lg px-3 py-2">
+                  <b>Ghi chú GV:</b> {item.teacher_note}
+                </p>
+              ) : null}
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Add Manual Modal */}
+      <Modal
+        open={addModalOpen}
+        onClose={() => setAddModalOpen(false)}
+        title="Thêm câu yếu thủ công vào Error Bank"
+      >
+        <form onSubmit={handleSaveManual} className="space-y-4">
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Học sinh</label>
+              <select
+                value={mStudentId}
+                onChange={(e) => setMStudentId(e.target.value)}
+                className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg"
+              >
+                {students.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Nguồn đề</label>
+              <input
+                type="text"
+                value={mSource}
+                onChange={(e) => setMSource(e.target.value)}
+                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">Part</label>
+            <div className="grid grid-cols-7 gap-1">
+              {([1, 2, 3, 4, 5, 6, 7] as ToeicPart[]).map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => setMPart(p)}
+                  className={`py-1.5 text-xs font-bold rounded border ${
+                    mPart === p ? 'bg-blue-600 text-white border-blue-600' : 'bg-white border-slate-200'
+                  }`}
+                >
+                  P{p}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <textarea
+            rows={2}
+            required
+            value={mQuestion}
+            onChange={(e) => setMQuestion(e.target.value)}
+            placeholder="Nội dung câu hỏi tiếng Anh *"
+            className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+          />
+
+          <div className="grid grid-cols-2 gap-2">
+            {(['A', 'B', 'C', 'D'] as const).map((opt) => (
+              <input
+                key={opt}
+                type="text"
+                value={mOptions[opt]}
+                onChange={(e) => setMOptions((p) => ({ ...p, [opt]: e.target.value }))}
+                placeholder={`Đáp án ${opt}`}
+                className="px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg"
+              />
+            ))}
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Đáp án đúng</label>
+              <select
+                value={mCorrect}
+                onChange={(e) => setMCorrect(e.target.value as AnswerOption)}
+                className="w-full px-3 py-1.5 text-sm bg-white border border-slate-200 rounded-lg"
+              >
+                {(['A', 'B', 'C', 'D'] as const).map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">HS chọn</label>
+              <select
+                value={mSelected}
+                onChange={(e) => setMSelected(e.target.value as AnswerOption)}
+                className="w-full px-3 py-1.5 text-sm bg-white border border-slate-200 rounded-lg"
+              >
+                {(['A', 'B', 'C', 'D'] as const).map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">Nhãn lỗi</label>
+            <div className="flex flex-wrap gap-1.5">
+              {ERROR_TAGS.map((t) => {
+                const active = mTags.includes(t);
+                return (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() =>
+                      setMTags((prev) =>
+                        prev.includes(t) ? prev.filter((x) => x !== t) : [...prev, t]
+                      )
+                    }
+                    className={`px-2.5 py-1 rounded-full text-xs border ${
+                      active
+                        ? 'bg-blue-600 text-white border-blue-600'
+                        : 'bg-white text-slate-600 border-slate-200'
+                    }`}
+                  >
+                    {t}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <input
+            type="text"
+            value={mNote}
+            onChange={(e) => setMNote(e.target.value)}
+            placeholder="Ghi chú quy tắc sửa..."
+            className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+          />
+
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setAddModalOpen(false)}
+              className="px-4 py-2 text-xs font-medium text-slate-600 bg-white border border-slate-200 rounded-lg"
+            >
+              Hủy
+            </button>
+            <button
+              type="submit"
+              className="px-4 py-2 text-xs font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700"
+            >
+              Lưu vào Error Bank
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      <ConfirmModal
+        open={Boolean(deleteTarget)}
+        title="Xóa câu yếu?"
+        message={
+          deleteTarget
+            ? `Bạn chắc chắn muốn xóa câu "${deleteTarget.source_label}" khỏi Error Bank?`
+            : ''
+        }
+        confirmLabel="Xóa"
+        onConfirm={() => {
+          if (deleteTarget) void onDeleteErrorItem(deleteTarget.id);
+          setDeleteTarget(null);
+        }}
+        onCancel={() => setDeleteTarget(null)}
+      />
+    </div>
+  );
+};

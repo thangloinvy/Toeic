@@ -1,0 +1,649 @@
+import React, { useMemo, useState } from 'react';
+import {
+  AlertCircle,
+  Award,
+  Copy,
+  FileSpreadsheet,
+  MessageSquareShare,
+  Plus,
+  Printer,
+  Target,
+  TrendingUp,
+  UserPlus,
+} from 'lucide-react';
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  Legend,
+  Line,
+  LineChart,
+  ReferenceLine,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
+import {
+  ScoreCheckpointRecord,
+  StudentRecord,
+  WorkspaceSnapshot,
+} from '../../types';
+import {
+  buildStudentOverallZaloReport,
+  computeGlobalErrorTagStats,
+} from '../../utils/reporting';
+import { formatDateVi, getTodayDateString } from '../../utils/srs';
+import { Modal } from '../ui/Modal';
+
+interface TeacherAnalyticsTabProps {
+  workspace: WorkspaceSnapshot;
+  onUpsertStudent: (
+    student: Omit<StudentRecord, 'id' | 'created_at'> & { id?: string }
+  ) => Promise<void>;
+  onAddCheckpoint: (cp: Omit<ScoreCheckpointRecord, 'id'>) => Promise<void>;
+  onNotify: (msg: string) => void;
+}
+
+export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
+  workspace,
+  onUpsertStudent,
+  onAddCheckpoint,
+  onNotify,
+}) => {
+  const [selectedStudentId, setSelectedStudentId] = useState(
+    workspace.students[0]?.id ?? ''
+  );
+  const [studentModalOpen, setStudentModalOpen] = useState(false);
+  const [cpModalOpen, setCpModalOpen] = useState(false);
+  const [zaloModalOpen, setZaloModalOpen] = useState(false);
+
+  const student =
+    workspace.students.find((s) => s.id === selectedStudentId) ?? workspace.students[0];
+
+  // Student form state
+  const [sName, setSName] = useState('');
+  const [sPin, setSPin] = useState('');
+  const [sL, setSL] = useState(300);
+  const [sR, setSR] = useState(160);
+  const [sTarget, setSTarget] = useState(600);
+
+  // Checkpoint form state
+  const [cpLabel, setCpLabel] = useState('');
+  const [cpDate, setCpDate] = useState(getTodayDateString());
+  const [cpL, setCpL] = useState(330);
+  const [cpR, setCpR] = useState(210);
+  const [cpNote, setCpNote] = useState('');
+
+  const studentCps = useMemo(() => {
+    if (!student) return [];
+    return [...workspace.checkpoints]
+      .filter((c) => c.student_id === student.id)
+      .sort((a, b) => a.recorded_at.localeCompare(b.recorded_at))
+      .map((c) => ({
+        ...c,
+        total: c.listening + c.reading,
+      }));
+  }, [workspace.checkpoints, student]);
+
+  const studentErrors = useMemo(
+    () =>
+      student
+        ? workspace.errorBank.filter((e) => e.student_id === student.id)
+        : workspace.errorBank,
+    [workspace.errorBank, student]
+  );
+
+  const studentSubmissions = useMemo(
+    () =>
+      student
+        ? workspace.submissions.filter((s) => s.student_id === student.id)
+        : [],
+    [workspace.submissions, student]
+  );
+
+  const tagStats = useMemo(
+    () => computeGlobalErrorTagStats(studentErrors),
+    [studentErrors]
+  );
+
+  const currentTotal = student
+    ? student.current_listening + student.current_reading
+    : 0;
+  const firstCp = studentCps[0];
+  const initialTotal = firstCp ? firstCp.total : currentTotal;
+  const delta = currentTotal - initialTotal;
+  const unresolvedErrors = studentErrors.filter((e) => e.status !== 'mastered');
+  const masteredErrors = studentErrors.filter((e) => e.status === 'mastered');
+
+  const avgAccuracy = useMemo(() => {
+    let correct = 0;
+    let total = 0;
+    studentSubmissions.forEach((s) => {
+      correct += s.score_correct;
+      total += s.score_total;
+    });
+    return total > 0 ? Math.round((correct / total) * 100) : 0;
+  }, [studentSubmissions]);
+
+  const zaloSummary = useMemo(() => {
+    if (!student) return '';
+    return buildStudentOverallZaloReport({
+      student,
+      checkpoints: workspace.checkpoints,
+      errorBank: workspace.errorBank,
+    });
+  }, [student, workspace.checkpoints, workspace.errorBank]);
+
+  const handleExportStudentCsv = () => {
+    if (!student) return;
+    const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const headers = ['Part', 'Nguồn đề', 'Câu hỏi', 'HS chọn', 'Đáp án đúng', 'Trạng thái', 'Nhãn lỗi', 'Ghi chú'];
+    const lines = [headers.map(esc).join(',')];
+    studentErrors.forEach((e) => {
+      lines.push(
+        [
+          `Part ${e.part}`,
+          e.source_label,
+          e.question_text,
+          e.selected_option ?? '',
+          e.correct_option,
+          e.status,
+          e.error_tags.join(' | '),
+          e.teacher_note,
+        ]
+          .map(esc)
+          .join(',')
+      );
+    });
+    const blob = new Blob(['\uFEFF' + lines.join('\n')], {
+      type: 'text/csv;charset=utf-8;',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `Tong-quan-loi-${student.name.replace(/\s+/g, '-')}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    onNotify('Đã xuất file CSV tổng hợp lỗi học sinh!');
+  };
+
+  const handleSaveStudent = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await onUpsertStudent({
+      name: sName.trim() || 'Học sinh mới',
+      pin_code: sPin.trim() || '1234',
+      current_listening: Number(sL) || 300,
+      current_reading: Number(sR) || 160,
+      target_score: Number(sTarget) || 600,
+    });
+    setStudentModalOpen(false);
+  };
+
+  const handleSaveCheckpoint = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!student) return;
+    await onAddCheckpoint({
+      student_id: student.id,
+      label: cpLabel.trim() || `Checkpoint ${formatDateVi(cpDate)}`,
+      listening: Number(cpL) || 300,
+      reading: Number(cpR) || 160,
+      recorded_at: cpDate,
+      note: cpNote.trim() || undefined,
+    });
+    setCpLabel('');
+    setCpNote('');
+    setCpModalOpen(false);
+  };
+
+  return (
+    <div className="space-y-5">
+      {/* Header + Student Selector + 3 Report Buttons */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <div>
+            <h1 className="text-xl font-semibold text-slate-900 tracking-tight">
+              Phân tích dài hạn & Tổng quan Học sinh
+            </h1>
+            <p className="text-sm text-slate-500 mt-0.5">
+              Theo dõi tiến độ điểm số và thống kê gốc rễ lỗi tổng hợp từ mọi bài nộp online
+            </p>
+          </div>
+          {workspace.students.length > 0 ? (
+            <select
+              value={student?.id ?? ''}
+              onChange={(e) => setSelectedStudentId(e.target.value)}
+              className="no-print px-3 py-1.5 text-sm font-semibold bg-white border border-slate-200 rounded-lg"
+            >
+              {workspace.students.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name} (PIN: {s.pin_code})
+                </option>
+              ))}
+            </select>
+          ) : null}
+        </div>
+
+        <div className="no-print flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setZaloModalOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg hover:bg-emerald-100"
+          >
+            <MessageSquareShare className="w-3.5 h-3.5" />
+            <span>Copy báo cáo gửi Zalo</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50"
+          >
+            <Printer className="w-3.5 h-3.5" />
+            <span>Xuất PDF / In</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleExportStudentCsv}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50"
+          >
+            <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+            <span>Xuất CSV / Excel</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setCpModalOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Ghi mốc điểm</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setSName('');
+              setSPin(String(Math.floor(1000 + Math.random() * 9000)));
+              setStudentModalOpen(true);
+            }}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50"
+          >
+            <UserPlus className="w-3.5 h-3.5" />
+            <span>Thêm HS</span>
+          </button>
+        </div>
+      </div>
+
+      {/* 4 KPI Cards */}
+      {student ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 print-break-inside-avoid">
+          <div className="bg-white border border-slate-200 rounded-xl p-4">
+            <div className="flex items-center justify-between text-xs font-medium text-slate-500 uppercase">
+              <span>Điểm hiện tại / Mục tiêu</span>
+              <Target className="w-4 h-4 text-blue-600" />
+            </div>
+            <div className="mt-2 flex items-baseline gap-2">
+              <span className="text-2xl font-bold text-slate-900 tabular-nums">{currentTotal}</span>
+              <span className="text-sm text-slate-400 tabular-nums">/ {student.target_score}</span>
+              <span className="ml-auto text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 tabular-nums">
+                {delta >= 0 ? `+${delta}` : delta}
+              </span>
+            </div>
+            <div className="mt-2 text-xs text-slate-600 tabular-nums">
+              Listening <b>{student.current_listening}</b> • Reading <b>{student.current_reading}</b>
+            </div>
+          </div>
+
+          <div className="bg-white border border-slate-200 rounded-xl p-4">
+            <div className="flex items-center justify-between text-xs font-medium text-slate-500 uppercase">
+              <span>Câu yếu chưa khắc phục</span>
+              <AlertCircle className="w-4 h-4 text-rose-500" />
+            </div>
+            <div className="mt-2 flex items-baseline gap-2">
+              <span className="text-2xl font-bold text-slate-900 tabular-nums">
+                {unresolvedErrors.length}
+              </span>
+              <span className="text-xs text-slate-500">/ {studentErrors.length} câu</span>
+            </div>
+            <div className="mt-2 text-xs text-blue-700 font-medium">
+              {studentErrors.filter((e) => e.error_tags.length === 0).length} câu chờ gắn nhãn
+            </div>
+          </div>
+
+          <div className="bg-white border border-slate-200 rounded-xl p-4">
+            <div className="flex items-center justify-between text-xs font-medium text-slate-500 uppercase">
+              <span>Độ chính xác bài nộp</span>
+              <TrendingUp className="w-4 h-4 text-emerald-600" />
+            </div>
+            <div className="mt-2 flex items-baseline gap-2">
+              <span className="text-2xl font-bold text-slate-900 tabular-nums">
+                {studentSubmissions.length > 0 ? `${avgAccuracy}%` : '—'}
+              </span>
+              <span className="text-xs text-slate-500">
+                ({studentSubmissions.length} bài đã nộp)
+              </span>
+            </div>
+            <div className="mt-2 text-xs text-slate-500">Mã PIN học sinh: <b>{student.pin_code}</b></div>
+          </div>
+
+          <div className="bg-white border border-slate-200 rounded-xl p-4">
+            <div className="flex items-center justify-between text-xs font-medium text-slate-500 uppercase">
+              <span>Câu đã vượt qua</span>
+              <Award className="w-4 h-4 text-indigo-600" />
+            </div>
+            <div className="mt-2 flex items-baseline gap-2">
+              <span className="text-2xl font-bold text-slate-900 tabular-nums">
+                {masteredErrors.length}
+              </span>
+              <span className="text-xs text-slate-500">câu làm chủ 2/2 buổi</span>
+            </div>
+            <div className="mt-2 text-xs text-slate-500">Tự động cập nhật khi học sinh nộp bài đúng</div>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Charts Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 print-break-inside-avoid">
+        {/* Score Line Chart */}
+        <div className="lg:col-span-6 bg-white border border-slate-200 rounded-xl p-5">
+          <h2 className="text-sm font-bold text-slate-900">
+            Biểu đồ tiến độ điểm theo thời gian
+          </h2>
+          <p className="text-xs text-slate-500 mt-0.5 mb-4">
+            Listening, Reading và Tổng điểm qua các mốc kiểm tra
+          </p>
+          <div className="h-[260px] w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={studentCps} margin={{ top: 8, right: 16, left: -12, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                <XAxis
+                  dataKey="recorded_at"
+                  tickFormatter={(v) => formatDateVi(String(v)).slice(0, 5)}
+                  tick={{ fontSize: 11, fill: '#64748b' }}
+                />
+                <YAxis
+                  domain={[0, (max: number) => Math.min(990, Math.max(650, Math.ceil((max + 50) / 50) * 50))]}
+                  tick={{ fontSize: 11, fill: '#64748b' }}
+                />
+                <Tooltip
+                  contentStyle={{ borderRadius: '10px', borderColor: '#e2e8f0', fontSize: '12px' }}
+                />
+                <Legend wrapperStyle={{ fontSize: '12px' }} />
+                {student ? (
+                  <ReferenceLine
+                    y={student.target_score}
+                    stroke="#94a3b8"
+                    strokeDasharray="4 4"
+                    label={{
+                      value: `Mục tiêu ${student.target_score}`,
+                      position: 'insideTopRight',
+                      fill: '#64748b',
+                      fontSize: 11,
+                    }}
+                  />
+                ) : null}
+                <Line type="monotone" dataKey="total" name="Tổng điểm" stroke="#0f172a" strokeWidth={2.5} dot={{ r: 4 }} />
+                <Line type="monotone" dataKey="listening" name="Listening" stroke="#2563eb" strokeWidth={2} />
+                <Line type="monotone" dataKey="reading" name="Reading" stroke="#059669" strokeWidth={2} />
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+
+        {/* Top Root Error Tags BarChart */}
+        <div className="lg:col-span-6 bg-white border border-slate-200 rounded-xl p-5">
+          <h2 className="text-sm font-bold text-slate-900">
+            Thống kê Top gốc rễ lỗi sai nhiều nhất
+          </h2>
+          <p className="text-xs text-slate-500 mt-0.5 mb-4">
+            Tổng hợp tự động từ các bài học sinh đã nộp online
+          </p>
+          <div className="h-[260px] w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart
+                data={tagStats}
+                layout="vertical"
+                margin={{ top: 4, right: 20, left: 10, bottom: 4 }}
+              >
+                <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#e2e8f0" />
+                <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11, fill: '#64748b' }} />
+                <YAxis
+                  type="category"
+                  dataKey="shortLabel"
+                  width={138}
+                  tick={{ fontSize: 11, fill: '#334155' }}
+                />
+                <Tooltip
+                  contentStyle={{ borderRadius: '10px', borderColor: '#e2e8f0', fontSize: '12px' }}
+                  labelFormatter={(_l, p) => {
+                    const item = p?.[0]?.payload as { tag?: string } | undefined;
+                    return item?.tag ?? '';
+                  }}
+                />
+                <Bar dataKey="total" name="Tổng số câu" radius={[0, 6, 6, 0]} maxBarSize={20}>
+                  {tagStats.map((entry, idx) => (
+                    <Cell
+                      key={entry.tag}
+                      fill={
+                        entry.total === 0
+                          ? '#e2e8f0'
+                          : idx === 0
+                            ? '#e11d48'
+                            : idx <= 2
+                              ? '#f59e0b'
+                              : '#2563eb'
+                      }
+                    />
+                  ))}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+      </div>
+
+      {/* Add Student Modal */}
+      <Modal
+        open={studentModalOpen}
+        onClose={() => setStudentModalOpen(false)}
+        title="Thêm hồ sơ học sinh mới"
+      >
+        <form onSubmit={handleSaveStudent} className="space-y-3.5">
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Tên học sinh *</label>
+              <input
+                type="text"
+                required
+                value={sName}
+                onChange={(e) => setSName(e.target.value)}
+                placeholder="VD: Bảo Ngọc"
+                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Mã PIN 4 số *</label>
+              <input
+                type="text"
+                required
+                maxLength={8}
+                value={sPin}
+                onChange={(e) => setSPin(e.target.value)}
+                className="w-full px-3 py-2 text-sm font-mono font-bold border border-slate-200 rounded-lg"
+              />
+            </div>
+          </div>
+          <div className="grid grid-cols-3 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Listening</label>
+              <input
+                type="number"
+                step={5}
+                value={sL}
+                onChange={(e) => setSL(Number(e.target.value))}
+                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg tabular-nums"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Reading</label>
+              <input
+                type="number"
+                step={5}
+                value={sR}
+                onChange={(e) => setSR(Number(e.target.value))}
+                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg tabular-nums"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Mục tiêu</label>
+              <input
+                type="number"
+                step={5}
+                value={sTarget}
+                onChange={(e) => setSTarget(Number(e.target.value))}
+                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg tabular-nums"
+              />
+            </div>
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setStudentModalOpen(false)}
+              className="px-4 py-2 text-xs font-medium text-slate-600 bg-white border border-slate-200 rounded-lg"
+            >
+              Hủy
+            </button>
+            <button
+              type="submit"
+              className="px-4 py-2 text-xs font-semibold text-white bg-blue-600 rounded-lg"
+            >
+              Tạo học sinh
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Add Checkpoint Modal */}
+      <Modal
+        open={cpModalOpen}
+        onClose={() => setCpModalOpen(false)}
+        title="Ghi nhận mốc điểm Checkpoint mới"
+      >
+        <form onSubmit={handleSaveCheckpoint} className="space-y-3.5">
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Tên mốc điểm</label>
+              <input
+                type="text"
+                value={cpLabel}
+                onChange={(e) => setCpLabel(e.target.value)}
+                placeholder="VD: Full Test Tuần 5"
+                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Ngày</label>
+              <input
+                type="date"
+                value={cpDate}
+                onChange={(e) => setCpDate(e.target.value)}
+                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+              />
+            </div>
+          </div>
+          <div className="grid grid-cols-3 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Listening</label>
+              <input
+                type="number"
+                step={5}
+                value={cpL}
+                onChange={(e) => setCpL(Number(e.target.value))}
+                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg tabular-nums"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Reading</label>
+              <input
+                type="number"
+                step={5}
+                value={cpR}
+                onChange={(e) => setCpR(Number(e.target.value))}
+                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg tabular-nums"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Tổng</label>
+              <div className="px-3 py-2 text-sm font-bold text-blue-700 bg-blue-50 border border-blue-200 rounded-lg tabular-nums">
+                {cpL + cpR}
+              </div>
+            </div>
+          </div>
+          <input
+            type="text"
+            value={cpNote}
+            onChange={(e) => setCpNote(e.target.value)}
+            placeholder="Nhận xét..."
+            className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+          />
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setCpModalOpen(false)}
+              className="px-4 py-2 text-xs font-medium text-slate-600 bg-white border border-slate-200 rounded-lg"
+            >
+              Hủy
+            </button>
+            <button
+              type="submit"
+              className="px-4 py-2 text-xs font-semibold text-white bg-blue-600 rounded-lg"
+            >
+              Lưu mốc điểm
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Overall Zalo Copy Modal */}
+      <Modal
+        open={zaloModalOpen}
+        onClose={() => setZaloModalOpen(false)}
+        title="Báo cáo tổng quan gửi Zalo"
+      >
+        <div className="space-y-4">
+          <textarea
+            rows={8}
+            readOnly
+            value={zaloSummary}
+            className="w-full p-3.5 text-sm bg-slate-50 border border-slate-200 rounded-xl"
+          />
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setZaloModalOpen(false)}
+              className="px-4 py-2 text-xs font-medium text-slate-600 bg-white border border-slate-200 rounded-lg"
+            >
+              Đóng
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                navigator.clipboard
+                  ?.writeText(zaloSummary)
+                  .then(() => {
+                    onNotify('Đã sao chép báo cáo tổng quan gửi Zalo!');
+                    setZaloModalOpen(false);
+                  });
+              }}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700"
+            >
+              <Copy className="w-3.5 h-3.5" />
+              <span>Copy gửi Zalo</span>
+            </button>
+          </div>
+        </div>
+      </Modal>
+    </div>
+  );
+};

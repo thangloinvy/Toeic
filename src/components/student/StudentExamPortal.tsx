@@ -1,0 +1,1007 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlertCircle,
+  ArrowLeft,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Flag,
+  HelpCircle,
+  KeyRound,
+  LayoutList,
+  Send,
+  SquareCheck,
+  XCircle,
+} from 'lucide-react';
+import { dataService } from '../../services/dataService';
+import {
+  AnswerOption,
+  ASSIGNMENT_TYPE_LABELS,
+  StudentAnswerSubmitItem,
+  StudentExamStartPayload,
+  StudentPublicExamInfo,
+  StudentQuestionPayload,
+  StudentSubmissionResult,
+  TimeLogByPartSeconds,
+} from '../../types';
+import { ConfirmModal } from '../ui/ConfirmModal';
+import { AudioPlayer } from './AudioPlayer';
+
+interface StudentExamPortalProps {
+  assignmentCode: string | null;
+  onGoToTeacherPortal: () => void;
+  onSelectAssignmentCode: (code: string) => void;
+}
+
+interface ExamDraftState {
+  pin: string;
+  startedAt: string;
+  currentIndex: number;
+  elapsedTotal: number;
+  answers: Record<string, AnswerOption>;
+  initialOptions: Record<string, AnswerOption>;
+  luckyGuesses: Record<string, boolean>;
+  timeSpentByQ: Record<string, number>;
+  answerChanges: Record<string, number>;
+  audioReplays: Record<string, number>;
+  tabSwitchCount: number;
+  timeLogByPart: TimeLogByPartSeconds;
+}
+
+const CHOICES: AnswerOption[] = ['A', 'B', 'C', 'D'];
+
+function draftKey(code: string): string {
+  return `toeic_exam_draft_${code.trim().toUpperCase()}`;
+}
+
+function getPartTimeKey(q: StudentQuestionPayload): keyof TimeLogByPartSeconds {
+  if (q.part === 1) return 'part1';
+  if (q.part === 2) return 'part2';
+  if (q.part === 3) return 'part3';
+  if (q.part === 4) return 'part4';
+  if (q.part === 5) return 'part5';
+  if (q.part === 6) return 'part6';
+  const text = q.passage_text ?? '';
+  if (text.includes('[Document 3]') || text.includes('Passage 3')) return 'part7_triple';
+  if (text.includes('[Document 2]') || text.includes('Passage 2')) return 'part7_double';
+  return 'part7_single';
+}
+
+function formatClock(sec: number): string {
+  const s = Math.max(0, Math.floor(sec));
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+}
+
+export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
+  assignmentCode,
+  onGoToTeacherPortal,
+  onSelectAssignmentCode,
+}) => {
+  const [codeInput, setCodeInput] = useState(assignmentCode ?? '');
+  const [publicInfo, setPublicInfo] = useState<StudentPublicExamInfo | null>(null);
+  const [loadingInfo, setLoadingInfo] = useState(false);
+  const [infoError, setInfoError] = useState('');
+
+  const [pin, setPin] = useState('');
+  const [starting, setStarting] = useState(false);
+  const [startError, setStartError] = useState('');
+
+  const [phase, setPhase] = useState<'pin' | 'taking' | 'submitted'>('pin');
+  const [examPayload, setExamPayload] = useState<StudentExamStartPayload | null>(null);
+  const [submitResult, setSubmitResult] = useState<StudentSubmissionResult | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [confirmSubmitOpen, setConfirmSubmitOpen] = useState(false);
+  const [part5Layout, setPart5Layout] = useState<'single' | 'list'>('single');
+
+  // Behavioral Telemetry & Answers
+  const [startedAt, setStartedAt] = useState('');
+  const [currentIndex, setCurrentIndex] = useState(0);
+  const [elapsedTotal, setElapsedTotal] = useState(0);
+  const [answers, setAnswers] = useState<Record<string, AnswerOption>>({});
+  const [initialOptions, setInitialOptions] = useState<Record<string, AnswerOption>>({});
+  const [luckyGuesses, setLuckyGuesses] = useState<Record<string, boolean>>({});
+  const [timeSpentByQ, setTimeSpentByQ] = useState<Record<string, number>>({});
+  const [answerChanges, setAnswerChanges] = useState<Record<string, number>>({});
+  const [audioReplays, setAudioReplays] = useState<Record<string, number>>({});
+  const [tabSwitchCount, setTabSwitchCount] = useState(0);
+  const [timeLogByPart, setTimeLogByPart] = useState<TimeLogByPartSeconds>({});
+  const [hasSavedDraft, setHasSavedDraft] = useState(false);
+  const [tabAlertBanner, setTabAlertBanner] = useState(false);
+
+  const activeCode = (assignmentCode ?? '').trim().toUpperCase();
+
+  // Fetch public info when code changes
+  useEffect(() => {
+    if (!activeCode) {
+      setPublicInfo(null);
+      return;
+    }
+    let cancelled = false;
+    setLoadingInfo(true);
+    setInfoError('');
+
+    dataService
+      .getAssignmentPublicInfo(activeCode)
+      .then((info) => {
+        if (cancelled) return;
+        setPublicInfo(info);
+        if (!info) {
+          setInfoError(`Không tìm thấy bài tập có mã "${activeCode}".`);
+        } else {
+          const saved = localStorage.getItem(draftKey(activeCode));
+          if (saved) {
+            try {
+              const parsed = JSON.parse(saved) as ExamDraftState;
+              if (parsed?.pin) {
+                setHasSavedDraft(true);
+                setPin(parsed.pin);
+              }
+            } catch {
+              setHasSavedDraft(false);
+            }
+          } else {
+            setHasSavedDraft(false);
+          }
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setInfoError(err instanceof Error ? err.message : 'Không thể tải thông tin bài tập.');
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingInfo(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeCode]);
+
+  const currentQuestion = examPayload?.questions[currentIndex];
+  const activeQuestionRef = useRef<StudentQuestionPayload | undefined>(currentQuestion);
+  activeQuestionRef.current = currentQuestion;
+
+  // Per-question timer + global elapsed timer + Part time-log
+  useEffect(() => {
+    if (phase !== 'taking') return;
+    const interval = window.setInterval(() => {
+      setElapsedTotal((t) => t + 1);
+      const q = activeQuestionRef.current;
+      if (q) {
+        setTimeSpentByQ((prev) => ({
+          ...prev,
+          [q.id]: (prev[q.id] ?? 0) + 1,
+        }));
+        const partKey = getPartTimeKey(q);
+        setTimeLogByPart((prev) => ({
+          ...prev,
+          [partKey]: (prev[partKey] ?? 0) + 1,
+        }));
+      }
+    }, 1000);
+    return () => window.clearInterval(interval);
+  }, [phase]);
+
+  // Tab switch detection via visibilitychange API
+  useEffect(() => {
+    if (phase !== 'taking') return;
+    const handleVisibility = () => {
+      if (document.hidden) {
+        setTabSwitchCount((c) => c + 1);
+        setTabAlertBanner(true);
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => document.removeEventListener('visibilitychange', handleVisibility);
+  }, [phase]);
+
+  // Auto-save draft to localStorage
+  useEffect(() => {
+    if (phase !== 'taking' || !examPayload) return;
+    const draft: ExamDraftState = {
+      pin,
+      startedAt,
+      currentIndex,
+      elapsedTotal,
+      answers,
+      initialOptions,
+      luckyGuesses,
+      timeSpentByQ,
+      answerChanges,
+      audioReplays,
+      tabSwitchCount,
+      timeLogByPart,
+    };
+    try {
+      localStorage.setItem(draftKey(examPayload.assignment.code), JSON.stringify(draft));
+    } catch {
+      // ignore storage limits
+    }
+  }, [
+    phase,
+    examPayload,
+    pin,
+    startedAt,
+    currentIndex,
+    elapsedTotal,
+    answers,
+    initialOptions,
+    luckyGuesses,
+    timeSpentByQ,
+    answerChanges,
+    audioReplays,
+    tabSwitchCount,
+    timeLogByPart,
+  ]);
+
+  const handleStartExam = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeCode || !pin.trim()) return;
+    setStarting(true);
+    setStartError('');
+
+    try {
+      const payload = await dataService.startStudentExam(activeCode, pin.trim());
+      setExamPayload(payload);
+
+      // Restore saved draft if present for this assignment + PIN
+      const rawDraft = localStorage.getItem(draftKey(payload.assignment.code));
+      if (rawDraft) {
+        try {
+          const draft = JSON.parse(rawDraft) as ExamDraftState;
+          if (draft.pin === pin.trim()) {
+            setStartedAt(draft.startedAt || new Date().toISOString());
+            setCurrentIndex(
+              Math.min(draft.currentIndex ?? 0, Math.max(0, payload.questions.length - 1))
+            );
+            setElapsedTotal(draft.elapsedTotal ?? 0);
+            setAnswers(draft.answers ?? {});
+            setInitialOptions(draft.initialOptions ?? {});
+            setLuckyGuesses(draft.luckyGuesses ?? {});
+            setTimeSpentByQ(draft.timeSpentByQ ?? {});
+            setAnswerChanges(draft.answerChanges ?? {});
+            setAudioReplays(draft.audioReplays ?? {});
+            setTabSwitchCount(draft.tabSwitchCount ?? 0);
+            setTimeLogByPart(draft.timeLogByPart ?? {});
+            setPhase('taking');
+            return;
+          }
+        } catch {
+          // ignore corrupt draft
+        }
+      }
+
+      setStartedAt(new Date().toISOString());
+      setCurrentIndex(0);
+      setElapsedTotal(0);
+      setAnswers({});
+      setInitialOptions({});
+      setLuckyGuesses({});
+      setTimeSpentByQ({});
+      setAnswerChanges({});
+      setAudioReplays({});
+      setTabSwitchCount(0);
+      setTimeLogByPart({});
+      setPhase('taking');
+    } catch (err) {
+      setStartError(err instanceof Error ? err.message : 'Không thể bắt đầu làm bài.');
+    } finally {
+      setStarting(false);
+    }
+  };
+
+  const handleSelectOption = (questionId: string, opt: AnswerOption) => {
+    const prev = answers[questionId];
+    if (!prev) {
+      setInitialOptions((p) => ({ ...p, [questionId]: opt }));
+    } else if (prev !== opt) {
+      setAnswerChanges((p) => ({ ...p, [questionId]: (p[questionId] ?? 0) + 1 }));
+    }
+    setAnswers((p) => ({ ...p, [questionId]: opt }));
+  };
+
+  const handleConfirmSubmit = async () => {
+    if (!examPayload) return;
+    setConfirmSubmitOpen(false);
+    setSubmitting(true);
+
+    try {
+      const items: StudentAnswerSubmitItem[] = examPayload.questions.map((q) => ({
+        question_id: q.id,
+        selected_option: answers[q.id] ?? null,
+        initial_option: initialOptions[q.id] ?? answers[q.id] ?? null,
+        is_lucky_guess: Boolean(luckyGuesses[q.id]),
+        time_spent_seconds: timeSpentByQ[q.id] ?? 0,
+        answer_change_count: answerChanges[q.id] ?? 0,
+        audio_replay_count: audioReplays[q.id] ?? 0,
+      }));
+
+      const res = await dataService.submitStudentExam({
+        code: examPayload.assignment.code,
+        pin: pin.trim(),
+        startedAt,
+        totalSeconds: elapsedTotal,
+        tabSwitchCount,
+        timeLogByPart,
+        answers: items,
+      });
+
+      localStorage.removeItem(draftKey(examPayload.assignment.code));
+      setSubmitResult(res);
+      setPhase('submitted');
+    } catch (err) {
+      setStartError(err instanceof Error ? err.message : 'Lỗi khi nộp bài.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const answeredCount = useMemo(
+    () =>
+      examPayload
+        ? examPayload.questions.filter((q) => Boolean(answers[q.id])).length
+        : 0,
+    [examPayload, answers]
+  );
+
+  // --------------------------------------------------------------------------
+  // STEP 1: CODE / PIN GATE
+  // --------------------------------------------------------------------------
+  if (phase === 'pin') {
+    return (
+      <div className="min-h-screen bg-slate-50 flex flex-col justify-between p-4 sm:p-6">
+        <div className="max-w-lg w-full mx-auto mt-8 sm:mt-14 space-y-5">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center font-bold text-sm">
+                T1
+              </div>
+              <div>
+                <div className="text-sm font-bold text-slate-900">Cổng Làm Bài Học Sinh</div>
+                <div className="text-xs text-slate-500">TOEIC 1-1 Coach CBT</div>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={onGoToTeacherPortal}
+              className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-slate-800"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Cổng Giáo viên</span>
+            </button>
+          </div>
+
+          <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs space-y-5">
+            {!activeCode ? (
+              <div className="space-y-4">
+                <div>
+                  <h1 className="text-lg font-bold text-slate-900">Nhập mã bài tập được giao</h1>
+                  <p className="text-xs text-slate-500 mt-1">
+                    Không cần đăng ký tài khoản — chỉ cần mã bài tập và mã PIN 4 số từ giáo viên.
+                  </p>
+                </div>
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (codeInput.trim()) onSelectAssignmentCode(codeInput.trim().toUpperCase());
+                  }}
+                  className="flex gap-2"
+                >
+                  <input
+                    type="text"
+                    value={codeInput}
+                    onChange={(e) => setCodeInput(e.target.value)}
+                    placeholder="VD: HW-460"
+                    className="flex-1 px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl uppercase font-semibold tracking-wider focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                  <button
+                    type="submit"
+                    className="px-4 py-2.5 text-sm font-semibold text-white bg-blue-600 rounded-xl hover:bg-blue-700"
+                  >
+                    Mở bài
+                  </button>
+                </form>
+
+                {!dataService.isLiveSupabase() ? (
+                  <div className="pt-2 border-t border-slate-100">
+                    <div className="text-[11px] font-medium text-slate-500 mb-2">
+                      Bài tập mẫu sẵn sàng kiểm thử (PIN: <b>4601</b>):
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {['HW-460', 'DRILL-P5'].map((c) => (
+                        <button
+                          key={c}
+                          type="button"
+                          onClick={() => onSelectAssignmentCode(c)}
+                          className="px-3 py-1.5 text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200 rounded-lg hover:bg-blue-100"
+                        >
+                          Mở {c}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+            ) : loadingInfo ? (
+              <div className="py-8 text-center text-sm text-slate-500">
+                Đang tải thông tin bài tập <b className="text-slate-800">{activeCode}</b>...
+              </div>
+            ) : infoError || !publicInfo ? (
+              <div className="space-y-4">
+                <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-sm text-rose-800 flex items-start gap-2.5">
+                  <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+                  <span>{infoError || 'Mã bài tập không tồn tại.'}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onSelectAssignmentCode('')}
+                  className="text-xs font-semibold text-blue-600 hover:underline"
+                >
+                  ← Nhập mã bài tập khác
+                </button>
+              </div>
+            ) : (
+              <form onSubmit={handleStartExam} className="space-y-5">
+                <div className="space-y-2 pb-4 border-b border-slate-100">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="px-2.5 py-0.5 text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200 rounded-full">
+                      {ASSIGNMENT_TYPE_LABELS[publicInfo.type]}
+                    </span>
+                    <span className="text-xs font-mono text-slate-400">Mã: {publicInfo.code}</span>
+                  </div>
+                  <h1 className="text-lg font-bold text-slate-900">{publicInfo.title}</h1>
+                  <div className="flex flex-wrap items-center gap-4 text-xs text-slate-600 pt-1">
+                    <span>Số câu: <b>{publicInfo.question_count} câu</b></span>
+                    <span>Thời gian: <b>{publicInfo.time_limit_minutes} phút</b></span>
+                    {publicInfo.student_name ? (
+                      <span>Học sinh: <b>{publicInfo.student_name}</b></span>
+                    ) : null}
+                  </div>
+                </div>
+
+                {hasSavedDraft ? (
+                  <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 text-xs text-blue-900">
+                    Tìm thấy bài làm đang dở trên máy này. Nhập mã PIN để khôi phục và làm tiếp.
+                  </div>
+                ) : null}
+
+                {startError ? (
+                  <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-800">
+                    {startError}
+                  </div>
+                ) : null}
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    Nhập Mã PIN 4 số của bạn
+                  </label>
+                  <div className="relative">
+                    <KeyRound className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="password"
+                      inputMode="numeric"
+                      maxLength={8}
+                      value={pin}
+                      onChange={(e) => setPin(e.target.value)}
+                      placeholder="••••"
+                      autoFocus
+                      required
+                      className="w-full pl-10 pr-4 py-2.5 text-base tracking-[0.3em] font-bold border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  {!dataService.isLiveSupabase() ? (
+                    <div className="flex items-center justify-between mt-2">
+                      <span className="text-[11px] text-slate-400">
+                        Gợi ý Demo PIN học sinh Minh Khôi: <b>4601</b>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setPin('4601')}
+                        className="text-[11px] font-semibold text-blue-600 hover:underline"
+                      >
+                        Điền PIN mẫu
+                      </button>
+                    </div>
+                  ) : null}
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={starting || !pin.trim()}
+                  className="w-full py-3 text-sm font-semibold text-white bg-blue-600 rounded-xl hover:bg-blue-700 disabled:opacity-50 transition-colors"
+                >
+                  {starting ? 'Đang mở đề thi...' : hasSavedDraft ? 'Tiếp tục làm bài' : 'Bắt đầu làm bài'}
+                </button>
+              </form>
+            )}
+          </div>
+        </div>
+        <div className="text-center text-xs text-slate-400 py-4">
+          Hệ thống tự động lưu nháp bài làm và đo thời gian làm từng câu để giáo viên hỗ trợ sát nhất.
+        </div>
+      </div>
+    );
+  }
+
+  // --------------------------------------------------------------------------
+  // STEP 3: SUBMITTED SUMMARY SCREEN
+  // --------------------------------------------------------------------------
+  if (phase === 'submitted' && submitResult) {
+    const pct =
+      submitResult.score_total > 0
+        ? Math.round((submitResult.score_correct / submitResult.score_total) * 100)
+        : 0;
+
+    return (
+      <div className="min-h-screen bg-slate-50 py-8 px-4">
+        <div className="max-w-3xl mx-auto space-y-5">
+          <div className="bg-white border border-slate-200 rounded-2xl p-6 text-center space-y-4">
+            <div className="w-12 h-12 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto">
+              <CheckCircle2 className="w-6 h-6" />
+            </div>
+            <div>
+              <h1 className="text-xl font-bold text-slate-900">Đã nộp bài thành công!</h1>
+              <p className="text-sm text-emerald-700 font-medium mt-1">
+                Kết quả đã được gửi tự động về giáo viên.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-3 gap-3 max-w-md mx-auto pt-2">
+              <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl">
+                <div className="text-[11px] text-slate-500">Điểm số</div>
+                <div className="text-xl font-bold text-slate-900 tabular-nums mt-0.5">
+                  {submitResult.score_correct}/{submitResult.score_total}
+                </div>
+              </div>
+              <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl">
+                <div className="text-[11px] text-slate-500">Chính xác</div>
+                <div className="text-xl font-bold text-blue-600 tabular-nums mt-0.5">{pct}%</div>
+              </div>
+              <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl">
+                <div className="text-[11px] text-slate-500">Thời gian</div>
+                <div className="text-xl font-bold text-slate-900 tabular-nums mt-0.5">
+                  {formatClock(submitResult.total_seconds)}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex justify-center gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setPhase('pin');
+                  setPin('');
+                  setSubmitResult(null);
+                }}
+                className="px-4 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50"
+              >
+                Làm bài khác
+              </button>
+              <button
+                type="button"
+                onClick={onGoToTeacherPortal}
+                className="px-4 py-2 text-xs font-semibold text-white bg-slate-900 rounded-lg hover:bg-slate-800"
+              >
+                Về Cổng Giáo viên xem báo cáo
+              </button>
+            </div>
+          </div>
+
+          {submitResult.show_result_immediately ? (
+            <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-3">
+              <h2 className="text-sm font-bold text-slate-900">
+                Đáp án & Giải thích chi tiết
+              </h2>
+              <div className="space-y-3">
+                {submitResult.review_items.map((item) => (
+                  <div
+                    key={item.question_id}
+                    className={`p-4 rounded-xl border text-sm space-y-2 ${
+                      item.is_correct && !item.is_lucky_guess
+                        ? 'bg-emerald-50/40 border-emerald-200'
+                        : item.is_lucky_guess
+                          ? 'bg-amber-50/50 border-amber-200'
+                          : 'bg-rose-50/40 border-rose-200'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-slate-700">
+                        Câu {item.order_index} • Part {item.part} ({item.source_label})
+                      </span>
+                      <div className="flex items-center gap-1.5 text-xs font-bold">
+                        {item.is_lucky_guess ? (
+                          <span className="text-amber-700">Khoanh đại</span>
+                        ) : null}
+                        {item.is_correct ? (
+                          <span className="text-emerald-700 inline-flex items-center gap-1">
+                            <CheckCircle2 className="w-3.5 h-3.5" /> Đúng ({item.correct_option})
+                          </span>
+                        ) : (
+                          <span className="text-rose-700 inline-flex items-center gap-1">
+                            <XCircle className="w-3.5 h-3.5" /> Chọn {item.selected_option ?? '—'} / Đúng{' '}
+                            {item.correct_option}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <p className="text-slate-900 font-medium">{item.question_text}</p>
+                    {item.explanation ? (
+                      <p className="text-xs text-slate-600 bg-white/80 p-2.5 rounded-lg border border-slate-200/70">
+                        <b>Giải thích:</b> {item.explanation}
+                      </p>
+                    ) : null}
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="bg-white border border-slate-200 rounded-xl p-5 text-center text-xs text-slate-500">
+              Giáo viên đã cấu hình ẩn đáp án ngay sau khi nộp để chữa trực tiếp ở buổi học 1-1 tiếp theo.
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  // --------------------------------------------------------------------------
+  // STEP 2: ACTIVE CBT EXAM ROOM
+  // --------------------------------------------------------------------------
+  if (!examPayload || !currentQuestion) return null;
+
+  const limitSec = examPayload.assignment.time_limit_minutes * 60;
+  const remainingSec = Math.max(0, limitSec - elapsedTotal);
+  const isOverTime = elapsedTotal > limitSec;
+  const hasPassage = Boolean(currentQuestion.passage_text) || currentQuestion.part >= 6;
+  const isAllPart5 = examPayload.questions.every((q) => q.part === 5);
+
+  const renderQuestionCard = (q: StudentQuestionPayload, idx: number, compact = false) => {
+    const picked = answers[q.id];
+    const isLucky = Boolean(luckyGuesses[q.id]);
+
+    return (
+      <div
+        key={q.id}
+        onClick={() => {
+          if (compact) setCurrentIndex(idx);
+        }}
+        className={`bg-white border rounded-xl p-5 space-y-4 transition-colors ${
+          compact && idx === currentIndex
+            ? 'border-blue-500 ring-1 ring-blue-500'
+            : 'border-slate-200'
+        }`}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <span className="px-2.5 py-0.5 text-xs font-bold bg-slate-900 text-white rounded-md">
+              Câu {idx + 1} • Part {q.part}
+            </span>
+            <span className="text-xs text-slate-400">{q.source_label}</span>
+          </div>
+
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setLuckyGuesses((prev) => ({ ...prev, [q.id]: !prev[q.id] }));
+            }}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border transition-colors ${
+              isLucky
+                ? 'bg-amber-100 text-amber-900 border-amber-400'
+                : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-amber-50 hover:text-amber-800'
+            }`}
+            title="Bấm nếu bạn không chắc chắn và đang đoán mò"
+          >
+            <Flag className="w-3 h-3" />
+            <span>{isLucky ? 'Đã đánh dấu: Không chắc / Khoanh đại' : 'Không chắc / Khoanh đại'}</span>
+          </button>
+        </div>
+
+        {/* Audio Player for Listening Parts */}
+        {q.audio_url ? (
+          <AudioPlayer
+            audioUrl={q.audio_url}
+            replayCount={audioReplays[q.id] ?? 0}
+            onIncrementReplay={() =>
+              setAudioReplays((prev) => ({ ...prev, [q.id]: (prev[q.id] ?? 0) + 1 }))
+            }
+          />
+        ) : null}
+
+        <p className="text-base font-medium text-slate-900 leading-relaxed whitespace-pre-line">
+          {q.question_text}
+        </p>
+
+        <div className="grid grid-cols-1 gap-2">
+          {CHOICES.map((opt) => {
+            const active = picked === opt;
+            return (
+              <button
+                key={opt}
+                type="button"
+                onClick={() => handleSelectOption(q.id, opt)}
+                className={`w-full text-left px-4 py-3 rounded-xl border transition-all flex items-center gap-3 ${
+                  active
+                    ? 'bg-blue-50 border-blue-500 text-blue-950 font-medium'
+                    : 'bg-white border-slate-200 text-slate-800 hover:border-blue-300 hover:bg-slate-50'
+                }`}
+              >
+                <span
+                  className={`w-7 h-7 rounded-lg border flex items-center justify-center text-xs font-bold shrink-0 ${
+                    active
+                      ? 'bg-blue-600 text-white border-blue-600'
+                      : 'bg-slate-100 text-slate-700 border-slate-200'
+                  }`}
+                >
+                  {opt}
+                </span>
+                <span className="text-sm">{q.options[opt]}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-50 flex flex-col">
+      {/* Sticky CBT Header */}
+      <header className="sticky top-0 z-30 bg-white border-b border-slate-200 px-4 sm:px-6 py-3">
+        <div className="max-w-[1360px] mx-auto flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-bold px-2 py-0.5 bg-blue-600 text-white rounded">
+                CBT
+              </span>
+              <h1 className="text-sm font-bold text-slate-900 truncate">
+                {examPayload.assignment.title}
+              </h1>
+            </div>
+            <div className="text-xs text-slate-500 mt-0.5">
+              Học sinh: <b>{examPayload.student.name}</b> • Đã làm {answeredCount}/
+              {examPayload.questions.length} câu
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            {isAllPart5 ? (
+              <button
+                type="button"
+                onClick={() => setPart5Layout((m) => (m === 'single' ? 'list' : 'single'))}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 rounded-lg hover:bg-slate-200"
+              >
+                {part5Layout === 'single' ? (
+                  <>
+                    <LayoutList className="w-3.5 h-3.5" />
+                    <span>Xem dạng danh sách</span>
+                  </>
+                ) : (
+                  <>
+                    <SquareCheck className="w-3.5 h-3.5" />
+                    <span>Xem từng câu</span>
+                  </>
+                )}
+              </button>
+            ) : null}
+
+            <div
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-bold tabular-nums ${
+                isOverTime
+                  ? 'bg-rose-50 border-rose-300 text-rose-800'
+                  : remainingSec <= 120
+                    ? 'bg-amber-50 border-amber-300 text-amber-800'
+                    : 'bg-slate-50 border-slate-200 text-slate-800'
+              }`}
+            >
+              <Clock className="w-3.5 h-3.5 text-blue-600" />
+              <span>
+                {isOverTime
+                  ? `Quá giờ +${formatClock(elapsedTotal - limitSec)}`
+                  : `Còn lại ${formatClock(remainingSec)}`}
+              </span>
+            </div>
+
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={() => setConfirmSubmitOpen(true)}
+              className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 disabled:opacity-50"
+            >
+              <Send className="w-3.5 h-3.5" />
+              <span>{submitting ? 'Đang nộp...' : 'Nộp bài'}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Progress Bar */}
+        <div className="max-w-[1360px] mx-auto mt-2.5 h-1.5 bg-slate-100 rounded-full overflow-hidden">
+          <div
+            className="h-full bg-blue-600 transition-all"
+            style={{
+              width: `${Math.round(
+                (answeredCount / Math.max(1, examPayload.questions.length)) * 100
+              )}%`,
+            }}
+          />
+        </div>
+      </header>
+
+      <main className="flex-1 max-w-[1360px] w-full mx-auto px-4 sm:px-6 py-5 space-y-4">
+        {tabAlertBanner ? (
+          <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-2.5 flex items-center justify-between text-xs text-amber-900">
+            <span className="inline-flex items-center gap-1.5">
+              <HelpCircle className="w-4 h-4 text-amber-600 shrink-0" />
+              <span>
+                Hệ thống ghi nhận bạn vừa rời màn hình làm bài ({tabSwitchCount} lần). Hãy giữ
+                tập trung như thi thật nhé!
+              </span>
+            </span>
+            <button
+              type="button"
+              onClick={() => setTabAlertBanner(false)}
+              className="font-semibold text-amber-800 hover:underline ml-3"
+            >
+              Đã hiểu
+            </button>
+          </div>
+        ) : null}
+
+        {/* Navigator Pills */}
+        {part5Layout === 'single' ? (
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+            {examPayload.questions.map((q, idx) => {
+              const isCurr = idx === currentIndex;
+              const isDone = Boolean(answers[q.id]);
+              const isFlag = Boolean(luckyGuesses[q.id]);
+              return (
+                <button
+                  key={q.id}
+                  type="button"
+                  onClick={() => setCurrentIndex(idx)}
+                  className={`min-w-[38px] h-8 px-2.5 rounded-lg text-xs font-semibold border tabular-nums flex items-center justify-center gap-1 ${
+                    isCurr
+                      ? 'bg-blue-600 text-white border-blue-600'
+                      : isDone
+                        ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
+                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                  }`}
+                >
+                  <span>{idx + 1}</span>
+                  {isFlag ? (
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full ${
+                        isCurr ? 'bg-amber-300' : 'bg-amber-500'
+                      }`}
+                    />
+                  ) : null}
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
+
+        {/* Content Area */}
+        {part5Layout === 'list' && isAllPart5 ? (
+          <div className="max-w-3xl mx-auto space-y-4">
+            {examPayload.questions.map((q, idx) => renderQuestionCard(q, idx, true))}
+            <div className="flex justify-end pt-2">
+              <button
+                type="button"
+                onClick={() => setConfirmSubmitOpen(true)}
+                className="inline-flex items-center gap-1.5 px-6 py-2.5 text-sm font-semibold text-white bg-emerald-600 rounded-xl hover:bg-emerald-700"
+              >
+                <Send className="w-4 h-4" />
+                <span>Nộp bài ngay</span>
+              </button>
+            </div>
+          </div>
+        ) : hasPassage ? (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+            <div className="lg:col-span-6 bg-white border border-slate-200 rounded-xl p-5 lg:max-h-[calc(100vh-210px)] lg:overflow-y-auto clean-scroll">
+              <div className="flex items-center justify-between pb-2.5 mb-3 border-b border-slate-100">
+                <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                  Đoạn văn Part {currentQuestion.part}
+                </span>
+                <span className="text-xs text-slate-400">{currentQuestion.source_label}</span>
+              </div>
+              <div className="text-[15px] leading-7 text-slate-800 whitespace-pre-line">
+                {currentQuestion.passage_text}
+              </div>
+            </div>
+
+            <div className="lg:col-span-6 space-y-4">
+              {renderQuestionCard(currentQuestion, currentIndex, false)}
+              <div className="flex items-center justify-between">
+                <button
+                  type="button"
+                  disabled={currentIndex === 0}
+                  onClick={() => setCurrentIndex((i) => Math.max(0, i - 1))}
+                  className="inline-flex items-center gap-1 px-4 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 disabled:opacity-40"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                  <span>Câu trước</span>
+                </button>
+                {currentIndex < examPayload.questions.length - 1 ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setCurrentIndex((i) => Math.min(examPayload.questions.length - 1, i + 1))
+                    }
+                    className="inline-flex items-center gap-1 px-4 py-2 text-xs font-semibold text-white bg-slate-900 rounded-lg hover:bg-slate-800"
+                  >
+                    <span>Câu tiếp</span>
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmSubmitOpen(true)}
+                    className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    <span>Nộp bài</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="max-w-3xl mx-auto space-y-4">
+            {renderQuestionCard(currentQuestion, currentIndex, false)}
+            <div className="flex items-center justify-between">
+              <button
+                type="button"
+                disabled={currentIndex === 0}
+                onClick={() => setCurrentIndex((i) => Math.max(0, i - 1))}
+                className="inline-flex items-center gap-1 px-4 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 disabled:opacity-40"
+              >
+                <ChevronLeft className="w-4 h-4" />
+                <span>Câu trước</span>
+              </button>
+              {currentIndex < examPayload.questions.length - 1 ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setCurrentIndex((i) => Math.min(examPayload.questions.length - 1, i + 1))
+                  }
+                  className="inline-flex items-center gap-1 px-4 py-2 text-xs font-semibold text-white bg-slate-900 rounded-lg hover:bg-slate-800"
+                >
+                  <span>Câu tiếp</span>
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmSubmitOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  <span>Nộp bài</span>
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+      </main>
+
+      <ConfirmModal
+        open={confirmSubmitOpen}
+        title="Xác nhận nộp bài?"
+        variant="primary"
+        message={
+          answeredCount < examPayload.questions.length
+            ? `Bạn mới chọn ${answeredCount}/${examPayload.questions.length} câu. Bạn vẫn muốn nộp bài ngay bây giờ chứ?`
+            : `Bạn đã hoàn thành đủ ${examPayload.questions.length} câu. Bấm xác nhận để gửi kết quả về giáo viên.`
+        }
+        confirmLabel="Nộp bài ngay"
+        onConfirm={handleConfirmSubmit}
+        onCancel={() => setConfirmSubmitOpen(false)}
+      />
+    </div>
+  );
+};

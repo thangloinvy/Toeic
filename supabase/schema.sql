@@ -1,0 +1,538 @@
+-- ============================================================================
+-- TOEIC 1-1 CBT Coach — Supabase PostgreSQL Schema, RLS Policies & Student RPCs
+-- Chạy toàn bộ file này trong Supabase SQL Editor để khởi tạo CSDL.
+-- ============================================================================
+
+create extension if not exists "pgcrypto";
+
+-- 1. Bảng học sinh
+create table if not exists public.students (
+  id uuid primary key default gen_random_uuid(),
+  teacher_id uuid not null references auth.users(id) on delete cascade,
+  name text not null,
+  pin_code varchar(8) not null,
+  current_listening integer not null default 300 check (current_listening between 5 and 495),
+  current_reading integer not null default 160 check (current_reading between 5 and 495),
+  target_score integer not null default 600 check (target_score between 10 and 990),
+  created_at timestamptz not null default now()
+);
+
+-- 2. Bảng mốc điểm tiến độ (tùy chọn bổ sung cho Biểu đồ tiến độ dài hạn)
+create table if not exists public.score_checkpoints (
+  id uuid primary key default gen_random_uuid(),
+  teacher_id uuid not null references auth.users(id) on delete cascade,
+  student_id uuid not null references public.students(id) on delete cascade,
+  label text not null,
+  listening integer not null check (listening between 5 and 495),
+  reading integer not null check (reading between 5 and 495),
+  recorded_at date not null default current_date,
+  note text,
+  created_at timestamptz not null default now()
+);
+
+-- 3. Bảng bài tập / đề thi gửi link
+create table if not exists public.assignments (
+  id uuid primary key default gen_random_uuid(),
+  teacher_id uuid not null references auth.users(id) on delete cascade,
+  student_id uuid references public.students(id) on delete set null,
+  code text not null unique,
+  title text not null,
+  type text not null check (type in ('micro_homework', 'mini_test', 'full_test', 'weakness_drill')),
+  time_limit_minutes integer not null default 15 check (time_limit_minutes > 0),
+  show_result_immediately boolean not null default true,
+  created_at timestamptz not null default now()
+);
+
+-- 4. Bảng câu hỏi thuộc bài tập
+create table if not exists public.questions (
+  id uuid primary key default gen_random_uuid(),
+  assignment_id uuid not null references public.assignments(id) on delete cascade,
+  order_index integer not null default 1,
+  part integer not null check (part between 1 and 7),
+  source_label text not null default 'ETS',
+  passage_text text,
+  audio_url text,
+  question_text text not null,
+  options jsonb not null, -- { "A": "...", "B": "...", "C": "...", "D": "..." }
+  correct_option varchar(1) not null check (correct_option in ('A', 'B', 'C', 'D')),
+  explanation text not null default '',
+  evidence_sentence text
+);
+
+-- 5. Bảng bài nộp của học sinh
+create table if not exists public.submissions (
+  id uuid primary key default gen_random_uuid(),
+  assignment_id uuid not null references public.assignments(id) on delete cascade,
+  student_id uuid not null references public.students(id) on delete cascade,
+  started_at timestamptz not null default now(),
+  submitted_at timestamptz not null default now(),
+  total_seconds integer not null default 0,
+  score_correct integer not null default 0,
+  score_total integer not null default 0,
+  tab_switch_count integer not null default 0,
+  time_log_by_part jsonb not null default '{}'::jsonb, -- {"part5": 180, "part6": 90, ...}
+  status text not null default 'submitted' check (status in ('submitted', 'reviewed'))
+);
+
+-- 6. Bảng chi tiết từng câu trả lời & telemetry hành vi
+create table if not exists public.submission_answers (
+  id uuid primary key default gen_random_uuid(),
+  submission_id uuid not null references public.submissions(id) on delete cascade,
+  question_id uuid not null references public.questions(id) on delete cascade,
+  selected_option varchar(1),
+  initial_option varchar(1),
+  is_correct boolean not null default false,
+  is_lucky_guess boolean not null default false,
+  time_spent_seconds integer not null default 0,
+  answer_change_count integer not null default 0,
+  audio_replay_count integer not null default 0
+);
+
+-- 7. Bảng Kho Câu yếu (Error Bank)
+create table if not exists public.error_bank (
+  id uuid primary key default gen_random_uuid(),
+  teacher_id uuid not null references auth.users(id) on delete cascade,
+  student_id uuid not null references public.students(id) on delete cascade,
+  question_id uuid references public.questions(id) on delete set null,
+  source_label text not null,
+  part integer not null check (part between 1 and 7),
+  question_text text not null default '',
+  passage_text text,
+  options jsonb not null default '{"A":"","B":"","C":"","D":""}'::jsonb,
+  correct_option varchar(1) not null default 'A',
+  selected_option varchar(1),
+  explanation text not null default '',
+  evidence_sentence text,
+  error_tags text[] not null default '{}',
+  teacher_note text not null default '',
+  status text not null default 'new' check (status in ('new', 'reviewing', 'mastered')),
+  consecutive_correct_count integer not null default 0,
+  visual_chunks jsonb not null default '[]'::jsonb,
+  created_at timestamptz not null default now()
+);
+
+-- 8. Bảng Flashcard Từ đa nghĩa & Collocations (SRS)
+create table if not exists public.vocab_cards (
+  id uuid primary key default gen_random_uuid(),
+  teacher_id uuid not null references auth.users(id) on delete cascade,
+  student_id uuid not null references public.students(id) on delete cascade,
+  word text not null,
+  common_trap_meaning text not null,
+  toeic_meaning text not null,
+  example_sentence text not null,
+  source_label text not null default 'ETS',
+  cohort text not null default 'recent' check (cohort in ('recent', 'older')),
+  next_review_at timestamptz not null default now(),
+  mastery_level integer not null default 1 check (mastery_level between 1 and 5),
+  created_at timestamptz not null default now()
+);
+
+-- Indexes
+create index if not exists idx_assignments_code on public.assignments(code);
+create index if not exists idx_questions_assignment on public.questions(assignment_id, order_index);
+create index if not exists idx_submissions_assignment on public.submissions(assignment_id, submitted_at desc);
+create index if not exists idx_error_bank_student on public.error_bank(student_id, status);
+create index if not exists idx_vocab_cards_student on public.vocab_cards(student_id, next_review_at);
+
+-- ============================================================================
+-- Row Level Security (RLS)
+-- Giáo viên (authenticated) sở hữu dữ liệu qua teacher_id = auth.uid().
+-- Học sinh (anon) KHÔNG đọc trực tiếp các bảng đáp án mà đi qua RPC bên dưới.
+-- ============================================================================
+
+alter table public.students enable row level security;
+alter table public.score_checkpoints enable row level security;
+alter table public.assignments enable row level security;
+alter table public.questions enable row level security;
+alter table public.submissions enable row level security;
+alter table public.submission_answers enable row level security;
+alter table public.error_bank enable row level security;
+alter table public.vocab_cards enable row level security;
+
+create policy "Teacher manages own students"
+  on public.students for all
+  to authenticated
+  using (teacher_id = auth.uid())
+  with check (teacher_id = auth.uid());
+
+create policy "Teacher manages own checkpoints"
+  on public.score_checkpoints for all
+  to authenticated
+  using (teacher_id = auth.uid())
+  with check (teacher_id = auth.uid());
+
+create policy "Teacher manages own assignments"
+  on public.assignments for all
+  to authenticated
+  using (teacher_id = auth.uid())
+  with check (teacher_id = auth.uid());
+
+create policy "Teacher manages questions of own assignments"
+  on public.questions for all
+  to authenticated
+  using (
+    exists (
+      select 1 from public.assignments a
+      where a.id = questions.assignment_id and a.teacher_id = auth.uid()
+    )
+  )
+  with check (
+    exists (
+      select 1 from public.assignments a
+      where a.id = questions.assignment_id and a.teacher_id = auth.uid()
+    )
+  );
+
+create policy "Teacher views and updates submissions of own assignments"
+  on public.submissions for all
+  to authenticated
+  using (
+    exists (
+      select 1 from public.assignments a
+      where a.id = submissions.assignment_id and a.teacher_id = auth.uid()
+    )
+  )
+  with check (
+    exists (
+      select 1 from public.assignments a
+      where a.id = submissions.assignment_id and a.teacher_id = auth.uid()
+    )
+  );
+
+create policy "Teacher views submission answers of own assignments"
+  on public.submission_answers for all
+  to authenticated
+  using (
+    exists (
+      select 1 from public.submissions s
+      join public.assignments a on a.id = s.assignment_id
+      where s.id = submission_answers.submission_id and a.teacher_id = auth.uid()
+    )
+  )
+  with check (
+    exists (
+      select 1 from public.submissions s
+      join public.assignments a on a.id = s.assignment_id
+      where s.id = submission_answers.submission_id and a.teacher_id = auth.uid()
+    )
+  );
+
+create policy "Teacher manages own error_bank"
+  on public.error_bank for all
+  to authenticated
+  using (teacher_id = auth.uid())
+  with check (teacher_id = auth.uid());
+
+create policy "Teacher manages own vocab_cards"
+  on public.vocab_cards for all
+  to authenticated
+  using (teacher_id = auth.uid())
+  with check (teacher_id = auth.uid());
+
+-- ============================================================================
+-- Student Portal Secure RPCs (anon-accessible without exposing answers/PINs)
+-- ============================================================================
+
+-- 1) Lấy thông tin hiển thị ban đầu của đề theo code
+create or replace function public.get_assignment_public_info(p_code text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_assign record;
+  v_q_count int;
+begin
+  select a.id, a.code, a.title, a.type, a.time_limit_minutes, a.show_result_immediately,
+         s.name as student_name
+  into v_assign
+  from public.assignments a
+  left join public.students s on s.id = a.student_id
+  where lower(a.code) = lower(trim(p_code))
+  limit 1;
+
+  if v_assign is null then
+    return null;
+  end if;
+
+  select count(*) into v_q_count from public.questions where assignment_id = v_assign.id;
+
+  return jsonb_build_object(
+    'id', v_assign.id,
+    'code', v_assign.code,
+    'title', v_assign.title,
+    'type', v_assign.type,
+    'time_limit_minutes', v_assign.time_limit_minutes,
+    'show_result_immediately', v_assign.show_result_immediately,
+    'student_name', v_assign.student_name,
+    'question_count', v_q_count
+  );
+end;
+$$;
+
+-- 2) Xác thực PIN 4 số của học sinh và trả về danh sách câu hỏi (ẩn đáp án đúng)
+create or replace function public.start_student_exam(p_code text, p_pin text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_assign record;
+  v_student record;
+  v_questions jsonb;
+begin
+  select * into v_assign
+  from public.assignments
+  where lower(code) = lower(trim(p_code))
+  limit 1;
+
+  if v_assign is null then
+    raise exception 'Không tìm thấy mã bài tập "%".', p_code;
+  end if;
+
+  if v_assign.student_id is not null then
+    select * into v_student
+    from public.students
+    where id = v_assign.student_id and pin_code = trim(p_pin)
+    limit 1;
+  else
+    select * into v_student
+    from public.students
+    where teacher_id = v_assign.teacher_id and pin_code = trim(p_pin)
+    limit 1;
+  end if;
+
+  if v_student is null then
+    raise exception 'Mã PIN 4 số không chính xác.';
+  end if;
+
+  select coalesce(jsonb_agg(
+    jsonb_build_object(
+      'id', q.id,
+      'assignment_id', q.assignment_id,
+      'order_index', q.order_index,
+      'part', q.part,
+      'source_label', q.source_label,
+      'passage_text', q.passage_text,
+      'audio_url', q.audio_url,
+      'question_text', q.question_text,
+      'options', q.options
+    ) order by q.order_index asc
+  ), '[]'::jsonb)
+  into v_questions
+  from public.questions q
+  where q.assignment_id = v_assign.id;
+
+  return jsonb_build_object(
+    'assignment', jsonb_build_object(
+      'id', v_assign.id,
+      'code', v_assign.code,
+      'title', v_assign.title,
+      'type', v_assign.type,
+      'time_limit_minutes', v_assign.time_limit_minutes,
+      'show_result_immediately', v_assign.show_result_immediately
+    ),
+    'student', jsonb_build_object(
+      'id', v_student.id,
+      'name', v_student.name
+    ),
+    'questions', v_questions
+  );
+end;
+$$;
+
+-- 3) Nộp bài thi: chấm điểm trên server, lưu telemetry & tự động đồng bộ error_bank
+create or replace function public.submit_student_exam(
+  p_code text,
+  p_pin text,
+  p_started_at timestamptz,
+  p_total_seconds integer,
+  p_tab_switch_count integer,
+  p_time_log_by_part jsonb,
+  p_answers jsonb
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_assign record;
+  v_student record;
+  v_submission_id uuid;
+  v_q record;
+  v_ans jsonb;
+  v_selected text;
+  v_initial text;
+  v_is_correct boolean;
+  v_is_lucky boolean;
+  v_time_spent int;
+  v_changes int;
+  v_replays int;
+  v_score_correct int := 0;
+  v_score_total int := 0;
+  v_existing_err record;
+  v_review_items jsonb := '[]'::jsonb;
+begin
+  select * into v_assign
+  from public.assignments
+  where lower(code) = lower(trim(p_code))
+  limit 1;
+
+  if v_assign is null then
+    raise exception 'Không tìm thấy bài tập.';
+  end if;
+
+  if v_assign.student_id is not null then
+    select * into v_student
+    from public.students
+    where id = v_assign.student_id and pin_code = trim(p_pin)
+    limit 1;
+  else
+    select * into v_student
+    from public.students
+    where teacher_id = v_assign.teacher_id and pin_code = trim(p_pin)
+    limit 1;
+  end if;
+
+  if v_student is null then
+    raise exception 'Mã PIN không hợp lệ.';
+  end if;
+
+  insert into public.submissions (
+    assignment_id, student_id, started_at, submitted_at,
+    total_seconds, score_correct, score_total, tab_switch_count,
+    time_log_by_part, status
+  )
+  values (
+    v_assign.id, v_student.id, coalesce(p_started_at, now()), now(),
+    greatest(0, p_total_seconds), 0, 0, greatest(0, p_tab_switch_count),
+    coalesce(p_time_log_by_part, '{}'::jsonb), 'submitted'
+  )
+  returning id into v_submission_id;
+
+  for v_q in
+    select * from public.questions where assignment_id = v_assign.id order by order_index asc
+  loop
+    v_score_total := v_score_total + 1;
+
+    select elem into v_ans
+    from jsonb_array_elements(coalesce(p_answers, '[]'::jsonb)) elem
+    where (elem->>'question_id')::uuid = v_q.id
+    limit 1;
+
+    v_selected := nullif(trim(coalesce(v_ans->>'selected_option', '')), '');
+    v_initial := nullif(trim(coalesce(v_ans->>'initial_option', '')), '');
+    v_is_lucky := coalesce((v_ans->>'is_lucky_guess')::boolean, false);
+    v_time_spent := greatest(0, coalesce((v_ans->>'time_spent_seconds')::int, 0));
+    v_changes := greatest(0, coalesce((v_ans->>'answer_change_count')::int, 0));
+    v_replays := greatest(0, coalesce((v_ans->>'audio_replay_count')::int, 0));
+
+    v_is_correct := (v_selected is not null and v_selected = v_q.correct_option);
+    if v_is_correct then
+      v_score_correct := v_score_correct + 1;
+    end if;
+
+    insert into public.submission_answers (
+      submission_id, question_id, selected_option, initial_option,
+      is_correct, is_lucky_guess, time_spent_seconds,
+      answer_change_count, audio_replay_count
+    ) values (
+      v_submission_id, v_q.id, v_selected, v_initial,
+      v_is_correct, v_is_lucky, v_time_spent,
+      v_changes, v_replays
+    );
+
+    -- Tự động đồng bộ vào error_bank nếu làm sai hoặc tích khoanh đại
+    select * into v_existing_err
+    from public.error_bank
+    where student_id = v_student.id and source_label = v_q.source_label
+    limit 1;
+
+    if (not v_is_correct) or v_is_lucky then
+      if v_existing_err is null then
+        insert into public.error_bank (
+          teacher_id, student_id, question_id, source_label, part,
+          question_text, passage_text, options, correct_option, selected_option,
+          explanation, evidence_sentence, error_tags, teacher_note,
+          status, consecutive_correct_count
+        ) values (
+          v_assign.teacher_id, v_student.id, v_q.id, v_q.source_label, v_q.part,
+          v_q.question_text, v_q.passage_text, v_q.options, v_q.correct_option, v_selected,
+          v_q.explanation, v_q.evidence_sentence, '{}',
+          case when v_is_lucky and v_is_correct then 'Học sinh tự tích Khoanh đại — chờ giáo viên gắn nhãn.' else '' end,
+          'new', 0
+        );
+      else
+        update public.error_bank
+        set consecutive_correct_count = 0,
+            selected_option = v_selected,
+            status = case when status = 'mastered' then 'reviewing' else status end
+        where id = v_existing_err.id;
+      end if;
+    elsif v_existing_err is not null then
+      -- Đúng chắc chắn (không khoanh đại): tăng chuỗi liên tiếp
+      update public.error_bank
+      set consecutive_correct_count = consecutive_correct_count + 1,
+          status = case
+            when consecutive_correct_count + 1 >= 2 then 'mastered'
+            else 'reviewing'
+          end
+      where id = v_existing_err.id;
+    end if;
+
+    if v_assign.show_result_immediately then
+      v_review_items := v_review_items || jsonb_build_object(
+        'question_id', v_q.id,
+        'order_index', v_q.order_index,
+        'part', v_q.part,
+        'source_label', v_q.source_label,
+        'question_text', v_q.question_text,
+        'options', v_q.options,
+        'selected_option', v_selected,
+        'correct_option', v_q.correct_option,
+        'is_correct', v_is_correct,
+        'is_lucky_guess', v_is_lucky,
+        'explanation', v_q.explanation,
+        'evidence_sentence', v_q.evidence_sentence
+      );
+    end if;
+  end loop;
+
+  update public.submissions
+  set score_correct = v_score_correct,
+      score_total = v_score_total
+  where id = v_submission_id;
+
+  return jsonb_build_object(
+    'submission_id', v_submission_id,
+    'assignment_title', v_assign.title,
+    'student_name', v_student.name,
+    'score_correct', v_score_correct,
+    'score_total', v_score_total,
+    'total_seconds', p_total_seconds,
+    'show_result_immediately', v_assign.show_result_immediately,
+    'review_items', v_review_items
+  );
+end;
+$$;
+
+grant execute on function public.get_assignment_public_info(text) to anon, authenticated;
+grant execute on function public.start_student_exam(text, text) to anon, authenticated;
+grant execute on function public.submit_student_exam(text, text, timestamptz, integer, integer, jsonb, jsonb) to anon, authenticated;
+
+-- Bật Supabase Realtime cho bảng submissions để Cổng Giáo viên nhận bài nộp ngay lập tức
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'submissions'
+  ) then
+    alter publication supabase_realtime add table public.submissions;
+  end if;
+end $$;
+

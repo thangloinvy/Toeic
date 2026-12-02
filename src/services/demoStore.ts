@@ -1,0 +1,347 @@
+import { DEMO_TEACHER_ACCOUNT, INITIAL_DEMO_SNAPSHOT } from '../data/demoSeed';
+import {
+  AssignmentRecord,
+  ErrorBankRecord,
+  QuestionRecord,
+  StudentAnswerSubmitItem,
+  StudentExamStartPayload,
+  StudentPublicExamInfo,
+  StudentSubmissionResult,
+  SubmissionAnswerRecord,
+  SubmissionRecord,
+  TeacherProfile,
+  TimeLogByPartSeconds,
+  WorkspaceSnapshot,
+} from '../types';
+
+export const DEMO_STORE_KEY = 'toeic_cbt_platform_demo_v1';
+const DEMO_AUTH_KEY = 'toeic_cbt_demo_auth_v1';
+
+export function makeId(prefix: string): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return `${prefix}-${crypto.randomUUID().slice(0, 8)}`;
+  }
+  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+}
+
+export function loadDemoSnapshot(): WorkspaceSnapshot {
+  try {
+    const raw = localStorage.getItem(DEMO_STORE_KEY);
+    if (!raw) {
+      saveDemoSnapshot(INITIAL_DEMO_SNAPSHOT);
+      return structuredClone(INITIAL_DEMO_SNAPSHOT);
+    }
+    const parsed = JSON.parse(raw) as Partial<WorkspaceSnapshot>;
+    if (!parsed || !Array.isArray(parsed.students) || !Array.isArray(parsed.assignments)) {
+      return structuredClone(INITIAL_DEMO_SNAPSHOT);
+    }
+    return {
+      students: parsed.students,
+      checkpoints: Array.isArray(parsed.checkpoints) ? parsed.checkpoints : [],
+      assignments: parsed.assignments,
+      questions: Array.isArray(parsed.questions) ? parsed.questions : [],
+      submissions: Array.isArray(parsed.submissions) ? parsed.submissions : [],
+      submissionAnswers: Array.isArray(parsed.submissionAnswers) ? parsed.submissionAnswers : [],
+      errorBank: Array.isArray(parsed.errorBank) ? parsed.errorBank : [],
+      vocabCards: Array.isArray(parsed.vocabCards) ? parsed.vocabCards : [],
+    };
+  } catch {
+    return structuredClone(INITIAL_DEMO_SNAPSHOT);
+  }
+}
+
+export function saveDemoSnapshot(snapshot: WorkspaceSnapshot): void {
+  try {
+    localStorage.setItem(DEMO_STORE_KEY, JSON.stringify(snapshot));
+  } catch {
+    // ignore storage limits
+  }
+}
+
+export function resetDemoSnapshot(): WorkspaceSnapshot {
+  const fresh = structuredClone(INITIAL_DEMO_SNAPSHOT);
+  saveDemoSnapshot(fresh);
+  return fresh;
+}
+
+export function getDemoTeacherSession(): TeacherProfile | null {
+  try {
+    const raw = localStorage.getItem(DEMO_AUTH_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw) as TeacherProfile;
+  } catch {
+    return null;
+  }
+}
+
+export function loginDemoTeacher(email: string, password: string): TeacherProfile {
+  const e = email.trim().toLowerCase();
+  if (
+    e === DEMO_TEACHER_ACCOUNT.email.toLowerCase() &&
+    password === DEMO_TEACHER_ACCOUNT.password
+  ) {
+    const profile: TeacherProfile = {
+      id: DEMO_TEACHER_ACCOUNT.id,
+      email: DEMO_TEACHER_ACCOUNT.email,
+      name: DEMO_TEACHER_ACCOUNT.name,
+      mode: 'demo',
+    };
+    localStorage.setItem(DEMO_AUTH_KEY, JSON.stringify(profile));
+    return profile;
+  }
+  throw new Error(
+    `Tài khoản Demo mặc định: ${DEMO_TEACHER_ACCOUNT.email} / ${DEMO_TEACHER_ACCOUNT.password}`
+  );
+}
+
+export function logoutDemoTeacher(): void {
+  try {
+    localStorage.removeItem(DEMO_AUTH_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+export function demoGetAssignmentPublicInfo(code: string): StudentPublicExamInfo | null {
+  const snap = loadDemoSnapshot();
+  const assign = snap.assignments.find(
+    (a) => a.code.toLowerCase() === code.trim().toLowerCase()
+  );
+  if (!assign) return null;
+  const student = assign.student_id
+    ? snap.students.find((s) => s.id === assign.student_id)
+    : null;
+  const qCount = snap.questions.filter((q) => q.assignment_id === assign.id).length;
+
+  return {
+    id: assign.id,
+    code: assign.code,
+    title: assign.title,
+    type: assign.type,
+    time_limit_minutes: assign.time_limit_minutes,
+    show_result_immediately: assign.show_result_immediately,
+    student_name: student?.name ?? null,
+    question_count: qCount,
+  };
+}
+
+export function demoStartStudentExam(
+  code: string,
+  pin: string
+): StudentExamStartPayload {
+  const snap = loadDemoSnapshot();
+  const assign = snap.assignments.find(
+    (a) => a.code.toLowerCase() === code.trim().toLowerCase()
+  );
+  if (!assign) {
+    throw new Error(`Không tìm thấy mã bài tập "${code}".`);
+  }
+
+  const cleanPin = pin.trim();
+  const student = assign.student_id
+    ? snap.students.find(
+        (s) => s.id === assign.student_id && s.pin_code === cleanPin
+      )
+    : snap.students.find((s) => s.pin_code === cleanPin);
+
+  if (!student) {
+    throw new Error('Mã PIN 4 số không chính xác. (Gợi ý Demo: 4601)');
+  }
+
+  const questions = snap.questions
+    .filter((q) => q.assignment_id === assign.id)
+    .sort((a, b) => a.order_index - b.order_index)
+    .map(({ correct_option: _c, explanation: _e, evidence_sentence: _ev, ...rest }) => rest);
+
+  return {
+    assignment: {
+      id: assign.id,
+      code: assign.code,
+      title: assign.title,
+      type: assign.type,
+      time_limit_minutes: assign.time_limit_minutes,
+      show_result_immediately: assign.show_result_immediately,
+    },
+    student: { id: student.id, name: student.name },
+    questions,
+  };
+}
+
+export function demoSubmitStudentExam(params: {
+  code: string;
+  pin: string;
+  startedAt: string;
+  totalSeconds: number;
+  tabSwitchCount: number;
+  timeLogByPart: TimeLogByPartSeconds;
+  answers: StudentAnswerSubmitItem[];
+}): StudentSubmissionResult {
+  const snap = loadDemoSnapshot();
+  const assign = snap.assignments.find(
+    (a) => a.code.toLowerCase() === params.code.trim().toLowerCase()
+  );
+  if (!assign) throw new Error('Không tìm thấy bài tập.');
+
+  const cleanPin = params.pin.trim();
+  const student = assign.student_id
+    ? snap.students.find(
+        (s) => s.id === assign.student_id && s.pin_code === cleanPin
+      )
+    : snap.students.find((s) => s.pin_code === cleanPin);
+  if (!student) throw new Error('Mã PIN không hợp lệ.');
+
+  const assignQuestions = snap.questions
+    .filter((q) => q.assignment_id === assign.id)
+    .sort((a, b) => a.order_index - b.order_index);
+
+  const ansMap = new Map(params.answers.map((a) => [a.question_id, a]));
+  const subId = makeId('sub');
+  const nowIso = new Date().toISOString();
+
+  let scoreCorrect = 0;
+  const newSubAnswers: SubmissionAnswerRecord[] = [];
+  const reviewItems: StudentSubmissionResult['review_items'] = [];
+
+  for (const q of assignQuestions) {
+    const input = ansMap.get(q.id);
+    const selected = input?.selected_option ?? null;
+    const isCorrect = Boolean(selected) && selected === q.correct_option;
+    const isLucky = Boolean(input?.is_lucky_guess);
+
+    if (isCorrect) scoreCorrect += 1;
+
+    newSubAnswers.push({
+      id: makeId('sa'),
+      submission_id: subId,
+      question_id: q.id,
+      selected_option: selected,
+      initial_option: input?.initial_option ?? selected,
+      is_correct: isCorrect,
+      is_lucky_guess: isLucky,
+      time_spent_seconds: Math.max(0, input?.time_spent_seconds ?? 0),
+      answer_change_count: Math.max(0, input?.answer_change_count ?? 0),
+      audio_replay_count: Math.max(0, input?.audio_replay_count ?? 0),
+    });
+
+    // Auto-sync error_bank
+    const existingErrIdx = snap.errorBank.findIndex(
+      (eb) => eb.student_id === student.id && eb.source_label === q.source_label
+    );
+
+    if (!isCorrect || isLucky) {
+      if (existingErrIdx === -1) {
+        const newErr: ErrorBankRecord = {
+          id: makeId('eb'),
+          student_id: student.id,
+          question_id: q.id,
+          source_label: q.source_label,
+          part: q.part,
+          question_text: q.question_text,
+          passage_text: q.passage_text ?? null,
+          options: q.options,
+          correct_option: q.correct_option,
+          selected_option: selected,
+          explanation: q.explanation,
+          evidence_sentence: q.evidence_sentence ?? null,
+          error_tags: [],
+          teacher_note:
+            isLucky && isCorrect
+              ? 'Học sinh tự tích Khoanh đại — chờ giáo viên gắn nhãn.'
+              : '',
+          status: 'new',
+          consecutive_correct_count: 0,
+          visual_chunks: [],
+          created_at: nowIso,
+        };
+        snap.errorBank.unshift(newErr);
+      } else {
+        const cur = snap.errorBank[existingErrIdx];
+        snap.errorBank[existingErrIdx] = {
+          ...cur,
+          selected_option: selected,
+          consecutive_correct_count: 0,
+          status: cur.status === 'mastered' ? 'reviewing' : cur.status,
+        };
+      }
+    } else if (existingErrIdx !== -1) {
+      const cur = snap.errorBank[existingErrIdx];
+      const nextCount = cur.consecutive_correct_count + 1;
+      snap.errorBank[existingErrIdx] = {
+        ...cur,
+        consecutive_correct_count: nextCount,
+        status: nextCount >= 2 ? 'mastered' : 'reviewing',
+      };
+    }
+
+    if (assign.show_result_immediately) {
+      reviewItems.push({
+        question_id: q.id,
+        order_index: q.order_index,
+        part: q.part,
+        source_label: q.source_label,
+        question_text: q.question_text,
+        options: q.options,
+        selected_option: selected,
+        correct_option: q.correct_option,
+        is_correct: isCorrect,
+        is_lucky_guess: isLucky,
+        explanation: q.explanation,
+        evidence_sentence: q.evidence_sentence ?? null,
+      });
+    }
+  }
+
+  const newSubmission: SubmissionRecord = {
+    id: subId,
+    assignment_id: assign.id,
+    student_id: student.id,
+    started_at: params.startedAt || nowIso,
+    submitted_at: nowIso,
+    total_seconds: Math.max(0, params.totalSeconds),
+    score_correct: scoreCorrect,
+    score_total: assignQuestions.length,
+    tab_switch_count: Math.max(0, params.tabSwitchCount),
+    time_log_by_part: params.timeLogByPart,
+    status: 'submitted',
+  };
+
+  snap.submissions.unshift(newSubmission);
+  snap.submissionAnswers.push(...newSubAnswers);
+  saveDemoSnapshot(snap);
+
+  return {
+    submission_id: subId,
+    assignment_title: assign.title,
+    student_name: student.name,
+    score_correct: scoreCorrect,
+    score_total: assignQuestions.length,
+    total_seconds: params.totalSeconds,
+    show_result_immediately: assign.show_result_immediately,
+    review_items: reviewItems,
+  };
+}
+
+export function exportDemoSnapshotJson(): string {
+  return JSON.stringify(loadDemoSnapshot(), null, 2);
+}
+
+export function importDemoSnapshotJson(raw: string): WorkspaceSnapshot {
+  const parsed = JSON.parse(raw) as Partial<WorkspaceSnapshot>;
+  if (!parsed || !Array.isArray(parsed.students) || !Array.isArray(parsed.assignments)) {
+    throw new Error('File JSON không đúng cấu trúc dữ liệu của TOEIC 1-1 Coach.');
+  }
+  const normalized: WorkspaceSnapshot = {
+    students: parsed.students,
+    checkpoints: Array.isArray(parsed.checkpoints) ? parsed.checkpoints : [],
+    assignments: parsed.assignments,
+    questions: Array.isArray(parsed.questions) ? parsed.questions : [],
+    submissions: Array.isArray(parsed.submissions) ? parsed.submissions : [],
+    submissionAnswers: Array.isArray(parsed.submissionAnswers) ? parsed.submissionAnswers : [],
+    errorBank: Array.isArray(parsed.errorBank) ? parsed.errorBank : [],
+    vocabCards: Array.isArray(parsed.vocabCards) ? parsed.vocabCards : [],
+  };
+  saveDemoSnapshot(normalized);
+  return normalized;
+}
+
+export type { AssignmentRecord, QuestionRecord };

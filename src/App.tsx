@@ -1,0 +1,104 @@
+import { useEffect, useState } from 'react';
+import { StudentExamPortal } from './components/student/StudentExamPortal';
+import { TeacherLogin } from './components/teacher/TeacherLogin';
+import { TeacherShell } from './components/teacher/TeacherShell';
+import { ToastContainer, ToastItem } from './components/ui/Toast';
+import { dataService } from './services/dataService';
+import { makeId } from './services/demoStore';
+import { TeacherProfile } from './types';
+import { navigateToPath, parseCurrentRoute } from './utils/routing';
+
+export function App() {
+  const [route, setRoute] = useState(() => parseCurrentRoute());
+  const [teacher, setTeacher] = useState<TeacherProfile | null>(null);
+  const [checkingAuth, setCheckingAuth] = useState(true);
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
+
+  const notify = (message: string, type: ToastItem['type'] = 'success') => {
+    const id = makeId('toast');
+    setToasts((prev) => [...prev, { id, type, message }]);
+    window.setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 4000);
+  };
+
+  useEffect(() => {
+    const onRouteChange = () => {
+      setRoute(parseCurrentRoute());
+    };
+    window.addEventListener('popstate', onRouteChange);
+    window.addEventListener('hashchange', onRouteChange);
+    return () => {
+      window.removeEventListener('popstate', onRouteChange);
+      window.removeEventListener('hashchange', onRouteChange);
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    dataService
+      .getCurrentTeacher()
+      .then((profile) => {
+        if (!cancelled) setTeacher(profile);
+      })
+      .finally(() => {
+        if (!cancelled) setCheckingAuth(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const handleOpenStudentPortal = (code: string) => {
+    navigateToPath(code ? `/exam/${code}` : '/exam');
+  };
+
+  const handleGoTeacherPortal = () => {
+    navigateToPath('/');
+    void dataService.getCurrentTeacher().then(setTeacher);
+  };
+
+  return (
+    <>
+      {route.portal === 'student' ? (
+        <StudentExamPortal
+          assignmentCode={route.assignmentCode}
+          onGoToTeacherPortal={handleGoTeacherPortal}
+          onSelectAssignmentCode={(code) => handleOpenStudentPortal(code)}
+        />
+      ) : checkingAuth ? (
+        <div className="min-h-screen bg-slate-50 flex items-center justify-center text-sm text-slate-500">
+          Đang khởi tạo hệ thống TOEIC 1-1 Coach...
+        </div>
+      ) : teacher ? (
+        <TeacherShell
+          teacher={teacher}
+          onSignOut={() => {
+            void dataService.signOutTeacher().then(() => {
+              setTeacher(null);
+              notify('Đã đăng xuất khỏi Cổng Giáo viên.', 'info');
+            });
+          }}
+          onOpenStudentLink={handleOpenStudentPortal}
+          onNotify={notify}
+        />
+      ) : (
+        <TeacherLogin
+          onLoginSuccess={(profile) => {
+            setTeacher(profile);
+            notify(`Xin chào ${profile.name}!`);
+          }}
+          onOpenStudentDemo={handleOpenStudentPortal}
+          onNotify={(m) => notify(m, 'info')}
+        />
+      )}
+
+      <ToastContainer
+        toasts={toasts}
+        onDismiss={(id) => setToasts((prev) => prev.filter((t) => t.id !== id))}
+      />
+    </>
+  );
+}
+
+export default App;

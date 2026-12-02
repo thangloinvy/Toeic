@@ -1,0 +1,781 @@
+import { INITIAL_DEMO_SNAPSHOT } from '../data/demoSeed';
+import {
+  AssignmentRecord,
+  ErrorBankRecord,
+  QuestionRecord,
+  ScoreCheckpointRecord,
+  StudentAnswerSubmitItem,
+  StudentExamStartPayload,
+  StudentPublicExamInfo,
+  StudentRecord,
+  StudentSubmissionResult,
+  SubmissionRecord,
+  TeacherProfile,
+  TimeLogByPartSeconds,
+  VocabCardRecord,
+  WorkspaceSnapshot,
+} from '../types';
+import { DraftQuestionInput } from '../utils/bulkParser';
+import {
+  DEMO_STORE_KEY,
+  demoGetAssignmentPublicInfo,
+  demoStartStudentExam,
+  demoSubmitStudentExam,
+  getDemoTeacherSession,
+  loadDemoSnapshot,
+  loginDemoTeacher,
+  logoutDemoTeacher,
+  makeId,
+  saveDemoSnapshot,
+} from './demoStore';
+import { getSupabaseClient, isSupabaseConfigured } from './supabaseClient';
+
+function useLiveSupabase(): boolean {
+  return isSupabaseConfigured();
+}
+
+export const dataService = {
+  isLiveSupabase(): boolean {
+    return useLiveSupabase();
+  },
+
+  // --------------------------------------------------------------------------
+  // TEACHER AUTH
+  // --------------------------------------------------------------------------
+  async getCurrentTeacher(): Promise<TeacherProfile | null> {
+    if (useLiveSupabase()) {
+      const sb = getSupabaseClient();
+      if (!sb) return null;
+      const { data } = await sb.auth.getUser();
+      if (!data.user) return null;
+      return {
+        id: data.user.id,
+        email: data.user.email ?? 'teacher@supabase',
+        name:
+          (data.user.user_metadata?.full_name as string | undefined) ||
+          data.user.email ||
+          'Giáo viên TOEIC',
+        mode: 'supabase',
+      };
+    }
+    return getDemoTeacherSession();
+  },
+
+  async signInTeacher(email: string, password: string): Promise<TeacherProfile> {
+    if (useLiveSupabase()) {
+      const sb = getSupabaseClient()!;
+      const { data, error } = await sb.auth.signInWithPassword({ email, password });
+      if (error || !data.user) {
+        throw new Error(error?.message || 'Đăng nhập Supabase thất bại.');
+      }
+      return {
+        id: data.user.id,
+        email: data.user.email ?? email,
+        name:
+          (data.user.user_metadata?.full_name as string | undefined) ||
+          data.user.email ||
+          'Giáo viên TOEIC',
+        mode: 'supabase',
+      };
+    }
+    return loginDemoTeacher(email, password);
+  },
+
+  async signUpTeacher(email: string, password: string, fullName: string): Promise<TeacherProfile> {
+    if (!useLiveSupabase()) {
+      throw new Error('Đăng ký tài khoản mới chỉ khả dụng khi đã kết nối Supabase Live.');
+    }
+    const sb = getSupabaseClient()!;
+    const { data, error } = await sb.auth.signUp({
+      email,
+      password,
+      options: { data: { full_name: fullName } },
+    });
+    if (error || !data.user) {
+      throw new Error(error?.message || 'Đăng ký tài khoản Supabase thất bại.');
+    }
+    return {
+      id: data.user.id,
+      email: data.user.email ?? email,
+      name: fullName || email,
+      mode: 'supabase',
+    };
+  },
+
+  async signOutTeacher(): Promise<void> {
+    if (useLiveSupabase()) {
+      const sb = getSupabaseClient();
+      await sb?.auth.signOut();
+      return;
+    }
+    logoutDemoTeacher();
+  },
+
+  // --------------------------------------------------------------------------
+  // TEACHER WORKSPACE FETCH
+  // --------------------------------------------------------------------------
+  async fetchWorkspace(): Promise<WorkspaceSnapshot> {
+    if (!useLiveSupabase()) {
+      return loadDemoSnapshot();
+    }
+
+    const sb = getSupabaseClient()!;
+    const [
+      studentsRes,
+      checkpointsRes,
+      assignmentsRes,
+      questionsRes,
+      submissionsRes,
+      answersRes,
+      errorBankRes,
+      vocabRes,
+    ] = await Promise.all([
+      sb.from('students').select('*').order('created_at', { ascending: true }),
+      sb.from('score_checkpoints').select('*').order('recorded_at', { ascending: true }),
+      sb.from('assignments').select('*').order('created_at', { ascending: false }),
+      sb.from('questions').select('*').order('order_index', { ascending: true }),
+      sb.from('submissions').select('*').order('submitted_at', { ascending: false }),
+      sb.from('submission_answers').select('*'),
+      sb.from('error_bank').select('*').order('created_at', { ascending: false }),
+      sb.from('vocab_cards').select('*').order('created_at', { ascending: false }),
+    ]);
+
+    const firstErr =
+      studentsRes.error ||
+      checkpointsRes.error ||
+      assignmentsRes.error ||
+      questionsRes.error ||
+      submissionsRes.error ||
+      answersRes.error ||
+      errorBankRes.error ||
+      vocabRes.error;
+
+    if (firstErr) {
+      throw new Error(`Lỗi tải dữ liệu Supabase: ${firstErr.message}`);
+    }
+
+    return {
+      students: (studentsRes.data ?? []) as StudentRecord[],
+      checkpoints: (checkpointsRes.data ?? []) as ScoreCheckpointRecord[],
+      assignments: (assignmentsRes.data ?? []) as AssignmentRecord[],
+      questions: (questionsRes.data ?? []) as QuestionRecord[],
+      submissions: (submissionsRes.data ?? []) as SubmissionRecord[],
+      submissionAnswers: (answersRes.data ?? []) as WorkspaceSnapshot['submissionAnswers'],
+      errorBank: (errorBankRes.data ?? []) as ErrorBankRecord[],
+      vocabCards: (vocabRes.data ?? []) as VocabCardRecord[],
+    };
+  },
+
+  // --------------------------------------------------------------------------
+  // SUBMISSIONS
+  // --------------------------------------------------------------------------
+  async markSubmissionReviewed(submissionId: string): Promise<void> {
+    if (!useLiveSupabase()) {
+      const snap = loadDemoSnapshot();
+      snap.submissions = snap.submissions.map((s) =>
+        s.id === submissionId ? { ...s, status: 'reviewed' } : s
+      );
+      saveDemoSnapshot(snap);
+      return;
+    }
+    const sb = getSupabaseClient()!;
+    const { error } = await sb
+      .from('submissions')
+      .update({ status: 'reviewed' })
+      .eq('id', submissionId);
+    if (error) throw new Error(error.message);
+  },
+
+  // --------------------------------------------------------------------------
+  // STUDENTS & CHECKPOINTS
+  // --------------------------------------------------------------------------
+  async upsertStudent(
+    teacherId: string,
+    student: Omit<StudentRecord, 'id' | 'created_at'> & { id?: string }
+  ): Promise<StudentRecord> {
+    if (!useLiveSupabase()) {
+      const snap = loadDemoSnapshot();
+      if (student.id) {
+        let updated: StudentRecord | null = null;
+        snap.students = snap.students.map((s) => {
+          if (s.id === student.id) {
+            updated = { ...s, ...student };
+            return updated;
+          }
+          return s;
+        });
+        saveDemoSnapshot(snap);
+        return updated!;
+      }
+      const created: StudentRecord = {
+        id: makeId('stu'),
+        name: student.name,
+        pin_code: student.pin_code,
+        current_listening: student.current_listening,
+        current_reading: student.current_reading,
+        target_score: student.target_score,
+        created_at: new Date().toISOString(),
+      };
+      snap.students.push(created);
+      saveDemoSnapshot(snap);
+      return created;
+    }
+
+    const sb = getSupabaseClient()!;
+    if (student.id) {
+      const { data, error } = await sb
+        .from('students')
+        .update({
+          name: student.name,
+          pin_code: student.pin_code,
+          current_listening: student.current_listening,
+          current_reading: student.current_reading,
+          target_score: student.target_score,
+        })
+        .eq('id', student.id)
+        .select()
+        .single();
+      if (error) throw new Error(error.message);
+      return data as StudentRecord;
+    }
+    const { data, error } = await sb
+      .from('students')
+      .insert({ ...student, teacher_id: teacherId })
+      .select()
+      .single();
+    if (error) throw new Error(error.message);
+    return data as StudentRecord;
+  },
+
+  async addCheckpoint(
+    teacherId: string,
+    cp: Omit<ScoreCheckpointRecord, 'id'>
+  ): Promise<ScoreCheckpointRecord> {
+    if (!useLiveSupabase()) {
+      const snap = loadDemoSnapshot();
+      const created: ScoreCheckpointRecord = { id: makeId('cp'), ...cp };
+      snap.checkpoints.push(created);
+      // Also update student's current L/R to latest checkpoint
+      snap.students = snap.students.map((s) =>
+        s.id === cp.student_id
+          ? { ...s, current_listening: cp.listening, current_reading: cp.reading }
+          : s
+      );
+      saveDemoSnapshot(snap);
+      return created;
+    }
+    const sb = getSupabaseClient()!;
+    const { data, error } = await sb
+      .from('score_checkpoints')
+      .insert({ ...cp, teacher_id: teacherId })
+      .select()
+      .single();
+    if (error) throw new Error(error.message);
+    await sb
+      .from('students')
+      .update({ current_listening: cp.listening, current_reading: cp.reading })
+      .eq('id', cp.student_id);
+    return data as ScoreCheckpointRecord;
+  },
+
+  async deleteCheckpoint(id: string): Promise<void> {
+    if (!useLiveSupabase()) {
+      const snap = loadDemoSnapshot();
+      snap.checkpoints = snap.checkpoints.filter((c) => c.id !== id);
+      saveDemoSnapshot(snap);
+      return;
+    }
+    const sb = getSupabaseClient()!;
+    const { error } = await sb.from('score_checkpoints').delete().eq('id', id);
+    if (error) throw new Error(error.message);
+  },
+
+  // --------------------------------------------------------------------------
+  // ASSIGNMENTS & QUESTIONS
+  // --------------------------------------------------------------------------
+  async createAssignmentWithQuestions(
+    teacherId: string,
+    assignment: Omit<AssignmentRecord, 'id' | 'created_at'>,
+    questions: DraftQuestionInput[]
+  ): Promise<{ assignment: AssignmentRecord; questions: QuestionRecord[] }> {
+    if (!useLiveSupabase()) {
+      const snap = loadDemoSnapshot();
+      const codeExists = snap.assignments.some(
+        (a) => a.code.toLowerCase() === assignment.code.trim().toLowerCase()
+      );
+      if (codeExists) {
+        throw new Error(`Mã bài "${assignment.code}" đã tồn tại. Vui lòng chọn mã khác.`);
+      }
+      const createdAssign: AssignmentRecord = {
+        ...assignment,
+        code: assignment.code.trim().toUpperCase(),
+        id: makeId('asg'),
+        created_at: new Date().toISOString(),
+      };
+      const createdQs: QuestionRecord[] = questions.map((q, idx) => ({
+        ...q,
+        id: makeId('q'),
+        assignment_id: createdAssign.id,
+        order_index: idx + 1,
+      }));
+      snap.assignments.unshift(createdAssign);
+      snap.questions.push(...createdQs);
+      saveDemoSnapshot(snap);
+      return { assignment: createdAssign, questions: createdQs };
+    }
+
+    const sb = getSupabaseClient()!;
+    const { data: assignData, error: assignErr } = await sb
+      .from('assignments')
+      .insert({
+        ...assignment,
+        code: assignment.code.trim().toUpperCase(),
+        teacher_id: teacherId,
+      })
+      .select()
+      .single();
+    if (assignErr || !assignData) {
+      throw new Error(assignErr?.message || 'Không thể tạo bài tập.');
+    }
+
+    const qRows = questions.map((q, idx) => ({
+      ...q,
+      assignment_id: assignData.id,
+      order_index: idx + 1,
+    }));
+    const { data: qData, error: qErr } = await sb
+      .from('questions')
+      .insert(qRows)
+      .select();
+    if (qErr) throw new Error(qErr.message);
+
+    return {
+      assignment: assignData as AssignmentRecord,
+      questions: (qData ?? []) as QuestionRecord[],
+    };
+  },
+
+  async deleteAssignment(id: string): Promise<void> {
+    if (!useLiveSupabase()) {
+      const snap = loadDemoSnapshot();
+      const subIds = new Set(
+        snap.submissions.filter((s) => s.assignment_id === id).map((s) => s.id)
+      );
+      snap.assignments = snap.assignments.filter((a) => a.id !== id);
+      snap.questions = snap.questions.filter((q) => q.assignment_id !== id);
+      snap.submissions = snap.submissions.filter((s) => s.assignment_id !== id);
+      snap.submissionAnswers = snap.submissionAnswers.filter(
+        (sa) => !subIds.has(sa.submission_id)
+      );
+      saveDemoSnapshot(snap);
+      return;
+    }
+    const sb = getSupabaseClient()!;
+    const { error } = await sb.from('assignments').delete().eq('id', id);
+    if (error) throw new Error(error.message);
+  },
+
+  // --------------------------------------------------------------------------
+  // ERROR BANK
+  // --------------------------------------------------------------------------
+  async addErrorBankItem(
+    teacherId: string,
+    item: Omit<ErrorBankRecord, 'id' | 'created_at'>
+  ): Promise<ErrorBankRecord> {
+    if (!useLiveSupabase()) {
+      const snap = loadDemoSnapshot();
+      const created: ErrorBankRecord = {
+        ...item,
+        id: makeId('eb'),
+        created_at: new Date().toISOString(),
+      };
+      snap.errorBank.unshift(created);
+      saveDemoSnapshot(snap);
+      return created;
+    }
+    const sb = getSupabaseClient()!;
+    const { data, error } = await sb
+      .from('error_bank')
+      .insert({ ...item, teacher_id: teacherId })
+      .select()
+      .single();
+    if (error) throw new Error(error.message);
+    return data as ErrorBankRecord;
+  },
+
+  async updateErrorBankItem(
+    id: string,
+    patch: Partial<ErrorBankRecord>
+  ): Promise<ErrorBankRecord> {
+    if (!useLiveSupabase()) {
+      const snap = loadDemoSnapshot();
+      let updated: ErrorBankRecord | null = null;
+      snap.errorBank = snap.errorBank.map((eb) => {
+        if (eb.id === id) {
+          updated = { ...eb, ...patch };
+          return updated;
+        }
+        return eb;
+      });
+      saveDemoSnapshot(snap);
+      if (!updated) throw new Error('Không tìm thấy mục trong Error Bank.');
+      return updated;
+    }
+    const sb = getSupabaseClient()!;
+    const { data, error } = await sb
+      .from('error_bank')
+      .update(patch)
+      .eq('id', id)
+      .select()
+      .single();
+    if (error) throw new Error(error.message);
+    return data as ErrorBankRecord;
+  },
+
+  async deleteErrorBankItem(id: string): Promise<void> {
+    if (!useLiveSupabase()) {
+      const snap = loadDemoSnapshot();
+      snap.errorBank = snap.errorBank.filter((e) => e.id !== id);
+      saveDemoSnapshot(snap);
+      return;
+    }
+    const sb = getSupabaseClient()!;
+    const { error } = await sb.from('error_bank').delete().eq('id', id);
+    if (error) throw new Error(error.message);
+  },
+
+  // --------------------------------------------------------------------------
+  // VOCAB CARDS (SRS)
+  // --------------------------------------------------------------------------
+  async upsertVocabCard(
+    teacherId: string,
+    card: Omit<VocabCardRecord, 'id' | 'created_at'> & { id?: string }
+  ): Promise<VocabCardRecord> {
+    if (!useLiveSupabase()) {
+      const snap = loadDemoSnapshot();
+      if (card.id) {
+        let updated: VocabCardRecord | null = null;
+        snap.vocabCards = snap.vocabCards.map((c) => {
+          if (c.id === card.id) {
+            updated = { ...c, ...card };
+            return updated;
+          }
+          return c;
+        });
+        saveDemoSnapshot(snap);
+        return updated!;
+      }
+      const created: VocabCardRecord = {
+        ...card,
+        id: makeId('vc'),
+        created_at: new Date().toISOString(),
+      };
+      snap.vocabCards.unshift(created);
+      saveDemoSnapshot(snap);
+      return created;
+    }
+    const sb = getSupabaseClient()!;
+    if (card.id) {
+      const { id, ...rest } = card;
+      const { data, error } = await sb
+        .from('vocab_cards')
+        .update(rest)
+        .eq('id', id)
+        .select()
+        .single();
+      if (error) throw new Error(error.message);
+      return data as VocabCardRecord;
+    }
+    const { data, error } = await sb
+      .from('vocab_cards')
+      .insert({ ...card, teacher_id: teacherId })
+      .select()
+      .single();
+    if (error) throw new Error(error.message);
+    return data as VocabCardRecord;
+  },
+
+  async deleteVocabCard(id: string): Promise<void> {
+    if (!useLiveSupabase()) {
+      const snap = loadDemoSnapshot();
+      snap.vocabCards = snap.vocabCards.filter((c) => c.id !== id);
+      saveDemoSnapshot(snap);
+      return;
+    }
+    const sb = getSupabaseClient()!;
+    const { error } = await sb.from('vocab_cards').delete().eq('id', id);
+    if (error) throw new Error(error.message);
+  },
+
+  // --------------------------------------------------------------------------
+  // STUDENT PORTAL (NO LOGIN REQUIRED — CODE + 4-DIGIT PIN)
+  // --------------------------------------------------------------------------
+  async getAssignmentPublicInfo(code: string): Promise<StudentPublicExamInfo | null> {
+    if (!useLiveSupabase()) {
+      return demoGetAssignmentPublicInfo(code);
+    }
+    const sb = getSupabaseClient()!;
+    const { data, error } = await sb.rpc('get_assignment_public_info', { p_code: code });
+    if (error) throw new Error(error.message);
+    return (data as StudentPublicExamInfo | null) ?? null;
+  },
+
+  async startStudentExam(code: string, pin: string): Promise<StudentExamStartPayload> {
+    if (!useLiveSupabase()) {
+      return demoStartStudentExam(code, pin);
+    }
+    const sb = getSupabaseClient()!;
+    const { data, error } = await sb.rpc('start_student_exam', {
+      p_code: code,
+      p_pin: pin,
+    });
+    if (error) throw new Error(error.message);
+    return data as StudentExamStartPayload;
+  },
+
+  async submitStudentExam(params: {
+    code: string;
+    pin: string;
+    startedAt: string;
+    totalSeconds: number;
+    tabSwitchCount: number;
+    timeLogByPart: TimeLogByPartSeconds;
+    answers: StudentAnswerSubmitItem[];
+  }): Promise<StudentSubmissionResult> {
+    if (!useLiveSupabase()) {
+      return demoSubmitStudentExam(params);
+    }
+    const sb = getSupabaseClient()!;
+    const { data, error } = await sb.rpc('submit_student_exam', {
+      p_code: params.code,
+      p_pin: params.pin,
+      p_started_at: params.startedAt,
+      p_total_seconds: params.totalSeconds,
+      p_tab_switch_count: params.tabSwitchCount,
+      p_time_log_by_part: params.timeLogByPart,
+      p_answers: params.answers,
+    });
+    if (error) throw new Error(error.message);
+    return data as StudentSubmissionResult;
+  },
+
+  // --------------------------------------------------------------------------
+  // REALTIME SYNC FOR TEACHER INBOX
+  // --------------------------------------------------------------------------
+  subscribeToSubmissions(onUpdate: () => void): () => void {
+    if (!useLiveSupabase()) {
+      const onStorage = (e: StorageEvent) => {
+        if (e.key === DEMO_STORE_KEY) onUpdate();
+      };
+      window.addEventListener('storage', onStorage);
+      return () => window.removeEventListener('storage', onStorage);
+    }
+    const sb = getSupabaseClient();
+    if (!sb) return () => {};
+    const channel = sb
+      .channel('submissions-inbox-sync')
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'submissions' },
+        () => onUpdate()
+      )
+      .subscribe();
+    return () => {
+      sb.removeChannel(channel);
+    };
+  },
+
+  // --------------------------------------------------------------------------
+  // ONE-CLICK CLOUD DEMO SEED FOR NEW SUPABASE TEACHER ACCOUNT
+  // --------------------------------------------------------------------------
+  async seedInitialCloudData(teacherId: string): Promise<void> {
+    if (!useLiveSupabase()) return;
+    const sb = getSupabaseClient()!;
+    const seed = INITIAL_DEMO_SNAPSHOT;
+    const stuSeed = seed.students[0];
+
+    const { data: stuRow, error: stuErr } = await sb
+      .from('students')
+      .insert({
+        teacher_id: teacherId,
+        name: stuSeed.name,
+        pin_code: stuSeed.pin_code,
+        current_listening: stuSeed.current_listening,
+        current_reading: stuSeed.current_reading,
+        target_score: stuSeed.target_score,
+      })
+      .select()
+      .single();
+    if (stuErr || !stuRow) throw new Error(stuErr?.message || 'Không thể tạo học sinh mẫu.');
+    const studentId = stuRow.id as string;
+
+    await sb.from('score_checkpoints').insert(
+      seed.checkpoints.map((c) => ({
+        teacher_id: teacherId,
+        student_id: studentId,
+        label: c.label,
+        listening: c.listening,
+        reading: c.reading,
+        recorded_at: c.recorded_at,
+        note: c.note ?? null,
+      }))
+    );
+
+    const existingHw = await this.getAssignmentPublicInfo('HW-460');
+    const hwCode = existingHw ? `HW-${Math.floor(100 + Math.random() * 899)}` : 'HW-460';
+    const existingDrill = await this.getAssignmentPublicInfo('DRILL-P5');
+    const drillCode = existingDrill ? `DRILL-${Math.floor(100 + Math.random() * 899)}` : 'DRILL-P5';
+
+    const [asg1Seed, asg2Seed] = seed.assignments;
+    const { data: asg1, error: asg1Err } = await sb
+      .from('assignments')
+      .insert({
+        teacher_id: teacherId,
+        student_id: studentId,
+        code: hwCode,
+        title: asg1Seed.title,
+        type: asg1Seed.type,
+        time_limit_minutes: asg1Seed.time_limit_minutes,
+        show_result_immediately: asg1Seed.show_result_immediately,
+      })
+      .select()
+      .single();
+    if (asg1Err || !asg1) throw new Error(asg1Err?.message || 'Không thể tạo bài mẫu HW.');
+
+    const { data: asg2 } = await sb
+      .from('assignments')
+      .insert({
+        teacher_id: teacherId,
+        student_id: studentId,
+        code: drillCode,
+        title: asg2Seed.title,
+        type: asg2Seed.type,
+        time_limit_minutes: asg2Seed.time_limit_minutes,
+        show_result_immediately: asg2Seed.show_result_immediately,
+      })
+      .select()
+      .single();
+
+    const asg1QsSeed = seed.questions.filter((q) => q.assignment_id === asg1Seed.id);
+    const { data: insertedQs1 } = await sb
+      .from('questions')
+      .insert(
+        asg1QsSeed.map((q) => ({
+          assignment_id: asg1.id,
+          order_index: q.order_index,
+          part: q.part,
+          source_label: q.source_label,
+          passage_text: q.passage_text ?? null,
+          audio_url: q.audio_url ?? null,
+          question_text: q.question_text,
+          options: q.options,
+          correct_option: q.correct_option,
+          explanation: q.explanation,
+          evidence_sentence: q.evidence_sentence ?? null,
+        }))
+      )
+      .select();
+
+    if (asg2) {
+      const asg2QsSeed = seed.questions.filter((q) => q.assignment_id === asg2Seed.id);
+      await sb.from('questions').insert(
+        asg2QsSeed.map((q) => ({
+          assignment_id: asg2.id,
+          order_index: q.order_index,
+          part: q.part,
+          source_label: q.source_label,
+          passage_text: q.passage_text ?? null,
+          audio_url: q.audio_url ?? null,
+          question_text: q.question_text,
+          options: q.options,
+          correct_option: q.correct_option,
+          explanation: q.explanation,
+          evidence_sentence: q.evidence_sentence ?? null,
+        }))
+      );
+    }
+
+    // Seed 1 sample submission + submission_answers
+    const subSeed = seed.submissions[0];
+    const { data: insertedSub } = await sb
+      .from('submissions')
+      .insert({
+        assignment_id: asg1.id,
+        student_id: studentId,
+        started_at: subSeed.started_at,
+        submitted_at: subSeed.submitted_at,
+        total_seconds: subSeed.total_seconds,
+        score_correct: subSeed.score_correct,
+        score_total: subSeed.score_total,
+        tab_switch_count: subSeed.tab_switch_count,
+        time_log_by_part: subSeed.time_log_by_part,
+        status: subSeed.status,
+      })
+      .select()
+      .single();
+
+    if (insertedSub && insertedQs1) {
+      const qIdBySeedId = new Map<string, string>();
+      asg1QsSeed.forEach((sq) => {
+        const match = (insertedQs1 as QuestionRecord[]).find(
+          (iq) => iq.order_index === sq.order_index
+        );
+        if (match) qIdBySeedId.set(sq.id, match.id);
+      });
+
+      const ansRows = seed.submissionAnswers
+        .filter((sa) => qIdBySeedId.has(sa.question_id))
+        .map((sa) => ({
+          submission_id: insertedSub.id,
+          question_id: qIdBySeedId.get(sa.question_id)!,
+          selected_option: sa.selected_option,
+          initial_option: sa.initial_option ?? sa.selected_option,
+          is_correct: sa.is_correct,
+          is_lucky_guess: sa.is_lucky_guess,
+          time_spent_seconds: sa.time_spent_seconds,
+          answer_change_count: sa.answer_change_count,
+          audio_replay_count: sa.audio_replay_count,
+        }));
+      if (ansRows.length > 0) {
+        await sb.from('submission_answers').insert(ansRows);
+      }
+
+      await sb.from('error_bank').insert(
+        seed.errorBank.map((eb) => ({
+          teacher_id: teacherId,
+          student_id: studentId,
+          question_id: eb.question_id ? qIdBySeedId.get(eb.question_id) ?? null : null,
+          source_label: eb.source_label,
+          part: eb.part,
+          question_text: eb.question_text,
+          passage_text: eb.passage_text ?? null,
+          options: eb.options,
+          correct_option: eb.correct_option,
+          selected_option: eb.selected_option ?? null,
+          explanation: eb.explanation,
+          evidence_sentence: eb.evidence_sentence ?? null,
+          error_tags: eb.error_tags,
+          teacher_note: eb.teacher_note,
+          status: eb.status,
+          consecutive_correct_count: eb.consecutive_correct_count,
+          visual_chunks: eb.visual_chunks,
+        }))
+      );
+    }
+
+    await sb.from('vocab_cards').insert(
+      seed.vocabCards.map((vc) => ({
+        teacher_id: teacherId,
+        student_id: studentId,
+        word: vc.word,
+        common_trap_meaning: vc.common_trap_meaning,
+        toeic_meaning: vc.toeic_meaning,
+        example_sentence: vc.example_sentence,
+        source_label: vc.source_label,
+        cohort: vc.cohort,
+        next_review_at: vc.next_review_at,
+        mastery_level: vc.mastery_level,
+      }))
+    );
+  },
+};

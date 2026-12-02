@@ -1,0 +1,696 @@
+import React, { useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  ArrowLeft,
+  Check,
+  Clock,
+  Copy,
+  FileSpreadsheet,
+  Flag,
+  Highlighter,
+  MessageSquareShare,
+  MonitorPlay,
+  Printer,
+  Volume2,
+} from 'lucide-react';
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Legend,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
+import {
+  AssignmentRecord,
+  ERROR_TAGS,
+  ErrorBankRecord,
+  ErrorTag,
+  QuestionRecord,
+  ScoreCheckpointRecord,
+  StudentRecord,
+  SubmissionAnswerRecord,
+  SubmissionRecord,
+  VisualChunkSpan,
+} from '../../types';
+import {
+  AnalyzedAnswerRow,
+  analyzeSubmission,
+  buildZaloReportText,
+  exportSubmissionCsv,
+  formatDurationVi,
+} from '../../utils/reporting';
+import { formatDateVi } from '../../utils/srs';
+import { Modal } from '../ui/Modal';
+import { LiveReviewOverlay } from './LiveReviewOverlay';
+
+interface SubmissionReportViewProps {
+  submission: SubmissionRecord;
+  assignment: AssignmentRecord;
+  student: StudentRecord;
+  questions: QuestionRecord[];
+  answers: SubmissionAnswerRecord[];
+  errorBank: ErrorBankRecord[];
+  checkpoints: ScoreCheckpointRecord[];
+  onBack: () => void;
+  onUpdateErrorItem: (id: string, patch: Partial<ErrorBankRecord>) => Promise<void>;
+  onCreateErrorItemFromRow: (row: AnalyzedAnswerRow, tag?: ErrorTag) => Promise<void>;
+  onNotify: (msg: string) => void;
+}
+
+export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
+  submission,
+  assignment,
+  student,
+  questions,
+  answers,
+  errorBank,
+  checkpoints,
+  onBack,
+  onUpdateErrorItem,
+  onCreateErrorItemFromRow,
+  onNotify,
+}) => {
+  const [tableFilter, setTableFilter] = useState<'focus' | 'all'>('focus');
+  const [zaloModalOpen, setZaloModalOpen] = useState(false);
+  const [liveReviewOpen, setLiveReviewOpen] = useState(false);
+  const [liveReviewStartIdx, setLiveReviewStartIdx] = useState(0);
+  const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({});
+
+  const diagnostics = useMemo(
+    () => analyzeSubmission(submission, questions, answers, errorBank),
+    [submission, questions, answers, errorBank]
+  );
+
+  const visibleRows = useMemo(() => {
+    if (tableFilter === 'all') return diagnostics.rows;
+    const focus = diagnostics.rows.filter((r) => r.needsReview);
+    return focus.length > 0 ? focus : diagnostics.rows;
+  }, [diagnostics.rows, tableFilter]);
+
+  const zaloText = useMemo(
+    () =>
+      buildZaloReportText({
+        student,
+        assignment,
+        submission,
+        diagnostics,
+        checkpoints,
+      }),
+    [student, assignment, submission, diagnostics, checkpoints]
+  );
+
+  const handleCopyZalo = () => {
+    navigator.clipboard
+      ?.writeText(zaloText)
+      .then(() => {
+        onNotify('Đã sao chép báo cáo Zalo vào clipboard!');
+        setZaloModalOpen(false);
+      })
+      .catch(() => {
+        setZaloModalOpen(true);
+      });
+  };
+
+  const handleToggleTag = async (row: AnalyzedAnswerRow, tag: ErrorTag) => {
+    if (!row.errorItem) {
+      await onCreateErrorItemFromRow(row, tag);
+      return;
+    }
+    const exists = row.errorItem.error_tags.includes(tag);
+    const nextTags = exists
+      ? row.errorItem.error_tags.filter((t) => t !== tag)
+      : [...row.errorItem.error_tags, tag];
+    await onUpdateErrorItem(row.errorItem.id, { error_tags: nextTags });
+  };
+
+  const handleSaveTeacherNote = async (row: AnalyzedAnswerRow) => {
+    if (!row.errorItem) return;
+    const note = noteDrafts[row.errorItem.id] ?? row.errorItem.teacher_note;
+    await onUpdateErrorItem(row.errorItem.id, { teacher_note: note });
+    onNotify('Đã lưu ghi chú giáo viên vào Kho Câu yếu.');
+  };
+
+  const handleUpdateChunks = async (errorBankId: string, chunks: VisualChunkSpan[]) => {
+    await onUpdateErrorItem(errorBankId, { visual_chunks: chunks });
+  };
+
+  const pct =
+    submission.score_total > 0
+      ? Math.round((submission.score_correct / submission.score_total) * 100)
+      : 0;
+
+  return (
+    <div className="space-y-5">
+      {/* Top Action Bar (hidden when printing A4) */}
+      <div className="no-print bg-white border border-slate-200 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={onBack}
+            className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 rounded-lg hover:bg-slate-200"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Danh sách bài nộp</span>
+          </button>
+          <div>
+            <div className="text-sm font-bold text-slate-900">{assignment.title}</div>
+            <div className="text-xs text-slate-500">
+              Học sinh: <b>{student.name}</b> • Nộp lúc{' '}
+              {formatDateVi(submission.submitted_at)}
+            </div>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setLiveReviewStartIdx(0);
+              setLiveReviewOpen(true);
+            }}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700"
+          >
+            <MonitorPlay className="w-3.5 h-3.5" />
+            <span>Chữa bài trực tiếp (Chunking)</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setZaloModalOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg hover:bg-emerald-100"
+          >
+            <MessageSquareShare className="w-3.5 h-3.5" />
+            <span>Copy báo cáo gửi Zalo</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50"
+          >
+            <Printer className="w-3.5 h-3.5 text-slate-500" />
+            <span>Xuất PDF / In</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              exportSubmissionCsv(student, assignment, diagnostics.rows);
+              onNotify('Đã tải file CSV (mở chuẩn tiếng Việt trên Excel).');
+            }}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50"
+          >
+            <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+            <span>Xuất CSV / Excel</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Print-Only Formal Header */}
+      <div className="hidden print-only border-b border-slate-300 pb-3 mb-4">
+        <h1 className="text-lg font-bold">BÁO CÁO CHẨN ĐOÁN BÀI LÀM TOEIC 1-1</h1>
+        <p className="text-xs text-slate-600 mt-1">
+          Học sinh: {student.name} (Mục tiêu {student.target_score}) • Bài: {assignment.title} •
+          Ngày nộp: {formatDateVi(submission.submitted_at)}
+        </p>
+      </div>
+
+      {/* 1. Summary Metrics */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 print-break-inside-avoid">
+        <div className="bg-white border border-slate-200 rounded-xl p-4">
+          <div className="text-xs font-medium text-slate-500 uppercase tracking-wider">
+            Điểm số bài làm
+          </div>
+          <div className="mt-2 flex items-baseline gap-2">
+            <span className="text-3xl font-bold text-slate-900 tabular-nums">
+              {submission.score_correct}/{submission.score_total}
+            </span>
+            <span className="text-sm font-semibold text-blue-600 tabular-nums">({pct}%)</span>
+          </div>
+          <div className="text-xs text-slate-500 mt-2">
+            Điểm tích lũy: {student.current_listening + student.current_reading} /{' '}
+            {student.target_score}
+          </div>
+        </div>
+
+        <div className="bg-white border border-slate-200 rounded-xl p-4">
+          <div className="text-xs font-medium text-slate-500 uppercase tracking-wider">
+            Tỷ lệ chính xác từng Part
+          </div>
+          <div className="mt-2.5 flex flex-wrap gap-2">
+            {diagnostics.partAccuracy.map((p) => (
+              <div
+                key={p.part}
+                className={`px-2.5 py-1.5 rounded-lg border text-xs tabular-nums ${
+                  p.percent >= 75
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                    : p.percent >= 50
+                      ? 'bg-amber-50 border-amber-200 text-amber-800'
+                      : 'bg-rose-50 border-rose-200 text-rose-800'
+                }`}
+              >
+                <span className="font-bold">{p.label}:</span> {p.correct}/{p.total} ({p.percent}%)
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="bg-white border border-slate-200 rounded-xl p-4">
+          <div className="text-xs font-medium text-slate-500 uppercase tracking-wider">
+            Thời gian thực tế vs Mục tiêu
+          </div>
+          <div className="mt-2 flex items-baseline gap-2">
+            <span className="text-2xl font-bold text-slate-900 tabular-nums">
+              {formatDurationVi(submission.total_seconds)}
+            </span>
+          </div>
+          <div className="mt-2 text-xs">
+            {submission.total_seconds > assignment.time_limit_minutes * 60 ? (
+              <span className="text-rose-700 font-semibold">
+                Vượt mục tiêu {assignment.time_limit_minutes} phút (+
+                {Math.round((submission.total_seconds - assignment.time_limit_minutes * 60) / 60)}{' '}
+                phút)
+              </span>
+            ) : (
+              <span className="text-emerald-700 font-semibold">
+                Đạt chuẩn mục tiêu {assignment.time_limit_minutes} phút
+              </span>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* 2. Red Flags Smart Warning Box + 3. Time-Log Chart */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 print-break-inside-avoid">
+        {/* Red Flags (5 cols) */}
+        <div className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-5 space-y-3">
+          <div className="flex items-center gap-2">
+            <div className="p-1.5 rounded-lg bg-rose-50 text-rose-600">
+              <AlertTriangle className="w-4 h-4" />
+            </div>
+            <div>
+              <h2 className="text-sm font-bold text-slate-900">
+                Hộp Cảnh báo thông minh (Red Flags)
+              </h2>
+              <p className="text-xs text-slate-500">
+                Tự động trích xuất bất thường từ dữ liệu hành vi học sinh
+              </p>
+            </div>
+          </div>
+
+          <div className="space-y-2.5 text-xs">
+            <div
+              className={`p-3 rounded-xl border ${
+                diagnostics.redFlags.luckyGuessCorrectRows.length > 0
+                  ? 'bg-amber-50 border-amber-200 text-amber-950'
+                  : 'bg-slate-50 border-slate-200 text-slate-600'
+              }`}
+            >
+              <div className="font-bold flex items-center justify-between">
+                <span>1. Đúng nhưng tích "Khoanh đại"</span>
+                <span className="tabular-nums">
+                  {diagnostics.redFlags.luckyGuessCorrectRows.length} câu
+                </span>
+              </div>
+              {diagnostics.redFlags.luckyGuessCorrectRows.length > 0 ? (
+                <div className="mt-1 text-[11px]">
+                  Cần chữa như câu sai:{' '}
+                  <b>
+                    {diagnostics.redFlags.luckyGuessCorrectRows
+                      .map((r) => `Câu ${r.question.order_index} (${r.question.source_label})`)
+                      .join(', ')}
+                  </b>
+                </div>
+              ) : null}
+            </div>
+
+            <div
+              className={`p-3 rounded-xl border ${
+                diagnostics.redFlags.slowPart5Rows.length > 0 ||
+                diagnostics.redFlags.rushedPart5Rows.length > 0
+                  ? 'bg-rose-50 border-rose-200 text-rose-950'
+                  : 'bg-slate-50 border-slate-200 text-slate-600'
+              }`}
+            >
+              <div className="font-bold flex items-center justify-between">
+                <span>2. Part 5 quá chậm (&gt;35s) hoặc quá vội (&lt;5s)</span>
+                <span className="tabular-nums">
+                  {diagnostics.redFlags.slowPart5Rows.length +
+                    diagnostics.redFlags.rushedPart5Rows.length}{' '}
+                  câu
+                </span>
+              </div>
+              {diagnostics.redFlags.slowPart5Rows.length > 0 ? (
+                <div className="mt-1 text-[11px]">
+                  Kẹt tách cụm (&gt;35s):{' '}
+                  <b>
+                    {diagnostics.redFlags.slowPart5Rows
+                      .map((r) => `Câu ${r.question.order_index} (${r.answer.time_spent_seconds}s)`)
+                      .join(', ')}
+                  </b>
+                </div>
+              ) : null}
+              {diagnostics.redFlags.rushedPart5Rows.length > 0 ? (
+                <div className="mt-0.5 text-[11px]">
+                  Khoanh ẩu (&lt;5s):{' '}
+                  <b>
+                    {diagnostics.redFlags.rushedPart5Rows
+                      .map((r) => `Câu ${r.question.order_index} (${r.answer.time_spent_seconds}s)`)
+                      .join(', ')}
+                  </b>
+                </div>
+              ) : null}
+            </div>
+
+            <div
+              className={`p-3 rounded-xl border ${
+                diagnostics.redFlags.switchedCorrectToWrongRows.length > 0
+                  ? 'bg-rose-50 border-rose-200 text-rose-950'
+                  : 'bg-slate-50 border-slate-200 text-slate-600'
+              }`}
+            >
+              <div className="font-bold flex items-center justify-between">
+                <span>3. Đổi đáp án từ Đúng sang Sai</span>
+                <span className="tabular-nums">
+                  {diagnostics.redFlags.switchedCorrectToWrongRows.length} câu
+                </span>
+              </div>
+              {diagnostics.redFlags.switchedCorrectToWrongRows.length > 0 ? (
+                <div className="mt-1 text-[11px]">
+                  {diagnostics.redFlags.switchedCorrectToWrongRows
+                    .map(
+                      (r) =>
+                        `Câu ${r.question.order_index}: đổi ${r.answer.initial_option} → ${r.answer.selected_option}`
+                    )
+                    .join(', ')}
+                </div>
+              ) : null}
+            </div>
+
+            <div
+              className={`p-3 rounded-xl border ${
+                diagnostics.redFlags.tabSwitchCount > 0
+                  ? 'bg-amber-50 border-amber-200 text-amber-950'
+                  : 'bg-slate-50 border-slate-200 text-slate-600'
+              }`}
+            >
+              <div className="font-bold flex items-center justify-between">
+                <span>4. Số lần rời màn hình / chuyển tab</span>
+                <span className="tabular-nums">{diagnostics.redFlags.tabSwitchCount} lần</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Time-Log Chart (7 cols) */}
+        <div className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-5 flex flex-col">
+          <div className="mb-3">
+            <h2 className="text-sm font-bold text-slate-900">
+              Biểu đồ Time-Log theo từng Part (Thực tế vs Mục tiêu)
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              So sánh thời gian ghi nhận (phút) với ngưỡng chuẩn Part 5 ≤14p, Part 6 ≤8p, Single ≤30p, Double ≤12p
+            </p>
+          </div>
+
+          <div className="h-[235px] w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart
+                data={diagnostics.timeLogComparison}
+                margin={{ top: 8, right: 12, left: -16, bottom: 0 }}
+              >
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
+                <XAxis
+                  dataKey="label"
+                  tick={{ fontSize: 11, fill: '#475569' }}
+                  axisLine={{ stroke: '#cbd5e1' }}
+                />
+                <YAxis
+                  tick={{ fontSize: 11, fill: '#64748b' }}
+                  axisLine={{ stroke: '#cbd5e1' }}
+                />
+                <Tooltip
+                  contentStyle={{ borderRadius: '10px', borderColor: '#e2e8f0', fontSize: '12px' }}
+                />
+                <Legend wrapperStyle={{ fontSize: '12px' }} />
+                <Bar
+                  dataKey="actualMinutes"
+                  name="Thực tế (phút)"
+                  fill="#e11d48"
+                  radius={[5, 5, 0, 0]}
+                  maxBarSize={28}
+                />
+                <Bar
+                  dataKey="targetMinutes"
+                  name="Mục tiêu (phút)"
+                  fill="#2563eb"
+                  radius={[5, 5, 0, 0]}
+                  maxBarSize={28}
+                />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+      </div>
+
+      {/* 4. Per-Question Breakdown & Auto Error Bank Sync */}
+      <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-bold text-slate-900">
+              Bảng mổ xẻ từng câu & Gắn nhãn đồng bộ Kho Câu yếu
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Câu sai và câu khoanh đại được tự động đẩy vào Kho Câu yếu — bấm chọn nhãn lỗi để lưu ngay
+            </p>
+          </div>
+
+          <div className="no-print inline-flex bg-slate-100 p-0.5 rounded-lg border border-slate-200">
+            <button
+              type="button"
+              onClick={() => setTableFilter('focus')}
+              className={`px-3 py-1 rounded-md text-xs font-medium ${
+                tableFilter === 'focus'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Ưu tiên cần chữa ({diagnostics.rows.filter((r) => r.needsReview).length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setTableFilter('all')}
+              className={`px-3 py-1 rounded-md text-xs font-medium ${
+                tableFilter === 'all'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Tất cả câu ({diagnostics.rows.length})
+            </button>
+          </div>
+        </div>
+
+        <div className="space-y-3">
+          {visibleRows.map((row) => {
+            const q = row.question;
+            const a = row.answer;
+            const eb = row.errorItem;
+            const waitingTag = eb && eb.error_tags.length === 0;
+            const rowIdxInAll = diagnostics.rows.findIndex(
+              (r) => r.question.id === q.id
+            );
+
+            return (
+              <div
+                key={q.id}
+                className={`p-4 rounded-xl border space-y-3 print-break-inside-avoid ${
+                  !a.is_correct
+                    ? 'border-rose-200 bg-rose-50/25'
+                    : a.is_lucky_guess
+                      ? 'border-amber-200 bg-amber-50/25'
+                      : 'border-slate-200 bg-white'
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="px-2 py-0.5 text-xs font-bold bg-slate-900 text-white rounded">
+                      Câu {q.order_index} • Part {q.part}
+                    </span>
+                    <span className="text-xs font-semibold text-slate-700">{q.source_label}</span>
+
+                    {!a.is_correct ? (
+                      <span className="px-2 py-0.5 text-[11px] font-bold bg-rose-100 text-rose-800 rounded-full">
+                        Sai: Chọn {a.selected_option ?? '—'} (Đúng {q.correct_option})
+                      </span>
+                    ) : a.is_lucky_guess ? (
+                      <span className="px-2 py-0.5 text-[11px] font-bold bg-amber-100 text-amber-900 rounded-full inline-flex items-center gap-1">
+                        <Flag className="w-3 h-3" /> Đúng do Khoanh đại ({q.correct_option})
+                      </span>
+                    ) : (
+                      <span className="px-2 py-0.5 text-[11px] font-bold bg-emerald-100 text-emerald-800 rounded-full">
+                        Đúng ({q.correct_option})
+                      </span>
+                    )}
+
+                    {waitingTag ? (
+                      <span className="px-2 py-0.5 text-[11px] font-semibold bg-blue-50 text-blue-700 border border-blue-200 rounded-full">
+                        Error Bank: Chờ gắn nhãn
+                      </span>
+                    ) : eb ? (
+                      <span className="px-2 py-0.5 text-[11px] font-semibold bg-slate-100 text-slate-700 rounded-full">
+                        Đã đồng bộ Error Bank
+                      </span>
+                    ) : null}
+                  </div>
+
+                  {/* Telemetry badges */}
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <span
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded font-semibold tabular-nums ${
+                        row.isSlowPart5 || row.isRushedPart5
+                          ? 'bg-rose-100 text-rose-800'
+                          : 'bg-slate-100 text-slate-700'
+                      }`}
+                    >
+                      <Clock className="w-3 h-3" />
+                      {a.time_spent_seconds}s
+                    </span>
+
+                    {a.answer_change_count > 0 ? (
+                      <span
+                        className={`px-2 py-0.5 rounded font-semibold ${
+                          row.switchedCorrectToWrong
+                            ? 'bg-rose-100 text-rose-800'
+                            : 'bg-slate-100 text-slate-700'
+                        }`}
+                      >
+                        Đổi {a.answer_change_count} lần ({a.initial_option} → {a.selected_option})
+                      </span>
+                    ) : null}
+
+                    {a.audio_replay_count > 0 ? (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-blue-50 text-blue-700 font-semibold">
+                        <Volume2 className="w-3 h-3" /> Nghe lại {a.audio_replay_count}x
+                      </span>
+                    ) : null}
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLiveReviewStartIdx(Math.max(0, rowIdxInAll));
+                        setLiveReviewOpen(true);
+                      }}
+                      className="no-print inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-blue-700 bg-blue-50 border border-blue-200 rounded-lg hover:bg-blue-100"
+                    >
+                      <Highlighter className="w-3 h-3" />
+                      <span>Chữa câu này</span>
+                    </button>
+                  </div>
+                </div>
+
+                <p className="text-sm font-medium text-slate-900">{q.question_text}</p>
+
+                {/* Quick Error Tagging Pills */}
+                <div className="space-y-2 pt-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[11px] font-semibold text-slate-500 mr-1">
+                      Nhãn lỗi:
+                    </span>
+                    {ERROR_TAGS.map((tag) => {
+                      const active = Boolean(eb?.error_tags.includes(tag));
+                      return (
+                        <button
+                          key={tag}
+                          type="button"
+                          onClick={() => handleToggleTag(row, tag)}
+                          className={`px-2 py-0.5 rounded-full text-[11px] font-medium border transition-colors ${
+                            active
+                              ? 'bg-blue-600 text-white border-blue-600'
+                              : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                          }`}
+                        >
+                          {tag}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {eb ? (
+                    <div className="no-print flex items-center gap-2">
+                      <input
+                        type="text"
+                        value={noteDrafts[eb.id] ?? eb.teacher_note}
+                        onChange={(e) =>
+                          setNoteDrafts((prev) => ({ ...prev, [eb.id]: e.target.value }))
+                        }
+                        placeholder="Thêm ghi chú sửa bài cho câu này..."
+                        className="flex-1 px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleSaveTeacherNote(row)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 border border-slate-200 rounded-lg hover:bg-slate-200"
+                      >
+                        <Check className="w-3.5 h-3.5 text-emerald-600" />
+                        <span>Lưu ghi chú</span>
+                      </button>
+                    </div>
+                  ) : null}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Zalo Preview & Copy Modal */}
+      <Modal
+        open={zaloModalOpen}
+        onClose={() => setZaloModalOpen(false)}
+        title="Báo cáo tóm tắt gửi Zalo"
+        subtitle="Đoạn tin nhắn soạn sẵn gửi học sinh hoặc phụ huynh sau khi chấm bài"
+      >
+        <div className="space-y-4">
+          <textarea
+            rows={11}
+            readOnly
+            value={zaloText}
+            className="w-full p-3.5 text-sm bg-slate-50 border border-slate-200 rounded-xl font-sans leading-relaxed focus:outline-none"
+          />
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setZaloModalOpen(false)}
+              className="px-4 py-2 text-xs font-medium text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-50"
+            >
+              Đóng
+            </button>
+            <button
+              type="button"
+              onClick={handleCopyZalo}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700"
+            >
+              <Copy className="w-3.5 h-3.5" />
+              <span>Sao chép gửi Zalo ngay</span>
+            </button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Live 1-1 Review & Visual Chunking Presentation Overlay */}
+      {liveReviewOpen ? (
+        <LiveReviewOverlay
+          rows={diagnostics.rows}
+          initialIndex={liveReviewStartIdx}
+          onClose={() => setLiveReviewOpen(false)}
+          onUpdateChunks={handleUpdateChunks}
+          onToggleErrorTag={handleToggleTag}
+        />
+      ) : null}
+    </div>
+  );
+};
