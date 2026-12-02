@@ -1,8 +1,10 @@
 import { INITIAL_DEMO_SNAPSHOT } from '../data/demoSeed';
 import {
+  AssignmentFolderRecord,
   AssignmentRecord,
   AssignmentStatus,
   ErrorBankRecord,
+  QuestionChunkHighlight,
   QuestionRecord,
   ResetAssignmentResult,
   ScoreCheckpointRecord,
@@ -11,6 +13,7 @@ import {
   StudentPublicExamInfo,
   StudentRecord,
   StudentSubmissionResult,
+  StudentVocabDeckPayload,
   SubmissionRecord,
   TeacherProfile,
   TimeLogByPartSeconds,
@@ -25,6 +28,8 @@ import {
   DEMO_STORE_KEY,
   demoDeleteSingleSubmission,
   demoGetAssignmentPublicInfo,
+  demoGetStudentVocabDeck,
+  demoGradeStudentVocabCard,
   demoResetAssignmentData,
   demoStartStudentExam,
   demoStartTeacherPreview,
@@ -151,6 +156,7 @@ export const dataService = {
     const [
       studentsRes,
       checkpointsRes,
+      foldersRes,
       assignmentsRes,
       questionsRes,
       submissionsRes,
@@ -160,6 +166,7 @@ export const dataService = {
     ] = await Promise.all([
       sb.from('students').select('*').order('created_at', { ascending: true }),
       sb.from('score_checkpoints').select('*').order('recorded_at', { ascending: true }),
+      sb.from('assignment_folders').select('*').order('sort_order', { ascending: true }),
       sb.from('assignments').select('*').order('created_at', { ascending: false }),
       sb.from('questions').select('*').order('order_index', { ascending: true }),
       sb.from('submissions').select('*').order('submitted_at', { ascending: false }),
@@ -185,6 +192,9 @@ export const dataService = {
     return {
       students: (studentsRes.data ?? []) as StudentRecord[],
       checkpoints: (checkpointsRes.data ?? []) as ScoreCheckpointRecord[],
+      folders: foldersRes.error
+        ? []
+        : ((foldersRes.data ?? []) as AssignmentFolderRecord[]),
       assignments: ((assignmentsRes.data ?? []) as AssignmentRecord[]).map((a) => ({
         ...a,
         status: a.status ?? 'published',
@@ -370,8 +380,14 @@ export const dataService = {
       .insert(assignPayload)
       .select()
       .single();
-    if (assignErr && /(max_audio_replays|status)/i.test(assignErr.message)) {
-      const { max_audio_replays: _m, status: _s, ...fallbackAssign } = assignPayload;
+    if (assignErr && /(max_audio_replays|status|folder_id|pre_read_seconds)/i.test(assignErr.message)) {
+      const {
+        max_audio_replays: _m,
+        status: _s,
+        folder_id: _f,
+        pre_read_seconds: _p,
+        ...fallbackAssign
+      } = assignPayload;
       const retry = await sb.from('assignments').insert(fallbackAssign).select().single();
       assignData = retry.data;
       assignErr = retry.error;
@@ -393,8 +409,10 @@ export const dataService = {
       .from('questions')
       .insert(qRows)
       .select();
-    if (qErr && /group_id/i.test(qErr.message)) {
-      const fallbackRows = qRows.map(({ group_id: _g, ...r }) => r);
+    if (qErr && /(group_id|chunk_highlights)/i.test(qErr.message)) {
+      const fallbackRows = qRows.map(
+        ({ group_id: _g, chunk_highlights: _ch, ...r }) => r
+      );
       const retry = await sb.from('questions').insert(fallbackRows).select();
       qData = retry.data;
       qErr = retry.error;
@@ -458,9 +476,11 @@ export const dataService = {
       title: assignment.title.trim(),
       type: assignment.type,
       status: assignment.status ?? 'published',
+      folder_id: assignment.folder_id ?? null,
       time_limit_minutes: assignment.time_limit_minutes,
       show_result_immediately: assignment.show_result_immediately,
       max_audio_replays: assignment.max_audio_replays ?? null,
+      pre_read_seconds: assignment.pre_read_seconds ?? null,
       student_id: assignment.student_id,
     };
     let { data: assignData, error: assignErr } = await sb
@@ -470,8 +490,14 @@ export const dataService = {
       .eq('teacher_id', teacherId)
       .select()
       .single();
-    if (assignErr && /(max_audio_replays|status)/i.test(assignErr.message)) {
-      const { max_audio_replays: _m, status: _s, ...fallbackAssign } = updateAssignPayload;
+    if (assignErr && /(max_audio_replays|status|folder_id|pre_read_seconds)/i.test(assignErr.message)) {
+      const {
+        max_audio_replays: _m,
+        status: _s,
+        folder_id: _f,
+        pre_read_seconds: _p,
+        ...fallbackAssign
+      } = updateAssignPayload;
       const retry = await sb
         .from('assignments')
         .update(fallbackAssign)
@@ -699,6 +725,132 @@ export const dataService = {
   },
 
   // --------------------------------------------------------------------------
+  // ASSIGNMENT FOLDERS & QUESTION CHUNK HIGHLIGHTS
+  // --------------------------------------------------------------------------
+  async upsertAssignmentFolder(
+    teacherId: string,
+    folder: Omit<AssignmentFolderRecord, 'id' | 'created_at'> & { id?: string }
+  ): Promise<AssignmentFolderRecord> {
+    if (!useLiveSupabase()) {
+      const snap = loadDemoSnapshot();
+      if (folder.id) {
+        let updated: AssignmentFolderRecord | null = null;
+        snap.folders = snap.folders.map((f) => {
+          if (f.id === folder.id) {
+            updated = { ...f, ...folder };
+            return updated;
+          }
+          return f;
+        });
+        saveDemoSnapshot(snap);
+        if (!updated) throw new Error('Không tìm thấy thư mục.');
+        return updated;
+      }
+      const created: AssignmentFolderRecord = {
+        ...folder,
+        id: makeId('fld'),
+        created_at: new Date().toISOString(),
+      };
+      snap.folders.push(created);
+      saveDemoSnapshot(snap);
+      return created;
+    }
+
+    const sb = getSupabaseClient()!;
+    if (folder.id) {
+      const { id, ...rest } = folder;
+      const { data, error } = await sb
+        .from('assignment_folders')
+        .update(rest)
+        .eq('id', id)
+        .eq('teacher_id', teacherId)
+        .select()
+        .single();
+      if (error) throw new Error(error.message);
+      return data as AssignmentFolderRecord;
+    }
+    const { data, error } = await sb
+      .from('assignment_folders')
+      .insert({ ...folder, teacher_id: teacherId })
+      .select()
+      .single();
+    if (error) throw new Error(error.message);
+    return data as AssignmentFolderRecord;
+  },
+
+  async deleteAssignmentFolder(folderId: string): Promise<void> {
+    if (!useLiveSupabase()) {
+      const snap = loadDemoSnapshot();
+      const childIds = new Set(
+        snap.folders.filter((f) => f.parent_id === folderId).map((f) => f.id)
+      );
+      childIds.add(folderId);
+      snap.folders = snap.folders.filter((f) => !childIds.has(f.id));
+      snap.assignments = snap.assignments.map((a) =>
+        a.folder_id && childIds.has(a.folder_id) ? { ...a, folder_id: null } : a
+      );
+      saveDemoSnapshot(snap);
+      return;
+    }
+    const sb = getSupabaseClient()!;
+    const { error } = await sb.from('assignment_folders').delete().eq('id', folderId);
+    if (error) throw new Error(error.message);
+  },
+
+  async moveAssignmentToFolder(
+    assignmentId: string,
+    folderId: string | null
+  ): Promise<AssignmentRecord> {
+    if (!useLiveSupabase()) {
+      const snap = loadDemoSnapshot();
+      let updated: AssignmentRecord | null = null;
+      snap.assignments = snap.assignments.map((a) => {
+        if (a.id === assignmentId) {
+          updated = { ...a, folder_id: folderId };
+          return updated;
+        }
+        return a;
+      });
+      saveDemoSnapshot(snap);
+      if (!updated) throw new Error('Không tìm thấy bài tập.');
+      return updated;
+    }
+    const sb = getSupabaseClient()!;
+    const { data, error } = await sb
+      .from('assignments')
+      .update({ folder_id: folderId })
+      .eq('id', assignmentId)
+      .select()
+      .single();
+    if (error || !data) {
+      throw new Error(error?.message || 'Không thể chuyển thư mục.');
+    }
+    return data as AssignmentRecord;
+  },
+
+  async updateQuestionChunks(
+    questionId: string,
+    chunks: QuestionChunkHighlight[]
+  ): Promise<void> {
+    if (!useLiveSupabase()) {
+      const snap = loadDemoSnapshot();
+      snap.questions = snap.questions.map((q) =>
+        q.id === questionId ? { ...q, chunk_highlights: chunks } : q
+      );
+      saveDemoSnapshot(snap);
+      return;
+    }
+    const sb = getSupabaseClient()!;
+    const { error } = await sb
+      .from('questions')
+      .update({ chunk_highlights: chunks })
+      .eq('id', questionId);
+    if (error && !isMissingRpcError(error.message)) {
+      throw new Error(error.message);
+    }
+  },
+
+  // --------------------------------------------------------------------------
   // ERROR BANK
   // --------------------------------------------------------------------------
   async addErrorBankItem(
@@ -806,8 +958,13 @@ export const dataService = {
         .eq('id', id)
         .select()
         .single();
-      if (error && /part_of_speech/i.test(error.message)) {
-        const { part_of_speech: _pos, ...fallbackRest } = rest;
+      if (error && /(part_of_speech|media_url|media_type)/i.test(error.message)) {
+        const {
+          part_of_speech: _pos,
+          media_url: _mu,
+          media_type: _mt,
+          ...fallbackRest
+        } = rest;
         const retry = await sb
           .from('vocab_cards')
           .update(fallbackRest)
@@ -826,8 +983,13 @@ export const dataService = {
       .insert(insertPayload)
       .select()
       .single();
-    if (error && /part_of_speech/i.test(error.message)) {
-      const { part_of_speech: _pos, ...fallbackInsert } = insertPayload;
+    if (error && /(part_of_speech|media_url|media_type)/i.test(error.message)) {
+      const {
+        part_of_speech: _pos,
+        media_url: _mu,
+        media_type: _mt,
+        ...fallbackInsert
+      } = insertPayload;
       const retry = await sb
         .from('vocab_cards')
         .insert(fallbackInsert)
@@ -980,6 +1142,8 @@ export const dataService = {
               item.common_trap_meaning || existing.common_trap_meaning,
             toeic_meaning: item.toeic_meaning,
             example_sentence: item.example_sentence || existing.example_sentence,
+            media_url: item.media_url ?? existing.media_url ?? null,
+            media_type: item.media_type ?? existing.media_type ?? null,
             source_label: item.source_label ?? existing.source_label,
           },
         });
@@ -992,6 +1156,8 @@ export const dataService = {
           common_trap_meaning: item.common_trap_meaning,
           toeic_meaning: item.toeic_meaning,
           example_sentence: item.example_sentence,
+          media_url: item.media_url ?? null,
+          media_type: item.media_type ?? null,
           source_label: item.source_label ?? 'Bulk Import',
           cohort: item.cohort ?? 'recent',
           next_review_at: nowIso,
@@ -1006,8 +1172,10 @@ export const dataService = {
         .from('vocab_cards')
         .insert(toInsert)
         .select();
-      if (insErr && /part_of_speech/i.test(insErr.message)) {
-        const fallbackRows = toInsert.map(({ part_of_speech: _pos, ...r }) => r);
+      if (insErr && /(part_of_speech|media_url|media_type)/i.test(insErr.message)) {
+        const fallbackRows = toInsert.map(
+          ({ part_of_speech: _pos, media_url: _mu, media_type: _mt, ...r }) => r
+        );
         const retry = await sb.from('vocab_cards').insert(fallbackRows).select();
         inserted = retry.data;
         insErr = retry.error;
@@ -1023,8 +1191,13 @@ export const dataService = {
         .eq('id', upd.id)
         .select()
         .single();
-      if (updErr && /part_of_speech/i.test(updErr.message)) {
-        const { part_of_speech: _pos, ...fallbackPatch } = upd.patch;
+      if (updErr && /(part_of_speech|media_url|media_type)/i.test(updErr.message)) {
+        const {
+          part_of_speech: _pos,
+          media_url: _mu,
+          media_type: _mt,
+          ...fallbackPatch
+        } = upd.patch;
         const retry = await sb
           .from('vocab_cards')
           .update(fallbackPatch)
@@ -1145,6 +1318,42 @@ export const dataService = {
     });
     if (error) throw new Error(error.message);
     return data as StudentSubmissionResult;
+  },
+
+  async getStudentVocabDeck(
+    pin: string,
+    studentId?: string | null
+  ): Promise<StudentVocabDeckPayload> {
+    if (!useLiveSupabase()) {
+      return demoGetStudentVocabDeck(pin, studentId);
+    }
+    const sb = getSupabaseClient()!;
+    const { data, error } = await sb.rpc('get_student_vocab_deck', {
+      p_pin: pin,
+      p_student_id: studentId ?? null,
+    });
+    if (error) throw new Error(error.message);
+    return data as StudentVocabDeckPayload;
+  },
+
+  async gradeStudentVocabCard(
+    cardId: string,
+    pin: string,
+    masteryLevel: number,
+    nextReviewAt: string
+  ): Promise<VocabCardRecord> {
+    if (!useLiveSupabase()) {
+      return demoGradeStudentVocabCard(cardId, pin, masteryLevel, nextReviewAt);
+    }
+    const sb = getSupabaseClient()!;
+    const { data, error } = await sb.rpc('grade_student_vocab_card', {
+      p_card_id: cardId,
+      p_pin: pin,
+      p_mastery_level: masteryLevel,
+      p_next_review_at: nextReviewAt,
+    });
+    if (error) throw new Error(error.message);
+    return data as VocabCardRecord;
   },
 
   // --------------------------------------------------------------------------

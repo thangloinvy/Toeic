@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, BookPlus, Check, X } from 'lucide-react';
-import { StudentRecord, VocabCardRecord } from '../../types';
+import { AlertTriangle, BookPlus, Check, Image, X } from 'lucide-react';
+import { StudentRecord, VocabCardRecord, VocabMediaType } from '../../types';
+import { detectMediaTypeFromUrl } from '../../utils/vocabMedia';
 import { Modal } from '../ui/Modal';
+import { VocabMediaPreview } from './VocabMediaPreview';
 
 export interface QuickAddVocabDraft {
   word: string;
@@ -24,6 +26,8 @@ interface QuickAddVocabModalProps {
     common_trap_meaning: string;
     toeic_meaning: string;
     example_sentence: string;
+    media_url?: string | null;
+    media_type?: VocabMediaType | null;
     source_label: string;
     cohort: 'recent' | 'older';
     next_review_at: string;
@@ -45,6 +49,8 @@ export const QuickAddVocabModal: React.FC<QuickAddVocabModalProps> = ({
   const [trapMeaning, setTrapMeaning] = useState('');
   const [toeicMeaning, setToeicMeaning] = useState('');
   const [exampleSentence, setExampleSentence] = useState('');
+  const [mediaUrl, setMediaUrl] = useState('');
+  const [mediaType, setMediaType] = useState<VocabMediaType>('image');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const toeicInputRef = useRef<HTMLInputElement | null>(null);
@@ -56,6 +62,8 @@ export const QuickAddVocabModal: React.FC<QuickAddVocabModalProps> = ({
     setStudentId(defaultStudentId || students[0]?.id || '');
     setTrapMeaning('');
     setToeicMeaning('');
+    setMediaUrl('');
+    setMediaType('image');
     setError('');
     const timer = window.setTimeout(() => {
       toeicInputRef.current?.focus();
@@ -113,6 +121,10 @@ export const QuickAddVocabModal: React.FC<QuickAddVocabModalProps> = ({
             trapMeaning.trim() || duplicateCard.common_trap_meaning,
           toeic_meaning: cleanMeaning,
           example_sentence: mergedExample,
+          media_url: mediaUrl.trim() || duplicateCard.media_url || null,
+          media_type: mediaUrl.trim()
+            ? mediaType
+            : (duplicateCard.media_type ?? null),
           source_label: draft?.source_label || duplicateCard.source_label || 'Highlight',
           cohort: duplicateCard.cohort,
           next_review_at: duplicateCard.next_review_at,
@@ -126,6 +138,8 @@ export const QuickAddVocabModal: React.FC<QuickAddVocabModalProps> = ({
           common_trap_meaning: trapMeaning.trim(),
           toeic_meaning: cleanMeaning,
           example_sentence: exampleSentence.trim(),
+          media_url: mediaUrl.trim() || null,
+          media_type: mediaUrl.trim() ? mediaType : null,
           source_label: draft?.source_label || 'Highlight',
           cohort: 'recent',
           next_review_at: new Date().toISOString(),
@@ -240,6 +254,43 @@ export const QuickAddVocabModal: React.FC<QuickAddVocabModalProps> = ({
             onChange={(e) => setExampleSentence(e.target.value)}
             className="w-full px-3 py-2 text-xs text-slate-700 border border-slate-200 rounded-lg bg-slate-50/60"
           />
+        </div>
+
+        <div className="space-y-2">
+          <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+            <Image className="w-3.5 h-3.5 text-blue-600" />
+            <span>Link Ảnh / GIF / Video minh họa (tùy chọn)</span>
+          </label>
+          <div className="flex items-center gap-2">
+            <input
+              type="url"
+              value={mediaUrl}
+              onChange={(e) => {
+                const v = e.target.value;
+                setMediaUrl(v);
+                if (v.trim()) setMediaType(detectMediaTypeFromUrl(v));
+              }}
+              placeholder="https://github.com/.../releases/download/.../clip.mp4 hoặc .gif/.png"
+              className="flex-1 px-3 py-1.5 text-xs border border-slate-200 rounded-lg"
+            />
+            <select
+              value={mediaType}
+              onChange={(e) => setMediaType(e.target.value as VocabMediaType)}
+              className="px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg bg-white"
+            >
+              <option value="image">Ảnh</option>
+              <option value="gif">GIF</option>
+              <option value="video">Video MP4</option>
+            </select>
+          </div>
+          {mediaUrl.trim() ? (
+            <VocabMediaPreview
+              mediaUrl={mediaUrl}
+              mediaType={mediaType}
+              alt={word}
+              className="max-h-32 w-auto rounded-lg border border-slate-200 object-contain"
+            />
+          ) : null}
         </div>
 
         <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">

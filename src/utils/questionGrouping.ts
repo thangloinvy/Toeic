@@ -55,10 +55,20 @@ export function extractQuestionNumber(
 }
 
 /**
- * Groups consecutive Listening Part 3 and Part 4 questions using the 3-tier fallback rule:
- * 1. Matching non-empty `group_id`
- * 2. Matching non-empty `audio_url` in consecutive Part 3/4 questions
- * 3. Mandatory fallback: every 3 consecutive questions in the same Part 3/4 (when neither group_id nor distinct audio URLs separate them)
+ * Tách văn bản Double/Triple Passage khi có dấu ngăn cách `---` hoặc `[Passage 2]`, `[Passage 3]`.
+ */
+export function splitReadingPassages(passageText: string | null | undefined): string[] {
+  const raw = (passageText ?? '').trim();
+  if (!raw) return [];
+  const parts = raw
+    .split(/\n\s*---+\s*\n|\n(?=\[\s*Passage\s+\d+\s*\])/i)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  return parts.length > 0 ? parts : [raw];
+}
+
+/**
+ * Groups consecutive Listening Part 3/4 questions AND Reading Part 6/7 questions sharing the same group_id or passage_text.
  */
 export function groupQuestionsForDisplay<T extends GroupableQuestion>(
   questions: T[]
@@ -68,6 +78,52 @@ export function groupQuestionsForDisplay<T extends GroupableQuestion>(
 
   while (i < questions.length) {
     const first = questions[i];
+
+    // Part 6 & Part 7: gộp các câu liên tiếp có cùng group_id hoặc cùng nội dung passage_text
+    if (first.part === 6 || first.part === 7) {
+      const firstGroupId = (first.group_id ?? '').trim();
+      const firstPassage = (first.passage_text ?? '').trim();
+      let end = i;
+
+      if (firstGroupId) {
+        while (
+          end + 1 < questions.length &&
+          questions[end + 1].part === first.part &&
+          (questions[end + 1].group_id ?? '').trim() === firstGroupId
+        ) {
+          end += 1;
+        }
+      } else if (firstPassage) {
+        while (
+          end + 1 < questions.length &&
+          questions[end + 1].part === first.part &&
+          !(questions[end + 1].group_id ?? '').trim() &&
+          (questions[end + 1].passage_text ?? '').trim() === firstPassage
+        ) {
+          end += 1;
+        }
+      }
+
+      const slice = questions.slice(i, end + 1);
+      if (slice.length > 1 || firstPassage) {
+        const indices = slice.map((_, offset) => i + offset);
+        const numbers = slice.map((item, offset) =>
+          extractQuestionNumber(item, i + offset + 1)
+        );
+        units.push({
+          kind: slice.length > 1 ? 'group' : 'single',
+          part: first.part,
+          questions: slice,
+          indices,
+          startNumber: numbers[0],
+          endNumber: numbers[numbers.length - 1],
+          sharedAudioUrl: null,
+          sharedPassageText: firstPassage || null,
+        });
+        i = end + 1;
+        continue;
+      }
+    }
 
     if (first.part !== 3 && first.part !== 4) {
       const num = extractQuestionNumber(first, i + 1);

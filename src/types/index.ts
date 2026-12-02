@@ -52,17 +52,38 @@ export interface ScoreCheckpointRecord {
 
 export type AssignmentStatus = 'draft' | 'published' | 'archived';
 
+export interface AssignmentFolderRecord {
+  id: string;
+  name: string;
+  parent_id: string | null;
+  color: string;
+  sort_order: number;
+  created_at: string;
+}
+
 export interface AssignmentRecord {
   id: string;
   code: string;
   title: string;
   type: AssignmentType;
   status?: AssignmentStatus;
+  folder_id?: string | null;
   time_limit_minutes: number;
   show_result_immediately: boolean;
   max_audio_replays?: number | null;
+  pre_read_seconds?: number | null;
   student_id: string | null;
   created_at: string;
+}
+
+export type ChunkHighlightColor = 'subject' | 'verb' | 'distractor' | 'evidence';
+
+export interface QuestionChunkHighlight {
+  id: string;
+  startOffset: number;
+  endOffset: number;
+  colorType: ChunkHighlightColor;
+  targetField: 'question_text' | 'passage_text';
 }
 
 export interface QuestionRecord {
@@ -79,6 +100,7 @@ export interface QuestionRecord {
   correct_option: AnswerOption;
   explanation: string;
   evidence_sentence?: string | null;
+  chunk_highlights?: QuestionChunkHighlight[];
 }
 
 export type StudentQuestionPayload = Omit<
@@ -151,6 +173,8 @@ export interface ErrorBankRecord {
   created_at: string;
 }
 
+export type VocabMediaType = 'image' | 'gif' | 'video';
+
 export interface VocabCardRecord {
   id: string;
   student_id: string;
@@ -159,6 +183,8 @@ export interface VocabCardRecord {
   common_trap_meaning: string;
   toeic_meaning: string;
   example_sentence: string;
+  media_url?: string | null;
+  media_type?: VocabMediaType | null;
   source_label: string;
   cohort: 'recent' | 'older';
   next_review_at: string;
@@ -174,8 +200,15 @@ export interface VocabBulkImportItem {
   common_trap_meaning: string;
   toeic_meaning: string;
   example_sentence: string;
+  media_url?: string | null;
+  media_type?: VocabMediaType | null;
   source_label?: string;
   cohort?: 'recent' | 'older';
+}
+
+export interface StudentVocabDeckPayload {
+  student: { id: string; name: string };
+  cards: VocabCardRecord[];
 }
 
 export interface VocabBulkImportResult {
@@ -256,6 +289,7 @@ export interface StudentSubmissionResult {
 export interface WorkspaceSnapshot {
   students: StudentRecord[];
   checkpoints: ScoreCheckpointRecord[];
+  folders: AssignmentFolderRecord[];
   assignments: AssignmentRecord[];
   questions: QuestionRecord[];
   submissions: SubmissionRecord[];

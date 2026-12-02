@@ -28,6 +28,7 @@ import {
   ERROR_TAGS,
   ErrorBankRecord,
   ErrorTag,
+  QuestionChunkHighlight,
   QuestionRecord,
   ScoreCheckpointRecord,
   StudentRecord,
@@ -36,6 +37,9 @@ import {
   VisualChunkSpan,
   VocabCardRecord,
 } from '../../types';
+import { dataService } from '../../services/dataService';
+import { makeId } from '../../services/demoStore';
+import { ChunkedTextRenderer } from '../vocab/ChunkedTextRenderer';
 import {
   AnalyzedAnswerRow,
   analyzeSubmission,
@@ -90,6 +94,49 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
   const [liveReviewStartIdx, setLiveReviewStartIdx] = useState(0);
   const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({});
   const [quickVocabDraft, setQuickVocabDraft] = useState<QuickAddVocabDraft | null>(null);
+  const [questionChunksMap, setQuestionChunksMap] = useState<
+    Record<string, QuestionChunkHighlight[]>
+  >(() => {
+    const init: Record<string, QuestionChunkHighlight[]> = {};
+    for (const q of questions) {
+      if (Array.isArray(q.chunk_highlights) && q.chunk_highlights.length > 0) {
+        init[q.id] = q.chunk_highlights;
+      }
+    }
+    return init;
+  });
+
+  const handleAddQuestionChunk = async (
+    questionId: string,
+    hl: Omit<QuestionChunkHighlight, 'id'>
+  ) => {
+    const prev = questionChunksMap[questionId] ?? [];
+    const filtered = prev.filter(
+      (c) =>
+        c.targetField !== hl.targetField ||
+        c.endOffset <= hl.startOffset ||
+        c.startOffset >= hl.endOffset
+    );
+    const next = [...filtered, { ...hl, id: makeId('chk') }].sort(
+      (a, b) => a.startOffset - b.startOffset
+    );
+    setQuestionChunksMap((m) => ({ ...m, [questionId]: next }));
+    await dataService.updateQuestionChunks(questionId, next).catch(() => undefined);
+    onNotify('Đã lưu tách cụm màu vào câu hỏi.');
+  };
+
+  const handleRemoveQuestionChunk = async (questionId: string, highlightId: string) => {
+    const prev = questionChunksMap[questionId] ?? [];
+    const next = prev.filter((c) => c.id !== highlightId);
+    setQuestionChunksMap((m) => ({ ...m, [questionId]: next }));
+    await dataService.updateQuestionChunks(questionId, next).catch(() => undefined);
+  };
+
+  const handleClearQuestionChunks = async (questionId: string) => {
+    setQuestionChunksMap((m) => ({ ...m, [questionId]: [] }));
+    await dataService.updateQuestionChunks(questionId, []).catch(() => undefined);
+    onNotify('Đã xóa toàn bộ màu của câu.');
+  };
 
   const diagnostics = useMemo(
     () => analyzeSubmission(submission, questions, answers, errorBank),
@@ -509,6 +556,7 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
         <HighlightVocabContainer
           enabled={Boolean(onSaveVocabCard)}
           onRequestQuickAdd={(draft) => setQuickVocabDraft(draft)}
+          onAddChunkHighlight={(qId, hl) => void handleAddQuestionChunk(qId, hl)}
           className="space-y-3"
         >
           {visibleRows.map((row) => {
@@ -609,7 +657,26 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
                   </div>
                 </div>
 
-                <p className="text-sm font-medium text-slate-900">{q.question_text}</p>
+                <div className="space-y-1.5">
+                  <ChunkedTextRenderer
+                    text={q.question_text}
+                    questionId={q.id}
+                    targetField="question_text"
+                    highlights={questionChunksMap[q.id] ?? q.chunk_highlights ?? []}
+                    canEdit
+                    onRemoveHighlight={(hlId) => void handleRemoveQuestionChunk(q.id, hlId)}
+                    className="text-sm font-medium text-slate-900"
+                  />
+                  {(questionChunksMap[q.id]?.length ?? 0) > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => void handleClearQuestionChunks(q.id)}
+                      className="no-print text-[11px] font-medium text-slate-400 hover:text-rose-600 underline"
+                    >
+                      Xóa toàn bộ màu của câu
+                    </button>
+                  ) : null}
+                </div>
 
                 {/* Quick Error Tagging Pills */}
                 <div className="space-y-2 pt-1">

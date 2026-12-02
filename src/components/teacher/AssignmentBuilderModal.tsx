@@ -28,6 +28,7 @@ import {
 } from '../../services/audioUrlService';
 import {
   AnswerOption,
+  AssignmentFolderRecord,
   AssignmentRecord,
   AssignmentType,
   ErrorBankRecord,
@@ -55,6 +56,8 @@ interface AssignmentBuilderModalProps {
   open: boolean;
   onClose: () => void;
   students: StudentRecord[];
+  folders?: AssignmentFolderRecord[];
+  defaultFolderId?: string | null;
   errorBank: ErrorBankRecord[];
   preselectedErrorIds?: string[];
   editingAssignment?: AssignmentRecord | null;
@@ -116,6 +119,8 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
   open,
   onClose,
   students,
+  folders = [],
+  defaultFolderId = null,
   errorBank,
   preselectedErrorIds,
   editingAssignment,
@@ -129,9 +134,11 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
   const [code, setCode] = useState('');
   const [type, setType] = useState<AssignmentType>('micro_homework');
   const [studentId, setStudentId] = useState<string>(students[0]?.id ?? '');
+  const [folderId, setFolderId] = useState<string>(defaultFolderId ?? '');
   const [timeLimit, setTimeLimit] = useState(15);
   const [showResultImmediately, setShowResultImmediately] = useState(true);
   const [maxAudioReplays, setMaxAudioReplays] = useState<number | null>(null);
+  const [preReadSeconds, setPreReadSeconds] = useState<number | null>(null);
 
   const [questions, setQuestions] = useState<EditableQuestionDraft[]>([]);
   const [viewMode, setViewMode] = useState<'edit' | 'preview'>('edit');
@@ -184,6 +191,8 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
     setGhStatusMsg('');
     setGhAssets([]);
     setGhReleaseInput(getSavedAudioBaseUrl());
+    setGhAssets([]);
+    setGhStatusMsg('');
     setEditingQuestionIdx(null);
     setEditingDraft(null);
     setViewMode(initialViewMode);
@@ -196,9 +205,11 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
       setCode(editingAssignment.code);
       setType(editingAssignment.type);
       setStudentId(editingAssignment.student_id ?? '');
+      setFolderId(editingAssignment.folder_id ?? '');
       setTimeLimit(editingAssignment.time_limit_minutes);
       setShowResultImmediately(editingAssignment.show_result_immediately);
       setMaxAudioReplays(editingAssignment.max_audio_replays ?? null);
+      setPreReadSeconds(editingAssignment.pre_read_seconds ?? null);
       const sorted = [...(initialQuestions ?? [])].sort(
         (a, b) => a.order_index - b.order_index
       );
@@ -231,6 +242,8 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
       setType('weakness_drill');
       setTimeLimit(Math.max(10, picked.length * 2));
       setMaxAudioReplays(null);
+      setPreReadSeconds(null);
+      setFolderId(defaultFolderId ?? '');
       setQuestions(
         picked.map((eb) => ({
           part: eb.part,
@@ -251,6 +264,8 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
       setType('micro_homework');
       setTimeLimit(15);
       setMaxAudioReplays(null);
+      setPreReadSeconds(null);
+      setFolderId(defaultFolderId ?? '');
       setQuestions([]);
       setSelectedEbIds({});
       setSourceMode('error_bank');
@@ -470,8 +485,10 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
 
     let linkedExisting = 0;
     let createdCount = 0;
+    let skippedExtraAssets = 0;
 
     setQuestions((prev) => {
+      const hadExistingQuestions = prev.length > 0;
       const next = [...prev];
       const consumedAssets = new Set<number>();
 
@@ -534,7 +551,13 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
         consumedAssets.add(aIdx);
       }
 
-      // 2) Create draft questions for any remaining unconsumed MP3 clips
+      // 2) Chỉ tạo câu nháp từ MP3 khi đề hiện tại đang TRỐNG hoàn toàn.
+      // Tuyệt đối không nối thêm câu mới vào đề đã có sẵn câu hỏi!
+      if (hadExistingQuestions) {
+        skippedExtraAssets = ghAssets.length - consumedAssets.size;
+        return sortQuestionsByToeicPart(next);
+      }
+
       ghAssets.forEach((asset, aIdx) => {
         if (consumedAssets.has(aIdx)) return;
         const base = asset.name.replace(/\.[^.]+$/, '');
@@ -597,7 +620,9 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
       );
     } else if (linkedExisting > 0) {
       setGhStatusMsg(
-        `Đã tự động gắn file audio từ GitHub Releases vào ${linkedExisting} câu Listening trong đề!`
+        skippedExtraAssets > 0
+          ? `Đã gắn audio vào ${linkedExisting} câu Listening trong đề (bỏ qua ${skippedExtraAssets} file dư để giữ nguyên tổng số câu).`
+          : `Đã tự động gắn file audio từ GitHub Releases vào ${linkedExisting} câu Listening trong đề!`
       );
     } else {
       setGhStatusMsg(`Đã gắn ${ghAssets.length} file audio từ GitHub Releases vào đề!`);
@@ -778,9 +803,11 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
       status: options?.openPreviewAfter
         ? ('draft' as const)
         : editingAssignment?.status ?? ('draft' as const),
+      folder_id: folderId || null,
       time_limit_minutes: Math.max(1, Number(timeLimit) || 15),
       show_result_immediately: showResultImmediately,
       max_audio_replays: maxAudioReplays,
+      pre_read_seconds: preReadSeconds,
       student_id: studentId || null,
     };
     try {
@@ -973,6 +1000,54 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                 Hiện đáp án & giải thích ngay sau nộp
               </span>
             </label>
+          </div>
+
+          <div className="sm:col-span-6">
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              Thư mục lưu trữ
+            </label>
+            <select
+              value={folderId}
+              onChange={(e) => setFolderId(e.target.value)}
+              className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg"
+            >
+              <option value="">Chưa phân loại</option>
+              {folders
+                .filter((f) => !f.parent_id)
+                .map((parent) => {
+                  const children = folders.filter((c) => c.parent_id === parent.id);
+                  return (
+                    <React.Fragment key={parent.id}>
+                      <option value={parent.id}>{parent.name}</option>
+                      {children.map((child) => (
+                        <option key={child.id} value={child.id}>
+                          &nbsp;&nbsp;↳ {child.name}
+                        </option>
+                      ))}
+                    </React.Fragment>
+                  );
+                })}
+            </select>
+          </div>
+
+          <div className="sm:col-span-6">
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              Hẹn giờ đọc trước &amp; Che câu hỏi (Part 3–4)
+            </label>
+            <select
+              value={preReadSeconds === null ? 'off' : String(preReadSeconds)}
+              onChange={(e) => {
+                const v = e.target.value;
+                setPreReadSeconds(v === 'off' ? null : Number(v));
+              }}
+              className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg"
+            >
+              <option value="off">Tắt (Mặc định)</option>
+              <option value="8">8 giây (Siêu nhanh)</option>
+              <option value="12">12 giây (Tiêu chuẩn Part 3–4)</option>
+              <option value="20">20 giây</option>
+              <option value="25">25 giây</option>
+            </select>
           </div>
         </div>
 

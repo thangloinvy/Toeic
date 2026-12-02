@@ -39,6 +39,24 @@ export const INITIAL_DEMO_SNAPSHOT: WorkspaceSnapshot = {
       note: 'Tổng 515 (+55) — Part 2 tiến bộ rõ nhưng Part 5 vẫn kẹt câu tách cụm S-V-O.',
     },
   ],
+  folders: [
+    {
+      id: 'fld-stage1',
+      name: 'Giai đoạn 1 (Tuần 1–4)',
+      parent_id: null,
+      color: 'blue',
+      sort_order: 1,
+      created_at: '2026-12-01T07:00:00.000Z',
+    },
+    {
+      id: 'fld-w1',
+      name: 'Tuần 1 · Buổi 1',
+      parent_id: 'fld-stage1',
+      color: 'emerald',
+      sort_order: 2,
+      created_at: '2026-12-01T07:05:00.000Z',
+    },
+  ],
   assignments: [
     {
       id: 'asg-01',
@@ -46,6 +64,7 @@ export const INITIAL_DEMO_SNAPSHOT: WorkspaceSnapshot = {
       title: 'Micro-Homework #1 — Bẫy Part 2, Part 5 & Part 7',
       type: 'micro_homework',
       status: 'published',
+      folder_id: 'fld-w1',
       time_limit_minutes: 15,
       show_result_immediately: true,
       student_id: 'stu-01',

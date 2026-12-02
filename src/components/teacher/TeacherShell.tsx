@@ -18,6 +18,7 @@ import {
   resetDemoSnapshot,
 } from '../../services/demoStore';
 import {
+  AssignmentFolderRecord,
   AssignmentRecord,
   AssignmentStatus,
   ErrorBankRecord,
@@ -249,6 +250,47 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
     await dataService.deleteSingleSubmission(submissionId);
     await loadWorkspace();
     onNotify('Đã xóa lượt nộp bài.', 'info');
+  };
+
+  const handleUpsertFolder = async (
+    folder: Omit<AssignmentFolderRecord, 'id' | 'created_at'> & { id?: string }
+  ) => {
+    const saved = await dataService.upsertAssignmentFolder(teacher.id, folder);
+    setWorkspace((prev) => {
+      if (!prev) return prev;
+      const exists = prev.folders.some((f) => f.id === saved.id);
+      return {
+        ...prev,
+        folders: exists
+          ? prev.folders.map((f) => (f.id === saved.id ? saved : f))
+          : [...prev.folders, saved],
+      };
+    });
+    onNotify(folder.id ? `Đã đổi tên thư mục "${saved.name}".` : `Đã tạo thư mục "${saved.name}".`);
+  };
+
+  const handleDeleteFolder = async (folderId: string) => {
+    await dataService.deleteAssignmentFolder(folderId);
+    await loadWorkspace();
+    onNotify('Đã xóa thư mục (các bài tập bên trong chuyển về Chưa phân loại).', 'info');
+  };
+
+  const handleMoveAssignmentToFolder = async (
+    assignmentId: string,
+    folderId: string | null
+  ) => {
+    const updated = await dataService.moveAssignmentToFolder(assignmentId, folderId);
+    setWorkspace((prev) =>
+      prev
+        ? {
+            ...prev,
+            assignments: prev.assignments.map((a) =>
+              a.id === assignmentId ? updated : a
+            ),
+          }
+        : prev
+    );
+    onNotify('Đã chuyển thư mục cho bài tập.');
   };
 
   const handleSaveVocabCard = async (
@@ -520,6 +562,9 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
                 onDeleteAssignment={handleDeleteAssignment}
                 onUpdateAssignmentStatus={handleUpdateAssignmentStatus}
                 onResetAssignmentData={handleResetAssignmentData}
+                onUpsertFolder={handleUpsertFolder}
+                onDeleteFolder={handleDeleteFolder}
+                onMoveAssignmentToFolder={handleMoveAssignmentToFolder}
                 onOpenStudentLink={onOpenStudentLink}
                 onNotify={(m, type) => onNotify(m, type)}
               />

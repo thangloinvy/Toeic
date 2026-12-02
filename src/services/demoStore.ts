@@ -7,10 +7,12 @@ import {
   StudentExamStartPayload,
   StudentPublicExamInfo,
   StudentSubmissionResult,
+  StudentVocabDeckPayload,
   SubmissionAnswerRecord,
   SubmissionRecord,
   TeacherProfile,
   TimeLogByPartSeconds,
+  VocabCardRecord,
   WorkspaceSnapshot,
 } from '../types';
 
@@ -38,6 +40,9 @@ export function loadDemoSnapshot(): WorkspaceSnapshot {
     return {
       students: parsed.students,
       checkpoints: Array.isArray(parsed.checkpoints) ? parsed.checkpoints : [],
+      folders: Array.isArray(parsed.folders)
+        ? parsed.folders
+        : structuredClone(INITIAL_DEMO_SNAPSHOT.folders),
       assignments: parsed.assignments.map((a) => ({
         ...a,
         status: a.status ?? 'published',
@@ -168,9 +173,11 @@ export function demoStartStudentExam(
       title: assign.title,
       type: assign.type,
       status: assign.status ?? 'published',
+      folder_id: assign.folder_id ?? null,
       time_limit_minutes: assign.time_limit_minutes,
       show_result_immediately: assign.show_result_immediately,
       max_audio_replays: assign.max_audio_replays ?? null,
+      pre_read_seconds: assign.pre_read_seconds ?? null,
     },
     student: { id: student.id, name: student.name },
     questions,
@@ -197,9 +204,11 @@ export function demoStartTeacherPreview(code: string): StudentExamStartPayload {
       title: assign.title,
       type: assign.type,
       status: assign.status ?? 'draft',
+      folder_id: assign.folder_id ?? null,
       time_limit_minutes: assign.time_limit_minutes,
       show_result_immediately: assign.show_result_immediately,
       max_audio_replays: assign.max_audio_replays ?? null,
+      pre_read_seconds: assign.pre_read_seconds ?? null,
     },
     student: { id: 'preview-teacher', name: 'Giáo viên (Kiểm tra thử)' },
     questions,
@@ -414,6 +423,7 @@ export function importDemoSnapshotJson(raw: string): WorkspaceSnapshot {
   const normalized: WorkspaceSnapshot = {
     students: parsed.students,
     checkpoints: Array.isArray(parsed.checkpoints) ? parsed.checkpoints : [],
+    folders: Array.isArray(parsed.folders) ? parsed.folders : [],
     assignments: parsed.assignments,
     questions: Array.isArray(parsed.questions) ? parsed.questions : [],
     submissions: Array.isArray(parsed.submissions) ? parsed.submissions : [],
@@ -423,6 +433,55 @@ export function importDemoSnapshotJson(raw: string): WorkspaceSnapshot {
   };
   saveDemoSnapshot(normalized);
   return normalized;
+}
+
+export function demoGetStudentVocabDeck(
+  pin: string,
+  studentId?: string | null
+): StudentVocabDeckPayload {
+  const snap = loadDemoSnapshot();
+  const cleanPin = pin.trim();
+  const student = studentId
+    ? snap.students.find((s) => s.id === studentId && s.pin_code === cleanPin)
+    : snap.students.find((s) => s.pin_code === cleanPin);
+
+  if (!student) {
+    throw new Error('Mã PIN 4 số không chính xác. (Gợi ý Demo: 4601)');
+  }
+
+  const cards = snap.vocabCards
+    .filter((c) => c.student_id === student.id)
+    .sort((a, b) => a.next_review_at.localeCompare(b.next_review_at));
+
+  return {
+    student: { id: student.id, name: student.name },
+    cards,
+  };
+}
+
+export function demoGradeStudentVocabCard(
+  cardId: string,
+  pin: string,
+  masteryLevel: number,
+  nextReviewAt: string
+): VocabCardRecord {
+  const snap = loadDemoSnapshot();
+  const cleanPin = pin.trim();
+  const card = snap.vocabCards.find((c) => c.id === cardId);
+  if (!card) throw new Error('Không tìm thấy thẻ từ vựng.');
+  const student = snap.students.find(
+    (s) => s.id === card.student_id && s.pin_code === cleanPin
+  );
+  if (!student) throw new Error('Mã PIN không hợp lệ.');
+
+  const updated: VocabCardRecord = {
+    ...card,
+    mastery_level: Math.max(0, Math.min(5, masteryLevel)),
+    next_review_at: nextReviewAt,
+  };
+  snap.vocabCards = snap.vocabCards.map((c) => (c.id === cardId ? updated : c));
+  saveDemoSnapshot(snap);
+  return updated;
 }
 
 export type { AssignmentRecord, QuestionRecord };

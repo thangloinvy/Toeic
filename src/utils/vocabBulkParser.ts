@@ -1,3 +1,6 @@
+import { VocabMediaType } from '../types';
+import { detectMediaTypeFromUrl } from './vocabMedia';
+
 export interface ParsedVocabDraftRow {
   id: string;
   lineNumber: number;
@@ -5,6 +8,8 @@ export interface ParsedVocabDraftRow {
   common_trap_meaning: string;
   toeic_meaning: string;
   example_sentence: string;
+  media_url: string;
+  media_type: VocabMediaType | null;
   isMissingWord: boolean;
   isMissingMeaning: boolean;
   isValid: boolean;
@@ -120,12 +125,19 @@ export function parseVocabBulkText(rawText: string): ParsedVocabDraftRow[] {
     let commonTrap = '';
     let toeicMeaning = '';
     let exampleSentence = '';
+    let mediaUrl = '';
 
-    if (cells.length >= 4) {
+    if (cells.length >= 5) {
       word = cells[0] ?? '';
       commonTrap = cells[1] ?? '';
       toeicMeaning = cells[2] ?? '';
-      exampleSentence = cells.slice(3).join(' ').trim();
+      exampleSentence = cells[3] ?? '';
+      mediaUrl = cells[4] ?? '';
+    } else if (cells.length === 4) {
+      word = cells[0] ?? '';
+      commonTrap = cells[1] ?? '';
+      toeicMeaning = cells[2] ?? '';
+      exampleSentence = cells[3] ?? '';
     } else if (cells.length === 3) {
       word = cells[0] ?? '';
       commonTrap = '';
@@ -148,6 +160,8 @@ export function parseVocabBulkText(rawText: string): ParsedVocabDraftRow[] {
         common_trap_meaning: commonTrap,
         toeic_meaning: toeicMeaning,
         example_sentence: exampleSentence,
+        media_url: mediaUrl,
+        media_type: mediaUrl ? detectMediaTypeFromUrl(mediaUrl) : null,
       })
     );
   });

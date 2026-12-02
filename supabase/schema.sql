@@ -30,11 +30,23 @@ create table if not exists public.score_checkpoints (
   created_at timestamptz not null default now()
 );
 
+-- 2b. Bảng Thư mục quản lý bài tập (hỗ trợ thư mục con 2 cấp)
+create table if not exists public.assignment_folders (
+  id uuid primary key default gen_random_uuid(),
+  teacher_id uuid not null references auth.users(id) on delete cascade,
+  name text not null,
+  parent_id uuid references public.assignment_folders(id) on delete cascade,
+  color text not null default 'blue',
+  sort_order integer not null default 0,
+  created_at timestamptz not null default now()
+);
+
 -- 3. Bảng bài tập / đề thi gửi link
 create table if not exists public.assignments (
   id uuid primary key default gen_random_uuid(),
   teacher_id uuid not null references auth.users(id) on delete cascade,
   student_id uuid references public.students(id) on delete set null,
+  folder_id uuid references public.assignment_folders(id) on delete set null,
   code text not null unique,
   title text not null,
   type text not null check (type in ('micro_homework', 'mini_test', 'full_test', 'weakness_drill')),
@@ -42,10 +54,13 @@ create table if not exists public.assignments (
   time_limit_minutes integer not null default 15 check (time_limit_minutes > 0),
   show_result_immediately boolean not null default true,
   max_audio_replays integer,
+  pre_read_seconds integer,
   created_at timestamptz not null default now()
 );
 
 alter table public.assignments add column if not exists max_audio_replays integer;
+alter table public.assignments add column if not exists folder_id uuid references public.assignment_folders(id) on delete set null;
+alter table public.assignments add column if not exists pre_read_seconds integer;
 
 do $$
 begin
@@ -74,10 +89,12 @@ create table if not exists public.questions (
   options jsonb not null, -- { "A": "...", "B": "...", "C": "...", "D": "..." }
   correct_option varchar(1) not null check (correct_option in ('A', 'B', 'C', 'D')),
   explanation text not null default '',
-  evidence_sentence text
+  evidence_sentence text,
+  chunk_highlights jsonb not null default '[]'::jsonb
 );
 
 alter table public.questions add column if not exists group_id text;
+alter table public.questions add column if not exists chunk_highlights jsonb not null default '[]'::jsonb;
 
 -- 5. Bảng bài nộp của học sinh
 create table if not exists public.submissions (
@@ -141,14 +158,26 @@ create table if not exists public.vocab_cards (
   common_trap_meaning text not null,
   toeic_meaning text not null,
   example_sentence text not null,
+  media_url text,
+  media_type text check (media_type in ('image', 'gif', 'video')),
   source_label text not null default 'ETS',
   cohort text not null default 'recent' check (cohort in ('recent', 'older')),
   next_review_at timestamptz not null default now(),
-  mastery_level integer not null default 1 check (mastery_level between 1 and 5),
+  mastery_level integer not null default 1 check (mastery_level between 0 and 5),
   created_at timestamptz not null default now()
 );
 
 alter table public.vocab_cards add column if not exists part_of_speech text not null default '';
+alter table public.vocab_cards add column if not exists media_url text;
+alter table public.vocab_cards add column if not exists media_type text check (media_type in ('image', 'gif', 'video'));
+
+do $$
+begin
+  alter table public.vocab_cards drop constraint if exists vocab_cards_mastery_level_check;
+  alter table public.vocab_cards add constraint vocab_cards_mastery_level_check check (mastery_level between 0 and 5);
+exception when others then
+  null;
+end $$;
 
 -- Indexes
 create index if not exists idx_assignments_code on public.assignments(code);
@@ -165,6 +194,7 @@ create index if not exists idx_vocab_cards_student on public.vocab_cards(student
 
 alter table public.students enable row level security;
 alter table public.score_checkpoints enable row level security;
+alter table public.assignment_folders enable row level security;
 alter table public.assignments enable row level security;
 alter table public.questions enable row level security;
 alter table public.submissions enable row level security;
@@ -177,6 +207,7 @@ grant usage on schema public to anon, authenticated;
 grant select, insert, update, delete on
   public.students,
   public.score_checkpoints,
+  public.assignment_folders,
   public.assignments,
   public.questions,
   public.submissions,
@@ -202,6 +233,13 @@ create policy "Teacher manages own checkpoints"
 drop policy if exists "Teacher manages own assignments" on public.assignments;
 create policy "Teacher manages own assignments"
   on public.assignments for all
+  to authenticated
+  using (teacher_id = auth.uid())
+  with check (teacher_id = auth.uid());
+
+drop policy if exists "Teacher manages own assignment folders" on public.assignment_folders;
+create policy "Teacher manages own assignment folders"
+  on public.assignment_folders for all
   to authenticated
   using (teacher_id = auth.uid())
   with check (teacher_id = auth.uid());
@@ -369,7 +407,8 @@ begin
       'passage_text', q.passage_text,
       'audio_url', q.audio_url,
       'question_text', q.question_text,
-      'options', q.options
+      'options', q.options,
+      'chunk_highlights', coalesce(q.chunk_highlights, '[]'::jsonb)
     ) order by q.order_index asc
   ), '[]'::jsonb)
   into v_questions
@@ -385,7 +424,8 @@ begin
       'status', coalesce(v_assign.status, 'published'),
       'time_limit_minutes', v_assign.time_limit_minutes,
       'show_result_immediately', v_assign.show_result_immediately,
-      'max_audio_replays', v_assign.max_audio_replays
+      'max_audio_replays', v_assign.max_audio_replays,
+      'pre_read_seconds', v_assign.pre_read_seconds
     ),
     'student', jsonb_build_object(
       'id', v_student.id,
@@ -618,7 +658,8 @@ begin
       'options', q.options,
       'correct_option', q.correct_option,
       'explanation', q.explanation,
-      'evidence_sentence', q.evidence_sentence
+      'evidence_sentence', q.evidence_sentence,
+      'chunk_highlights', coalesce(q.chunk_highlights, '[]'::jsonb)
     ) order by q.order_index asc
   ), '[]'::jsonb)
   into v_questions
@@ -634,7 +675,8 @@ begin
       'status', coalesce(v_assign.status, 'draft'),
       'time_limit_minutes', v_assign.time_limit_minutes,
       'show_result_immediately', v_assign.show_result_immediately,
-      'max_audio_replays', v_assign.max_audio_replays
+      'max_audio_replays', v_assign.max_audio_replays,
+      'pre_read_seconds', v_assign.pre_read_seconds
     ),
     'student', jsonb_build_object(
       'id', 'preview-teacher',
@@ -726,6 +768,103 @@ $$;
 grant execute on function public.start_teacher_preview(text) to authenticated;
 grant execute on function public.reset_assignment_data(uuid) to authenticated;
 grant execute on function public.delete_single_submission(uuid) to authenticated;
+
+-- 7) Cổng Học Từ Vựng SRS cho Học sinh (đăng nhập bằng PIN 4 số)
+create or replace function public.get_student_vocab_deck(p_pin text, p_student_id uuid default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_student record;
+  v_cards jsonb;
+begin
+  if p_student_id is not null then
+    select * into v_student
+    from public.students
+    where id = p_student_id and pin_code = trim(p_pin)
+    limit 1;
+  else
+    select * into v_student
+    from public.students
+    where pin_code = trim(p_pin)
+    order by created_at asc
+    limit 1;
+  end if;
+
+  if v_student is null then
+    raise exception 'Mã PIN 4 số không chính xác.';
+  end if;
+
+  select coalesce(jsonb_agg(
+    jsonb_build_object(
+      'id', c.id,
+      'student_id', c.student_id,
+      'word', c.word,
+      'part_of_speech', coalesce(c.part_of_speech, ''),
+      'common_trap_meaning', c.common_trap_meaning,
+      'toeic_meaning', c.toeic_meaning,
+      'example_sentence', c.example_sentence,
+      'media_url', c.media_url,
+      'media_type', c.media_type,
+      'source_label', c.source_label,
+      'cohort', c.cohort,
+      'next_review_at', c.next_review_at,
+      'mastery_level', c.mastery_level,
+      'created_at', c.created_at
+    ) order by c.next_review_at asc
+  ), '[]'::jsonb)
+  into v_cards
+  from public.vocab_cards c
+  where c.student_id = v_student.id;
+
+  return jsonb_build_object(
+    'student', jsonb_build_object(
+      'id', v_student.id,
+      'name', v_student.name
+    ),
+    'cards', v_cards
+  );
+end;
+$$;
+
+create or replace function public.grade_student_vocab_card(
+  p_card_id uuid,
+  p_pin text,
+  p_mastery_level integer,
+  p_next_review_at timestamptz
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_card record;
+begin
+  select c.* into v_card
+  from public.vocab_cards c
+  join public.students s on s.id = c.student_id
+  where c.id = p_card_id and s.pin_code = trim(p_pin)
+  limit 1;
+
+  if v_card is null then
+    raise exception 'Không tìm thấy thẻ từ hoặc mã PIN không hợp lệ.';
+  end if;
+
+  update public.vocab_cards
+  set mastery_level = greatest(0, least(5, p_mastery_level)),
+      next_review_at = p_next_review_at
+  where id = p_card_id
+  returning * into v_card;
+
+  return to_jsonb(v_card);
+end;
+$$;
+
+grant execute on function public.get_student_vocab_deck(text, uuid) to anon, authenticated;
+grant execute on function public.grade_student_vocab_card(uuid, text, integer, timestamptz) to anon, authenticated;
 
 -- Làm mới PostgREST schema cache ngay sau khi chạy migration
 notify pgrst, 'reload schema';

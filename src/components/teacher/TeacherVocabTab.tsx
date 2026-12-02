@@ -21,7 +21,11 @@ import {
   VocabBulkImportMode,
   VocabBulkImportResult,
   VocabCardRecord,
+  VocabMediaType,
 } from '../../types';
+import { detectMediaTypeFromUrl } from '../../utils/vocabMedia';
+import { buildStudentVocabLink } from '../../utils/routing';
+import { VocabMediaPreview } from '../vocab/VocabMediaPreview';
 import {
   SrsGrade,
   buildOralQuizDeck,
@@ -86,6 +90,8 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
   const [trapMeaning, setTrapMeaning] = useState('');
   const [toeicMeaning, setToeicMeaning] = useState('');
   const [example, setExample] = useState('');
+  const [mediaUrl, setMediaUrl] = useState('');
+  const [mediaType, setMediaType] = useState<VocabMediaType>('image');
   const [source, setSource] = useState('ETS 2022');
   const [cohort, setCohort] = useState<'recent' | 'older'>('recent');
 
@@ -148,6 +154,8 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
       common_trap_meaning: trapMeaning.trim(),
       toeic_meaning: toeicMeaning.trim(),
       example_sentence: example.trim(),
+      media_url: mediaUrl.trim() || null,
+      media_type: mediaUrl.trim() ? mediaType : null,
       source_label: source.trim() || 'ETS',
       cohort,
       next_review_at: editing?.next_review_at ?? getTodayDateString(),
@@ -365,6 +373,8 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
               setTrapMeaning('');
               setToeicMeaning('');
               setExample('');
+              setMediaUrl('');
+              setMediaType('image');
               setSource('ETS 2022');
               setCohort('recent');
               setModalOpen(true);
@@ -383,6 +393,21 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
             >
               <FileSpreadsheet className="w-4 h-4" />
               <span>Nhập hàng loạt từ Text</span>
+            </button>
+          ) : null}
+
+          {students[0] ? (
+            <button
+              type="button"
+              onClick={() => {
+                const link = buildStudentVocabLink(students[0].id);
+                void navigator.clipboard?.writeText(link).catch(() => undefined);
+                window.open(link, '_blank', 'noopener');
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-lg hover:bg-indigo-100"
+              title="Mở & Copy Link học từ vựng SRS gửi học sinh tự ôn tại nhà"
+            >
+              <span>Cổng học SRS của HS</span>
             </button>
           ) : null}
         </div>
@@ -461,6 +486,11 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
                     setTrapMeaning(card.common_trap_meaning);
                     setToeicMeaning(card.toeic_meaning);
                     setExample(card.example_sentence);
+                    setMediaUrl(card.media_url ?? '');
+                    setMediaType(
+                      card.media_type ??
+                        (card.media_url ? detectMediaTypeFromUrl(card.media_url) : 'image')
+                    );
                     setSource(card.source_label);
                     setCohort(card.cohort);
                     setModalOpen(true);
@@ -500,6 +530,15 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
               <BookOpen className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
               <span>"{card.example_sentence}"</span>
             </div>
+
+            {card.media_url ? (
+              <VocabMediaPreview
+                mediaUrl={card.media_url}
+                mediaType={card.media_type}
+                alt={card.word}
+                className="max-h-36 w-auto rounded-lg border border-slate-200 object-contain"
+              />
+            ) : null}
           </div>
         ))}
       </div>
@@ -553,6 +592,41 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
             placeholder="Câu ví dụ gốc ETS *"
             className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
           />
+          <div className="space-y-1.5">
+            <label className="block text-xs font-medium text-slate-700">
+              Link Ảnh / GIF / Video minh họa (tùy chọn)
+            </label>
+            <div className="flex items-center gap-2">
+              <input
+                type="url"
+                value={mediaUrl}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setMediaUrl(v);
+                  if (v.trim()) setMediaType(detectMediaTypeFromUrl(v));
+                }}
+                placeholder="https://github.com/.../releases/download/.../clip.mp4 hoặc .gif/.png"
+                className="flex-1 px-3 py-1.5 text-xs border border-slate-200 rounded-lg"
+              />
+              <select
+                value={mediaType}
+                onChange={(e) => setMediaType(e.target.value as VocabMediaType)}
+                className="px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg bg-white"
+              >
+                <option value="image">Ảnh</option>
+                <option value="gif">GIF</option>
+                <option value="video">Video MP4</option>
+              </select>
+            </div>
+            {mediaUrl.trim() ? (
+              <VocabMediaPreview
+                mediaUrl={mediaUrl}
+                mediaType={mediaType}
+                alt={word}
+                className="max-h-32 w-auto rounded-lg border border-slate-200 object-contain"
+              />
+            ) : null}
+          </div>
           <div className="grid grid-cols-2 gap-3">
             <input
               type="text"

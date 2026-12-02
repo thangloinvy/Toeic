@@ -19,6 +19,7 @@ import {
   parseVocabBulkText,
   validateVocabDraftRow,
 } from '../../utils/vocabBulkParser';
+import { detectMediaTypeFromUrl } from '../../utils/vocabMedia';
 import { Modal } from '../ui/Modal';
 
 interface BulkImportVocabModalProps {
@@ -94,13 +95,29 @@ export const BulkImportVocabModal: React.FC<BulkImportVocabModalProps> = ({
 
   const updateRowField = (
     rowId: string,
-    field: 'word' | 'common_trap_meaning' | 'toeic_meaning' | 'example_sentence',
+    field:
+      | 'word'
+      | 'common_trap_meaning'
+      | 'toeic_meaning'
+      | 'example_sentence'
+      | 'media_url',
     value: string
   ) => {
     setRows((prev) =>
-      prev.map((r) =>
-        r.id === rowId ? validateVocabDraftRow({ ...r, [field]: value }) : r
-      )
+      prev.map((r) => {
+        if (r.id !== rowId) return r;
+        const nextMediaType =
+          field === 'media_url'
+            ? value.trim()
+              ? detectMediaTypeFromUrl(value)
+              : null
+            : r.media_type;
+        return validateVocabDraftRow({
+          ...r,
+          [field]: value,
+          media_type: nextMediaType,
+        });
+      })
     );
   };
 
@@ -129,6 +146,10 @@ export const BulkImportVocabModal: React.FC<BulkImportVocabModalProps> = ({
           common_trap_meaning: r.common_trap_meaning,
           toeic_meaning: r.toeic_meaning,
           example_sentence: r.example_sentence,
+          media_url: r.media_url.trim() || null,
+          media_type: r.media_url.trim()
+            ? (r.media_type ?? detectMediaTypeFromUrl(r.media_url))
+            : null,
           source_label: 'Bulk Import',
           cohort: 'recent',
         })),
@@ -175,7 +196,7 @@ export const BulkImportVocabModal: React.FC<BulkImportVocabModalProps> = ({
                 <b>Hỗ trợ dấu phân cách:</b> <code>|</code>, <code>Tab</code> (Excel/Sheets), <code>;</code>, hoặc <code>Từ - Nghĩa</code>.
               </div>
               <div>
-                <b>4 cột:</b> Từ | Nghĩa hay nhầm | Nghĩa TOEIC | Ví dụ
+                <b>5 cột:</b> Từ | Nghĩa hay nhầm | Nghĩa TOEIC | Ví dụ | Link Media (tùy chọn)
               </div>
               <div>
                 <b>3 cột:</b> Từ | Nghĩa TOEIC | Ví dụ • <b>2 cột:</b> Từ | Nghĩa TOEIC

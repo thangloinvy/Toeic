@@ -1,12 +1,13 @@
 export interface ParsedRoute {
-  portal: 'teacher' | 'student';
+  portal: 'teacher' | 'student' | 'student_vocab';
   assignmentCode: string | null;
+  studentId?: string | null;
   isPreview: boolean;
 }
 
 export function parseCurrentRoute(): ParsedRoute {
   if (typeof window === 'undefined') {
-    return { portal: 'teacher', assignmentCode: null, isPreview: false };
+    return { portal: 'teacher', assignmentCode: null, studentId: null, isPreview: false };
   }
 
   const params = new URLSearchParams(window.location.search);
@@ -16,6 +17,26 @@ export function parseCurrentRoute(): ParsedRoute {
   const hashParams = new URLSearchParams(hashQueryPart);
   const isPreview =
     params.get('mode') === 'preview' || hashParams.get('mode') === 'preview';
+
+  const vocabHashMatch = window.location.hash.match(/^#\/vocab(?:\/([^/?#]+))?/i);
+  if (vocabHashMatch) {
+    return {
+      portal: 'student_vocab',
+      assignmentCode: null,
+      studentId: vocabHashMatch[1] ? decodeURIComponent(vocabHashMatch[1]) : null,
+      isPreview: false,
+    };
+  }
+
+  const vocabPathMatch = window.location.pathname.match(/\/vocab(?:\/([^/?#]+))?/i);
+  if (vocabPathMatch) {
+    return {
+      portal: 'student_vocab',
+      assignmentCode: null,
+      studentId: vocabPathMatch[1] ? decodeURIComponent(vocabPathMatch[1]) : null,
+      isPreview: false,
+    };
+  }
 
   const queryCode = params.get('exam');
   if (queryCode) {
@@ -59,6 +80,16 @@ export function buildStudentExamLink(code: string, options?: { preview?: boolean
     return `${base}?exam=${encodeURIComponent(code)}${options?.preview ? '&mode=preview' : ''}`;
   }
   return `${window.location.origin}/exam/${encodeURIComponent(code)}${previewSuffix}`;
+}
+
+export function buildStudentVocabLink(studentId?: string | null): string {
+  const suffix = studentId ? `/vocab/${encodeURIComponent(studentId)}` : '/vocab';
+  if (typeof window === 'undefined') return suffix;
+  if (window.location.protocol === 'file:') {
+    const base = window.location.href.split('?')[0].split('#')[0];
+    return `${base}#${suffix}`;
+  }
+  return `${window.location.origin}${suffix}`;
 }
 
 export function navigateToPath(path: string): void {

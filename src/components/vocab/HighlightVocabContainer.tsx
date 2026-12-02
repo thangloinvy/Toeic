@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { BookPlus } from 'lucide-react';
+import { ChunkHighlightColor, QuestionChunkHighlight } from '../../types';
+import { CHUNK_PALETTE } from '../../utils/chunking';
 import { cleanSelectedWord, extractContainingSentence } from '../../utils/vocabSelection';
 import { QuickAddVocabDraft } from './QuickAddVocabModal';
 
@@ -7,6 +9,10 @@ interface HighlightVocabContainerProps {
   enabled: boolean;
   children: React.ReactNode;
   onRequestQuickAdd: (draft: QuickAddVocabDraft) => void;
+  onAddChunkHighlight?: (
+    questionId: string,
+    highlight: Omit<QuestionChunkHighlight, 'id'>
+  ) => void;
   className?: string;
 }
 
@@ -16,12 +22,49 @@ interface FloatingPopoverState {
   word: string;
   exampleSentence: string;
   sourceLabel?: string;
+  chunkTarget?: {
+    questionId: string;
+    targetField: 'question_text' | 'passage_text';
+    startOffset: number;
+    endOffset: number;
+  };
+}
+
+function computeSelectionOffsets(
+  targetEl: HTMLElement,
+  range: Range
+): { startOffset: number; endOffset: number } | null {
+  const walker = document.createTreeWalker(targetEl, NodeFilter.SHOW_TEXT);
+  let charCount = 0;
+  let startOffset: number | null = null;
+  let endOffset: number | null = null;
+
+  let currentNode = walker.nextNode();
+  while (currentNode) {
+    const nodeLen = currentNode.textContent?.length ?? 0;
+    if (currentNode === range.startContainer) {
+      startOffset = charCount + range.startOffset;
+    }
+    if (currentNode === range.endContainer) {
+      endOffset = charCount + range.endOffset;
+      break;
+    }
+    charCount += nodeLen;
+    currentNode = walker.nextNode();
+  }
+
+  if (startOffset === null || endOffset === null) return null;
+  const s = Math.min(startOffset, endOffset);
+  const e = Math.max(startOffset, endOffset);
+  if (e <= s) return null;
+  return { startOffset: s, endOffset: e };
 }
 
 export const HighlightVocabContainer: React.FC<HighlightVocabContainerProps> = ({
   enabled,
   children,
   onRequestQuickAdd,
+  onAddChunkHighlight,
   className = '',
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -76,7 +119,6 @@ export const HighlightVocabContainer: React.FC<HighlightVocabContainerProps> = (
       return;
     }
 
-    // Bỏ qua nếu đang chọn bên trong input/textarea/button
     const startEl =
       range.startContainer.nodeType === Node.ELEMENT_NODE
         ? (range.startContainer as HTMLElement)
@@ -98,7 +140,6 @@ export const HighlightVocabContainer: React.FC<HighlightVocabContainerProps> = (
       return;
     }
 
-    // Lấy câu văn xung quanh từ node gần nhất có nội dung
     const blockEl =
       startEl?.closest('[data-vocab-context], p, div, li, span') ?? startEl;
     const surroundingText =
@@ -109,12 +150,33 @@ export const HighlightVocabContainer: React.FC<HighlightVocabContainerProps> = (
       startEl?.closest('[data-vocab-source]')?.getAttribute('data-vocab-source') ||
       undefined;
 
+    let chunkTarget: FloatingPopoverState['chunkTarget'];
+    if (onAddChunkHighlight) {
+      const chunkEl = startEl?.closest('[data-chunk-question-id]') as HTMLElement | null;
+      const qId = chunkEl?.getAttribute('data-chunk-question-id');
+      const field = chunkEl?.getAttribute('data-chunk-field') as
+        | 'question_text'
+        | 'passage_text'
+        | null;
+      if (chunkEl && qId && field && chunkEl.contains(range.endContainer)) {
+        const offsets = computeSelectionOffsets(chunkEl, range);
+        if (offsets) {
+          chunkTarget = {
+            questionId: qId,
+            targetField: field,
+            startOffset: offsets.startOffset,
+            endOffset: offsets.endOffset,
+          };
+        }
+      }
+    }
+
     const exampleSentence = extractContainingSentence(surroundingText, cleanedWord);
     const clampedLeft = Math.min(
-      Math.max(80, rect.left + rect.width / 2),
-      window.innerWidth - 90
+      Math.max(150, rect.left + rect.width / 2),
+      window.innerWidth - 150
     );
-    const top = Math.max(12, rect.top - 42);
+    const top = Math.max(12, rect.top - 46);
 
     setPopover({
       top,
@@ -122,8 +184,16 @@ export const HighlightVocabContainer: React.FC<HighlightVocabContainerProps> = (
       word: cleanedWord,
       exampleSentence,
       sourceLabel,
+      chunkTarget,
     });
   };
+
+  const CHUNK_BUTTONS: Array<{ type: ChunkHighlightColor; label: string }> = [
+    { type: 'subject', label: 'Chủ ngữ S' },
+    { type: 'verb', label: 'Động từ V' },
+    { type: 'distractor', label: 'Cụm nhiễu' },
+    { type: 'evidence', label: 'Bằng chứng P7' },
+  ];
 
   return (
     <div
@@ -143,8 +213,42 @@ export const HighlightVocabContainer: React.FC<HighlightVocabContainerProps> = (
             transform: 'translateX(-50%)',
             zIndex: 60,
           }}
-          className="bg-slate-900 text-white rounded-xl shadow-lg border border-slate-700 px-1.5 py-1 flex items-center gap-1 animate-in fade-in duration-100"
+          className="bg-slate-900 text-white rounded-xl shadow-xl border border-slate-700 px-1.5 py-1 flex flex-wrap items-center gap-1 max-w-[95vw]"
         >
+          {popover.chunkTarget && onAddChunkHighlight ? (
+            <>
+              {CHUNK_BUTTONS.map((btn) => {
+                const meta = CHUNK_PALETTE[btn.type];
+                return (
+                  <button
+                    key={btn.type}
+                    type="button"
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                    }}
+                    onClick={() => {
+                      onAddChunkHighlight(popover.chunkTarget!.questionId, {
+                        startOffset: popover.chunkTarget!.startOffset,
+                        endOffset: popover.chunkTarget!.endOffset,
+                        colorType: btn.type,
+                        targetField: popover.chunkTarget!.targetField,
+                      });
+                      setPopover(null);
+                      window.getSelection()?.removeAllRanges();
+                    }}
+                    className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold bg-slate-800 hover:bg-slate-700 text-slate-100 rounded-lg transition-colors"
+                    title={`Tô màu ${btn.label}`}
+                  >
+                    <span className={`w-2 h-2 rounded-full ${meta.dotColor}`} />
+                    <span>{btn.label}</span>
+                  </button>
+                );
+              })}
+              <div className="h-4 w-px bg-slate-700 mx-0.5" />
+            </>
+          ) : null}
+
           <button
             type="button"
             onMouseDown={(e) => {

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -7,11 +7,15 @@ import {
   Eye,
   EyeOff,
   FlaskConical,
+  Folder,
+  FolderOpen,
+  FolderPlus,
   KeyRound,
   Link2,
   Pencil,
   Plus,
   RotateCcw,
+  Search,
   Send,
   Trash2,
 } from 'lucide-react';
@@ -21,6 +25,7 @@ import {
 } from '../../services/dataService';
 import {
   ASSIGNMENT_TYPE_LABELS,
+  AssignmentFolderRecord,
   AssignmentRecord,
   AssignmentStatus,
   ErrorBankRecord,
@@ -58,6 +63,14 @@ interface AssignmentsTabProps {
     assignmentId: string,
     assignmentCode?: string
   ) => Promise<ResetAssignmentResult>;
+  onUpsertFolder?: (
+    folder: Omit<AssignmentFolderRecord, 'id' | 'created_at'> & { id?: string }
+  ) => Promise<void>;
+  onDeleteFolder?: (folderId: string) => Promise<void>;
+  onMoveAssignmentToFolder?: (
+    assignmentId: string,
+    folderId: string | null
+  ) => Promise<void>;
   onOpenStudentLink: (code: string, options?: { preview?: boolean }) => void;
   onNotify: (msg: string, type?: 'success' | 'error' | 'info') => void;
 }
@@ -72,9 +85,27 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
   onDeleteAssignment,
   onUpdateAssignmentStatus,
   onResetAssignmentData,
+  onUpsertFolder,
+  onDeleteFolder,
+  onMoveAssignmentToFolder,
   onOpenStudentLink,
   onNotify,
 }) => {
+  const [selectedFolderKey, setSelectedFolderKey] = useState<'all' | 'unassigned' | string>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'draft' | 'published'>('all');
+  const [draggingAssignId, setDraggingAssignId] = useState<string | null>(null);
+  const [dragOverFolderKey, setDragOverFolderKey] = useState<string | null>(null);
+
+  const [folderModal, setFolderModal] = useState<{
+    open: boolean;
+    editing?: AssignmentFolderRecord | null;
+    parentId?: string | null;
+    name: string;
+  }>({ open: false, editing: null, parentId: null, name: '' });
+  const [deleteFolderTarget, setDeleteFolderTarget] =
+    useState<AssignmentFolderRecord | null>(null);
+
   const [localBuilderOpen, setLocalBuilderOpen] = useState(false);
   const [editingTarget, setEditingTarget] = useState<{
     assignment: AssignmentRecord;
@@ -102,6 +133,54 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
     assignment: AssignmentRecord;
     student?: StudentRecord;
   } | null>(null);
+
+  const folders = workspace.folders ?? [];
+  const parentFolders = useMemo(
+    () =>
+      folders
+        .filter((f) => !f.parent_id)
+        .sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name)),
+    [folders]
+  );
+
+  const folderMatchingIds = useMemo(() => {
+    if (selectedFolderKey === 'all' || selectedFolderKey === 'unassigned') return null;
+    const set = new Set<string>([selectedFolderKey]);
+    for (const f of folders) {
+      if (f.parent_id === selectedFolderKey) set.add(f.id);
+    }
+    return set;
+  }, [folders, selectedFolderKey]);
+
+  const filteredAssignments = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return workspace.assignments.filter((a) => {
+      if (selectedFolderKey === 'unassigned' && a.folder_id) return false;
+      if (folderMatchingIds && (!a.folder_id || !folderMatchingIds.has(a.folder_id))) {
+        return false;
+      }
+      const st = a.status ?? 'published';
+      if (statusFilter !== 'all' && st !== statusFilter) return false;
+      if (q) {
+        const hay = `${a.title} ${a.code}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [workspace.assignments, selectedFolderKey, folderMatchingIds, statusFilter, searchQuery]);
+
+  const countInFolder = (folderId: string) => {
+    const ids = new Set<string>([folderId]);
+    for (const f of folders) {
+      if (f.parent_id === folderId) ids.add(f.id);
+    }
+    return workspace.assignments.filter((a) => a.folder_id && ids.has(a.folder_id)).length;
+  };
+
+  const unassignedCount = useMemo(
+    () => workspace.assignments.filter((a) => !a.folder_id).length,
+    [workspace.assignments]
+  );
 
   const runPreflightCheck = (assignId: string): string[] => {
     const qs = workspace.questions.filter((q) => q.assignment_id === assignId);
@@ -271,9 +350,284 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
         </div>
       ) : null}
 
-      {/* Assignment Cards */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        {workspace.assignments.map((assign) => {
+      {/* 2-Column Folder + Assignments Layout */}
+      <div className="grid grid-cols-1 lg:grid-cols-[240px_1fr] gap-5 items-start">
+        {/* Left Folder Sidebar (~240px) */}
+        <aside className="bg-white border border-slate-200 rounded-xl p-3 space-y-2 lg:sticky lg:top-20">
+          <div className="flex items-center justify-between px-1.5 pb-1 border-b border-slate-100">
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
+              Thư mục
+            </span>
+            {onUpsertFolder ? (
+              <button
+                type="button"
+                onClick={() =>
+                  setFolderModal({ open: true, editing: null, parentId: null, name: '' })
+                }
+                className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-blue-700 bg-blue-50 rounded-md hover:bg-blue-100"
+              >
+                <FolderPlus className="w-3.5 h-3.5" />
+                <span>+ Thư mục</span>
+              </button>
+            ) : null}
+          </div>
+
+          <div className="space-y-1 text-xs">
+            <button
+              type="button"
+              onClick={() => setSelectedFolderKey('all')}
+              className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg font-medium transition-colors ${
+                selectedFolderKey === 'all'
+                  ? 'bg-blue-50 text-blue-800 font-semibold'
+                  : 'text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              <span className="inline-flex items-center gap-2 truncate">
+                <FolderOpen className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                <span>Tất cả bài tập</span>
+              </span>
+              <span className="text-[11px] text-slate-400 tabular-nums">
+                {workspace.assignments.length}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSelectedFolderKey('unassigned')}
+              onDragOver={(e) => {
+                e.preventDefault();
+                setDragOverFolderKey('unassigned');
+              }}
+              onDragLeave={() => setDragOverFolderKey(null)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setDragOverFolderKey(null);
+                if (draggingAssignId && onMoveAssignmentToFolder) {
+                  void onMoveAssignmentToFolder(draggingAssignId, null);
+                }
+                setDraggingAssignId(null);
+              }}
+              className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg font-medium transition-colors ${
+                dragOverFolderKey === 'unassigned'
+                  ? 'bg-amber-100 ring-2 ring-amber-400'
+                  : selectedFolderKey === 'unassigned'
+                    ? 'bg-blue-50 text-blue-800 font-semibold'
+                    : 'text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              <span className="inline-flex items-center gap-2 truncate">
+                <Folder className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                <span>Chưa phân loại</span>
+              </span>
+              <span className="text-[11px] text-slate-400 tabular-nums">
+                {unassignedCount}
+              </span>
+            </button>
+
+            {parentFolders.map((parent) => {
+              const children = folders
+                .filter((c) => c.parent_id === parent.id)
+                .sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name));
+              return (
+                <div key={parent.id} className="space-y-0.5 pt-1">
+                  <div
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      setDragOverFolderKey(parent.id);
+                    }}
+                    onDragLeave={() => setDragOverFolderKey(null)}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      setDragOverFolderKey(null);
+                      if (draggingAssignId && onMoveAssignmentToFolder) {
+                        void onMoveAssignmentToFolder(draggingAssignId, parent.id);
+                      }
+                      setDraggingAssignId(null);
+                    }}
+                    className={`group flex items-center justify-between px-2 py-1.5 rounded-lg transition-colors ${
+                      dragOverFolderKey === parent.id
+                        ? 'bg-blue-100 ring-2 ring-blue-400'
+                        : selectedFolderKey === parent.id
+                          ? 'bg-blue-50 text-blue-800 font-semibold'
+                          : 'text-slate-700 hover:bg-slate-50'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setSelectedFolderKey(parent.id)}
+                      className="flex-1 flex items-center gap-1.5 text-left truncate"
+                    >
+                      <Folder className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                      <span className="truncate">{parent.name}</span>
+                    </button>
+                    <div className="flex items-center gap-0.5 shrink-0">
+                      <span className="text-[11px] text-slate-400 tabular-nums mr-1">
+                        {countInFolder(parent.id)}
+                      </span>
+                      {onUpsertFolder ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setFolderModal({
+                              open: true,
+                              editing: null,
+                              parentId: parent.id,
+                              name: '',
+                            })
+                          }
+                          className="opacity-0 group-hover:opacity-100 p-0.5 text-slate-400 hover:text-blue-600"
+                          title="Thêm thư mục con"
+                        >
+                          <Plus className="w-3 h-3" />
+                        </button>
+                      ) : null}
+                      {onUpsertFolder ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setFolderModal({
+                              open: true,
+                              editing: parent,
+                              parentId: parent.parent_id,
+                              name: parent.name,
+                            })
+                          }
+                          className="opacity-0 group-hover:opacity-100 p-0.5 text-slate-400 hover:text-blue-600"
+                          title="Đổi tên"
+                        >
+                          <Pencil className="w-3 h-3" />
+                        </button>
+                      ) : null}
+                      {onDeleteFolder ? (
+                        <button
+                          type="button"
+                          onClick={() => setDeleteFolderTarget(parent)}
+                          className="opacity-0 group-hover:opacity-100 p-0.5 text-slate-400 hover:text-rose-600"
+                          title="Xóa thư mục"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+
+                  {children.map((child) => (
+                    <div
+                      key={child.id}
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        setDragOverFolderKey(child.id);
+                      }}
+                      onDragLeave={() => setDragOverFolderKey(null)}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        setDragOverFolderKey(null);
+                        if (draggingAssignId && onMoveAssignmentToFolder) {
+                          void onMoveAssignmentToFolder(draggingAssignId, child.id);
+                        }
+                        setDraggingAssignId(null);
+                      }}
+                      className={`group flex items-center justify-between pl-6 pr-2 py-1.5 rounded-lg transition-colors ${
+                        dragOverFolderKey === child.id
+                          ? 'bg-blue-100 ring-2 ring-blue-400'
+                          : selectedFolderKey === child.id
+                            ? 'bg-blue-50 text-blue-800 font-semibold'
+                            : 'text-slate-600 hover:bg-slate-50'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setSelectedFolderKey(child.id)}
+                        className="flex-1 flex items-center gap-1.5 text-left truncate"
+                      >
+                        <Folder className="w-3 h-3 text-emerald-500 shrink-0" />
+                        <span className="truncate">{child.name}</span>
+                      </button>
+                      <div className="flex items-center gap-0.5 shrink-0">
+                        <span className="text-[11px] text-slate-400 tabular-nums mr-1">
+                          {countInFolder(child.id)}
+                        </span>
+                        {onUpsertFolder ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setFolderModal({
+                                open: true,
+                                editing: child,
+                                parentId: child.parent_id,
+                                name: child.name,
+                              })
+                            }
+                            className="opacity-0 group-hover:opacity-100 p-0.5 text-slate-400 hover:text-blue-600"
+                            title="Đổi tên"
+                          >
+                            <Pencil className="w-3 h-3" />
+                          </button>
+                        ) : null}
+                        {onDeleteFolder ? (
+                          <button
+                            type="button"
+                            onClick={() => setDeleteFolderTarget(child)}
+                            className="opacity-0 group-hover:opacity-100 p-0.5 text-slate-400 hover:text-rose-600"
+                            title="Xóa thư mục"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                        ) : null}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              );
+            })}
+          </div>
+        </aside>
+
+        {/* Right Column: Search, Filter & Assignment Cards */}
+        <div className="space-y-4 min-w-0">
+          <div className="bg-white border border-slate-200 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2.5">
+            <div className="relative flex-1 min-w-[200px]">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Tìm theo tên bài hoặc mã bài (VD: HW-460)..."
+                className="w-full pl-9 pr-3 py-1.5 text-xs border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
+
+            <div className="inline-flex bg-slate-100 p-0.5 rounded-lg border border-slate-200 text-xs">
+              {(
+                [
+                  ['all', 'Tất cả'],
+                  ['draft', 'Bản nháp'],
+                  ['published', 'Đã xuất bản'],
+                ] as const
+              ).map(([val, lbl]) => (
+                <button
+                  key={val}
+                  type="button"
+                  onClick={() => setStatusFilter(val)}
+                  className={`px-2.5 py-1 rounded-md font-medium ${
+                    statusFilter === val
+                      ? 'bg-white text-slate-900 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {lbl}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {filteredAssignments.length === 0 ? (
+            <div className="bg-white border border-slate-200 rounded-xl p-8 text-center text-xs text-slate-500">
+              Không có bài tập nào khớp bộ lọc trong thư mục này.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+              {filteredAssignments.map((assign) => {
           const qCount = workspace.questions.filter(
             (q) => q.assignment_id === assign.id
           ).length;
@@ -289,6 +643,12 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
           return (
             <div
               key={assign.id}
+              draggable={Boolean(onMoveAssignmentToFolder)}
+              onDragStart={() => setDraggingAssignId(assign.id)}
+              onDragEnd={() => {
+                setDraggingAssignId(null);
+                setDragOverFolderKey(null);
+              }}
               className={`bg-white border rounded-xl p-5 flex flex-col justify-between gap-4 ${
                 isPublished ? 'border-slate-200' : 'border-amber-300/80 bg-amber-50/10'
               }`}
@@ -401,6 +761,40 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
               </div>
 
               <div className="pt-3 border-t border-slate-100 space-y-2.5">
+                {onMoveAssignmentToFolder && folders.length > 0 ? (
+                  <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500">
+                    <span className="inline-flex items-center gap-1">
+                      <Folder className="w-3 h-3 text-slate-400" />
+                      <span>Thư mục:</span>
+                    </span>
+                    <select
+                      value={assign.folder_id ?? ''}
+                      onChange={(e) =>
+                        void onMoveAssignmentToFolder(
+                          assign.id,
+                          e.target.value || null
+                        )
+                      }
+                      className="px-2 py-1 text-[11px] border border-slate-200 rounded-md bg-slate-50 text-slate-700"
+                    >
+                      <option value="">Chưa phân loại</option>
+                      {parentFolders.map((parent) => {
+                        const ch = folders.filter((c) => c.parent_id === parent.id);
+                        return (
+                          <React.Fragment key={parent.id}>
+                            <option value={parent.id}>{parent.name}</option>
+                            {ch.map((c) => (
+                              <option key={c.id} value={c.id}>
+                                &nbsp;&nbsp;↳ {c.name}
+                              </option>
+                            ))}
+                          </React.Fragment>
+                        );
+                      })}
+                    </select>
+                  </div>
+                ) : null}
+
                 <div className="flex items-center gap-2 px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-600">
                   <Link2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                   <span className="truncate font-mono">{examUrl}</span>
@@ -465,12 +859,21 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
             </div>
           );
         })}
+            </div>
+          )}
+        </div>
       </div>
 
       <AssignmentBuilderModal
         open={isBuilderOpen}
         onClose={closeBuilder}
         students={workspace.students}
+        folders={folders}
+        defaultFolderId={
+          selectedFolderKey !== 'all' && selectedFolderKey !== 'unassigned'
+            ? selectedFolderKey
+            : null
+        }
         errorBank={workspace.errorBank as ErrorBankRecord[]}
         preselectedErrorIds={editingTarget ? undefined : preselectedErrorIds}
         editingAssignment={editingTarget?.assignment ?? null}
@@ -514,6 +917,84 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
         }}
         onCancel={() => setDeleteTarget(null)}
       />
+
+      <ConfirmModal
+        open={Boolean(deleteFolderTarget)}
+        title="Xóa thư mục?"
+        message={
+          deleteFolderTarget
+            ? `Xóa thư mục "${deleteFolderTarget.name}"? Các bài tập bên trong sẽ không bị mất mà chuyển về mục Chưa phân loại.`
+            : ''
+        }
+        confirmLabel="Xóa thư mục"
+        onConfirm={() => {
+          if (deleteFolderTarget && onDeleteFolder) {
+            void onDeleteFolder(deleteFolderTarget.id);
+            if (selectedFolderKey === deleteFolderTarget.id) {
+              setSelectedFolderKey('all');
+            }
+          }
+          setDeleteFolderTarget(null);
+        }}
+        onCancel={() => setDeleteFolderTarget(null)}
+      />
+
+      {/* Modal Tạo / Đổi tên Thư mục */}
+      <Modal
+        open={folderModal.open}
+        onClose={() => setFolderModal({ open: false, editing: null, parentId: null, name: '' })}
+        title={
+          folderModal.editing
+            ? 'Đổi tên thư mục'
+            : folderModal.parentId
+              ? 'Tạo thư mục con'
+              : 'Tạo thư mục mới'
+        }
+        maxWidthClass="max-w-sm"
+      >
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!folderModal.name.trim() || !onUpsertFolder) return;
+            await onUpsertFolder({
+              id: folderModal.editing?.id,
+              name: folderModal.name.trim(),
+              parent_id: folderModal.parentId ?? null,
+              color: folderModal.editing?.color ?? 'blue',
+              sort_order: folderModal.editing?.sort_order ?? folders.length + 1,
+            });
+            setFolderModal({ open: false, editing: null, parentId: null, name: '' });
+          }}
+          className="space-y-4"
+        >
+          <input
+            type="text"
+            autoFocus
+            required
+            value={folderModal.name}
+            onChange={(e) => setFolderModal((p) => ({ ...p, name: e.target.value }))}
+            placeholder="VD: Giai đoạn 1 (Tuần 1–4) hoặc Tuần 1 · Buổi 1"
+            className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+          />
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() =>
+                setFolderModal({ open: false, editing: null, parentId: null, name: '' })
+              }
+              className="px-3.5 py-2 text-xs font-medium text-slate-600 bg-white border border-slate-200 rounded-lg"
+            >
+              Hủy
+            </button>
+            <button
+              type="submit"
+              className="px-4 py-2 text-xs font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700"
+            >
+              {folderModal.editing ? 'Lưu tên mới' : 'Tạo thư mục'}
+            </button>
+          </div>
+        </form>
+      </Modal>
 
       {/* Modal gợi ý Xuất bản khi Copy Link bài đang ở trạng thái Bản nháp */}
       <Modal

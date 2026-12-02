@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { StudentExamPortal } from './components/student/StudentExamPortal';
+import { StudentVocabPortal } from './components/student/StudentVocabPortal';
 import { TeacherLogin } from './components/teacher/TeacherLogin';
 import { TeacherShell } from './components/teacher/TeacherShell';
 import { ToastContainer, ToastItem } from './components/ui/Toast';
@@ -57,6 +58,10 @@ export function App() {
     navigateToPath(`/exam/${code}${options?.preview ? '?mode=preview' : ''}`);
   };
 
+  const handleOpenStudentVocab = (studentId?: string | null) => {
+    navigateToPath(studentId ? `/vocab/${studentId}` : '/vocab');
+  };
+
   const handleGoTeacherPortal = () => {
     navigateToPath('/');
     void dataService.getCurrentTeacher().then(setTeacher);
@@ -64,11 +69,19 @@ export function App() {
 
   return (
     <>
-      {route.portal === 'student' ? (
+      {route.portal === 'student_vocab' ? (
+        <StudentVocabPortal
+          studentId={route.studentId}
+          onGoToExamPortal={() => handleOpenStudentPortal('')}
+          onGoToTeacherPortal={handleGoTeacherPortal}
+          onNotify={notify}
+        />
+      ) : route.portal === 'student' ? (
         <StudentExamPortal
           assignmentCode={route.assignmentCode}
           isPreviewMode={route.isPreview}
           onGoToTeacherPortal={handleGoTeacherPortal}
+          onGoToVocabPortal={handleOpenStudentVocab}
           onSelectAssignmentCode={(code) => handleOpenStudentPortal(code)}
           onNotify={notify}
         />
