@@ -39,6 +39,10 @@ import {
 } from '../../utils/bulkParser';
 import { Modal } from '../ui/Modal';
 import { AssignmentPreviewPane } from './AssignmentPreviewPane';
+import {
+  detectPartFromAudioFilename,
+  extractAudioRangeNumbers,
+} from '../../utils/toeicClassifier';
 
 interface AssignmentBuilderModalProps {
   open: boolean;
@@ -66,19 +70,8 @@ function randomCode(prefix: string): string {
   return `${prefix}-${Math.floor(100 + Math.random() * 900)}`;
 }
 
-function parseAudioRangeNumbers(baseName: string): number[] | null {
-  const m = baseName.match(/(?:^|[^0-9])(\d{1,3})\s*[-_]\s*(\d{1,3})(?:$|[^0-9])/);
-  if (!m) return null;
-  const start = Number(m[1]);
-  const end = Number(m[2]);
-  if (start >= 1 && end > start && end - start <= 4) {
-    return Array.from({ length: end - start + 1 }, (_, i) => start + i);
-  }
-  return null;
-}
-
 function expandLabelsForAudioAsset(baseName: string): string[] {
-  const range = parseAudioRangeNumbers(baseName);
+  const range = extractAudioRangeNumbers(baseName);
   if (range) return range.map((n) => `Q${n}`);
   return [`${baseName} – Câu 1`, `${baseName} – Câu 2`, `${baseName} – Câu 3`];
 }
@@ -138,7 +131,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
   // Bulk import state
   const [bulkFormat, setBulkFormat] = useState<'text' | 'json'>('text');
   const [bulkRaw, setBulkRaw] = useState('');
-  const [bulkDefaultPart, setBulkDefaultPart] = useState<ToeicPart>(5);
+  const [bulkDefaultPart, setBulkDefaultPart] = useState<ToeicPart | 'auto'>('auto');
   const [bulkMessage, setBulkMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   // GitHub Releases Audio Importer state
@@ -146,7 +139,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
   const [ghFetching, setGhFetching] = useState(false);
   const [ghAssets, setGhAssets] = useState<GitHubReleaseAsset[]>([]);
   const [ghStatusMsg, setGhStatusMsg] = useState('');
-  const [ghTargetPart, setGhTargetPart] = useState<1 | 2 | 3 | 4>(2);
+  const [ghTargetPart, setGhTargetPart] = useState<'auto' | 1 | 2 | 3 | 4>('auto');
 
   useEffect(() => {
     if (!open) return;
@@ -382,7 +375,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
       // 1a) Match filename ranges (e.g. "32-34.mp3") directly to Part 3/4 questions with matching source labels (Q32, Q33, Q34)
       ghAssets.forEach((asset, aIdx) => {
         const base = asset.name.replace(/\.[^.]+$/, '');
-        const range = parseAudioRangeNumbers(base);
+        const range = extractAudioRangeNumbers(base);
         if (!range) return;
         const matched = next
           .map((q, qIdx) => ({ q, qIdx }))
@@ -434,18 +427,25 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
       }
 
       // 2) Create draft questions for any remaining unconsumed MP3 clips
+      let createdGroupListening = false;
       ghAssets.forEach((asset, aIdx) => {
         if (consumedAssets.has(aIdx)) return;
         const base = asset.name.replace(/\.[^.]+$/, '');
-        if (ghTargetPart === 3 || ghTargetPart === 4) {
+        const resolvedPart =
+          ghTargetPart === 'auto'
+            ? ((detectPartFromAudioFilename(asset.name) ?? 2) as 1 | 2 | 3 | 4)
+            : ghTargetPart;
+
+        if (resolvedPart === 3 || resolvedPart === 4) {
+          createdGroupListening = true;
           const labels = expandLabelsForAudioAsset(base);
-          labels.forEach((label, offset) => {
+          labels.forEach((label) => {
             next.push({
-              part: ghTargetPart,
+              part: resolvedPart,
               source_label: label,
               passage_text: null,
               audio_url: asset.downloadUrl,
-              question_text: `[Listening Part ${ghTargetPart} • ${label}] Nhập nội dung câu hỏi cho audio "${base}" (hoặc dán Text Part ${ghTargetPart} trước khi gắn MP3):`,
+              question_text: `[Listening Part ${resolvedPart} • ${label}] Nhập nội dung câu hỏi cho audio "${base}" (hoặc dán Text Part ${resolvedPart} trước khi gắn MP3):`,
               options: {
                 A: 'Option A',
                 B: 'Option B',
@@ -457,20 +457,19 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
               evidence_sentence: null,
             });
             createdCount += 1;
-            void offset;
           });
         } else {
           next.push({
-            part: ghTargetPart,
+            part: resolvedPart,
             source_label: base,
             passage_text: null,
             audio_url: asset.downloadUrl,
-            question_text: `[Listening Part ${ghTargetPart}] Nghe audio "${base}" và chọn đáp án đúng:`,
+            question_text: `[Listening Part ${resolvedPart}] Nghe audio "${base}" và chọn đáp án đúng:`,
             options: {
               A: 'Option A',
               B: 'Option B',
               C: 'Option C',
-              D: ghTargetPart === 2 ? '' : 'Option D',
+              D: resolvedPart === 2 ? '' : 'Option D',
             },
             correct_option: 'A',
             explanation: '',
@@ -479,12 +478,13 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
           createdCount += 1;
         }
       });
+      void createdGroupListening;
       return sortQuestionsByToeicPart(next);
     });
 
-    if (createdCount > 0 && (ghTargetPart === 3 || ghTargetPart === 4)) {
+    if (createdCount > 0 && (ghTargetPart === 3 || ghTargetPart === 4 || ghTargetPart === 'auto')) {
       setGhStatusMsg(
-        `Đã tạo ${createdCount} câu Part ${ghTargetPart} (mỗi audio gồm 3 câu hỏi dùng chung file nghe). Hãy dán Text câu hỏi trước khi gắn MP3 hoặc bấm biểu tượng Sửa (bút chì) để điền nội dung từng câu!`
+        `Đã tạo ${createdCount} câu Listening từ GitHub Releases (tự nhận diện Part từ tên file; các file Part 3/4 tự tách 3 câu chung 1 audio và xếp theo Part 1→7).`
       );
     } else if (linkedExisting > 0) {
       setGhStatusMsg(
@@ -888,9 +888,13 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                     <select
                       aria-label="Part mặc định cho văn bản dán hàng loạt"
                       value={bulkDefaultPart}
-                      onChange={(e) => setBulkDefaultPart(Number(e.target.value) as ToeicPart)}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        setBulkDefaultPart(v === 'auto' ? 'auto' : (Number(v) as ToeicPart));
+                      }}
                       className="px-2 py-1 text-xs font-semibold border border-slate-200 rounded-md bg-slate-50 text-slate-700"
                     >
+                      <option value="auto">Tự động (Chuẩn ETS)</option>
                       {PARTS.map((p) => (
                         <option key={p} value={p}>
                           Part {p}
@@ -1203,9 +1207,13 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
               <div className="flex items-center gap-2 shrink-0">
                 <select
                   value={ghTargetPart}
-                  onChange={(e) => setGhTargetPart(Number(e.target.value) as 1 | 2 | 3 | 4)}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    setGhTargetPart(v === 'auto' ? 'auto' : (Number(v) as 1 | 2 | 3 | 4));
+                  }}
                   className="px-2 py-1 text-xs bg-white border border-emerald-300 rounded-lg font-medium"
                 >
+                  <option value="auto">Tự động theo tên file (ETS)</option>
                   <option value={1}>Part 1</option>
                   <option value={2}>Part 2</option>
                   <option value={3}>Part 3</option>

@@ -1,5 +1,6 @@
 import { resolveAudioUrl } from '../services/audioUrlService';
 import { AnswerOption, QuestionRecord, ToeicPart } from '../types';
+import { classifyToeicQuestion } from './toeicClassifier';
 
 export type DraftQuestionInput = Omit<QuestionRecord, 'id' | 'assignment_id' | 'order_index'>;
 export type EditableQuestionDraft = DraftQuestionInput & { id?: string };
@@ -10,7 +11,7 @@ export interface ParsedBulkQuestions {
 }
 
 export interface BulkParseOptions {
-  defaultPart?: ToeicPart;
+  defaultPart?: ToeicPart | 'auto';
   defaultAudioBaseUrl?: string;
 }
 
@@ -97,25 +98,41 @@ export function parseAssignmentBulkJson(
     }
 
     arr.forEach((item: Record<string, unknown>, idx: number) => {
-      const part = normalizePart(item.part) ?? opts.defaultPart ?? null;
       const qText = String(item.question_text ?? item.questionText ?? item.question ?? '').trim();
-      if (!part) {
-        errors.push(`Câu #${idx + 1}: Thiếu hoặc sai Part (1–7).`);
-        return;
-      }
       if (!qText) {
         errors.push(`Câu #${idx + 1}: Thiếu nội dung câu hỏi.`);
         return;
       }
 
       const rawOpts = (item.options ?? {}) as Record<string, unknown>;
+      const passageVal =
+        item.passage_text || item.passage
+          ? String(item.passage_text ?? item.passage).trim()
+          : null;
+      const sourceLabel = String(item.source_label ?? item.source ?? `ETS Q${idx + 1}`).trim();
+      const numMatch = sourceLabel.match(/(?:Q|Question|Câu)\s*(\d{1,3})/i);
+
+      const explicitOrFallbackPart =
+        normalizePart(item.part) ??
+        (opts.defaultPart && opts.defaultPart !== 'auto'
+          ? opts.defaultPart
+          : classifyToeicQuestion({
+              question_number: numMatch ? Number(numMatch[1]) : null,
+              question_text: qText,
+              passage_text: passageVal,
+              options: {
+                A: String(rawOpts.A ?? item.A ?? ''),
+                B: String(rawOpts.B ?? item.B ?? ''),
+                C: String(rawOpts.C ?? item.C ?? ''),
+                D: String(rawOpts.D ?? item.D ?? ''),
+              },
+            }).part);
+
+      const part = explicitOrFallbackPart;
       valid.push({
         part,
-        source_label: String(item.source_label ?? item.source ?? `ETS Q${idx + 1}`).trim(),
-        passage_text:
-          item.passage_text || item.passage
-            ? String(item.passage_text ?? item.passage).trim()
-            : null,
+        source_label: sourceLabel,
+        passage_text: passageVal,
         audio_url: resolveAudioUrl(
           item.audio_url ? String(item.audio_url).trim() : null,
           opts.defaultAudioBaseUrl
@@ -173,7 +190,7 @@ function isPureDirectionHeader(text: string): boolean {
 function parseNaturalBlock(
   block: string,
   idx: number,
-  defaultPart: ToeicPart,
+  defaultPart: ToeicPart | 'auto',
   defaultAudioBaseUrl?: string,
   seed: SeedMetadata = {}
 ): { question: DraftQuestionInput | null; meta: SeedMetadata } {
@@ -183,7 +200,7 @@ function parseNaturalBlock(
     .map((l) => l.trim())
     .filter(Boolean);
 
-  let part: ToeicPart = seed.part ?? defaultPart;
+  let explicitBlockPart: ToeicPart | undefined = seed.part;
   let sourceLabel = seed.sourceLabel ?? '';
   let audioUrl: string | null = seed.audioUrl ?? null;
   let audioBase = seed.audioBase ?? defaultAudioBaseUrl;
@@ -195,7 +212,7 @@ function parseNaturalBlock(
   if (rawLines.length === 0) {
     return {
       question: null,
-      meta: { part, audioUrl, audioBase },
+      meta: { part: explicitBlockPart, audioUrl, audioBase },
     };
   }
 
@@ -205,7 +222,7 @@ function parseNaturalBlock(
     const partMatch = line.match(/^(?:part|phần)\s*[:\-]\s*(\d)/i);
     if (partMatch) {
       const p = normalizePart(partMatch[1]);
-      if (p) part = p;
+      if (p) explicitBlockPart = p;
       continue;
     }
     const srcMatch = line.match(/^(?:source|nguồn)\s*:\s*(.+)$/i);
@@ -259,7 +276,7 @@ function parseNaturalBlock(
   if (!body || isPureDirectionHeader(body)) {
     return {
       question: null,
-      meta: { part, audioUrl, audioBase },
+      meta: { part: explicitBlockPart, audioUrl, audioBase },
     };
   }
 
@@ -313,24 +330,40 @@ function parseNaturalBlock(
       : qLines.join('\n').trim();
 
   // Strip leading "Q:", "Question 32:", "Câu 32:", "32." while keeping source hint if absent
+  let detectedNumber: number | null = null;
   const numPrefix =
     qText.match(/^(?:q|question|câu)\s*(\d+)\s*[:.]\s*([\s\S]+)$/i) ??
     qText.match(/^(\d{1,3})\.\s+([\s\S]+)$/);
   if (numPrefix) {
+    detectedNumber = Number(numPrefix[1]);
     if (!sourceLabel) sourceLabel = `Q${numPrefix[1]}`;
     qText = numPrefix[2].trim();
   } else {
+    const srcNum = sourceLabel.match(/(?:Q|Question|Câu)\s*(\d{1,3})/i);
+    if (srcNum) detectedNumber = Number(srcNum[1]);
     qText = qText.replace(/^(?:q|question|câu hỏi)\s*:\s*/i, '').trim();
   }
 
   if (!qText && Object.keys(optMap).length === 0) {
     return {
       question: null,
-      meta: { part, audioUrl, audioBase },
+      meta: { part: explicitBlockPart, audioUrl, audioBase },
     };
   }
 
   const finalQ = qText || `Câu hỏi #${idx + 1}`;
+  const part: ToeicPart =
+    explicitBlockPart ??
+    (defaultPart !== 'auto'
+      ? defaultPart
+      : classifyToeicQuestion({
+          question_number: detectedNumber,
+          question_text: finalQ,
+          passage_text: passageText,
+          transcript_text: explanation,
+          options: optMap,
+        }).part);
+
   const resolvedAudio = resolveAudioUrl(audioUrl, audioBase);
   return {
     question: {
@@ -344,7 +377,7 @@ function parseNaturalBlock(
       explanation,
       evidence_sentence: evidence,
     },
-    meta: { part, audioUrl: resolvedAudio ?? audioUrl, audioBase },
+    meta: { part: explicitBlockPart ?? part, audioUrl: resolvedAudio ?? audioUrl, audioBase },
   };
 }
 
@@ -385,7 +418,7 @@ export function parseAssignmentBulkText(
 ): ParsedBulkQuestions {
   const valid: DraftQuestionInput[] = [];
   const errors: string[] = [];
-  const defaultPart: ToeicPart = opts.defaultPart ?? 5;
+  const defaultPart: ToeicPart | 'auto' = opts.defaultPart ?? 'auto';
 
   const normalized = rawText.replace(/\r\n/g, '\n').trim();
   if (!normalized) {
@@ -402,7 +435,7 @@ export function parseAssignmentBulkText(
 
   topChunks.forEach((topChunk) => {
     const blocks = splitChunkIntoBlocks(topChunk);
-    let activePart: ToeicPart = defaultPart;
+    let activeExplicitPart: ToeicPart | undefined = undefined;
     let activeAudioBase: string | undefined = opts.defaultAudioBaseUrl;
     let activeSharedAudioUrl: string | null = null;
 
@@ -438,24 +471,45 @@ export function parseAssignmentBulkText(
       const blockBase = (fields['audiobase'] ?? '').trim() || activeAudioBase;
       const explicitAudio = (fields['audio'] ?? '').trim() || null;
 
-      if (explicitPart) activePart = explicitPart;
+      if (explicitPart) activeExplicitPart = explicitPart;
       if (fields['audiobase']?.trim()) activeAudioBase = fields['audiobase'].trim();
 
       // Pure structured block when both Q: and explicit A:/B:/C: keys exist
       if (matchedKnownCount >= 2 && fields['q'] && (fields['a'] || fields['b'] || fields['c'])) {
-        const part = explicitPart ?? activePart;
         const qText = (fields['q'] ?? '').trim();
         if (!qText) {
           errors.push(`Block #${idx + 1}: Thiếu nội dung câu hỏi ("Q:").`);
           return;
         }
+        const srcLabel = (fields['source'] ?? `ETS Q${idx + 1}`).trim();
+        const numMatch = srcLabel.match(/(?:Q|Question|Câu)\s*(\d{1,3})/i);
+        const passageVal = (fields['passage'] ?? '').trim() || null;
+        const transcriptText = (fields['transcript'] ?? '').trim();
+
+        const part: ToeicPart =
+          explicitPart ??
+          activeExplicitPart ??
+          (defaultPart !== 'auto'
+            ? defaultPart
+            : classifyToeicQuestion({
+                question_number: numMatch ? Number(numMatch[1]) : null,
+                question_text: qText,
+                passage_text: passageVal,
+                transcript_text: transcriptText,
+                options: {
+                  A: fields['a'],
+                  B: fields['b'],
+                  C: fields['c'],
+                  D: fields['d'],
+                },
+              }).part);
+
         const rawAudio = explicitAudio ?? (part === 3 || part === 4 ? activeSharedAudioUrl : null);
         const resolvedAudio = resolveAudioUrl(rawAudio, blockBase);
         if (resolvedAudio && (part === 3 || part === 4)) {
           activeSharedAudioUrl = resolvedAudio;
         }
 
-        const transcriptText = (fields['transcript'] ?? '').trim();
         const baseExpl = (fields['explanation'] ?? '').trim();
         const explanation = transcriptText
           ? baseExpl
@@ -465,8 +519,8 @@ export function parseAssignmentBulkText(
 
         valid.push({
           part,
-          source_label: (fields['source'] ?? `ETS Q${idx + 1}`).trim(),
-          passage_text: (fields['passage'] ?? '').trim() || null,
+          source_label: srcLabel,
+          passage_text: passageVal,
           audio_url: resolvedAudio,
           question_text: qText,
           options: buildOptionsForPart(part, {
@@ -483,15 +537,13 @@ export function parseAssignmentBulkText(
       }
 
       // Hybrid or Natural TOEIC block (supports Part: 3 + Q: + (A)...(D) OR pure 32. ... (A)...(D))
-      const inferredPart = explicitPart ?? activePart;
+      const inferredPart = explicitPart ?? activeExplicitPart;
       const seed: SeedMetadata = {
         part: inferredPart,
         sourceLabel: (fields['source'] ?? '').trim() || undefined,
         passageText: (fields['passage'] ?? '').trim() || null,
         audioBase: blockBase,
-        audioUrl:
-          explicitAudio ??
-          (inferredPart === 3 || inferredPart === 4 ? activeSharedAudioUrl : null),
+        audioUrl: explicitAudio ?? activeSharedAudioUrl,
         correctOption: fields['correct'] ? normalizeOpt(fields['correct'], 'A') : undefined,
         explanation: (fields['explanation'] ?? '').trim() || undefined,
         evidence: (fields['evidence'] ?? '').trim() || null,
@@ -506,9 +558,11 @@ export function parseAssignmentBulkText(
         seed
       );
 
-      if (meta.part) activePart = meta.part;
+      if (meta.part && (explicitPart || isPureDirectionHeader(block))) {
+        activeExplicitPart = meta.part;
+      }
       if (meta.audioBase) activeAudioBase = meta.audioBase;
-      if (meta.audioUrl && (activePart === 3 || activePart === 4)) {
+      if (meta.audioUrl && ((meta.part ?? activeExplicitPart) === 3 || (meta.part ?? activeExplicitPart) === 4 || isPureDirectionHeader(block))) {
         activeSharedAudioUrl = resolveAudioUrl(meta.audioUrl, activeAudioBase) ?? meta.audioUrl;
       }
 
