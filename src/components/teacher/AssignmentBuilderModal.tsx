@@ -12,11 +12,14 @@ import {
   Plus,
   RefreshCw,
   Trash2,
+  Upload,
+  Volume2,
 } from 'lucide-react';
 import {
   GitHubReleaseAsset,
   fetchGitHubReleaseAudioAssets,
   getSavedAudioBaseUrl,
+  readAudioFileAsDataUrl,
   resolveAudioUrl,
   saveAudioBaseUrl,
 } from '../../services/audioUrlService';
@@ -43,6 +46,7 @@ import {
   detectPartFromAudioFilename,
   extractAudioRangeNumbers,
 } from '../../utils/toeicClassifier';
+import { groupQuestionsForDisplay } from '../../utils/questionGrouping';
 
 interface AssignmentBuilderModalProps {
   open: boolean;
@@ -83,15 +87,15 @@ interface Group3DraftItem {
   B: string;
   C: string;
   D: string;
-  correct_option: AnswerOption;
+  correct_option: AnswerOption | null;
   explanation: string;
 }
 
 function makeEmptyGroup3Items(): Group3DraftItem[] {
   return [
-    { source_label: 'Q32', question_text: '', A: '', B: '', C: '', D: '', correct_option: 'A', explanation: '' },
-    { source_label: 'Q33', question_text: '', A: '', B: '', C: '', D: '', correct_option: 'A', explanation: '' },
-    { source_label: 'Q34', question_text: '', A: '', B: '', C: '', D: '', correct_option: 'A', explanation: '' },
+    { source_label: 'Q32', question_text: '', A: '', B: '', C: '', D: '', correct_option: null, explanation: '' },
+    { source_label: 'Q33', question_text: '', A: '', B: '', C: '', D: '', correct_option: null, explanation: '' },
+    { source_label: 'Q34', question_text: '', A: '', B: '', C: '', D: '', correct_option: null, explanation: '' },
   ];
 }
 
@@ -122,6 +126,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
   const [studentId, setStudentId] = useState<string>(students[0]?.id ?? '');
   const [timeLimit, setTimeLimit] = useState(15);
   const [showResultImmediately, setShowResultImmediately] = useState(true);
+  const [maxAudioReplays, setMaxAudioReplays] = useState<number | null>(null);
 
   const [questions, setQuestions] = useState<EditableQuestionDraft[]>([]);
   const [viewMode, setViewMode] = useState<'edit' | 'preview'>('edit');
@@ -149,7 +154,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
   const [mB, setMB] = useState('');
   const [mC, setMC] = useState('');
   const [mD, setMD] = useState('');
-  const [mCorrect, setMCorrect] = useState<AnswerOption>('A');
+  const [mCorrect, setMCorrect] = useState<AnswerOption | null>(null);
   const [mExpl, setMExpl] = useState('');
   const [mEvidence, setMEvidence] = useState('');
 
@@ -188,6 +193,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
       setStudentId(editingAssignment.student_id ?? '');
       setTimeLimit(editingAssignment.time_limit_minutes);
       setShowResultImmediately(editingAssignment.show_result_immediately);
+      setMaxAudioReplays(editingAssignment.max_audio_replays ?? null);
       const sorted = [...(initialQuestions ?? [])].sort(
         (a, b) => a.order_index - b.order_index
       );
@@ -219,6 +225,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
       setCode(randomCode('DRILL'));
       setType('weakness_drill');
       setTimeLimit(Math.max(10, picked.length * 2));
+      setMaxAudioReplays(null);
       setQuestions(
         picked.map((eb) => ({
           part: eb.part,
@@ -238,6 +245,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
       setCode(randomCode('HW'));
       setType('micro_homework');
       setTimeLimit(15);
+      setMaxAudioReplays(null);
       setQuestions([]);
       setSelectedEbIds({});
       setSourceMode('error_bank');
@@ -275,6 +283,10 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
       setFormError('Vui lòng nhập nội dung câu hỏi trước khi thêm.');
       return;
     }
+    if (!mCorrect) {
+      setFormError('Vui lòng chọn đáp án đúng (A/B/C/D) cho câu hỏi trước khi thêm.');
+      return;
+    }
     setFormError('');
     setQuestions((prev) =>
       sortQuestionsByToeicPart([
@@ -292,6 +304,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
             D: mPart === 2 ? '' : mD.trim() || 'Option D',
           },
           correct_option: mPart === 2 && mCorrect === 'D' ? 'A' : mCorrect,
+          correct_option_missing: false,
           explanation: mExpl.trim(),
           evidence_sentence: mEvidence.trim() || null,
         },
@@ -302,6 +315,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
     setMB('');
     setMC('');
     setMD('');
+    setMCorrect(null);
     // Giữ nguyên audio khi đang nhập nối tiếp các câu Part 3/4 chung đoạn nghe
     if (mPart !== 3 && mPart !== 4) {
       setMAudio('');
@@ -314,6 +328,15 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
     const filled = grpItems.filter((item) => item.question_text.trim().length > 0);
     if (filled.length === 0) {
       setFormError('Vui lòng nhập ít nhất 1 câu hỏi trong cụm 3 câu trước khi thêm.');
+      return;
+    }
+    const missingAnsIdx = grpItems.findIndex(
+      (item) => item.question_text.trim().length > 0 && !item.correct_option
+    );
+    if (missingAnsIdx !== -1) {
+      setFormError(
+        `Câu ${missingAnsIdx + 1}/3 trong cụm chưa chọn đáp án đúng (A/B/C/D). Vui lòng chọn trước khi thêm.`
+      );
       return;
     }
     setFormError('');
@@ -338,7 +361,8 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
         C: item.C.trim() || 'Option C',
         D: item.D.trim() || 'Option D',
       },
-      correct_option: item.correct_option,
+      correct_option: item.correct_option ?? 'A',
+      correct_option_missing: !item.correct_option,
       explanation: item.explanation.trim(),
       evidence_sentence: null,
     }));
@@ -390,7 +414,13 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
     setFormError('');
     setQuestions((prev) => sortQuestionsByToeicPart([...prev, ...res.valid]));
     setBulkRaw('');
-    if (res.errors.length > 0) {
+    const missingAnsCount = res.valid.filter((q) => q.correct_option_missing).length;
+    if (missingAnsCount > 0) {
+      setBulkMessage({
+        type: 'error',
+        text: `Đã thêm ${res.valid.length} câu, nhưng có ${missingAnsCount} câu CHƯA NHẬN DIỆN ĐƯỢC ĐÁP ÁN ĐÚNG (khung đỏ bên dưới). Vui lòng chọn A/B/C/D cho các câu đó trước khi lưu đề.`,
+      });
+    } else if (res.errors.length > 0) {
       setBulkMessage({
         type: 'success',
         text: `Đã thêm ${res.valid.length} câu vào đề (${res.errors.length} đoạn lỗi bị bỏ qua: ${res.errors[0]}).`,
@@ -475,13 +505,18 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
         const targetPart = next[qCursor].part;
         if (targetPart === 3 || targetPart === 4) {
           let groupCount = 0;
+          const seqGroupId = `grp-seq-${aIdx}-${Date.now().toString(36)}`;
           while (
             qCursor < next.length &&
             groupCount < 3 &&
             next[qCursor].part === targetPart &&
             !next[qCursor].audio_url
           ) {
-            next[qCursor] = { ...next[qCursor], audio_url: ghAssets[aIdx].downloadUrl };
+            next[qCursor] = {
+              ...next[qCursor],
+              audio_url: ghAssets[aIdx].downloadUrl,
+              group_id: next[qCursor].group_id || seqGroupId,
+            };
             linkedExisting += 1;
             groupCount += 1;
             qCursor += 1;
@@ -521,6 +556,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                 D: 'Option D',
               },
               correct_option: 'A',
+              correct_option_missing: true,
               explanation: '',
               evidence_sentence: null,
             });
@@ -540,6 +576,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
               D: resolvedPart === 2 ? '' : 'Option D',
             },
             correct_option: 'A',
+            correct_option_missing: true,
             explanation: '',
             evidence_sentence: null,
           });
@@ -601,6 +638,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                   editingDraft.part === 2 && editingDraft.correct_option === 'D'
                     ? 'A'
                     : editingDraft.correct_option,
+                correct_option_missing: false,
                 explanation: editingDraft.explanation.trim(),
                 evidence_sentence: editingDraft.evidence_sentence?.trim() || null,
               }
@@ -610,6 +648,65 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
     );
     setEditingQuestionIdx(null);
     setEditingDraft(null);
+  };
+
+  const handleUpdateGroupAudioUrl = (indices: number[], rawUrl: string | null) => {
+    const resolved = rawUrl
+      ? resolveAudioUrl(rawUrl, ghReleaseInput.trim() || undefined)
+      : null;
+    const indexSet = new Set(indices);
+    setQuestions((prev) => {
+      const existingGroupId =
+        indices.map((i) => prev[i]?.group_id).find(Boolean) ??
+        `grp-${Date.now().toString(36)}`;
+      return prev.map((q, idx) =>
+        indexSet.has(idx)
+          ? {
+              ...q,
+              audio_url: resolved,
+              group_id: existingGroupId,
+            }
+          : q
+      );
+    });
+  };
+
+  const handleUploadGroupAudioFile = async (indices: number[], file: File) => {
+    try {
+      setFormError('');
+      const dataUrl = await readAudioFileAsDataUrl(file);
+      handleUpdateGroupAudioUrl(indices, dataUrl);
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Không thể đọc file audio.');
+    }
+  };
+
+  const handleUploadSingleQuestionAudio = async (
+    file: File,
+    setter: (url: string) => void
+  ) => {
+    try {
+      setFormError('');
+      const dataUrl = await readAudioFileAsDataUrl(file);
+      setter(dataUrl);
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Không thể đọc file audio.');
+    }
+  };
+
+  const handleQuickPickCorrectOption = (idx: number, opt: AnswerOption) => {
+    setFormError('');
+    setQuestions((prev) =>
+      prev.map((q, i) =>
+        i === idx
+          ? {
+              ...q,
+              correct_option: q.part === 2 && opt === 'D' ? 'A' : opt,
+              correct_option_missing: false,
+            }
+          : q
+      )
+    );
   };
 
   const handleMoveQuestion = (idx: number, direction: -1 | 1) => {
@@ -635,6 +732,14 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
       setFormError('Bài tập cần ít nhất 1 câu hỏi.');
       return;
     }
+    const missingAnsCount = questions.filter((q) => q.correct_option_missing).length;
+    if (missingAnsCount > 0) {
+      setViewMode('edit');
+      setFormError(
+        `Có ${missingAnsCount} câu hỏi chưa được chọn đáp án đúng (đánh dấu đỏ bên dưới). Vui lòng chọn đáp án A/B/C/D trước khi lưu!`
+      );
+      return;
+    }
     setSaving(true);
     setFormError('');
     const payload = {
@@ -643,6 +748,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
       type,
       time_limit_minutes: Math.max(1, Number(timeLimit) || 15),
       show_result_immediately: showResultImmediately,
+      max_audio_replays: maxAudioReplays,
       student_id: studentId || null,
     };
     try {
@@ -785,7 +891,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
             />
           </div>
 
-          <div className="sm:col-span-6">
+          <div className="sm:col-span-4">
             <label className="block text-xs font-medium text-slate-700 mb-1">Giao cho học sinh</label>
             <select
               value={studentId}
@@ -800,7 +906,27 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
             </select>
           </div>
 
-          <div className="sm:col-span-6 flex items-end pb-1">
+          <div className="sm:col-span-4">
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              Giới hạn nghe lại Audio
+            </label>
+            <select
+              value={maxAudioReplays === null ? 'unlimited' : String(maxAudioReplays)}
+              onChange={(e) => {
+                const v = e.target.value;
+                setMaxAudioReplays(v === 'unlimited' ? null : Number(v));
+              }}
+              className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg"
+            >
+              <option value="unlimited">Không giới hạn (bắt buộc bấm Nghe lại)</option>
+              <option value="0">Chỉ nghe 1 lần duy nhất (0 lần nghe lại)</option>
+              <option value="1">Tối đa 1 lần nghe lại</option>
+              <option value="2">Tối đa 2 lần nghe lại</option>
+              <option value="3">Tối đa 3 lần nghe lại</option>
+            </select>
+          </div>
+
+          <div className="sm:col-span-4 flex items-end pb-1">
             <label className="inline-flex items-center gap-2 cursor-pointer select-none">
               <input
                 type="checkbox"
@@ -809,7 +935,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                 className="w-4 h-4 rounded border-slate-300 text-blue-600"
               />
               <span className="text-xs font-medium text-slate-700">
-                Hiện đáp án & giải thích ngay sau khi học sinh nộp bài
+                Hiện đáp án & giải thích ngay sau nộp
               </span>
             </label>
           </div>
@@ -1141,8 +1267,24 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                       value={mAudio}
                       onChange={(e) => setMAudio(e.target.value)}
                       placeholder="Tên file (VD: q15.mp3), link GitHub Release đầy đủ, hoặc tts://..."
-                      className="flex-1 min-w-[220px] px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg"
+                      className="flex-1 min-w-[200px] px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg"
                     />
+                    <label className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-blue-700 bg-blue-50 border border-blue-200 rounded-lg hover:bg-blue-100 cursor-pointer">
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>Tải MP3</span>
+                      <input
+                        type="file"
+                        accept="audio/*,.mp3,.wav,.m4a,.ogg"
+                        className="hidden"
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          if (f) {
+                            void handleUploadSingleQuestionAudio(f, setMAudio);
+                            e.target.value = '';
+                          }
+                        }}
+                      />
+                    </label>
                     {ghAssets.length > 0 ? (
                       <select
                         value=""
@@ -1278,6 +1420,31 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                       placeholder="VD: 2022-T1-32-34.mp3, link GitHub Release, hoặc tts://..."
                       className="flex-1 px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg"
                     />
+                    <label className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-blue-700 bg-blue-50 border border-blue-200 rounded-lg hover:bg-blue-100 cursor-pointer shrink-0">
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>Tải MP3</span>
+                      <input
+                        type="file"
+                        accept="audio/*,.mp3,.wav,.m4a,.ogg"
+                        className="hidden"
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          if (f) {
+                            const range = extractAudioRangeNumbers(f.name.replace(/\.[^.]+$/, ''));
+                            if (range && range.length >= 3) {
+                              setGrpItems((prev) =>
+                                prev.map((it, idx) => ({
+                                  ...it,
+                                  source_label: `Q${range[idx] ?? idx + 1}`,
+                                }))
+                              );
+                            }
+                            void handleUploadSingleQuestionAudio(f, setGrpAudio);
+                            e.target.value = '';
+                          }
+                        }}
+                      />
+                    </label>
                     {ghAssets.length > 0 ? (
                       <select
                         value=""
@@ -1606,10 +1773,44 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                 ) : null}
 
                 {editingDraft.part <= 4 ? (
-                  <div>
-                    <label className="block text-[11px] font-medium text-slate-600 mb-1">
-                      Link Audio MP3 (hoặc tên file trong Release)
-                    </label>
+                  <div className="space-y-2 p-2.5 bg-white border border-slate-200 rounded-lg">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label className="text-[11px] font-semibold text-slate-700 inline-flex items-center gap-1">
+                        <Volume2 className="w-3.5 h-3.5 text-blue-600" />
+                        <span>Audio riêng cho câu #{editingQuestionIdx + 1}</span>
+                      </label>
+                      <div className="flex items-center gap-1.5">
+                        <label className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded hover:bg-blue-100 cursor-pointer">
+                          <Upload className="w-3 h-3" />
+                          <span>Tải file từ máy</span>
+                          <input
+                            type="file"
+                            accept="audio/*,.mp3,.wav,.m4a,.ogg"
+                            className="hidden"
+                            onChange={(e) => {
+                              const f = e.target.files?.[0];
+                              if (f) {
+                                void handleUploadSingleQuestionAudio(f, (url) =>
+                                  setEditingDraft((d) => (d ? { ...d, audio_url: url } : d))
+                                );
+                                e.target.value = '';
+                              }
+                            }}
+                          />
+                        </label>
+                        {editingDraft.audio_url ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setEditingDraft((d) => (d ? { ...d, audio_url: '' } : d))
+                            }
+                            className="px-2 py-1 text-[11px] font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded hover:bg-rose-100"
+                          >
+                            Gỡ Audio
+                          </button>
+                        ) : null}
+                      </div>
+                    </div>
                     <input
                       type="text"
                       value={editingDraft.audio_url ?? ''}
@@ -1618,9 +1819,17 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                           d ? { ...d, audio_url: e.target.value } : d
                         )
                       }
-                      placeholder="https://github.com/.../q15.mp3 hoặc q15.mp3"
-                      className="w-full px-2.5 py-1.5 text-xs font-mono bg-white border border-slate-200 rounded-lg"
+                      placeholder="https://github.com/.../q15.mp3 hoặc tải file từ máy..."
+                      className="w-full px-2.5 py-1.5 text-xs font-mono bg-slate-50 border border-slate-200 rounded-lg"
                     />
+                    {editingDraft.audio_url && !editingDraft.audio_url.startsWith('tts://') ? (
+                      <audio
+                        controls
+                        preload="metadata"
+                        src={editingDraft.audio_url}
+                        className="w-full h-8"
+                      />
+                    ) : null}
                   </div>
                 ) : null}
 
@@ -1719,18 +1928,136 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
               </div>
             ) : null}
 
-            <div className="max-h-44 overflow-y-auto clean-scroll divide-y divide-slate-100 border border-slate-200 rounded-xl">
+            {/* Quản lý Audio chung theo Nhóm câu hỏi (Part 3–4) */}
+            {(() => {
+              const listeningGroups = groupQuestionsForDisplay(questions).filter(
+                (u) => u.kind === 'group'
+              );
+              if (listeningGroups.length === 0) return null;
+              return (
+                <div className="p-3 rounded-xl bg-blue-50/40 border border-blue-200 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-blue-950 inline-flex items-center gap-1.5">
+                      <Volume2 className="w-3.5 h-3.5 text-blue-600" />
+                      <span>Quản lý Audio chung theo Nhóm ({listeningGroups.length} nhóm Part 3–4)</span>
+                    </span>
+                    <span className="text-[11px] text-blue-700">
+                      Thay đổi sẽ tự cập nhật cho toàn bộ các câu trong nhóm
+                    </span>
+                  </div>
+                  <div className="space-y-2 max-h-56 overflow-y-auto clean-scroll pr-1">
+                    {listeningGroups.map((unit) => {
+                      const rangeLabel =
+                        unit.startNumber === unit.endNumber
+                          ? `Câu ${unit.startNumber}`
+                          : `Câu ${unit.startNumber}–${unit.endNumber}`;
+                      return (
+                        <div
+                          key={`grp-mgr-${unit.indices[0]}`}
+                          className="p-2.5 bg-white border border-blue-200/80 rounded-lg space-y-2"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-xs font-bold text-slate-800">
+                              PART {unit.part} · {rangeLabel}{' '}
+                              <span className="font-normal text-slate-500">
+                                ({unit.questions.length} câu dùng chung)
+                              </span>
+                            </span>
+                            <div className="flex items-center gap-1.5">
+                              <label className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded hover:bg-blue-100 cursor-pointer">
+                                <Upload className="w-3 h-3" />
+                                <span>{unit.sharedAudioUrl ? 'Thay MP3 từ máy' : 'Tải MP3 từ máy'}</span>
+                                <input
+                                  type="file"
+                                  accept="audio/*,.mp3,.wav,.m4a,.ogg"
+                                  className="hidden"
+                                  onChange={(e) => {
+                                    const f = e.target.files?.[0];
+                                    if (f) {
+                                      void handleUploadGroupAudioFile(unit.indices, f);
+                                      e.target.value = '';
+                                    }
+                                  }}
+                                />
+                              </label>
+                              {ghAssets.length > 0 ? (
+                                <select
+                                  value=""
+                                  onChange={(e) => {
+                                    if (e.target.value) {
+                                      handleUpdateGroupAudioUrl(unit.indices, e.target.value);
+                                    }
+                                  }}
+                                  className="px-2 py-1 text-[11px] bg-emerald-50 border border-emerald-200 text-emerald-800 rounded font-medium"
+                                >
+                                  <option value="">Chọn từ Release</option>
+                                  {ghAssets.map((a) => (
+                                    <option key={a.downloadUrl} value={a.downloadUrl}>
+                                      {a.name}
+                                    </option>
+                                  ))}
+                                </select>
+                              ) : null}
+                              {unit.sharedAudioUrl ? (
+                                <button
+                                  type="button"
+                                  onClick={() => handleUpdateGroupAudioUrl(unit.indices, null)}
+                                  className="px-2 py-1 text-[11px] font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded hover:bg-rose-100"
+                                >
+                                  Gỡ Audio
+                                </button>
+                              ) : null}
+                            </div>
+                          </div>
+
+                          <input
+                            type="text"
+                            value={unit.sharedAudioUrl ?? ''}
+                            onChange={(e) =>
+                              handleUpdateGroupAudioUrl(unit.indices, e.target.value || null)
+                            }
+                            placeholder="Dán link MP3 dùng chung cho cả cụm hoặc tải từ máy..."
+                            className="w-full px-2.5 py-1 text-[11px] font-mono bg-slate-50 border border-slate-200 rounded"
+                          />
+
+                          {unit.sharedAudioUrl && !unit.sharedAudioUrl.startsWith('tts://') ? (
+                            <audio
+                              controls
+                              preload="metadata"
+                              src={unit.sharedAudioUrl}
+                              className="w-full h-8"
+                            />
+                          ) : null}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })()}
+
+            <div className="max-h-56 overflow-y-auto clean-scroll divide-y divide-slate-100 border border-slate-200 rounded-xl">
               {questions.map((q, idx) => (
                 <div
                   key={q.id ?? `${q.source_label}-${idx}`}
-                  className={`flex items-center justify-between gap-2 px-3 py-2 text-xs ${
-                    editingQuestionIdx === idx ? 'bg-blue-50/70' : 'bg-white'
+                  className={`flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs ${
+                    q.correct_option_missing
+                      ? 'bg-rose-50 border-l-4 border-l-rose-500'
+                      : editingQuestionIdx === idx
+                        ? 'bg-blue-50/70'
+                        : 'bg-white'
                   }`}
                 >
-                  <div className="flex items-center gap-2 min-w-0">
+                  <div className="flex items-center gap-2 min-w-0 flex-1">
                     <span className="truncate">
-                      <b>#{idx + 1} [P{q.part}]</b> {q.source_label} — {q.question_text} (Đúng:{' '}
-                      <b className="text-emerald-700">{q.correct_option}</b>)
+                      <b>#{idx + 1} [P{q.part}]</b> {q.source_label} — {q.question_text}{' '}
+                      {q.correct_option_missing ? (
+                        <b className="text-rose-700">(⚠️ Chưa có đáp án!)</b>
+                      ) : (
+                        <>
+                          (Đúng: <b className="text-emerald-700">{q.correct_option}</b>)
+                        </>
+                      )}
                     </span>
                     {q.audio_url ? (
                       <span className="px-1.5 py-0.5 text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200 rounded shrink-0">
@@ -1742,7 +2069,23 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                       </span>
                     ) : null}
                   </div>
-                  <div className="flex items-center gap-0.5 shrink-0">
+                  <div className="flex items-center gap-1 shrink-0">
+                    {q.correct_option_missing ? (
+                      <div className="flex items-center gap-0.5 mr-1">
+                        <span className="text-[10px] font-bold text-rose-700 mr-0.5">Chọn:</span>
+                        {getChoicesForPart(q.part).map((opt) => (
+                          <button
+                            key={opt}
+                            type="button"
+                            onClick={() => handleQuickPickCorrectOption(idx, opt)}
+                            className="w-5 h-5 text-[10px] font-bold rounded border border-rose-300 bg-white text-rose-800 hover:bg-emerald-600 hover:text-white hover:border-emerald-600"
+                            title={`Chọn đáp án ${opt}`}
+                          >
+                            {opt}
+                          </button>
+                        ))}
+                      </div>
+                    ) : null}
                     <button
                       type="button"
                       disabled={idx === 0}

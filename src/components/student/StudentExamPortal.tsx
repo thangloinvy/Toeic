@@ -770,6 +770,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
             key={anchorQ.id}
             audioUrl={activeUnit.sharedAudioUrl}
             replayCount={audioReplays[anchorQ.id] ?? 0}
+            maxReplays={examPayload.assignment.max_audio_replays ?? null}
             onIncrementReplay={() =>
               setAudioReplays((prev) => {
                 const next = { ...prev };
@@ -878,6 +879,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
           <AudioPlayer
             audioUrl={q.audio_url}
             replayCount={audioReplays[q.id] ?? 0}
+            maxReplays={examPayload.assignment.max_audio_replays ?? null}
             onIncrementReplay={() =>
               setAudioReplays((prev) => ({ ...prev, [q.id]: (prev[q.id] ?? 0) + 1 }))
             }

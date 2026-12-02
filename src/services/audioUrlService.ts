@@ -191,3 +191,37 @@ export async function fetchGitHubReleaseAudioAssets(
     assets,
   };
 }
+
+/**
+ * Đọc file audio từ máy tính thành Data URL để phát trực tiếp ở cả Demo Sandbox & Supabase
+ * mà không cần dịch vụ lưu trữ phụ. Giới hạn an toàn 8MB/file.
+ */
+export function readAudioFileAsDataUrl(file: File): Promise<string> {
+  const MAX_BYTES = 8 * 1024 * 1024;
+  if (!file.type.startsWith('audio/') && !AUDIO_EXT_RE.test(file.name)) {
+    return Promise.reject(
+      new Error('Định dạng không hợp lệ. Vui lòng chọn file .mp3, .wav, .m4a, .ogg hoặc .aac.')
+    );
+  }
+  if (file.size > MAX_BYTES) {
+    return Promise.reject(
+      new Error(
+        `File "${file.name}" lớn hơn 8MB (${(file.size / (1024 * 1024)).toFixed(
+          1
+        )}MB). Với file nặng, hãy tải lên GitHub Releases rồi dán link vào ô Audio.`
+      )
+    );
+  }
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string' && reader.result.startsWith('data:')) {
+        resolve(reader.result);
+      } else {
+        reject(new Error('Không thể đọc dữ liệu audio từ file.'));
+      }
+    };
+    reader.onerror = () => reject(new Error('Lỗi đọc file audio từ máy tính.'));
+    reader.readAsDataURL(file);
+  });
+}

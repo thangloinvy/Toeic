@@ -40,8 +40,11 @@ create table if not exists public.assignments (
   type text not null check (type in ('micro_homework', 'mini_test', 'full_test', 'weakness_drill')),
   time_limit_minutes integer not null default 15 check (time_limit_minutes > 0),
   show_result_immediately boolean not null default true,
+  max_audio_replays integer,
   created_at timestamptz not null default now()
 );
+
+alter table public.assignments add column if not exists max_audio_replays integer;
 
 -- 4. Bảng câu hỏi thuộc bài tập
 create table if not exists public.questions (
@@ -357,7 +360,8 @@ begin
       'title', v_assign.title,
       'type', v_assign.type,
       'time_limit_minutes', v_assign.time_limit_minutes,
-      'show_result_immediately', v_assign.show_result_immediately
+      'show_result_immediately', v_assign.show_result_immediately,
+      'max_audio_replays', v_assign.max_audio_replays
     ),
     'student', jsonb_build_object(
       'id', v_student.id,

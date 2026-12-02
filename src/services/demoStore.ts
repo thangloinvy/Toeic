@@ -161,6 +161,7 @@ export function demoStartStudentExam(
       type: assign.type,
       time_limit_minutes: assign.time_limit_minutes,
       show_result_immediately: assign.show_result_immediately,
+      max_audio_replays: assign.max_audio_replays ?? null,
     },
     student: { id: student.id, name: student.name },
     questions,

@@ -312,12 +312,15 @@ export const dataService = {
         id: makeId('asg'),
         created_at: new Date().toISOString(),
       };
-      const createdQs: QuestionRecord[] = questions.map((q, idx) => ({
-        ...q,
-        id: makeId('q'),
-        assignment_id: createdAssign.id,
-        order_index: idx + 1,
-      }));
+      const createdQs: QuestionRecord[] = questions.map((q, idx) => {
+        const { correct_option_missing: _dropMissing, ...cleanQ } = q;
+        return {
+          ...cleanQ,
+          id: makeId('q'),
+          assignment_id: createdAssign.id,
+          order_index: idx + 1,
+        };
+      });
       snap.assignments.unshift(createdAssign);
       snap.questions.push(...createdQs);
       saveDemoSnapshot(snap);
@@ -325,21 +328,29 @@ export const dataService = {
     }
 
     const sb = getSupabaseClient()!;
-    const { data: assignData, error: assignErr } = await sb
+    const assignPayload = {
+      ...assignment,
+      code: assignment.code.trim().toUpperCase(),
+      teacher_id: teacherId,
+    };
+    let { data: assignData, error: assignErr } = await sb
       .from('assignments')
-      .insert({
-        ...assignment,
-        code: assignment.code.trim().toUpperCase(),
-        teacher_id: teacherId,
-      })
+      .insert(assignPayload)
       .select()
       .single();
+    if (assignErr && /max_audio_replays/i.test(assignErr.message)) {
+      const { max_audio_replays: _m, ...fallbackAssign } = assignPayload;
+      const retry = await sb.from('assignments').insert(fallbackAssign).select().single();
+      assignData = retry.data;
+      assignErr = retry.error;
+    }
     if (assignErr || !assignData) {
       throw new Error(assignErr?.message || 'Không thể tạo bài tập.');
     }
 
     const qRows = questions.map((q, idx) => {
-      const { id: _dropId, ...rest } = q as EditableQuestionDraft;
+      const { id: _dropId, correct_option_missing: _dropMissing, ...rest } =
+        q as EditableQuestionDraft;
       return {
         ...rest,
         assignment_id: assignData.id,
@@ -393,7 +404,7 @@ export const dataService = {
       snap.assignments[idx] = updatedAssign;
 
       const updatedQs: QuestionRecord[] = questions.map((q, qIdx) => {
-        const { id, ...rest } = q;
+        const { id, correct_option_missing: _dropMissing, ...rest } = q;
         return {
           ...rest,
           id: id || makeId('q'),
@@ -410,20 +421,34 @@ export const dataService = {
     }
 
     const sb = getSupabaseClient()!;
-    const { data: assignData, error: assignErr } = await sb
+    const updateAssignPayload = {
+      code: normalizedCode,
+      title: assignment.title.trim(),
+      type: assignment.type,
+      time_limit_minutes: assignment.time_limit_minutes,
+      show_result_immediately: assignment.show_result_immediately,
+      max_audio_replays: assignment.max_audio_replays ?? null,
+      student_id: assignment.student_id,
+    };
+    let { data: assignData, error: assignErr } = await sb
       .from('assignments')
-      .update({
-        code: normalizedCode,
-        title: assignment.title.trim(),
-        type: assignment.type,
-        time_limit_minutes: assignment.time_limit_minutes,
-        show_result_immediately: assignment.show_result_immediately,
-        student_id: assignment.student_id,
-      })
+      .update(updateAssignPayload)
       .eq('id', assignmentId)
       .eq('teacher_id', teacherId)
       .select()
       .single();
+    if (assignErr && /max_audio_replays/i.test(assignErr.message)) {
+      const { max_audio_replays: _m, ...fallbackAssign } = updateAssignPayload;
+      const retry = await sb
+        .from('assignments')
+        .update(fallbackAssign)
+        .eq('id', assignmentId)
+        .eq('teacher_id', teacherId)
+        .select()
+        .single();
+      assignData = retry.data;
+      assignErr = retry.error;
+    }
     if (assignErr || !assignData) {
       throw new Error(assignErr?.message || 'Không thể cập nhật bài tập.');
     }
@@ -445,9 +470,14 @@ export const dataService = {
       if (delErr) throw new Error(delErr.message);
     }
 
-    const toInsert: Array<DraftQuestionInput & { assignment_id: string; order_index: number }> = [];
+    const toInsert: Array<
+      Omit<DraftQuestionInput, 'correct_option_missing'> & {
+        assignment_id: string;
+        order_index: number;
+      }
+    > = [];
     for (let i = 0; i < questions.length; i += 1) {
-      const { id, ...rest } = questions[i];
+      const { id, correct_option_missing: _dropMissing, ...rest } = questions[i];
       const payload = {
         ...rest,
         assignment_id: assignmentId,

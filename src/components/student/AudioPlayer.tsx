@@ -1,29 +1,46 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Pause, Play, RotateCcw, Volume2 } from 'lucide-react';
+import { Lock, Play, RotateCcw, Volume2 } from 'lucide-react';
 
 interface AudioPlayerProps {
   audioUrl: string;
   replayCount: number;
+  maxReplays?: number | null;
   onIncrementReplay: () => void;
 }
+
+type PlayStatus = 'idle' | 'playing' | 'ended';
 
 export const AudioPlayer: React.FC<AudioPlayerProps> = ({
   audioUrl,
   replayCount,
+  maxReplays = null,
   onIncrementReplay,
 }) => {
   const isTts = audioUrl.startsWith('tts://');
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [hasPlayedOnce, setHasPlayedOnce] = useState(false);
+  const [playStatus, setPlayStatus] = useState<PlayStatus>('idle');
+  const [hasStartedOnce, setHasStartedOnce] = useState(false);
   const [progress, setProgress] = useState(0);
   const timerRef = useRef<number | null>(null);
 
+  const hasLimit = typeof maxReplays === 'number' && maxReplays >= 0;
+  const remainingReplays = hasLimit ? Math.max(0, maxReplays - replayCount) : null;
+  const isReplayExhausted = remainingReplays !== null && remainingReplays <= 0;
+
+  // Khóa nút Play chính khi đang phát, khi đã phát hết (ended), hoặc khi đã hết lượt nghe
+  const isPlayDisabled =
+    playStatus === 'playing' ||
+    playStatus === 'ended' ||
+    hasStartedOnce ||
+    (hasLimit && isReplayExhausted && hasStartedOnce);
+
+  // Nút Nghe lại chỉ mở sau khi đã bấm Play ít nhất 1 lần và vẫn còn lượt nghe cho phép
+  const isReplayDisabled = !hasStartedOnce || isReplayExhausted;
+
   useEffect(() => {
-    // Stop audio when question changes
-    setIsPlaying(false);
+    setPlayStatus('idle');
     setProgress(0);
-    setHasPlayedOnce(false);
+    setHasStartedOnce(false);
     if (timerRef.current) {
       window.clearInterval(timerRef.current);
       timerRef.current = null;
@@ -43,7 +60,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
     };
   }, [audioUrl]);
 
-  const stopTts = () => {
+  const stopTtsTimer = (nextStatus: PlayStatus) => {
     if (timerRef.current) {
       window.clearInterval(timerRef.current);
       timerRef.current = null;
@@ -51,28 +68,29 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.cancel();
     }
-    setIsPlaying(false);
+    setPlayStatus(nextStatus);
   };
 
   const playTts = (isReplay: boolean) => {
-    if (isReplay || hasPlayedOnce) {
+    if (isReplay) {
+      if (isReplayDisabled) return;
       onIncrementReplay();
     }
-    setHasPlayedOnce(true);
-    stopTts();
+    stopTtsTimer('playing');
+    setHasStartedOnce(true);
 
     const text = audioUrl.replace(/^tts:\/\//, '');
-    setIsPlaying(true);
+    setPlayStatus('playing');
     setProgress(5);
 
-    const estimatedMs = Math.max(4000, text.length * 60);
+    const estimatedMs = Math.max(3500, text.length * 60);
     const startTs = Date.now();
 
     timerRef.current = window.setInterval(() => {
       const pct = Math.min(100, Math.round(((Date.now() - startTs) / estimatedMs) * 100));
       setProgress(pct);
       if (pct >= 100) {
-        stopTts();
+        stopTtsTimer('ended');
       }
     }, 200);
 
@@ -83,10 +101,10 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
         utter.rate = 0.95;
         utter.onend = () => {
           setProgress(100);
-          stopTts();
+          stopTtsTimer('ended');
         };
         utter.onerror = () => {
-          // Keep visual fallback running cleanly
+          // Visual fallback timer will cleanly complete and trigger 'ended'
         };
         window.speechSynthesis.speak(utter);
       } catch {
@@ -95,99 +113,155 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
     }
   };
 
-  const handleTogglePlay = () => {
+  // Chỉ cho phép bấm Play đúng lần đầu tiên (khi status === 'idle' & !hasStartedOnce)
+  const handleInitialPlay = () => {
+    if (isPlayDisabled) return;
     if (isTts) {
-      if (isPlaying) {
-        stopTts();
-      } else {
-        playTts(false);
-      }
+      playTts(false);
       return;
     }
-
     const el = audioRef.current;
     if (!el) return;
-    if (isPlaying) {
-      el.pause();
-      setIsPlaying(false);
-    } else {
-      if (hasPlayedOnce && el.currentTime < 1) {
-        onIncrementReplay();
-      }
-      setHasPlayedOnce(true);
-      void el.play();
-      setIsPlaying(true);
-    }
+    el.currentTime = 0;
+    setHasStartedOnce(true);
+    setPlayStatus('playing');
+    void el.play().catch(() => {
+      setPlayStatus('ended');
+    });
   };
 
+  // Chỉ nút "Nghe lại" mới được phép tua về 00:00 và tăng replayCount
   const handleReplay = () => {
+    if (isReplayDisabled) return;
     if (isTts) {
       playTts(true);
       return;
     }
     const el = audioRef.current;
     if (!el) return;
+    el.pause();
     el.currentTime = 0;
+    setProgress(0);
     onIncrementReplay();
-    setHasPlayedOnce(true);
-    void el.play();
-    setIsPlaying(true);
+    setHasStartedOnce(true);
+    setPlayStatus('playing');
+    void el.play().catch(() => {
+      setPlayStatus('ended');
+    });
   };
 
   return (
-    <div className="bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 flex items-center gap-3">
-      {!isTts ? (
-        <audio
-          ref={audioRef}
-          src={audioUrl}
-          onTimeUpdate={() => {
-            const el = audioRef.current;
-            if (!el || !el.duration) return;
-            setProgress(Math.round((el.currentTime / el.duration) * 100));
-          }}
-          onEnded={() => {
-            setIsPlaying(false);
-            setProgress(100);
-          }}
-        />
-      ) : null}
-
-      <button
-        type="button"
-        onClick={handleTogglePlay}
-        className="w-9 h-9 rounded-full bg-blue-600 text-white flex items-center justify-center hover:bg-blue-700 transition-colors shrink-0"
-        aria-label={isPlaying ? 'Tạm dừng audio' : 'Phát audio'}
-      >
-        {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 ml-0.5" />}
-      </button>
-
-      <div className="flex-1 min-w-0">
-        <div className="flex items-center justify-between text-xs mb-1.5">
-          <span className="font-semibold text-slate-800 inline-flex items-center gap-1.5">
-            <Volume2 className="w-3.5 h-3.5 text-blue-600" />
-            <span>{isTts ? 'Audio TOEIC Listening (ETS Voice)' : 'Audio Listening'}</span>
-          </span>
-          <span className="text-[11px] font-medium text-slate-500 tabular-nums">
-            Nghe lại: <b className="text-slate-800">{replayCount}</b> lần
-          </span>
-        </div>
-        <div className="h-2 bg-slate-200 rounded-full overflow-hidden">
-          <div
-            className="h-full bg-blue-600 transition-all duration-200"
-            style={{ width: `${progress}%` }}
+    <div className="bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 space-y-1.5">
+      <div className="flex items-center gap-3">
+        {!isTts ? (
+          <audio
+            ref={audioRef}
+            src={audioUrl}
+            onTimeUpdate={() => {
+              const el = audioRef.current;
+              if (!el || !el.duration) return;
+              setProgress(Math.round((el.currentTime / el.duration) * 100));
+            }}
+            onEnded={() => {
+              setPlayStatus('ended');
+              setProgress(100);
+            }}
           />
+        ) : null}
+
+        <button
+          type="button"
+          disabled={isPlayDisabled}
+          onClick={handleInitialPlay}
+          className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors shrink-0 ${
+            isPlayDisabled
+              ? 'bg-slate-200 text-slate-400 cursor-not-allowed'
+              : 'bg-blue-600 text-white hover:bg-blue-700'
+          }`}
+          aria-label="Phát audio lần đầu"
+          title={
+            playStatus === 'playing'
+              ? 'Audio đang phát'
+              : playStatus === 'ended' || hasStartedOnce
+                ? 'Nút Play đã khóa — Vui lòng bấm nút Nghe lại'
+                : 'Phát audio'
+          }
+        >
+          {isPlayDisabled && playStatus === 'ended' ? (
+            <Lock className="w-4 h-4" />
+          ) : (
+            <Play className="w-4 h-4 ml-0.5" />
+          )}
+        </button>
+
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center justify-between gap-2 text-xs mb-1.5">
+            <span className="font-semibold text-slate-800 inline-flex items-center gap-1.5">
+              <Volume2 className="w-3.5 h-3.5 text-blue-600" />
+              <span>{isTts ? 'Audio TOEIC Listening (ETS Voice)' : 'Audio Listening'}</span>
+            </span>
+            <span
+              className={`text-[11px] font-medium tabular-nums ${
+                isReplayExhausted ? 'text-rose-600 font-semibold' : 'text-slate-500'
+              }`}
+            >
+              {hasLimit ? (
+                isReplayExhausted ? (
+                  'Hết lượt nghe lại'
+                ) : (
+                  <>
+                    Còn lại: <b className="text-slate-800">{remainingReplays}</b>/{maxReplays} lượt
+                  </>
+                )
+              ) : (
+                <>
+                  Nghe lại: <b className="text-slate-800">{replayCount}</b> lần
+                </>
+              )}
+            </span>
+          </div>
+          {/* Thanh tiến trình bị khóa tương tác (không thể kéo tua ngược) */}
+          <div className="h-2 bg-slate-200 rounded-full overflow-hidden pointer-events-none select-none">
+            <div
+              className="h-full bg-blue-600 transition-all duration-200"
+              style={{ width: `${progress}%` }}
+            />
+          </div>
         </div>
+
+        <button
+          type="button"
+          disabled={isReplayDisabled}
+          onClick={handleReplay}
+          className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg border shrink-0 transition-colors ${
+            isReplayDisabled
+              ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
+              : 'bg-white text-slate-700 border-slate-200 hover:bg-blue-50 hover:text-blue-700 hover:border-blue-300'
+          }`}
+          title={
+            !hasStartedOnce
+              ? 'Hãy bấm nút Play để nghe lần đầu tiên trước'
+              : isReplayExhausted
+                ? 'Bạn đã sử dụng hết số lượt nghe lại cho phép'
+                : 'Nghe lại từ 00:00'
+          }
+        >
+          <RotateCcw className="w-3.5 h-3.5" />
+          <span>Nghe lại</span>
+        </button>
       </div>
 
-      <button
-        type="button"
-        onClick={handleReplay}
-        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-100 shrink-0"
-        title="Nghe lại từ đầu"
-      >
-        <RotateCcw className="w-3.5 h-3.5" />
-        <span>Nghe lại</span>
-      </button>
+      {playStatus === 'ended' ? (
+        <div
+          className={`text-[11px] font-medium pl-12 ${
+            isReplayExhausted ? 'text-rose-600' : 'text-blue-700'
+          }`}
+        >
+          {isReplayExhausted
+            ? 'Đã hết lượt nghe lại theo quy định của giáo viên.'
+            : 'Audio đã phát xong. Bấm nút "Nghe lại" bên phải nếu muốn nghe lại từ 00:00.'}
+        </div>
+      ) : null}
     </div>
   );
 };

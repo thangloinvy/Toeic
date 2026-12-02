@@ -144,6 +144,11 @@ export const AssignmentPreviewPane: React.FC<AssignmentPreviewPaneProps> = ({
                       <span className="text-xs font-medium text-slate-600">
                         {q.source_label}
                       </span>
+                      {q.correct_option_missing ? (
+                        <span className="px-2 py-0.5 text-[11px] font-bold bg-rose-100 text-rose-800 border border-rose-300 rounded">
+                          ⚠️ Chưa chọn đáp án đúng
+                        </span>
+                      ) : null}
                     </div>
 
                     <button
@@ -191,7 +196,7 @@ export const AssignmentPreviewPane: React.FC<AssignmentPreviewPaneProps> = ({
                   {/* Options */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     {visibleChoices.map((opt) => {
-                      const isCorrect = q.correct_option === opt;
+                      const isCorrect = !q.correct_option_missing && q.correct_option === opt;
                       const highlight = showAnswerKey && isCorrect;
                       return (
                         <div

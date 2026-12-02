@@ -57,6 +57,7 @@ export interface AssignmentRecord {
   type: AssignmentType;
   time_limit_minutes: number;
   show_result_immediately: boolean;
+  max_audio_replays?: number | null;
   student_id: string | null;
   created_at: string;
 }
