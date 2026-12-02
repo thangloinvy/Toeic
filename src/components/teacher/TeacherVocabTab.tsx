@@ -632,7 +632,7 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
             </label>
             <div className="flex items-center gap-2">
               <input
-                type="url"
+                type="text"
                 value={mediaUrl}
                 onChange={(e) => {
                   const v = e.target.value;
@@ -640,7 +640,7 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
                   setMediaUrl(norm.url || v);
                   if (v.trim()) setMediaType(norm.type);
                 }}
-                placeholder="https://github.com/.../releases/download/.../clip.mp4 hoặc .gif/.png"
+                placeholder="Dán link Ảnh / GIF / Video hoặc mã nhúng <img/iframe>..."
                 className="flex-1 px-3 py-1.5 text-xs border border-slate-200 rounded-lg"
               />
               <select
@@ -653,11 +653,18 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
                 <option value="video">Video MP4</option>
               </select>
             </div>
+            <p className="text-[11px] text-slate-400 leading-relaxed">
+              Mẹo: Có thể dán link từ Tenor, GIPHY, GitHub Release, hoặc chuột phải vào ảnh trên Google → chọn &ldquo;Sao chép địa chỉ hình ảnh&rdquo;.
+            </p>
             {mediaUrl.trim() ? (
               <VocabMediaPreview
                 mediaUrl={mediaUrl}
                 mediaType={mediaType}
                 alt={word}
+                onResolvedUrl={(resolved, mt) => {
+                  setMediaUrl(resolved);
+                  setMediaType(mt);
+                }}
                 className="max-h-32 w-auto rounded-lg border border-slate-200 object-contain"
               />
             ) : null}

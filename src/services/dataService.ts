@@ -21,6 +21,7 @@ import {
   VocabBulkImportMode,
   VocabBulkImportResult,
   VocabCardRecord,
+  VocabMediaType,
   WorkspaceSnapshot,
 } from '../types';
 import { DraftQuestionInput, EditableQuestionDraft } from '../utils/bulkParser';
@@ -1445,6 +1446,62 @@ export const dataService = {
       .single();
     if (error) throw new Error(error.message);
     return data as VocabCardRecord;
+  },
+
+  async resolveMediaUrl(
+    url: string
+  ): Promise<{ resolvedUrl: string; mediaType: VocabMediaType } | null> {
+    const clean = url.trim();
+    if (!clean || !/^https?:\/\//i.test(clean)) return null;
+
+    // 1) Gọi Supabase Edge Function resolve-media-url nếu đang dùng Supabase
+    if (useLiveSupabase()) {
+      try {
+        const sb = getSupabaseClient()!;
+        const { data, error } = await sb.functions.invoke('resolve-media-url', {
+          body: { url: clean },
+        });
+        if (!error && data && typeof (data as { resolvedUrl?: string }).resolvedUrl === 'string') {
+          const d = data as { resolvedUrl: string; mediaType?: VocabMediaType };
+          return {
+            resolvedUrl: d.resolvedUrl,
+            mediaType: d.mediaType ?? 'image',
+          };
+        }
+      } catch {
+        // Fallback sang client oEmbed bên dưới
+      }
+    }
+
+    // 2) Fallback trực tiếp cho Tenor oEmbed (hỗ trợ cả Demo Mode hoặc khi chưa deploy Edge Function)
+    if (/^https?:\/\/(?:www\.)?tenor\.com\//i.test(clean)) {
+      try {
+        const res = await fetch(
+          `https://tenor.com/oembed?url=${encodeURIComponent(clean)}`
+        );
+        if (res.ok) {
+          const data = (await res.json()) as {
+            url?: string;
+            thumbnail_url?: string;
+          };
+          const direct = data.url || data.thumbnail_url;
+          if (direct) {
+            return {
+              resolvedUrl: direct,
+              mediaType: /\.mp4/i.test(direct)
+                ? 'video'
+                : /\.gif/i.test(direct)
+                  ? 'gif'
+                  : 'image',
+            };
+          }
+        }
+      } catch {
+        // ignore CORS/network errors
+      }
+    }
+
+    return null;
   },
 
   // --------------------------------------------------------------------------
