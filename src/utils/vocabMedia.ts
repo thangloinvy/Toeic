@@ -6,6 +6,54 @@ export interface NormalizedMedia {
 }
 
 /**
+ * Trích xuất GIPHY ID từ mọi biến thể URL GIPHY.
+ */
+export function extractGiphyId(url: string): string | null {
+  const trimmed = url.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    const host = parsed.hostname.toLowerCase();
+    const pathname = parsed.pathname;
+    if (!host.includes('giphy.com')) return null;
+
+    const embedMatch = pathname.match(/^\/embed\/([a-zA-Z0-9]+)/i);
+    if (embedMatch?.[1]) return embedMatch[1];
+
+    const gifsMatch = pathname.match(/^\/gifs\/(?:[^/]+-)?([a-zA-Z0-9]+)\/?$/i);
+    if (gifsMatch?.[1]) return gifsMatch[1];
+
+    const mediaMatch = pathname.match(/^\/media\/(?:v1\.[^/]+\/)?([a-zA-Z0-9]+)(?:\/|$)/i);
+    if (mediaMatch?.[1]) return mediaMatch[1];
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
+/**
+ * Danh sách fallback an toàn cho GIPHY khi .mp4 hoặc 200w.webp gặp lỗi.
+ */
+export function getGiphyFallbackUrls(
+  giphyId: string,
+  variant: 'full' | 'thumbnail' = 'full'
+): NormalizedMedia[] {
+  if (variant === 'thumbnail') {
+    return [
+      { url: `https://i.giphy.com/media/${giphyId}/200w.webp`, type: 'image' },
+      { url: `https://i.giphy.com/media/${giphyId}/giphy-downsized.gif`, type: 'gif' },
+      { url: `https://i.giphy.com/media/${giphyId}/giphy.gif`, type: 'gif' },
+    ];
+  }
+  return [
+    { url: `https://i.giphy.com/media/${giphyId}/giphy.mp4`, type: 'video' },
+    { url: `https://i.giphy.com/media/${giphyId}/200w.webp`, type: 'image' },
+    { url: `https://i.giphy.com/media/${giphyId}/giphy-downsized.gif`, type: 'gif' },
+    { url: `https://i.giphy.com/media/${giphyId}/giphy.gif`, type: 'gif' },
+  ];
+}
+
+/**
  * Tự động nhận diện định dạng ảnh / GIF / video dựa trên pathname (bỏ qua ?query).
  */
 export function detectMediaTypeFromUrl(url: string): VocabMediaType {
@@ -35,7 +83,7 @@ export function isValidHttpUrl(url: string): boolean {
 }
 
 /**
- * Nhận diện link là trang web (Tenor, link rút gọn gph.is, Imgur page...) có thể cần resolve-media-url.
+ * Nhận diện link cần gọi resolve-media-url hoặc có thể tối ưu hóa sang bản nén nhẹ.
  */
 export function needsRemoteMediaResolve(url: string): boolean {
   if (!isValidHttpUrl(url)) return false;
@@ -55,15 +103,18 @@ export function needsRemoteMediaResolve(url: string): boolean {
 }
 
 /**
- * Chuẩn hóa link Media từ Google Images, GIPHY, Imgur, HTML embed (<iframe/img src>), GitHub Blob/Release.
+ * Chuẩn hóa link Media, ưu tiên bản nén nhẹ (.mp4 cho Flashcard/lưu DB, 200w.webp cho thumbnail).
  */
-export function normalizeMediaUrl(rawInput: string): NormalizedMedia {
+export function normalizeMediaUrl(
+  rawInput: string,
+  variant: 'full' | 'thumbnail' = 'full'
+): NormalizedMedia {
   let candidate = rawInput.trim();
   if (!candidate) {
     return { url: '', type: 'image' };
   }
 
-  // 1) Dán nhầm mã nhúng HTML (<iframe ... src="..."> hoặc <img src="...">)
+  // 1) Dán nhầm mã nhúng HTML (<iframe src="..."> hoặc <img src="...">)
   const srcAttrMatch = candidate.match(/src\s*=\s*["']([^"']+)["']/i);
   if (srcAttrMatch?.[1]) {
     candidate = srcAttrMatch[1].trim();
@@ -93,37 +144,25 @@ export function normalizeMediaUrl(rawInput: string): NormalizedMedia {
     return { url: candidate, type: detectMediaTypeFromUrl(candidate) };
   }
 
+  // 3) GIPHY -> ưu tiên bản nén nhẹ (.mp4 cho full, 200w.webp cho thumbnail)
+  const giphyId = extractGiphyId(candidate);
+  if (giphyId) {
+    if (variant === 'thumbnail') {
+      return {
+        url: `https://i.giphy.com/media/${giphyId}/200w.webp`,
+        type: 'image',
+      };
+    }
+    return {
+      url: `https://i.giphy.com/media/${giphyId}/giphy.mp4`,
+      type: 'video',
+    };
+  }
+
   try {
     const parsed = new URL(candidate);
     const host = parsed.hostname.toLowerCase();
     const pathname = parsed.pathname;
-
-    // 3) GIPHY (mọi biến thể: giphy.com/gifs/...-ID, giphy.com/embed/ID, media*.giphy.com/media/ID/...)
-    if (host.includes('giphy.com')) {
-      const embedMatch = pathname.match(/^\/embed\/([a-zA-Z0-9]+)/i);
-      if (embedMatch?.[1]) {
-        return {
-          url: `https://i.giphy.com/media/${embedMatch[1]}/giphy.gif`,
-          type: 'gif',
-        };
-      }
-
-      const gifsMatch = pathname.match(/^\/gifs\/(?:[^/]+-)?([a-zA-Z0-9]+)\/?$/i);
-      if (gifsMatch?.[1]) {
-        return {
-          url: `https://i.giphy.com/media/${gifsMatch[1]}/giphy.gif`,
-          type: 'gif',
-        };
-      }
-
-      const mediaMatch = pathname.match(/^\/media\/(?:v1\.[^/]+\/)?([a-zA-Z0-9]+)(?:\/|$)/i);
-      if (mediaMatch?.[1]) {
-        return {
-          url: `https://i.giphy.com/media/${mediaMatch[1]}/giphy.gif`,
-          type: 'gif',
-        };
-      }
-    }
 
     // 4) Imgur .gifv -> .mp4 (video)
     if (host.includes('imgur.com') && /\.gifv$/i.test(pathname)) {

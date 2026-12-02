@@ -1448,6 +1448,33 @@ export const dataService = {
     return data as VocabCardRecord;
   },
 
+  async persistOptimizedVocabMedia(
+    cardId: string,
+    mediaUrl: string,
+    mediaType: VocabMediaType
+  ): Promise<void> {
+    if (!cardId || !mediaUrl.trim()) return;
+    if (!useLiveSupabase()) {
+      const snap = loadDemoSnapshot();
+      snap.vocabCards = snap.vocabCards.map((c) =>
+        c.id === cardId
+          ? { ...c, media_url: mediaUrl.trim(), media_type: mediaType }
+          : c
+      );
+      saveDemoSnapshot(snap);
+      return;
+    }
+    try {
+      const sb = getSupabaseClient()!;
+      await sb
+        .from('vocab_cards')
+        .update({ media_url: mediaUrl.trim(), media_type: mediaType })
+        .eq('id', cardId);
+    } catch {
+      // Silent background optimization — ignore if viewer lacks teacher auth
+    }
+  },
+
   async resolveMediaUrl(
     url: string
   ): Promise<{ resolvedUrl: string; mediaType: VocabMediaType } | null> {

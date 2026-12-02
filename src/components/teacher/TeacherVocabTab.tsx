@@ -566,6 +566,9 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
 
             {card.media_url ? (
               <VocabMediaPreview
+                cardId={card.id}
+                variant="thumbnail"
+                lazyPlay
                 mediaUrl={card.media_url}
                 mediaType={card.media_type}
                 alt={card.word}

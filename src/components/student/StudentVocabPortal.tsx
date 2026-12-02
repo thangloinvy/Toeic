@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { dataService, loadStudentSession } from '../../services/dataService';
 import { VocabCardRecord } from '../../types';
+import { normalizeMediaUrl } from '../../utils/vocabMedia';
 import { VocabMediaPreview } from '../vocab/VocabMediaPreview';
 
 interface StudentVocabPortalProps {
@@ -147,6 +148,43 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [studyMode]);
+
+  // Preload thông minh (Zero-Wait Flip): tải ngầm media của thẻ hiện tại + 2 thẻ kế tiếp
+  const preloadVideoUrls = useMemo(() => {
+    if (studyMode !== 'studying') return [];
+    const targets = [
+      studyQueue[currentIdx],
+      studyQueue[currentIdx + 1],
+      studyQueue[currentIdx + 2],
+    ].filter((c): c is VocabCardRecord => Boolean(c?.media_url));
+
+    const videos: string[] = [];
+    for (const card of targets) {
+      const norm = normalizeMediaUrl(card.media_url ?? '', 'full');
+      if (!norm.url) continue;
+      if (norm.type === 'video') {
+        videos.push(norm.url);
+      }
+    }
+    return videos;
+  }, [studyMode, studyQueue, currentIdx]);
+
+  useEffect(() => {
+    if (studyMode !== 'studying') return;
+    const targets = [
+      studyQueue[currentIdx],
+      studyQueue[currentIdx + 1],
+      studyQueue[currentIdx + 2],
+    ].filter((c): c is VocabCardRecord => Boolean(c?.media_url));
+
+    for (const card of targets) {
+      const norm = normalizeMediaUrl(card.media_url ?? '', 'full');
+      if (!norm.url || norm.type === 'video') continue;
+      const img = new Image();
+      img.referrerPolicy = 'no-referrer';
+      img.src = norm.url;
+    }
+  }, [studyMode, studyQueue, currentIdx]);
 
   const handleLoadDeck = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -481,6 +519,17 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
           </div>
         ) : currentCard ? (
           <div className="space-y-4">
+            {/* Hidden video preloader cho currentCard + 2 thẻ kế tiếp */}
+            {preloadVideoUrls.map((vUrl) => (
+              <video
+                key={`preload-${vUrl}`}
+                src={vUrl}
+                preload="auto"
+                muted
+                playsInline
+                className="hidden"
+              />
+            ))}
             <div className="flex items-center justify-between text-xs text-slate-500">
               <span>
                 Thẻ <b>{currentIdx + 1}</b> / {studyQueue.length}
@@ -569,10 +618,12 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
                   {currentCard.media_url ? (
                     <div className="flex justify-center">
                       <VocabMediaPreview
+                        cardId={currentCard.id}
+                        variant="full"
                         mediaUrl={currentCard.media_url}
                         mediaType={currentCard.media_type}
                         alt={currentCard.word}
-                        className="max-h-44 w-auto rounded-xl border border-slate-200 object-contain"
+                        className="h-44 w-full max-w-sm rounded-xl border border-slate-200 object-contain bg-slate-50"
                       />
                     </div>
                   ) : null}

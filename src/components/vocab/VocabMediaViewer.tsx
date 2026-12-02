@@ -1,8 +1,14 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AlertCircle, ExternalLink, Loader2, Maximize2, X } from 'lucide-react';
 import { dataService } from '../../services/dataService';
 import { VocabMediaType } from '../../types';
-import { isValidHttpUrl, needsRemoteMediaResolve, normalizeMediaUrl } from '../../utils/vocabMedia';
+import {
+  extractGiphyId,
+  getGiphyFallbackUrls,
+  isValidHttpUrl,
+  needsRemoteMediaResolve,
+  normalizeMediaUrl,
+} from '../../utils/vocabMedia';
 
 export interface VocabMediaViewerProps {
   mediaUrl?: string | null;
@@ -10,6 +16,9 @@ export interface VocabMediaViewerProps {
   alt?: string;
   className?: string;
   enableZoom?: boolean;
+  cardId?: string;
+  variant?: 'full' | 'thumbnail';
+  lazyPlay?: boolean;
   onResolvedUrl?: (resolvedUrl: string, mediaType: VocabMediaType) => void;
 }
 
@@ -19,11 +28,15 @@ export const VocabMediaViewer: React.FC<VocabMediaViewerProps> = ({
   mediaUrl,
   mediaType,
   alt = 'Minh họa từ vựng',
-  className = 'h-24 w-36 rounded-lg object-cover border border-slate-200 bg-slate-50',
+  className,
   enableZoom = false,
+  cardId,
+  variant = 'full',
+  lazyPlay = false,
   onResolvedUrl,
 }) => {
-  const normalized = normalizeMediaUrl(mediaUrl ?? '');
+  const rawInput = (mediaUrl ?? '').trim();
+  const normalized = normalizeMediaUrl(rawInput, variant);
   const initialUrl = normalized.url;
   const initialType: VocabMediaType =
     normalized.type !== 'image' ? normalized.type : (mediaType ?? normalized.type);
@@ -31,22 +44,37 @@ export const VocabMediaViewer: React.FC<VocabMediaViewerProps> = ({
   const [activeUrl, setActiveUrl] = useState(initialUrl);
   const [activeType, setActiveType] = useState<VocabMediaType>(initialType);
   const [stage, setStage] = useState<RenderStage>(() => {
-    if (!initialUrl) return 'failed';
+    if (!initialUrl || !isValidHttpUrl(initialUrl)) return 'failed';
     if (needsRemoteMediaResolve(initialUrl)) return 'resolving';
     return initialType === 'video' ? 'video' : 'img';
   });
+  const [giphyFallbackIdx, setGiphyFallbackIdx] = useState(0);
   const [hasTriedResolve, setHasTriedResolve] = useState(false);
   const [loadingAsset, setLoadingAsset] = useState(true);
   const [zoomOpen, setZoomOpen] = useState(false);
 
+  const wrapperRef = useRef<HTMLDivElement | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const persistedRef = useRef(false);
+
+  const persistIfImproved = (resolvedUrl: string, resolvedType: VocabMediaType) => {
+    if (!cardId || persistedRef.current) return;
+    if (resolvedUrl && resolvedUrl !== rawInput) {
+      persistedRef.current = true;
+      void dataService.persistOptimizedVocabMedia(cardId, resolvedUrl, resolvedType);
+    }
+  };
+
   useEffect(() => {
-    const norm = normalizeMediaUrl(mediaUrl ?? '');
+    persistedRef.current = false;
+    const norm = normalizeMediaUrl(rawInput, variant);
     const nextUrl = norm.url;
     const nextType: VocabMediaType =
       norm.type !== 'image' ? norm.type : (mediaType ?? norm.type);
 
     setActiveUrl(nextUrl);
     setActiveType(nextType);
+    setGiphyFallbackIdx(0);
     setHasTriedResolve(false);
     setLoadingAsset(true);
 
@@ -66,6 +94,7 @@ export const VocabMediaViewer: React.FC<VocabMediaViewerProps> = ({
           setActiveType(res.mediaType);
           setStage(res.mediaType === 'video' ? 'video' : 'img');
           onResolvedUrl?.(res.resolvedUrl, res.mediaType);
+          persistIfImproved(res.resolvedUrl, res.mediaType);
         } else {
           setStage('failed');
         }
@@ -75,16 +104,77 @@ export const VocabMediaViewer: React.FC<VocabMediaViewerProps> = ({
       };
     }
 
+    // Nếu link gốc là GIPHY web page -> lưu ngầm bản nén .mp4 vào DB (không lưu bản 200w.webp của thumbnail)
+    if (cardId && variant === 'full' && nextUrl !== rawInput) {
+      persistIfImproved(nextUrl, nextType);
+    } else if (cardId && variant === 'thumbnail') {
+      const fullNorm = normalizeMediaUrl(rawInput, 'full');
+      if (fullNorm.url && fullNorm.url !== rawInput) {
+        persistIfImproved(fullNorm.url, fullNorm.type);
+      }
+    }
+
     setStage(nextType === 'video' ? 'video' : 'img');
-  }, [mediaUrl, mediaType]);
+  }, [rawInput, mediaType, variant, cardId]);
 
-  if (!initialUrl) return null;
+  // IntersectionObserver cho danh sách giáo viên: chỉ play video khi nằm trong khung nhìn
+  useEffect(() => {
+    if (!lazyPlay || stage !== 'video') return;
+    const el = videoRef.current;
+    const target = wrapperRef.current;
+    if (!el || !target || typeof IntersectionObserver === 'undefined') return;
 
-  const triggerRemoteResolveFallback = () => {
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            void el.play().catch(() => undefined);
+          } else {
+            el.pause();
+          }
+        }
+      },
+      { threshold: 0.15 }
+    );
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [lazyPlay, stage, activeUrl]);
+
+  if (!rawInput) return null;
+
+  const boxSizeClass =
+    variant === 'thumbnail'
+      ? 'h-24 w-36'
+      : 'h-44 w-full max-w-sm';
+
+  const mediaClass =
+    className ??
+    (variant === 'thumbnail'
+      ? 'h-24 w-36 rounded-lg object-cover border border-slate-200 bg-slate-50'
+      : 'h-44 w-full max-w-sm rounded-xl object-contain border border-slate-200 bg-slate-50');
+
+  const handleFallbackOrResolve = () => {
+    const giphyId = extractGiphyId(activeUrl) ?? extractGiphyId(rawInput);
+    if (giphyId) {
+      const chain = getGiphyFallbackUrls(giphyId, variant);
+      const nextIdx = giphyFallbackIdx + 1;
+      if (nextIdx < chain.length) {
+        const nextItem = chain[nextIdx];
+        setGiphyFallbackIdx(nextIdx);
+        setActiveUrl(nextItem.url);
+        setActiveType(nextItem.type);
+        setLoadingAsset(true);
+        setStage(nextItem.type === 'video' ? 'video' : 'img');
+        return;
+      }
+    }
+
     if (hasTriedResolve || !isValidHttpUrl(activeUrl)) {
+      setLoadingAsset(false);
       setStage('failed');
       return;
     }
+
     setHasTriedResolve(true);
     setStage('resolving');
     void dataService.resolveMediaUrl(activeUrl).then((res) => {
@@ -94,7 +184,9 @@ export const VocabMediaViewer: React.FC<VocabMediaViewerProps> = ({
         setLoadingAsset(true);
         setStage(res.mediaType === 'video' ? 'video' : 'img');
         onResolvedUrl?.(res.resolvedUrl, res.mediaType);
+        persistIfImproved(res.resolvedUrl, res.mediaType);
       } else {
+        setLoadingAsset(false);
         setStage('failed');
       }
     });
@@ -102,7 +194,9 @@ export const VocabMediaViewer: React.FC<VocabMediaViewerProps> = ({
 
   if (stage === 'resolving') {
     return (
-      <div className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-600">
+      <div
+        className={`${boxSizeClass} rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center gap-2 px-3 text-xs text-slate-600 animate-pulse`}
+      >
         <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-600 shrink-0" />
         <span>Đang tự động tìm link ảnh gốc...</span>
       </div>
@@ -116,9 +210,9 @@ export const VocabMediaViewer: React.FC<VocabMediaViewerProps> = ({
           <AlertCircle className="w-3.5 h-3.5 shrink-0" />
           <span>Link ảnh/GIF không hợp lệ hoặc không phải link trực tiếp</span>
         </span>
-        {isValidHttpUrl(initialUrl) ? (
+        {isValidHttpUrl(rawInput) ? (
           <a
-            href={initialUrl}
+            href={rawInput}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center gap-1 font-semibold text-rose-800 underline hover:text-rose-950"
@@ -132,28 +226,31 @@ export const VocabMediaViewer: React.FC<VocabMediaViewerProps> = ({
   }
 
   const mediaEl = (
-    <div className="relative inline-block">
+    <div ref={wrapperRef} className={`relative overflow-hidden rounded-xl ${loadingAsset ? boxSizeClass : 'inline-block'}`}>
       {loadingAsset ? (
-        <div className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-100 border border-slate-200 text-[11px] text-slate-500">
-          <Loader2 className="w-3.5 h-3.5 animate-spin text-slate-400" />
+        <div
+          className={`absolute inset-0 ${boxSizeClass} rounded-xl bg-slate-200/80 animate-pulse flex items-center justify-center text-[11px] text-slate-500`}
+        >
           <span>Đang tải ảnh...</span>
         </div>
       ) : null}
 
       {stage === 'video' ? (
         <video
+          ref={videoRef}
           key={`vid-${activeUrl}`}
           src={activeUrl}
-          autoPlay
+          autoPlay={!lazyPlay}
           loop
           muted
           playsInline
+          preload={lazyPlay ? 'metadata' : 'auto'}
           onLoadedData={() => setLoadingAsset(false)}
           onError={() => {
             setLoadingAsset(false);
-            triggerRemoteResolveFallback();
+            handleFallbackOrResolve();
           }}
-          className={`${className} ${loadingAsset ? 'hidden' : ''}`}
+          className={`${mediaClass} ${loadingAsset ? 'opacity-0' : 'opacity-100 transition-opacity duration-200'}`}
         />
       ) : (
         <img
@@ -161,14 +258,20 @@ export const VocabMediaViewer: React.FC<VocabMediaViewerProps> = ({
           src={activeUrl}
           alt={alt}
           loading="lazy"
+          decoding="async"
           referrerPolicy="no-referrer"
           onLoad={() => setLoadingAsset(false)}
           onError={() => {
-            // Fallback 1: Nếu <img> lỗi -> tự động thử phát bằng <video>
-            setLoadingAsset(true);
-            setStage('video');
+            const giphyId = extractGiphyId(activeUrl) ?? extractGiphyId(rawInput);
+            if (giphyId) {
+              handleFallbackOrResolve();
+            } else {
+              // Fallback chung: nếu <img> lỗi -> thử phát bằng <video>
+              setLoadingAsset(true);
+              setStage('video');
+            }
           }}
-          className={`${className} ${loadingAsset ? 'hidden' : ''}`}
+          className={`${mediaClass} ${loadingAsset ? 'opacity-0' : 'opacity-100 transition-opacity duration-200'}`}
         />
       )}
     </div>
@@ -177,6 +280,12 @@ export const VocabMediaViewer: React.FC<VocabMediaViewerProps> = ({
   if (!enableZoom) {
     return mediaEl;
   }
+
+  const zoomUrl = extractGiphyId(rawInput)
+    ? normalizeMediaUrl(rawInput, 'full').url
+    : activeUrl;
+  const zoomIsVideo =
+    stage === 'video' || activeType === 'video' || /\.mp4(?:\?|$)/i.test(zoomUrl);
 
   return (
     <>
@@ -214,9 +323,9 @@ export const VocabMediaViewer: React.FC<VocabMediaViewerProps> = ({
               <X className="w-4 h-4" />
             </button>
             <div className="flex justify-center">
-              {stage === 'video' || activeType === 'video' ? (
+              {zoomIsVideo ? (
                 <video
-                  src={activeUrl}
+                  src={zoomUrl}
                   autoPlay
                   loop
                   muted
@@ -226,7 +335,7 @@ export const VocabMediaViewer: React.FC<VocabMediaViewerProps> = ({
                 />
               ) : (
                 <img
-                  src={activeUrl}
+                  src={zoomUrl}
                   alt={alt}
                   referrerPolicy="no-referrer"
                   className="max-h-[75vh] w-auto rounded-xl object-contain"
