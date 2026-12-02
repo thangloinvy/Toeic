@@ -49,6 +49,7 @@ create table if not exists public.questions (
   assignment_id uuid not null references public.assignments(id) on delete cascade,
   order_index integer not null default 1,
   part integer not null check (part between 1 and 7),
+  group_id text,
   source_label text not null default 'ETS',
   passage_text text,
   audio_url text,
@@ -58,6 +59,8 @@ create table if not exists public.questions (
   explanation text not null default '',
   evidence_sentence text
 );
+
+alter table public.questions add column if not exists group_id text;
 
 -- 5. Bảng bài nộp của học sinh
 create table if not exists public.submissions (
@@ -335,6 +338,7 @@ begin
       'assignment_id', q.assignment_id,
       'order_index', q.order_index,
       'part', q.part,
+      'group_id', q.group_id,
       'source_label', q.source_label,
       'passage_text', q.passage_text,
       'audio_url', q.audio_url,

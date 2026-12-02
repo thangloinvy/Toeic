@@ -66,6 +66,7 @@ export interface QuestionRecord {
   assignment_id: string;
   order_index: number;
   part: ToeicPart;
+  group_id?: string | null;
   source_label: string;
   passage_text?: string | null;
   audio_url?: string | null;

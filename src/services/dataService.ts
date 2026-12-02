@@ -346,10 +346,16 @@ export const dataService = {
         order_index: idx + 1,
       };
     });
-    const { data: qData, error: qErr } = await sb
+    let { data: qData, error: qErr } = await sb
       .from('questions')
       .insert(qRows)
       .select();
+    if (qErr && /group_id/i.test(qErr.message)) {
+      const fallbackRows = qRows.map(({ group_id: _g, ...r }) => r);
+      const retry = await sb.from('questions').insert(fallbackRows).select();
+      qData = retry.data;
+      qErr = retry.error;
+    }
     if (qErr) throw new Error(qErr.message);
 
     return {
@@ -448,11 +454,20 @@ export const dataService = {
         order_index: i + 1,
       };
       if (id && existingIdSet.has(id)) {
-        const { error: upErr } = await sb
+        let { error: upErr } = await sb
           .from('questions')
           .update(payload)
           .eq('id', id)
           .eq('assignment_id', assignmentId);
+        if (upErr && /group_id/i.test(upErr.message)) {
+          const { group_id: _g, ...fallbackPayload } = payload;
+          const retry = await sb
+            .from('questions')
+            .update(fallbackPayload)
+            .eq('id', id)
+            .eq('assignment_id', assignmentId);
+          upErr = retry.error;
+        }
         if (upErr) throw new Error(upErr.message);
       } else {
         toInsert.push(payload);
@@ -460,7 +475,12 @@ export const dataService = {
     }
 
     if (toInsert.length > 0) {
-      const { error: insErr } = await sb.from('questions').insert(toInsert);
+      let { error: insErr } = await sb.from('questions').insert(toInsert);
+      if (insErr && /group_id/i.test(insErr.message)) {
+        const fallbackIns = toInsert.map(({ group_id: _g, ...r }) => r);
+        const retry = await sb.from('questions').insert(fallbackIns);
+        insErr = retry.error;
+      }
       if (insErr) throw new Error(insErr.message);
     }
 

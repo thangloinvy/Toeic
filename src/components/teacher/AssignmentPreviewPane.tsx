@@ -14,6 +14,10 @@ import {
   getChoicesForPart,
 } from '../../types';
 import { EditableQuestionDraft } from '../../utils/bulkParser';
+import {
+  extractQuestionNumber,
+  groupQuestionsForDisplay,
+} from '../../utils/questionGrouping';
 
 interface AssignmentPreviewPaneProps {
   title: string;
@@ -114,9 +118,11 @@ export const AssignmentPreviewPane: React.FC<AssignmentPreviewPaneProps> = ({
             const renderSingleQuestionCard = (
               q: EditableQuestionDraft,
               idx: number,
-              hideAudio = false
+              hideAudio = false,
+              groupMeta?: { pos: number; total: number }
             ) => {
               const visibleChoices = getChoicesForPart(q.part);
+              const qNum = extractQuestionNumber(q, idx + 1);
               return (
                 <div
                   key={q.id ?? `${q.source_label}-${idx}`}
@@ -125,8 +131,13 @@ export const AssignmentPreviewPane: React.FC<AssignmentPreviewPaneProps> = ({
                   <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="px-2 py-0.5 text-xs font-bold bg-slate-900 text-white rounded">
-                        Câu #{idx + 1}
+                        Câu {qNum}
                       </span>
+                      {groupMeta ? (
+                        <span className="text-xs font-medium text-slate-500">
+                          (Câu {groupMeta.pos + 1}/{groupMeta.total} trong đoạn nghe)
+                        </span>
+                      ) : null}
                       <span className="px-2 py-0.5 text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200 rounded">
                         Part {q.part}
                       </span>
@@ -229,56 +240,53 @@ export const AssignmentPreviewPane: React.FC<AssignmentPreviewPaneProps> = ({
               );
             };
 
-            const blocks: React.ReactNode[] = [];
-            let i = 0;
-            while (i < questions.length) {
-              const first = questions[i];
-              if ((first.part === 3 || first.part === 4) && first.audio_url) {
-                let end = i;
-                while (
-                  end + 1 < questions.length &&
-                  questions[end + 1].part === first.part &&
-                  questions[end + 1].audio_url === first.audio_url
-                ) {
-                  end += 1;
-                }
-                if (end > i) {
-                  const group = questions.slice(i, end + 1);
-                  const startIdx = i;
-                  blocks.push(
-                    <div
-                      key={`grp-${startIdx}-${first.audio_url}`}
-                      className="p-3.5 rounded-xl bg-blue-50/40 border border-blue-200 space-y-3"
-                    >
-                      <div className="p-2.5 rounded-lg bg-white border border-blue-200 space-y-1.5">
-                        <div className="flex items-center justify-between gap-2 text-xs font-semibold text-blue-900">
-                          <span className="inline-flex items-center gap-1.5">
-                            <Volume2 className="w-4 h-4 text-blue-600" />
-                            <span>
-                              Audio chung (Câu #{startIdx + 1}–#{end + 1} • Part {first.part})
-                            </span>
+            const units = groupQuestionsForDisplay(questions);
+            return units.map((unit) => {
+              if (unit.kind === 'group') {
+                const rangeLabel =
+                  unit.startNumber === unit.endNumber
+                    ? `Câu ${unit.startNumber}`
+                    : `Câu ${unit.startNumber} – ${unit.endNumber}`;
+                return (
+                  <div
+                    key={`grp-${unit.indices[0]}-${unit.sharedAudioUrl ?? 'noaudio'}`}
+                    className="p-3.5 rounded-xl bg-blue-50/40 border border-blue-200 space-y-3"
+                  >
+                    <div className="p-2.5 rounded-lg bg-white border border-blue-200 space-y-1.5">
+                      <div className="flex items-center justify-between gap-2 text-xs font-semibold text-blue-900">
+                        <span className="inline-flex items-center gap-1.5">
+                          <Volume2 className="w-4 h-4 text-blue-600" />
+                          <span>
+                            PART {unit.part} · Audio cho {rangeLabel} ({unit.questions.length} câu)
                           </span>
+                        </span>
+                        {unit.sharedAudioUrl ? (
                           <span className="truncate max-w-xs font-mono text-[10px] text-blue-700">
-                            {first.audio_url}
+                            {unit.sharedAudioUrl}
                           </span>
+                        ) : null}
+                      </div>
+                      {unit.sharedAudioUrl ? (
+                        <audio controls preload="none" src={unit.sharedAudioUrl} className="w-full h-9" />
+                      ) : (
+                        <div className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded px-2.5 py-1">
+                          Chưa gắn file Audio cho cụm câu hỏi này.
                         </div>
-                        <audio controls preload="none" src={first.audio_url} className="w-full h-9" />
-                      </div>
-                      <div className="space-y-2.5">
-                        {group.map((gq, offset) =>
-                          renderSingleQuestionCard(gq, startIdx + offset, true)
-                        )}
-                      </div>
+                      )}
                     </div>
-                  );
-                  i = end + 1;
-                  continue;
-                }
+                    <div className="space-y-2.5">
+                      {unit.questions.map((gq, offset) =>
+                        renderSingleQuestionCard(gq, unit.indices[offset], true, {
+                          pos: offset,
+                          total: unit.questions.length,
+                        })
+                      )}
+                    </div>
+                  </div>
+                );
               }
-              blocks.push(renderSingleQuestionCard(first, i, false));
-              i += 1;
-            }
-            return blocks;
+              return renderSingleQuestionCard(unit.questions[0], unit.indices[0], false);
+            });
           })()}
         </div>
       )}

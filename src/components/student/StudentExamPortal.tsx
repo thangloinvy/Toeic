@@ -28,6 +28,11 @@ import {
 } from '../../types';
 import { ConfirmModal } from '../ui/ConfirmModal';
 import { AudioPlayer } from './AudioPlayer';
+import {
+  extractQuestionNumber,
+  groupQuestionsForDisplay,
+  QuestionDisplayUnit,
+} from '../../utils/questionGrouping';
 
 interface StudentExamPortalProps {
   assignmentCode: string | null;
@@ -109,6 +114,8 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
   const [timeLogByPart, setTimeLogByPart] = useState<TimeLogByPartSeconds>({});
   const [hasSavedDraft, setHasSavedDraft] = useState(false);
   const [tabAlertBanner, setTabAlertBanner] = useState(false);
+  const [highlightedQId, setHighlightedQId] = useState<string | null>(null);
+  const questionRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
   const activeCode = (assignmentCode ?? '').trim().toUpperCase();
 
@@ -160,17 +167,46 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
     };
   }, [activeCode]);
 
+  const displayUnits = useMemo(
+    () => (examPayload ? groupQuestionsForDisplay(examPayload.questions) : []),
+    [examPayload]
+  );
+
+  const activeUnitIdx = useMemo(() => {
+    const found = displayUnits.findIndex((u) => u.indices.includes(currentIndex));
+    return found >= 0 ? found : 0;
+  }, [displayUnits, currentIndex]);
+
+  const activeUnit: QuestionDisplayUnit<StudentQuestionPayload> | undefined =
+    displayUnits[activeUnitIdx];
+
   const currentQuestion = examPayload?.questions[currentIndex];
   const activeQuestionRef = useRef<StudentQuestionPayload | undefined>(currentQuestion);
   activeQuestionRef.current = currentQuestion;
+  const activeUnitRef = useRef<QuestionDisplayUnit<StudentQuestionPayload> | undefined>(activeUnit);
+  activeUnitRef.current = activeUnit;
+  const groupTickRef = useRef(0);
 
   // Per-question timer + global elapsed timer + Part time-log
   useEffect(() => {
     if (phase !== 'taking') return;
     const interval = window.setInterval(() => {
       setElapsedTotal((t) => t + 1);
+      const unit = activeUnitRef.current;
       const q = activeQuestionRef.current;
-      if (q) {
+      if (unit && unit.kind === 'group' && unit.questions.length > 0) {
+        const targetQ = unit.questions[groupTickRef.current % unit.questions.length];
+        groupTickRef.current += 1;
+        setTimeSpentByQ((prev) => ({
+          ...prev,
+          [targetQ.id]: (prev[targetQ.id] ?? 0) + 1,
+        }));
+        const partKey = getPartTimeKey(targetQ);
+        setTimeLogByPart((prev) => ({
+          ...prev,
+          [partKey]: (prev[partKey] ?? 0) + 1,
+        }));
+      } else if (q) {
         setTimeSpentByQ((prev) => ({
           ...prev,
           [q.id]: (prev[q.id] ?? 0) + 1,
@@ -650,67 +686,173 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
   // --------------------------------------------------------------------------
   // STEP 2: ACTIVE CBT EXAM ROOM
   // --------------------------------------------------------------------------
-  if (!examPayload || !currentQuestion) return null;
+  if (!examPayload || !currentQuestion || !activeUnit) return null;
 
   const limitSec = examPayload.assignment.time_limit_minutes * 60;
   const remainingSec = Math.max(0, limitSec - elapsedTotal);
   const isOverTime = elapsedTotal > limitSec;
-  const hasPassage = Boolean(currentQuestion.passage_text) || currentQuestion.part >= 6;
+  const isAudioGroup = activeUnit.kind === 'group';
+  const groupQuestions = activeUnit.questions;
+  const hasPassage = isAudioGroup
+    ? Boolean(activeUnit.sharedPassageText)
+    : Boolean(currentQuestion.passage_text) || currentQuestion.part >= 6;
   const isAllPart5 = examPayload.questions.every((q) => q.part === 5);
 
-  // Group consecutive Part 3/4 questions sharing the same audio_url so students see all 3 questions together
-  let groupStartIdx = currentIndex;
-  let groupEndIdx = currentIndex;
-  if (
-    (currentQuestion.part === 3 || currentQuestion.part === 4) &&
-    currentQuestion.audio_url
-  ) {
-    while (
-      groupStartIdx > 0 &&
-      examPayload.questions[groupStartIdx - 1].part === currentQuestion.part &&
-      examPayload.questions[groupStartIdx - 1].audio_url === currentQuestion.audio_url
-    ) {
-      groupStartIdx -= 1;
+  const prevUnit = activeUnitIdx > 0 ? displayUnits[activeUnitIdx - 1] : undefined;
+  const nextUnit =
+    activeUnitIdx < displayUnits.length - 1 ? displayUnits[activeUnitIdx + 1] : undefined;
+
+  const jumpToQuestion = (idx: number, qId?: string) => {
+    setCurrentIndex(idx);
+    if (qId) {
+      setHighlightedQId(qId);
+      window.requestAnimationFrame(() => {
+        questionRefs.current[qId]?.scrollIntoView({
+          behavior: 'smooth',
+          block: 'center',
+        });
+      });
+    } else {
+      setHighlightedQId(null);
     }
-    while (
-      groupEndIdx < examPayload.questions.length - 1 &&
-      examPayload.questions[groupEndIdx + 1].part === currentQuestion.part &&
-      examPayload.questions[groupEndIdx + 1].audio_url === currentQuestion.audio_url
-    ) {
-      groupEndIdx += 1;
-    }
-  }
-  const isAudioGroup = groupEndIdx > groupStartIdx;
-  const groupQuestions = examPayload.questions.slice(groupStartIdx, groupEndIdx + 1);
+  };
+
+  const renderGroupInstructionBanner = () => {
+    if (!isAudioGroup) return null;
+    const rangeLabel =
+      activeUnit.startNumber === activeUnit.endNumber
+        ? `Câu ${activeUnit.startNumber}`
+        : `Câu ${activeUnit.startNumber} – ${activeUnit.endNumber}`;
+    const qRangePhrase =
+      activeUnit.startNumber === activeUnit.endNumber
+        ? `câu ${activeUnit.startNumber}`
+        : `câu ${activeUnit.startNumber} đến câu ${activeUnit.endNumber}`;
+
+    return (
+      <div className="bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-xl px-4 py-3 shadow-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-xs font-bold uppercase tracking-wider bg-white/20 px-2.5 py-0.5 rounded-full">
+            PART {activeUnit.part} · {rangeLabel}
+          </span>
+          <span className="text-[11px] font-medium text-blue-100">
+            Hiển thị cùng lúc {groupQuestions.length} câu trong đoạn nghe
+          </span>
+        </div>
+        <p className="text-xs sm:text-sm text-blue-50 mt-1.5 font-medium">
+          {activeUnit.part === 3
+            ? `Nghe đoạn hội thoại dưới đây và trả lời ${groupQuestions.length} câu hỏi từ ${qRangePhrase}.`
+            : `Nghe bài nói ngắn dưới đây và trả lời ${groupQuestions.length} câu hỏi từ ${qRangePhrase}.`}
+        </p>
+      </div>
+    );
+  };
+
+  const renderStickySharedAudio = (extraStickyClass = 'sticky top-[74px] z-20') => {
+    if (!isAudioGroup) return null;
+    const anchorQ = groupQuestions[0];
+    const audioRangeLabel =
+      activeUnit.startNumber === activeUnit.endNumber
+        ? `Audio cho câu ${activeUnit.startNumber}`
+        : `Audio cho câu ${activeUnit.startNumber} – ${activeUnit.endNumber}`;
+
+    return (
+      <div
+        className={`${extraStickyClass} bg-white/95 backdrop-blur-xs border border-blue-200 rounded-xl p-3.5 shadow-sm space-y-2`}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs font-bold text-blue-900">{audioRangeLabel}</span>
+          <span className="text-[11px] text-slate-500">
+            Dùng chung cho {groupQuestions.length} câu bên dưới
+          </span>
+        </div>
+        {activeUnit.sharedAudioUrl ? (
+          <AudioPlayer
+            key={anchorQ.id}
+            audioUrl={activeUnit.sharedAudioUrl}
+            replayCount={audioReplays[anchorQ.id] ?? 0}
+            onIncrementReplay={() =>
+              setAudioReplays((prev) => {
+                const next = { ...prev };
+                for (const gq of groupQuestions) {
+                  next[gq.id] = (next[gq.id] ?? 0) + 1;
+                }
+                return next;
+              })
+            }
+          />
+        ) : (
+          <div className="px-3 py-2 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-800">
+            Cụm câu hỏi này chưa gắn file Audio MP3.
+          </div>
+        )}
+      </div>
+    );
+  };
 
   const renderQuestionCard = (
     q: StudentQuestionPayload,
     idx: number,
-    compact = false,
-    hideAudio = false
+    options?: {
+      compact?: boolean;
+      hideAudio?: boolean;
+      groupPos?: number;
+      groupTotal?: number;
+    }
   ) => {
+    const compact = options?.compact ?? false;
+    const hideAudio = options?.hideAudio ?? false;
     const picked = answers[q.id];
     const isLucky = Boolean(luckyGuesses[q.id]);
+    const isFocusedInGroup = highlightedQId === q.id && isAudioGroup;
     const visibleChoices = getChoicesForPart(q.part);
+    const displayNum = extractQuestionNumber(q, idx + 1);
+
+    const cardBorderClass = isFocusedInGroup
+      ? 'border-blue-500 ring-2 ring-blue-400/50 bg-blue-50/10'
+      : isLucky
+        ? 'border-amber-400 bg-amber-50/20'
+        : picked
+          ? 'border-emerald-300 bg-emerald-50/15'
+          : compact && idx === currentIndex
+            ? 'border-blue-400'
+            : 'border-slate-200';
 
     return (
       <div
         key={q.id}
+        ref={(el) => {
+          questionRefs.current[q.id] = el;
+        }}
         onClick={() => {
           if (compact) setCurrentIndex(idx);
+          if (isFocusedInGroup) setHighlightedQId(null);
         }}
-        className={`bg-white border rounded-xl p-5 space-y-4 transition-colors ${
-          compact && idx === currentIndex
-            ? 'border-blue-500 ring-1 ring-blue-500'
-            : 'border-slate-200'
-        }`}
+        className={`bg-white border rounded-xl ${
+          options?.groupTotal ? 'p-4 space-y-3' : 'p-5 space-y-4'
+        } transition-all ${cardBorderClass}`}
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <span className="px-2.5 py-0.5 text-xs font-bold bg-slate-900 text-white rounded-md">
-              Câu {idx + 1} • Part {q.part}
+              Câu {displayNum}
             </span>
-            <span className="text-xs text-slate-400">{q.source_label}</span>
+            {options?.groupTotal ? (
+              <span className="text-xs font-medium text-slate-500">
+                (Câu {Number(options.groupPos ?? 0) + 1}/{options.groupTotal} trong đoạn nghe)
+              </span>
+            ) : (
+              <span className="px-2 py-0.5 text-[11px] font-semibold bg-blue-50 text-blue-700 border border-blue-200 rounded">
+                Part {q.part}
+              </span>
+            )}
+            {q.source_label ? (
+              <span className="text-[11px] text-slate-400">{q.source_label}</span>
+            ) : null}
+            {picked ? (
+              <span className="px-2 py-0.5 text-[10px] font-bold bg-emerald-100 text-emerald-800 rounded-full">
+                Đã chọn {picked}
+              </span>
+            ) : null}
           </div>
 
           <button
@@ -731,7 +873,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
           </button>
         </div>
 
-        {/* Audio Player for Listening Parts */}
+        {/* Audio Player for standalone Listening Parts (1 & 2) */}
         {q.audio_url && !hideAudio ? (
           <AudioPlayer
             audioUrl={q.audio_url}
@@ -742,26 +884,36 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
           />
         ) : null}
 
-        <p className="text-base font-medium text-slate-900 leading-relaxed whitespace-pre-line">
+        <p
+          className={`${
+            options?.groupTotal ? 'text-sm sm:text-[15px]' : 'text-base'
+          } font-medium text-slate-900 leading-relaxed whitespace-pre-line`}
+        >
           {q.question_text}
         </p>
 
-        <div className="grid grid-cols-1 gap-2">
+        <div className={`grid grid-cols-1 ${options?.groupTotal ? 'sm:grid-cols-2' : ''} gap-2`}>
           {visibleChoices.map((opt) => {
             const active = picked === opt;
             return (
               <button
                 key={opt}
                 type="button"
-                onClick={() => handleSelectOption(q.id, opt)}
-                className={`w-full text-left px-4 py-3 rounded-xl border transition-all flex items-center gap-3 ${
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setCurrentIndex(idx);
+                  handleSelectOption(q.id, opt);
+                }}
+                className={`w-full text-left px-3.5 ${
+                  options?.groupTotal ? 'py-2.5' : 'py-3'
+                } rounded-xl border transition-all flex items-center gap-2.5 ${
                   active
                     ? 'bg-blue-50 border-blue-500 text-blue-950 font-medium'
                     : 'bg-white border-slate-200 text-slate-800 hover:border-blue-300 hover:bg-slate-50'
                 }`}
               >
                 <span
-                  className={`w-7 h-7 rounded-lg border flex items-center justify-center text-xs font-bold shrink-0 ${
+                  className={`w-6 h-6 rounded-lg border flex items-center justify-center text-xs font-bold shrink-0 ${
                     active
                       ? 'bg-blue-600 text-white border-blue-600'
                       : 'bg-slate-100 text-slate-700 border-slate-200'
@@ -769,7 +921,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                 >
                   {opt}
                 </span>
-                <span className="text-sm">{q.options[opt]}</span>
+                <span className="text-xs sm:text-sm">{q.options[opt]}</span>
               </button>
             );
           })}
@@ -887,30 +1039,81 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
           </div>
         ) : null}
 
-        {/* Navigator Pills */}
+        {/* Grouped Question Navigator */}
         {part5Layout === 'single' ? (
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-            {examPayload.questions.map((q, idx) => {
-              const isCurr = idx === currentIndex;
-              const inActiveGroup = isAudioGroup && idx >= groupStartIdx && idx <= groupEndIdx;
-              const isDone = Boolean(answers[q.id]);
-              const isFlag = Boolean(luckyGuesses[q.id]);
+          <div className="flex flex-wrap items-center gap-2 pb-1">
+            {displayUnits.map((unit, uIdx) => {
+              const isUnitActive = uIdx === activeUnitIdx;
+              if (unit.kind === 'group' && unit.questions.length > 1) {
+                return (
+                  <div
+                    key={`nav-grp-${unit.indices[0]}`}
+                    className={`inline-flex items-center gap-1 p-1 rounded-xl border transition-colors ${
+                      isUnitActive
+                        ? 'bg-blue-50/70 border-blue-300'
+                        : 'bg-white border-slate-200'
+                    }`}
+                    title={`Part ${unit.part} (Câu ${unit.startNumber}–${unit.endNumber})`}
+                  >
+                    <span className="px-1.5 text-[10px] font-bold text-slate-400">
+                      P{unit.part}
+                    </span>
+                    {unit.questions.map((gq, offset) => {
+                      const qIdx = unit.indices[offset];
+                      const qNum = extractQuestionNumber(gq, qIdx + 1);
+                      const isDone = Boolean(answers[gq.id]);
+                      const isFlag = Boolean(luckyGuesses[gq.id]);
+                      const isFocused = isUnitActive && qIdx === currentIndex;
+                      return (
+                        <button
+                          key={gq.id}
+                          type="button"
+                          onClick={() => jumpToQuestion(qIdx, gq.id)}
+                          className={`min-w-[34px] h-7 px-2 rounded-lg text-xs font-semibold border tabular-nums flex items-center justify-center gap-1 ${
+                            isFocused
+                              ? 'bg-blue-600 text-white border-blue-600'
+                              : isDone
+                                ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
+                                : isUnitActive
+                                  ? 'bg-white text-blue-800 border-blue-200 hover:bg-blue-100/50'
+                                  : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                          }`}
+                        >
+                          <span>{qNum}</span>
+                          {isFlag ? (
+                            <span
+                              className={`w-1.5 h-1.5 rounded-full ${
+                                isFocused ? 'bg-amber-300' : 'bg-amber-500'
+                              }`}
+                            />
+                          ) : null}
+                        </button>
+                      );
+                    })}
+                  </div>
+                );
+              }
+
+              const singleQ = unit.questions[0];
+              const qIdx = unit.indices[0];
+              const qNum = extractQuestionNumber(singleQ, qIdx + 1);
+              const isCurr = qIdx === currentIndex;
+              const isDone = Boolean(answers[singleQ.id]);
+              const isFlag = Boolean(luckyGuesses[singleQ.id]);
               return (
                 <button
-                  key={q.id}
+                  key={singleQ.id}
                   type="button"
-                  onClick={() => setCurrentIndex(idx)}
-                  className={`min-w-[38px] h-8 px-2.5 rounded-lg text-xs font-semibold border tabular-nums flex items-center justify-center gap-1 ${
+                  onClick={() => jumpToQuestion(qIdx)}
+                  className={`min-w-[38px] h-9 px-2.5 rounded-xl text-xs font-semibold border tabular-nums flex items-center justify-center gap-1 ${
                     isCurr
                       ? 'bg-blue-600 text-white border-blue-600'
-                      : inActiveGroup
-                        ? 'bg-blue-50 text-blue-800 border-blue-300 ring-1 ring-blue-300'
-                        : isDone
-                          ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
-                          : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                      : isDone
+                        ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
+                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
                   }`}
                 >
-                  <span>{idx + 1}</span>
+                  <span>{qNum}</span>
                   {isFlag ? (
                     <span
                       className={`w-1.5 h-1.5 rounded-full ${
@@ -927,7 +1130,9 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
         {/* Content Area */}
         {part5Layout === 'list' && isAllPart5 ? (
           <div className="max-w-3xl mx-auto space-y-4">
-            {examPayload.questions.map((q, idx) => renderQuestionCard(q, idx, true))}
+            {examPayload.questions.map((q, idx) =>
+              renderQuestionCard(q, idx, { compact: true })
+            )}
             <div className="flex justify-end pt-2">
               <button
                 type="button"
@@ -940,143 +1145,123 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
             </div>
           </div>
         ) : hasPassage ? (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-            <div className="lg:col-span-6 bg-white border border-slate-200 rounded-xl p-5 lg:max-h-[calc(100vh-210px)] lg:overflow-y-auto clean-scroll">
-              <div className="flex items-center justify-between pb-2.5 mb-3 border-b border-slate-100">
-                <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                  Đoạn văn Part {currentQuestion.part}
-                </span>
-                <span className="text-xs text-slate-400">{currentQuestion.source_label}</span>
-              </div>
-              <div className="text-[15px] leading-7 text-slate-800 whitespace-pre-line">
-                {currentQuestion.passage_text}
-              </div>
-            </div>
-
-            <div className="lg:col-span-6 space-y-4">
-              {isAudioGroup && currentQuestion.audio_url ? (
-                <div className="bg-blue-50/50 border border-blue-200 rounded-xl p-4 space-y-2">
-                  <div className="text-xs font-semibold text-blue-900">
-                    Audio chung (Câu {groupStartIdx + 1}–{groupEndIdx + 1} • Part{' '}
-                    {currentQuestion.part})
+          <div className="space-y-4">
+            {renderGroupInstructionBanner()}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+              <div className="lg:col-span-5 space-y-3 lg:sticky lg:top-[80px]">
+                {renderStickySharedAudio('')}
+                <div className="bg-white border border-slate-200 rounded-xl p-5 lg:max-h-[calc(100vh-260px)] lg:overflow-y-auto clean-scroll">
+                  <div className="flex items-center justify-between pb-2.5 mb-3 border-b border-slate-100">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                      {isAudioGroup
+                        ? `Bảng biểu / Hình ảnh Part ${activeUnit.part}`
+                        : `Đoạn văn Part ${currentQuestion.part}`}
+                    </span>
+                    <span className="text-xs text-slate-400">
+                      {isAudioGroup
+                        ? `Câu ${activeUnit.startNumber}–${activeUnit.endNumber}`
+                        : currentQuestion.source_label}
+                    </span>
                   </div>
-                  <AudioPlayer
-                    key={groupQuestions[0].id}
-                    audioUrl={currentQuestion.audio_url}
-                    replayCount={audioReplays[groupQuestions[0].id] ?? 0}
-                    onIncrementReplay={() =>
-                      setAudioReplays((prev) => ({
-                        ...prev,
-                        [groupQuestions[0].id]: (prev[groupQuestions[0].id] ?? 0) + 1,
-                      }))
-                    }
-                  />
+                  <div className="text-[15px] leading-7 text-slate-800 whitespace-pre-line">
+                    {isAudioGroup
+                      ? activeUnit.sharedPassageText
+                      : currentQuestion.passage_text}
+                  </div>
                 </div>
-              ) : null}
-              {isAudioGroup
-                ? groupQuestions.map((gq, offset) =>
-                    renderQuestionCard(gq, groupStartIdx + offset, true, true)
-                  )
-                : renderQuestionCard(currentQuestion, currentIndex, false)}
-              <div className="flex items-center justify-between">
-                <button
-                  type="button"
-                  disabled={(isAudioGroup ? groupStartIdx : currentIndex) === 0}
-                  onClick={() =>
-                    setCurrentIndex(
-                      Math.max(0, (isAudioGroup ? groupStartIdx : currentIndex) - 1)
+              </div>
+
+              <div className="lg:col-span-7 space-y-3">
+                {isAudioGroup
+                  ? groupQuestions.map((gq, offset) =>
+                      renderQuestionCard(gq, activeUnit.indices[offset], {
+                        compact: true,
+                        hideAudio: true,
+                        groupPos: offset,
+                        groupTotal: groupQuestions.length,
+                      })
                     )
-                  }
-                  className="inline-flex items-center gap-1 px-4 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 disabled:opacity-40"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                  <span>Câu trước</span>
-                </button>
-                {(isAudioGroup ? groupEndIdx : currentIndex) <
-                examPayload.questions.length - 1 ? (
+                  : renderQuestionCard(currentQuestion, currentIndex)}
+                <div className="flex items-center justify-between pt-1">
                   <button
                     type="button"
-                    onClick={() =>
-                      setCurrentIndex(
-                        Math.min(
-                          examPayload.questions.length - 1,
-                          (isAudioGroup ? groupEndIdx : currentIndex) + 1
-                        )
-                      )
-                    }
-                    className="inline-flex items-center gap-1 px-4 py-2 text-xs font-semibold text-white bg-slate-900 rounded-lg hover:bg-slate-800"
+                    disabled={!prevUnit}
+                    onClick={() => {
+                      if (prevUnit) jumpToQuestion(prevUnit.indices[0]);
+                    }}
+                    className="inline-flex items-center gap-1 px-4 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 disabled:opacity-40"
                   >
-                    <span>Câu tiếp</span>
-                    <ChevronRight className="w-4 h-4" />
+                    <ChevronLeft className="w-4 h-4" />
+                    <span>{isAudioGroup ? 'Đoạn trước' : 'Câu trước'}</span>
                   </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setConfirmSubmitOpen(true)}
-                    className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700"
-                  >
-                    <Send className="w-3.5 h-3.5" />
-                    <span>Nộp bài</span>
-                  </button>
-                )}
+                  {nextUnit ? (
+                    <button
+                      type="button"
+                      onClick={() => jumpToQuestion(nextUnit.indices[0])}
+                      className="inline-flex items-center gap-1 px-4 py-2 text-xs font-semibold text-white bg-slate-900 rounded-lg hover:bg-slate-800"
+                    >
+                      <span>
+                        {nextUnit.kind === 'group'
+                          ? nextUnit.startNumber === nextUnit.endNumber
+                            ? `Đoạn tiếp theo (Câu ${nextUnit.startNumber})`
+                            : `Đoạn tiếp theo (Câu ${nextUnit.startNumber}–${nextUnit.endNumber})`
+                          : 'Câu tiếp theo'}
+                      </span>
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmSubmitOpen(true)}
+                      className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700"
+                    >
+                      <Send className="w-3.5 h-3.5" />
+                      <span>Nộp bài</span>
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
           </div>
         ) : (
-          <div className="max-w-3xl mx-auto space-y-4">
-            {isAudioGroup && currentQuestion.audio_url ? (
-              <div className="bg-blue-50/50 border border-blue-200 rounded-xl p-4 space-y-2">
-                <div className="text-xs font-semibold text-blue-900">
-                  Audio chung (Câu {groupStartIdx + 1}–{groupEndIdx + 1} • Part{' '}
-                  {currentQuestion.part})
-                </div>
-                <AudioPlayer
-                  key={groupQuestions[0].id}
-                  audioUrl={currentQuestion.audio_url}
-                  replayCount={audioReplays[groupQuestions[0].id] ?? 0}
-                  onIncrementReplay={() =>
-                    setAudioReplays((prev) => ({
-                      ...prev,
-                      [groupQuestions[0].id]: (prev[groupQuestions[0].id] ?? 0) + 1,
-                    }))
-                  }
-                />
-              </div>
-            ) : null}
+          <div className={`${isAudioGroup ? 'max-w-4xl' : 'max-w-3xl'} mx-auto space-y-3`}>
+            {renderGroupInstructionBanner()}
+            {renderStickySharedAudio()}
             {isAudioGroup
               ? groupQuestions.map((gq, offset) =>
-                  renderQuestionCard(gq, groupStartIdx + offset, true, true)
+                  renderQuestionCard(gq, activeUnit.indices[offset], {
+                    compact: true,
+                    hideAudio: true,
+                    groupPos: offset,
+                    groupTotal: groupQuestions.length,
+                  })
                 )
-              : renderQuestionCard(currentQuestion, currentIndex, false)}
-            <div className="flex items-center justify-between">
+              : renderQuestionCard(currentQuestion, currentIndex)}
+            <div className="flex items-center justify-between pt-1">
               <button
                 type="button"
-                disabled={(isAudioGroup ? groupStartIdx : currentIndex) === 0}
-                onClick={() =>
-                  setCurrentIndex(
-                    Math.max(0, (isAudioGroup ? groupStartIdx : currentIndex) - 1)
-                  )
-                }
+                disabled={!prevUnit}
+                onClick={() => {
+                  if (prevUnit) jumpToQuestion(prevUnit.indices[0]);
+                }}
                 className="inline-flex items-center gap-1 px-4 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 disabled:opacity-40"
               >
                 <ChevronLeft className="w-4 h-4" />
-                <span>Câu trước</span>
+                <span>{isAudioGroup ? 'Đoạn trước' : 'Câu trước'}</span>
               </button>
-              {(isAudioGroup ? groupEndIdx : currentIndex) <
-              examPayload.questions.length - 1 ? (
+              {nextUnit ? (
                 <button
                   type="button"
-                  onClick={() =>
-                    setCurrentIndex(
-                      Math.min(
-                        examPayload.questions.length - 1,
-                        (isAudioGroup ? groupEndIdx : currentIndex) + 1
-                      )
-                    )
-                  }
+                  onClick={() => jumpToQuestion(nextUnit.indices[0])}
                   className="inline-flex items-center gap-1 px-4 py-2 text-xs font-semibold text-white bg-slate-900 rounded-lg hover:bg-slate-800"
                 >
-                  <span>Câu tiếp</span>
+                  <span>
+                    {nextUnit.kind === 'group'
+                      ? nextUnit.startNumber === nextUnit.endNumber
+                        ? `Đoạn tiếp theo (Câu ${nextUnit.startNumber})`
+                        : `Đoạn tiếp theo (Câu ${nextUnit.startNumber}–${nextUnit.endNumber})`
+                      : 'Câu tiếp theo'}
+                  </span>
                   <ChevronRight className="w-4 h-4" />
                 </button>
               ) : (

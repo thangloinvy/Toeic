@@ -76,6 +76,25 @@ function expandLabelsForAudioAsset(baseName: string): string[] {
   return [`${baseName} – Câu 1`, `${baseName} – Câu 2`, `${baseName} – Câu 3`];
 }
 
+interface Group3DraftItem {
+  source_label: string;
+  question_text: string;
+  A: string;
+  B: string;
+  C: string;
+  D: string;
+  correct_option: AnswerOption;
+  explanation: string;
+}
+
+function makeEmptyGroup3Items(): Group3DraftItem[] {
+  return [
+    { source_label: 'Q32', question_text: '', A: '', B: '', C: '', D: '', correct_option: 'A', explanation: '' },
+    { source_label: 'Q33', question_text: '', A: '', B: '', C: '', D: '', correct_option: 'A', explanation: '' },
+    { source_label: 'Q34', question_text: '', A: '', B: '', C: '', D: '', correct_option: 'A', explanation: '' },
+  ];
+}
+
 function sortQuestionsByToeicPart<T extends { part: ToeicPart }>(items: T[]): T[] {
   return items
     .map((item, idx) => ({ item, idx }))
@@ -109,10 +128,16 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
   const [editingQuestionIdx, setEditingQuestionIdx] = useState<number | null>(null);
   const [editingDraft, setEditingDraft] = useState<EditableQuestionDraft | null>(null);
 
-  const [sourceMode, setSourceMode] = useState<'error_bank' | 'manual' | 'bulk'>('error_bank');
+  const [sourceMode, setSourceMode] = useState<'error_bank' | 'manual' | 'group3' | 'bulk'>('error_bank');
   const [selectedEbIds, setSelectedEbIds] = useState<Record<string, boolean>>({});
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState('');
+
+  // Group 3 questions (Part 3 / Part 4 shared audio & optional graphic)
+  const [grpPart, setGrpPart] = useState<3 | 4>(3);
+  const [grpAudio, setGrpAudio] = useState('');
+  const [grpPassage, setGrpPassage] = useState('');
+  const [grpItems, setGrpItems] = useState<Group3DraftItem[]>(() => makeEmptyGroup3Items());
 
   // Manual question form
   const [mPart, setMPart] = useState<ToeicPart>(5);
@@ -152,6 +177,9 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
     setEditingQuestionIdx(null);
     setEditingDraft(null);
     setViewMode(initialViewMode);
+    setGrpAudio('');
+    setGrpPassage('');
+    setGrpItems(makeEmptyGroup3Items());
 
     if (editingAssignment) {
       setTitle(editingAssignment.title);
@@ -167,6 +195,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
         sorted.map((q) => ({
           id: q.id,
           part: q.part,
+          group_id: q.group_id ?? null,
           source_label: q.source_label,
           passage_text: q.passage_text ?? null,
           audio_url: q.audio_url ?? null,
@@ -279,6 +308,45 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
     }
     setMExpl('');
     setMEvidence('');
+  };
+
+  const handleAddGroup3Questions = () => {
+    const filled = grpItems.filter((item) => item.question_text.trim().length > 0);
+    if (filled.length === 0) {
+      setFormError('Vui lòng nhập ít nhất 1 câu hỏi trong cụm 3 câu trước khi thêm.');
+      return;
+    }
+    setFormError('');
+    const sharedGroupId = `grp-${Date.now().toString(36)}`;
+    const sharedAudioUrl = resolveAudioUrl(
+      grpAudio.trim() || null,
+      ghReleaseInput.trim() || undefined
+    );
+    const sharedPassage = grpPassage.trim() || null;
+
+    const toAdd: EditableQuestionDraft[] = grpItems.map((item, idx) => ({
+      part: grpPart,
+      group_id: sharedGroupId,
+      source_label: item.source_label.trim() || `Part ${grpPart} – Câu ${idx + 1}`,
+      passage_text: sharedPassage,
+      audio_url: sharedAudioUrl,
+      question_text:
+        item.question_text.trim() || `[Listening Part ${grpPart}] Câu hỏi #${idx + 1}`,
+      options: {
+        A: item.A.trim() || 'Option A',
+        B: item.B.trim() || 'Option B',
+        C: item.C.trim() || 'Option C',
+        D: item.D.trim() || 'Option D',
+      },
+      correct_option: item.correct_option,
+      explanation: item.explanation.trim(),
+      evidence_sentence: null,
+    }));
+
+    setQuestions((prev) => sortQuestionsByToeicPart([...prev, ...toAdd]));
+    setGrpAudio('');
+    setGrpPassage('');
+    setGrpItems(makeEmptyGroup3Items());
   };
 
   const bulkPreview = useMemo(() => {
@@ -427,7 +495,6 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
       }
 
       // 2) Create draft questions for any remaining unconsumed MP3 clips
-      let createdGroupListening = false;
       ghAssets.forEach((asset, aIdx) => {
         if (consumedAssets.has(aIdx)) return;
         const base = asset.name.replace(/\.[^.]+$/, '');
@@ -437,11 +504,12 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
             : ghTargetPart;
 
         if (resolvedPart === 3 || resolvedPart === 4) {
-          createdGroupListening = true;
           const labels = expandLabelsForAudioAsset(base);
+          const autoGroupId = `grp-${aIdx}-${Date.now().toString(36)}`;
           labels.forEach((label) => {
             next.push({
               part: resolvedPart,
+              group_id: autoGroupId,
               source_label: label,
               passage_text: null,
               audio_url: asset.downloadUrl,
@@ -478,7 +546,6 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
           createdCount += 1;
         }
       });
-      void createdGroupListening;
       return sortQuestionsByToeicPart(next);
     });
 
@@ -787,6 +854,18 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
               >
                 <Plus className="w-3.5 h-3.5 text-slate-600" />
                 <span>Nhập tay từng câu</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setSourceMode('group3')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium ${
+                  sourceMode === 'group3'
+                    ? 'bg-white text-blue-900 shadow-xs'
+                    : 'text-slate-600'
+                }`}
+              >
+                <Layers className="w-3.5 h-3.5 text-indigo-600" />
+                <span>Cụm 3 câu (P3/P4)</span>
               </button>
             </div>
 
@@ -1145,6 +1224,198 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Thêm câu này vào đề</span>
+                </button>
+              </div>
+            </div>
+          ) : null}
+
+          {sourceMode === 'group3' ? (
+            <div className="border border-blue-200 rounded-xl p-3.5 space-y-3 bg-blue-50/20">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-xs font-bold text-blue-950">
+                  Thêm cụm 3 câu dùng chung 1 Audio (hiển thị cả 3 câu cùng lúc cho học sinh)
+                </div>
+                <div className="flex items-center gap-1.5">
+                  {([3, 4] as const).map((p) => (
+                    <button
+                      key={p}
+                      type="button"
+                      onClick={() => setGrpPart(p)}
+                      className={`px-3 py-1 text-xs font-bold rounded-lg border ${
+                        grpPart === p
+                          ? 'bg-blue-600 text-white border-blue-600'
+                          : 'bg-white text-slate-700 border-slate-200'
+                      }`}
+                    >
+                      Part {p}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="space-y-1">
+                  <label className="block text-[11px] font-medium text-slate-600">
+                    1 Audio MP3 chung cho cả 3 câu *
+                  </label>
+                  <div className="flex gap-1.5">
+                    <input
+                      type="text"
+                      value={grpAudio}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setGrpAudio(val);
+                        const range = extractAudioRangeNumbers(val.replace(/\.[^.]+$/, ''));
+                        if (range && range.length >= 3) {
+                          setGrpItems((prev) =>
+                            prev.map((it, idx) => ({
+                              ...it,
+                              source_label: `Q${range[idx] ?? idx + 1}`,
+                            }))
+                          );
+                        }
+                      }}
+                      placeholder="VD: 2022-T1-32-34.mp3, link GitHub Release, hoặc tts://..."
+                      className="flex-1 px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg"
+                    />
+                    {ghAssets.length > 0 ? (
+                      <select
+                        value=""
+                        onChange={(e) => {
+                          const url = e.target.value;
+                          if (!url) return;
+                          setGrpAudio(url);
+                          const matchedAsset = ghAssets.find((a) => a.downloadUrl === url);
+                          const range = matchedAsset
+                            ? extractAudioRangeNumbers(matchedAsset.name.replace(/\.[^.]+$/, ''))
+                            : null;
+                          if (range && range.length >= 3) {
+                            setGrpItems((prev) =>
+                              prev.map((it, idx) => ({
+                                ...it,
+                                source_label: `Q${range[idx] ?? idx + 1}`,
+                              }))
+                            );
+                          }
+                        }}
+                        className="px-2 py-1.5 text-xs bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-lg font-medium"
+                      >
+                        <option value="">Chọn từ Release</option>
+                        {ghAssets.map((a) => (
+                          <option key={a.downloadUrl} value={a.downloadUrl}>
+                            {a.name}
+                          </option>
+                        ))}
+                      </select>
+                    ) : null}
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  <label className="block text-[11px] font-medium text-slate-600">
+                    Bảng biểu / Nội dung Graphic đính kèm chung (nếu có)
+                  </label>
+                  <textarea
+                    rows={1}
+                    value={grpPassage}
+                    onChange={(e) => setGrpPassage(e.target.value)}
+                    placeholder="Dán nội dung bảng biểu / lịch trình cho câu Look at the graphic..."
+                    className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-2.5 max-h-80 overflow-y-auto clean-scroll pr-1">
+                {grpItems.map((item, idx) => (
+                  <div
+                    key={idx}
+                    className="p-3 bg-white border border-slate-200 rounded-xl space-y-2"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="px-2 py-0.5 text-[11px] font-bold bg-slate-900 text-white rounded">
+                          Câu {idx + 1}/3
+                        </span>
+                        <input
+                          type="text"
+                          value={item.source_label}
+                          onChange={(e) =>
+                            setGrpItems((prev) =>
+                              prev.map((g, i) =>
+                                i === idx ? { ...g, source_label: e.target.value } : g
+                              )
+                            )
+                          }
+                          placeholder={`Mã câu (VD: Q${32 + idx})`}
+                          className="w-28 px-2 py-1 text-xs font-semibold border border-slate-200 rounded"
+                        />
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <span className="text-[11px] text-slate-500 mr-1">Đúng:</span>
+                        {(['A', 'B', 'C', 'D'] as const).map((opt) => (
+                          <button
+                            key={opt}
+                            type="button"
+                            onClick={() =>
+                              setGrpItems((prev) =>
+                                prev.map((g, i) =>
+                                  i === idx ? { ...g, correct_option: opt } : g
+                                )
+                              )
+                            }
+                            className={`w-6 h-6 text-[11px] font-bold rounded border ${
+                              item.correct_option === opt
+                                ? 'bg-emerald-600 text-white border-emerald-600'
+                                : 'bg-white text-slate-700 border-slate-200'
+                            }`}
+                          >
+                            {opt}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <input
+                      type="text"
+                      value={item.question_text}
+                      onChange={(e) =>
+                        setGrpItems((prev) =>
+                          prev.map((g, i) =>
+                            i === idx ? { ...g, question_text: e.target.value } : g
+                          )
+                        )
+                      }
+                      placeholder={`Nội dung câu hỏi ${idx + 1} (VD: Where does the conversation take place?)`}
+                      className="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg"
+                    />
+
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                      {(['A', 'B', 'C', 'D'] as const).map((opt) => (
+                        <input
+                          key={opt}
+                          type="text"
+                          value={item[opt]}
+                          onChange={(e) =>
+                            setGrpItems((prev) =>
+                              prev.map((g, i) => (i === idx ? { ...g, [opt]: e.target.value } : g))
+                            )
+                          }
+                          placeholder={`Đáp án ${opt}`}
+                          className="px-2 py-1 text-xs border border-slate-200 rounded-lg"
+                        />
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={handleAddGroup3Questions}
+                  className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-semibold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Thêm cụm 3 câu vào đề</span>
                 </button>
               </div>
             </div>
