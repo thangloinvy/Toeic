@@ -149,24 +149,41 @@ alter table public.submission_answers enable row level security;
 alter table public.error_bank enable row level security;
 alter table public.vocab_cards enable row level security;
 
+-- Cấp quyền thao tác bảng cho role authenticated (RLS vẫn lọc chặt theo teacher_id = auth.uid())
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on
+  public.students,
+  public.score_checkpoints,
+  public.assignments,
+  public.questions,
+  public.submissions,
+  public.submission_answers,
+  public.error_bank,
+  public.vocab_cards
+to authenticated;
+
+drop policy if exists "Teacher manages own students" on public.students;
 create policy "Teacher manages own students"
   on public.students for all
   to authenticated
   using (teacher_id = auth.uid())
   with check (teacher_id = auth.uid());
 
+drop policy if exists "Teacher manages own checkpoints" on public.score_checkpoints;
 create policy "Teacher manages own checkpoints"
   on public.score_checkpoints for all
   to authenticated
   using (teacher_id = auth.uid())
   with check (teacher_id = auth.uid());
 
+drop policy if exists "Teacher manages own assignments" on public.assignments;
 create policy "Teacher manages own assignments"
   on public.assignments for all
   to authenticated
   using (teacher_id = auth.uid())
   with check (teacher_id = auth.uid());
 
+drop policy if exists "Teacher manages questions of own assignments" on public.questions;
 create policy "Teacher manages questions of own assignments"
   on public.questions for all
   to authenticated
@@ -183,6 +200,7 @@ create policy "Teacher manages questions of own assignments"
     )
   );
 
+drop policy if exists "Teacher views and updates submissions of own assignments" on public.submissions;
 create policy "Teacher views and updates submissions of own assignments"
   on public.submissions for all
   to authenticated
@@ -199,6 +217,7 @@ create policy "Teacher views and updates submissions of own assignments"
     )
   );
 
+drop policy if exists "Teacher views submission answers of own assignments" on public.submission_answers;
 create policy "Teacher views submission answers of own assignments"
   on public.submission_answers for all
   to authenticated
@@ -217,12 +236,14 @@ create policy "Teacher views submission answers of own assignments"
     )
   );
 
+drop policy if exists "Teacher manages own error_bank" on public.error_bank;
 create policy "Teacher manages own error_bank"
   on public.error_bank for all
   to authenticated
   using (teacher_id = auth.uid())
   with check (teacher_id = auth.uid());
 
+drop policy if exists "Teacher manages own vocab_cards" on public.vocab_cards;
 create policy "Teacher manages own vocab_cards"
   on public.vocab_cards for all
   to authenticated

@@ -1,3 +1,4 @@
+import { resolveAudioUrl } from '../services/audioUrlService';
 import { AnswerOption, QuestionRecord, ToeicPart } from '../types';
 
 export type DraftQuestionInput = Omit<QuestionRecord, 'id' | 'assignment_id' | 'order_index'>;
@@ -55,7 +56,9 @@ export function parseAssignmentBulkJson(rawText: string): ParsedBulkQuestions {
         part,
         source_label: String(item.source_label ?? item.source ?? `ETS Q${idx + 1}`).trim(),
         passage_text: item.passage_text || item.passage ? String(item.passage_text ?? item.passage).trim() : null,
-        audio_url: item.audio_url ? String(item.audio_url).trim() : null,
+        audio_url: resolveAudioUrl(
+          item.audio_url ? String(item.audio_url).trim() : null
+        ),
         question_text: qText,
         options: {
           A: String(opts.A ?? item.A ?? '').trim() || 'Option A',
@@ -117,11 +120,12 @@ export function parseAssignmentBulkText(rawText: string): ParsedBulkQuestions {
       return;
     }
 
+    const blockBase = (fields['audiobase'] ?? fields['r2base'] ?? '').trim() || undefined;
     valid.push({
       part,
       source_label: (fields['source'] ?? fields['nguồn'] ?? `ETS Q${idx + 1}`).trim(),
       passage_text: (fields['passage'] ?? fields['đoạn văn'] ?? '').trim() || null,
-      audio_url: (fields['audio'] ?? '').trim() || null,
+      audio_url: resolveAudioUrl(fields['audio'] ?? null, blockBase),
       question_text: qText,
       options: {
         A: (fields['a'] ?? '').trim() || 'Option A',

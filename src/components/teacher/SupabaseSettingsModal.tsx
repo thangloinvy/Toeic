@@ -1,8 +1,14 @@
-import React, { useState } from 'react';
-import { CheckCircle2, Database, Trash2 } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { CheckCircle2, Database, FolderGit2, RefreshCw, Trash2 } from 'lucide-react';
+import {
+  fetchGitHubReleaseAudioAssets,
+  getSavedAudioBaseUrl,
+  saveAudioBaseUrl,
+} from '../../services/audioUrlService';
 import {
   clearSupabaseConfig,
   getSupabaseConfig,
+  hasSupabaseEnvConfig,
   isSupabaseConfigured,
   saveSupabaseConfig,
 } from '../../services/supabaseClient';
@@ -11,7 +17,7 @@ import { Modal } from '../ui/Modal';
 interface SupabaseSettingsModalProps {
   open: boolean;
   onClose: () => void;
-  onConfigChanged: (msg: string) => void;
+  onConfigChanged: (msg: string, requiresReauth?: boolean) => void;
 }
 
 export const SupabaseSettingsModal: React.FC<SupabaseSettingsModalProps> = ({
@@ -19,18 +25,32 @@ export const SupabaseSettingsModal: React.FC<SupabaseSettingsModalProps> = ({
   onClose,
   onConfigChanged,
 }) => {
+  const [tab, setTab] = useState<'supabase' | 'github-audio'>('supabase');
+
+  // Supabase state
   const current = getSupabaseConfig();
   const [url, setUrl] = useState(current.url);
   const [anonKey, setAnonKey] = useState(current.anonKey);
-  const hasEnv = Boolean(
-    import.meta.env.VITE_SUPABASE_URL && import.meta.env.VITE_SUPABASE_ANON_KEY
-  );
+  const hasEnv = hasSupabaseEnvConfig();
 
-  const handleSave = (e: React.FormEvent) => {
+  // GitHub Releases Audio state
+  const [audioBaseUrl, setAudioBaseUrl] = useState(() => getSavedAudioBaseUrl());
+  const [checkingGh, setCheckingGh] = useState(false);
+  const [ghCheckMsg, setGhCheckMsg] = useState('');
+  const [ghCheckErr, setGhCheckErr] = useState('');
+
+  useEffect(() => {
+    if (!open) return;
+    setAudioBaseUrl(getSavedAudioBaseUrl());
+    setGhCheckMsg('');
+    setGhCheckErr('');
+  }, [open]);
+
+  const handleSaveSupabase = (e: React.FormEvent) => {
     e.preventDefault();
     if (!url.trim() || !anonKey.trim()) return;
     saveSupabaseConfig(url, anonKey);
-    onConfigChanged('Đã lưu cấu hình Supabase Live! Hệ thống đang chuyển sang Supabase.');
+    onConfigChanged('Đã lưu cấu hình Supabase Live! Hệ thống đang chuyển sang Supabase.', true);
     onClose();
   };
 
@@ -38,139 +58,291 @@ export const SupabaseSettingsModal: React.FC<SupabaseSettingsModalProps> = ({
     clearSupabaseConfig();
     setUrl('');
     setAnonKey('');
-    onConfigChanged('Đã chuyển về Chế độ Demo cục bộ.');
+    onConfigChanged('Đã chuyển về Chế độ Demo cục bộ.', true);
     onClose();
+  };
+
+  const handleSaveAudioBase = (e: React.FormEvent) => {
+    e.preventDefault();
+    const saved = saveAudioBaseUrl(audioBaseUrl);
+    setAudioBaseUrl(saved);
+    onConfigChanged(
+      saved ? 'Đã lưu đường dẫn GitHub Releases Audio!' : 'Đã xóa đường dẫn Audio mặc định.',
+      false
+    );
+    onClose();
+  };
+
+  const handleTestGitHubRelease = async () => {
+    if (!audioBaseUrl.trim()) {
+      setGhCheckErr('Hãy dán link GitHub Release vào ô trên trước.');
+      return;
+    }
+    setCheckingGh(true);
+    setGhCheckMsg('');
+    setGhCheckErr('');
+    try {
+      const res = await fetchGitHubReleaseAudioAssets(audioBaseUrl);
+      const saved = saveAudioBaseUrl(res.downloadBaseUrl);
+      setAudioBaseUrl(saved);
+      setGhCheckMsg(
+        `Kết nối thành công Release "${res.tagName}" — tìm thấy ${res.assets.length} file audio (.mp3/.wav/.m4a)!`
+      );
+    } catch (err) {
+      setGhCheckErr(
+        err instanceof Error ? err.message : 'Không kiểm tra được GitHub Release.'
+      );
+    } finally {
+      setCheckingGh(false);
+    }
   };
 
   return (
     <Modal
       open={open}
       onClose={onClose}
-      title="Kết nối cơ sở dữ liệu Supabase"
-      subtitle="Chạy ngay bằng Demo cục bộ hoặc kết nối Supabase Project thực tế"
+      title="Kết nối Cloud (Supabase & GitHub Releases Audio)"
+      subtitle="CSDL Supabase miễn phí & kho chứa file nghe MP3 không cần thẻ trên GitHub Releases"
+      maxWidthClass="max-w-2xl"
     >
       <div className="space-y-4">
-        <div
-          className={`p-3.5 rounded-xl border text-xs flex items-start gap-2.5 ${
-            isSupabaseConfigured()
-              ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-              : 'bg-blue-50 border-blue-200 text-blue-900'
-          }`}
-        >
-          {isSupabaseConfigured() ? (
-            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-          ) : (
-            <Database className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
-          )}
-          <div>
-            <div className="font-semibold">
-              Trạng thái:{' '}
-              {isSupabaseConfigured() ? 'Đang kết nối Supabase Live' : 'Đang chạy Demo cục bộ (Local Sandbox)'}
+        {/* Tabs */}
+        <div className="inline-flex bg-slate-100 p-0.5 rounded-lg border border-slate-200">
+          <button
+            type="button"
+            onClick={() => setTab('supabase')}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
+              tab === 'supabase' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
+            }`}
+          >
+            <Database className="w-3.5 h-3.5 text-blue-600" />
+            <span>1. Cơ sở dữ liệu Supabase</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('github-audio')}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
+              tab === 'github-audio' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
+            }`}
+          >
+            <FolderGit2 className="w-3.5 h-3.5 text-emerald-600" />
+            <span>2. Kho Audio GitHub Releases</span>
+          </button>
+        </div>
+
+        {tab === 'supabase' ? (
+          <div className="space-y-4">
+            <div
+              className={`p-3.5 rounded-xl border text-xs flex items-start gap-2.5 ${
+                isSupabaseConfigured()
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                  : 'bg-blue-50 border-blue-200 text-blue-900'
+              }`}
+            >
+              {isSupabaseConfigured() ? (
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+              ) : (
+                <Database className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
+              )}
+              <div>
+                <div className="font-semibold">
+                  Trạng thái:{' '}
+                  {isSupabaseConfigured()
+                    ? 'Đang kết nối Supabase Live'
+                    : 'Đang chạy Demo cục bộ (Local Sandbox)'}
+                </div>
+                <p className="mt-0.5 opacity-90">
+                  {isSupabaseConfigured()
+                    ? 'Dữ liệu Auth, bài nộp học sinh và Kho Câu yếu đồng bộ trực tiếp với PostgreSQL trên Supabase.'
+                    : 'Toàn bộ bảng Supabase đang được mô phỏng đầy đủ trên trình duyệt.'}
+                </p>
+              </div>
             </div>
-            <p className="mt-0.5 opacity-90">
-              {isSupabaseConfigured()
-                ? 'Dữ liệu Auth, bài nộp học sinh và Kho Câu yếu đồng bộ trực tiếp với PostgreSQL trên Supabase.'
-                : 'Toàn bộ bảng Supabase (students, assignments, questions, submissions, error_bank, vocab_cards) đang được mô phỏng đầy đủ trên trình duyệt.'}
-            </p>
+
+            <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-600 space-y-1">
+              <div className="font-semibold text-slate-800">
+                Hướng dẫn chạy Online (Supabase + Vercel):
+              </div>
+              <ol className="list-decimal pl-4 space-y-0.5">
+                <li>
+                  Mở Supabase Dashboard → <b>SQL Editor</b>, chạy toàn bộ file{' '}
+                  <code className="font-mono bg-white px-1 rounded border border-slate-200">
+                    supabase/schema.sql
+                  </code>
+                  .
+                </li>
+                <li>
+                  Tạo tài khoản giáo viên trong <b>Authentication → Users</b>.
+                </li>
+                <li>
+                  Kết nối Supabase Integration trên Vercel hoặc thêm{' '}
+                  <code className="font-mono bg-white px-1 rounded border border-slate-200">
+                    VITE_SUPABASE_URL
+                  </code>{' '}
+                  &{' '}
+                  <code className="font-mono bg-white px-1 rounded border border-slate-200">
+                    VITE_SUPABASE_ANON_KEY
+                  </code>
+                  .
+                </li>
+              </ol>
+            </div>
+
+            <form onSubmit={handleSaveSupabase} className="space-y-3">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Supabase Project URL
+                </label>
+                <input
+                  type="url"
+                  required
+                  disabled={hasEnv}
+                  value={url}
+                  onChange={(e) => setUrl(e.target.value)}
+                  placeholder="https://your-project-id.supabase.co"
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-slate-100"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Supabase Anon Public Key
+                </label>
+                <input
+                  type="text"
+                  required
+                  disabled={hasEnv}
+                  value={anonKey}
+                  onChange={(e) => setAnonKey(e.target.value)}
+                  placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+                  className="w-full px-3 py-2 text-xs font-mono border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-slate-100"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                {isSupabaseConfigured() && !hasEnv ? (
+                  <button
+                    type="button"
+                    onClick={handleSwitchDemo}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-lg hover:bg-rose-100"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Ngắt kết nối & Về Demo</span>
+                  </button>
+                ) : (
+                  <div />
+                )}
+
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="px-4 py-2 text-xs font-medium text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-50"
+                  >
+                    Đóng
+                  </button>
+                  {!hasEnv ? (
+                    <button
+                      type="submit"
+                      className="px-4 py-2 text-xs font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700"
+                    >
+                      Kết nối Supabase Live
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            </form>
           </div>
-        </div>
+        ) : (
+          <div className="space-y-4">
+            <div className="p-3.5 rounded-xl border bg-emerald-50 border-emerald-200 text-emerald-900 text-xs flex items-start gap-2.5">
+              <FolderGit2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+              <div>
+                <div className="font-semibold">
+                  GitHub Releases Audio (0đ — Không thẻ tín dụng — Không giới hạn băng thông)
+                </div>
+                <p className="mt-0.5 opacity-90">
+                  Mỗi Release chứa tối đa 1.000 file MP3 đã cắt (≤ 2 GB/file). Dán link Release
+                  của bạn vào bên dưới để web tự động lấy danh sách MP3 và ghép đường dẫn nhanh.
+                </p>
+              </div>
+            </div>
 
-        <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-600 space-y-1">
-          <div className="font-semibold text-slate-800">
-            Hướng dẫn chạy Online (Supabase + Vercel/Netlify):
-          </div>
-          <ol className="list-decimal pl-4 space-y-0.5">
-            <li>
-              Mở Supabase Dashboard → <b>SQL Editor</b>, chạy toàn bộ file{' '}
-              <code className="font-mono bg-white px-1 rounded border border-slate-200">
-                supabase/schema.sql
-              </code>{' '}
-              (đã bật sẵn RLS + Realtime).
-            </li>
-            <li>
-              Tạo tài khoản giáo viên trong <b>Authentication → Users</b> (hoặc bật Email Sign-up).
-            </li>
-            <li>
-              Khi deploy lên Vercel/Netlify, thêm 2 biến môi trường{' '}
-              <code className="font-mono bg-white px-1 rounded border border-slate-200">
-                VITE_SUPABASE_URL
-              </code>{' '}
-              và{' '}
-              <code className="font-mono bg-white px-1 rounded border border-slate-200">
-                VITE_SUPABASE_ANON_KEY
-              </code>{' '}
-              (hoặc nhập trực tiếp bên dưới để thử ngay).
-            </li>
-            <li>
-              Đăng nhập vào web và bấm <b>"Khởi tạo dữ liệu mẫu lên Supabase"</b> ở màn hình chính.
-            </li>
-          </ol>
-        </div>
+            <form onSubmit={handleSaveAudioBase} className="space-y-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Link GitHub Release mặc định (hoặc <code className="font-mono">owner/repo</code>)
+                </label>
+                <div className="flex flex-wrap gap-2">
+                  <input
+                    type="text"
+                    value={audioBaseUrl}
+                    onChange={(e) => setAudioBaseUrl(e.target.value)}
+                    placeholder="https://github.com/ten-github/toeic-clips/releases/tag/ets22-t1"
+                    className="flex-1 min-w-[240px] px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                  <button
+                    type="button"
+                    disabled={checkingGh}
+                    onClick={() => void handleTestGitHubRelease()}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-slate-100 border border-slate-200 rounded-lg hover:bg-slate-200 disabled:opacity-50"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${checkingGh ? 'animate-spin' : ''}`} />
+                    <span>{checkingGh ? 'Đang kiểm tra...' : 'Kiểm tra Release'}</span>
+                  </button>
+                </div>
+              </div>
 
-        <form onSubmit={handleSave} className="space-y-3">
-          <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">
-              Supabase Project URL
-            </label>
-            <input
-              type="url"
-              required
-              disabled={hasEnv}
-              value={url}
-              onChange={(e) => setUrl(e.target.value)}
-              placeholder="https://your-project-id.supabase.co"
-              className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-slate-100"
-            />
-          </div>
+              {ghCheckMsg ? (
+                <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 font-medium">
+                  {ghCheckMsg}
+                </div>
+              ) : null}
 
-          <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">
-              Supabase Anon Public Key
-            </label>
-            <input
-              type="text"
-              required
-              disabled={hasEnv}
-              value={anonKey}
-              onChange={(e) => setAnonKey(e.target.value)}
-              placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
-              className="w-full px-3 py-2 text-xs font-mono border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-slate-100"
-            />
-          </div>
+              {ghCheckErr ? (
+                <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-800 font-medium">
+                  {ghCheckErr}
+                </div>
+              ) : null}
 
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
-            {isSupabaseConfigured() && !hasEnv ? (
-              <button
-                type="button"
-                onClick={handleSwitchDemo}
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-lg hover:bg-rose-100"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>Ngắt kết nối & Về Demo</span>
-              </button>
-            ) : (
-              <div />
-            )}
+              <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-700 space-y-1.5">
+                <div className="font-semibold text-slate-900">
+                  Quy trình 3 bước up file MP3 đã cắt lên GitHub Releases:
+                </div>
+                <ol className="list-decimal pl-4 space-y-1">
+                  <li>
+                    Tạo 1 repo <b>Public</b> trên GitHub (VD: <code className="font-mono">toeic-clips</code>).
+                  </li>
+                  <li>
+                    Ở cột phải trang repo, bấm <b>Releases → Create a new release</b> → đặt Tag (VD:{' '}
+                    <code className="font-mono">ets22-t1</code>) → kéo thả các file <code className="font-mono">.mp3</code> đã
+                    cắt vào khung <b>Attach binaries</b> → bấm <b>Publish release</b>.
+                  </li>
+                  <li>
+                    Copy link trang Release đó dán vào ô trên (hoặc dán thẳng trong màn hình{' '}
+                    <b>Tạo bài tập mới</b> để lấy toàn bộ danh sách file MP3 tự động).
+                  </li>
+                </ol>
+              </div>
 
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={onClose}
-                className="px-4 py-2 text-xs font-medium text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-50"
-              >
-                Đóng
-              </button>
-              {!hasEnv ? (
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="px-4 py-2 text-xs font-medium text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-50"
+                >
+                  Đóng
+                </button>
                 <button
                   type="submit"
                   className="px-4 py-2 text-xs font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700"
                 >
-                  Kết nối Supabase Live
+                  Lưu đường dẫn Audio
                 </button>
-              ) : null}
-            </div>
+              </div>
+            </form>
           </div>
-        </form>
+        )}
       </div>
     </Modal>
   );

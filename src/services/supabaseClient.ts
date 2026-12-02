@@ -10,19 +10,52 @@ export interface SupabaseRuntimeConfig {
 let cachedClient: SupabaseClient | null = null;
 let cachedKey = '';
 
+export function normalizeSupabaseUrl(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.origin;
+  } catch {
+    return trimmed.replace(/\/+(rest|auth|storage|functions)\/v1.*$/i, '').replace(/\/+$/, '');
+  }
+}
+
+export function getBuildTimeSupabaseEnv(): SupabaseRuntimeConfig {
+  const envUrl = normalizeSupabaseUrl(
+    String(
+      import.meta.env.VITE_SUPABASE_URL ??
+        import.meta.env.NEXT_PUBLIC_SUPABASE_URL ??
+        ''
+    )
+  );
+  const envKey = String(
+    import.meta.env.VITE_SUPABASE_ANON_KEY ??
+      import.meta.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ??
+      import.meta.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ??
+      ''
+  ).trim();
+  return { url: envUrl, anonKey: envKey };
+}
+
+export function hasSupabaseEnvConfig(): boolean {
+  const env = getBuildTimeSupabaseEnv();
+  return Boolean(env.url && env.anonKey);
+}
+
 export function getSupabaseConfig(): SupabaseRuntimeConfig {
-  const envUrl = String(import.meta.env.VITE_SUPABASE_URL ?? '').trim();
-  const envKey = String(import.meta.env.VITE_SUPABASE_ANON_KEY ?? '').trim();
-  if (envUrl && envKey) {
-    return { url: envUrl, anonKey: envKey };
+  const env = getBuildTimeSupabaseEnv();
+  if (env.url && env.anonKey) {
+    return env;
   }
 
   try {
     const raw = localStorage.getItem(CFG_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<SupabaseRuntimeConfig>;
-      if (parsed.url && parsed.anonKey) {
-        return { url: parsed.url.trim(), anonKey: parsed.anonKey.trim() };
+      const cleanUrl = normalizeSupabaseUrl(String(parsed.url ?? ''));
+      if (cleanUrl && parsed.anonKey) {
+        return { url: cleanUrl, anonKey: parsed.anonKey.trim() };
       }
     }
   } catch {
@@ -41,7 +74,7 @@ export function saveSupabaseConfig(url: string, anonKey: string): void {
   try {
     localStorage.setItem(
       CFG_KEY,
-      JSON.stringify({ url: url.trim(), anonKey: anonKey.trim() })
+      JSON.stringify({ url: normalizeSupabaseUrl(url), anonKey: anonKey.trim() })
     );
     cachedClient = null;
     cachedKey = '';

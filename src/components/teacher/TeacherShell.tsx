@@ -481,9 +481,9 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
       <SupabaseSettingsModal
         open={supabaseModalOpen}
         onClose={() => setSupabaseModalOpen(false)}
-        onConfigChanged={(msg) => {
+        onConfigChanged={(msg, requiresReauth) => {
           onNotify(msg, 'info');
-          onSignOut();
+          if (requiresReauth) onSignOut();
         }}
       />
 

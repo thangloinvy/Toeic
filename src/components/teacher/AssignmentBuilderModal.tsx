@@ -1,5 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { Check, FileCode2, Layers, Plus, Trash2 } from 'lucide-react';
+import { Check, FileCode2, FolderGit2, Layers, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import {
+  GitHubReleaseAsset,
+  fetchGitHubReleaseAudioAssets,
+  getSavedAudioBaseUrl,
+  resolveAudioUrl,
+  saveAudioBaseUrl,
+} from '../../services/audioUrlService';
 import {
   AnswerOption,
   AssignmentRecord,
@@ -74,9 +81,19 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
   const [bulkFormat, setBulkFormat] = useState<'text' | 'json'>('text');
   const [bulkRaw, setBulkRaw] = useState('');
 
+  // GitHub Releases Audio Importer state
+  const [ghReleaseInput, setGhReleaseInput] = useState(() => getSavedAudioBaseUrl());
+  const [ghFetching, setGhFetching] = useState(false);
+  const [ghAssets, setGhAssets] = useState<GitHubReleaseAsset[]>([]);
+  const [ghStatusMsg, setGhStatusMsg] = useState('');
+  const [ghTargetPart, setGhTargetPart] = useState<1 | 2 | 3 | 4>(2);
+
   useEffect(() => {
     if (!open) return;
     setFormError('');
+    setGhStatusMsg('');
+    setGhAssets([]);
+    setGhReleaseInput(getSavedAudioBaseUrl());
     setStudentId(students[0]?.id ?? '');
     if (preselectedErrorIds && preselectedErrorIds.length > 0) {
       const idSet = new Set(preselectedErrorIds);
@@ -140,7 +157,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
         part: mPart,
         source_label: mSource.trim() || `ETS Q${prev.length + 1}`,
         passage_text: mPassage.trim() || null,
-        audio_url: mAudio.trim() || null,
+        audio_url: resolveAudioUrl(mAudio.trim() || null, ghReleaseInput || undefined),
         question_text: mQuestion.trim(),
         options: {
           A: mA.trim() || 'Option A',
@@ -158,6 +175,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
     setMB('');
     setMC('');
     setMD('');
+    setMAudio('');
     setMExpl('');
     setMEvidence('');
   };
@@ -178,6 +196,74 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
     setFormError('');
     setQuestions((prev) => [...prev, ...res.valid]);
     setBulkRaw('');
+  };
+
+  const handleFetchGitHubRelease = async () => {
+    if (!ghReleaseInput.trim()) {
+      setFormError('Hãy nhập link GitHub Release (VD: https://github.com/user/repo/releases/tag/v1).');
+      return;
+    }
+    setFormError('');
+    setGhStatusMsg('');
+    setGhFetching(true);
+    try {
+      const res = await fetchGitHubReleaseAudioAssets(ghReleaseInput);
+      const savedBase = saveAudioBaseUrl(res.downloadBaseUrl);
+      setGhReleaseInput(savedBase);
+      setGhAssets(res.assets);
+      if (res.assets.length === 0) {
+        setGhStatusMsg(`Release "${res.tagName}" chưa có file audio (.mp3/.wav/.m4a) nào.`);
+      } else {
+        setGhStatusMsg(
+          `Đã tìm thấy ${res.assets.length} file audio trong Release "${res.tagName}". Bấm "Gắn vào câu Part 1–4" để áp dụng tự động.`
+        );
+      }
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Lỗi đọc GitHub Release.');
+    } finally {
+      setGhFetching(false);
+    }
+  };
+
+  const handleApplyGitHubAssetsToQuestions = () => {
+    if (ghAssets.length === 0) return;
+    setQuestions((prev) => {
+      const next = [...prev];
+      let aIdx = 0;
+
+      // 1) Attach to existing Part 1-4 questions that don't have audio_url yet
+      for (let i = 0; i < next.length && aIdx < ghAssets.length; i++) {
+        if (next[i].part <= 4 && !next[i].audio_url) {
+          next[i] = { ...next[i], audio_url: ghAssets[aIdx].downloadUrl };
+          aIdx += 1;
+        }
+      }
+
+      // 2) Create new draft listening questions for remaining MP3 clips
+      while (aIdx < ghAssets.length) {
+        const asset = ghAssets[aIdx];
+        const base = asset.name.replace(/\.[^.]+$/, '');
+        next.push({
+          part: ghTargetPart,
+          source_label: base,
+          passage_text: null,
+          audio_url: asset.downloadUrl,
+          question_text: `[Listening Part ${ghTargetPart}] Nghe audio "${base}" và chọn đáp án đúng:`,
+          options: {
+            A: 'Option A',
+            B: 'Option B',
+            C: 'Option C',
+            D: ghTargetPart === 2 ? '(Part 2 không có D)' : 'Option D',
+          },
+          correct_option: 'A',
+          explanation: '',
+          evidence_sentence: null,
+        });
+        aIdx += 1;
+      }
+      return next;
+    });
+    setGhStatusMsg(`Đã gắn ${ghAssets.length} file audio từ GitHub Releases vào đề!`);
   };
 
   const handleCreateSubmit = async () => {
@@ -216,7 +302,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
       open={open}
       onClose={onClose}
       title="Tạo bài tập & Sinh Link gửi học sinh"
-      subtitle="Chọn câu từ Kho Câu yếu, dán hàng loạt JSON/Text hoặc nhập tay câu hỏi mới"
+      subtitle="Chọn câu từ Kho Câu yếu, dán Text/JSON hoặc nhập câu Nghe từ GitHub Releases"
       maxWidthClass="max-w-4xl"
     >
       <div className="space-y-5">
@@ -468,7 +554,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                 rows={5}
                 value={bulkRaw}
                 onChange={(e) => setBulkRaw(e.target.value)}
-                placeholder="Dán nội dung câu hỏi Text hoặc JSON..."
+                placeholder="Dán nội dung câu hỏi Text hoặc JSON (có thể dùng AudioBase: <link GitHub Release> và Audio: q15.mp3)..."
                 className="w-full p-2.5 text-xs font-mono border border-slate-200 rounded-lg"
               />
               <div className="flex justify-end">
@@ -529,13 +615,33 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
               ) : null}
 
               {mPart <= 4 ? (
-                <input
-                  type="text"
-                  value={mAudio}
-                  onChange={(e) => setMAudio(e.target.value)}
-                  placeholder="Audio URL (.mp3) hoặc tts://Nội dung tiếng Anh đọc tự động..."
-                  className="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg"
-                />
+                <div className="space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      type="text"
+                      value={mAudio}
+                      onChange={(e) => setMAudio(e.target.value)}
+                      placeholder="Tên file (VD: q15.mp3), link GitHub Release đầy đủ, hoặc tts://..."
+                      className="flex-1 min-w-[220px] px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg"
+                    />
+                    {ghAssets.length > 0 ? (
+                      <select
+                        value=""
+                        onChange={(e) => {
+                          if (e.target.value) setMAudio(e.target.value);
+                        }}
+                        className="px-2.5 py-1.5 text-xs bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-lg font-medium"
+                      >
+                        <option value="">Chọn nhanh từ Release ({ghAssets.length})</option>
+                        {ghAssets.map((a) => (
+                          <option key={a.downloadUrl} value={a.downloadUrl}>
+                            {a.name}
+                          </option>
+                        ))}
+                      </select>
+                    ) : null}
+                  </div>
+                </div>
               ) : null}
 
               <input
@@ -605,6 +711,82 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
           ) : null}
         </div>
 
+        {/* GitHub Releases Audio Batch Importer Bar */}
+        <div className="p-3.5 bg-emerald-50/60 border border-emerald-200 rounded-xl space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-xs font-semibold text-emerald-950 inline-flex items-center gap-1.5">
+              <FolderGit2 className="w-4 h-4 text-emerald-700" />
+              <span>Nhập nhanh hàng loạt file MP3 từ GitHub Releases</span>
+            </div>
+            <span className="text-[11px] text-emerald-800">
+              Không cần thẻ tín dụng • Tự động đọc danh sách file .mp3 từ Release Public
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="text"
+              value={ghReleaseInput}
+              onChange={(e) => setGhReleaseInput(e.target.value)}
+              placeholder="Dán link GitHub Release (VD: https://github.com/user/toeic-clips/releases/tag/ets22-t1)"
+              className="flex-1 min-w-[240px] px-3 py-1.5 text-xs bg-white border border-emerald-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            />
+            <button
+              type="button"
+              disabled={ghFetching}
+              onClick={() => void handleFetchGitHubRelease()}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-emerald-900 bg-white border border-emerald-300 rounded-lg hover:bg-emerald-100 disabled:opacity-50"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${ghFetching ? 'animate-spin' : ''}`} />
+              <span>{ghFetching ? 'Đang lấy file...' : 'Lấy danh sách MP3'}</span>
+            </button>
+          </div>
+
+          {ghStatusMsg ? (
+            <div className="text-xs text-emerald-900 font-medium">{ghStatusMsg}</div>
+          ) : null}
+
+          {ghAssets.length > 0 ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-emerald-200/70">
+              <div className="flex flex-wrap items-center gap-1 max-w-xl">
+                {ghAssets.slice(0, 6).map((a) => (
+                  <span
+                    key={a.downloadUrl}
+                    className="px-2 py-0.5 text-[11px] bg-white border border-emerald-200 rounded text-emerald-800 font-mono"
+                  >
+                    {a.name}
+                  </span>
+                ))}
+                {ghAssets.length > 6 ? (
+                  <span className="text-[11px] text-emerald-700 font-medium">
+                    +{ghAssets.length - 6} file nữa
+                  </span>
+                ) : null}
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                <select
+                  value={ghTargetPart}
+                  onChange={(e) => setGhTargetPart(Number(e.target.value) as 1 | 2 | 3 | 4)}
+                  className="px-2 py-1 text-xs bg-white border border-emerald-300 rounded-lg font-medium"
+                >
+                  <option value={1}>Part 1</option>
+                  <option value={2}>Part 2</option>
+                  <option value={3}>Part 3</option>
+                  <option value={4}>Part 4</option>
+                </select>
+                <button
+                  type="button"
+                  onClick={handleApplyGitHubAssetsToQuestions}
+                  className="px-3 py-1.5 text-xs font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700"
+                >
+                  Gắn vào câu Part 1–4 ({ghAssets.length})
+                </button>
+              </div>
+            </div>
+          ) : null}
+        </div>
+
         {/* Selected Questions Preview */}
         {questions.length > 0 ? (
           <div className="space-y-1.5">
@@ -617,10 +799,21 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                   key={`${q.source_label}-${idx}`}
                   className="flex items-center justify-between gap-2 px-3 py-2 text-xs bg-white"
                 >
-                  <span className="truncate">
-                    <b>#{idx + 1} [P{q.part}]</b> {q.source_label} — {q.question_text} (Đúng:{' '}
-                    <b className="text-emerald-700">{q.correct_option}</b>)
-                  </span>
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="truncate">
+                      <b>#{idx + 1} [P{q.part}]</b> {q.source_label} — {q.question_text} (Đúng:{' '}
+                      <b className="text-emerald-700">{q.correct_option}</b>)
+                    </span>
+                    {q.audio_url ? (
+                      <span className="px-1.5 py-0.5 text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200 rounded shrink-0">
+                        Audio ✓
+                      </span>
+                    ) : q.part <= 4 ? (
+                      <span className="px-1.5 py-0.5 text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200 rounded shrink-0">
+                        Chưa có Audio
+                      </span>
+                    ) : null}
+                  </div>
                   <button
                     type="button"
                     onClick={() =>
