@@ -1,5 +1,17 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Check, FileCode2, FolderGit2, Layers, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowUp,
+  Check,
+  Eye,
+  FileCode2,
+  FolderGit2,
+  Layers,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Trash2,
+} from 'lucide-react';
 import {
   GitHubReleaseAsset,
   fetchGitHubReleaseAudioAssets,
@@ -12,16 +24,19 @@ import {
   AssignmentRecord,
   AssignmentType,
   ErrorBankRecord,
+  QuestionRecord,
   StudentRecord,
   ToeicPart,
 } from '../../types';
 import {
   DraftQuestionInput,
+  EditableQuestionDraft,
   SAMPLE_ASSIGNMENT_TEXT,
   parseAssignmentBulkJson,
   parseAssignmentBulkText,
 } from '../../utils/bulkParser';
 import { Modal } from '../ui/Modal';
+import { AssignmentPreviewPane } from './AssignmentPreviewPane';
 
 interface AssignmentBuilderModalProps {
   open: boolean;
@@ -29,9 +44,17 @@ interface AssignmentBuilderModalProps {
   students: StudentRecord[];
   errorBank: ErrorBankRecord[];
   preselectedErrorIds?: string[];
+  editingAssignment?: AssignmentRecord | null;
+  initialQuestions?: QuestionRecord[];
+  initialViewMode?: 'edit' | 'preview';
   onCreate: (
     assignment: Omit<AssignmentRecord, 'id' | 'created_at'>,
     questions: DraftQuestionInput[]
+  ) => Promise<void>;
+  onUpdate?: (
+    assignmentId: string,
+    assignment: Omit<AssignmentRecord, 'id' | 'created_at'>,
+    questions: EditableQuestionDraft[]
   ) => Promise<void>;
 }
 
@@ -48,7 +71,11 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
   students,
   errorBank,
   preselectedErrorIds,
+  editingAssignment,
+  initialQuestions,
+  initialViewMode = 'edit',
   onCreate,
+  onUpdate,
 }) => {
   const [title, setTitle] = useState('');
   const [code, setCode] = useState('');
@@ -57,7 +84,11 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
   const [timeLimit, setTimeLimit] = useState(15);
   const [showResultImmediately, setShowResultImmediately] = useState(true);
 
-  const [questions, setQuestions] = useState<DraftQuestionInput[]>([]);
+  const [questions, setQuestions] = useState<EditableQuestionDraft[]>([]);
+  const [viewMode, setViewMode] = useState<'edit' | 'preview'>('edit');
+  const [editingQuestionIdx, setEditingQuestionIdx] = useState<number | null>(null);
+  const [editingDraft, setEditingDraft] = useState<EditableQuestionDraft | null>(null);
+
   const [sourceMode, setSourceMode] = useState<'error_bank' | 'manual' | 'bulk'>('error_bank');
   const [selectedEbIds, setSelectedEbIds] = useState<Record<string, boolean>>({});
   const [saving, setSaving] = useState(false);
@@ -94,9 +125,43 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
     if (!open) return;
     setFormError('');
     setBulkMessage(null);
+    setBulkRaw('');
     setGhStatusMsg('');
     setGhAssets([]);
     setGhReleaseInput(getSavedAudioBaseUrl());
+    setEditingQuestionIdx(null);
+    setEditingDraft(null);
+    setViewMode(initialViewMode);
+
+    if (editingAssignment) {
+      setTitle(editingAssignment.title);
+      setCode(editingAssignment.code);
+      setType(editingAssignment.type);
+      setStudentId(editingAssignment.student_id ?? '');
+      setTimeLimit(editingAssignment.time_limit_minutes);
+      setShowResultImmediately(editingAssignment.show_result_immediately);
+      const sorted = [...(initialQuestions ?? [])].sort(
+        (a, b) => a.order_index - b.order_index
+      );
+      setQuestions(
+        sorted.map((q) => ({
+          id: q.id,
+          part: q.part,
+          source_label: q.source_label,
+          passage_text: q.passage_text ?? null,
+          audio_url: q.audio_url ?? null,
+          question_text: q.question_text,
+          options: { ...q.options },
+          correct_option: q.correct_option,
+          explanation: q.explanation,
+          evidence_sentence: q.evidence_sentence ?? null,
+        }))
+      );
+      setSelectedEbIds({});
+      setSourceMode('bulk');
+      return;
+    }
+
     setStudentId(students[0]?.id ?? '');
     if (preselectedErrorIds && preselectedErrorIds.length > 0) {
       const idSet = new Set(preselectedErrorIds);
@@ -128,7 +193,15 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
       setSelectedEbIds({});
       setSourceMode('error_bank');
     }
-  }, [open, preselectedErrorIds, students, errorBank]);
+  }, [
+    open,
+    editingAssignment,
+    initialQuestions,
+    initialViewMode,
+    preselectedErrorIds,
+    students,
+    errorBank,
+  ]);
 
   const handleAddFromErrorBank = () => {
     const picked = errorBank.filter((eb) => selectedEbIds[eb.id]);
@@ -305,7 +378,61 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
     setGhStatusMsg(`Đã gắn ${ghAssets.length} file audio từ GitHub Releases vào đề!`);
   };
 
-  const handleCreateSubmit = async () => {
+  const handleOpenQuestionEditor = (idx: number) => {
+    const q = questions[idx];
+    if (!q) return;
+    setEditingQuestionIdx(idx);
+    setEditingDraft({
+      ...q,
+      options: { ...q.options },
+    });
+    setViewMode('edit');
+  };
+
+  const handleSaveEditedQuestion = () => {
+    if (editingQuestionIdx === null || !editingDraft) return;
+    if (!editingDraft.question_text.trim()) {
+      setFormError('Nội dung câu hỏi đang sửa không được để trống.');
+      return;
+    }
+    setFormError('');
+    setQuestions((prev) =>
+      prev.map((q, i) =>
+        i === editingQuestionIdx
+          ? {
+              ...editingDraft,
+              source_label: editingDraft.source_label.trim() || `ETS Q${i + 1}`,
+              question_text: editingDraft.question_text.trim(),
+              passage_text: editingDraft.passage_text?.trim() || null,
+              audio_url: resolveAudioUrl(
+                editingDraft.audio_url?.trim() || null,
+                ghReleaseInput || undefined
+              ),
+              explanation: editingDraft.explanation.trim(),
+              evidence_sentence: editingDraft.evidence_sentence?.trim() || null,
+            }
+          : q
+      )
+    );
+    setEditingQuestionIdx(null);
+    setEditingDraft(null);
+  };
+
+  const handleMoveQuestion = (idx: number, direction: -1 | 1) => {
+    const target = idx + direction;
+    if (target < 0 || target >= questions.length) return;
+    setQuestions((prev) => {
+      const next = [...prev];
+      const temp = next[idx];
+      next[idx] = next[target];
+      next[target] = temp;
+      return next;
+    });
+    setEditingQuestionIdx(null);
+    setEditingDraft(null);
+  };
+
+  const handleSaveAssignmentSubmit = async () => {
     if (!title.trim() || !code.trim()) {
       setFormError('Vui lòng nhập tiêu đề và mã bài tập.');
       return;
@@ -316,40 +443,108 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
     }
     setSaving(true);
     setFormError('');
+    const payload = {
+      code: code.trim().toUpperCase(),
+      title: title.trim(),
+      type,
+      time_limit_minutes: Math.max(1, Number(timeLimit) || 15),
+      show_result_immediately: showResultImmediately,
+      student_id: studentId || null,
+    };
     try {
-      await onCreate(
-        {
-          code: code.trim().toUpperCase(),
-          title: title.trim(),
-          type,
-          time_limit_minutes: Math.max(1, Number(timeLimit) || 15),
-          show_result_immediately: showResultImmediately,
-          student_id: studentId || null,
-        },
-        questions
-      );
+      if (editingAssignment && onUpdate) {
+        await onUpdate(editingAssignment.id, payload, questions);
+      } else {
+        await onCreate(payload, questions);
+      }
       onClose();
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'Không thể tạo bài tập.');
+      setFormError(
+        err instanceof Error
+          ? err.message
+          : editingAssignment
+          ? 'Không thể lưu chỉnh sửa bài tập.'
+          : 'Không thể tạo bài tập.'
+      );
     } finally {
       setSaving(false);
     }
   };
 
+  const selectedStudentName =
+    students.find((s) => s.id === studentId)?.name ?? 'Tất cả';
+
   return (
     <Modal
       open={open}
       onClose={onClose}
-      title="Tạo bài tập & Sinh Link gửi học sinh"
-      subtitle="Chọn câu từ Kho Câu yếu, dán Text/JSON hoặc nhập câu Nghe từ GitHub Releases"
+      title={
+        editingAssignment
+          ? `Chỉnh sửa bài tập (${editingAssignment.code})`
+          : 'Tạo bài tập & Sinh Link gửi học sinh'
+      }
+      subtitle={
+        viewMode === 'preview'
+          ? 'Xem trước toàn bộ nội dung đề thi, audio nghe thử và đáp án trước khi lưu'
+          : 'Chọn câu từ Kho Câu yếu, dán Text/JSON, chỉnh sửa từng câu và xem trước trước khi lưu'
+      }
       maxWidthClass="max-w-4xl"
     >
-      <div className="space-y-5">
+      <div className="space-y-4">
+        {/* Top Mode Switcher: Edit vs Preview */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
+          <div className="inline-flex bg-slate-100 p-0.5 rounded-lg border border-slate-200">
+            <button
+              type="button"
+              onClick={() => setViewMode('edit')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold ${
+                viewMode === 'edit'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-800'
+              }`}
+            >
+              <Pencil className="w-3.5 h-3.5 text-blue-600" />
+              <span>1. Soạn & Chỉnh sửa đề</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('preview')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold ${
+                viewMode === 'preview'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-800'
+              }`}
+            >
+              <Eye className="w-3.5 h-3.5 text-emerald-600" />
+              <span>2. Xem trước đề ({questions.length} câu)</span>
+            </button>
+          </div>
+
+          <span className="text-xs font-semibold text-blue-700 bg-blue-50 border border-blue-200 px-3 py-1 rounded-full tabular-nums">
+            Tổng câu trong đề: {questions.length} câu
+          </span>
+        </div>
+
         {formError ? (
           <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-800">
             {formError}
           </div>
         ) : null}
+
+        {viewMode === 'preview' ? (
+          <AssignmentPreviewPane
+            title={title}
+            code={code}
+            type={type}
+            timeLimit={Math.max(1, Number(timeLimit) || 15)}
+            studentName={selectedStudentName}
+            showResultImmediately={showResultImmediately}
+            questions={questions}
+            onEditQuestion={handleOpenQuestionEditor}
+            onBackToEdit={() => setViewMode('edit')}
+          />
+        ) : (
+          <div className="space-y-5">
 
         {/* Assignment Metadata */}
         <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 p-4 bg-slate-50 border border-slate-200 rounded-xl">
@@ -645,13 +840,23 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
 
               {bulkMessage ? (
                 <div
-                  className={`px-3 py-2 rounded-lg text-xs border ${
+                  className={`px-3 py-2 rounded-lg text-xs border flex flex-wrap items-center justify-between gap-2 ${
                     bulkMessage.type === 'success'
                       ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
                       : 'bg-rose-50 text-rose-700 border-rose-200'
                   }`}
                 >
-                  {bulkMessage.text}
+                  <span>{bulkMessage.text}</span>
+                  {bulkMessage.type === 'success' && questions.length > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => setViewMode('preview')}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold bg-white text-emerald-800 border border-emerald-300 rounded-md hover:bg-emerald-100"
+                    >
+                      <Eye className="w-3 h-3" />
+                      <span>Xem trước đề ngay</span>
+                    </button>
+                  ) : null}
                 </div>
               ) : null}
 
@@ -888,17 +1093,218 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
           ) : null}
         </div>
 
-        {/* Selected Questions Preview */}
+        {/* Selected Questions List & Inline Question Editor */}
         {questions.length > 0 ? (
-          <div className="space-y-1.5">
-            <div className="text-xs font-semibold text-slate-600">
-              Danh sách câu hỏi trong đề ({questions.length} câu):
+          <div className="space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-slate-600">
+                Danh sách câu hỏi trong đề ({questions.length} câu):
+              </span>
+              <button
+                type="button"
+                onClick={() => setViewMode('preview')}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg hover:bg-emerald-100"
+              >
+                <Eye className="w-3.5 h-3.5" />
+                <span>Xem trước đề đầy đủ</span>
+              </button>
             </div>
-            <div className="max-h-36 overflow-y-auto clean-scroll divide-y divide-slate-100 border border-slate-200 rounded-xl">
+
+            {editingQuestionIdx !== null && editingDraft ? (
+              <div className="p-3.5 rounded-xl border-2 border-blue-300 bg-blue-50/40 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-blue-900">
+                    Đang sửa câu #{editingQuestionIdx + 1}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingQuestionIdx(null);
+                      setEditingDraft(null);
+                    }}
+                    className="text-xs font-medium text-slate-500 hover:text-slate-700"
+                  >
+                    Đóng
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                      Part
+                    </label>
+                    <select
+                      value={editingDraft.part}
+                      onChange={(e) =>
+                        setEditingDraft((d) =>
+                          d ? { ...d, part: Number(e.target.value) as ToeicPart } : d
+                        )
+                      }
+                      className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg"
+                    >
+                      {PARTS.map((p) => (
+                        <option key={p} value={p}>
+                          Part {p}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                      Nguồn câu
+                    </label>
+                    <input
+                      type="text"
+                      value={editingDraft.source_label}
+                      onChange={(e) =>
+                        setEditingDraft((d) =>
+                          d ? { ...d, source_label: e.target.value } : d
+                        )
+                      }
+                      className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg"
+                    />
+                  </div>
+                </div>
+
+                {editingDraft.part >= 6 ? (
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                      Đoạn văn (Part {editingDraft.part})
+                    </label>
+                    <textarea
+                      rows={3}
+                      value={editingDraft.passage_text ?? ''}
+                      onChange={(e) =>
+                        setEditingDraft((d) =>
+                          d ? { ...d, passage_text: e.target.value } : d
+                        )
+                      }
+                      className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg"
+                    />
+                  </div>
+                ) : null}
+
+                {editingDraft.part <= 4 ? (
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                      Link Audio MP3 (hoặc tên file trong Release)
+                    </label>
+                    <input
+                      type="text"
+                      value={editingDraft.audio_url ?? ''}
+                      onChange={(e) =>
+                        setEditingDraft((d) =>
+                          d ? { ...d, audio_url: e.target.value } : d
+                        )
+                      }
+                      placeholder="https://github.com/.../q15.mp3 hoặc q15.mp3"
+                      className="w-full px-2.5 py-1.5 text-xs font-mono bg-white border border-slate-200 rounded-lg"
+                    />
+                  </div>
+                ) : null}
+
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                    Nội dung câu hỏi
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={editingDraft.question_text}
+                    onChange={(e) =>
+                      setEditingDraft((d) =>
+                        d ? { ...d, question_text: e.target.value } : d
+                      )
+                    }
+                    className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {CHOICES.map((c) => (
+                    <div key={c} className="flex items-center gap-1.5">
+                      <span className="text-xs font-bold text-slate-700 w-4">{c}.</span>
+                      <input
+                        type="text"
+                        value={editingDraft.options[c]}
+                        onChange={(e) =>
+                          setEditingDraft((d) =>
+                            d
+                              ? {
+                                  ...d,
+                                  options: { ...d.options, [c]: e.target.value },
+                                }
+                              : d
+                          )
+                        }
+                        className="flex-1 px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg"
+                      />
+                    </div>
+                  ))}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-xs font-medium text-slate-600">Đáp án đúng:</span>
+                    {CHOICES.map((c) => (
+                      <button
+                        key={c}
+                        type="button"
+                        onClick={() =>
+                          setEditingDraft((d) => (d ? { ...d, correct_option: c } : d))
+                        }
+                        className={`w-7 h-7 text-xs font-bold rounded border ${
+                          editingDraft.correct_option === c
+                            ? 'bg-emerald-600 text-white border-emerald-600'
+                            : 'bg-white text-slate-700 border-slate-200'
+                        }`}
+                      >
+                        {c}
+                      </button>
+                    ))}
+                  </div>
+                  <input
+                    type="text"
+                    value={editingDraft.explanation}
+                    onChange={(e) =>
+                      setEditingDraft((d) =>
+                        d ? { ...d, explanation: e.target.value } : d
+                      )
+                    }
+                    placeholder="Giải thích..."
+                    className="sm:col-span-2 px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg"
+                  />
+                </div>
+
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingQuestionIdx(null);
+                      setEditingDraft(null);
+                    }}
+                    className="px-3 py-1.5 text-xs font-medium text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-50"
+                  >
+                    Hủy sửa câu
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSaveEditedQuestion}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700"
+                  >
+                    <Check className="w-3.5 h-3.5" />
+                    <span>Lưu câu #{editingQuestionIdx + 1}</span>
+                  </button>
+                </div>
+              </div>
+            ) : null}
+
+            <div className="max-h-44 overflow-y-auto clean-scroll divide-y divide-slate-100 border border-slate-200 rounded-xl">
               {questions.map((q, idx) => (
                 <div
-                  key={`${q.source_label}-${idx}`}
-                  className="flex items-center justify-between gap-2 px-3 py-2 text-xs bg-white"
+                  key={q.id ?? `${q.source_label}-${idx}`}
+                  className={`flex items-center justify-between gap-2 px-3 py-2 text-xs ${
+                    editingQuestionIdx === idx ? 'bg-blue-50/70' : 'bg-white'
+                  }`}
                 >
                   <div className="flex items-center gap-2 min-w-0">
                     <span className="truncate">
@@ -915,39 +1321,104 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                       </span>
                     ) : null}
                   </div>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setQuestions((prev) => prev.filter((_, i) => i !== idx))
-                    }
-                    className="p-1 text-slate-400 hover:text-rose-600 shrink-0"
-                    title="Bỏ câu này"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+                  <div className="flex items-center gap-0.5 shrink-0">
+                    <button
+                      type="button"
+                      disabled={idx === 0}
+                      onClick={() => handleMoveQuestion(idx, -1)}
+                      className="p-1 text-slate-400 hover:text-slate-700 disabled:opacity-30"
+                      title="Đưa lên"
+                    >
+                      <ArrowUp className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={idx === questions.length - 1}
+                      onClick={() => handleMoveQuestion(idx, 1)}
+                      className="p-1 text-slate-400 hover:text-slate-700 disabled:opacity-30"
+                      title="Đưa xuống"
+                    >
+                      <ArrowDown className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleOpenQuestionEditor(idx)}
+                      className="p-1 text-slate-500 hover:text-blue-600"
+                      title="Sửa câu này"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setQuestions((prev) => prev.filter((_, i) => i !== idx));
+                        setEditingQuestionIdx(null);
+                        setEditingDraft(null);
+                      }}
+                      className="p-1 text-slate-400 hover:text-rose-600"
+                      title="Bỏ câu này"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>
           </div>
         ) : null}
+          </div>
+        )}
 
-        <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-4 py-2 text-sm font-medium text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-50"
-          >
-            Hủy
-          </button>
-          <button
-            type="button"
-            disabled={saving || questions.length === 0}
-            onClick={handleCreateSubmit}
-            className="inline-flex items-center gap-1.5 px-5 py-2 text-sm font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700 disabled:opacity-40"
-          >
-            <Check className="w-4 h-4" />
-            <span>{saving ? 'Đang tạo...' : 'Tạo Link gửi học sinh'}</span>
-          </button>
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+          <div>
+            {viewMode === 'edit' ? (
+              <button
+                type="button"
+                disabled={questions.length === 0}
+                onClick={() => setViewMode('preview')}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg hover:bg-emerald-100 disabled:opacity-40"
+              >
+                <Eye className="w-3.5 h-3.5" />
+                <span>Xem trước đề ({questions.length} câu)</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setViewMode('edit')}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-700 bg-slate-100 border border-slate-200 rounded-lg hover:bg-slate-200"
+              >
+                <Pencil className="w-3.5 h-3.5" />
+                <span>Quay lại chỉnh sửa</span>
+              </button>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 text-sm font-medium text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-50"
+            >
+              Hủy
+            </button>
+            <button
+              type="button"
+              disabled={saving || questions.length === 0}
+              onClick={handleSaveAssignmentSubmit}
+              className="inline-flex items-center gap-1.5 px-5 py-2 text-sm font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700 disabled:opacity-40"
+            >
+              <Check className="w-4 h-4" />
+              <span>
+                {saving
+                  ? editingAssignment
+                    ? 'Đang lưu...'
+                    : 'Đang tạo...'
+                  : editingAssignment
+                  ? 'Lưu thay đổi'
+                  : 'Tạo Link gửi học sinh'}
+              </span>
+            </button>
+          </div>
         </div>
       </div>
     </Modal>

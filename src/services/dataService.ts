@@ -15,7 +15,7 @@ import {
   VocabCardRecord,
   WorkspaceSnapshot,
 } from '../types';
-import { DraftQuestionInput } from '../utils/bulkParser';
+import { DraftQuestionInput, EditableQuestionDraft } from '../utils/bulkParser';
 import {
   DEMO_STORE_KEY,
   demoGetAssignmentPublicInfo,
@@ -338,11 +338,14 @@ export const dataService = {
       throw new Error(assignErr?.message || 'Không thể tạo bài tập.');
     }
 
-    const qRows = questions.map((q, idx) => ({
-      ...q,
-      assignment_id: assignData.id,
-      order_index: idx + 1,
-    }));
+    const qRows = questions.map((q, idx) => {
+      const { id: _dropId, ...rest } = q as EditableQuestionDraft;
+      return {
+        ...rest,
+        assignment_id: assignData.id,
+        order_index: idx + 1,
+      };
+    });
     const { data: qData, error: qErr } = await sb
       .from('questions')
       .insert(qRows)
@@ -352,6 +355,125 @@ export const dataService = {
     return {
       assignment: assignData as AssignmentRecord,
       questions: (qData ?? []) as QuestionRecord[],
+    };
+  },
+
+  async updateAssignmentWithQuestions(
+    teacherId: string,
+    assignmentId: string,
+    assignment: Omit<AssignmentRecord, 'id' | 'created_at'>,
+    questions: EditableQuestionDraft[]
+  ): Promise<{ assignment: AssignmentRecord; questions: QuestionRecord[] }> {
+    const normalizedCode = assignment.code.trim().toUpperCase();
+
+    if (!useLiveSupabase()) {
+      const snap = loadDemoSnapshot();
+      const idx = snap.assignments.findIndex((a) => a.id === assignmentId);
+      if (idx === -1) {
+        throw new Error('Không tìm thấy bài tập cần chỉnh sửa.');
+      }
+      const codeExists = snap.assignments.some(
+        (a) => a.id !== assignmentId && a.code.toLowerCase() === normalizedCode.toLowerCase()
+      );
+      if (codeExists) {
+        throw new Error(`Mã bài "${normalizedCode}" đã được dùng cho bài khác. Vui lòng chọn mã khác.`);
+      }
+
+      const updatedAssign: AssignmentRecord = {
+        ...snap.assignments[idx],
+        ...assignment,
+        code: normalizedCode,
+      };
+      snap.assignments[idx] = updatedAssign;
+
+      const updatedQs: QuestionRecord[] = questions.map((q, qIdx) => {
+        const { id, ...rest } = q;
+        return {
+          ...rest,
+          id: id || makeId('q'),
+          assignment_id: assignmentId,
+          order_index: qIdx + 1,
+        };
+      });
+      snap.questions = [
+        ...snap.questions.filter((q) => q.assignment_id !== assignmentId),
+        ...updatedQs,
+      ];
+      saveDemoSnapshot(snap);
+      return { assignment: updatedAssign, questions: updatedQs };
+    }
+
+    const sb = getSupabaseClient()!;
+    const { data: assignData, error: assignErr } = await sb
+      .from('assignments')
+      .update({
+        code: normalizedCode,
+        title: assignment.title.trim(),
+        type: assignment.type,
+        time_limit_minutes: assignment.time_limit_minutes,
+        show_result_immediately: assignment.show_result_immediately,
+        student_id: assignment.student_id,
+      })
+      .eq('id', assignmentId)
+      .eq('teacher_id', teacherId)
+      .select()
+      .single();
+    if (assignErr || !assignData) {
+      throw new Error(assignErr?.message || 'Không thể cập nhật bài tập.');
+    }
+
+    const { data: existingRows, error: exErr } = await sb
+      .from('questions')
+      .select('id')
+      .eq('assignment_id', assignmentId);
+    if (exErr) throw new Error(exErr.message);
+
+    const existingIdSet = new Set((existingRows ?? []).map((r: { id: string }) => r.id));
+    const keptIdSet = new Set(
+      questions.map((q) => q.id).filter((id): id is string => Boolean(id && existingIdSet.has(id)))
+    );
+    const removedIds = Array.from(existingIdSet).filter((id) => !keptIdSet.has(id));
+
+    if (removedIds.length > 0) {
+      const { error: delErr } = await sb.from('questions').delete().in('id', removedIds);
+      if (delErr) throw new Error(delErr.message);
+    }
+
+    const toInsert: Array<DraftQuestionInput & { assignment_id: string; order_index: number }> = [];
+    for (let i = 0; i < questions.length; i += 1) {
+      const { id, ...rest } = questions[i];
+      const payload = {
+        ...rest,
+        assignment_id: assignmentId,
+        order_index: i + 1,
+      };
+      if (id && existingIdSet.has(id)) {
+        const { error: upErr } = await sb
+          .from('questions')
+          .update(payload)
+          .eq('id', id)
+          .eq('assignment_id', assignmentId);
+        if (upErr) throw new Error(upErr.message);
+      } else {
+        toInsert.push(payload);
+      }
+    }
+
+    if (toInsert.length > 0) {
+      const { error: insErr } = await sb.from('questions').insert(toInsert);
+      if (insErr) throw new Error(insErr.message);
+    }
+
+    const { data: finalQs, error: fetchErr } = await sb
+      .from('questions')
+      .select('*')
+      .eq('assignment_id', assignmentId)
+      .order('order_index', { ascending: true });
+    if (fetchErr) throw new Error(fetchErr.message);
+
+    return {
+      assignment: assignData as AssignmentRecord,
+      questions: (finalQs ?? []) as QuestionRecord[],
     };
   },
 

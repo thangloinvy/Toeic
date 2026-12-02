@@ -2,6 +2,7 @@ import { resolveAudioUrl } from '../services/audioUrlService';
 import { AnswerOption, QuestionRecord, ToeicPart } from '../types';
 
 export type DraftQuestionInput = Omit<QuestionRecord, 'id' | 'assignment_id' | 'order_index'>;
+export type EditableQuestionDraft = DraftQuestionInput & { id?: string };
 
 export interface ParsedBulkQuestions {
   valid: DraftQuestionInput[];

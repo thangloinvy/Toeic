@@ -26,7 +26,7 @@ import {
   TeacherTab,
   WorkspaceSnapshot,
 } from '../../types';
-import { DraftQuestionInput } from '../../utils/bulkParser';
+import { DraftQuestionInput, EditableQuestionDraft } from '../../utils/bulkParser';
 import { AnalyzedAnswerRow } from '../../utils/reporting';
 import { getTodayDateString } from '../../utils/srs';
 import { ConfirmModal } from '../ui/ConfirmModal';
@@ -174,6 +174,35 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
         : prev
     );
     onNotify(`Đã tạo bài "${res.assignment.title}" (Mã: ${res.assignment.code}).`);
+    return res.assignment;
+  };
+
+  const handleUpdateAssignment = async (
+    assignmentId: string,
+    assignment: Omit<AssignmentRecord, 'id' | 'created_at'>,
+    questions: EditableQuestionDraft[]
+  ) => {
+    const res = await dataService.updateAssignmentWithQuestions(
+      teacher.id,
+      assignmentId,
+      assignment,
+      questions
+    );
+    setWorkspace((prev) =>
+      prev
+        ? {
+            ...prev,
+            assignments: prev.assignments.map((a) =>
+              a.id === assignmentId ? res.assignment : a
+            ),
+            questions: [
+              ...prev.questions.filter((q) => q.assignment_id !== assignmentId),
+              ...res.questions,
+            ],
+          }
+        : prev
+    );
+    onNotify(`Đã cập nhật bài "${res.assignment.title}" (${res.questions.length} câu).`);
     return res.assignment;
   };
 
@@ -406,6 +435,7 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
                   setPreselectedErrorIds(undefined);
                 }}
                 onCreateAssignment={handleCreateAssignment}
+                onUpdateAssignment={handleUpdateAssignment}
                 onDeleteAssignment={handleDeleteAssignment}
                 onOpenStudentLink={onOpenStudentLink}
                 onNotify={(m) => onNotify(m)}

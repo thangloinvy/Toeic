@@ -7,6 +7,7 @@ import {
   EyeOff,
   KeyRound,
   Link2,
+  Pencil,
   Plus,
   Trash2,
 } from 'lucide-react';
@@ -17,7 +18,7 @@ import {
   StudentRecord,
   WorkspaceSnapshot,
 } from '../../types';
-import { DraftQuestionInput } from '../../utils/bulkParser';
+import { DraftQuestionInput, EditableQuestionDraft } from '../../utils/bulkParser';
 import { buildStudentExamLink } from '../../utils/routing';
 import { formatDateVi } from '../../utils/srs';
 import { ConfirmModal } from '../ui/ConfirmModal';
@@ -32,6 +33,11 @@ interface AssignmentsTabProps {
     assignment: Omit<AssignmentRecord, 'id' | 'created_at'>,
     questions: DraftQuestionInput[]
   ) => Promise<AssignmentRecord>;
+  onUpdateAssignment: (
+    assignmentId: string,
+    assignment: Omit<AssignmentRecord, 'id' | 'created_at'>,
+    questions: EditableQuestionDraft[]
+  ) => Promise<AssignmentRecord>;
   onDeleteAssignment: (id: string) => Promise<void>;
   onOpenStudentLink: (code: string) => void;
   onNotify: (msg: string) => void;
@@ -43,20 +49,27 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
   builderOpenExternal,
   onCloseBuilderExternal,
   onCreateAssignment,
+  onUpdateAssignment,
   onDeleteAssignment,
   onOpenStudentLink,
   onNotify,
 }) => {
   const [localBuilderOpen, setLocalBuilderOpen] = useState(false);
+  const [editingTarget, setEditingTarget] = useState<{
+    assignment: AssignmentRecord;
+    viewMode: 'edit' | 'preview';
+  } | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<AssignmentRecord | null>(null);
   const [justCreated, setJustCreated] = useState<{
     assignment: AssignmentRecord;
     student?: StudentRecord;
   } | null>(null);
 
-  const isBuilderOpen = Boolean(builderOpenExternal) || localBuilderOpen;
+  const isBuilderOpen =
+    Boolean(builderOpenExternal) || localBuilderOpen || Boolean(editingTarget);
   const closeBuilder = () => {
     setLocalBuilderOpen(false);
+    setEditingTarget(null);
     onCloseBuilderExternal?.();
   };
 
@@ -93,7 +106,10 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
 
         <button
           type="button"
-          onClick={() => setLocalBuilderOpen(true)}
+          onClick={() => {
+            setEditingTarget(null);
+            setLocalBuilderOpen(true);
+          }}
           className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700"
         >
           <Plus className="w-4 h-4" />
@@ -171,14 +187,38 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
                     </span>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => setDeleteTarget(assign)}
-                    className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg"
-                    title="Xóa bài tập"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEditingTarget({ assignment: assign, viewMode: 'preview' })
+                      }
+                      className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-600 hover:text-emerald-700 hover:bg-emerald-50 rounded-lg"
+                      title="Xem trước đề thi"
+                    >
+                      <Eye className="w-3.5 h-3.5" />
+                      <span>Xem</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEditingTarget({ assignment: assign, viewMode: 'edit' })
+                      }
+                      className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-600 hover:text-blue-700 hover:bg-blue-50 rounded-lg"
+                      title="Chỉnh sửa bài tập & câu hỏi"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                      <span>Sửa</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDeleteTarget(assign)}
+                      className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg"
+                      title="Xóa bài tập"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
 
                 <h3 className="text-base font-bold text-slate-900">{assign.title}</h3>
@@ -259,11 +299,27 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
         onClose={closeBuilder}
         students={workspace.students}
         errorBank={workspace.errorBank as ErrorBankRecord[]}
-        preselectedErrorIds={preselectedErrorIds}
+        preselectedErrorIds={editingTarget ? undefined : preselectedErrorIds}
+        editingAssignment={editingTarget?.assignment ?? null}
+        initialQuestions={
+          editingTarget
+            ? workspace.questions.filter(
+                (q) => q.assignment_id === editingTarget.assignment.id
+              )
+            : undefined
+        }
+        initialViewMode={editingTarget?.viewMode ?? 'edit'}
         onCreate={async (assign, qs) => {
           const created = await onCreateAssignment(assign, qs);
           const stu = workspace.students.find((s) => s.id === created.student_id);
           setJustCreated({ assignment: created, student: stu });
+        }}
+        onUpdate={async (assignmentId, assign, qs) => {
+          const updated = await onUpdateAssignment(assignmentId, assign, qs);
+          const stu = workspace.students.find((s) => s.id === updated.student_id);
+          if (justCreated?.assignment.id === assignmentId) {
+            setJustCreated({ assignment: updated, student: stu });
+          }
         }}
       />
 
