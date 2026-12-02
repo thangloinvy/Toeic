@@ -49,8 +49,12 @@ export function App() {
     };
   }, []);
 
-  const handleOpenStudentPortal = (code: string) => {
-    navigateToPath(code ? `/exam/${code}` : '/exam');
+  const handleOpenStudentPortal = (code: string, options?: { preview?: boolean }) => {
+    if (!code) {
+      navigateToPath('/exam');
+      return;
+    }
+    navigateToPath(`/exam/${code}${options?.preview ? '?mode=preview' : ''}`);
   };
 
   const handleGoTeacherPortal = () => {
@@ -63,8 +67,10 @@ export function App() {
       {route.portal === 'student' ? (
         <StudentExamPortal
           assignmentCode={route.assignmentCode}
+          isPreviewMode={route.isPreview}
           onGoToTeacherPortal={handleGoTeacherPortal}
           onSelectAssignmentCode={(code) => handleOpenStudentPortal(code)}
+          onNotify={notify}
         />
       ) : checkingAuth ? (
         <div className="min-h-screen bg-slate-50 flex items-center justify-center text-sm text-slate-500">

@@ -1,20 +1,30 @@
 import React, { useState } from 'react';
 import {
+  AlertTriangle,
+  CheckCircle2,
   Clock,
   Copy,
-  ExternalLink,
   Eye,
   EyeOff,
+  FlaskConical,
   KeyRound,
   Link2,
   Pencil,
   Plus,
+  RotateCcw,
+  Send,
   Trash2,
 } from 'lucide-react';
 import {
+  clearAssignmentBrowserDraft,
+  getExamDraftStorageKey,
+} from '../../services/dataService';
+import {
   ASSIGNMENT_TYPE_LABELS,
   AssignmentRecord,
+  AssignmentStatus,
   ErrorBankRecord,
+  ResetAssignmentResult,
   StudentRecord,
   WorkspaceSnapshot,
 } from '../../types';
@@ -22,6 +32,7 @@ import { DraftQuestionInput, EditableQuestionDraft } from '../../utils/bulkParse
 import { buildStudentExamLink } from '../../utils/routing';
 import { formatDateVi } from '../../utils/srs';
 import { ConfirmModal } from '../ui/ConfirmModal';
+import { Modal } from '../ui/Modal';
 import { AssignmentBuilderModal } from './AssignmentBuilderModal';
 
 interface AssignmentsTabProps {
@@ -39,8 +50,16 @@ interface AssignmentsTabProps {
     questions: EditableQuestionDraft[]
   ) => Promise<AssignmentRecord>;
   onDeleteAssignment: (id: string) => Promise<void>;
-  onOpenStudentLink: (code: string) => void;
-  onNotify: (msg: string) => void;
+  onUpdateAssignmentStatus: (
+    assignmentId: string,
+    status: AssignmentStatus
+  ) => Promise<AssignmentRecord>;
+  onResetAssignmentData: (
+    assignmentId: string,
+    assignmentCode?: string
+  ) => Promise<ResetAssignmentResult>;
+  onOpenStudentLink: (code: string, options?: { preview?: boolean }) => void;
+  onNotify: (msg: string, type?: 'success' | 'error' | 'info') => void;
 }
 
 export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
@@ -51,6 +70,8 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
   onCreateAssignment,
   onUpdateAssignment,
   onDeleteAssignment,
+  onUpdateAssignmentStatus,
+  onResetAssignmentData,
   onOpenStudentLink,
   onNotify,
 }) => {
@@ -60,10 +81,95 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
     viewMode: 'edit' | 'preview';
   } | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<AssignmentRecord | null>(null);
+  const [resetTarget, setResetTarget] = useState<AssignmentRecord | null>(null);
+  const [resetting, setResetting] = useState(false);
+
+  const [publishModalTarget, setPublishModalTarget] = useState<{
+    assignment: AssignmentRecord;
+    issues: string[];
+    afterPublishCopyZalo?: boolean;
+    student?: StudentRecord;
+  } | null>(null);
+  const [cleanDataOnPublish, setCleanDataOnPublish] = useState(true);
+  const [publishing, setPublishing] = useState(false);
+
+  const [draftCopyPromptTarget, setDraftCopyPromptTarget] = useState<{
+    assignment: AssignmentRecord;
+    student?: StudentRecord;
+  } | null>(null);
+
   const [justCreated, setJustCreated] = useState<{
     assignment: AssignmentRecord;
     student?: StudentRecord;
   } | null>(null);
+
+  const runPreflightCheck = (assignId: string): string[] => {
+    const qs = workspace.questions.filter((q) => q.assignment_id === assignId);
+    const issues: string[] = [];
+    if (qs.length === 0) {
+      issues.push('Bài tập chưa có câu hỏi nào.');
+      return issues;
+    }
+    const missingAnswers = qs.filter(
+      (q) => !['A', 'B', 'C', 'D'].includes(q.correct_option)
+    );
+    if (missingAnswers.length > 0) {
+      issues.push(
+        `${missingAnswers.length} câu hỏi chưa có đáp án đúng hợp lệ (A/B/C/D).`
+      );
+    }
+    const missingAudio = qs.filter(
+      (q) => q.part >= 1 && q.part <= 4 && !q.audio_url?.trim()
+    );
+    if (missingAudio.length > 0) {
+      issues.push(
+        `${missingAudio.length} câu Listening (Part 1–4) chưa gắn đường dẫn Audio.`
+      );
+    }
+    return issues;
+  };
+
+  const openPublishConfirm = (
+    assign: AssignmentRecord,
+    options?: { afterPublishCopyZalo?: boolean; student?: StudentRecord }
+  ) => {
+    const issues = runPreflightCheck(assign.id);
+    setCleanDataOnPublish(true);
+    setPublishModalTarget({
+      assignment: assign,
+      issues,
+      afterPublishCopyZalo: options?.afterPublishCopyZalo,
+      student: options?.student,
+    });
+  };
+
+  const executePublish = async () => {
+    if (!publishModalTarget) return;
+    const { assignment, afterPublishCopyZalo, student } = publishModalTarget;
+    setPublishing(true);
+    try {
+      if (cleanDataOnPublish) {
+        await onResetAssignmentData(assignment.id, assignment.code);
+      }
+      await onUpdateAssignmentStatus(assignment.id, 'published');
+      onNotify(
+        cleanDataOnPublish
+          ? `Đã dọn sạch dữ liệu thử & xuất bản bài "${assignment.title}".`
+          : `Đã xuất bản bài "${assignment.title}".`
+      );
+      if (afterPublishCopyZalo) {
+        performCopyZaloInvite(assignment, student);
+      }
+      setPublishModalTarget(null);
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : 'Không thể xuất bản bài tập.',
+        'error'
+      );
+    } finally {
+      setPublishing(false);
+    }
+  };
 
   const isBuilderOpen =
     Boolean(builderOpenExternal) || localBuilderOpen || Boolean(editingTarget);
@@ -73,7 +179,7 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
     onCloseBuilderExternal?.();
   };
 
-  const handleCopyZaloInvite = (assign: AssignmentRecord, student?: StudentRecord) => {
+  const performCopyZaloInvite = (assign: AssignmentRecord, student?: StudentRecord) => {
     const link = buildStudentExamLink(assign.code);
     const msg = [
       `Chào ${student?.name ?? 'em'}, thầy/cô gửi bài luyện tập TOEIC mới:`,
@@ -88,8 +194,16 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
 
     navigator.clipboard
       ?.writeText(msg)
-      .then(() => onNotify('Đã copy Link + Mã PIN gửi Zalo!'))
+      .then(() => onNotify('Đã copy Link sạch + Mã PIN gửi Zalo!'))
       .catch(() => onNotify(`Link bài tập: ${link}`));
+  };
+
+  const handleCopyZaloInvite = (assign: AssignmentRecord, student?: StudentRecord) => {
+    if ((assign.status ?? 'published') !== 'published') {
+      setDraftCopyPromptTarget({ assignment: assign, student });
+      return;
+    }
+    performCopyZaloInvite(assign, student);
   };
 
   return (
@@ -147,11 +261,11 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => onOpenStudentLink(justCreated.assignment.code)}
+              onClick={() => onOpenStudentLink(justCreated.assignment.code, { preview: true })}
               className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-emerald-900 bg-white border border-emerald-300 rounded-lg hover:bg-emerald-100"
             >
-              <ExternalLink className="w-3.5 h-3.5" />
-              <span>Mở thử</span>
+              <FlaskConical className="w-3.5 h-3.5" />
+              <span>Kiểm tra thử (Preview)</span>
             </button>
           </div>
         </div>
@@ -170,15 +284,37 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
             ? workspace.students.find((s) => s.id === assign.student_id)
             : undefined;
           const examUrl = buildStudentExamLink(assign.code);
+          const isPublished = (assign.status ?? 'published') === 'published';
 
           return (
             <div
               key={assign.id}
-              className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col justify-between gap-4"
+              className={`bg-white border rounded-xl p-5 flex flex-col justify-between gap-4 ${
+                isPublished ? 'border-slate-200' : 'border-amber-300/80 bg-amber-50/10'
+              }`}
             >
               <div className="space-y-2.5">
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
+                    <span
+                      className={`inline-flex items-center gap-1 px-2.5 py-0.5 text-xs font-bold rounded-full border ${
+                        isPublished
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                          : 'bg-amber-50 text-amber-800 border-amber-200'
+                      }`}
+                    >
+                      {isPublished ? (
+                        <>
+                          <CheckCircle2 className="w-3 h-3" />
+                          <span>Đã xuất bản</span>
+                        </>
+                      ) : (
+                        <>
+                          <FlaskConical className="w-3 h-3" />
+                          <span>Bản nháp</span>
+                        </>
+                      )}
+                    </span>
                     <span className="px-2.5 py-0.5 text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200 rounded-full">
                       {ASSIGNMENT_TYPE_LABELS[assign.type]}
                     </span>
@@ -270,22 +406,59 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
                   <span className="truncate font-mono">{examUrl}</span>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
                     onClick={() => handleCopyZaloInvite(assign, stu)}
-                    className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 text-xs font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700"
+                    className="flex-1 min-w-[150px] inline-flex items-center justify-center gap-1.5 py-2 px-3 text-xs font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700"
                   >
                     <Copy className="w-3.5 h-3.5" />
-                    <span>Copy Link + PIN gửi Zalo</span>
+                    <span>Copy Link gửi HS</span>
                   </button>
+
                   <button
                     type="button"
-                    onClick={() => onOpenStudentLink(assign.code)}
-                    className="inline-flex items-center gap-1 px-3.5 py-2 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg hover:bg-emerald-100"
+                    onClick={() => onOpenStudentLink(assign.code, { preview: true })}
+                    className="inline-flex items-center gap-1 px-3 py-2 text-xs font-semibold text-amber-900 bg-amber-50 border border-amber-300 rounded-lg hover:bg-amber-100"
+                    title="Mở chế độ Kiểm tra thử (Zero-Write, không lưu dữ liệu)"
                   >
-                    <ExternalLink className="w-3.5 h-3.5" />
-                    <span>Mở cổng HS</span>
+                    <FlaskConical className="w-3.5 h-3.5" />
+                    <span>Kiểm tra thử (Preview)</span>
+                  </button>
+
+                  {isPublished ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void onUpdateAssignmentStatus(assign.id, 'draft').then(() =>
+                          onNotify(`Đã chuyển "${assign.title}" về Bản nháp.`, 'info')
+                        )
+                      }
+                      className="inline-flex items-center gap-1 px-2.5 py-2 text-xs font-medium text-slate-600 bg-slate-100 border border-slate-200 rounded-lg hover:bg-slate-200"
+                      title="Tạm đóng link học sinh để chỉnh sửa/kiểm tra lại"
+                    >
+                      <span>Về Nháp</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => openPublishConfirm(assign)}
+                      className="inline-flex items-center gap-1 px-3 py-2 text-xs font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700"
+                      title="Kiểm tra & Xuất bản chính thức cho học sinh"
+                    >
+                      <Send className="w-3.5 h-3.5" />
+                      <span>Xuất bản</span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => setResetTarget(assign)}
+                    className="inline-flex items-center gap-1 px-2.5 py-2 text-xs font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-lg hover:bg-rose-100"
+                    title="Reset dữ liệu thử nghiệm & bản nháp"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Reset</span>
                   </button>
                 </div>
               </div>
@@ -321,6 +494,9 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
             setJustCreated({ assignment: updated, student: stu });
           }
         }}
+        onSaveDraftAndPreview={(savedCode) => {
+          onOpenStudentLink(savedCode, { preview: true });
+        }}
       />
 
       <ConfirmModal
@@ -338,6 +514,216 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
         }}
         onCancel={() => setDeleteTarget(null)}
       />
+
+      {/* Modal gợi ý Xuất bản khi Copy Link bài đang ở trạng thái Bản nháp */}
+      <Modal
+        open={Boolean(draftCopyPromptTarget)}
+        onClose={() => setDraftCopyPromptTarget(null)}
+        title="Bài tập đang ở trạng thái Bản nháp"
+        subtitle="Học sinh sẽ chưa thể mở link làm bài khi bài đang ở trạng thái Bản nháp."
+        maxWidthClass="max-w-md"
+      >
+        {draftCopyPromptTarget ? (
+          <div className="space-y-4">
+            <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 leading-relaxed">
+              Bài <b>{draftCopyPromptTarget.assignment.title}</b> hiện đang ở trạng thái{' '}
+              <b>Bản nháp</b>. Bạn có muốn Xuất bản ngay trước khi copy link gửi học sinh không?
+            </div>
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const target = draftCopyPromptTarget;
+                  setDraftCopyPromptTarget(null);
+                  performCopyZaloInvite(target.assignment, target.student);
+                }}
+                className="px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50"
+              >
+                Chỉ copy link
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const target = draftCopyPromptTarget;
+                  setDraftCopyPromptTarget(null);
+                  openPublishConfirm(target.assignment, {
+                    afterPublishCopyZalo: true,
+                    student: target.student,
+                  });
+                }}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700"
+              >
+                <Send className="w-3.5 h-3.5" />
+                <span>Xuất bản &amp; Copy Link</span>
+              </button>
+            </div>
+          </div>
+        ) : null}
+      </Modal>
+
+      {/* Modal Pre-flight Check & Xác nhận Xuất bản chính thức */}
+      <Modal
+        open={Boolean(publishModalTarget)}
+        onClose={() => !publishing && setPublishModalTarget(null)}
+        title="Xuất bản bài tập chính thức"
+        subtitle={
+          publishModalTarget
+            ? `${publishModalTarget.assignment.title} (${publishModalTarget.assignment.code})`
+            : undefined
+        }
+        maxWidthClass="max-w-lg"
+      >
+        {publishModalTarget ? (
+          <div className="space-y-4">
+            {publishModalTarget.issues.length > 0 ? (
+              <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 space-y-2">
+                <div className="flex items-center gap-2 text-xs font-bold text-rose-800">
+                  <AlertTriangle className="w-4 h-4 shrink-0" />
+                  <span>Cảnh báo Pre-flight Check trước khi xuất bản:</span>
+                </div>
+                <ul className="list-disc pl-5 text-xs text-rose-700 space-y-1">
+                  {publishModalTarget.issues.map((issue, idx) => (
+                    <li key={idx}>{issue}</li>
+                  ))}
+                </ul>
+                <p className="text-[11px] text-rose-600 pt-1">
+                  Bạn nên bấm <b>Sửa</b> để bổ sung đầy đủ đáp án &amp; audio trước khi giao cho học sinh.
+                </p>
+              </div>
+            ) : (
+              <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center gap-2 text-xs font-semibold text-emerald-800">
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span>Pre-flight Check đạt: Toàn bộ câu hỏi đã có đáp án đúng và Audio hợp lệ.</span>
+              </div>
+            )}
+
+            <label className="flex items-start gap-2.5 p-3.5 rounded-xl bg-amber-50/70 border border-amber-200 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={cleanDataOnPublish}
+                onChange={(e) => setCleanDataOnPublish(e.target.checked)}
+                className="mt-0.5 rounded border-amber-400 text-emerald-600 focus:ring-emerald-500"
+              />
+              <span className="text-xs text-slate-700 leading-relaxed">
+                <b className="text-slate-900">
+                  Xóa sạch toàn bộ dữ liệu kiểm tra trước đó (Khuyên dùng)
+                </b>
+                <br />
+                Xóa hết lượt nghe audio, đáp án nháp trong trình duyệt và lịch sử làm thử để học sinh bắt đầu từ 0.
+              </span>
+            </label>
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                disabled={publishing}
+                onClick={() => setPublishModalTarget(null)}
+                className="px-4 py-2 text-xs font-medium text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-50"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                disabled={publishing}
+                onClick={() => void executePublish()}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 disabled:opacity-50"
+              >
+                <Send className="w-3.5 h-3.5" />
+                <span>{publishing ? 'Đang xuất bản...' : 'Xác nhận Xuất bản'}</span>
+              </button>
+            </div>
+          </div>
+        ) : null}
+      </Modal>
+
+      {/* Modal Reset dữ liệu 2 tùy chọn (A: Nhẹ, B: Dọn sạch) */}
+      <Modal
+        open={Boolean(resetTarget)}
+        onClose={() => !resetting && setResetTarget(null)}
+        title="Reset dữ liệu thử nghiệm"
+        subtitle={
+          resetTarget
+            ? `${resetTarget.title} (${resetTarget.code})`
+            : undefined
+        }
+        maxWidthClass="max-w-lg"
+      >
+        {resetTarget ? (
+          <div className="space-y-3.5">
+            <p className="text-xs text-slate-600">
+              Chọn mức độ dọn dẹp cho bài tập này (key trình duyệt:{' '}
+              <code className="font-mono bg-slate-100 px-1.5 py-0.5 rounded">
+                {getExamDraftStorageKey(resetTarget.code)}
+              </code>
+              ):
+            </p>
+
+            <button
+              type="button"
+              disabled={resetting}
+              onClick={() => {
+                const existed = clearAssignmentBrowserDraft(resetTarget.code);
+                onNotify(
+                  existed
+                    ? `Đã xóa bản nháp trình duyệt của "${resetTarget.code}".`
+                    : `Không có bản nháp dở nào trong trình duyệt cho "${resetTarget.code}".`,
+                  'info'
+                );
+                setResetTarget(null);
+              }}
+              className="w-full text-left p-4 rounded-xl border border-slate-200 hover:border-blue-400 hover:bg-blue-50/40 transition-colors space-y-1"
+            >
+              <div className="text-xs font-bold text-slate-900">
+                Tùy chọn A (Nhẹ) — Chỉ xóa bản nháp đang dở trên trình duyệt này
+              </div>
+              <p className="text-xs text-slate-500">
+                Xóa đáp án &amp; lượt nghe lưu tạm trong localStorage, giữ nguyên các bài đã nộp trên hệ thống.
+              </p>
+            </button>
+
+            <button
+              type="button"
+              disabled={resetting}
+              onClick={async () => {
+                setResetting(true);
+                try {
+                  const res = await onResetAssignmentData(resetTarget.id, resetTarget.code);
+                  onNotify(
+                    `Đã dọn sạch "${resetTarget.code}": ${res.deleted_submissions} bài nộp, ${res.deleted_error_bank} câu trong Kho lỗi.`
+                  );
+                  setResetTarget(null);
+                } catch (err) {
+                  onNotify(
+                    err instanceof Error ? err.message : 'Không thể reset dữ liệu bài tập.',
+                    'error'
+                  );
+                } finally {
+                  setResetting(false);
+                }
+              }}
+              className="w-full text-left p-4 rounded-xl border border-rose-200 bg-rose-50/40 hover:border-rose-400 hover:bg-rose-50 transition-colors space-y-1"
+            >
+              <div className="text-xs font-bold text-rose-800">
+                Tùy chọn B (Dọn sạch để giao lại) — Reset toàn bộ bài tập về trạng thái trắng
+              </div>
+              <p className="text-xs text-rose-700/80">
+                Xóa bản nháp trình duyệt + xóa toàn bộ lượt nghe, đáp án, lịch sử nộp thử và câu lỗi ảo phát sinh trong Kho Câu yếu.
+              </p>
+            </button>
+
+            <div className="flex justify-end pt-1">
+              <button
+                type="button"
+                disabled={resetting}
+                onClick={() => setResetTarget(null)}
+                className="px-4 py-1.5 text-xs font-medium text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-50"
+              >
+                Đóng
+              </button>
+            </div>
+          </div>
+        ) : null}
+      </Modal>
     </div>
   );
 };

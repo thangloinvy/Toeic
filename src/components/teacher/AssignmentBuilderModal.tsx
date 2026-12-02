@@ -1,11 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
   Check,
+  CheckCircle2,
   Eye,
   FileCode2,
+  FlaskConical,
   FolderGit2,
   Layers,
   Pencil,
@@ -66,6 +69,7 @@ interface AssignmentBuilderModalProps {
     assignment: Omit<AssignmentRecord, 'id' | 'created_at'>,
     questions: EditableQuestionDraft[]
   ) => Promise<void>;
+  onSaveDraftAndPreview?: (code: string) => void;
 }
 
 const PARTS: ToeicPart[] = [1, 2, 3, 4, 5, 6, 7];
@@ -119,6 +123,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
   initialViewMode = 'edit',
   onCreate,
   onUpdate,
+  onSaveDraftAndPreview,
 }) => {
   const [title, setTitle] = useState('');
   const [code, setCode] = useState('');
@@ -723,7 +728,30 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
     setEditingDraft(null);
   };
 
-  const handleSaveAssignmentSubmit = async () => {
+  const preflightStats = useMemo(() => {
+    const missingAnswerCount = questions.filter(
+      (q) => q.correct_option_missing || !['A', 'B', 'C', 'D'].includes(q.correct_option)
+    ).length;
+    const invalidAudioCount = questions.filter((q) => {
+      if (q.part < 1 || q.part > 4) return false;
+      const url = q.audio_url?.trim() ?? '';
+      if (!url) return true;
+      return !(
+        url.startsWith('http://') ||
+        url.startsWith('https://') ||
+        url.startsWith('tts://') ||
+        url.startsWith('data:audio/')
+      );
+    }).length;
+    return {
+      total: questions.length,
+      missingAnswerCount,
+      invalidAudioCount,
+      hasIssues: missingAnswerCount > 0 || invalidAudioCount > 0,
+    };
+  }, [questions]);
+
+  const handleSaveAssignmentSubmit = async (options?: { openPreviewAfter?: boolean }) => {
     if (!title.trim() || !code.trim()) {
       setFormError('Vui lòng nhập tiêu đề và mã bài tập.');
       return;
@@ -742,10 +770,14 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
     }
     setSaving(true);
     setFormError('');
+    const normalizedCode = code.trim().toUpperCase();
     const payload = {
-      code: code.trim().toUpperCase(),
+      code: normalizedCode,
       title: title.trim(),
       type,
+      status: options?.openPreviewAfter
+        ? ('draft' as const)
+        : editingAssignment?.status ?? ('draft' as const),
       time_limit_minutes: Math.max(1, Number(timeLimit) || 15),
       show_result_immediately: showResultImmediately,
       max_audio_replays: maxAudioReplays,
@@ -758,6 +790,9 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
         await onCreate(payload, questions);
       }
       onClose();
+      if (options?.openPreviewAfter) {
+        onSaveDraftAndPreview?.(normalizedCode);
+      }
     } catch (err) {
       setFormError(
         err instanceof Error
@@ -2133,6 +2168,44 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
           </div>
         )}
 
+        {/* Pre-flight Checklist nhanh trước khi lưu */}
+        {questions.length > 0 ? (
+          <div
+            className={`px-3.5 py-2.5 rounded-xl border text-xs flex flex-wrap items-center justify-between gap-2 ${
+              preflightStats.hasIssues
+                ? 'bg-rose-50 border-rose-200 text-rose-800'
+                : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+            }`}
+          >
+            <div className="flex items-center gap-2 font-semibold">
+              {preflightStats.hasIssues ? (
+                <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+              ) : (
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+              )}
+              <span>
+                Pre-flight Checklist: <b>{preflightStats.total}</b> câu hỏi
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-3 text-[11px] font-medium">
+              {preflightStats.missingAnswerCount > 0 ? (
+                <span className="px-2 py-0.5 rounded bg-rose-100 text-rose-800 font-bold">
+                  Thiếu đáp án đúng: {preflightStats.missingAnswerCount} câu
+                </span>
+              ) : (
+                <span className="text-emerald-700">✓ Đủ đáp án</span>
+              )}
+              {preflightStats.invalidAudioCount > 0 ? (
+                <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-bold">
+                  Listening thiếu/lỗi link Audio: {preflightStats.invalidAudioCount} câu
+                </span>
+              ) : (
+                <span className="text-emerald-700">✓ Audio hợp lệ</span>
+              )}
+            </div>
+          </div>
+        ) : null}
+
         <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
           <div>
             {viewMode === 'edit' ? (
@@ -2157,7 +2230,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
             )}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={onClose}
@@ -2165,10 +2238,21 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
             >
               Hủy
             </button>
+            {onSaveDraftAndPreview ? (
+              <button
+                type="button"
+                disabled={saving || questions.length === 0}
+                onClick={() => void handleSaveAssignmentSubmit({ openPreviewAfter: true })}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-amber-950 bg-amber-100 border border-amber-300 rounded-lg hover:bg-amber-200 disabled:opacity-40"
+              >
+                <FlaskConical className="w-4 h-4" />
+                <span>Lưu nháp &amp; Kiểm tra thử</span>
+              </button>
+            ) : null}
             <button
               type="button"
               disabled={saving || questions.length === 0}
-              onClick={handleSaveAssignmentSubmit}
+              onClick={() => void handleSaveAssignmentSubmit()}
               className="inline-flex items-center gap-1.5 px-5 py-2 text-sm font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700 disabled:opacity-40"
             >
               <Check className="w-4 h-4" />
@@ -2179,7 +2263,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                     : 'Đang tạo...'
                   : editingAssignment
                   ? 'Lưu thay đổi'
-                  : 'Tạo Link gửi học sinh'}
+                  : 'Lưu Bản nháp'}
               </span>
             </button>
           </div>

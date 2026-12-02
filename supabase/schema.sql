@@ -38,6 +38,7 @@ create table if not exists public.assignments (
   code text not null unique,
   title text not null,
   type text not null check (type in ('micro_homework', 'mini_test', 'full_test', 'weakness_drill')),
+  status text not null default 'draft' check (status in ('draft', 'published', 'archived')),
   time_limit_minutes integer not null default 15 check (time_limit_minutes > 0),
   show_result_immediately boolean not null default true,
   max_audio_replays integer,
@@ -45,6 +46,19 @@ create table if not exists public.assignments (
 );
 
 alter table public.assignments add column if not exists max_audio_replays integer;
+
+do $$
+begin
+  if not exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'assignments' and column_name = 'status'
+  ) then
+    alter table public.assignments
+      add column status text not null default 'published'
+      check (status in ('draft', 'published', 'archived'));
+    alter table public.assignments alter column status set default 'draft';
+  end if;
+end $$;
 
 -- 4. Bảng câu hỏi thuộc bài tập
 create table if not exists public.questions (
@@ -271,7 +285,8 @@ declare
   v_assign record;
   v_q_count int;
 begin
-  select a.id, a.code, a.title, a.type, a.time_limit_minutes, a.show_result_immediately,
+  select a.id, a.code, a.title, a.type, coalesce(a.status, 'published') as status,
+         a.time_limit_minutes, a.show_result_immediately,
          s.name as student_name
   into v_assign
   from public.assignments a
@@ -290,6 +305,7 @@ begin
     'code', v_assign.code,
     'title', v_assign.title,
     'type', v_assign.type,
+    'status', v_assign.status,
     'time_limit_minutes', v_assign.time_limit_minutes,
     'show_result_immediately', v_assign.show_result_immediately,
     'student_name', v_assign.student_name,
@@ -317,6 +333,10 @@ begin
 
   if v_assign is null then
     raise exception 'Không tìm thấy mã bài tập "%".', p_code;
+  end if;
+
+  if coalesce(v_assign.status, 'published') <> 'published' then
+    raise exception 'ASSIGNMENT_NOT_PUBLISHED';
   end if;
 
   if v_assign.student_id is not null then
@@ -359,6 +379,7 @@ begin
       'code', v_assign.code,
       'title', v_assign.title,
       'type', v_assign.type,
+      'status', coalesce(v_assign.status, 'published'),
       'time_limit_minutes', v_assign.time_limit_minutes,
       'show_result_immediately', v_assign.show_result_immediately,
       'max_audio_replays', v_assign.max_audio_replays
@@ -551,6 +572,154 @@ $$;
 grant execute on function public.get_assignment_public_info(text) to anon, authenticated;
 grant execute on function public.start_student_exam(text, text) to anon, authenticated;
 grant execute on function public.submit_student_exam(text, text, timestamptz, integer, integer, jsonb, jsonb) to anon, authenticated;
+
+-- 4) Chế độ Kiểm tra thử cho Giáo viên (bỏ qua PIN, trả kèm đáp án đúng & giải thích)
+create or replace function public.start_teacher_preview(p_code text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_assign record;
+  v_questions jsonb;
+begin
+  if auth.uid() is null then
+    raise exception 'Vui lòng đăng nhập tài khoản Giáo viên để kiểm tra thử.';
+  end if;
+
+  select * into v_assign
+  from public.assignments
+  where lower(code) = lower(trim(p_code))
+    and teacher_id = auth.uid()
+  limit 1;
+
+  if v_assign is null then
+    raise exception 'Không tìm thấy bài tập "%" thuộc tài khoản giáo viên.', p_code;
+  end if;
+
+  select coalesce(jsonb_agg(
+    jsonb_build_object(
+      'id', q.id,
+      'assignment_id', q.assignment_id,
+      'order_index', q.order_index,
+      'part', q.part,
+      'group_id', q.group_id,
+      'source_label', q.source_label,
+      'passage_text', q.passage_text,
+      'audio_url', q.audio_url,
+      'question_text', q.question_text,
+      'options', q.options,
+      'correct_option', q.correct_option,
+      'explanation', q.explanation,
+      'evidence_sentence', q.evidence_sentence
+    ) order by q.order_index asc
+  ), '[]'::jsonb)
+  into v_questions
+  from public.questions q
+  where q.assignment_id = v_assign.id;
+
+  return jsonb_build_object(
+    'assignment', jsonb_build_object(
+      'id', v_assign.id,
+      'code', v_assign.code,
+      'title', v_assign.title,
+      'type', v_assign.type,
+      'status', coalesce(v_assign.status, 'draft'),
+      'time_limit_minutes', v_assign.time_limit_minutes,
+      'show_result_immediately', v_assign.show_result_immediately,
+      'max_audio_replays', v_assign.max_audio_replays
+    ),
+    'student', jsonb_build_object(
+      'id', 'preview-teacher',
+      'name', 'Giáo viên (Kiểm tra thử)'
+    ),
+    'questions', v_questions
+  );
+end;
+$$;
+
+-- 5) Dọn sạch toàn bộ dữ liệu làm bài thử nghiệm của 1 bài tập (1 transaction)
+create or replace function public.reset_assignment_data(p_assignment_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_assign record;
+  v_deleted_errors int := 0;
+  v_deleted_subs int := 0;
+begin
+  if auth.uid() is null then
+    raise exception 'Vui lòng đăng nhập tài khoản Giáo viên.';
+  end if;
+
+  select id, teacher_id into v_assign
+  from public.assignments
+  where id = p_assignment_id and teacher_id = auth.uid()
+  limit 1;
+
+  if v_assign is null then
+    raise exception 'Không tìm thấy bài tập hoặc bạn không có quyền thao tác.';
+  end if;
+
+  delete from public.error_bank
+  where question_id in (
+    select id from public.questions where assignment_id = p_assignment_id
+  );
+  get diagnostics v_deleted_errors = row_count;
+
+  delete from public.submission_answers
+  where submission_id in (
+    select id from public.submissions where assignment_id = p_assignment_id
+  );
+
+  delete from public.submissions
+  where assignment_id = p_assignment_id;
+  get diagnostics v_deleted_subs = row_count;
+
+  return jsonb_build_object(
+    'deleted_submissions', v_deleted_subs,
+    'deleted_error_bank', v_deleted_errors
+  );
+end;
+$$;
+
+-- 6) Xóa lẻ 1 bài nộp (lượt làm nháp/thử nghiệm)
+create or replace function public.delete_single_submission(p_submission_id uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_sub record;
+begin
+  if auth.uid() is null then
+    raise exception 'Vui lòng đăng nhập tài khoản Giáo viên.';
+  end if;
+
+  select s.id into v_sub
+  from public.submissions s
+  join public.assignments a on a.id = s.assignment_id
+  where s.id = p_submission_id and a.teacher_id = auth.uid()
+  limit 1;
+
+  if v_sub is null then
+    raise exception 'Không tìm thấy bài nộp hoặc bạn không có quyền xóa.';
+  end if;
+
+  delete from public.submission_answers where submission_id = p_submission_id;
+  delete from public.submissions where id = p_submission_id;
+
+  return true;
+end;
+$$;
+
+grant execute on function public.start_teacher_preview(text) to authenticated;
+grant execute on function public.reset_assignment_data(uuid) to authenticated;
+grant execute on function public.delete_single_submission(uuid) to authenticated;
 
 -- Bật Supabase Realtime cho bảng submissions để Cổng Giáo viên nhận bài nộp ngay lập tức
 do $$

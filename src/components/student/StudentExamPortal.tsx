@@ -6,15 +6,20 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  Eye,
   Flag,
   HelpCircle,
   KeyRound,
   LayoutList,
+  Lock,
+  RotateCcw,
   Send,
+  Share2,
   SquareCheck,
+  Volume2,
   XCircle,
 } from 'lucide-react';
-import { dataService } from '../../services/dataService';
+import { dataService, getExamDraftStorageKey } from '../../services/dataService';
 import {
   AnswerOption,
   ASSIGNMENT_TYPE_LABELS,
@@ -26,6 +31,7 @@ import {
   StudentSubmissionResult,
   TimeLogByPartSeconds,
 } from '../../types';
+import { buildStudentExamLink } from '../../utils/routing';
 import { ConfirmModal } from '../ui/ConfirmModal';
 import { AudioPlayer } from './AudioPlayer';
 import {
@@ -36,8 +42,10 @@ import {
 
 interface StudentExamPortalProps {
   assignmentCode: string | null;
+  isPreviewMode?: boolean;
   onGoToTeacherPortal: () => void;
   onSelectAssignmentCode: (code: string) => void;
+  onNotify?: (msg: string, type?: 'success' | 'info' | 'error') => void;
 }
 
 interface ExamDraftState {
@@ -56,7 +64,7 @@ interface ExamDraftState {
 }
 
 function draftKey(code: string): string {
-  return `toeic_exam_draft_${code.trim().toUpperCase()}`;
+  return getExamDraftStorageKey(code);
 }
 
 function getPartTimeKey(q: StudentQuestionPayload): keyof TimeLogByPartSeconds {
@@ -81,13 +89,21 @@ function formatClock(sec: number): string {
 
 export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
   assignmentCode,
+  isPreviewMode = false,
   onGoToTeacherPortal,
   onSelectAssignmentCode,
+  onNotify,
 }) => {
   const [codeInput, setCodeInput] = useState(assignmentCode ?? '');
   const [publicInfo, setPublicInfo] = useState<StudentPublicExamInfo | null>(null);
   const [loadingInfo, setLoadingInfo] = useState(false);
   const [infoError, setInfoError] = useState('');
+
+  // Teacher Preview Sandbox Controls (in-memory only)
+  const [showPreviewAnswers, setShowPreviewAnswers] = useState(false);
+  const [simulateReplayLimit, setSimulateReplayLimit] = useState(false);
+  const [previewResetKey, setPreviewResetKey] = useState(0);
+  const [publishingFromPreview, setPublishingFromPreview] = useState(false);
 
   const [pin, setPin] = useState('');
   const [starting, setStarting] = useState(false);
@@ -119,7 +135,25 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
 
   const activeCode = (assignmentCode ?? '').trim().toUpperCase();
 
-  // Fetch public info when code changes
+  const resetInMemoryExamState = () => {
+    setStartedAt(new Date().toISOString());
+    setCurrentIndex(0);
+    setElapsedTotal(0);
+    setAnswers({});
+    setInitialOptions({});
+    setLuckyGuesses({});
+    setTimeSpentByQ({});
+    setAnswerChanges({});
+    setAudioReplays({});
+    setTabSwitchCount(0);
+    setTimeLogByPart({});
+    setTabAlertBanner(false);
+    setHighlightedQId(null);
+    setSubmitResult(null);
+    setPreviewResetKey((k) => k + 1);
+  };
+
+  // Fetch public info (or auto-enter Teacher Preview bypassing PIN & localStorage)
   useEffect(() => {
     if (!activeCode) {
       setPublicInfo(null);
@@ -128,6 +162,44 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
     let cancelled = false;
     setLoadingInfo(true);
     setInfoError('');
+    setStartError('');
+
+    if (isPreviewMode) {
+      dataService
+        .startTeacherPreview(activeCode)
+        .then((payload) => {
+          if (cancelled) return;
+          setExamPayload(payload);
+          setPublicInfo({
+            id: payload.assignment.id,
+            code: payload.assignment.code,
+            title: payload.assignment.title,
+            type: payload.assignment.type,
+            status: payload.assignment.status ?? 'draft',
+            time_limit_minutes: payload.assignment.time_limit_minutes,
+            show_result_immediately: payload.assignment.show_result_immediately,
+            student_name: payload.student.name,
+            question_count: payload.questions.length,
+          });
+          setHasSavedDraft(false);
+          resetInMemoryExamState();
+          setPhase('taking');
+        })
+        .catch((err) => {
+          if (!cancelled) {
+            setInfoError(
+              err instanceof Error ? err.message : 'Không thể mở chế độ Kiểm tra thử.'
+            );
+            setPhase('pin');
+          }
+        })
+        .finally(() => {
+          if (!cancelled) setLoadingInfo(false);
+        });
+      return () => {
+        cancelled = true;
+      };
+    }
 
     dataService
       .getAssignmentPublicInfo(activeCode)
@@ -165,7 +237,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [activeCode]);
+  }, [activeCode, isPreviewMode]);
 
   const displayUnits = useMemo(
     () => (examPayload ? groupQuestionsForDisplay(examPayload.questions) : []),
@@ -234,9 +306,9 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
     return () => document.removeEventListener('visibilitychange', handleVisibility);
   }, [phase]);
 
-  // Auto-save draft to localStorage
+  // Auto-save draft to localStorage (Zero-Write in Preview Mode)
   useEffect(() => {
-    if (phase !== 'taking' || !examPayload) return;
+    if (isPreviewMode || phase !== 'taking' || !examPayload) return;
     const draft: ExamDraftState = {
       pin,
       startedAt,
@@ -323,7 +395,14 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
       setTimeLogByPart({});
       setPhase('taking');
     } catch (err) {
-      setStartError(err instanceof Error ? err.message : 'Không thể bắt đầu làm bài.');
+      const msg = err instanceof Error ? err.message : 'Không thể bắt đầu làm bài.';
+      if (msg.includes('ASSIGNMENT_NOT_PUBLISHED')) {
+        setStartError(
+          'Bài tập này đang được giáo viên kiểm tra và chưa mở chính thức. Vui lòng quay lại sau.'
+        );
+      } else {
+        setStartError(msg);
+      }
     } finally {
       setStarting(false);
     }
@@ -345,6 +424,42 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
     setSubmitting(true);
 
     try {
+      if (isPreviewMode) {
+        // Preview Mode: hoàn toàn in-memory, tuyệt đối không ghi DB hay localStorage
+        const reviewItems = examPayload.questions.map((q) => {
+          const picked = answers[q.id] ?? null;
+          const correctOpt = q.correct_option ?? 'A';
+          const isCorrect = picked !== null && picked === correctOpt;
+          return {
+            question_id: q.id,
+            order_index: q.order_index,
+            part: q.part,
+            source_label: q.source_label,
+            question_text: q.question_text,
+            options: q.options,
+            selected_option: picked,
+            correct_option: correctOpt,
+            is_correct: isCorrect,
+            is_lucky_guess: Boolean(luckyGuesses[q.id]),
+            explanation: q.explanation ?? '',
+            evidence_sentence: q.evidence_sentence ?? null,
+          };
+        });
+        const scoreCorrect = reviewItems.filter((r) => r.is_correct).length;
+        setSubmitResult({
+          submission_id: 'preview-in-memory',
+          assignment_title: examPayload.assignment.title,
+          student_name: examPayload.student.name,
+          score_correct: scoreCorrect,
+          score_total: examPayload.questions.length,
+          total_seconds: elapsedTotal,
+          show_result_immediately: true,
+          review_items: reviewItems,
+        });
+        setPhase('submitted');
+        return;
+      }
+
       const items: StudentAnswerSubmitItem[] = examPayload.questions.map((q) => ({
         question_id: q.id,
         selected_option: answers[q.id] ?? null,
@@ -479,6 +594,34 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                   ← Nhập mã bài tập khác
                 </button>
               </div>
+            ) : !isPreviewMode && publicInfo.status && publicInfo.status !== 'published' ? (
+              <div className="py-6 text-center space-y-4">
+                <div className="w-12 h-12 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center mx-auto">
+                  <Lock className="w-6 h-6" />
+                </div>
+                <div className="space-y-1.5">
+                  <h2 className="text-base font-bold text-slate-900">{publicInfo.title}</h2>
+                  <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3">
+                    Bài tập này đang được giáo viên kiểm tra và chưa mở chính thức. Vui lòng quay lại sau.
+                  </p>
+                </div>
+                <div className="flex items-center justify-center gap-3 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => onSelectAssignmentCode('')}
+                    className="text-xs font-semibold text-blue-600 hover:underline"
+                  >
+                    ← Nhập mã bài tập khác
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onGoToTeacherPortal}
+                    className="text-xs font-medium text-slate-500 hover:text-slate-800"
+                  >
+                    Về Cổng Giáo viên
+                  </button>
+                </div>
+              </div>
             ) : (
               <form onSubmit={handleStartExam} className="space-y-5">
                 <div className="space-y-2 pb-4 border-b border-slate-100">
@@ -574,14 +717,42 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
     return (
       <div className="min-h-screen bg-slate-50 py-8 px-4">
         <div className="max-w-3xl mx-auto space-y-5">
+          {isPreviewMode ? (
+            <div className="bg-amber-500 text-slate-950 rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 shadow-sm">
+              <span className="text-xs font-extrabold tracking-wide uppercase inline-flex items-center gap-1.5">
+                <Eye className="w-4 h-4" />
+                KẾT QUẢ GIẢ LẬP – KHÔNG LƯU VÀO HỆ THỐNG
+              </span>
+              <span className="text-xs font-semibold">
+                Dữ liệu làm thử chỉ tồn tại trên RAM và sẽ biến mất khi tải lại trang.
+              </span>
+            </div>
+          ) : null}
+
           <div className="bg-white border border-slate-200 rounded-2xl p-6 text-center space-y-4">
-            <div className="w-12 h-12 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto">
+            <div
+              className={`w-12 h-12 rounded-full flex items-center justify-center mx-auto ${
+                isPreviewMode
+                  ? 'bg-amber-100 text-amber-700'
+                  : 'bg-emerald-100 text-emerald-600'
+              }`}
+            >
               <CheckCircle2 className="w-6 h-6" />
             </div>
             <div>
-              <h1 className="text-xl font-bold text-slate-900">Đã nộp bài thành công!</h1>
-              <p className="text-sm text-emerald-700 font-medium mt-1">
-                Kết quả đã được gửi tự động về giáo viên.
+              <h1 className="text-xl font-bold text-slate-900">
+                {isPreviewMode
+                  ? 'Hoàn tất Kiểm tra thử (Preview)'
+                  : 'Đã nộp bài thành công!'}
+              </h1>
+              <p
+                className={`text-sm font-medium mt-1 ${
+                  isPreviewMode ? 'text-amber-700' : 'text-emerald-700'
+                }`}
+              >
+                {isPreviewMode
+                  ? 'KẾT QUẢ GIẢ LẬP – KHÔNG LƯU VÀO HỆ THỐNG.'
+                  : 'Kết quả đã được gửi tự động về giáo viên.'}
               </p>
             </div>
 
@@ -605,23 +776,37 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
             </div>
 
             <div className="flex justify-center gap-3 pt-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setPhase('pin');
-                  setPin('');
-                  setSubmitResult(null);
-                }}
-                className="px-4 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50"
-              >
-                Làm bài khác
-              </button>
+              {isPreviewMode ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    resetInMemoryExamState();
+                    setPhase('taking');
+                  }}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-amber-900 bg-amber-100 border border-amber-300 rounded-lg hover:bg-amber-200"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Làm lại từ đầu (Preview)</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPhase('pin');
+                    setPin('');
+                    setSubmitResult(null);
+                  }}
+                  className="px-4 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50"
+                >
+                  Làm bài khác
+                </button>
+              )}
               <button
                 type="button"
                 onClick={onGoToTeacherPortal}
                 className="px-4 py-2 text-xs font-semibold text-white bg-slate-900 rounded-lg hover:bg-slate-800"
               >
-                Về Cổng Giáo viên xem báo cáo
+                {isPreviewMode ? 'Về Cổng Giáo viên' : 'Về Cổng Giáo viên xem báo cáo'}
               </button>
             </div>
           </div>
@@ -643,10 +828,18 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                           : 'bg-rose-50/40 border-rose-200'
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-slate-700">
-                        Câu {item.order_index} • Part {item.part} ({item.source_label})
-                      </span>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-xs font-semibold text-slate-700">
+                          Câu {item.order_index} • Part {item.part} ({item.source_label})
+                        </span>
+                        {isPreviewMode ? (
+                          <span className="px-2 py-0.5 text-[11px] font-medium bg-slate-100 text-slate-600 rounded-full">
+                            Nghe lại: {audioReplays[item.question_id] ?? 0}x • Thời gian:{' '}
+                            {timeSpentByQ[item.question_id] ?? 0}s
+                          </span>
+                        ) : null}
+                      </div>
                       <div className="flex items-center gap-1.5 text-xs font-bold">
                         {item.is_lucky_guess ? (
                           <span className="text-amber-700">Khoanh đại</span>
@@ -767,10 +960,14 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
         </div>
         {activeUnit.sharedAudioUrl ? (
           <AudioPlayer
-            key={anchorQ.id}
+            key={`${anchorQ.id}-${previewResetKey}`}
             audioUrl={activeUnit.sharedAudioUrl}
             replayCount={audioReplays[anchorQ.id] ?? 0}
-            maxReplays={examPayload.assignment.max_audio_replays ?? null}
+            maxReplays={
+              isPreviewMode && !simulateReplayLimit
+                ? null
+                : (examPayload.assignment.max_audio_replays ?? null)
+            }
             onIncrementReplay={() =>
               setAudioReplays((prev) => {
                 const next = { ...prev };
@@ -877,9 +1074,14 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
         {/* Audio Player for standalone Listening Parts (1 & 2) */}
         {q.audio_url && !hideAudio ? (
           <AudioPlayer
+            key={`${q.id}-${previewResetKey}`}
             audioUrl={q.audio_url}
             replayCount={audioReplays[q.id] ?? 0}
-            maxReplays={examPayload.assignment.max_audio_replays ?? null}
+            maxReplays={
+              isPreviewMode && !simulateReplayLimit
+                ? null
+                : (examPayload.assignment.max_audio_replays ?? null)
+            }
             onIncrementReplay={() =>
               setAudioReplays((prev) => ({ ...prev, [q.id]: (prev[q.id] ?? 0) + 1 }))
             }
@@ -897,6 +1099,8 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
         <div className={`grid grid-cols-1 ${options?.groupTotal ? 'sm:grid-cols-2' : ''} gap-2`}>
           {visibleChoices.map((opt) => {
             const active = picked === opt;
+            const isPreviewCorrect =
+              isPreviewMode && showPreviewAnswers && q.correct_option === opt;
             return (
               <button
                 key={opt}
@@ -908,34 +1112,189 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                 }}
                 className={`w-full text-left px-3.5 ${
                   options?.groupTotal ? 'py-2.5' : 'py-3'
-                } rounded-xl border transition-all flex items-center gap-2.5 ${
-                  active
-                    ? 'bg-blue-50 border-blue-500 text-blue-950 font-medium'
-                    : 'bg-white border-slate-200 text-slate-800 hover:border-blue-300 hover:bg-slate-50'
+                } rounded-xl border transition-all flex items-center justify-between gap-2.5 ${
+                  isPreviewCorrect
+                    ? 'bg-emerald-50 border-emerald-500 ring-2 ring-emerald-400/50 text-emerald-950 font-semibold'
+                    : active
+                      ? 'bg-blue-50 border-blue-500 text-blue-950 font-medium'
+                      : 'bg-white border-slate-200 text-slate-800 hover:border-blue-300 hover:bg-slate-50'
                 }`}
               >
-                <span
-                  className={`w-6 h-6 rounded-lg border flex items-center justify-center text-xs font-bold shrink-0 ${
-                    active
-                      ? 'bg-blue-600 text-white border-blue-600'
-                      : 'bg-slate-100 text-slate-700 border-slate-200'
-                  }`}
-                >
-                  {opt}
+                <span className="flex items-center gap-2.5 min-w-0">
+                  <span
+                    className={`w-6 h-6 rounded-lg border flex items-center justify-center text-xs font-bold shrink-0 ${
+                      isPreviewCorrect
+                        ? 'bg-emerald-600 text-white border-emerald-600'
+                        : active
+                          ? 'bg-blue-600 text-white border-blue-600'
+                          : 'bg-slate-100 text-slate-700 border-slate-200'
+                    }`}
+                  >
+                    {opt}
+                  </span>
+                  <span className="text-xs sm:text-sm">{q.options[opt]}</span>
                 </span>
-                <span className="text-xs sm:text-sm">{q.options[opt]}</span>
+                {isPreviewCorrect ? (
+                  <span className="text-[10px] font-bold px-1.5 py-0.5 bg-emerald-600 text-white rounded shrink-0">
+                    Đáp án đúng
+                  </span>
+                ) : null}
               </button>
             );
           })}
         </div>
+
+        {isPreviewMode && showPreviewAnswers ? (
+          <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 text-xs text-emerald-950 space-y-1">
+            <div className="font-bold text-emerald-800">
+              Đáp án đúng: {q.correct_option ?? 'Chưa có'}
+            </div>
+            {q.explanation ? (
+              <p className="text-slate-700">
+                <b>Giải thích:</b> {q.explanation}
+              </p>
+            ) : null}
+            {q.evidence_sentence ? (
+              <p className="text-slate-600 italic">
+                <b>Bằng chứng:</b> "{q.evidence_sentence}"
+              </p>
+            ) : null}
+          </div>
+        ) : null}
       </div>
     );
   };
 
+  const handlePublishAndCopyStudentLink = async () => {
+    if (!examPayload) return;
+    setPublishingFromPreview(true);
+    try {
+      if ((examPayload.assignment.status ?? 'draft') !== 'published') {
+        await dataService.updateAssignmentStatus(examPayload.assignment.id, 'published');
+        setExamPayload((prev) =>
+          prev
+            ? {
+                ...prev,
+                assignment: { ...prev.assignment, status: 'published' },
+              }
+            : prev
+        );
+      }
+      const cleanLink = buildStudentExamLink(examPayload.assignment.code);
+      await navigator.clipboard?.writeText(cleanLink).catch(() => undefined);
+      onNotify?.(`Đã xuất bản bài "${examPayload.assignment.code}" & copy link học sinh!`);
+    } catch (err) {
+      onNotify?.(
+        err instanceof Error ? err.message : 'Không thể xuất bản bài tập.',
+        'error'
+      );
+    } finally {
+      setPublishingFromPreview(false);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col">
+      {/* Sticky Teacher Preview Control Bar */}
+      {isPreviewMode ? (
+        <div className="sticky top-0 z-40 bg-amber-500 text-slate-950 border-b border-amber-600/30 px-4 sm:px-6 py-2 shadow-sm">
+          <div className="max-w-[1360px] mx-auto flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-extrabold">
+              <Eye className="w-4 h-4 shrink-0" />
+              <span>
+                Đang ở chế độ Kiểm tra thử – Dữ liệu sẽ không được lưu
+              </span>
+              <span className="hidden md:inline font-semibold text-amber-950/80">
+                (Mọi lượt nghe &amp; đáp án chỉ nằm trên RAM)
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  resetInMemoryExamState();
+                  onNotify?.('Đã reset toàn bộ câu trả lời, lượt nghe và đồng hồ trong Preview.', 'info');
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold bg-white/90 text-slate-900 rounded-lg hover:bg-white shadow-xs"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Reset làm lại từ đầu</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowPreviewAnswers((v) => !v)}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold rounded-lg border transition-colors ${
+                  showPreviewAnswers
+                    ? 'bg-emerald-700 text-white border-emerald-800'
+                    : 'bg-amber-100/90 text-amber-950 border-amber-600/30 hover:bg-white'
+                }`}
+              >
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                <span>
+                  {showPreviewAnswers
+                    ? 'Đang hiện đáp án & Giải thích'
+                    : 'Hiện đáp án đúng & Giải thích'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setSimulateReplayLimit((v) => !v)}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold rounded-lg border transition-colors ${
+                  simulateReplayLimit
+                    ? 'bg-indigo-700 text-white border-indigo-800'
+                    : 'bg-amber-100/90 text-amber-950 border-amber-600/30 hover:bg-white'
+                }`}
+                title={
+                  examPayload.assignment.max_audio_replays != null
+                    ? `Bài tập đang giới hạn ${examPayload.assignment.max_audio_replays} lần nghe lại`
+                    : 'Bài tập hiện không giới hạn lượt nghe lại'
+                }
+              >
+                <Volume2 className="w-3.5 h-3.5" />
+                <span>
+                  Giả lập giới hạn nghe:{' '}
+                  {simulateReplayLimit
+                    ? `BẬT (${examPayload.assignment.max_audio_replays ?? '∞'})`
+                    : 'TẮT'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                disabled={publishingFromPreview}
+                onClick={() => void handlePublishAndCopyStudentLink()}
+                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold bg-slate-900 text-white rounded-lg hover:bg-slate-800 disabled:opacity-50"
+              >
+                <Share2 className="w-3.5 h-3.5" />
+                <span>
+                  {publishingFromPreview
+                    ? 'Đang xuất bản...'
+                    : (examPayload.assignment.status ?? 'draft') === 'published'
+                      ? 'Copy Link Học sinh'
+                      : 'Xuất bản & Copy Link Học sinh'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onGoToTeacherPortal}
+                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold bg-amber-950/15 text-slate-950 rounded-lg hover:bg-amber-950/25"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Thoát</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
       {/* Sticky CBT Header */}
-      <header className="sticky top-0 z-30 bg-white border-b border-slate-200 px-4 sm:px-6 py-3">
+      <header
+        className={`sticky ${isPreviewMode ? 'top-[42px]' : 'top-0'} z-30 bg-white border-b border-slate-200 px-4 sm:px-6 py-3`}
+      >
         <div className="max-w-[1360px] mx-auto flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
@@ -1003,7 +1362,13 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
               className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 disabled:opacity-50"
             >
               <Send className="w-3.5 h-3.5" />
-              <span>{submitting ? 'Đang nộp...' : 'Nộp bài'}</span>
+              <span>
+                {submitting
+                  ? 'Đang nộp...'
+                  : isPreviewMode
+                    ? 'Nộp bài thử'
+                    : 'Nộp bài'}
+              </span>
             </button>
           </div>
         </div>

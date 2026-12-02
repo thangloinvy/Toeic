@@ -38,7 +38,10 @@ export function loadDemoSnapshot(): WorkspaceSnapshot {
     return {
       students: parsed.students,
       checkpoints: Array.isArray(parsed.checkpoints) ? parsed.checkpoints : [],
-      assignments: parsed.assignments,
+      assignments: parsed.assignments.map((a) => ({
+        ...a,
+        status: a.status ?? 'published',
+      })),
       questions: Array.isArray(parsed.questions) ? parsed.questions : [],
       submissions: Array.isArray(parsed.submissions) ? parsed.submissions : [],
       submissionAnswers: Array.isArray(parsed.submissionAnswers) ? parsed.submissionAnswers : [],
@@ -118,6 +121,7 @@ export function demoGetAssignmentPublicInfo(code: string): StudentPublicExamInfo
     code: assign.code,
     title: assign.title,
     type: assign.type,
+    status: assign.status ?? 'published',
     time_limit_minutes: assign.time_limit_minutes,
     show_result_immediately: assign.show_result_immediately,
     student_name: student?.name ?? null,
@@ -135,6 +139,10 @@ export function demoStartStudentExam(
   );
   if (!assign) {
     throw new Error(`Không tìm thấy mã bài tập "${code}".`);
+  }
+
+  if ((assign.status ?? 'published') !== 'published') {
+    throw new Error('ASSIGNMENT_NOT_PUBLISHED');
   }
 
   const cleanPin = pin.trim();
@@ -159,6 +167,7 @@ export function demoStartStudentExam(
       code: assign.code,
       title: assign.title,
       type: assign.type,
+      status: assign.status ?? 'published',
       time_limit_minutes: assign.time_limit_minutes,
       show_result_immediately: assign.show_result_immediately,
       max_audio_replays: assign.max_audio_replays ?? null,
@@ -166,6 +175,74 @@ export function demoStartStudentExam(
     student: { id: student.id, name: student.name },
     questions,
   };
+}
+
+export function demoStartTeacherPreview(code: string): StudentExamStartPayload {
+  const snap = loadDemoSnapshot();
+  const assign = snap.assignments.find(
+    (a) => a.code.toLowerCase() === code.trim().toLowerCase()
+  );
+  if (!assign) {
+    throw new Error(`Không tìm thấy mã bài tập "${code}".`);
+  }
+
+  const questions = snap.questions
+    .filter((q) => q.assignment_id === assign.id)
+    .sort((a, b) => a.order_index - b.order_index);
+
+  return {
+    assignment: {
+      id: assign.id,
+      code: assign.code,
+      title: assign.title,
+      type: assign.type,
+      status: assign.status ?? 'draft',
+      time_limit_minutes: assign.time_limit_minutes,
+      show_result_immediately: assign.show_result_immediately,
+      max_audio_replays: assign.max_audio_replays ?? null,
+    },
+    student: { id: 'preview-teacher', name: 'Giáo viên (Kiểm tra thử)' },
+    questions,
+  };
+}
+
+export function demoResetAssignmentData(assignmentId: string): {
+  deleted_submissions: number;
+  deleted_error_bank: number;
+} {
+  const snap = loadDemoSnapshot();
+  const qIds = new Set(
+    snap.questions.filter((q) => q.assignment_id === assignmentId).map((q) => q.id)
+  );
+  const subIds = new Set(
+    snap.submissions.filter((s) => s.assignment_id === assignmentId).map((s) => s.id)
+  );
+
+  const prevErrorCount = snap.errorBank.length;
+  snap.errorBank = snap.errorBank.filter((eb) => !eb.question_id || !qIds.has(eb.question_id));
+  const deletedErrors = prevErrorCount - snap.errorBank.length;
+
+  snap.submissionAnswers = snap.submissionAnswers.filter(
+    (sa) => !subIds.has(sa.submission_id)
+  );
+  const prevSubCount = snap.submissions.length;
+  snap.submissions = snap.submissions.filter((s) => s.assignment_id !== assignmentId);
+  const deletedSubs = prevSubCount - snap.submissions.length;
+
+  saveDemoSnapshot(snap);
+  return {
+    deleted_submissions: deletedSubs,
+    deleted_error_bank: deletedErrors,
+  };
+}
+
+export function demoDeleteSingleSubmission(submissionId: string): void {
+  const snap = loadDemoSnapshot();
+  snap.submissionAnswers = snap.submissionAnswers.filter(
+    (sa) => sa.submission_id !== submissionId
+  );
+  snap.submissions = snap.submissions.filter((s) => s.id !== submissionId);
+  saveDemoSnapshot(snap);
 }
 
 export function demoSubmitStudentExam(params: {

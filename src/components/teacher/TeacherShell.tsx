@@ -19,8 +19,10 @@ import {
 } from '../../services/demoStore';
 import {
   AssignmentRecord,
+  AssignmentStatus,
   ErrorBankRecord,
   ErrorTag,
+  ResetAssignmentResult,
   ScoreCheckpointRecord,
   TeacherProfile,
   TeacherTab,
@@ -40,7 +42,7 @@ import { TeacherVocabTab } from './TeacherVocabTab';
 interface TeacherShellProps {
   teacher: TeacherProfile;
   onSignOut: () => void;
-  onOpenStudentLink: (code: string) => void;
+  onOpenStudentLink: (code: string, options?: { preview?: boolean }) => void;
   onNotify: (msg: string, type?: 'success' | 'error' | 'info') => void;
 }
 
@@ -210,6 +212,39 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
     await dataService.deleteAssignment(id);
     await loadWorkspace();
     onNotify('Đã xóa bài tập.', 'info');
+  };
+
+  const handleUpdateAssignmentStatus = async (
+    assignmentId: string,
+    status: AssignmentStatus
+  ) => {
+    const updated = await dataService.updateAssignmentStatus(assignmentId, status);
+    setWorkspace((prev) =>
+      prev
+        ? {
+            ...prev,
+            assignments: prev.assignments.map((a) =>
+              a.id === assignmentId ? updated : a
+            ),
+          }
+        : prev
+    );
+    return updated;
+  };
+
+  const handleResetAssignmentData = async (
+    assignmentId: string,
+    assignmentCode?: string
+  ): Promise<ResetAssignmentResult> => {
+    const res = await dataService.resetAssignmentData(assignmentId, assignmentCode);
+    await loadWorkspace();
+    return res;
+  };
+
+  const handleDeleteSingleSubmission = async (submissionId: string) => {
+    await dataService.deleteSingleSubmission(submissionId);
+    await loadWorkspace();
+    onNotify('Đã xóa lượt nộp bài.', 'info');
   };
 
   const handleExportJson = () => {
@@ -425,6 +460,7 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
                 workspace={workspace}
                 onRefresh={() => void loadWorkspace()}
                 onMarkReviewed={handleMarkReviewed}
+                onDeleteSubmission={handleDeleteSingleSubmission}
                 onUpdateErrorItem={handleUpdateErrorItem}
                 onCreateErrorItemFromRow={handleCreateErrorItemFromRow}
                 onNotify={(m) => onNotify(m)}
@@ -443,8 +479,10 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
                 onCreateAssignment={handleCreateAssignment}
                 onUpdateAssignment={handleUpdateAssignment}
                 onDeleteAssignment={handleDeleteAssignment}
+                onUpdateAssignmentStatus={handleUpdateAssignmentStatus}
+                onResetAssignmentData={handleResetAssignmentData}
                 onOpenStudentLink={onOpenStudentLink}
-                onNotify={(m) => onNotify(m)}
+                onNotify={(m, type) => onNotify(m, type)}
               />
             ) : null}
 

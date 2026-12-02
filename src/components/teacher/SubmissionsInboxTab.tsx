@@ -6,6 +6,7 @@ import {
   FileCheck2,
   Flag,
   RefreshCw,
+  Trash2,
 } from 'lucide-react';
 import {
   ASSIGNMENT_TYPE_LABELS,
@@ -16,12 +17,14 @@ import {
 } from '../../types';
 import { AnalyzedAnswerRow, formatDurationVi } from '../../utils/reporting';
 import { formatDateVi } from '../../utils/srs';
+import { ConfirmModal } from '../ui/ConfirmModal';
 import { SubmissionReportView } from './SubmissionReportView';
 
 interface SubmissionsInboxTabProps {
   workspace: WorkspaceSnapshot;
   onRefresh: () => void;
   onMarkReviewed: (submissionId: string) => Promise<void>;
+  onDeleteSubmission?: (submissionId: string) => Promise<void>;
   onUpdateErrorItem: (id: string, patch: Partial<ErrorBankRecord>) => Promise<void>;
   onCreateErrorItemFromRow: (
     studentId: string,
@@ -35,11 +38,13 @@ export const SubmissionsInboxTab: React.FC<SubmissionsInboxTabProps> = ({
   workspace,
   onRefresh,
   onMarkReviewed,
+  onDeleteSubmission,
   onUpdateErrorItem,
   onCreateErrorItemFromRow,
   onNotify,
 }) => {
   const [selectedSubmissionId, setSelectedSubmissionId] = useState<string | null>(null);
+  const [deleteSubTarget, setDeleteSubTarget] = useState<string | null>(null);
 
   const sortedSubmissions = useMemo(
     () =>
@@ -227,12 +232,40 @@ export const SubmissionsInboxTab: React.FC<SubmissionsInboxTabProps> = ({
                   <span className="px-3 py-1.5 text-xs font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded-lg">
                     Xem báo cáo →
                   </span>
+
+                  {onDeleteSubmission ? (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setDeleteSubTarget(sub.id);
+                      }}
+                      className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg"
+                      title="Xóa riêng lượt nộp này"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  ) : null}
                 </div>
               </div>
             );
           })}
         </div>
       )}
+
+      <ConfirmModal
+        open={Boolean(deleteSubTarget)}
+        title="Xóa lượt nộp bài này?"
+        message="Thao tác này chỉ xóa riêng lượt làm thử/nháp này và các đáp án của nó, không ảnh hưởng các bài nộp khác."
+        confirmLabel="Xóa lượt nộp"
+        onConfirm={() => {
+          if (deleteSubTarget && onDeleteSubmission) {
+            void onDeleteSubmission(deleteSubTarget);
+          }
+          setDeleteSubTarget(null);
+        }}
+        onCancel={() => setDeleteSubTarget(null)}
+      />
     </div>
   );
 };

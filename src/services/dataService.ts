@@ -1,8 +1,10 @@
 import { INITIAL_DEMO_SNAPSHOT } from '../data/demoSeed';
 import {
   AssignmentRecord,
+  AssignmentStatus,
   ErrorBankRecord,
   QuestionRecord,
+  ResetAssignmentResult,
   ScoreCheckpointRecord,
   StudentAnswerSubmitItem,
   StudentExamStartPayload,
@@ -18,8 +20,11 @@ import {
 import { DraftQuestionInput, EditableQuestionDraft } from '../utils/bulkParser';
 import {
   DEMO_STORE_KEY,
+  demoDeleteSingleSubmission,
   demoGetAssignmentPublicInfo,
+  demoResetAssignmentData,
   demoStartStudentExam,
+  demoStartTeacherPreview,
   demoSubmitStudentExam,
   getDemoTeacherSession,
   loadDemoSnapshot,
@@ -29,6 +34,22 @@ import {
   saveDemoSnapshot,
 } from './demoStore';
 import { getSupabaseClient, isSupabaseConfigured } from './supabaseClient';
+
+export function getExamDraftStorageKey(code: string): string {
+  return `toeic_exam_draft_${code.trim().toUpperCase()}`;
+}
+
+export function clearAssignmentBrowserDraft(code: string): boolean {
+  if (typeof window === 'undefined' || !code.trim()) return false;
+  const key = getExamDraftStorageKey(code);
+  try {
+    const existed = localStorage.getItem(key) !== null;
+    localStorage.removeItem(key);
+    return existed;
+  } catch {
+    return false;
+  }
+}
 
 function useLiveSupabase(): boolean {
   return isSupabaseConfigured();
@@ -157,7 +178,10 @@ export const dataService = {
     return {
       students: (studentsRes.data ?? []) as StudentRecord[],
       checkpoints: (checkpointsRes.data ?? []) as ScoreCheckpointRecord[],
-      assignments: (assignmentsRes.data ?? []) as AssignmentRecord[],
+      assignments: ((assignmentsRes.data ?? []) as AssignmentRecord[]).map((a) => ({
+        ...a,
+        status: a.status ?? 'published',
+      })),
       questions: (questionsRes.data ?? []) as QuestionRecord[],
       submissions: (submissionsRes.data ?? []) as SubmissionRecord[],
       submissionAnswers: (answersRes.data ?? []) as WorkspaceSnapshot['submissionAnswers'],
@@ -330,6 +354,7 @@ export const dataService = {
     const sb = getSupabaseClient()!;
     const assignPayload = {
       ...assignment,
+      status: assignment.status ?? 'draft',
       code: assignment.code.trim().toUpperCase(),
       teacher_id: teacherId,
     };
@@ -338,8 +363,8 @@ export const dataService = {
       .insert(assignPayload)
       .select()
       .single();
-    if (assignErr && /max_audio_replays/i.test(assignErr.message)) {
-      const { max_audio_replays: _m, ...fallbackAssign } = assignPayload;
+    if (assignErr && /(max_audio_replays|status)/i.test(assignErr.message)) {
+      const { max_audio_replays: _m, status: _s, ...fallbackAssign } = assignPayload;
       const retry = await sb.from('assignments').insert(fallbackAssign).select().single();
       assignData = retry.data;
       assignErr = retry.error;
@@ -425,6 +450,7 @@ export const dataService = {
       code: normalizedCode,
       title: assignment.title.trim(),
       type: assignment.type,
+      status: assignment.status ?? 'published',
       time_limit_minutes: assignment.time_limit_minutes,
       show_result_immediately: assignment.show_result_immediately,
       max_audio_replays: assignment.max_audio_replays ?? null,
@@ -437,8 +463,8 @@ export const dataService = {
       .eq('teacher_id', teacherId)
       .select()
       .single();
-    if (assignErr && /max_audio_replays/i.test(assignErr.message)) {
-      const { max_audio_replays: _m, ...fallbackAssign } = updateAssignPayload;
+    if (assignErr && /(max_audio_replays|status)/i.test(assignErr.message)) {
+      const { max_audio_replays: _m, status: _s, ...fallbackAssign } = updateAssignPayload;
       const retry = await sb
         .from('assignments')
         .update(fallbackAssign)
@@ -544,6 +570,74 @@ export const dataService = {
     }
     const sb = getSupabaseClient()!;
     const { error } = await sb.from('assignments').delete().eq('id', id);
+    if (error) throw new Error(error.message);
+  },
+
+  async updateAssignmentStatus(
+    assignmentId: string,
+    status: AssignmentStatus
+  ): Promise<AssignmentRecord> {
+    if (!useLiveSupabase()) {
+      const snap = loadDemoSnapshot();
+      const idx = snap.assignments.findIndex((a) => a.id === assignmentId);
+      if (idx === -1) throw new Error('Không tìm thấy bài tập.');
+      const updated: AssignmentRecord = { ...snap.assignments[idx], status };
+      snap.assignments[idx] = updated;
+      saveDemoSnapshot(snap);
+      return updated;
+    }
+    const sb = getSupabaseClient()!;
+    const { data, error } = await sb
+      .from('assignments')
+      .update({ status })
+      .eq('id', assignmentId)
+      .select()
+      .single();
+    if (error || !data) {
+      throw new Error(error?.message || 'Không thể cập nhật trạng thái bài tập.');
+    }
+    return data as AssignmentRecord;
+  },
+
+  async resetAssignmentData(
+    assignmentId: string,
+    assignmentCode?: string
+  ): Promise<ResetAssignmentResult> {
+    const clearedDraft = assignmentCode ? clearAssignmentBrowserDraft(assignmentCode) : false;
+
+    if (!useLiveSupabase()) {
+      const res = demoResetAssignmentData(assignmentId);
+      return {
+        ...res,
+        cleared_browser_draft: clearedDraft,
+      };
+    }
+
+    const sb = getSupabaseClient()!;
+    const { data, error } = await sb.rpc('reset_assignment_data', {
+      p_assignment_id: assignmentId,
+    });
+    if (error) throw new Error(error.message);
+    const parsed = (data ?? {}) as {
+      deleted_submissions?: number;
+      deleted_error_bank?: number;
+    };
+    return {
+      deleted_submissions: parsed.deleted_submissions ?? 0,
+      deleted_error_bank: parsed.deleted_error_bank ?? 0,
+      cleared_browser_draft: clearedDraft,
+    };
+  },
+
+  async deleteSingleSubmission(submissionId: string): Promise<void> {
+    if (!useLiveSupabase()) {
+      demoDeleteSingleSubmission(submissionId);
+      return;
+    }
+    const sb = getSupabaseClient()!;
+    const { error } = await sb.rpc('delete_single_submission', {
+      p_submission_id: submissionId,
+    });
     if (error) throw new Error(error.message);
   },
 
@@ -700,6 +794,18 @@ export const dataService = {
     const { data, error } = await sb.rpc('start_student_exam', {
       p_code: code,
       p_pin: pin,
+    });
+    if (error) throw new Error(error.message);
+    return data as StudentExamStartPayload;
+  },
+
+  async startTeacherPreview(code: string): Promise<StudentExamStartPayload> {
+    if (!useLiveSupabase()) {
+      return demoStartTeacherPreview(code);
+    }
+    const sb = getSupabaseClient()!;
+    const { data, error } = await sb.rpc('start_teacher_preview', {
+      p_code: code,
     });
     if (error) throw new Error(error.message);
     return data as StudentExamStartPayload;

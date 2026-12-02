@@ -50,11 +50,14 @@ export interface ScoreCheckpointRecord {
   note?: string;
 }
 
+export type AssignmentStatus = 'draft' | 'published' | 'archived';
+
 export interface AssignmentRecord {
   id: string;
   code: string;
   title: string;
   type: AssignmentType;
+  status?: AssignmentStatus;
   time_limit_minutes: number;
   show_result_immediately: boolean;
   max_audio_replays?: number | null;
@@ -81,7 +84,12 @@ export interface QuestionRecord {
 export type StudentQuestionPayload = Omit<
   QuestionRecord,
   'correct_option' | 'explanation' | 'evidence_sentence'
->;
+> & {
+  // Chỉ có giá trị trong chế độ Giáo viên Kiểm tra thử (Preview)
+  correct_option?: AnswerOption;
+  explanation?: string;
+  evidence_sentence?: string | null;
+};
 
 export interface TimeLogByPartSeconds {
   part1?: number;
@@ -170,10 +178,17 @@ export interface StudentPublicExamInfo {
   code: string;
   title: string;
   type: AssignmentType;
+  status?: AssignmentStatus;
   time_limit_minutes: number;
   show_result_immediately: boolean;
   student_name: string | null;
   question_count: number;
+}
+
+export interface ResetAssignmentResult {
+  deleted_submissions: number;
+  deleted_error_bank: number;
+  cleared_browser_draft: boolean;
 }
 
 export interface StudentExamStartPayload {
