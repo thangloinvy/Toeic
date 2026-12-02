@@ -800,20 +800,42 @@ export const dataService = {
     const sb = getSupabaseClient()!;
     if (card.id) {
       const { id, ...rest } = card;
-      const { data, error } = await sb
+      let { data, error } = await sb
         .from('vocab_cards')
         .update(rest)
         .eq('id', id)
         .select()
         .single();
+      if (error && /part_of_speech/i.test(error.message)) {
+        const { part_of_speech: _pos, ...fallbackRest } = rest;
+        const retry = await sb
+          .from('vocab_cards')
+          .update(fallbackRest)
+          .eq('id', id)
+          .select()
+          .single();
+        data = retry.data;
+        error = retry.error;
+      }
       if (error) throw new Error(error.message);
       return data as VocabCardRecord;
     }
-    const { data, error } = await sb
+    const insertPayload = { ...card, teacher_id: teacherId };
+    let { data, error } = await sb
       .from('vocab_cards')
-      .insert({ ...card, teacher_id: teacherId })
+      .insert(insertPayload)
       .select()
       .single();
+    if (error && /part_of_speech/i.test(error.message)) {
+      const { part_of_speech: _pos, ...fallbackInsert } = insertPayload;
+      const retry = await sb
+        .from('vocab_cards')
+        .insert(fallbackInsert)
+        .select()
+        .single();
+      data = retry.data;
+      error = retry.error;
+    }
     if (error) throw new Error(error.message);
     return data as VocabCardRecord;
   },
@@ -973,28 +995,45 @@ export const dataService = {
           source_label: item.source_label ?? 'Bulk Import',
           cohort: item.cohort ?? 'recent',
           next_review_at: nowIso,
-          mastery_level: 0,
+          mastery_level: 1,
         });
       }
     }
 
     const savedCards: VocabCardRecord[] = [];
     if (toInsert.length > 0) {
-      const { data: inserted, error: insErr } = await sb
+      let { data: inserted, error: insErr } = await sb
         .from('vocab_cards')
         .insert(toInsert)
         .select();
+      if (insErr && /part_of_speech/i.test(insErr.message)) {
+        const fallbackRows = toInsert.map(({ part_of_speech: _pos, ...r }) => r);
+        const retry = await sb.from('vocab_cards').insert(fallbackRows).select();
+        inserted = retry.data;
+        insErr = retry.error;
+      }
       if (insErr) throw new Error(insErr.message);
       savedCards.push(...((inserted ?? []) as VocabCardRecord[]));
     }
 
     for (const upd of toUpdate) {
-      const { data: updatedRow, error: updErr } = await sb
+      let { data: updatedRow, error: updErr } = await sb
         .from('vocab_cards')
         .update(upd.patch)
         .eq('id', upd.id)
         .select()
         .single();
+      if (updErr && /part_of_speech/i.test(updErr.message)) {
+        const { part_of_speech: _pos, ...fallbackPatch } = upd.patch;
+        const retry = await sb
+          .from('vocab_cards')
+          .update(fallbackPatch)
+          .eq('id', upd.id)
+          .select()
+          .single();
+        updatedRow = retry.data;
+        updErr = retry.error;
+      }
       if (updErr) throw new Error(updErr.message);
       if (updatedRow) savedCards.push(updatedRow as VocabCardRecord);
     }

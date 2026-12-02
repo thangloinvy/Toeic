@@ -137,6 +137,7 @@ create table if not exists public.vocab_cards (
   teacher_id uuid not null references auth.users(id) on delete cascade,
   student_id uuid not null references public.students(id) on delete cascade,
   word text not null,
+  part_of_speech text not null default '',
   common_trap_meaning text not null,
   toeic_meaning text not null,
   example_sentence text not null,
@@ -146,6 +147,8 @@ create table if not exists public.vocab_cards (
   mastery_level integer not null default 1 check (mastery_level between 1 and 5),
   created_at timestamptz not null default now()
 );
+
+alter table public.vocab_cards add column if not exists part_of_speech text not null default '';
 
 -- Indexes
 create index if not exists idx_assignments_code on public.assignments(code);

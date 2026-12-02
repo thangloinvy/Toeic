@@ -129,7 +129,7 @@ export const QuickAddVocabModal: React.FC<QuickAddVocabModalProps> = ({
           source_label: draft?.source_label || 'Highlight',
           cohort: 'recent',
           next_review_at: new Date().toISOString(),
-          mastery_level: 0,
+          mastery_level: 1,
         });
       }
       onClose();
