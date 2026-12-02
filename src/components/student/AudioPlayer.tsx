@@ -1,11 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Lock, Play, RotateCcw, Volume2 } from 'lucide-react';
+import { Lock, Pause, Play, RotateCcw, Volume2 } from 'lucide-react';
 
 interface AudioPlayerProps {
   audioUrl: string;
   replayCount: number;
   maxReplays?: number | null;
   onIncrementReplay: () => void;
+  /** Chế độ xem lại sau khi đã nộp bài: mở khóa tua/nghe lại không giới hạn */
+  reviewMode?: boolean;
 }
 
 type PlayStatus = 'idle' | 'playing' | 'ended';
@@ -15,6 +17,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
   replayCount,
   maxReplays = null,
   onIncrementReplay,
+  reviewMode = false,
 }) => {
   const isTts = audioUrl.startsWith('tts://');
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -149,6 +152,84 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
       setPlayStatus('ended');
     });
   };
+
+  if (reviewMode) {
+    return (
+      <div className="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span className="font-semibold text-slate-800 inline-flex items-center gap-1.5">
+            <Volume2 className="w-3.5 h-3.5 text-blue-600" />
+            <span>
+              {isTts
+                ? 'Nghe lại Audio TOEIC (ETS Voice)'
+                : 'Nghe lại & tua đoạn chưa nghe được'}
+            </span>
+          </span>
+          {!isTts ? (
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  const el = audioRef.current;
+                  if (!el) return;
+                  el.currentTime = Math.max(0, el.currentTime - 5);
+                }}
+                className="px-2 py-0.5 text-[11px] font-semibold text-slate-700 bg-white border border-slate-200 rounded hover:bg-blue-50 hover:text-blue-700"
+                title="Tua lùi 5 giây"
+              >
+                ↺ -5s
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const el = audioRef.current;
+                  if (!el) return;
+                  const maxTime = Number.isFinite(el.duration) ? el.duration : el.currentTime + 5;
+                  el.currentTime = Math.min(maxTime, el.currentTime + 5);
+                }}
+                className="px-2 py-0.5 text-[11px] font-semibold text-slate-700 bg-white border border-slate-200 rounded hover:bg-blue-50 hover:text-blue-700"
+                title="Tua tới 5 giây"
+              >
+                +5s ↻
+              </button>
+            </div>
+          ) : null}
+        </div>
+
+        {!isTts ? (
+          <audio ref={audioRef} controls src={audioUrl} className="w-full h-9" />
+        ) : (
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                if (playStatus === 'playing') {
+                  stopTtsTimer('idle');
+                } else {
+                  setHasStartedOnce(false);
+                  playTts(false);
+                }
+              }}
+              className="w-8 h-8 rounded-full flex items-center justify-center bg-blue-600 text-white hover:bg-blue-700 shrink-0"
+              aria-label={playStatus === 'playing' ? 'Dừng audio' : 'Phát lại audio'}
+            >
+              {playStatus === 'playing' ? (
+                <Pause className="w-3.5 h-3.5" />
+              ) : (
+                <Play className="w-3.5 h-3.5 ml-0.5" />
+              )}
+            </button>
+            <div className="flex-1 h-2 bg-slate-200 rounded-full overflow-hidden">
+              <div
+                className="h-full bg-blue-600 transition-all duration-200"
+                style={{ width: `${progress}%` }}
+              />
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 space-y-1.5">

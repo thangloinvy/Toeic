@@ -219,7 +219,10 @@ export interface StudentSubmissionResult {
     question_id: string;
     order_index: number;
     part: ToeicPart;
+    group_id?: string | null;
     source_label: string;
+    audio_url?: string | null;
+    passage_text?: string | null;
     question_text: string;
     options: Record<AnswerOption, string>;
     selected_option: AnswerOption | null;

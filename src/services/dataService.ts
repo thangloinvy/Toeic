@@ -55,6 +55,10 @@ function useLiveSupabase(): boolean {
   return isSupabaseConfigured();
 }
 
+function isMissingRpcError(message: string): boolean {
+  return /could not find the function|schema cache|does not exist/i.test(message);
+}
+
 export const dataService = {
   isLiveSupabase(): boolean {
     return useLiveSupabase();
@@ -594,6 +598,11 @@ export const dataService = {
       .select()
       .single();
     if (error || !data) {
+      if (error && /status/i.test(error.message) && isMissingRpcError(error.message)) {
+        throw new Error(
+          'Cơ sở dữ liệu Supabase chưa có cột "status". Vui lòng chạy lại file supabase/schema.sql trong Supabase SQL Editor để cập nhật schema.'
+        );
+      }
       throw new Error(error?.message || 'Không thể cập nhật trạng thái bài tập.');
     }
     return data as AssignmentRecord;
@@ -617,14 +626,52 @@ export const dataService = {
     const { data, error } = await sb.rpc('reset_assignment_data', {
       p_assignment_id: assignmentId,
     });
-    if (error) throw new Error(error.message);
-    const parsed = (data ?? {}) as {
-      deleted_submissions?: number;
-      deleted_error_bank?: number;
-    };
+    if (!error) {
+      const parsed = (data ?? {}) as {
+        deleted_submissions?: number;
+        deleted_error_bank?: number;
+      };
+      return {
+        deleted_submissions: parsed.deleted_submissions ?? 0,
+        deleted_error_bank: parsed.deleted_error_bank ?? 0,
+        cleared_browser_draft: clearedDraft,
+      };
+    }
+
+    if (!isMissingRpcError(error.message)) {
+      throw new Error(error.message);
+    }
+
+    // Fallback khi Supabase chưa chạy migration RPC reset_assignment_data:
+    // Xóa trực tiếp qua RLS của giáo viên (submission_answers tự cascade theo submissions)
+    const { data: qRows, error: qErr } = await sb
+      .from('questions')
+      .select('id')
+      .eq('assignment_id', assignmentId);
+    if (qErr) throw new Error(qErr.message);
+
+    const qIds = (qRows ?? []).map((q: { id: string }) => q.id);
+    let deletedErrors = 0;
+    if (qIds.length > 0) {
+      const { data: delErrRows, error: errDelErr } = await sb
+        .from('error_bank')
+        .delete()
+        .in('question_id', qIds)
+        .select('id');
+      if (errDelErr) throw new Error(errDelErr.message);
+      deletedErrors = delErrRows?.length ?? 0;
+    }
+
+    const { data: delSubs, error: subDelErr } = await sb
+      .from('submissions')
+      .delete()
+      .eq('assignment_id', assignmentId)
+      .select('id');
+    if (subDelErr) throw new Error(subDelErr.message);
+
     return {
-      deleted_submissions: parsed.deleted_submissions ?? 0,
-      deleted_error_bank: parsed.deleted_error_bank ?? 0,
+      deleted_submissions: delSubs?.length ?? 0,
+      deleted_error_bank: deletedErrors,
       cleared_browser_draft: clearedDraft,
     };
   },
@@ -638,7 +685,14 @@ export const dataService = {
     const { error } = await sb.rpc('delete_single_submission', {
       p_submission_id: submissionId,
     });
-    if (error) throw new Error(error.message);
+    if (!error) return;
+
+    if (!isMissingRpcError(error.message)) {
+      throw new Error(error.message);
+    }
+
+    const { error: delErr } = await sb.from('submissions').delete().eq('id', submissionId);
+    if (delErr) throw new Error(delErr.message);
   },
 
   // --------------------------------------------------------------------------
@@ -807,8 +861,45 @@ export const dataService = {
     const { data, error } = await sb.rpc('start_teacher_preview', {
       p_code: code,
     });
-    if (error) throw new Error(error.message);
-    return data as StudentExamStartPayload;
+    if (!error) return data as StudentExamStartPayload;
+
+    if (!isMissingRpcError(error.message)) {
+      throw new Error(error.message);
+    }
+
+    // Fallback khi Supabase chưa chạy migration RPC start_teacher_preview
+    const { data: assignRow, error: aErr } = await sb
+      .from('assignments')
+      .select('*')
+      .ilike('code', code.trim())
+      .limit(1)
+      .single();
+    if (aErr || !assignRow) {
+      throw new Error(aErr?.message || `Không tìm thấy bài tập "${code}".`);
+    }
+
+    const { data: qRows, error: qErr } = await sb
+      .from('questions')
+      .select('*')
+      .eq('assignment_id', assignRow.id)
+      .order('order_index', { ascending: true });
+    if (qErr) throw new Error(qErr.message);
+
+    const assign = assignRow as AssignmentRecord;
+    return {
+      assignment: {
+        id: assign.id,
+        code: assign.code,
+        title: assign.title,
+        type: assign.type,
+        status: assign.status ?? 'draft',
+        time_limit_minutes: assign.time_limit_minutes,
+        show_result_immediately: assign.show_result_immediately,
+        max_audio_replays: assign.max_audio_replays ?? null,
+      },
+      student: { id: 'preview-teacher', name: 'Giáo viên (Kiểm tra thử)' },
+      questions: (qRows ?? []) as QuestionRecord[],
+    };
   },
 
   async submitStudentExam(params: {

@@ -538,7 +538,10 @@ begin
         'question_id', v_q.id,
         'order_index', v_q.order_index,
         'part', v_q.part,
+        'group_id', v_q.group_id,
         'source_label', v_q.source_label,
+        'audio_url', v_q.audio_url,
+        'passage_text', v_q.passage_text,
         'question_text', v_q.question_text,
         'options', v_q.options,
         'selected_option', v_selected,
@@ -720,6 +723,9 @@ $$;
 grant execute on function public.start_teacher_preview(text) to authenticated;
 grant execute on function public.reset_assignment_data(uuid) to authenticated;
 grant execute on function public.delete_single_submission(uuid) to authenticated;
+
+-- Làm mới PostgREST schema cache ngay sau khi chạy migration
+notify pgrst, 'reload schema';
 
 -- Bật Supabase Realtime cho bảng submissions để Cổng Giáo viên nhận bài nộp ngay lập tức
 do $$

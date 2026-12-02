@@ -434,7 +434,10 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
             question_id: q.id,
             order_index: q.order_index,
             part: q.part,
+            group_id: q.group_id ?? null,
             source_label: q.source_label,
+            audio_url: q.audio_url ?? null,
+            passage_text: q.passage_text ?? null,
             question_text: q.question_text,
             options: q.options,
             selected_option: picked,
@@ -817,53 +820,96 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                 Đáp án & Giải thích chi tiết
               </h2>
               <div className="space-y-3">
-                {submitResult.review_items.map((item) => (
-                  <div
-                    key={item.question_id}
-                    className={`p-4 rounded-xl border text-sm space-y-2 ${
-                      item.is_correct && !item.is_lucky_guess
-                        ? 'bg-emerald-50/40 border-emerald-200'
-                        : item.is_lucky_guess
-                          ? 'bg-amber-50/50 border-amber-200'
-                          : 'bg-rose-50/40 border-rose-200'
-                    }`}
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-xs font-semibold text-slate-700">
-                          Câu {item.order_index} • Part {item.part} ({item.source_label})
-                        </span>
-                        {isPreviewMode ? (
-                          <span className="px-2 py-0.5 text-[11px] font-medium bg-slate-100 text-slate-600 rounded-full">
-                            Nghe lại: {audioReplays[item.question_id] ?? 0}x • Thời gian:{' '}
-                            {timeSpentByQ[item.question_id] ?? 0}s
+                {submitResult.review_items.map((item, idx) => {
+                  const prevItem = idx > 0 ? submitResult.review_items[idx - 1] : null;
+                  const isSharedWithPrev =
+                    Boolean(prevItem) &&
+                    item.part >= 3 &&
+                    item.part <= 4 &&
+                    prevItem?.part === item.part &&
+                    ((Boolean(item.group_id) && prevItem?.group_id === item.group_id) ||
+                      (Boolean(item.audio_url) && prevItem?.audio_url === item.audio_url));
+
+                  const transcriptText =
+                    item.part <= 4
+                      ? item.passage_text?.trim() ||
+                        (item.audio_url?.startsWith('tts://')
+                          ? item.audio_url.replace(/^tts:\/\//, '').trim()
+                          : '')
+                      : '';
+
+                  return (
+                    <div
+                      key={item.question_id}
+                      className={`p-4 rounded-xl border text-sm space-y-2.5 ${
+                        item.is_correct && !item.is_lucky_guess
+                          ? 'bg-emerald-50/40 border-emerald-200'
+                          : item.is_lucky_guess
+                            ? 'bg-amber-50/50 border-amber-200'
+                            : 'bg-rose-50/40 border-rose-200'
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-xs font-semibold text-slate-700">
+                            Câu {item.order_index} • Part {item.part} ({item.source_label})
                           </span>
-                        ) : null}
+                          {isPreviewMode ? (
+                            <span className="px-2 py-0.5 text-[11px] font-medium bg-slate-100 text-slate-600 rounded-full">
+                              Nghe lại: {audioReplays[item.question_id] ?? 0}x • Thời gian:{' '}
+                              {timeSpentByQ[item.question_id] ?? 0}s
+                            </span>
+                          ) : null}
+                        </div>
+                        <div className="flex items-center gap-1.5 text-xs font-bold">
+                          {item.is_lucky_guess ? (
+                            <span className="text-amber-700">Khoanh đại</span>
+                          ) : null}
+                          {item.is_correct ? (
+                            <span className="text-emerald-700 inline-flex items-center gap-1">
+                              <CheckCircle2 className="w-3.5 h-3.5" /> Đúng ({item.correct_option})
+                            </span>
+                          ) : (
+                            <span className="text-rose-700 inline-flex items-center gap-1">
+                              <XCircle className="w-3.5 h-3.5" /> Chọn {item.selected_option ?? '—'} / Đúng{' '}
+                              {item.correct_option}
+                            </span>
+                          )}
+                        </div>
                       </div>
-                      <div className="flex items-center gap-1.5 text-xs font-bold">
-                        {item.is_lucky_guess ? (
-                          <span className="text-amber-700">Khoanh đại</span>
-                        ) : null}
-                        {item.is_correct ? (
-                          <span className="text-emerald-700 inline-flex items-center gap-1">
-                            <CheckCircle2 className="w-3.5 h-3.5" /> Đúng ({item.correct_option})
-                          </span>
-                        ) : (
-                          <span className="text-rose-700 inline-flex items-center gap-1">
-                            <XCircle className="w-3.5 h-3.5" /> Chọn {item.selected_option ?? '—'} / Đúng{' '}
-                            {item.correct_option}
-                          </span>
-                        )}
-                      </div>
+
+                      {item.audio_url && !isSharedWithPrev ? (
+                        <AudioPlayer
+                          audioUrl={item.audio_url}
+                          replayCount={0}
+                          onIncrementReplay={() => {}}
+                          reviewMode
+                        />
+                      ) : null}
+
+                      <p className="text-slate-900 font-medium">{item.question_text}</p>
+
+                      {transcriptText && !isSharedWithPrev ? (
+                        <div className="text-xs text-slate-700 bg-indigo-50/60 p-3 rounded-lg border border-indigo-200/80 space-y-1">
+                          <div className="font-bold text-indigo-900">Audio Transcript:</div>
+                          <p className="whitespace-pre-line leading-relaxed">{transcriptText}</p>
+                        </div>
+                      ) : null}
+
+                      {item.explanation ? (
+                        <p className="text-xs text-slate-600 bg-white/80 p-2.5 rounded-lg border border-slate-200/70">
+                          <b>Giải thích:</b> {item.explanation}
+                        </p>
+                      ) : null}
+
+                      {item.evidence_sentence ? (
+                        <p className="text-xs text-slate-600 italic bg-white/60 px-2.5 py-1.5 rounded border border-slate-200/50">
+                          <b>Bằng chứng:</b> &ldquo;{item.evidence_sentence}&rdquo;
+                        </p>
+                      ) : null}
                     </div>
-                    <p className="text-slate-900 font-medium">{item.question_text}</p>
-                    {item.explanation ? (
-                      <p className="text-xs text-slate-600 bg-white/80 p-2.5 rounded-lg border border-slate-200/70">
-                        <b>Giải thích:</b> {item.explanation}
-                      </p>
-                    ) : null}
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           ) : (
