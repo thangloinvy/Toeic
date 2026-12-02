@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Check, FileCode2, FolderGit2, Layers, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import {
   GitHubReleaseAsset,
@@ -80,6 +80,8 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
   // Bulk import state
   const [bulkFormat, setBulkFormat] = useState<'text' | 'json'>('text');
   const [bulkRaw, setBulkRaw] = useState('');
+  const [bulkDefaultPart, setBulkDefaultPart] = useState<ToeicPart>(5);
+  const [bulkMessage, setBulkMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   // GitHub Releases Audio Importer state
   const [ghReleaseInput, setGhReleaseInput] = useState(() => getSavedAudioBaseUrl());
@@ -91,6 +93,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
   useEffect(() => {
     if (!open) return;
     setFormError('');
+    setBulkMessage(null);
     setGhStatusMsg('');
     setGhAssets([]);
     setGhReleaseInput(getSavedAudioBaseUrl());
@@ -180,22 +183,58 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
     setMEvidence('');
   };
 
+  const bulkPreview = useMemo(() => {
+    if (!bulkRaw.trim()) return null;
+    const opts = {
+      defaultPart: bulkDefaultPart,
+      defaultAudioBaseUrl: ghReleaseInput.trim() || undefined,
+    };
+    return bulkFormat === 'text'
+      ? parseAssignmentBulkText(bulkRaw, opts)
+      : parseAssignmentBulkJson(bulkRaw, opts);
+  }, [bulkRaw, bulkFormat, bulkDefaultPart, ghReleaseInput]);
+
   const handleAddBulkQuestions = () => {
+    if (!bulkRaw.trim()) {
+      setBulkMessage({
+        type: 'error',
+        text: 'Vui lòng dán nội dung câu hỏi hoặc bấm "Chèn mẫu" trước.',
+      });
+      return;
+    }
+    const opts = {
+      defaultPart: bulkDefaultPart,
+      defaultAudioBaseUrl: ghReleaseInput.trim() || undefined,
+    };
     const res =
       bulkFormat === 'text'
-        ? parseAssignmentBulkText(bulkRaw)
-        : parseAssignmentBulkJson(bulkRaw);
-    if (res.errors.length > 0) {
-      setFormError(res.errors[0]);
-      return;
-    }
+        ? parseAssignmentBulkText(bulkRaw, opts)
+        : parseAssignmentBulkJson(bulkRaw, opts);
+
     if (res.valid.length === 0) {
-      setFormError('Không tìm thấy câu hỏi hợp lệ.');
+      setBulkMessage({
+        type: 'error',
+        text:
+          res.errors[0] ||
+          'Không nhận diện được câu hỏi hợp lệ. Kiểm tra có đủ các đáp án A, B, C, D và dòng Đáp án đúng.',
+      });
       return;
     }
+
     setFormError('');
     setQuestions((prev) => [...prev, ...res.valid]);
     setBulkRaw('');
+    if (res.errors.length > 0) {
+      setBulkMessage({
+        type: 'success',
+        text: `Đã thêm ${res.valid.length} câu vào đề (${res.errors.length} đoạn lỗi bị bỏ qua: ${res.errors[0]}).`,
+      });
+    } else {
+      setBulkMessage({
+        type: 'success',
+        text: `Đã phân tích và thêm ${res.valid.length} câu vào danh sách đề.`,
+      });
+    }
   };
 
   const handleFetchGitHubRelease = async () => {
@@ -496,30 +535,52 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
 
           {sourceMode === 'bulk' ? (
             <div className="border border-slate-200 rounded-xl p-3 space-y-2.5 bg-white">
-              <div className="flex items-center justify-between">
-                <div className="flex gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => setBulkFormat('text')}
+                    onClick={() => {
+                      setBulkFormat('text');
+                      setBulkMessage(null);
+                    }}
                     className={`px-2.5 py-1 text-xs rounded-md font-medium ${
                       bulkFormat === 'text' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600'
                     }`}
                   >
-                    Text (---)
+                    Text (tự nhiên hoặc ---)
                   </button>
                   <button
                     type="button"
-                    onClick={() => setBulkFormat('json')}
+                    onClick={() => {
+                      setBulkFormat('json');
+                      setBulkMessage(null);
+                    }}
                     className={`px-2.5 py-1 text-xs rounded-md font-medium ${
                       bulkFormat === 'json' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600'
                     }`}
                   >
                     JSON
                   </button>
+                  <div className="flex items-center gap-1.5 pl-1">
+                    <span className="text-[11px] text-slate-500">Part mặc định:</span>
+                    <select
+                      aria-label="Part mặc định cho văn bản dán hàng loạt"
+                      value={bulkDefaultPart}
+                      onChange={(e) => setBulkDefaultPart(Number(e.target.value) as ToeicPart)}
+                      className="px-2 py-1 text-xs font-semibold border border-slate-200 rounded-md bg-slate-50 text-slate-700"
+                    >
+                      {PARTS.map((p) => (
+                        <option key={p} value={p}>
+                          Part {p}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
                 <button
                   type="button"
-                  onClick={() =>
+                  onClick={() => {
+                    setBulkMessage(null);
                     setBulkRaw(
                       bulkFormat === 'text'
                         ? SAMPLE_ASSIGNMENT_TEXT
@@ -543,25 +604,65 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                             null,
                             2
                           )
-                    )
-                  }
+                    );
+                  }}
                   className="text-xs font-medium text-blue-600 hover:underline"
                 >
                   Chèn mẫu
                 </button>
               </div>
               <textarea
-                rows={5}
+                rows={6}
                 value={bulkRaw}
-                onChange={(e) => setBulkRaw(e.target.value)}
-                placeholder="Dán nội dung câu hỏi Text hoặc JSON (có thể dùng AudioBase: <link GitHub Release> và Audio: q15.mp3)..."
-                className="w-full p-2.5 text-xs font-mono border border-slate-200 rounded-lg"
+                onChange={(e) => {
+                  setBulkRaw(e.target.value);
+                  if (bulkMessage) setBulkMessage(null);
+                }}
+                placeholder="Dán câu hỏi TOEIC tự nhiên (101. ... (A) ... (B) ... Đáp án: B) hoặc dạng chuẩn Part:/Q:/A:/Correct:, hoặc JSON..."
+                className="w-full p-2.5 text-xs font-mono border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"
               />
-              <div className="flex justify-end">
+
+              {bulkPreview ? (
+                <div className="text-[11px] space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span
+                      className={`px-2 py-0.5 rounded-full font-semibold ${
+                        bulkPreview.valid.length > 0
+                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                          : 'bg-amber-50 text-amber-700 border border-amber-200'
+                      }`}
+                    >
+                      Nhận diện sẵn sàng: {bulkPreview.valid.length} câu
+                    </span>
+                    {bulkPreview.errors.length > 0 ? (
+                      <span className="text-rose-600 font-medium">
+                        {bulkPreview.errors[0]}
+                      </span>
+                    ) : null}
+                  </div>
+                </div>
+              ) : null}
+
+              {bulkMessage ? (
+                <div
+                  className={`px-3 py-2 rounded-lg text-xs border ${
+                    bulkMessage.type === 'success'
+                      ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                      : 'bg-rose-50 text-rose-700 border-rose-200'
+                  }`}
+                >
+                  {bulkMessage.text}
+                </div>
+              ) : null}
+
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] text-slate-400">
+                  Hỗ trợ cả format `101. ... (A) ... (B) ... Answer: B` và dạng `---`
+                </span>
                 <button
                   type="button"
                   onClick={handleAddBulkQuestions}
-                  className="px-3 py-1.5 text-xs font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700"
+                  className="px-3.5 py-1.5 text-xs font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 shrink-0"
                 >
                   Phân tích & Thêm vào đề
                 </button>
