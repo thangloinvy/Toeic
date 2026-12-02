@@ -18,6 +18,7 @@ import { dataService } from '../../services/dataService';
 import {
   AnswerOption,
   ASSIGNMENT_TYPE_LABELS,
+  getChoicesForPart,
   StudentAnswerSubmitItem,
   StudentExamStartPayload,
   StudentPublicExamInfo,
@@ -48,8 +49,6 @@ interface ExamDraftState {
   tabSwitchCount: number;
   timeLogByPart: TimeLogByPartSeconds;
 }
-
-const CHOICES: AnswerOption[] = ['A', 'B', 'C', 'D'];
 
 function draftKey(code: string): string {
   return `toeic_exam_draft_${code.trim().toUpperCase()}`;
@@ -659,9 +658,40 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
   const hasPassage = Boolean(currentQuestion.passage_text) || currentQuestion.part >= 6;
   const isAllPart5 = examPayload.questions.every((q) => q.part === 5);
 
-  const renderQuestionCard = (q: StudentQuestionPayload, idx: number, compact = false) => {
+  // Group consecutive Part 3/4 questions sharing the same audio_url so students see all 3 questions together
+  let groupStartIdx = currentIndex;
+  let groupEndIdx = currentIndex;
+  if (
+    (currentQuestion.part === 3 || currentQuestion.part === 4) &&
+    currentQuestion.audio_url
+  ) {
+    while (
+      groupStartIdx > 0 &&
+      examPayload.questions[groupStartIdx - 1].part === currentQuestion.part &&
+      examPayload.questions[groupStartIdx - 1].audio_url === currentQuestion.audio_url
+    ) {
+      groupStartIdx -= 1;
+    }
+    while (
+      groupEndIdx < examPayload.questions.length - 1 &&
+      examPayload.questions[groupEndIdx + 1].part === currentQuestion.part &&
+      examPayload.questions[groupEndIdx + 1].audio_url === currentQuestion.audio_url
+    ) {
+      groupEndIdx += 1;
+    }
+  }
+  const isAudioGroup = groupEndIdx > groupStartIdx;
+  const groupQuestions = examPayload.questions.slice(groupStartIdx, groupEndIdx + 1);
+
+  const renderQuestionCard = (
+    q: StudentQuestionPayload,
+    idx: number,
+    compact = false,
+    hideAudio = false
+  ) => {
     const picked = answers[q.id];
     const isLucky = Boolean(luckyGuesses[q.id]);
+    const visibleChoices = getChoicesForPart(q.part);
 
     return (
       <div
@@ -702,7 +732,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
         </div>
 
         {/* Audio Player for Listening Parts */}
-        {q.audio_url ? (
+        {q.audio_url && !hideAudio ? (
           <AudioPlayer
             audioUrl={q.audio_url}
             replayCount={audioReplays[q.id] ?? 0}
@@ -717,7 +747,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
         </p>
 
         <div className="grid grid-cols-1 gap-2">
-          {CHOICES.map((opt) => {
+          {visibleChoices.map((opt) => {
             const active = picked === opt;
             return (
               <button
@@ -915,22 +945,54 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
             </div>
 
             <div className="lg:col-span-6 space-y-4">
-              {renderQuestionCard(currentQuestion, currentIndex, false)}
+              {isAudioGroup && currentQuestion.audio_url ? (
+                <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-2">
+                  <div className="text-xs font-semibold text-slate-600">
+                    Audio chung (Câu {groupStartIdx + 1}–{groupEndIdx + 1} • Part{' '}
+                    {currentQuestion.part})
+                  </div>
+                  <AudioPlayer
+                    audioUrl={currentQuestion.audio_url}
+                    replayCount={audioReplays[currentQuestion.id] ?? 0}
+                    onIncrementReplay={() =>
+                      setAudioReplays((prev) => ({
+                        ...prev,
+                        [currentQuestion.id]: (prev[currentQuestion.id] ?? 0) + 1,
+                      }))
+                    }
+                  />
+                </div>
+              ) : null}
+              {isAudioGroup
+                ? groupQuestions.map((gq, offset) =>
+                    renderQuestionCard(gq, groupStartIdx + offset, true, true)
+                  )
+                : renderQuestionCard(currentQuestion, currentIndex, false)}
               <div className="flex items-center justify-between">
                 <button
                   type="button"
-                  disabled={currentIndex === 0}
-                  onClick={() => setCurrentIndex((i) => Math.max(0, i - 1))}
+                  disabled={(isAudioGroup ? groupStartIdx : currentIndex) === 0}
+                  onClick={() =>
+                    setCurrentIndex(
+                      Math.max(0, (isAudioGroup ? groupStartIdx : currentIndex) - 1)
+                    )
+                  }
                   className="inline-flex items-center gap-1 px-4 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 disabled:opacity-40"
                 >
                   <ChevronLeft className="w-4 h-4" />
                   <span>Câu trước</span>
                 </button>
-                {currentIndex < examPayload.questions.length - 1 ? (
+                {(isAudioGroup ? groupEndIdx : currentIndex) <
+                examPayload.questions.length - 1 ? (
                   <button
                     type="button"
                     onClick={() =>
-                      setCurrentIndex((i) => Math.min(examPayload.questions.length - 1, i + 1))
+                      setCurrentIndex(
+                        Math.min(
+                          examPayload.questions.length - 1,
+                          (isAudioGroup ? groupEndIdx : currentIndex) + 1
+                        )
+                      )
                     }
                     className="inline-flex items-center gap-1 px-4 py-2 text-xs font-semibold text-white bg-slate-900 rounded-lg hover:bg-slate-800"
                   >
@@ -952,22 +1014,54 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
           </div>
         ) : (
           <div className="max-w-3xl mx-auto space-y-4">
-            {renderQuestionCard(currentQuestion, currentIndex, false)}
+            {isAudioGroup && currentQuestion.audio_url ? (
+              <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-2">
+                <div className="text-xs font-semibold text-slate-600">
+                  Audio chung (Câu {groupStartIdx + 1}–{groupEndIdx + 1} • Part{' '}
+                  {currentQuestion.part})
+                </div>
+                <AudioPlayer
+                  audioUrl={currentQuestion.audio_url}
+                  replayCount={audioReplays[currentQuestion.id] ?? 0}
+                  onIncrementReplay={() =>
+                    setAudioReplays((prev) => ({
+                      ...prev,
+                      [currentQuestion.id]: (prev[currentQuestion.id] ?? 0) + 1,
+                    }))
+                  }
+                />
+              </div>
+            ) : null}
+            {isAudioGroup
+              ? groupQuestions.map((gq, offset) =>
+                  renderQuestionCard(gq, groupStartIdx + offset, true, true)
+                )
+              : renderQuestionCard(currentQuestion, currentIndex, false)}
             <div className="flex items-center justify-between">
               <button
                 type="button"
-                disabled={currentIndex === 0}
-                onClick={() => setCurrentIndex((i) => Math.max(0, i - 1))}
+                disabled={(isAudioGroup ? groupStartIdx : currentIndex) === 0}
+                onClick={() =>
+                  setCurrentIndex(
+                    Math.max(0, (isAudioGroup ? groupStartIdx : currentIndex) - 1)
+                  )
+                }
                 className="inline-flex items-center gap-1 px-4 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 disabled:opacity-40"
               >
                 <ChevronLeft className="w-4 h-4" />
                 <span>Câu trước</span>
               </button>
-              {currentIndex < examPayload.questions.length - 1 ? (
+              {(isAudioGroup ? groupEndIdx : currentIndex) <
+              examPayload.questions.length - 1 ? (
                 <button
                   type="button"
                   onClick={() =>
-                    setCurrentIndex((i) => Math.min(examPayload.questions.length - 1, i + 1))
+                    setCurrentIndex(
+                      Math.min(
+                        examPayload.questions.length - 1,
+                        (isAudioGroup ? groupEndIdx : currentIndex) + 1
+                      )
+                    )
                   }
                   className="inline-flex items-center gap-1 px-4 py-2 text-xs font-semibold text-white bg-slate-900 rounded-lg hover:bg-slate-800"
                 >

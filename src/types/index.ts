@@ -1,4 +1,9 @@
 export type ToeicPart = 1 | 2 | 3 | 4 | 5 | 6 | 7;
+export type AnswerOption = 'A' | 'B' | 'C' | 'D';
+
+export function getChoicesForPart(part: ToeicPart): AnswerOption[] {
+  return part === 2 ? ['A', 'B', 'C'] : ['A', 'B', 'C', 'D'];
+}
 
 export const ERROR_TAGS = [
   'Mẹo hỏng (nhìn 1 từ trước–sau)',
@@ -12,7 +17,6 @@ export const ERROR_TAGS = [
 ] as const;
 
 export type ErrorTag = (typeof ERROR_TAGS)[number];
-export type AnswerOption = 'A' | 'B' | 'C' | 'D';
 export type AssignmentType = 'micro_homework' | 'mini_test' | 'full_test' | 'weakness_drill';
 export type ErrorStatus = 'new' | 'reviewing' | 'mastered';
 export type SubmissionStatus = 'submitted' | 'reviewed';

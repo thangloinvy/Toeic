@@ -78,7 +78,7 @@ export const INITIAL_DEMO_SNAPSHOT: WorkspaceSnapshot = {
         A: 'We need to propose a new schedule.',
         B: "On Mr. Henderson's desk this morning.",
         C: 'Yes, the budget was approved.',
-        D: '(Part 2 không có phương án D)',
+        D: '',
       },
       correct_option: 'B',
       explanation:
@@ -390,7 +390,7 @@ export const INITIAL_DEMO_SNAPSHOT: WorkspaceSnapshot = {
         A: 'We need to propose a new schedule.',
         B: "On Mr. Henderson's desk this morning.",
         C: 'Yes, the budget was approved.',
-        D: '(Part 2 không có phương án D)',
+        D: '',
       },
       correct_option: 'B',
       selected_option: 'C',

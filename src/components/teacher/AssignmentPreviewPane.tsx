@@ -10,8 +10,8 @@ import {
 } from 'lucide-react';
 import {
   ASSIGNMENT_TYPE_LABELS,
-  AnswerOption,
   AssignmentType,
+  getChoicesForPart,
 } from '../../types';
 import { EditableQuestionDraft } from '../../utils/bulkParser';
 
@@ -26,8 +26,6 @@ interface AssignmentPreviewPaneProps {
   onEditQuestion: (idx: number) => void;
   onBackToEdit: () => void;
 }
-
-const CHOICES: AnswerOption[] = ['A', 'B', 'C', 'D'];
 
 export const AssignmentPreviewPane: React.FC<AssignmentPreviewPaneProps> = ({
   title,
@@ -113,11 +111,7 @@ export const AssignmentPreviewPane: React.FC<AssignmentPreviewPaneProps> = ({
       ) : (
         <div className="space-y-3 max-h-[54vh] overflow-y-auto clean-scroll pr-1">
           {questions.map((q, idx) => {
-            const visibleChoices =
-              q.part === 2 &&
-              (!q.options.D || q.options.D === '(Part 2 không có D)')
-                ? (['A', 'B', 'C'] as AnswerOption[])
-                : CHOICES;
+            const visibleChoices = getChoicesForPart(q.part);
 
             return (
               <div

@@ -24,6 +24,7 @@ import {
   AssignmentRecord,
   AssignmentType,
   ErrorBankRecord,
+  getChoicesForPart,
   QuestionRecord,
   StudentRecord,
   ToeicPart,
@@ -58,7 +59,6 @@ interface AssignmentBuilderModalProps {
   ) => Promise<void>;
 }
 
-const CHOICES: AnswerOption[] = ['A', 'B', 'C', 'D'];
 const PARTS: ToeicPart[] = [1, 2, 3, 4, 5, 6, 7];
 
 function randomCode(prefix: string): string {
@@ -239,9 +239,9 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
           A: mA.trim() || 'Option A',
           B: mB.trim() || 'Option B',
           C: mC.trim() || 'Option C',
-          D: mD.trim() || (mPart === 2 ? '(Part 2 không có D)' : 'Option D'),
+          D: mPart === 2 ? '' : mD.trim() || 'Option D',
         },
-        correct_option: mCorrect,
+        correct_option: mPart === 2 && mCorrect === 'D' ? 'A' : mCorrect,
         explanation: mExpl.trim(),
         evidence_sentence: mEvidence.trim() || null,
       },
@@ -339,14 +339,50 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
 
   const handleApplyGitHubAssetsToQuestions = () => {
     if (ghAssets.length === 0) return;
+
+    let linkedExisting = 0;
+    let createdCount = 0;
+
     setQuestions((prev) => {
       const next = [...prev];
-      let aIdx = 0;
+      const unlinkedIndices = next
+        .map((q, idx) => (q.part <= 4 && !q.audio_url ? idx : -1))
+        .filter((idx) => idx >= 0);
 
-      // 1) Attach to existing Part 1-4 questions that don't have audio_url yet
-      for (let i = 0; i < next.length && aIdx < ghAssets.length; i++) {
-        if (next[i].part <= 4 && !next[i].audio_url) {
-          next[i] = { ...next[i], audio_url: ghAssets[aIdx].downloadUrl };
+      // Part 3 & 4 share 1 audio across 3 questions when teacher pasted 3 questions for 1 clip (or N*3 questions for N clips)
+      const allUnlinkedAreGroupListening =
+        unlinkedIndices.length > ghAssets.length &&
+        unlinkedIndices.every((idx) => next[idx].part === 3 || next[idx].part === 4);
+      const shouldGroupByThree =
+        allUnlinkedAreGroupListening &&
+        (ghAssets.length === 1 || unlinkedIndices.length === ghAssets.length * 3);
+
+      let aIdx = 0;
+      if (shouldGroupByThree) {
+        if (ghAssets.length === 1) {
+          for (const idx of unlinkedIndices) {
+            next[idx] = { ...next[idx], audio_url: ghAssets[0].downloadUrl };
+            linkedExisting += 1;
+          }
+          aIdx = 1;
+        } else {
+          for (let g = 0; g < ghAssets.length; g += 1) {
+            const url = ghAssets[g].downloadUrl;
+            for (let offset = 0; offset < 3; offset += 1) {
+              const qIdx = unlinkedIndices[g * 3 + offset];
+              if (qIdx !== undefined) {
+                next[qIdx] = { ...next[qIdx], audio_url: url };
+                linkedExisting += 1;
+              }
+            }
+          }
+          aIdx = ghAssets.length;
+        }
+      } else {
+        for (let i = 0; i < unlinkedIndices.length && aIdx < ghAssets.length; i += 1) {
+          const qIdx = unlinkedIndices[i];
+          next[qIdx] = { ...next[qIdx], audio_url: ghAssets[aIdx].downloadUrl };
+          linkedExisting += 1;
           aIdx += 1;
         }
       }
@@ -360,22 +396,37 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
           source_label: base,
           passage_text: null,
           audio_url: asset.downloadUrl,
-          question_text: `[Listening Part ${ghTargetPart}] Nghe audio "${base}" và chọn đáp án đúng:`,
+          question_text:
+            ghTargetPart === 3 || ghTargetPart === 4
+              ? `[Listening Part ${ghTargetPart}] Nhập câu hỏi cho audio "${base}" (hoặc dán Text Part ${ghTargetPart} trước khi gắn MP3):`
+              : `[Listening Part ${ghTargetPart}] Nghe audio "${base}" và chọn đáp án đúng:`,
           options: {
             A: 'Option A',
             B: 'Option B',
             C: 'Option C',
-            D: ghTargetPart === 2 ? '(Part 2 không có D)' : 'Option D',
+            D: ghTargetPart === 2 ? '' : 'Option D',
           },
           correct_option: 'A',
           explanation: '',
           evidence_sentence: null,
         });
+        createdCount += 1;
         aIdx += 1;
       }
       return next;
     });
-    setGhStatusMsg(`Đã gắn ${ghAssets.length} file audio từ GitHub Releases vào đề!`);
+
+    if (createdCount > 0 && (ghTargetPart === 3 || ghTargetPart === 4)) {
+      setGhStatusMsg(
+        `Đã tạo ${createdCount} khung Part ${ghTargetPart} từ GitHub Releases. Mẹo: Với Part 3/4 có câu hỏi & 4 phương án sẵn, hãy bấm nút Sửa (bút chì) để điền câu hỏi/đáp án hoặc dán Text câu hỏi trước rồi mới gắn MP3!`
+      );
+    } else if (linkedExisting > 0) {
+      setGhStatusMsg(
+        `Đã tự động gắn file audio từ GitHub Releases vào ${linkedExisting} câu Listening trong đề!`
+      );
+    } else {
+      setGhStatusMsg(`Đã gắn ${ghAssets.length} file audio từ GitHub Releases vào đề!`);
+    }
   };
 
   const handleOpenQuestionEditor = (idx: number) => {
@@ -408,6 +459,14 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                 editingDraft.audio_url?.trim() || null,
                 ghReleaseInput || undefined
               ),
+              options: {
+                ...editingDraft.options,
+                D: editingDraft.part === 2 ? '' : editingDraft.options.D,
+              },
+              correct_option:
+                editingDraft.part === 2 && editingDraft.correct_option === 'D'
+                  ? 'A'
+                  : editingDraft.correct_option,
               explanation: editingDraft.explanation.trim(),
               evidence_sentence: editingDraft.evidence_sentence?.trim() || null,
             }
@@ -885,7 +944,10 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                       <button
                         key={p}
                         type="button"
-                        onClick={() => setMPart(p)}
+                        onClick={() => {
+                          setMPart(p);
+                          if (p === 2 && mCorrect === 'D') setMCorrect('A');
+                        }}
                         className={`py-1.5 text-xs font-bold rounded border ${
                           mPart === p
                             ? 'bg-blue-600 text-white border-blue-600'
@@ -958,12 +1020,12 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                 className="w-full px-2.5 py-2 text-xs border border-slate-200 rounded-lg"
               />
 
-              <div className="grid grid-cols-2 gap-2">
+              <div className={`grid gap-2 ${mPart === 2 ? 'grid-cols-1 sm:grid-cols-3' : 'grid-cols-2'}`}>
                 {([
                   ['A', mA, setMA],
                   ['B', mB, setMB],
                   ['C', mC, setMC],
-                  ['D', mD, setMD],
+                  ...(mPart === 2 ? [] : ([['D', mD, setMD]] as const)),
                 ] as const).map(([l, v, setter]) => (
                   <input
                     key={l}
@@ -979,7 +1041,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <div className="flex items-center gap-1.5">
                   <span className="text-xs font-medium text-slate-600">Đáp án đúng:</span>
-                  {CHOICES.map((c) => (
+                  {getChoicesForPart(mPart).map((c) => (
                     <button
                       key={c}
                       type="button"
@@ -1219,8 +1281,8 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                   />
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {CHOICES.map((c) => (
+                <div className={`grid grid-cols-1 gap-2 ${editingDraft.part === 2 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
+                  {getChoicesForPart(editingDraft.part).map((c) => (
                     <div key={c} className="flex items-center gap-1.5">
                       <span className="text-xs font-bold text-slate-700 w-4">{c}.</span>
                       <input
@@ -1245,7 +1307,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   <div className="flex items-center gap-1.5">
                     <span className="text-xs font-medium text-slate-600">Đáp án đúng:</span>
-                    {CHOICES.map((c) => (
+                    {getChoicesForPart(editingDraft.part).map((c) => (
                       <button
                         key={c}
                         type="button"

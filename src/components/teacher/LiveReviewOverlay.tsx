@@ -17,6 +17,7 @@ import {
   ERROR_TAGS,
   ErrorBankRecord,
   ErrorTag,
+  getChoicesForPart,
   VisualChunkSpan,
 } from '../../types';
 import { CHUNK_PALETTE, upsertChunkSpan } from '../../utils/chunking';
@@ -248,7 +249,7 @@ export const LiveReviewOverlay: React.FC<LiveReviewOverlayProps> = ({
 
             {/* Options */}
             <div className="space-y-2">
-              {(['A', 'B', 'C', 'D'] as const).map((opt) => {
+              {getChoicesForPart(q.part).map((opt) => {
                 const isSelected = ans.selected_option === opt;
                 const isCorrect = q.correct_option === opt;
                 let cls = 'bg-white border-slate-200 text-slate-800';

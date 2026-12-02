@@ -32,6 +32,18 @@ function normalizePart(raw: unknown): ToeicPart | null {
   return null;
 }
 
+function buildOptionsForPart(
+  part: ToeicPart,
+  rawOpts: Partial<Record<AnswerOption, string>>
+): Record<AnswerOption, string> {
+  return {
+    A: (rawOpts.A ?? '').trim() || 'Option A',
+    B: (rawOpts.B ?? '').trim() || 'Option B',
+    C: (rawOpts.C ?? '').trim() || 'Option C',
+    D: part === 2 ? '' : (rawOpts.D ?? '').trim() || 'Option D',
+  };
+}
+
 const KNOWN_KEY_MAP: Record<string, string> = {
   source: 'source',
   nguồn: 'source',
@@ -56,6 +68,8 @@ const KNOWN_KEY_MAP: Record<string, string> = {
   explanation: 'explanation',
   rule: 'explanation',
   'giải thích': 'explanation',
+  transcript: 'transcript',
+  script: 'transcript',
   evidence: 'evidence',
   'bằng chứng': 'evidence',
 };
@@ -107,14 +121,12 @@ export function parseAssignmentBulkJson(
           opts.defaultAudioBaseUrl
         ),
         question_text: qText,
-        options: {
-          A: String(rawOpts.A ?? item.A ?? '').trim() || 'Option A',
-          B: String(rawOpts.B ?? item.B ?? '').trim() || 'Option B',
-          C: String(rawOpts.C ?? item.C ?? '').trim() || 'Option C',
-          D:
-            String(rawOpts.D ?? item.D ?? '').trim() ||
-            (part === 2 ? '(Part 2 không có D)' : 'Option D'),
-        },
+        options: buildOptionsForPart(part, {
+          A: String(rawOpts.A ?? item.A ?? ''),
+          B: String(rawOpts.B ?? item.B ?? ''),
+          C: String(rawOpts.C ?? item.C ?? ''),
+          D: String(rawOpts.D ?? item.D ?? ''),
+        }),
         correct_option: normalizeOpt(
           item.correct_option ?? item.correctAnswer ?? item.correct,
           'A'
@@ -133,29 +145,59 @@ export function parseAssignmentBulkJson(
   return { valid, errors };
 }
 
+interface SeedMetadata {
+  part?: ToeicPart;
+  sourceLabel?: string;
+  passageText?: string | null;
+  audioUrl?: string | null;
+  audioBase?: string;
+  correctOption?: AnswerOption;
+  explanation?: string;
+  evidence?: string | null;
+}
+
+function isPureDirectionHeader(text: string): boolean {
+  const cleaned = text.trim();
+  if (!cleaned) return true;
+  if (
+    /^(?:questions?\s+\d+\s*[-–—]\s*\d+\s+refer\s+to\b|part\s*[1-7]\b|listening\s+part\s*[1-4]\b|directions?:)/i.test(
+      cleaned
+    ) &&
+    !/\([A-D]\)|^[A-D][.):]\s+/m.test(cleaned)
+  ) {
+    return true;
+  }
+  return false;
+}
+
 function parseNaturalBlock(
   block: string,
   idx: number,
   defaultPart: ToeicPart,
-  defaultAudioBaseUrl?: string
-): DraftQuestionInput | null {
-  // Clean lines and extract optional metadata lines first
+  defaultAudioBaseUrl?: string,
+  seed: SeedMetadata = {}
+): { question: DraftQuestionInput | null; meta: SeedMetadata } {
   const rawLines = block
     .replace(/\r\n/g, '\n')
     .split('\n')
     .map((l) => l.trim())
     .filter(Boolean);
 
-  if (rawLines.length === 0) return null;
+  let part: ToeicPart = seed.part ?? defaultPart;
+  let sourceLabel = seed.sourceLabel ?? '';
+  let audioUrl: string | null = seed.audioUrl ?? null;
+  let audioBase = seed.audioBase ?? defaultAudioBaseUrl;
+  let correctOption: AnswerOption = seed.correctOption ?? 'A';
+  let explanation = seed.explanation ?? '';
+  let evidence: string | null = seed.evidence ?? null;
+  let passageText: string | null = seed.passageText ?? null;
 
-  let part: ToeicPart = defaultPart;
-  let sourceLabel = '';
-  let audioUrl: string | null = null;
-  let audioBase = defaultAudioBaseUrl;
-  let correctOption: AnswerOption = 'A';
-  let explanation = '';
-  let evidence: string | null = null;
-  let passageText: string | null = null;
+  if (rawLines.length === 0) {
+    return {
+      question: null,
+      meta: { part, audioUrl, audioBase },
+    };
+  }
 
   const contentLines: string[] = [];
 
@@ -193,6 +235,13 @@ function parseNaturalBlock(
       explanation = expMatch[1].trim();
       continue;
     }
+    const transcriptMatch = line.match(/^(?:transcript|script)\s*:\s*(.+)$/i);
+    if (transcriptMatch) {
+      explanation = explanation
+        ? `${explanation}\n[Transcript] ${transcriptMatch[1].trim()}`
+        : `[Transcript] ${transcriptMatch[1].trim()}`;
+      continue;
+    }
     const evMatch = line.match(/^(?:evidence|bằng chứng)\s*:\s*(.+)$/i);
     if (evMatch) {
       evidence = evMatch[1].trim();
@@ -206,27 +255,37 @@ function parseNaturalBlock(
     contentLines.push(line);
   }
 
-  const body = contentLines.join('\n');
+  const body = contentLines.join('\n').trim();
+  if (!body || isPureDirectionHeader(body)) {
+    return {
+      question: null,
+      meta: { part, audioUrl, audioBase },
+    };
+  }
 
   // Extract inline options whether on separate lines or single line:
-  // Supports: "A. foo", "A) foo", "(A) foo", "A: foo"
-  const optRegex = /(?:^|\s)\(?([A-D])\)?[.):]\s+([\s\S]*?)(?=(?:\s+\(?[A-D]\)?[.):]\s+)|$)/g;
+  // Supports: "A. foo", "A) foo", "(A) foo", "(A)foo", "A: foo"
+  const optRegex =
+    /(?:^|\s)(?:\(([A-D])\)\s*|([A-D])[.):]\s+)([\s\S]*?)(?=(?:\s+(?:\([A-D]\)\s*|[A-D][.):]\s+))|$)/g;
   const optMap: Partial<Record<AnswerOption, string>> = {};
   let firstOptionIndex = -1;
 
-  // Try line-by-line options first (most reliable for multiline text)
   const qLines: string[] = [];
   let inOptions = false;
   for (const line of contentLines) {
+    // Strip leading direction header line if someone pasted "Questions 32-34 refer to..." right above question 32
+    if (!inOptions && qLines.length === 0 && isPureDirectionHeader(line)) {
+      continue;
+    }
     const lineOpt = line.match(/^\(?([A-D])\)?[.):]\s*(.+)$/);
     if (lineOpt) {
       inOptions = true;
       const letter = lineOpt[1].toUpperCase() as AnswerOption;
-      // Check if multiple options are on this same line: "(A) foo (B) bar"
       const multiMatches = Array.from(line.matchAll(optRegex));
       if (multiMatches.length > 1) {
         for (const mm of multiMatches) {
-          optMap[mm[1].toUpperCase() as AnswerOption] = mm[2].trim();
+          const l = (mm[1] || mm[2]).toUpperCase() as AnswerOption;
+          optMap[l] = mm[3].trim();
         }
       } else {
         optMap[letter] = lineOpt[2].trim();
@@ -236,13 +295,14 @@ function parseNaturalBlock(
     }
   }
 
-  // Fallback: inline options inside a single line with question
+  // Fallback: inline options inside the same line as the question stem
   if (Object.keys(optMap).length === 0) {
     const matches = Array.from(body.matchAll(optRegex));
     if (matches.length >= 2) {
       firstOptionIndex = matches[0].index ?? -1;
       for (const m of matches) {
-        optMap[m[1].toUpperCase() as AnswerOption] = m[2].trim();
+        const l = (m[1] || m[2]).toUpperCase() as AnswerOption;
+        optMap[l] = m[3].trim();
       }
     }
   }
@@ -252,8 +312,9 @@ function parseNaturalBlock(
       ? body.slice(0, firstOptionIndex).trim()
       : qLines.join('\n').trim();
 
-  // Strip leading "Q:", "Question 1:", "Câu 1:", "101." while extracting source hint if absent
-  const numPrefix = qText.match(/^(?:q|question|câu)\s*(\d+)\s*[:.]\s*([\s\S]+)$/i) ??
+  // Strip leading "Q:", "Question 32:", "Câu 32:", "32." while keeping source hint if absent
+  const numPrefix =
+    qText.match(/^(?:q|question|câu)\s*(\d+)\s*[:.]\s*([\s\S]+)$/i) ??
     qText.match(/^(\d{1,3})\.\s+([\s\S]+)$/);
   if (numPrefix) {
     if (!sourceLabel) sourceLabel = `Q${numPrefix[1]}`;
@@ -263,26 +324,59 @@ function parseNaturalBlock(
   }
 
   if (!qText && Object.keys(optMap).length === 0) {
-    return null;
+    return {
+      question: null,
+      meta: { part, audioUrl, audioBase },
+    };
   }
 
   const finalQ = qText || `Câu hỏi #${idx + 1}`;
+  const resolvedAudio = resolveAudioUrl(audioUrl, audioBase);
   return {
-    part,
-    source_label: sourceLabel || `ETS Q${idx + 1}`,
-    passage_text: passageText,
-    audio_url: resolveAudioUrl(audioUrl, audioBase),
-    question_text: finalQ,
-    options: {
-      A: optMap.A || 'Option A',
-      B: optMap.B || 'Option B',
-      C: optMap.C || 'Option C',
-      D: optMap.D || (part === 2 ? '(Part 2 không có D)' : 'Option D'),
+    question: {
+      part,
+      source_label: sourceLabel || `ETS Q${idx + 1}`,
+      passage_text: passageText,
+      audio_url: resolvedAudio,
+      question_text: finalQ,
+      options: buildOptionsForPart(part, optMap),
+      correct_option: correctOption,
+      explanation,
+      evidence_sentence: evidence,
     },
-    correct_option: correctOption,
-    explanation,
-    evidence_sentence: evidence,
+    meta: { part, audioUrl: resolvedAudio ?? audioUrl, audioBase },
   };
+}
+
+function splitChunkIntoBlocks(rawChunk: string): string[] {
+  const byDoubleNewline = rawChunk
+    .split(/\n{2,}/)
+    .map((b) => b.trim())
+    .filter(Boolean);
+
+  const pieces = byDoubleNewline.length > 1 ? byDoubleNewline : [rawChunk];
+  const out: string[] = [];
+
+  for (const piece of pieces) {
+    // Do not split Part 6/7 structured blocks with Passage: that may contain numbered lines
+    if (/^(?:passage|đoạn văn)\s*:/im.test(piece) || /\n\s*(?:q|question)\s*:/i.test(piece)) {
+      out.push(piece);
+      continue;
+    }
+
+    const sub = piece
+      .split(/\n(?=(?:\d{1,3}\.\s+|(?:Question|Câu)\s+\d+\s*[:.]))/i)
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    if (sub.length > 1) {
+      out.push(...sub);
+    } else {
+      out.push(piece);
+    }
+  }
+
+  return out;
 }
 
 export function parseAssignmentBulkText(
@@ -298,102 +392,134 @@ export function parseAssignmentBulkText(
     return { valid: [], errors: ['Chưa có nội dung câu hỏi để phân tích.'] };
   }
 
-  // Split by explicit "---" separators first; if none, split by double blank lines or numbered questions
-  let blocks = normalized
+  // Split by explicit "---" separators first, then sub-split numbered Part 3/4/5 blocks inside each chunk
+  const topChunks = normalized
     .split(/^\s*---+\s*$/m)
     .map((b) => b.trim())
     .filter(Boolean);
 
-  if (blocks.length === 1 && !normalized.includes('---')) {
-    const byDoubleNewline = normalized
-      .split(/\n{2,}/)
-      .map((b) => b.trim())
-      .filter(Boolean);
+  let globalIdx = 0;
 
-    if (byDoubleNewline.length > 1) {
-      // Only split by double-newline if multiple blocks contain question/option markers
-      const looksLikeMultiQ = byDoubleNewline.filter((b) =>
-        /(?:^|\n)\s*(?:q:|question|câu|\d{1,3}\.|[A-D][.):]\s|\([A-D]\))/i.test(b)
-      ).length;
-      if (looksLikeMultiQ > 1) {
-        blocks = byDoubleNewline;
-      }
-    } else {
-      // Split by numbered questions like "\n101. " or "\nQ101:"
-      const byNumbered = normalized
-        .split(/\n(?=(?:\d{1,3}\.\s+|(?:Question|Câu)\s+\d+\s*[:.]))/i)
-        .map((b) => b.trim())
-        .filter(Boolean);
-      if (byNumbered.length > 1) {
-        blocks = byNumbered;
-      }
-    }
-  }
+  topChunks.forEach((topChunk) => {
+    const blocks = splitChunkIntoBlocks(topChunk);
+    let activePart: ToeicPart = defaultPart;
+    let activeAudioBase: string | undefined = opts.defaultAudioBaseUrl;
+    let activeSharedAudioUrl: string | null = null;
 
-  blocks.forEach((block, idx) => {
-    const lines = block.split('\n');
-    const fields: Record<string, string> = {};
-    let currentKey = '';
-    let matchedKnownCount = 0;
+    blocks.forEach((block) => {
+      const idx = globalIdx;
+      globalIdx += 1;
 
-    for (const line of lines) {
-      const m = line.match(/^([A-Za-zÀ-ỹ0-9_\s]+):\s*(.*)$/);
-      if (m) {
-        const rawKey = m[1].trim().toLowerCase();
-        const canonical = KNOWN_KEY_MAP[rawKey];
-        if (canonical) {
-          currentKey = canonical;
-          matchedKnownCount += 1;
-          fields[currentKey] = fields[currentKey]
-            ? `${fields[currentKey]}\n${m[2].trim()}`
-            : m[2].trim();
-          continue;
+      const lines = block.split('\n');
+      const fields: Record<string, string> = {};
+      let currentKey = '';
+      let matchedKnownCount = 0;
+
+      for (const line of lines) {
+        const m = line.match(/^([A-Za-zÀ-ỹ0-9_\s]+):\s*(.*)$/);
+        if (m) {
+          const rawKey = m[1].trim().toLowerCase();
+          const canonical = KNOWN_KEY_MAP[rawKey];
+          if (canonical) {
+            currentKey = canonical;
+            matchedKnownCount += 1;
+            fields[currentKey] = fields[currentKey]
+              ? `${fields[currentKey]}\n${m[2].trim()}`
+              : m[2].trim();
+            continue;
+          }
+        }
+        if (currentKey) {
+          fields[currentKey] = `${fields[currentKey]}\n${line}`.trim();
         }
       }
-      if (currentKey) {
-        fields[currentKey] = `${fields[currentKey]}\n${line}`.trim();
-      }
-    }
 
-    // If block uses structured keys (Q: / A: / B: ...)
-    if (matchedKnownCount >= 2 && (fields['q'] || fields['a'])) {
-      const part = normalizePart(fields['part']) ?? defaultPart;
-      const qText = (fields['q'] ?? '').trim();
-      if (!qText) {
-        errors.push(`Block #${idx + 1}: Thiếu nội dung câu hỏi ("Q:").`);
+      const explicitPart = normalizePart(fields['part']);
+      const blockBase = (fields['audiobase'] ?? '').trim() || activeAudioBase;
+      const explicitAudio = (fields['audio'] ?? '').trim() || null;
+
+      if (explicitPart) activePart = explicitPart;
+      if (fields['audiobase']?.trim()) activeAudioBase = fields['audiobase'].trim();
+
+      // Pure structured block when both Q: and explicit A:/B:/C: keys exist
+      if (matchedKnownCount >= 2 && fields['q'] && (fields['a'] || fields['b'] || fields['c'])) {
+        const part = explicitPart ?? activePart;
+        const qText = (fields['q'] ?? '').trim();
+        if (!qText) {
+          errors.push(`Block #${idx + 1}: Thiếu nội dung câu hỏi ("Q:").`);
+          return;
+        }
+        const rawAudio = explicitAudio ?? (part === 3 || part === 4 ? activeSharedAudioUrl : null);
+        const resolvedAudio = resolveAudioUrl(rawAudio, blockBase);
+        if (resolvedAudio && (part === 3 || part === 4)) {
+          activeSharedAudioUrl = resolvedAudio;
+        }
+
+        const transcriptText = (fields['transcript'] ?? '').trim();
+        const baseExpl = (fields['explanation'] ?? '').trim();
+        const explanation = transcriptText
+          ? baseExpl
+            ? `${baseExpl}\n[Transcript] ${transcriptText}`
+            : `[Transcript] ${transcriptText}`
+          : baseExpl;
+
+        valid.push({
+          part,
+          source_label: (fields['source'] ?? `ETS Q${idx + 1}`).trim(),
+          passage_text: (fields['passage'] ?? '').trim() || null,
+          audio_url: resolvedAudio,
+          question_text: qText,
+          options: buildOptionsForPart(part, {
+            A: fields['a'],
+            B: fields['b'],
+            C: fields['c'],
+            D: fields['d'],
+          }),
+          correct_option: normalizeOpt(fields['correct'], 'A'),
+          explanation,
+          evidence_sentence: (fields['evidence'] ?? '').trim() || null,
+        });
         return;
       }
-      const blockBase = (fields['audiobase'] ?? '').trim() || opts.defaultAudioBaseUrl;
-      valid.push({
-        part,
-        source_label: (fields['source'] ?? `ETS Q${idx + 1}`).trim(),
-        passage_text: (fields['passage'] ?? '').trim() || null,
-        audio_url: resolveAudioUrl(fields['audio'] ?? null, blockBase),
-        question_text: qText,
-        options: {
-          A: (fields['a'] ?? '').trim() || 'Option A',
-          B: (fields['b'] ?? '').trim() || 'Option B',
-          C: (fields['c'] ?? '').trim() || 'Option C',
-          D:
-            (fields['d'] ?? '').trim() ||
-            (part === 2 ? '(Part 2 không có D)' : 'Option D'),
-        },
-        correct_option: normalizeOpt(fields['correct'], 'A'),
-        explanation: (fields['explanation'] ?? '').trim(),
-        evidence_sentence: (fields['evidence'] ?? '').trim() || null,
-      });
-      return;
-    }
 
-    // Fallback: Natural TOEIC test text (e.g. "101. ... (A) ... (B) ... Answer: B")
-    const natural = parseNaturalBlock(block, idx, defaultPart, opts.defaultAudioBaseUrl);
-    if (natural) {
-      valid.push(natural);
-    } else {
-      errors.push(
-        `Block #${idx + 1}: Không nhận diện được câu hỏi và các đáp án A/B/C/D.`
+      // Hybrid or Natural TOEIC block (supports Part: 3 + Q: + (A)...(D) OR pure 32. ... (A)...(D))
+      const inferredPart = explicitPart ?? activePart;
+      const seed: SeedMetadata = {
+        part: inferredPart,
+        sourceLabel: (fields['source'] ?? '').trim() || undefined,
+        passageText: (fields['passage'] ?? '').trim() || null,
+        audioBase: blockBase,
+        audioUrl:
+          explicitAudio ??
+          (inferredPart === 3 || inferredPart === 4 ? activeSharedAudioUrl : null),
+        correctOption: fields['correct'] ? normalizeOpt(fields['correct'], 'A') : undefined,
+        explanation: (fields['explanation'] ?? '').trim() || undefined,
+        evidence: (fields['evidence'] ?? '').trim() || null,
+      };
+
+      const sourceBody = fields['q'] ? fields['q'] : block;
+      const { question, meta } = parseNaturalBlock(
+        sourceBody,
+        idx,
+        defaultPart,
+        opts.defaultAudioBaseUrl,
+        seed
       );
-    }
+
+      if (meta.part) activePart = meta.part;
+      if (meta.audioBase) activeAudioBase = meta.audioBase;
+      if (meta.audioUrl && (activePart === 3 || activePart === 4)) {
+        activeSharedAudioUrl = resolveAudioUrl(meta.audioUrl, activeAudioBase) ?? meta.audioUrl;
+      }
+
+      if (question) {
+        valid.push(question);
+      } else if (!isPureDirectionHeader(block) && !fields['part'] && !fields['audio']) {
+        errors.push(
+          `Block #${idx + 1}: Không nhận diện được câu hỏi và các đáp án A/B/C/D.`
+        );
+      }
+    });
   });
 
   return { valid, errors };
@@ -418,5 +544,4 @@ B: 9:00 P.M. Friday
 C: 10:00 P.M. Friday
 D: Noon Monday
 Correct: B
-Evidence: Employees who need to submit overtime hours should complete their forms before 9:00 P.M. on Friday.
-Explanation: Đọc kỹ mốc hạn chót hoàn thành biểu mẫu là trước 9:00 P.M. thứ Sáu.`;
+Evidence: Employees who need to submit overtime hours should complete their forms before 9:00 P.M. on Friday.`;

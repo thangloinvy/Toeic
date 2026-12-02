@@ -13,6 +13,7 @@ import {
   ErrorBankRecord,
   ErrorStatus,
   ErrorTag,
+  getChoicesForPart,
   StudentRecord,
   ToeicPart,
 } from '../../types';
@@ -115,10 +116,10 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
         A: mOptions.A.trim() || 'Option A',
         B: mOptions.B.trim() || 'Option B',
         C: mOptions.C.trim() || 'Option C',
-        D: mOptions.D.trim() || 'Option D',
+        D: mPart === 2 ? '' : mOptions.D.trim() || 'Option D',
       },
-      correct_option: mCorrect,
-      selected_option: mSelected,
+      correct_option: mPart === 2 && mCorrect === 'D' ? 'A' : mCorrect,
+      selected_option: mPart === 2 && mSelected === 'D' ? 'A' : mSelected,
       explanation: mNote.trim(),
       evidence_sentence: null,
       error_tags: mTags,
@@ -331,8 +332,8 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
 
               <p className="text-sm font-medium text-slate-900">{item.question_text}</p>
 
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 text-xs">
-                {(['A', 'B', 'C', 'D'] as const).map((opt) => {
+              <div className={`grid gap-2 text-xs ${item.part === 2 ? 'grid-cols-1 sm:grid-cols-3' : 'grid-cols-2 lg:grid-cols-4'}`}>
+                {getChoicesForPart(item.part).map((opt) => {
                   const isCorrect = opt === item.correct_option;
                   const isSel = opt === item.selected_option;
                   return (
@@ -442,8 +443,8 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
             className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
           />
 
-          <div className="grid grid-cols-2 gap-2">
-            {(['A', 'B', 'C', 'D'] as const).map((opt) => (
+          <div className={`grid gap-2 ${mPart === 2 ? 'grid-cols-1 sm:grid-cols-3' : 'grid-cols-2'}`}>
+            {getChoicesForPart(mPart).map((opt) => (
               <input
                 key={opt}
                 type="text"
@@ -459,11 +460,11 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">Đáp án đúng</label>
               <select
-                value={mCorrect}
+                value={mPart === 2 && mCorrect === 'D' ? 'A' : mCorrect}
                 onChange={(e) => setMCorrect(e.target.value as AnswerOption)}
                 className="w-full px-3 py-1.5 text-sm bg-white border border-slate-200 rounded-lg"
               >
-                {(['A', 'B', 'C', 'D'] as const).map((c) => (
+                {getChoicesForPart(mPart).map((c) => (
                   <option key={c} value={c}>
                     {c}
                   </option>
@@ -473,11 +474,11 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">HS chọn</label>
               <select
-                value={mSelected}
+                value={mPart === 2 && mSelected === 'D' ? 'A' : mSelected}
                 onChange={(e) => setMSelected(e.target.value as AnswerOption)}
                 className="w-full px-3 py-1.5 text-sm bg-white border border-slate-200 rounded-lg"
               >
-                {(['A', 'B', 'C', 'D'] as const).map((c) => (
+                {getChoicesForPart(mPart).map((c) => (
                   <option key={c} value={c}>
                     {c}
                   </option>
