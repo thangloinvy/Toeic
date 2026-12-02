@@ -886,6 +886,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
           <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
             {examPayload.questions.map((q, idx) => {
               const isCurr = idx === currentIndex;
+              const inActiveGroup = isAudioGroup && idx >= groupStartIdx && idx <= groupEndIdx;
               const isDone = Boolean(answers[q.id]);
               const isFlag = Boolean(luckyGuesses[q.id]);
               return (
@@ -896,9 +897,11 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                   className={`min-w-[38px] h-8 px-2.5 rounded-lg text-xs font-semibold border tabular-nums flex items-center justify-center gap-1 ${
                     isCurr
                       ? 'bg-blue-600 text-white border-blue-600'
-                      : isDone
-                        ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
-                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                      : inActiveGroup
+                        ? 'bg-blue-50 text-blue-800 border-blue-300 ring-1 ring-blue-300'
+                        : isDone
+                          ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
+                          : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
                   }`}
                 >
                   <span>{idx + 1}</span>
@@ -946,18 +949,19 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
 
             <div className="lg:col-span-6 space-y-4">
               {isAudioGroup && currentQuestion.audio_url ? (
-                <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-2">
-                  <div className="text-xs font-semibold text-slate-600">
+                <div className="bg-blue-50/50 border border-blue-200 rounded-xl p-4 space-y-2">
+                  <div className="text-xs font-semibold text-blue-900">
                     Audio chung (Câu {groupStartIdx + 1}–{groupEndIdx + 1} • Part{' '}
                     {currentQuestion.part})
                   </div>
                   <AudioPlayer
+                    key={groupQuestions[0].id}
                     audioUrl={currentQuestion.audio_url}
-                    replayCount={audioReplays[currentQuestion.id] ?? 0}
+                    replayCount={audioReplays[groupQuestions[0].id] ?? 0}
                     onIncrementReplay={() =>
                       setAudioReplays((prev) => ({
                         ...prev,
-                        [currentQuestion.id]: (prev[currentQuestion.id] ?? 0) + 1,
+                        [groupQuestions[0].id]: (prev[groupQuestions[0].id] ?? 0) + 1,
                       }))
                     }
                   />
@@ -1015,18 +1019,19 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
         ) : (
           <div className="max-w-3xl mx-auto space-y-4">
             {isAudioGroup && currentQuestion.audio_url ? (
-              <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-2">
-                <div className="text-xs font-semibold text-slate-600">
+              <div className="bg-blue-50/50 border border-blue-200 rounded-xl p-4 space-y-2">
+                <div className="text-xs font-semibold text-blue-900">
                   Audio chung (Câu {groupStartIdx + 1}–{groupEndIdx + 1} • Part{' '}
                   {currentQuestion.part})
                 </div>
                 <AudioPlayer
+                  key={groupQuestions[0].id}
                   audioUrl={currentQuestion.audio_url}
-                  replayCount={audioReplays[currentQuestion.id] ?? 0}
+                  replayCount={audioReplays[groupQuestions[0].id] ?? 0}
                   onIncrementReplay={() =>
                     setAudioReplays((prev) => ({
                       ...prev,
-                      [currentQuestion.id]: (prev[currentQuestion.id] ?? 0) + 1,
+                      [groupQuestions[0].id]: (prev[groupQuestions[0].id] ?? 0) + 1,
                     }))
                   }
                 />

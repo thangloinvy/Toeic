@@ -65,6 +65,23 @@ function randomCode(prefix: string): string {
   return `${prefix}-${Math.floor(100 + Math.random() * 900)}`;
 }
 
+function parseAudioRangeNumbers(baseName: string): number[] | null {
+  const m = baseName.match(/(?:^|[^0-9])(\d{1,3})\s*[-_]\s*(\d{1,3})(?:$|[^0-9])/);
+  if (!m) return null;
+  const start = Number(m[1]);
+  const end = Number(m[2]);
+  if (start >= 1 && end > start && end - start <= 4) {
+    return Array.from({ length: end - start + 1 }, (_, i) => start + i);
+  }
+  return null;
+}
+
+function expandLabelsForAudioAsset(baseName: string): string[] {
+  const range = parseAudioRangeNumbers(baseName);
+  if (range) return range.map((n) => `Q${n}`);
+  return [`${baseName} – Câu 1`, `${baseName} – Câu 2`, `${baseName} – Câu 3`];
+}
+
 export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
   open,
   onClose,
@@ -251,7 +268,10 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
     setMB('');
     setMC('');
     setMD('');
-    setMAudio('');
+    // Giữ nguyên audio khi đang nhập nối tiếp các câu Part 3/4 chung đoạn nghe
+    if (mPart !== 3 && mPart !== 4) {
+      setMAudio('');
+    }
     setMExpl('');
     setMEvidence('');
   };
@@ -345,80 +365,114 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
 
     setQuestions((prev) => {
       const next = [...prev];
-      const unlinkedIndices = next
-        .map((q, idx) => (q.part <= 4 && !q.audio_url ? idx : -1))
-        .filter((idx) => idx >= 0);
+      const consumedAssets = new Set<number>();
 
-      // Part 3 & 4 share 1 audio across 3 questions when teacher pasted 3 questions for 1 clip (or N*3 questions for N clips)
-      const allUnlinkedAreGroupListening =
-        unlinkedIndices.length > ghAssets.length &&
-        unlinkedIndices.every((idx) => next[idx].part === 3 || next[idx].part === 4);
-      const shouldGroupByThree =
-        allUnlinkedAreGroupListening &&
-        (ghAssets.length === 1 || unlinkedIndices.length === ghAssets.length * 3);
-
-      let aIdx = 0;
-      if (shouldGroupByThree) {
-        if (ghAssets.length === 1) {
-          for (const idx of unlinkedIndices) {
-            next[idx] = { ...next[idx], audio_url: ghAssets[0].downloadUrl };
+      // 1a) Match filename ranges (e.g. "32-34.mp3") directly to Part 3/4 questions with matching source labels (Q32, Q33, Q34)
+      ghAssets.forEach((asset, aIdx) => {
+        const base = asset.name.replace(/\.[^.]+$/, '');
+        const range = parseAudioRangeNumbers(base);
+        if (!range) return;
+        const matched = next
+          .map((q, qIdx) => ({ q, qIdx }))
+          .filter(
+            ({ q }) =>
+              (q.part === 3 || q.part === 4) &&
+              !q.audio_url &&
+              range.some((n) => new RegExp(`(?:^|\\D)0?${n}(?:$|\\D)`).test(q.source_label))
+          );
+        if (matched.length > 0) {
+          for (const { qIdx } of matched) {
+            next[qIdx] = { ...next[qIdx], audio_url: asset.downloadUrl };
             linkedExisting += 1;
           }
-          aIdx = 1;
-        } else {
-          for (let g = 0; g < ghAssets.length; g += 1) {
-            const url = ghAssets[g].downloadUrl;
-            for (let offset = 0; offset < 3; offset += 1) {
-              const qIdx = unlinkedIndices[g * 3 + offset];
-              if (qIdx !== undefined) {
-                next[qIdx] = { ...next[qIdx], audio_url: url };
-                linkedExisting += 1;
-              }
-            }
+          consumedAssets.add(aIdx);
+        }
+      });
+
+      // 1b) Sequential assignment for remaining unlinked Part 1-4 questions
+      // Part 3 & 4 share 1 audio across up to 3 consecutive Part 3/4 questions
+      let qCursor = 0;
+      for (let aIdx = 0; aIdx < ghAssets.length; aIdx += 1) {
+        if (consumedAssets.has(aIdx)) continue;
+        while (qCursor < next.length && (next[qCursor].part > 4 || Boolean(next[qCursor].audio_url))) {
+          qCursor += 1;
+        }
+        if (qCursor >= next.length) break;
+
+        const targetPart = next[qCursor].part;
+        if (targetPart === 3 || targetPart === 4) {
+          let groupCount = 0;
+          while (
+            qCursor < next.length &&
+            groupCount < 3 &&
+            next[qCursor].part === targetPart &&
+            !next[qCursor].audio_url
+          ) {
+            next[qCursor] = { ...next[qCursor], audio_url: ghAssets[aIdx].downloadUrl };
+            linkedExisting += 1;
+            groupCount += 1;
+            qCursor += 1;
           }
-          aIdx = ghAssets.length;
-        }
-      } else {
-        for (let i = 0; i < unlinkedIndices.length && aIdx < ghAssets.length; i += 1) {
-          const qIdx = unlinkedIndices[i];
-          next[qIdx] = { ...next[qIdx], audio_url: ghAssets[aIdx].downloadUrl };
+        } else {
+          next[qCursor] = { ...next[qCursor], audio_url: ghAssets[aIdx].downloadUrl };
           linkedExisting += 1;
-          aIdx += 1;
+          qCursor += 1;
         }
+        consumedAssets.add(aIdx);
       }
 
-      // 2) Create new draft listening questions for remaining MP3 clips
-      while (aIdx < ghAssets.length) {
-        const asset = ghAssets[aIdx];
+      // 2) Create draft questions for any remaining unconsumed MP3 clips
+      ghAssets.forEach((asset, aIdx) => {
+        if (consumedAssets.has(aIdx)) return;
         const base = asset.name.replace(/\.[^.]+$/, '');
-        next.push({
-          part: ghTargetPart,
-          source_label: base,
-          passage_text: null,
-          audio_url: asset.downloadUrl,
-          question_text:
-            ghTargetPart === 3 || ghTargetPart === 4
-              ? `[Listening Part ${ghTargetPart}] Nhập câu hỏi cho audio "${base}" (hoặc dán Text Part ${ghTargetPart} trước khi gắn MP3):`
-              : `[Listening Part ${ghTargetPart}] Nghe audio "${base}" và chọn đáp án đúng:`,
-          options: {
-            A: 'Option A',
-            B: 'Option B',
-            C: 'Option C',
-            D: ghTargetPart === 2 ? '' : 'Option D',
-          },
-          correct_option: 'A',
-          explanation: '',
-          evidence_sentence: null,
-        });
-        createdCount += 1;
-        aIdx += 1;
-      }
+        if (ghTargetPart === 3 || ghTargetPart === 4) {
+          const labels = expandLabelsForAudioAsset(base);
+          labels.forEach((label, offset) => {
+            next.push({
+              part: ghTargetPart,
+              source_label: label,
+              passage_text: null,
+              audio_url: asset.downloadUrl,
+              question_text: `[Listening Part ${ghTargetPart} • ${label}] Nhập nội dung câu hỏi cho audio "${base}" (hoặc dán Text Part ${ghTargetPart} trước khi gắn MP3):`,
+              options: {
+                A: 'Option A',
+                B: 'Option B',
+                C: 'Option C',
+                D: 'Option D',
+              },
+              correct_option: 'A',
+              explanation: '',
+              evidence_sentence: null,
+            });
+            createdCount += 1;
+            void offset;
+          });
+        } else {
+          next.push({
+            part: ghTargetPart,
+            source_label: base,
+            passage_text: null,
+            audio_url: asset.downloadUrl,
+            question_text: `[Listening Part ${ghTargetPart}] Nghe audio "${base}" và chọn đáp án đúng:`,
+            options: {
+              A: 'Option A',
+              B: 'Option B',
+              C: 'Option C',
+              D: ghTargetPart === 2 ? '' : 'Option D',
+            },
+            correct_option: 'A',
+            explanation: '',
+            evidence_sentence: null,
+          });
+          createdCount += 1;
+        }
+      });
       return next;
     });
 
     if (createdCount > 0 && (ghTargetPart === 3 || ghTargetPart === 4)) {
       setGhStatusMsg(
-        `Đã tạo ${createdCount} khung Part ${ghTargetPart} từ GitHub Releases. Mẹo: Với Part 3/4 có câu hỏi & 4 phương án sẵn, hãy bấm nút Sửa (bút chì) để điền câu hỏi/đáp án hoặc dán Text câu hỏi trước rồi mới gắn MP3!`
+        `Đã tạo ${createdCount} câu Part ${ghTargetPart} (mỗi audio gồm 3 câu hỏi dùng chung file nghe). Hãy dán Text câu hỏi trước khi gắn MP3 hoặc bấm biểu tượng Sửa (bút chì) để điền nội dung từng câu!`
       );
     } else if (linkedExisting > 0) {
       setGhStatusMsg(
