@@ -791,6 +791,12 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
               <h1 className="text-sm font-bold text-slate-900 truncate">
                 {examPayload.assignment.title}
               </h1>
+              <span
+                className="px-1.5 py-0.5 text-[10px] font-mono font-semibold bg-slate-100 text-slate-500 border border-slate-200 rounded shrink-0"
+                title={`Phiên bản ${__APP_VERSION__} (Build ${__BUILD_DATE__})`}
+              >
+                v{__APP_VERSION__}
+              </span>
             </div>
             <div className="text-xs text-slate-500 mt-0.5">
               Học sinh: <b>{examPayload.student.name}</b> • Đã làm {answeredCount}/

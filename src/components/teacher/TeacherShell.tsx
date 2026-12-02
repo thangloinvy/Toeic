@@ -257,6 +257,12 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
                   <span className="font-semibold text-slate-900 text-sm truncate">
                     TOEIC 1-1 Coach
                   </span>
+                  <span
+                    className="px-1.5 py-0.5 text-[10px] font-mono font-semibold bg-slate-100 text-slate-600 border border-slate-200 rounded"
+                    title={`Phiên bản ${__APP_VERSION__} (Build ${__BUILD_DATE__})`}
+                  >
+                    v{__APP_VERSION__}
+                  </span>
                   <span className="hidden md:inline-block text-xs text-slate-500">
                     • {teacher.name}
                   </span>

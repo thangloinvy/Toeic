@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
+  ArrowUpDown,
   Check,
   Eye,
   FileCode2,
@@ -80,6 +81,15 @@ function expandLabelsForAudioAsset(baseName: string): string[] {
   const range = parseAudioRangeNumbers(baseName);
   if (range) return range.map((n) => `Q${n}`);
   return [`${baseName} – Câu 1`, `${baseName} – Câu 2`, `${baseName} – Câu 3`];
+}
+
+function sortQuestionsByToeicPart<T extends { part: ToeicPart }>(items: T[]): T[] {
+  return items
+    .map((item, idx) => ({ item, idx }))
+    .sort((a, b) =>
+      a.item.part !== b.item.part ? a.item.part - b.item.part : a.idx - b.idx
+    )
+    .map(({ item }) => item);
 }
 
 export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
@@ -234,7 +244,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
       explanation: eb.explanation || eb.teacher_note,
       evidence_sentence: eb.evidence_sentence ?? null,
     }));
-    setQuestions((prev) => [...prev, ...mapped]);
+    setQuestions((prev) => sortQuestionsByToeicPart([...prev, ...mapped]));
     setSelectedEbIds({});
   };
 
@@ -244,25 +254,27 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
       return;
     }
     setFormError('');
-    setQuestions((prev) => [
-      ...prev,
-      {
-        part: mPart,
-        source_label: mSource.trim() || `ETS Q${prev.length + 1}`,
-        passage_text: mPassage.trim() || null,
-        audio_url: resolveAudioUrl(mAudio.trim() || null, ghReleaseInput || undefined),
-        question_text: mQuestion.trim(),
-        options: {
-          A: mA.trim() || 'Option A',
-          B: mB.trim() || 'Option B',
-          C: mC.trim() || 'Option C',
-          D: mPart === 2 ? '' : mD.trim() || 'Option D',
+    setQuestions((prev) =>
+      sortQuestionsByToeicPart([
+        ...prev,
+        {
+          part: mPart,
+          source_label: mSource.trim() || `ETS Q${prev.length + 1}`,
+          passage_text: mPassage.trim() || null,
+          audio_url: resolveAudioUrl(mAudio.trim() || null, ghReleaseInput || undefined),
+          question_text: mQuestion.trim(),
+          options: {
+            A: mA.trim() || 'Option A',
+            B: mB.trim() || 'Option B',
+            C: mC.trim() || 'Option C',
+            D: mPart === 2 ? '' : mD.trim() || 'Option D',
+          },
+          correct_option: mPart === 2 && mCorrect === 'D' ? 'A' : mCorrect,
+          explanation: mExpl.trim(),
+          evidence_sentence: mEvidence.trim() || null,
         },
-        correct_option: mPart === 2 && mCorrect === 'D' ? 'A' : mCorrect,
-        explanation: mExpl.trim(),
-        evidence_sentence: mEvidence.trim() || null,
-      },
-    ]);
+      ])
+    );
     setMQuestion('');
     setMA('');
     setMB('');
@@ -315,7 +327,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
     }
 
     setFormError('');
-    setQuestions((prev) => [...prev, ...res.valid]);
+    setQuestions((prev) => sortQuestionsByToeicPart([...prev, ...res.valid]));
     setBulkRaw('');
     if (res.errors.length > 0) {
       setBulkMessage({
@@ -467,7 +479,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
           createdCount += 1;
         }
       });
-      return next;
+      return sortQuestionsByToeicPart(next);
     });
 
     if (createdCount > 0 && (ghTargetPart === 3 || ghTargetPart === 4)) {
@@ -502,29 +514,31 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
     }
     setFormError('');
     setQuestions((prev) =>
-      prev.map((q, i) =>
-        i === editingQuestionIdx
-          ? {
-              ...editingDraft,
-              source_label: editingDraft.source_label.trim() || `ETS Q${i + 1}`,
-              question_text: editingDraft.question_text.trim(),
-              passage_text: editingDraft.passage_text?.trim() || null,
-              audio_url: resolveAudioUrl(
-                editingDraft.audio_url?.trim() || null,
-                ghReleaseInput || undefined
-              ),
-              options: {
-                ...editingDraft.options,
-                D: editingDraft.part === 2 ? '' : editingDraft.options.D,
-              },
-              correct_option:
-                editingDraft.part === 2 && editingDraft.correct_option === 'D'
-                  ? 'A'
-                  : editingDraft.correct_option,
-              explanation: editingDraft.explanation.trim(),
-              evidence_sentence: editingDraft.evidence_sentence?.trim() || null,
-            }
-          : q
+      sortQuestionsByToeicPart(
+        prev.map((q, i) =>
+          i === editingQuestionIdx
+            ? {
+                ...editingDraft,
+                source_label: editingDraft.source_label.trim() || `ETS Q${i + 1}`,
+                question_text: editingDraft.question_text.trim(),
+                passage_text: editingDraft.passage_text?.trim() || null,
+                audio_url: resolveAudioUrl(
+                  editingDraft.audio_url?.trim() || null,
+                  ghReleaseInput || undefined
+                ),
+                options: {
+                  ...editingDraft.options,
+                  D: editingDraft.part === 2 ? '' : editingDraft.options.D,
+                },
+                correct_option:
+                  editingDraft.part === 2 && editingDraft.correct_option === 'D'
+                    ? 'A'
+                    : editingDraft.correct_option,
+                explanation: editingDraft.explanation.trim(),
+                evidence_sentence: editingDraft.evidence_sentence?.trim() || null,
+              }
+            : q
+        )
       )
     );
     setEditingQuestionIdx(null);
@@ -1214,16 +1228,28 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
           <div className="space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-semibold text-slate-600">
-                Danh sách câu hỏi trong đề ({questions.length} câu):
+                Danh sách câu hỏi trong đề ({questions.length} câu • Tự xếp Part 1→7):
               </span>
-              <button
-                type="button"
-                onClick={() => setViewMode('preview')}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg hover:bg-emerald-100"
-              >
-                <Eye className="w-3.5 h-3.5" />
-                <span>Xem trước đề đầy đủ</span>
-              </button>
+              <div className="flex items-center gap-2">
+                {questions.some((q, i) => i > 0 && q.part < questions[i - 1].part) ? (
+                  <button
+                    type="button"
+                    onClick={() => setQuestions((prev) => sortQuestionsByToeicPart(prev))}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded-lg hover:bg-blue-100"
+                  >
+                    <ArrowUpDown className="w-3.5 h-3.5" />
+                    <span>Xếp theo Part (1→7)</span>
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={() => setViewMode('preview')}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg hover:bg-emerald-100"
+                >
+                  <Eye className="w-3.5 h-3.5" />
+                  <span>Xem trước đề đầy đủ</span>
+                </button>
+              </div>
             </div>
 
             {editingQuestionIdx !== null && editingDraft ? (
