@@ -26,6 +26,10 @@ import {
   ScoreCheckpointRecord,
   TeacherProfile,
   TeacherTab,
+  VocabBulkImportItem,
+  VocabBulkImportMode,
+  VocabBulkImportResult,
+  VocabCardRecord,
   WorkspaceSnapshot,
 } from '../../types';
 import { DraftQuestionInput, EditableQuestionDraft } from '../../utils/bulkParser';
@@ -247,6 +251,40 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
     onNotify('Đã xóa lượt nộp bài.', 'info');
   };
 
+  const handleSaveVocabCard = async (
+    card: Omit<VocabCardRecord, 'id' | 'created_at'> & { id?: string }
+  ) => {
+    const saved = await dataService.upsertVocabCard(teacher.id, card);
+    setWorkspace((prev) => {
+      if (!prev) return prev;
+      const exists = prev.vocabCards.some((c) => c.id === saved.id);
+      return {
+        ...prev,
+        vocabCards: exists
+          ? prev.vocabCards.map((c) => (c.id === saved.id ? saved : c))
+          : [saved, ...prev.vocabCards],
+      };
+    });
+    onNotify(
+      card.id
+        ? `Đã cập nhật "${saved.word}" trong bộ từ vựng.`
+        : `Đã thêm "${saved.word}" vào bộ từ vựng`
+    );
+  };
+
+  const handleBulkImportVocab = async (
+    studentId: string,
+    cards: VocabBulkImportItem[],
+    mode: VocabBulkImportMode
+  ): Promise<VocabBulkImportResult> => {
+    const res = await dataService.bulkAddVocabCards(teacher.id, studentId, cards, mode);
+    await loadWorkspace();
+    onNotify(
+      `Đã thêm mới ${res.added} từ, cập nhật ${res.updated} từ, bỏ qua ${res.skipped} từ trùng.`
+    );
+    return res;
+  };
+
   const handleExportJson = () => {
     const jsonStr = dataService.isLiveSupabase()
       ? JSON.stringify(workspace, null, 2)
@@ -463,6 +501,7 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
                 onDeleteSubmission={handleDeleteSingleSubmission}
                 onUpdateErrorItem={handleUpdateErrorItem}
                 onCreateErrorItemFromRow={handleCreateErrorItemFromRow}
+                onSaveVocabCard={handleSaveVocabCard}
                 onNotify={(m) => onNotify(m)}
               />
             ) : null}
@@ -490,6 +529,8 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
               <TeacherErrorBankTab
                 errorBank={workspace.errorBank}
                 students={workspace.students}
+                vocabCards={workspace.vocabCards}
+                onSaveVocabCard={handleSaveVocabCard}
                 onAddErrorItem={async (item) => {
                   const created = await dataService.addErrorBankItem(teacher.id, item);
                   setWorkspace((p) =>
@@ -534,11 +575,8 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
               <TeacherVocabTab
                 vocabCards={workspace.vocabCards}
                 students={workspace.students}
-                onUpsertCard={async (card) => {
-                  await dataService.upsertVocabCard(teacher.id, card);
-                  await loadWorkspace();
-                  onNotify(`Đã lưu từ "${card.word}".`);
-                }}
+                onUpsertCard={handleSaveVocabCard}
+                onBulkImportCards={handleBulkImportVocab}
                 onDeleteCard={async (id) => {
                   await dataService.deleteVocabCard(id);
                   setWorkspace((p) =>

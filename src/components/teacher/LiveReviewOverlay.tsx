@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   AlertTriangle,
+  BookPlus,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -23,6 +24,8 @@ import {
 import { CHUNK_PALETTE, upsertChunkSpan } from '../../utils/chunking';
 import { AnalyzedAnswerRow } from '../../utils/reporting';
 import { ActiveChunkTool, VisualChunkText } from '../practice/VisualChunkText';
+import { HighlightVocabContainer } from '../vocab/HighlightVocabContainer';
+import { QuickAddVocabDraft } from '../vocab/QuickAddVocabModal';
 
 interface LiveReviewOverlayProps {
   rows: AnalyzedAnswerRow[];
@@ -30,6 +33,7 @@ interface LiveReviewOverlayProps {
   onClose: () => void;
   onUpdateChunks: (errorBankId: string, chunks: VisualChunkSpan[]) => void;
   onToggleErrorTag: (row: AnalyzedAnswerRow, tag: ErrorTag) => void;
+  onRequestQuickVocab?: (draft: QuickAddVocabDraft) => void;
 }
 
 export const LiveReviewOverlay: React.FC<LiveReviewOverlayProps> = ({
@@ -38,9 +42,11 @@ export const LiveReviewOverlay: React.FC<LiveReviewOverlayProps> = ({
   onClose,
   onUpdateChunks,
   onToggleErrorTag,
+  onRequestQuickVocab,
 }) => {
   const [idx, setIdx] = useState(initialIndex);
   const [chunkingOn, setChunkingOn] = useState(false);
+  const [vocabMode, setVocabMode] = useState(false);
   const [activeTool, setActiveTool] = useState<ActiveChunkTool>('subject');
   const [revealState, setRevealState] = useState<
     Record<string, { answer: boolean; explanation: boolean; evidence: boolean }>
@@ -154,12 +160,15 @@ export const LiveReviewOverlay: React.FC<LiveReviewOverlayProps> = ({
               <div className="h-5 w-px bg-slate-200" />
               {(['subject', 'verb', 'distractor', 'evidence'] as ChunkType[]).map((cType) => {
                 const meta = CHUNK_PALETTE[cType];
-                const active = activeTool === cType;
+                const active = !vocabMode && activeTool === cType;
                 return (
                   <button
                     key={cType}
                     type="button"
-                    onClick={() => setActiveTool(cType)}
+                    onClick={() => {
+                      setVocabMode(false);
+                      setActiveTool(cType);
+                    }}
                     className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border ${
                       active
                         ? `${meta.badgeClass} ring-2 ring-offset-1 ring-slate-400 font-semibold`
@@ -173,9 +182,12 @@ export const LiveReviewOverlay: React.FC<LiveReviewOverlayProps> = ({
               })}
               <button
                 type="button"
-                onClick={() => setActiveTool('eraser')}
+                onClick={() => {
+                  setVocabMode(false);
+                  setActiveTool('eraser');
+                }}
                 className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium border ${
-                  activeTool === 'eraser'
+                  !vocabMode && activeTool === 'eraser'
                     ? 'bg-rose-600 text-white border-rose-600'
                     : 'bg-white text-slate-700 border-slate-200'
                 }`}
@@ -183,6 +195,21 @@ export const LiveReviewOverlay: React.FC<LiveReviewOverlayProps> = ({
                 <Eraser className="w-3.5 h-3.5" />
                 <span>Tẩy</span>
               </button>
+              {onRequestQuickVocab ? (
+                <button
+                  type="button"
+                  onClick={() => setVocabMode((v) => !v)}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border ${
+                    vocabMode
+                      ? 'bg-blue-600 text-white border-blue-600 ring-2 ring-offset-1 ring-blue-300'
+                      : 'bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100'
+                  }`}
+                  title="Tô đen từ/cụm từ để lưu vào Bộ từ vựng"
+                >
+                  <BookPlus className="w-3.5 h-3.5" />
+                  <span>+ Lưu từ vựng</span>
+                </button>
+              ) : null}
               {spans.length > 0 ? (
                 <button
                   type="button"
@@ -205,13 +232,18 @@ export const LiveReviewOverlay: React.FC<LiveReviewOverlayProps> = ({
 
       {/* Main Content */}
       <div className="flex-1 overflow-y-auto clean-scroll p-5">
-        <div
+        <HighlightVocabContainer
+          enabled={Boolean(onRequestQuickVocab) && (!chunkingOn || vocabMode)}
+          onRequestQuickAdd={(draft) => onRequestQuickVocab?.(draft)}
           className={`max-w-[1360px] mx-auto ${
             hasPassage ? 'grid grid-cols-1 lg:grid-cols-12 gap-5 items-start' : 'max-w-3xl'
           }`}
         >
           {hasPassage ? (
-            <div className="lg:col-span-6 bg-white border border-slate-200 rounded-2xl p-6 lg:max-h-[calc(100vh-230px)] lg:overflow-y-auto clean-scroll">
+            <div
+              data-vocab-source={q.source_label}
+              className="lg:col-span-6 bg-white border border-slate-200 rounded-2xl p-6 lg:max-h-[calc(100vh-230px)] lg:overflow-y-auto clean-scroll"
+            >
               <div className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">
                 Đoạn văn Part {q.part}
               </div>
@@ -220,7 +252,7 @@ export const LiveReviewOverlay: React.FC<LiveReviewOverlayProps> = ({
                 target="passage"
                 spans={spans}
                 enabled={chunkingOn}
-                activeTool={activeTool}
+                activeTool={vocabMode ? null : activeTool}
                 onAddSpan={handleAddChunk}
                 onRemoveSpan={handleRemoveChunk}
                 className="text-[15px] leading-7 text-slate-800"
@@ -229,6 +261,7 @@ export const LiveReviewOverlay: React.FC<LiveReviewOverlayProps> = ({
           ) : null}
 
           <div
+            data-vocab-source={q.source_label}
             className={`${
               hasPassage ? 'lg:col-span-6' : ''
             } bg-white border border-slate-200 rounded-2xl p-6 space-y-5`}
@@ -240,7 +273,7 @@ export const LiveReviewOverlay: React.FC<LiveReviewOverlayProps> = ({
                 target="question"
                 spans={spans}
                 enabled={chunkingOn}
-                activeTool={activeTool}
+                activeTool={vocabMode ? null : activeTool}
                 onAddSpan={handleAddChunk}
                 onRemoveSpan={handleRemoveChunk}
                 className="text-base font-medium leading-7 text-slate-900"
@@ -385,7 +418,7 @@ export const LiveReviewOverlay: React.FC<LiveReviewOverlayProps> = ({
               ) : null}
             </div>
           </div>
-        </div>
+        </HighlightVocabContainer>
       </div>
 
       {/* Footer Nav */}

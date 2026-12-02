@@ -16,13 +16,20 @@ import {
   getChoicesForPart,
   StudentRecord,
   ToeicPart,
+  VocabCardRecord,
 } from '../../types';
 import { ConfirmModal } from '../ui/ConfirmModal';
 import { Modal } from '../ui/Modal';
+import { HighlightVocabContainer } from '../vocab/HighlightVocabContainer';
+import { QuickAddVocabDraft, QuickAddVocabModal } from '../vocab/QuickAddVocabModal';
 
 interface TeacherErrorBankTabProps {
   errorBank: ErrorBankRecord[];
   students: StudentRecord[];
+  vocabCards?: VocabCardRecord[];
+  onSaveVocabCard?: (
+    card: Omit<VocabCardRecord, 'id' | 'created_at'> & { id?: string }
+  ) => Promise<void>;
   onAddErrorItem: (item: Omit<ErrorBankRecord, 'id' | 'created_at'>) => Promise<void>;
   onUpdateErrorItem: (id: string, patch: Partial<ErrorBankRecord>) => Promise<void>;
   onDeleteErrorItem: (id: string) => Promise<void>;
@@ -38,11 +45,16 @@ const STATUS_BADGE: Record<ErrorStatus, { label: string; cls: string }> = {
 export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
   errorBank,
   students,
+  vocabCards = [],
+  onSaveVocabCard,
   onAddErrorItem,
   onUpdateErrorItem,
   onDeleteErrorItem,
   onBuildDrillFromErrorIds,
 }) => {
+  const [quickVocabDraft, setQuickVocabDraft] = useState<
+    (QuickAddVocabDraft & { studentId?: string }) | null
+  >(null);
   const [search, setSearch] = useState('');
   const [partFilter, setPartFilter] = useState<ToeicPart | 'all'>('all');
   const [statusFilter, setStatusFilter] = useState<ErrorStatus | 'untagged' | 'all'>('all');
@@ -267,7 +279,11 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
       </div>
 
       {/* Error Bank List */}
-      <div className="space-y-3">
+      <HighlightVocabContainer
+        enabled={Boolean(onSaveVocabCard)}
+        onRequestQuickAdd={(draft) => setQuickVocabDraft(draft)}
+        className="space-y-3"
+      >
         {filtered.map((item) => {
           const st = STATUS_BADGE[item.status];
           const waitingTag = item.error_tags.length === 0;
@@ -276,6 +292,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
           return (
             <div
               key={item.id}
+              data-vocab-source={item.source_label}
               className="bg-white border border-slate-200 rounded-xl p-4 space-y-3"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -381,7 +398,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
             </div>
           );
         })}
-      </div>
+      </HighlightVocabContainer>
 
       {/* Add Manual Modal */}
       <Modal
@@ -555,6 +572,18 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
         }}
         onCancel={() => setDeleteTarget(null)}
       />
+
+      {onSaveVocabCard ? (
+        <QuickAddVocabModal
+          open={Boolean(quickVocabDraft)}
+          draft={quickVocabDraft}
+          students={students}
+          defaultStudentId={students[0]?.id}
+          existingVocabCards={vocabCards}
+          onClose={() => setQuickVocabDraft(null)}
+          onSave={onSaveVocabCard}
+        />
+      ) : null}
     </div>
   );
 };

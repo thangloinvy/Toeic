@@ -6,6 +6,7 @@ import {
   Clock,
   Edit3,
   Eye,
+  FileSpreadsheet,
   Pause,
   Play,
   Plus,
@@ -14,7 +15,13 @@ import {
   Sparkles,
   Trash2,
 } from 'lucide-react';
-import { StudentRecord, VocabCardRecord } from '../../types';
+import {
+  StudentRecord,
+  VocabBulkImportItem,
+  VocabBulkImportMode,
+  VocabBulkImportResult,
+  VocabCardRecord,
+} from '../../types';
 import {
   SrsGrade,
   buildOralQuizDeck,
@@ -25,6 +32,7 @@ import {
 } from '../../utils/srs';
 import { ConfirmModal } from '../ui/ConfirmModal';
 import { Modal } from '../ui/Modal';
+import { BulkImportVocabModal } from './BulkImportVocabModal';
 
 interface TeacherVocabTabProps {
   vocabCards: VocabCardRecord[];
@@ -32,6 +40,11 @@ interface TeacherVocabTabProps {
   onUpsertCard: (
     card: Omit<VocabCardRecord, 'id' | 'created_at'> & { id?: string }
   ) => Promise<void>;
+  onBulkImportCards?: (
+    studentId: string,
+    cards: VocabBulkImportItem[],
+    mode: VocabBulkImportMode
+  ) => Promise<VocabBulkImportResult>;
   onDeleteCard: (id: string) => Promise<void>;
 }
 
@@ -44,8 +57,10 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
   vocabCards,
   students,
   onUpsertCard,
+  onBulkImportCards,
   onDeleteCard,
 }) => {
+  const [bulkModalOpen, setBulkModalOpen] = useState(false);
   const [search, setSearch] = useState('');
   const [cohortFilter, setCohortFilter] = useState<'all' | 'recent' | 'older'>('all');
 
@@ -359,6 +374,17 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
             <Plus className="w-4 h-4" />
             <span>Thêm từ mới</span>
           </button>
+
+          {onBulkImportCards ? (
+            <button
+              type="button"
+              onClick={() => setBulkModalOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded-lg hover:bg-blue-100"
+            >
+              <FileSpreadsheet className="w-4 h-4" />
+              <span>Nhập hàng loạt từ Text</span>
+            </button>
+          ) : null}
         </div>
       </div>
 
@@ -573,6 +599,16 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
         }}
         onCancel={() => setDeleteTarget(null)}
       />
+
+      {onBulkImportCards ? (
+        <BulkImportVocabModal
+          open={bulkModalOpen}
+          onClose={() => setBulkModalOpen(false)}
+          students={students}
+          existingVocabCards={vocabCards}
+          onBulkImport={onBulkImportCards}
+        />
+      ) : null}
     </div>
   );
 };

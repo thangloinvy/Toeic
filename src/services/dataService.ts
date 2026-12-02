@@ -14,6 +14,9 @@ import {
   SubmissionRecord,
   TeacherProfile,
   TimeLogByPartSeconds,
+  VocabBulkImportItem,
+  VocabBulkImportMode,
+  VocabBulkImportResult,
   VocabCardRecord,
   WorkspaceSnapshot,
 } from '../types';
@@ -825,6 +828,183 @@ export const dataService = {
     const sb = getSupabaseClient()!;
     const { error } = await sb.from('vocab_cards').delete().eq('id', id);
     if (error) throw new Error(error.message);
+  },
+
+  async bulkAddVocabCards(
+    teacherId: string,
+    studentId: string,
+    cards: VocabBulkImportItem[],
+    mode: VocabBulkImportMode
+  ): Promise<VocabBulkImportResult> {
+    const nowIso = new Date().toISOString();
+    const cleanedCards = cards
+      .map((c) => ({
+        ...c,
+        word: c.word.trim(),
+        toeic_meaning: c.toeic_meaning.trim(),
+        common_trap_meaning: c.common_trap_meaning.trim(),
+        example_sentence: c.example_sentence.trim(),
+      }))
+      .filter((c) => c.word && c.toeic_meaning);
+
+    if (!useLiveSupabase()) {
+      const snap = loadDemoSnapshot();
+      const existingByLower = new Map<string, VocabCardRecord>();
+      for (const c of snap.vocabCards) {
+        if (c.student_id === studentId) {
+          existingByLower.set(c.word.trim().toLowerCase(), c);
+        }
+      }
+
+      let added = 0;
+      let updated = 0;
+      let skipped = 0;
+      const resultCards: VocabCardRecord[] = [];
+      const seenBatch = new Set<string>();
+
+      for (const item of cleanedCards) {
+        const key = item.word.toLowerCase();
+        if (seenBatch.has(key)) {
+          skipped += 1;
+          continue;
+        }
+        seenBatch.add(key);
+
+        const existing = existingByLower.get(key);
+        if (existing) {
+          if (mode === 'skip') {
+            skipped += 1;
+            continue;
+          }
+          const patched: VocabCardRecord = {
+            ...existing,
+            word: item.word,
+            part_of_speech: item.part_of_speech ?? existing.part_of_speech ?? '',
+            common_trap_meaning:
+              item.common_trap_meaning || existing.common_trap_meaning,
+            toeic_meaning: item.toeic_meaning,
+            example_sentence: item.example_sentence || existing.example_sentence,
+            source_label: item.source_label ?? existing.source_label,
+          };
+          snap.vocabCards = snap.vocabCards.map((c) =>
+            c.id === existing.id ? patched : c
+          );
+          existingByLower.set(key, patched);
+          resultCards.push(patched);
+          updated += 1;
+        } else {
+          const created: VocabCardRecord = {
+            id: makeId('vc'),
+            student_id: studentId,
+            word: item.word,
+            part_of_speech: item.part_of_speech ?? '',
+            common_trap_meaning: item.common_trap_meaning,
+            toeic_meaning: item.toeic_meaning,
+            example_sentence: item.example_sentence,
+            source_label: item.source_label ?? 'Bulk Import',
+            cohort: item.cohort ?? 'recent',
+            next_review_at: nowIso,
+            mastery_level: 0,
+            created_at: nowIso,
+          };
+          snap.vocabCards.unshift(created);
+          existingByLower.set(key, created);
+          resultCards.push(created);
+          added += 1;
+        }
+      }
+
+      saveDemoSnapshot(snap);
+      return { added, updated, skipped, cards: resultCards };
+    }
+
+    const sb = getSupabaseClient()!;
+    const { data: existingRows, error: fetchErr } = await sb
+      .from('vocab_cards')
+      .select('*')
+      .eq('student_id', studentId);
+    if (fetchErr) throw new Error(fetchErr.message);
+
+    const existingByLower = new Map<string, VocabCardRecord>();
+    for (const row of (existingRows ?? []) as VocabCardRecord[]) {
+      existingByLower.set(row.word.trim().toLowerCase(), row);
+    }
+
+    const toInsert: Array<Record<string, unknown>> = [];
+    const toUpdate: Array<{ id: string; patch: Record<string, unknown> }> = [];
+    let skipped = 0;
+    const seenBatch = new Set<string>();
+
+    for (const item of cleanedCards) {
+      const key = item.word.toLowerCase();
+      if (seenBatch.has(key)) {
+        skipped += 1;
+        continue;
+      }
+      seenBatch.add(key);
+
+      const existing = existingByLower.get(key);
+      if (existing) {
+        if (mode === 'skip') {
+          skipped += 1;
+          continue;
+        }
+        toUpdate.push({
+          id: existing.id,
+          patch: {
+            word: item.word,
+            part_of_speech: item.part_of_speech ?? existing.part_of_speech ?? '',
+            common_trap_meaning:
+              item.common_trap_meaning || existing.common_trap_meaning,
+            toeic_meaning: item.toeic_meaning,
+            example_sentence: item.example_sentence || existing.example_sentence,
+            source_label: item.source_label ?? existing.source_label,
+          },
+        });
+      } else {
+        toInsert.push({
+          teacher_id: teacherId,
+          student_id: studentId,
+          word: item.word,
+          part_of_speech: item.part_of_speech ?? '',
+          common_trap_meaning: item.common_trap_meaning,
+          toeic_meaning: item.toeic_meaning,
+          example_sentence: item.example_sentence,
+          source_label: item.source_label ?? 'Bulk Import',
+          cohort: item.cohort ?? 'recent',
+          next_review_at: nowIso,
+          mastery_level: 0,
+        });
+      }
+    }
+
+    const savedCards: VocabCardRecord[] = [];
+    if (toInsert.length > 0) {
+      const { data: inserted, error: insErr } = await sb
+        .from('vocab_cards')
+        .insert(toInsert)
+        .select();
+      if (insErr) throw new Error(insErr.message);
+      savedCards.push(...((inserted ?? []) as VocabCardRecord[]));
+    }
+
+    for (const upd of toUpdate) {
+      const { data: updatedRow, error: updErr } = await sb
+        .from('vocab_cards')
+        .update(upd.patch)
+        .eq('id', upd.id)
+        .select()
+        .single();
+      if (updErr) throw new Error(updErr.message);
+      if (updatedRow) savedCards.push(updatedRow as VocabCardRecord);
+    }
+
+    return {
+      added: toInsert.length,
+      updated: toUpdate.length,
+      skipped,
+      cards: savedCards,
+    };
   },
 
   // --------------------------------------------------------------------------

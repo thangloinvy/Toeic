@@ -13,6 +13,7 @@ import {
   ErrorBankRecord,
   ErrorTag,
   ScoreCheckpointRecord,
+  VocabCardRecord,
   WorkspaceSnapshot,
 } from '../../types';
 import { AnalyzedAnswerRow, formatDurationVi } from '../../utils/reporting';
@@ -31,6 +32,9 @@ interface SubmissionsInboxTabProps {
     row: AnalyzedAnswerRow,
     tag?: ErrorTag
   ) => Promise<void>;
+  onSaveVocabCard?: (
+    card: Omit<VocabCardRecord, 'id' | 'created_at'> & { id?: string }
+  ) => Promise<void>;
   onNotify: (msg: string) => void;
 }
 
@@ -41,6 +45,7 @@ export const SubmissionsInboxTab: React.FC<SubmissionsInboxTabProps> = ({
   onDeleteSubmission,
   onUpdateErrorItem,
   onCreateErrorItemFromRow,
+  onSaveVocabCard,
   onNotify,
 }) => {
   const [selectedSubmissionId, setSelectedSubmissionId] = useState<string | null>(null);
@@ -84,12 +89,15 @@ export const SubmissionsInboxTab: React.FC<SubmissionsInboxTabProps> = ({
           questions={questions}
           answers={answers}
           errorBank={workspace.errorBank}
+          students={workspace.students}
+          vocabCards={workspace.vocabCards}
           checkpoints={workspace.checkpoints as ScoreCheckpointRecord[]}
           onBack={() => setSelectedSubmissionId(null)}
           onUpdateErrorItem={onUpdateErrorItem}
           onCreateErrorItemFromRow={(row, tag) =>
             onCreateErrorItemFromRow(student.id, row, tag)
           }
+          onSaveVocabCard={onSaveVocabCard}
           onNotify={onNotify}
         />
       );

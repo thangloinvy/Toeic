@@ -20,6 +20,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { dataService, getExamDraftStorageKey } from '../../services/dataService';
+import { loadDemoSnapshot } from '../../services/demoStore';
 import {
   AnswerOption,
   ASSIGNMENT_TYPE_LABELS,
@@ -28,11 +29,15 @@ import {
   StudentExamStartPayload,
   StudentPublicExamInfo,
   StudentQuestionPayload,
+  StudentRecord,
   StudentSubmissionResult,
   TimeLogByPartSeconds,
+  VocabCardRecord,
 } from '../../types';
 import { buildStudentExamLink } from '../../utils/routing';
 import { ConfirmModal } from '../ui/ConfirmModal';
+import { HighlightVocabContainer } from '../vocab/HighlightVocabContainer';
+import { QuickAddVocabDraft, QuickAddVocabModal } from '../vocab/QuickAddVocabModal';
 import { AudioPlayer } from './AudioPlayer';
 import {
   extractQuestionNumber,
@@ -104,6 +109,53 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
   const [simulateReplayLimit, setSimulateReplayLimit] = useState(false);
   const [previewResetKey, setPreviewResetKey] = useState(0);
   const [publishingFromPreview, setPublishingFromPreview] = useState(false);
+
+  // Highlight-to-Add Vocab (chỉ bật ở Preview hoặc sau khi đã nộp bài)
+  const [quickVocabDraft, setQuickVocabDraft] = useState<QuickAddVocabDraft | null>(null);
+  const [vocabCardsList, setVocabCardsList] = useState<VocabCardRecord[]>([]);
+  const [vocabStudents, setVocabStudents] = useState<StudentRecord[]>([]);
+
+  const openQuickVocabModal = (draft: QuickAddVocabDraft) => {
+    if (!dataService.isLiveSupabase()) {
+      const snap = loadDemoSnapshot();
+      setVocabCardsList(snap.vocabCards);
+      setVocabStudents(snap.students);
+    } else {
+      void dataService.getCurrentTeacher().then(async (teacher) => {
+        if (!teacher) return;
+        try {
+          const snap = await dataService.fetchWorkspace();
+          setVocabCardsList(snap.vocabCards);
+          setVocabStudents(snap.students);
+        } catch {
+          // ignore
+        }
+      });
+    }
+    setQuickVocabDraft(draft);
+  };
+
+  const handleSaveQuickVocabFromPortal = async (
+    card: Omit<VocabCardRecord, 'id' | 'created_at'> & { id?: string }
+  ) => {
+    const teacher = await dataService.getCurrentTeacher();
+    if (dataService.isLiveSupabase() && !teacher) {
+      throw new Error(
+        'Vui lòng đăng nhập tài khoản Giáo viên để đồng bộ thẻ từ vựng lên Supabase.'
+      );
+    }
+    const teacherId = teacher?.id ?? 'demo-teacher';
+    const saved = await dataService.upsertVocabCard(teacherId, card);
+    setVocabCardsList((prev) => {
+      const exists = prev.some((c) => c.id === saved.id);
+      return exists ? prev.map((c) => (c.id === saved.id ? saved : c)) : [saved, ...prev];
+    });
+    onNotify?.(
+      card.id
+        ? `Đã cập nhật "${saved.word}" trong bộ từ vựng.`
+        : `Đã thêm "${saved.word}" vào bộ từ vựng`
+    );
+  };
 
   const [pin, setPin] = useState('');
   const [starting, setStarting] = useState(false);
@@ -819,7 +871,11 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
               <h2 className="text-sm font-bold text-slate-900">
                 Đáp án & Giải thích chi tiết
               </h2>
-              <div className="space-y-3">
+              <HighlightVocabContainer
+                enabled
+                onRequestQuickAdd={openQuickVocabModal}
+                className="space-y-3"
+              >
                 {submitResult.review_items.map((item, idx) => {
                   const prevItem = idx > 0 ? submitResult.review_items[idx - 1] : null;
                   const isSharedWithPrev =
@@ -910,7 +966,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                     </div>
                   );
                 })}
-              </div>
+              </HighlightVocabContainer>
             </div>
           ) : (
             <div className="bg-white border border-slate-200 rounded-xl p-5 text-center text-xs text-slate-500">
@@ -918,6 +974,20 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
             </div>
           )}
         </div>
+
+        <QuickAddVocabModal
+          open={Boolean(quickVocabDraft)}
+          draft={quickVocabDraft}
+          students={vocabStudents}
+          defaultStudentId={
+            examPayload?.student.id && examPayload.student.id !== 'preview-teacher'
+              ? examPayload.student.id
+              : vocabStudents[0]?.id
+          }
+          existingVocabCards={vocabCardsList}
+          onClose={() => setQuickVocabDraft(null)}
+          onSave={handleSaveQuickVocabFromPortal}
+        />
       </div>
     );
   }
@@ -1432,7 +1502,11 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
         </div>
       </header>
 
-      <main className="flex-1 max-w-[1360px] w-full mx-auto px-4 sm:px-6 py-5 space-y-4">
+      <HighlightVocabContainer
+        enabled={isPreviewMode}
+        onRequestQuickAdd={openQuickVocabModal}
+        className="flex-1 max-w-[1360px] w-full mx-auto px-4 sm:px-6 py-5 space-y-4"
+      >
         {tabAlertBanner ? (
           <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-2.5 flex items-center justify-between text-xs text-amber-900">
             <span className="inline-flex items-center gap-1.5">
@@ -1690,7 +1764,17 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
             </div>
           </div>
         )}
-      </main>
+      </HighlightVocabContainer>
+
+      <QuickAddVocabModal
+        open={Boolean(quickVocabDraft)}
+        draft={quickVocabDraft}
+        students={vocabStudents}
+        defaultStudentId={vocabStudents[0]?.id}
+        existingVocabCards={vocabCardsList}
+        onClose={() => setQuickVocabDraft(null)}
+        onSave={handleSaveQuickVocabFromPortal}
+      />
 
       <ConfirmModal
         open={confirmSubmitOpen}

@@ -34,6 +34,7 @@ import {
   SubmissionAnswerRecord,
   SubmissionRecord,
   VisualChunkSpan,
+  VocabCardRecord,
 } from '../../types';
 import {
   AnalyzedAnswerRow,
@@ -44,19 +45,26 @@ import {
 } from '../../utils/reporting';
 import { formatDateVi } from '../../utils/srs';
 import { Modal } from '../ui/Modal';
+import { HighlightVocabContainer } from '../vocab/HighlightVocabContainer';
+import { QuickAddVocabDraft, QuickAddVocabModal } from '../vocab/QuickAddVocabModal';
 import { LiveReviewOverlay } from './LiveReviewOverlay';
 
 interface SubmissionReportViewProps {
   submission: SubmissionRecord;
   assignment: AssignmentRecord;
   student: StudentRecord;
+  students?: StudentRecord[];
   questions: QuestionRecord[];
   answers: SubmissionAnswerRecord[];
   errorBank: ErrorBankRecord[];
+  vocabCards?: VocabCardRecord[];
   checkpoints: ScoreCheckpointRecord[];
   onBack: () => void;
   onUpdateErrorItem: (id: string, patch: Partial<ErrorBankRecord>) => Promise<void>;
   onCreateErrorItemFromRow: (row: AnalyzedAnswerRow, tag?: ErrorTag) => Promise<void>;
+  onSaveVocabCard?: (
+    card: Omit<VocabCardRecord, 'id' | 'created_at'> & { id?: string }
+  ) => Promise<void>;
   onNotify: (msg: string) => void;
 }
 
@@ -64,13 +72,16 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
   submission,
   assignment,
   student,
+  students = [],
   questions,
   answers,
   errorBank,
+  vocabCards = [],
   checkpoints,
   onBack,
   onUpdateErrorItem,
   onCreateErrorItemFromRow,
+  onSaveVocabCard,
   onNotify,
 }) => {
   const [tableFilter, setTableFilter] = useState<'focus' | 'all'>('focus');
@@ -78,6 +89,7 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
   const [liveReviewOpen, setLiveReviewOpen] = useState(false);
   const [liveReviewStartIdx, setLiveReviewStartIdx] = useState(0);
   const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({});
+  const [quickVocabDraft, setQuickVocabDraft] = useState<QuickAddVocabDraft | null>(null);
 
   const diagnostics = useMemo(
     () => analyzeSubmission(submission, questions, answers, errorBank),
@@ -494,7 +506,11 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
           </div>
         </div>
 
-        <div className="space-y-3">
+        <HighlightVocabContainer
+          enabled={Boolean(onSaveVocabCard)}
+          onRequestQuickAdd={(draft) => setQuickVocabDraft(draft)}
+          className="space-y-3"
+        >
           {visibleRows.map((row) => {
             const q = row.question;
             const a = row.answer;
@@ -507,6 +523,7 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
             return (
               <div
                 key={q.id}
+                data-vocab-source={q.source_label}
                 className={`p-4 rounded-xl border space-y-3 print-break-inside-avoid ${
                   !a.is_correct
                     ? 'border-rose-200 bg-rose-50/25'
@@ -644,7 +661,7 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
               </div>
             );
           })}
-        </div>
+        </HighlightVocabContainer>
       </div>
 
       {/* Zalo Preview & Copy Modal */}
@@ -689,6 +706,19 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
           onClose={() => setLiveReviewOpen(false)}
           onUpdateChunks={handleUpdateChunks}
           onToggleErrorTag={handleToggleTag}
+          onRequestQuickVocab={onSaveVocabCard ? (d) => setQuickVocabDraft(d) : undefined}
+        />
+      ) : null}
+
+      {onSaveVocabCard ? (
+        <QuickAddVocabModal
+          open={Boolean(quickVocabDraft)}
+          draft={quickVocabDraft}
+          students={students.length > 0 ? students : [student]}
+          defaultStudentId={student.id}
+          existingVocabCards={vocabCards}
+          onClose={() => setQuickVocabDraft(null)}
+          onSave={onSaveVocabCard}
         />
       ) : null}
     </div>

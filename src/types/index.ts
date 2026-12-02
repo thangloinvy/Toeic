@@ -166,6 +166,25 @@ export interface VocabCardRecord {
   created_at: string;
 }
 
+export type VocabBulkImportMode = 'skip' | 'overwrite';
+
+export interface VocabBulkImportItem {
+  word: string;
+  part_of_speech?: string;
+  common_trap_meaning: string;
+  toeic_meaning: string;
+  example_sentence: string;
+  source_label?: string;
+  cohort?: 'recent' | 'older';
+}
+
+export interface VocabBulkImportResult {
+  added: number;
+  updated: number;
+  skipped: number;
+  cards: VocabCardRecord[];
+}
+
 export interface TeacherProfile {
   id: string;
   email: string;
