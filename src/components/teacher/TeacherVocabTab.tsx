@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   BookOpen,
@@ -26,7 +26,28 @@ import {
   VocabMediaType,
 } from '../../types';
 import { normalizeMediaUrl } from '../../utils/vocabMedia';
+import {
+  AUTO_SPEAK_FLIP_STORAGE_KEY,
+  TYPING_CHECK_STORAGE_KEY,
+  ResolvedCardDirection,
+  VocabStudyDirection,
+  buildMixedDirectionsForQueue,
+  checkTypedVocabAnswer,
+  isTypingKeyboardEventTarget,
+  loadBooleanPref,
+  loadSavedStudyDirection,
+  saveBooleanPref,
+  saveStudyDirection,
+  speakEnglishWord,
+} from '../../utils/vocabStudy';
 import { buildStudentVocabLink } from '../../utils/routing';
+import {
+  ReverseRecallCardBack,
+  ReverseRecallCardFront,
+  TypingCheckResult,
+} from '../vocab/ReverseRecallCard';
+import { StudyDirectionSelector } from '../vocab/StudyDirectionSelector';
+import { VocabMediaPreloader } from '../vocab/VocabMediaPreloader';
 import { VocabMediaPreview } from '../vocab/VocabMediaPreview';
 import {
   SrsGrade,
@@ -77,12 +98,30 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
   const [quizDeck, setQuizDeck] = useState<VocabCardRecord[]>([]);
   const [quizIdx, setQuizIdx] = useState(0);
   const [quizFlipped, setQuizFlipped] = useState(false);
+  const [quizGrading, setQuizGrading] = useState(false);
   const [quizSec, setQuizSec] = useState(300);
   const [quizRunning, setQuizRunning] = useState(false);
   const [quizFinished, setQuizFinished] = useState(false);
   const [quizResults, setQuizResults] = useState<
     Array<{ card: VocabCardRecord; grade: SrsGrade }>
   >([]);
+
+  // Bidirectional Study Mode & Active Recall States
+  const [studyDirection, setStudyDirection] = useState<VocabStudyDirection>(() =>
+    loadSavedStudyDirection()
+  );
+  const [quizMixedDirections, setQuizMixedDirections] = useState<ResolvedCardDirection[]>([]);
+  const [showLetterHint, setShowLetterHint] = useState(false);
+  const [showContextHint, setShowContextHint] = useState(false);
+  const [typingCheckEnabled, setTypingCheckEnabled] = useState<boolean>(() =>
+    loadBooleanPref(TYPING_CHECK_STORAGE_KEY, false)
+  );
+  const [typedAnswer, setTypedAnswer] = useState('');
+  const [typingResult, setTypingResult] = useState<TypingCheckResult | null>(null);
+  const [autoSpeakOnFlip, setAutoSpeakOnFlip] = useState<boolean>(() =>
+    loadBooleanPref(AUTO_SPEAK_FLIP_STORAGE_KEY, false)
+  );
+  const prevQuizFlippedRef = useRef(false);
 
   // Add/Edit Modal
   const [modalOpen, setModalOpen] = useState(false);
@@ -98,6 +137,49 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
   const [mediaType, setMediaType] = useState<VocabMediaType>('image');
   const [source, setSource] = useState('ETS 2022');
   const [cohort, setCohort] = useState<'recent' | 'older'>('recent');
+
+  const resetQuizCardInteraction = useCallback(() => {
+    setShowLetterHint(false);
+    setShowContextHint(false);
+    setTypedAnswer('');
+    setTypingResult(null);
+    prevQuizFlippedRef.current = false;
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // ignore
+      }
+    }
+  }, []);
+
+  const handleChangeStudyDirection = (nextDir: VocabStudyDirection) => {
+    setStudyDirection(nextDir);
+    saveStudyDirection(nextDir);
+    if (quizActive && !quizFinished) {
+      if (nextDir === 'mixed' && quizMixedDirections.length !== quizDeck.length) {
+        setQuizMixedDirections(buildMixedDirectionsForQueue(quizDeck));
+      }
+      setQuizFlipped(false);
+      resetQuizCardInteraction();
+    }
+  };
+
+  const handleToggleTypingCheck = () => {
+    setTypingCheckEnabled((prev) => {
+      const next = !prev;
+      saveBooleanPref(TYPING_CHECK_STORAGE_KEY, next);
+      return next;
+    });
+  };
+
+  const handleToggleAutoSpeakOnFlip = () => {
+    setAutoSpeakOnFlip((prev) => {
+      const next = !prev;
+      saveBooleanPref(AUTO_SPEAK_FLIP_STORAGE_KEY, next);
+      return next;
+    });
+  };
 
   useEffect(() => {
     if (!quizActive || quizFinished || !quizRunning) return;
@@ -124,29 +206,112 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
     const deck = buildOralQuizDeck(vocabCards, 8);
     if (deck.length === 0) return;
     setQuizDeck(deck);
+    setQuizMixedDirections(buildMixedDirectionsForQueue(deck));
     setQuizIdx(0);
     setQuizFlipped(false);
+    setQuizGrading(false);
     setQuizSec(300);
     setQuizRunning(true);
     setQuizFinished(false);
     setQuizResults([]);
+    resetQuizCardInteraction();
     setQuizActive(true);
   };
 
-  const handleGrade = async (grade: SrsGrade) => {
-    const cur = quizDeck[quizIdx];
-    if (!cur) return;
-    const updated = gradeVocabCard(cur, grade);
-    await onUpsertCard(updated);
-    setQuizResults((p) => [...p, { card: updated, grade }]);
-    if (quizIdx + 1 < quizDeck.length) {
-      setQuizIdx((i) => i + 1);
-      setQuizFlipped(false);
-    } else {
-      setQuizFinished(true);
-      setQuizRunning(false);
+  const currentQuizCard = quizDeck[quizIdx];
+  const resolvedQuizDirection: ResolvedCardDirection = useMemo(() => {
+    if (studyDirection === 'en_to_vi') return 'en_to_vi';
+    if (studyDirection === 'vi_media_to_en') return 'vi_media_to_en';
+    return quizMixedDirections[quizIdx] ?? 'en_to_vi';
+  }, [studyDirection, quizMixedDirections, quizIdx]);
+
+  // Tự động đọc khi lật mặt sau ở chiều Việt + Ảnh -> Anh (nếu bật)
+  useEffect(() => {
+    if (
+      quizActive &&
+      !quizFinished &&
+      currentQuizCard &&
+      resolvedQuizDirection === 'vi_media_to_en' &&
+      !prevQuizFlippedRef.current &&
+      quizFlipped &&
+      autoSpeakOnFlip
+    ) {
+      speakEnglishWord(currentQuizCard.word, 0.95);
     }
+    prevQuizFlippedRef.current = quizFlipped;
+  }, [
+    quizActive,
+    quizFinished,
+    currentQuizCard,
+    resolvedQuizDirection,
+    quizFlipped,
+    autoSpeakOnFlip,
+  ]);
+
+  const handleSubmitTypedAnswer = () => {
+    if (!currentQuizCard || !typedAnswer.trim()) return;
+    const isCorrect = checkTypedVocabAnswer(typedAnswer, currentQuizCard.word);
+    setTypingResult({
+      status: isCorrect ? 'correct' : 'incorrect',
+      typed: typedAnswer.trim(),
+    });
+    setQuizFlipped(true);
   };
+
+  const handleGrade = useCallback(
+    async (grade: SrsGrade) => {
+      const cur = quizDeck[quizIdx];
+      if (!cur || quizGrading) return;
+      setQuizGrading(true);
+      try {
+        const updated = gradeVocabCard(cur, grade);
+        await onUpsertCard(updated);
+        setQuizResults((p) => [...p, { card: updated, grade }]);
+        if (quizIdx + 1 < quizDeck.length) {
+          setQuizIdx((i) => i + 1);
+          setQuizFlipped(false);
+          resetQuizCardInteraction();
+        } else {
+          setQuizFinished(true);
+          setQuizRunning(false);
+          resetQuizCardInteraction();
+        }
+      } finally {
+        setQuizGrading(false);
+      }
+    },
+    [quizDeck, quizIdx, quizGrading, onUpsertCard, resetQuizCardInteraction]
+  );
+
+  // Phím tắt cho In-Class Quiz: Space lật thẻ, 1/2/3 chấm nhanh sau khi lật
+  useEffect(() => {
+    if (!quizActive || quizFinished) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (isTypingKeyboardEventTarget(e.target)) return;
+
+      if (e.code === 'Space') {
+        e.preventDefault();
+        setQuizFlipped((f) => !f);
+        return;
+      }
+
+      if (quizFlipped && !quizGrading) {
+        if (e.key === '1') {
+          e.preventDefault();
+          void handleGrade('forgot');
+        } else if (e.key === '2') {
+          e.preventDefault();
+          void handleGrade('vague');
+        } else if (e.key === '3') {
+          e.preventDefault();
+          void handleGrade('solid');
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [quizActive, quizFinished, quizFlipped, quizGrading, handleGrade]);
 
   const handleSaveCard = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -169,22 +334,33 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
   };
 
   if (quizActive) {
-    const cur = quizDeck[quizIdx];
+    const cur = currentQuizCard;
     const recentInDeck = quizDeck.filter((c) => isRecentVocab(c)).length;
 
     return (
       <div className="max-w-3xl mx-auto space-y-5">
-        <div className="bg-white border border-slate-200 rounded-xl px-4 py-3 flex items-center justify-between">
+        {/* Preload thông minh cho thẻ hiện tại + 3 thẻ kế tiếp */}
+        <VocabMediaPreloader
+          active={quizActive && !quizFinished}
+          cards={quizDeck.slice(quizIdx, quizIdx + 4)}
+        />
+
+        <div className="bg-white border border-slate-200 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="text-sm font-bold text-slate-900">
               Kiểm tra miệng 5 phút đầu giờ (In-Class SRS 50/50)
             </div>
             <div className="text-xs text-slate-500">
-              Trộn {recentInDeck} từ mới buổi trước + {quizDeck.length - recentInDeck} từ cũ 1–2 tuần trước
+              Trộn {recentInDeck} từ mới buổi trước + {quizDeck.length - recentInDeck} từ cũ 1–2 tuần trước • Space lật thẻ • Phím 1–3 chấm nhanh
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <StudyDirectionSelector
+              value={studyDirection}
+              onChange={handleChangeStudyDirection}
+              size="sm"
+            />
             <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs font-bold tabular-nums">
               <Clock className="w-3.5 h-3.5 text-blue-600" />
               <span>{formatClock(quizSec)}</span>
@@ -198,7 +374,10 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
             </div>
             <button
               type="button"
-              onClick={() => setQuizActive(false)}
+              onClick={() => {
+                resetQuizCardInteraction();
+                setQuizActive(false);
+              }}
               className="px-3 py-1.5 text-xs font-medium text-slate-600 bg-slate-100 rounded-lg hover:bg-slate-200"
             >
               Thoát
@@ -266,77 +445,142 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
               </span>
             </div>
 
-            <div
-              onClick={() => setQuizFlipped((f) => !f)}
-              role="button"
-              tabIndex={0}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') setQuizFlipped((f) => !f);
-              }}
-              className="p-6 rounded-2xl bg-slate-50 border border-slate-200 text-center space-y-4 cursor-pointer"
-            >
-              <div className="text-3xl font-bold text-slate-900">
-                {cur.word}{' '}
-                {cur.part_of_speech ? (
-                  <span className="text-base font-medium text-slate-500">({cur.part_of_speech})</span>
-                ) : null}
+            {resolvedQuizDirection === 'vi_media_to_en' ? (
+              <div
+                onClick={() => setQuizFlipped((f) => !f)}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.target === e.currentTarget && e.key === 'Enter') {
+                    setQuizFlipped((f) => !f);
+                  }
+                }}
+                className="p-6 rounded-2xl bg-slate-50/70 border border-slate-200 cursor-pointer space-y-4"
+              >
+                <ReverseRecallCardFront
+                  card={cur}
+                  flipped={quizFlipped}
+                  showLetterHint={showLetterHint}
+                  onToggleLetterHint={() => setShowLetterHint((v) => !v)}
+                  showContextHint={showContextHint}
+                  onToggleContextHint={() => setShowContextHint((v) => !v)}
+                  typingCheckEnabled={typingCheckEnabled}
+                  onToggleTypingCheck={handleToggleTypingCheck}
+                  typedAnswer={typedAnswer}
+                  onTypedAnswerChange={setTypedAnswer}
+                  onSubmitTypedAnswer={handleSubmitTypedAnswer}
+                />
+
+                {!quizFlipped ? (
+                  <div className="text-center pt-2">
+                    <span className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-indigo-600 text-white rounded-lg">
+                      <Eye className="w-3.5 h-3.5" /> Nhấp vào thẻ hoặc nhấn Space để hiện từ tiếng Anh
+                    </span>
+                  </div>
+                ) : (
+                  <ReverseRecallCardBack
+                    card={cur}
+                    typingResult={typingResult}
+                    autoSpeakOnFlip={autoSpeakOnFlip}
+                    onToggleAutoSpeakOnFlip={handleToggleAutoSpeakOnFlip}
+                  />
+                )}
               </div>
-              <div className="max-w-xl mx-auto p-3.5 bg-white border border-slate-200 rounded-xl text-left text-sm text-slate-800">
-                <div className="text-[11px] font-semibold text-slate-400 uppercase mb-1">
-                  Câu ví dụ ({cur.source_label})
+            ) : (
+              <>
+                <div
+                  onClick={() => setQuizFlipped((f) => !f)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.target === e.currentTarget && e.key === 'Enter') {
+                      setQuizFlipped((f) => !f);
+                    }
+                  }}
+                  className="p-6 rounded-2xl bg-slate-50 border border-slate-200 text-center space-y-4 cursor-pointer"
+                >
+                  <div className="text-3xl font-bold text-slate-900">
+                    {cur.word}{' '}
+                    {cur.part_of_speech ? (
+                      <span className="text-base font-medium text-slate-500">({cur.part_of_speech})</span>
+                    ) : null}
+                  </div>
+                  <div className="max-w-xl mx-auto p-3.5 bg-white border border-slate-200 rounded-xl text-left text-sm text-slate-800">
+                    <div className="text-[11px] font-semibold text-slate-400 uppercase mb-1">
+                      Câu ví dụ ({cur.source_label})
+                    </div>
+                    "{cur.example_sentence}"
+                  </div>
+                  {!quizFlipped ? (
+                    <span className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-blue-600 text-white rounded-lg">
+                      <Eye className="w-3.5 h-3.5" /> Nhấp vào thẻ để hiện 2 cột nghĩa
+                    </span>
+                  ) : null}
                 </div>
-                "{cur.example_sentence}"
-              </div>
-              {!quizFlipped ? (
-                <span className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-blue-600 text-white rounded-lg">
-                  <Eye className="w-3.5 h-3.5" /> Nhấp vào thẻ để hiện 2 cột nghĩa
-                </span>
-              ) : null}
-            </div>
+
+                {quizFlipped ? (
+                  <div className="space-y-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="p-4 rounded-xl bg-rose-50 border border-rose-200">
+                        <div className="flex items-center gap-1.5 text-xs font-semibold text-rose-700 mb-1">
+                          <AlertTriangle className="w-3.5 h-3.5" /> Nghĩa cũ hay nhầm
+                        </div>
+                        <p className="text-sm font-medium text-rose-900">{cur.common_trap_meaning}</p>
+                      </div>
+                      <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200">
+                        <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-700 mb-1">
+                          <CheckCircle2 className="w-3.5 h-3.5" /> Nghĩa công sở TOEIC
+                        </div>
+                        <p className="text-sm font-semibold text-emerald-950">{cur.toeic_meaning}</p>
+                      </div>
+                    </div>
+
+                    {cur.media_url ? (
+                      <div className="flex justify-center">
+                        <VocabMediaPreview
+                          cardId={cur.id}
+                          variant="full"
+                          mediaUrl={cur.media_url}
+                          mediaType={cur.media_type}
+                          alt={cur.word}
+                          className="h-44 w-full max-w-sm rounded-xl border border-slate-200 object-contain bg-slate-50"
+                        />
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
+              </>
+            )}
 
             {quizFlipped ? (
-              <div className="space-y-4">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="p-4 rounded-xl bg-rose-50 border border-rose-200">
-                    <div className="flex items-center gap-1.5 text-xs font-semibold text-rose-700 mb-1">
-                      <AlertTriangle className="w-3.5 h-3.5" /> Nghĩa cũ hay nhầm
-                    </div>
-                    <p className="text-sm font-medium text-rose-900">{cur.common_trap_meaning}</p>
-                  </div>
-                  <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200">
-                    <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-700 mb-1">
-                      <CheckCircle2 className="w-3.5 h-3.5" /> Nghĩa công sở TOEIC
-                    </div>
-                    <p className="text-sm font-semibold text-emerald-950">{cur.toeic_meaning}</p>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-3 gap-3">
-                  <button
-                    type="button"
-                    onClick={() => void handleGrade('forgot')}
-                    className="py-3 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-900"
-                  >
-                    <div className="text-sm font-bold">1. Quên</div>
-                    <div className="text-[11px] text-rose-700">Ôn lại sau 1 ngày</div>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleGrade('vague')}
-                    className="py-3 rounded-xl border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-900"
-                  >
-                    <div className="text-sm font-bold">2. Nhớ mơ hồ</div>
-                    <div className="text-[11px] text-amber-700">Ôn lại sau 3 ngày</div>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleGrade('solid')}
-                    className="py-3 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-900"
-                  >
-                    <div className="text-sm font-bold">3. Thuộc chắc</div>
-                    <div className="text-[11px] text-emerald-700">Ôn lại sau 7–14 ngày</div>
-                  </button>
-                </div>
+              <div className="grid grid-cols-3 gap-3">
+                <button
+                  type="button"
+                  disabled={quizGrading}
+                  onClick={() => void handleGrade('forgot')}
+                  className="py-3 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-900 disabled:opacity-50"
+                >
+                  <div className="text-sm font-bold">1. Quên</div>
+                  <div className="text-[11px] text-rose-700">Ôn lại sau 1 ngày</div>
+                </button>
+                <button
+                  type="button"
+                  disabled={quizGrading}
+                  onClick={() => void handleGrade('vague')}
+                  className="py-3 rounded-xl border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-900 disabled:opacity-50"
+                >
+                  <div className="text-sm font-bold">2. Nhớ mơ hồ</div>
+                  <div className="text-[11px] text-amber-700">Ôn lại sau 3 ngày</div>
+                </button>
+                <button
+                  type="button"
+                  disabled={quizGrading}
+                  onClick={() => void handleGrade('solid')}
+                  className="py-3 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 disabled:opacity-50"
+                >
+                  <div className="text-sm font-bold">3. Thuộc chắc</div>
+                  <div className="text-[11px] text-emerald-700">Ôn lại sau 7–14 ngày</div>
+                </button>
               </div>
             ) : null}
           </div>
@@ -368,6 +612,12 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <StudyDirectionSelector
+            value={studyDirection}
+            onChange={handleChangeStudyDirection}
+            size="sm"
+          />
+
           <button
             type="button"
             disabled={vocabCards.length === 0}

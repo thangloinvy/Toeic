@@ -1,0 +1,230 @@
+import { VocabCardRecord } from '../types';
+
+export type VocabStudyDirection = 'en_to_vi' | 'vi_media_to_en' | 'mixed';
+export type ResolvedCardDirection = 'en_to_vi' | 'vi_media_to_en';
+
+export const STUDY_DIRECTION_STORAGE_KEY = 'toeic_vocab_study_direction';
+export const AUTO_SPEAK_FLIP_STORAGE_KEY = 'toeic_vocab_auto_speak_on_flip';
+export const TYPING_CHECK_STORAGE_KEY = 'toeic_vocab_typing_check_enabled';
+
+const VALID_DIRECTIONS: VocabStudyDirection[] = ['en_to_vi', 'vi_media_to_en', 'mixed'];
+
+export function loadSavedStudyDirection(): VocabStudyDirection {
+  if (typeof window === 'undefined') return 'en_to_vi';
+  try {
+    const raw = window.localStorage.getItem(STUDY_DIRECTION_STORAGE_KEY);
+    if (raw && VALID_DIRECTIONS.includes(raw as VocabStudyDirection)) {
+      return raw as VocabStudyDirection;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return 'en_to_vi';
+}
+
+export function saveStudyDirection(direction: VocabStudyDirection): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(STUDY_DIRECTION_STORAGE_KEY, direction);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function loadBooleanPref(key: string, fallback: boolean): boolean {
+  if (typeof window === 'undefined') return fallback;
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (raw === 'true') return true;
+    if (raw === 'false') return false;
+  } catch {
+    // ignore storage errors
+  }
+  return fallback;
+}
+
+export function saveBooleanPref(key: string, value: boolean): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(key, value ? 'true' : 'false');
+  } catch {
+    // ignore storage errors
+  }
+}
+
+/**
+ * Chọn chiều học ngẫu nhiên cho chế độ Trộn 2 chiều:
+ * Ưu tiên chiều Việt + Ảnh -> Anh cho các thẻ đã có mastery_level >= 1.
+ */
+export function pickMixedCardDirection(
+  card: Pick<VocabCardRecord, 'mastery_level'>,
+  randomFn: () => number = Math.random
+): ResolvedCardDirection {
+  const threshold = card.mastery_level >= 1 ? 0.75 : 0.35;
+  return randomFn() < threshold ? 'vi_media_to_en' : 'en_to_vi';
+}
+
+export function buildMixedDirectionsForQueue(
+  cards: Array<Pick<VocabCardRecord, 'mastery_level'>>,
+  randomFn: () => number = Math.random
+): ResolvedCardDirection[] {
+  return cards.map((card) => pickMixedCardDirection(card, randomFn));
+}
+
+export function speakEnglishWord(word: string, rate = 0.95): void {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+  const clean = word.trim();
+  if (!clean) return;
+  try {
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(clean);
+    utter.lang = 'en-US';
+    utter.rate = rate;
+    window.speechSynthesis.speak(utter);
+  } catch {
+    // ignore speech errors
+  }
+}
+
+/**
+ * Tạo gợi ý chữ cái đầu và độ dài từ:
+ * VD: "reserve" -> "r _ _ _ _ _ _"
+ *     "check in" -> "c _ _ _ _   i _"
+ */
+export function buildLetterMaskHint(word: string): string {
+  const clean = word.trim();
+  if (!clean) return '';
+
+  const tokens = clean.split(/\s+/).filter(Boolean);
+  return tokens
+    .map((token) => {
+      const chars = Array.from(token);
+      if (chars.length <= 1) return chars[0] ?? '';
+      return chars
+        .map((ch, idx) => {
+          if (idx === 0) return ch;
+          return /[a-zA-Z0-9\u00C0-\u024F]/.test(ch) ? '_' : ch;
+        })
+        .join(' ');
+    })
+    .join('   ');
+}
+
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function buildInflectedWordPattern(token: string): string {
+  const clean = token.trim();
+  if (!clean) return '';
+  if (!/^[a-zA-Z0-9'-]+$/.test(clean)) {
+    return escapeRegex(clean);
+  }
+
+  // Consonant + 'y' (e.g. comply -> comply/complies/complied/complying)
+  if (clean.length >= 3 && /[bcdfghjklmnpqrstvwxz]y$/i.test(clean)) {
+    const stem = escapeRegex(clean.slice(0, -1));
+    return `${stem}(?:y|ies|ied|ying)`;
+  }
+
+  // Silent 'e' (e.g. reserve -> reserve/reserves/reserved/reserving/reserver)
+  if (clean.length >= 3 && /[a-df-z]e$/i.test(clean)) {
+    const stem = escapeRegex(clean.slice(0, -1));
+    return `${stem}(?:e|es|ed|d|ing|er|ers)?`;
+  }
+
+  // CVC doubled final consonant (e.g. submit -> submits/submitted/submitting)
+  if (clean.length >= 3 && /[aeiou][bcdfghjklmnpqrstvwxz]$/i.test(clean)) {
+    const lastChar = escapeRegex(clean.slice(-1));
+    return `${escapeRegex(clean)}${lastChar}?(?:s|es|ed|d|ing|er|est)?`;
+  }
+
+  return `${escapeRegex(clean)}(?:s|es|ed|d|ing|er|est)?`;
+}
+
+/**
+ * Tạo RegExp bắt chính xác từ khóa (kể cả cụm từ & biến thể -s/-es/-ed/-ing).
+ */
+export function buildKeywordMatchRegex(keyword: string): RegExp | null {
+  const cleanKey = keyword.trim();
+  if (!cleanKey) return null;
+
+  const tokens = cleanKey.split(/\s+/).filter(Boolean);
+  if (tokens.length === 0) return null;
+
+  const phrasePattern = tokens.map((t) => buildInflectedWordPattern(t)).join('\\s+');
+  const startsWordChar = /^[a-zA-Z0-9]/.test(cleanKey);
+  const endsWordChar = /[a-zA-Z0-9]$/.test(cleanKey);
+  const prefix = startsWordChar ? '\\b' : '';
+  const suffix = endsWordChar ? '\\b' : '';
+
+  try {
+    return new RegExp(`(${prefix}${phrasePattern}${suffix})`, 'gi');
+  } catch {
+    return new RegExp(`(${escapeRegex(cleanKey)})`, 'gi');
+  }
+}
+
+/**
+ * Che từ khóa trong câu ví dụ (hỗ trợ biến thể -s/-es/-ed/-ing) bằng "_______".
+ */
+export function maskKeywordInSentence(sentence: string, keyword: string): string {
+  if (!sentence) return '';
+  const regex = buildKeywordMatchRegex(keyword);
+  if (!regex) return sentence;
+  return sentence.replace(regex, '_______');
+}
+
+export function splitSentenceWithKeywordHighlight(
+  sentence: string,
+  keyword: string
+): Array<{ text: string; isMatch: boolean }> {
+  if (!sentence) return [];
+  const regex = buildKeywordMatchRegex(keyword);
+  if (!regex) return [{ text: sentence, isMatch: false }];
+
+  const result: Array<{ text: string; isMatch: boolean }> = [];
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+
+  while ((match = regex.exec(sentence)) !== null) {
+    if (match[0].length === 0) {
+      regex.lastIndex += 1;
+      continue;
+    }
+    if (match.index > lastIndex) {
+      result.push({
+        text: sentence.slice(lastIndex, match.index),
+        isMatch: false,
+      });
+    }
+    result.push({
+      text: match[0],
+      isMatch: true,
+    });
+    lastIndex = match.index + match[0].length;
+  }
+
+  if (lastIndex < sentence.length) {
+    result.push({
+      text: sentence.slice(lastIndex),
+      isMatch: false,
+    });
+  }
+
+  return result.length > 0 ? result : [{ text: sentence, isMatch: false }];
+}
+
+export function checkTypedVocabAnswer(typed: string, targetWord: string): boolean {
+  const normTyped = typed.trim().replace(/\s+/g, ' ').toLowerCase();
+  const normTarget = targetWord.trim().replace(/\s+/g, ' ').toLowerCase();
+  if (!normTyped || !normTarget) return false;
+  return normTyped === normTarget;
+}
+
+export function isTypingKeyboardEventTarget(target: EventTarget | null): boolean {
+  if (!target || typeof HTMLElement === 'undefined' || !(target instanceof HTMLElement)) {
+    return false;
+  }
+  return ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable;
+}
