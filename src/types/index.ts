@@ -218,6 +218,52 @@ export interface VocabBulkImportResult {
   cards: VocabCardRecord[];
 }
 
+export type VocabGameType = 'word_search' | 'match' | 'gravity';
+
+export interface VocabGameSessionRecord {
+  id: string;
+  student_id: string;
+  game_type: VocabGameType;
+  score: number;
+  duration_seconds: number;
+  accuracy: number | null;
+  missed_words: string[];
+  played_at: string;
+}
+
+export interface StudentHubAssignmentItem {
+  id: string;
+  code: string;
+  title: string;
+  type: AssignmentType;
+  status: AssignmentStatus;
+  time_limit_minutes: number;
+  show_result_immediately: boolean;
+  question_count: number;
+  created_at: string;
+  latest_submission: {
+    id: string;
+    score_correct: number;
+    score_total: number;
+    total_seconds: number;
+    submitted_at: string;
+    status: SubmissionStatus;
+  } | null;
+}
+
+export interface StudentHubPayload {
+  student: {
+    id: string;
+    name: string;
+    current_listening: number;
+    current_reading: number;
+    target_score: number;
+  };
+  assignments: StudentHubAssignmentItem[];
+  vocab_cards: VocabCardRecord[];
+  recent_game_sessions: VocabGameSessionRecord[];
+}
+
 export interface TeacherProfile {
   id: string;
   email: string;
@@ -296,6 +342,7 @@ export interface WorkspaceSnapshot {
   submissionAnswers: SubmissionAnswerRecord[];
   errorBank: ErrorBankRecord[];
   vocabCards: VocabCardRecord[];
+  vocabGameSessions?: VocabGameSessionRecord[];
 }
 
 export type TeacherTab = 'submissions' | 'assignments' | 'error-bank' | 'analytics' | 'vocab';

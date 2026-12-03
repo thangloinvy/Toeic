@@ -5,6 +5,8 @@ import {
   QuestionRecord,
   StudentAnswerSubmitItem,
   StudentExamStartPayload,
+  StudentHubAssignmentItem,
+  StudentHubPayload,
   StudentPublicExamInfo,
   StudentSubmissionResult,
   StudentVocabDeckPayload,
@@ -13,6 +15,8 @@ import {
   TeacherProfile,
   TimeLogByPartSeconds,
   VocabCardRecord,
+  VocabGameSessionRecord,
+  VocabGameType,
   WorkspaceSnapshot,
 } from '../types';
 
@@ -52,6 +56,9 @@ export function loadDemoSnapshot(): WorkspaceSnapshot {
       submissionAnswers: Array.isArray(parsed.submissionAnswers) ? parsed.submissionAnswers : [],
       errorBank: Array.isArray(parsed.errorBank) ? parsed.errorBank : [],
       vocabCards: Array.isArray(parsed.vocabCards) ? parsed.vocabCards : [],
+      vocabGameSessions: Array.isArray(parsed.vocabGameSessions)
+        ? parsed.vocabGameSessions
+        : structuredClone(INITIAL_DEMO_SNAPSHOT.vocabGameSessions ?? []),
     };
   } catch {
     return structuredClone(INITIAL_DEMO_SNAPSHOT);
@@ -430,9 +437,135 @@ export function importDemoSnapshotJson(raw: string): WorkspaceSnapshot {
     submissionAnswers: Array.isArray(parsed.submissionAnswers) ? parsed.submissionAnswers : [],
     errorBank: Array.isArray(parsed.errorBank) ? parsed.errorBank : [],
     vocabCards: Array.isArray(parsed.vocabCards) ? parsed.vocabCards : [],
+    vocabGameSessions: Array.isArray(parsed.vocabGameSessions) ? parsed.vocabGameSessions : [],
   };
   saveDemoSnapshot(normalized);
   return normalized;
+}
+
+function buildDemoStudentHubPayload(
+  snap: WorkspaceSnapshot,
+  studentId: string
+): StudentHubPayload {
+  const student = snap.students.find((s) => s.id === studentId);
+  if (!student) {
+    throw new Error('Không tìm thấy hồ sơ học sinh.');
+  }
+
+  const publishedAssignments: StudentHubAssignmentItem[] = snap.assignments
+    .filter(
+      (a) =>
+        (a.status ?? 'published') === 'published' &&
+        (!a.student_id || a.student_id === student.id)
+    )
+    .sort((a, b) => b.created_at.localeCompare(a.created_at))
+    .map((a) => {
+      const qCount = snap.questions.filter((q) => q.assignment_id === a.id).length;
+      const latestSub =
+        snap.submissions
+          .filter((s) => s.assignment_id === a.id && s.student_id === student.id)
+          .sort((x, y) => y.submitted_at.localeCompare(x.submitted_at))[0] ?? null;
+
+      return {
+        id: a.id,
+        code: a.code,
+        title: a.title,
+        type: a.type,
+        status: a.status ?? 'published',
+        time_limit_minutes: a.time_limit_minutes,
+        show_result_immediately: a.show_result_immediately,
+        question_count: qCount,
+        created_at: a.created_at,
+        latest_submission: latestSub
+          ? {
+              id: latestSub.id,
+              score_correct: latestSub.score_correct,
+              score_total: latestSub.score_total,
+              total_seconds: latestSub.total_seconds,
+              submitted_at: latestSub.submitted_at,
+              status: latestSub.status,
+            }
+          : null,
+      };
+    });
+
+  const vocabCards = snap.vocabCards
+    .filter((c) => c.student_id === student.id)
+    .sort((a, b) => a.next_review_at.localeCompare(b.next_review_at));
+
+  const recentSessions = (snap.vocabGameSessions ?? [])
+    .filter((g) => g.student_id === student.id)
+    .sort((a, b) => b.played_at.localeCompare(a.played_at))
+    .slice(0, 10);
+
+  return {
+    student: {
+      id: student.id,
+      name: student.name,
+      current_listening: student.current_listening,
+      current_reading: student.current_reading,
+      target_score: student.target_score,
+    },
+    assignments: publishedAssignments,
+    vocab_cards: vocabCards,
+    recent_game_sessions: recentSessions,
+  };
+}
+
+export function demoLoginStudentHub(pin: string): StudentHubPayload {
+  const snap = loadDemoSnapshot();
+  const cleanPin = pin.trim().toUpperCase();
+  if (!cleanPin) {
+    throw new Error('Vui lòng nhập mã PIN học sinh.');
+  }
+  const student = snap.students.find((s) => s.pin_code.trim().toUpperCase() === cleanPin);
+  if (!student) {
+    throw new Error('Mã PIN không chính xác. (Gợi ý Demo: 4601)');
+  }
+  return buildDemoStudentHubPayload(snap, student.id);
+}
+
+export function demoGetTeacherStudentHubPreview(studentId?: string | null): StudentHubPayload {
+  const snap = loadDemoSnapshot();
+  const target = studentId
+    ? snap.students.find((s) => s.id === studentId)
+    : snap.students[0];
+  if (!target) {
+    throw new Error('Không tìm thấy hồ sơ học sinh.');
+  }
+  return buildDemoStudentHubPayload(snap, target.id);
+}
+
+export function demoSaveVocabGameSession(params: {
+  pin: string;
+  gameType: VocabGameType;
+  score: number;
+  durationSeconds: number;
+  accuracy: number | null;
+  missedWords: string[];
+}): VocabGameSessionRecord {
+  const snap = loadDemoSnapshot();
+  const cleanPin = params.pin.trim().toUpperCase();
+  const student = snap.students.find((s) => s.pin_code.trim().toUpperCase() === cleanPin);
+  if (!student) {
+    throw new Error('Mã PIN học sinh không chính xác.');
+  }
+  const record: VocabGameSessionRecord = {
+    id: makeId('vgs'),
+    student_id: student.id,
+    game_type: params.gameType,
+    score: Math.max(0, Math.round(params.score)),
+    duration_seconds: Math.max(0, Math.round(params.durationSeconds)),
+    accuracy:
+      params.accuracy === null || Number.isNaN(params.accuracy)
+        ? null
+        : Number(params.accuracy.toFixed(2)),
+    missed_words: Array.from(new Set(params.missedWords.filter(Boolean))),
+    played_at: new Date().toISOString(),
+  };
+  snap.vocabGameSessions = [record, ...(snap.vocabGameSessions ?? [])];
+  saveDemoSnapshot(snap);
+  return record;
 }
 
 export function demoGetStudentVocabDeck(

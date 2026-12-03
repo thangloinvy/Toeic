@@ -1,0 +1,180 @@
+import React, { useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  ChevronDown,
+  ChevronUp,
+  Clock,
+  Gamepad2,
+  Target,
+} from 'lucide-react';
+import {
+  VocabCardRecord,
+  VocabGameSessionRecord,
+  VocabGameType,
+} from '../../types';
+import { aggregateTopMissedWords } from '../../utils/vocabGames';
+
+interface StudentSelfStudyReportProps {
+  sessions: VocabGameSessionRecord[];
+  vocabCards: VocabCardRecord[];
+}
+
+const GAME_LABELS: Record<VocabGameType, string> = {
+  word_search: 'Word Search',
+  match: 'Ghép thẻ (Match)',
+  gravity: 'Thiên thạch (Gravity)',
+};
+
+export const StudentSelfStudyReport: React.FC<StudentSelfStudyReportProps> = ({
+  sessions,
+  vocabCards,
+}) => {
+  const [expanded, setExpanded] = useState(true);
+
+  const topMissed = useMemo(
+    () => aggregateTopMissedWords(sessions, vocabCards, 8),
+    [sessions, vocabCards]
+  );
+
+  return (
+    <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+      <button
+        type="button"
+        onClick={() => setExpanded((v) => !v)}
+        className="w-full px-4 py-3 flex items-center justify-between gap-3 bg-indigo-50/50 hover:bg-indigo-50/80 transition-colors text-left"
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <Gamepad2 className="w-4 h-4 text-indigo-600 shrink-0" />
+          <span className="text-sm font-bold text-slate-900">
+            Hoạt động tự học &amp; Trò chơi của Học sinh
+          </span>
+          <span className="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-[11px] font-bold tabular-nums">
+            {sessions.length} ván đã chơi
+          </span>
+          {topMissed.length > 0 ? (
+            <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[11px] font-bold tabular-nums">
+              {topMissed.length} từ hay nhầm
+            </span>
+          ) : null}
+        </div>
+        {expanded ? (
+          <ChevronUp className="w-4 h-4 text-slate-500" />
+        ) : (
+          <ChevronDown className="w-4 h-4 text-slate-500" />
+        )}
+      </button>
+
+      {expanded ? (
+        <div className="p-4 border-t border-slate-200 space-y-4">
+          {sessions.length === 0 ? (
+            <p className="text-xs text-slate-500 text-center py-3">
+              Học sinh chưa có lượt chơi game từ vựng nào trên Cổng Học sinh (<code>/student</code>).
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+              {/* Top từ hay gõ sai / ghép nhầm */}
+              <div className="lg:col-span-5 p-3.5 rounded-xl bg-rose-50/50 border border-rose-200 space-y-2.5">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-rose-800">
+                  <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+                  <span>Top từ học sinh hay gõ sai / ghép nhầm trong game</span>
+                </div>
+
+                {topMissed.length === 0 ? (
+                  <p className="text-xs text-emerald-700 font-medium">
+                    Học sinh chưa mắc lỗi từ vựng nào trong các ván gần đây.
+                  </p>
+                ) : (
+                  <div className="flex flex-wrap gap-2">
+                    {topMissed.map((item) => (
+                      <div
+                        key={item.word}
+                        className="px-2.5 py-1.5 rounded-lg bg-white border border-rose-200 text-xs flex items-center gap-1.5 shadow-2xs"
+                        title={
+                          item.card
+                            ? `Nghĩa TOEIC: ${item.card.toeic_meaning}`
+                            : undefined
+                        }
+                      >
+                        <span className="font-extrabold text-slate-900">
+                          {item.word}
+                        </span>
+                        {item.card?.toeic_meaning ? (
+                          <span className="text-[11px] text-slate-500 max-w-[140px] truncate">
+                            ({item.card.toeic_meaning})
+                          </span>
+                        ) : null}
+                        <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 text-[10px] font-extrabold tabular-nums">
+                          Sai {item.count}×
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <p className="text-[11px] text-rose-700/80">
+                  Gợi ý: Giáo viên nên ưu tiên hỏi lại các từ trên trong 5 phút kiểm tra miệng đầu buổi học tới.
+                </p>
+              </div>
+
+              {/* Bảng lịch sử các ván game */}
+              <div className="lg:col-span-7 border border-slate-200 rounded-xl overflow-hidden">
+                <div className="overflow-x-auto max-h-56">
+                  <table className="w-full text-xs text-left">
+                    <thead className="bg-slate-50 text-slate-500 border-b border-slate-200">
+                      <tr>
+                        <th className="px-3 py-2 font-semibold">Thời gian</th>
+                        <th className="px-3 py-2 font-semibold">Trò chơi</th>
+                        <th className="px-3 py-2 font-semibold">Điểm / Thời lượng</th>
+                        <th className="px-3 py-2 font-semibold">Chính xác</th>
+                        <th className="px-3 py-2 font-semibold">Từ nhầm</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {sessions.slice(0, 10).map((gs) => (
+                        <tr key={gs.id} className="hover:bg-slate-50/70">
+                          <td className="px-3 py-2 text-slate-500 whitespace-nowrap tabular-nums">
+                            {new Date(gs.played_at).toLocaleString('vi-VN', {
+                              day: '2-digit',
+                              month: '2-digit',
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            })}
+                          </td>
+                          <td className="px-3 py-2 font-bold text-slate-800 whitespace-nowrap">
+                            {GAME_LABELS[gs.game_type] ?? gs.game_type}
+                          </td>
+                          <td className="px-3 py-2 whitespace-nowrap tabular-nums">
+                            <span className="font-bold text-indigo-700">{gs.score} đ</span>
+                            <span className="text-slate-400 mx-1">•</span>
+                            <span className="inline-flex items-center gap-0.5 text-slate-600">
+                              <Clock className="w-3 h-3" />
+                              {gs.duration_seconds}s
+                            </span>
+                          </td>
+                          <td className="px-3 py-2 whitespace-nowrap tabular-nums">
+                            {gs.accuracy !== null ? (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-semibold">
+                                <Target className="w-3 h-3" />
+                                {Math.round(gs.accuracy)}%
+                              </span>
+                            ) : (
+                              '—'
+                            )}
+                          </td>
+                          <td className="px-3 py-2 text-rose-700 font-medium max-w-[180px] truncate">
+                            {gs.missed_words?.length > 0
+                              ? gs.missed_words.join(', ')
+                              : 'Không sai'}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      ) : null}
+    </div>
+  );
+};

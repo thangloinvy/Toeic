@@ -22,6 +22,7 @@ import {
 import {
   dataService,
   getExamDraftStorageKey,
+  loadStudentSession,
   saveStudentSession,
 } from '../../services/dataService';
 import { loadDemoSnapshot } from '../../services/demoStore';
@@ -56,6 +57,7 @@ interface StudentExamPortalProps {
   assignmentCode: string | null;
   isPreviewMode?: boolean;
   onGoToTeacherPortal: () => void;
+  onGoToStudentHub?: () => void;
   onGoToVocabPortal?: (studentId?: string | null) => void;
   onSelectAssignmentCode: (code: string) => void;
   onNotify?: (msg: string, type?: 'success' | 'info' | 'error') => void;
@@ -104,6 +106,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
   assignmentCode,
   isPreviewMode = false,
   onGoToTeacherPortal,
+  onGoToStudentHub,
   onGoToVocabPortal,
   onSelectAssignmentCode,
   onNotify,
@@ -346,25 +349,82 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
 
     dataService
       .getAssignmentPublicInfo(activeCode)
-      .then((info) => {
+      .then(async (info) => {
         if (cancelled) return;
         setPublicInfo(info);
         if (!info) {
           setInfoError(`Không tìm thấy bài tập có mã "${activeCode}".`);
-        } else {
-          const saved = localStorage.getItem(draftKey(activeCode));
-          if (saved) {
-            try {
-              const parsed = JSON.parse(saved) as ExamDraftState;
-              if (parsed?.pin) {
-                setHasSavedDraft(true);
-                setPin(parsed.pin);
-              }
-            } catch {
-              setHasSavedDraft(false);
+          return;
+        }
+
+        let detectedPin = '';
+        const saved = localStorage.getItem(draftKey(activeCode));
+        if (saved) {
+          try {
+            const parsed = JSON.parse(saved) as ExamDraftState;
+            if (parsed?.pin) {
+              setHasSavedDraft(true);
+              detectedPin = parsed.pin.trim();
+              setPin(detectedPin);
             }
-          } else {
+          } catch {
             setHasSavedDraft(false);
+          }
+        } else {
+          setHasSavedDraft(false);
+        }
+
+        // Tự động bỏ qua bước nhập lại mã PIN nếu học sinh đã đăng nhập Cổng Học sinh (/student)
+        const hubSession = loadStudentSession();
+        const sessionPin = hubSession?.pin?.trim() || '';
+        if (sessionPin && (info.status ?? 'published') === 'published') {
+          setPin(sessionPin);
+          try {
+            const payload = await dataService.startStudentExam(activeCode, sessionPin);
+            if (cancelled) return;
+            setExamPayload(payload);
+            saveStudentSession(payload.student.id, sessionPin);
+
+            const rawDraft = localStorage.getItem(draftKey(payload.assignment.code));
+            if (rawDraft) {
+              try {
+                const draft = JSON.parse(rawDraft) as ExamDraftState;
+                if (draft.pin?.trim().toUpperCase() === sessionPin.toUpperCase()) {
+                  setStartedAt(draft.startedAt || new Date().toISOString());
+                  setCurrentIndex(
+                    Math.min(draft.currentIndex ?? 0, Math.max(0, payload.questions.length - 1))
+                  );
+                  setElapsedTotal(draft.elapsedTotal ?? 0);
+                  setAnswers(draft.answers ?? {});
+                  setInitialOptions(draft.initialOptions ?? {});
+                  setLuckyGuesses(draft.luckyGuesses ?? {});
+                  setTimeSpentByQ(draft.timeSpentByQ ?? {});
+                  setAnswerChanges(draft.answerChanges ?? {});
+                  setAudioReplays(draft.audioReplays ?? {});
+                  setTabSwitchCount(draft.tabSwitchCount ?? 0);
+                  setTimeLogByPart(draft.timeLogByPart ?? {});
+                  setPhase('taking');
+                  return;
+                }
+              } catch {
+                // ignore corrupt draft
+              }
+            }
+
+            setStartedAt(new Date().toISOString());
+            setCurrentIndex(0);
+            setElapsedTotal(0);
+            setAnswers({});
+            setInitialOptions({});
+            setLuckyGuesses({});
+            setTimeSpentByQ({});
+            setAnswerChanges({});
+            setAudioReplays({});
+            setTabSwitchCount(0);
+            setTimeLogByPart({});
+            setPhase('taking');
+          } catch {
+            // Nếu mã PIN phiên cũ không thuộc bài tập này -> hiện màn hình nhập PIN bình thường
           }
         }
       })
@@ -674,7 +734,16 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
               </div>
             </div>
             <div className="flex items-center gap-3">
-              {onGoToVocabPortal ? (
+              {onGoToStudentHub ? (
+                <button
+                  type="button"
+                  onClick={onGoToStudentHub}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-lg hover:bg-indigo-100"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>Cổng Học sinh</span>
+                </button>
+              ) : onGoToVocabPortal ? (
                 <button
                   type="button"
                   onClick={() => onGoToVocabPortal(null)}
@@ -969,17 +1038,29 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                   <span>Làm lại từ đầu (Preview)</span>
                 </button>
               ) : (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPhase('pin');
-                    setPin('');
-                    setSubmitResult(null);
-                  }}
-                  className="px-4 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50"
-                >
-                  Làm bài khác
-                </button>
+                <>
+                  {onGoToStudentHub ? (
+                    <button
+                      type="button"
+                      onClick={onGoToStudentHub}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700"
+                    >
+                      <ArrowLeft className="w-3.5 h-3.5" />
+                      <span>Về Cổng Học sinh</span>
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPhase('pin');
+                      setPin('');
+                      setSubmitResult(null);
+                    }}
+                    className="px-4 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50"
+                  >
+                    Làm bài khác
+                  </button>
+                </>
               )}
               <button
                 type="button"

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowRight, Database, Lock, Mail, Sparkles, UserCheck } from 'lucide-react';
+import { ArrowRight, Database, GraduationCap, Lock, Mail, Sparkles, UserCheck } from 'lucide-react';
 import { DEMO_TEACHER_ACCOUNT } from '../../data/demoSeed';
 import { dataService } from '../../services/dataService';
 import { TeacherProfile } from '../../types';
@@ -7,12 +7,14 @@ import { SupabaseSettingsModal } from './SupabaseSettingsModal';
 
 interface TeacherLoginProps {
   onLoginSuccess: (profile: TeacherProfile) => void;
+  onOpenStudentHub: () => void;
   onOpenStudentDemo: (code: string) => void;
   onNotify: (msg: string) => void;
 }
 
 export const TeacherLogin: React.FC<TeacherLoginProps> = ({
   onLoginSuccess,
+  onOpenStudentHub,
   onOpenStudentDemo,
   onNotify,
 }) => {
@@ -197,23 +199,42 @@ export const TeacherLogin: React.FC<TeacherLoginProps> = ({
           )}
         </div>
 
-        {/* Shortcut to Student Portal for quick testing */}
-        <div className="bg-white border border-slate-200 rounded-xl p-4 flex items-center justify-between gap-3">
-          <div>
-            <div className="text-xs font-semibold text-slate-800">Bạn là học sinh làm bài?</div>
-            <div className="text-[11px] text-slate-500">
-              Vào Cổng Học sinh với mã bài <code className="font-mono">HW-460</code> /{' '}
-              <code className="font-mono">DRILL-P5</code> (PIN: 4601)
+        {/* Prominent Student Hub Entry Card */}
+        <div className="bg-indigo-600 text-white rounded-2xl p-4 sm:p-5 shadow-xs space-y-3">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-start gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
+                <GraduationCap className="w-5 h-5 text-white" />
+              </div>
+              <div>
+                <div className="text-sm font-extrabold">Dành cho Học sinh tự học</div>
+                <div className="text-xs text-indigo-100 mt-0.5 leading-relaxed">
+                  Nhập mã PIN 4 số để xem toàn bộ bài tập, ôn Flashcard SRS &amp; chơi 3 game từ vựng.
+                </div>
+              </div>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={() => onOpenStudentDemo('DRILL-P5')}
-            className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg hover:bg-emerald-100 shrink-0"
-          >
-            <span>Vào thi thử</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </button>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={onOpenStudentHub}
+              className="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-xs sm:text-sm font-extrabold text-indigo-950 bg-white hover:bg-indigo-50 rounded-xl transition-colors"
+            >
+              <span>Vào Cổng Học sinh</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+
+            {!isLive ? (
+              <button
+                type="button"
+                onClick={() => onOpenStudentDemo('DRILL-P5')}
+                className="px-3 py-2.5 text-xs font-semibold text-indigo-100 bg-white/10 hover:bg-white/20 rounded-xl transition-colors"
+              >
+                Thi thử nhanh (DRILL-P5)
+              </button>
+            ) : null}
+          </div>
         </div>
       </div>
 

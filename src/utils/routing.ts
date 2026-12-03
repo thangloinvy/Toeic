@@ -1,5 +1,5 @@
 export interface ParsedRoute {
-  portal: 'teacher' | 'student' | 'student_vocab';
+  portal: 'teacher' | 'student' | 'student_vocab' | 'student_hub';
   assignmentCode: string | null;
   studentId?: string | null;
   isPreview: boolean;
@@ -17,6 +17,27 @@ export function parseCurrentRoute(): ParsedRoute {
   const hashParams = new URLSearchParams(hashQueryPart);
   const isPreview =
     params.get('mode') === 'preview' || hashParams.get('mode') === 'preview';
+  const queryStudentId = params.get('studentId') || hashParams.get('studentId') || null;
+
+  const studentHubHashMatch = window.location.hash.match(/^#\/student(?:\/|\?|$)/i);
+  if (studentHubHashMatch) {
+    return {
+      portal: 'student_hub',
+      assignmentCode: null,
+      studentId: queryStudentId,
+      isPreview,
+    };
+  }
+
+  const studentHubPathMatch = window.location.pathname.match(/\/student\/?$/i);
+  if (studentHubPathMatch || params.get('portal') === 'student_hub') {
+    return {
+      portal: 'student_hub',
+      assignmentCode: null,
+      studentId: queryStudentId,
+      isPreview,
+    };
+  }
 
   const vocabHashMatch = window.location.hash.match(/^#\/vocab(?:\/([^/?#]+))?/i);
   if (vocabHashMatch) {
@@ -96,12 +117,30 @@ export function buildStudentVocabLink(
   return `${window.location.origin}${basePath}${previewSuffix}`;
 }
 
+export function buildStudentHubLink(options?: {
+  preview?: boolean;
+  studentId?: string | null;
+}): string {
+  const queryParts: string[] = [];
+  if (options?.preview) queryParts.push('mode=preview');
+  if (options?.studentId) {
+    queryParts.push(`studentId=${encodeURIComponent(options.studentId)}`);
+  }
+  const suffix = queryParts.length > 0 ? `?${queryParts.join('&')}` : '';
+  const basePath = `/student${suffix}`;
+  if (typeof window === 'undefined') return basePath;
+  if (window.location.protocol === 'file:') {
+    const base = window.location.href.split('?')[0].split('#')[0];
+    return `${base}#${basePath}`;
+  }
+  return `${window.location.origin}${basePath}`;
+}
+
 export function navigateToPath(path: string): void {
   if (typeof window === 'undefined') return;
   if (window.location.protocol === 'file:') {
-    if (path.startsWith('/exam/')) {
-      const code = path.slice('/exam/'.length);
-      window.location.hash = `#/exam/${code}`;
+    if (path.startsWith('/exam/') || path.startsWith('/student') || path.startsWith('/vocab')) {
+      window.location.hash = `#${path}`;
     } else {
       window.location.hash = '';
       const cleanUrl = window.location.href.split('?')[0].split('#')[0];

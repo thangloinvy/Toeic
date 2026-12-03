@@ -23,6 +23,7 @@ import {
   VocabBulkImportMode,
   VocabBulkImportResult,
   VocabCardRecord,
+  VocabGameSessionRecord,
   VocabMediaType,
 } from '../../types';
 import { normalizeMediaUrl } from '../../utils/vocabMedia';
@@ -40,7 +41,7 @@ import {
   saveStudyDirection,
   speakEnglishWord,
 } from '../../utils/vocabStudy';
-import { buildStudentVocabLink } from '../../utils/routing';
+import { buildStudentHubLink } from '../../utils/routing';
 import {
   ReverseRecallCardBack,
   ReverseRecallCardFront,
@@ -60,9 +61,11 @@ import {
 import { ConfirmModal } from '../ui/ConfirmModal';
 import { Modal } from '../ui/Modal';
 import { BulkImportVocabModal } from './BulkImportVocabModal';
+import { StudentSelfStudyReport } from './StudentSelfStudyReport';
 
 interface TeacherVocabTabProps {
   vocabCards: VocabCardRecord[];
+  vocabGameSessions?: VocabGameSessionRecord[];
   students: StudentRecord[];
   onUpsertCard: (
     card: Omit<VocabCardRecord, 'id' | 'created_at'> & { id?: string }
@@ -83,6 +86,7 @@ function formatClock(sec: number): string {
 
 export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
   vocabCards,
+  vocabGameSessions = [],
   students,
   onUpsertCard,
   onBulkImportCards,
@@ -665,36 +669,49 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  const previewLink = buildStudentVocabLink(students[0].id, { preview: true });
-                  window.open(previewLink, '_blank', 'noopener');
+                  const stu = students[0];
+                  const hubPreviewLink = buildStudentHubLink({
+                    preview: true,
+                    studentId: stu.id,
+                  });
+                  window.open(hubPreviewLink, '_blank', 'noopener');
                 }}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold text-amber-900 bg-amber-50 border border-amber-300 rounded-lg hover:bg-amber-100"
-                title="Mở ngay chế độ Xem thử cổng học SRS (bỏ qua mã PIN)"
+                title="Mở Cổng Học sinh (/student) ở chế độ Xem thử — không lưu dữ liệu thử vào Database"
               >
                 <Eye className="w-4 h-4" />
-                <span>Xem thử cổng học SRS (Preview)</span>
+                <span>Xem thử Cổng Học sinh (Preview)</span>
               </button>
+
               <button
                 type="button"
                 onClick={() => {
                   const stu = students[0];
-                  const link = buildStudentVocabLink(stu.id);
-                  const msg = `Chào ${stu.name}, em vào link này để ôn từ vựng SRS hàng ngày nhé:\n• Link học từ vựng: ${link}\n• Mã PIN của em: ${stu.pin_code}`;
+                  const hubLink = buildStudentHubLink();
+                  const msg = `Chào ${stu.name}, đây là Cổng tự học TOEIC 1-1 của em (xem toàn bộ bài tập, ôn Flashcard SRS & chơi 3 game từ vựng):\n• Link Cổng Học sinh: ${hubLink}\n• Mã PIN đăng nhập của em: ${stu.pin_code}`;
                   navigator.clipboard
                     ?.writeText(msg)
-                    .then(() => onNotify?.('Đã copy Link học SRS + Mã PIN gửi Học sinh!'))
-                    .catch(() => onNotify?.(`Link học từ vựng: ${link}`, 'info'));
+                    .then(() =>
+                      onNotify?.('Đã copy Link Cổng Học sinh + Mã PIN để gửi qua Zalo!')
+                    )
+                    .catch(() => onNotify?.(`Link Cổng Học sinh: ${hubLink}`, 'info'));
                 }}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-lg hover:bg-indigo-100"
-                title="Copy link học từ vựng kèm mã PIN gửi cho học sinh"
+                title="Copy link /student kèm tin nhắn mẫu và mã PIN gửi 1 lần qua Zalo"
               >
                 <Copy className="w-4 h-4" />
-                <span>Copy Link gửi Học sinh</span>
+                <span>Copy Link Cổng Học sinh</span>
               </button>
             </>
           ) : null}
         </div>
       </div>
+
+      {/* Khối đồng bộ báo cáo hoạt động tự học & trò chơi của Học sinh */}
+      <StudentSelfStudyReport
+        sessions={vocabGameSessions}
+        vocabCards={vocabCards}
+      />
 
       <div className="bg-white border border-slate-200 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3">
         <div className="relative flex-1 min-w-[220px]">

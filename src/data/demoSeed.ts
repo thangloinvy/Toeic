@@ -643,4 +643,26 @@ export const INITIAL_DEMO_SNAPSHOT: WorkspaceSnapshot = {
       created_at: '2026-11-21T10:00:00.000Z',
     },
   ],
+  vocabGameSessions: [
+    {
+      id: 'vgs-01',
+      student_id: 'stu-01',
+      game_type: 'match',
+      score: 640,
+      duration_seconds: 26,
+      accuracy: 85.7,
+      missed_words: ['address', 'subject to'],
+      played_at: '2026-12-02T20:15:00.000Z',
+    },
+    {
+      id: 'vgs-02',
+      student_id: 'stu-01',
+      game_type: 'gravity',
+      score: 920,
+      duration_seconds: 68,
+      accuracy: 88.9,
+      missed_words: ['address'],
+      played_at: '2026-12-02T20:22:00.000Z',
+    },
+  ],
 };

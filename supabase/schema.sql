@@ -932,10 +932,271 @@ $$;
 
 grant execute on function public.get_teacher_vocab_preview(uuid) to authenticated;
 
--- Làm mới PostgREST schema cache ngay sau khi chạy migration
-notify pgrst, 'reload schema';
+-- 9) Bảng lịch sử chơi game từ vựng (Vocab Arcade) & Cổng tự học Học sinh (/student)
+create table if not exists public.vocab_game_sessions (
+  id uuid primary key default gen_random_uuid(),
+  student_id uuid not null references public.students(id) on delete cascade,
+  game_type text not null check (game_type in ('word_search', 'match', 'gravity')),
+  score int not null default 0,
+  duration_seconds int not null default 0,
+  accuracy numeric(5,2),
+  missed_words jsonb default '[]'::jsonb,
+  played_at timestamptz not null default now()
+);
 
--- Bật Supabase Realtime cho bảng submissions để Cổng Giáo viên nhận bài nộp ngay lập tức
+create index if not exists idx_vocab_game_sessions_student_played
+  on public.vocab_game_sessions(student_id, played_at desc);
+
+alter table public.vocab_game_sessions enable row level security;
+
+grant select, insert, update, delete on public.vocab_game_sessions to authenticated;
+
+drop policy if exists "Teacher views and manages vocab game sessions of own students" on public.vocab_game_sessions;
+create policy "Teacher views and manages vocab game sessions of own students"
+  on public.vocab_game_sessions for all
+  to authenticated
+  using (
+    exists (
+      select 1 from public.students s
+      where s.id = vocab_game_sessions.student_id and s.teacher_id = auth.uid()
+    )
+  )
+  with check (
+    exists (
+      select 1 from public.students s
+      where s.id = vocab_game_sessions.student_id and s.teacher_id = auth.uid()
+    )
+  );
+
+create or replace function public.login_student_hub(p_pin text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_student record;
+  v_assignments jsonb;
+  v_cards jsonb;
+  v_game_sessions jsonb;
+begin
+  if p_pin is null or trim(p_pin) = '' then
+    raise exception 'Vui lòng nhập mã PIN học sinh.';
+  end if;
+
+  select * into v_student
+  from public.students
+  where trim(upper(pin_code)) = trim(upper(p_pin))
+  order by created_at asc
+  limit 1;
+
+  if v_student is null then
+    raise exception 'Mã PIN không chính xác. Vui lòng kiểm tra lại.';
+  end if;
+
+  select coalesce(jsonb_agg(row_data order by created_at desc), '[]'::jsonb)
+  into v_assignments
+  from (
+    select
+      a.created_at,
+      jsonb_build_object(
+        'id', a.id,
+        'code', a.code,
+        'title', a.title,
+        'type', a.type,
+        'status', coalesce(a.status, 'published'),
+        'time_limit_minutes', a.time_limit_minutes,
+        'show_result_immediately', a.show_result_immediately,
+        'created_at', a.created_at,
+        'question_count', (
+          select count(*)::int from public.questions q where q.assignment_id = a.id
+        ),
+        'latest_submission', (
+          select jsonb_build_object(
+            'id', s.id,
+            'score_correct', s.score_correct,
+            'score_total', s.score_total,
+            'total_seconds', s.total_seconds,
+            'submitted_at', s.submitted_at,
+            'status', s.status
+          )
+          from public.submissions s
+          where s.assignment_id = a.id and s.student_id = v_student.id
+          order by s.submitted_at desc
+          limit 1
+        )
+      ) as row_data
+    from public.assignments a
+    where coalesce(a.status, 'published') = 'published'
+      and (
+        a.student_id = v_student.id
+        or (a.student_id is null and a.teacher_id = v_student.teacher_id)
+      )
+  ) sub_assign;
+
+  select coalesce(jsonb_agg(
+    jsonb_build_object(
+      'id', c.id,
+      'student_id', c.student_id,
+      'word', c.word,
+      'part_of_speech', coalesce(c.part_of_speech, ''),
+      'common_trap_meaning', c.common_trap_meaning,
+      'toeic_meaning', c.toeic_meaning,
+      'example_sentence', c.example_sentence,
+      'media_url', c.media_url,
+      'media_type', c.media_type,
+      'source_label', c.source_label,
+      'cohort', c.cohort,
+      'next_review_at', c.next_review_at,
+      'mastery_level', c.mastery_level,
+      'created_at', c.created_at
+    ) order by c.next_review_at asc
+  ), '[]'::jsonb)
+  into v_cards
+  from public.vocab_cards c
+  where c.student_id = v_student.id;
+
+  select coalesce(jsonb_agg(row_game order by played_at desc), '[]'::jsonb)
+  into v_game_sessions
+  from (
+    select
+      g.played_at,
+      jsonb_build_object(
+        'id', g.id,
+        'student_id', g.student_id,
+        'game_type', g.game_type,
+        'score', g.score,
+        'duration_seconds', g.duration_seconds,
+        'accuracy', g.accuracy,
+        'missed_words', coalesce(g.missed_words, '[]'::jsonb),
+        'played_at', g.played_at
+      ) as row_game
+    from public.vocab_game_sessions g
+    where g.student_id = v_student.id
+    order by g.played_at desc
+    limit 10
+  ) sub_games;
+
+  return jsonb_build_object(
+    'student', jsonb_build_object(
+      'id', v_student.id,
+      'name', v_student.name,
+      'current_listening', v_student.current_listening,
+      'current_reading', v_student.current_reading,
+      'target_score', v_student.target_score
+    ),
+    'assignments', v_assignments,
+    'vocab_cards', v_cards,
+    'recent_game_sessions', v_game_sessions
+  );
+end;
+$$;
+
+create or replace function public.save_vocab_game_session(
+  p_pin text,
+  p_game_type text,
+  p_score int,
+  p_duration_seconds int,
+  p_accuracy numeric default null,
+  p_missed_words jsonb default '[]'::jsonb
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_student record;
+  v_session public.vocab_game_sessions;
+begin
+  if p_pin is null or trim(p_pin) = '' then
+    raise exception 'Mã PIN không hợp lệ.';
+  end if;
+
+  if p_game_type not in ('word_search', 'match', 'gravity') then
+    raise exception 'Loại trò chơi không hợp lệ.';
+  end if;
+
+  select * into v_student
+  from public.students
+  where trim(upper(pin_code)) = trim(upper(p_pin))
+  order by created_at asc
+  limit 1;
+
+  if v_student is null then
+    raise exception 'Mã PIN học sinh không chính xác.';
+  end if;
+
+  insert into public.vocab_game_sessions (
+    student_id,
+    game_type,
+    score,
+    duration_seconds,
+    accuracy,
+    missed_words
+  )
+  values (
+    v_student.id,
+    p_game_type,
+    greatest(0, coalesce(p_score, 0)),
+    greatest(0, coalesce(p_duration_seconds, 0)),
+    p_accuracy,
+    coalesce(p_missed_words, '[]'::jsonb)
+  )
+  returning * into v_session;
+
+  return jsonb_build_object(
+    'id', v_session.id,
+    'student_id', v_session.student_id,
+    'game_type', v_session.game_type,
+    'score', v_session.score,
+    'duration_seconds', v_session.duration_seconds,
+    'accuracy', v_session.accuracy,
+    'missed_words', coalesce(v_session.missed_words, '[]'::jsonb),
+    'played_at', v_session.played_at
+  );
+end;
+$$;
+
+create or replace function public.get_teacher_student_hub_preview(p_student_id uuid default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_student record;
+begin
+  if auth.uid() is null then
+    raise exception 'Vui lòng đăng nhập tài khoản Giáo viên.';
+  end if;
+
+  if p_student_id is not null then
+    select * into v_student
+    from public.students
+    where id = p_student_id and teacher_id = auth.uid()
+    limit 1;
+  else
+    select * into v_student
+    from public.students
+    where teacher_id = auth.uid()
+    order by created_at asc
+    limit 1;
+  end if;
+
+  if v_student is null then
+    raise exception 'Không tìm thấy hồ sơ học sinh.';
+  end if;
+
+  return public.login_student_hub(v_student.pin_code);
+end;
+$$;
+
+grant execute on function public.login_student_hub(text) to anon, authenticated;
+grant execute on function public.save_vocab_game_session(text, text, int, int, numeric, jsonb) to anon, authenticated;
+grant execute on function public.get_teacher_student_hub_preview(uuid) to authenticated;
+
+-- Bật Supabase Realtime cho bảng submissions và vocab_game_sessions
 do $$
 begin
   if not exists (
@@ -946,5 +1207,17 @@ begin
   ) then
     alter publication supabase_realtime add table public.submissions;
   end if;
+
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'vocab_game_sessions'
+  ) then
+    alter publication supabase_realtime add table public.vocab_game_sessions;
+  end if;
 end $$;
+
+-- Làm mới PostgREST schema cache ngay sau khi chạy migration
+notify pgrst, 'reload schema';
 

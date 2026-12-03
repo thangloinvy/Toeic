@@ -10,7 +10,7 @@ import {
   Sparkles,
   Volume2,
 } from 'lucide-react';
-import { dataService, loadStudentSession } from '../../services/dataService';
+import { dataService, loadStudentSession, saveStudentSession } from '../../services/dataService';
 import { VocabCardRecord } from '../../types';
 import {
   AUTO_SPEAK_FLIP_STORAGE_KEY,
@@ -40,6 +40,13 @@ import { VocabMediaPreview } from '../vocab/VocabMediaPreview';
 interface StudentVocabPortalProps {
   studentId?: string | null;
   isPreviewMode?: boolean;
+  embedded?: boolean;
+  embeddedStudent?: { id: string; name: string } | null;
+  embeddedCards?: VocabCardRecord[];
+  embeddedPin?: string;
+  focusWords?: string[] | null;
+  onClearFocusWords?: () => void;
+  onCardsChange?: (cards: VocabCardRecord[]) => void;
   onGoToExamPortal: () => void;
   onGoToTeacherPortal: () => void;
   onNotify?: (msg: string, type?: 'success' | 'info' | 'error') => void;
@@ -48,15 +55,22 @@ interface StudentVocabPortalProps {
 export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
   studentId,
   isPreviewMode = false,
+  embedded = false,
+  embeddedStudent = null,
+  embeddedCards,
+  embeddedPin = '',
+  focusWords = null,
+  onClearFocusWords,
+  onCardsChange,
   onGoToExamPortal,
   onGoToTeacherPortal,
   onNotify,
 }) => {
-  const [pin, setPin] = useState('');
+  const [pin, setPin] = useState(embeddedPin);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [student, setStudent] = useState<{ id: string; name: string } | null>(null);
-  const [allCards, setAllCards] = useState<VocabCardRecord[]>([]);
+  const [student, setStudent] = useState<{ id: string; name: string } | null>(embeddedStudent);
+  const [allCards, setAllCards] = useState<VocabCardRecord[]>(embeddedCards ?? []);
   const [liveClassGrading, setLiveClassGrading] = useState(false);
 
   // Active SRS Study Queue
@@ -127,8 +141,17 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
     });
   };
 
+  // Đồng bộ dữ liệu khi nhúng trực tiếp trong StudentHub (/student)
+  useEffect(() => {
+    if (!embedded) return;
+    if (embeddedStudent) setStudent(embeddedStudent);
+    if (embeddedCards) setAllCards(embeddedCards);
+    if (embeddedPin) setPin(embeddedPin);
+  }, [embedded, embeddedStudent, embeddedCards, embeddedPin]);
+
   // Auto-load khi ở chế độ Preview (giáo viên) hoặc đã có session PIN từ bài tập
   useEffect(() => {
+    if (embedded) return;
     let cancelled = false;
     if (isPreviewMode) {
       setLoading(true);
@@ -176,7 +199,7 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [isPreviewMode, studentId]);
+  }, [embedded, isPreviewMode, studentId]);
 
   const dueCards = useMemo(() => {
     const nowMs = Date.now();
@@ -217,6 +240,7 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
     setError('');
     try {
       const payload = await dataService.getStudentVocabDeck(pin.trim(), studentId);
+      saveStudentSession(payload.student.id, pin.trim());
       setStudent(payload.student);
       setAllCards(payload.cards);
       setStudyMode('idle');
@@ -227,16 +251,30 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
     }
   };
 
-  const startSession = (cardsToStudy: VocabCardRecord[]) => {
-    if (cardsToStudy.length === 0) return;
-    setStudyQueue(cardsToStudy);
-    setMixedDirections(buildMixedDirectionsForQueue(cardsToStudy));
-    setCurrentIdx(0);
-    setFlipped(false);
-    setReviewedCount(0);
-    resetCardInteractionState();
-    setStudyMode('studying');
-  };
+  const startSession = useCallback(
+    (cardsToStudy: VocabCardRecord[]) => {
+      if (cardsToStudy.length === 0) return;
+      setStudyQueue(cardsToStudy);
+      setMixedDirections(buildMixedDirectionsForQueue(cardsToStudy));
+      setCurrentIdx(0);
+      setFlipped(false);
+      setReviewedCount(0);
+      resetCardInteractionState();
+      setStudyMode('studying');
+    },
+    [resetCardInteractionState]
+  );
+
+  // Tự động mở ngay bộ thẻ lọc theo các từ vừa sai trong game (Vocab Arcade)
+  useEffect(() => {
+    if (!focusWords || focusWords.length === 0 || allCards.length === 0) return;
+    const lowerSet = new Set(focusWords.map((w) => w.trim().toLowerCase()));
+    const matched = allCards.filter((c) => lowerSet.has(c.word.trim().toLowerCase()));
+    if (matched.length > 0) {
+      startSession(matched);
+    }
+    onClearFocusWords?.();
+  }, [focusWords, allCards, startSession, onClearFocusWords]);
 
   const handleSubmitTypedAnswer = () => {
     if (!currentCard || !typedAnswer.trim()) return;
@@ -298,7 +336,11 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
             nextReviewIso
           );
         }
-        setAllCards((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+        setAllCards((prev) => {
+          const next = prev.map((c) => (c.id === updated.id ? updated : c));
+          onCardsChange?.(next);
+          return next;
+        });
         setReviewedCount((n) => n + 1);
 
         let nextQueue = [...studyQueue];
@@ -335,6 +377,7 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
       liveClassGrading,
       pin,
       resetCardInteractionState,
+      onCardsChange,
       onNotify,
     ]
   );
@@ -465,9 +508,15 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col">
+    <div className={embedded ? 'space-y-4' : 'min-h-screen bg-slate-50 flex flex-col'}>
       {isPreviewMode ? (
-        <div className="bg-amber-500 text-slate-950 px-4 sm:px-6 py-2 border-b border-amber-600/30">
+        <div
+          className={
+            embedded
+              ? 'bg-amber-50 border border-amber-300 text-amber-950 px-4 py-2.5 rounded-2xl'
+              : 'bg-amber-500 text-slate-950 px-4 sm:px-6 py-2 border-b border-amber-600/30'
+          }
+        >
           <div className="max-w-3xl mx-auto flex flex-wrap items-center justify-between gap-2 text-xs">
             <span className="font-extrabold inline-flex items-center gap-1.5">
               <Eye className="w-4 h-4 shrink-0" />
@@ -495,34 +544,42 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
         </div>
       ) : null}
 
-      <header className="bg-white border-b border-slate-200 px-4 sm:px-6 py-3">
-        <div className="max-w-3xl mx-auto flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center">
-              <Layers className="w-4 h-4" />
-            </div>
-            <div>
-              <div className="text-sm font-bold text-slate-900">
-                Học Từ Vựng SRS • {student.name}
+      {!embedded ? (
+        <header className="bg-white border-b border-slate-200 px-4 sm:px-6 py-3">
+          <div className="max-w-3xl mx-auto flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center">
+                <Layers className="w-4 h-4" />
               </div>
-              <div className="text-[11px] text-slate-500">
-                Tổng {allCards.length} thẻ • Space lật thẻ • Phím 1–4 đánh giá nhanh
+              <div>
+                <div className="text-sm font-bold text-slate-900">
+                  Học Từ Vựng SRS • {student.name}
+                </div>
+                <div className="text-[11px] text-slate-500">
+                  Tổng {allCards.length} thẻ • Space lật thẻ • Phím 1–4 đánh giá nhanh
+                </div>
               </div>
             </div>
+
+            <button
+              type="button"
+              onClick={onGoToExamPortal}
+              className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 hover:text-slate-900"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Cổng Làm Bài</span>
+            </button>
           </div>
+        </header>
+      ) : null}
 
-          <button
-            type="button"
-            onClick={onGoToExamPortal}
-            className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 hover:text-slate-900"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Cổng Làm Bài</span>
-          </button>
-        </div>
-      </header>
-
-      <main className="flex-1 max-w-3xl w-full mx-auto px-4 sm:px-6 py-6 space-y-5">
+      <main
+        className={
+          embedded
+            ? 'w-full space-y-5'
+            : 'flex-1 max-w-3xl w-full mx-auto px-4 sm:px-6 py-6 space-y-5'
+        }
+      >
         {studyMode === 'idle' ? (
           <div className="space-y-5">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

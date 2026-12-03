@@ -10,6 +10,8 @@ import {
   ScoreCheckpointRecord,
   StudentAnswerSubmitItem,
   StudentExamStartPayload,
+  StudentHubAssignmentItem,
+  StudentHubPayload,
   StudentPublicExamInfo,
   StudentRecord,
   StudentSubmissionResult,
@@ -21,6 +23,8 @@ import {
   VocabBulkImportMode,
   VocabBulkImportResult,
   VocabCardRecord,
+  VocabGameSessionRecord,
+  VocabGameType,
   VocabMediaType,
   WorkspaceSnapshot,
 } from '../types';
@@ -30,10 +34,13 @@ import {
   demoDeleteSingleSubmission,
   demoGetAssignmentPublicInfo,
   demoGetStudentVocabDeck,
+  demoGetTeacherStudentHubPreview,
   demoGetTeacherVocabPreview,
   demoGradeStudentVocabCard,
   demoGradeVocabCardAsTeacher,
+  demoLoginStudentHub,
   demoResetAssignmentData,
+  demoSaveVocabGameSession,
   demoStartStudentExam,
   demoStartTeacherPreview,
   demoSubmitStudentExam,
@@ -54,11 +61,14 @@ const STUDENT_SESSION_KEY = 'toeic_student_session';
 
 export function saveStudentSession(studentId: string, pin: string): void {
   if (typeof window === 'undefined') return;
+  const payload = JSON.stringify({ studentId, pin: pin.trim() });
   try {
-    sessionStorage.setItem(
-      STUDENT_SESSION_KEY,
-      JSON.stringify({ studentId, pin: pin.trim() })
-    );
+    localStorage.setItem(STUDENT_SESSION_KEY, payload);
+  } catch {
+    // ignore
+  }
+  try {
+    sessionStorage.setItem(STUDENT_SESSION_KEY, payload);
   } catch {
     // ignore
   }
@@ -67,15 +77,31 @@ export function saveStudentSession(studentId: string, pin: string): void {
 export function loadStudentSession(): { studentId: string; pin: string } | null {
   if (typeof window === 'undefined') return null;
   try {
-    const raw = sessionStorage.getItem(STUDENT_SESSION_KEY);
+    const raw =
+      localStorage.getItem(STUDENT_SESSION_KEY) ??
+      sessionStorage.getItem(STUDENT_SESSION_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as { studentId?: string; pin?: string };
     if (parsed?.studentId && parsed?.pin) {
-      return { studentId: parsed.studentId, pin: parsed.pin };
+      return { studentId: parsed.studentId, pin: parsed.pin.trim() };
     }
     return null;
   } catch {
     return null;
+  }
+}
+
+export function clearStudentSession(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.removeItem(STUDENT_SESSION_KEY);
+  } catch {
+    // ignore
+  }
+  try {
+    sessionStorage.removeItem(STUDENT_SESSION_KEY);
+  } catch {
+    // ignore
   }
 }
 
@@ -195,6 +221,7 @@ export const dataService = {
       answersRes,
       errorBankRes,
       vocabRes,
+      vocabGameRes,
     ] = await Promise.all([
       sb.from('students').select('*').order('created_at', { ascending: true }),
       sb.from('score_checkpoints').select('*').order('recorded_at', { ascending: true }),
@@ -205,6 +232,7 @@ export const dataService = {
       sb.from('submission_answers').select('*'),
       sb.from('error_bank').select('*').order('created_at', { ascending: false }),
       sb.from('vocab_cards').select('*').order('created_at', { ascending: false }),
+      sb.from('vocab_game_sessions').select('*').order('played_at', { ascending: false }).limit(100),
     ]);
 
     const firstErr =
@@ -236,6 +264,13 @@ export const dataService = {
       submissionAnswers: (answersRes.data ?? []) as WorkspaceSnapshot['submissionAnswers'],
       errorBank: (errorBankRes.data ?? []) as ErrorBankRecord[],
       vocabCards: (vocabRes.data ?? []) as VocabCardRecord[],
+      vocabGameSessions: vocabGameRes.error
+        ? []
+        : ((vocabGameRes.data ?? []) as VocabGameSessionRecord[]).map((g) => ({
+            ...g,
+            accuracy: g.accuracy !== null && g.accuracy !== undefined ? Number(g.accuracy) : null,
+            missed_words: Array.isArray(g.missed_words) ? g.missed_words : [],
+          })),
     };
   },
 
@@ -1448,6 +1483,188 @@ export const dataService = {
     return data as VocabCardRecord;
   },
 
+  async loginStudentHub(pin: string): Promise<StudentHubPayload> {
+    const cleanPin = pin.trim();
+    if (!cleanPin) {
+      throw new Error('Vui lòng nhập mã PIN học sinh.');
+    }
+    if (!useLiveSupabase()) {
+      return demoLoginStudentHub(cleanPin);
+    }
+    const sb = getSupabaseClient()!;
+    const { data, error } = await sb.rpc('login_student_hub', {
+      p_pin: cleanPin,
+    });
+    if (error) {
+      if (isMissingRpcError(error.message)) {
+        throw new Error(
+          'Hàm RPC login_student_hub chưa được cập nhật trên Supabase. Vui lòng chạy lại file supabase/schema.sql trong SQL Editor.'
+        );
+      }
+      throw new Error(error.message);
+    }
+    const raw = data as StudentHubPayload;
+    return {
+      ...raw,
+      assignments: (raw.assignments ?? []).filter((a) => (a.status ?? 'published') === 'published'),
+      vocab_cards: raw.vocab_cards ?? [],
+      recent_game_sessions: (raw.recent_game_sessions ?? []).map((g) => ({
+        ...g,
+        accuracy: g.accuracy !== null && g.accuracy !== undefined ? Number(g.accuracy) : null,
+        missed_words: Array.isArray(g.missed_words) ? g.missed_words : [],
+      })),
+    };
+  },
+
+  async getTeacherStudentHubPreview(
+    studentId?: string | null
+  ): Promise<StudentHubPayload> {
+    if (!useLiveSupabase()) {
+      return demoGetTeacherStudentHubPreview(studentId);
+    }
+    const sb = getSupabaseClient()!;
+    const { data, error } = await sb.rpc('get_teacher_student_hub_preview', {
+      p_student_id: studentId ?? null,
+    });
+    if (!error && data) {
+      const raw = data as StudentHubPayload;
+      return {
+        ...raw,
+        assignments: (raw.assignments ?? []).filter(
+          (a) => (a.status ?? 'published') === 'published'
+        ),
+        vocab_cards: raw.vocab_cards ?? [],
+        recent_game_sessions: (raw.recent_game_sessions ?? []).map((g) => ({
+          ...g,
+          accuracy: g.accuracy !== null && g.accuracy !== undefined ? Number(g.accuracy) : null,
+          missed_words: Array.isArray(g.missed_words) ? g.missed_words : [],
+        })),
+      };
+    }
+
+    if (error && !isMissingRpcError(error.message)) {
+      throw new Error(error.message);
+    }
+
+    // Fallback truy vấn trực tiếp bằng quyền giáo viên đã đăng nhập
+    let stuQuery = sb
+      .from('students')
+      .select('id, name, current_listening, current_reading, target_score')
+      .order('created_at', { ascending: true });
+    if (studentId) {
+      stuQuery = stuQuery.eq('id', studentId);
+    }
+    const { data: stuRow, error: sErr } = await stuQuery.limit(1).single();
+    if (sErr || !stuRow) {
+      throw new Error(sErr?.message || 'Không tìm thấy hồ sơ học sinh.');
+    }
+
+    const [asgRes, qRes, subRes, vcRes, gsRes] = await Promise.all([
+      sb.from('assignments').select('*').order('created_at', { ascending: false }),
+      sb.from('questions').select('id, assignment_id'),
+      sb
+        .from('submissions')
+        .select('*')
+        .eq('student_id', stuRow.id)
+        .order('submitted_at', { ascending: false }),
+      sb
+        .from('vocab_cards')
+        .select('*')
+        .eq('student_id', stuRow.id)
+        .order('next_review_at', { ascending: true }),
+      sb
+        .from('vocab_game_sessions')
+        .select('*')
+        .eq('student_id', stuRow.id)
+        .order('played_at', { ascending: false })
+        .limit(10),
+    ]);
+
+    const qCountMap = new Map<string, number>();
+    for (const q of (qRes.data ?? []) as Array<{ id: string; assignment_id: string }>) {
+      qCountMap.set(q.assignment_id, (qCountMap.get(q.assignment_id) ?? 0) + 1);
+    }
+
+    const subs = (subRes.data ?? []) as SubmissionRecord[];
+    const assignments: StudentHubAssignmentItem[] = (
+      (asgRes.data ?? []) as AssignmentRecord[]
+    )
+      .filter(
+        (a) =>
+          (a.status ?? 'published') === 'published' &&
+          (!a.student_id || a.student_id === stuRow.id)
+      )
+      .map((a) => {
+        const latestSub = subs.find((s) => s.assignment_id === a.id) ?? null;
+        return {
+          id: a.id,
+          code: a.code,
+          title: a.title,
+          type: a.type,
+          status: a.status ?? 'published',
+          time_limit_minutes: a.time_limit_minutes,
+          show_result_immediately: a.show_result_immediately,
+          question_count: qCountMap.get(a.id) ?? 0,
+          created_at: a.created_at,
+          latest_submission: latestSub
+            ? {
+                id: latestSub.id,
+                score_correct: latestSub.score_correct,
+                score_total: latestSub.score_total,
+                total_seconds: latestSub.total_seconds,
+                submitted_at: latestSub.submitted_at,
+                status: latestSub.status,
+              }
+            : null,
+        };
+      });
+
+    return {
+      student: stuRow,
+      assignments,
+      vocab_cards: (vcRes.data ?? []) as VocabCardRecord[],
+      recent_game_sessions: gsRes.error
+        ? []
+        : ((gsRes.data ?? []) as VocabGameSessionRecord[]).map((g) => ({
+            ...g,
+            accuracy: g.accuracy !== null && g.accuracy !== undefined ? Number(g.accuracy) : null,
+            missed_words: Array.isArray(g.missed_words) ? g.missed_words : [],
+          })),
+    };
+  },
+
+  async saveVocabGameSession(params: {
+    pin: string;
+    gameType: VocabGameType;
+    score: number;
+    durationSeconds: number;
+    accuracy: number | null;
+    missedWords: string[];
+  }): Promise<VocabGameSessionRecord> {
+    if (!useLiveSupabase()) {
+      return demoSaveVocabGameSession(params);
+    }
+    const sb = getSupabaseClient()!;
+    const { data, error } = await sb.rpc('save_vocab_game_session', {
+      p_pin: params.pin.trim(),
+      p_game_type: params.gameType,
+      p_score: Math.max(0, Math.round(params.score)),
+      p_duration_seconds: Math.max(0, Math.round(params.durationSeconds)),
+      p_accuracy:
+        params.accuracy === null || Number.isNaN(params.accuracy)
+          ? null
+          : Number(params.accuracy.toFixed(2)),
+      p_missed_words: Array.from(new Set(params.missedWords.filter(Boolean))),
+    });
+    if (error) throw new Error(error.message);
+    const raw = data as VocabGameSessionRecord;
+    return {
+      ...raw,
+      accuracy: raw.accuracy !== null && raw.accuracy !== undefined ? Number(raw.accuracy) : null,
+      missed_words: Array.isArray(raw.missed_words) ? raw.missed_words : [],
+    };
+  },
+
   async persistOptimizedVocabMedia(
     cardId: string,
     mediaUrl: string,
@@ -1549,6 +1766,11 @@ export const dataService = {
       .on(
         'postgres_changes',
         { event: 'INSERT', schema: 'public', table: 'submissions' },
+        () => onUpdate()
+      )
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'vocab_game_sessions' },
         () => onUpdate()
       )
       .subscribe();

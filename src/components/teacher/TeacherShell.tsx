@@ -1,8 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   BarChart3,
+  Copy,
   Database,
   Download,
+  Eye,
   FolderKanban,
   Inbox,
   Layers,
@@ -35,6 +37,7 @@ import {
 } from '../../types';
 import { DraftQuestionInput, EditableQuestionDraft } from '../../utils/bulkParser';
 import { AnalyzedAnswerRow } from '../../utils/reporting';
+import { buildStudentHubLink } from '../../utils/routing';
 import { getTodayDateString } from '../../utils/srs';
 import { ConfirmModal } from '../ui/ConfirmModal';
 import { AssignmentsTab } from './AssignmentsTab';
@@ -386,6 +389,47 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
+              {workspace?.students[0] ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const stu = workspace.students[0];
+                      const link = buildStudentHubLink();
+                      const msg = `Chào ${stu.name}, đây là Cổng tự học TOEIC 1-1 của em (xem bài tập, học Flashcard SRS & chơi game từ vựng):\n• Link Cổng Học sinh: ${link}\n• Mã PIN đăng nhập của em: ${stu.pin_code}`;
+                      navigator.clipboard
+                        ?.writeText(msg)
+                        .then(() =>
+                          onNotify('Đã copy Link Cổng Học sinh + Mã PIN để gửi qua Zalo!')
+                        )
+                        .catch(() => onNotify(`Link Cổng Học sinh: ${link}`, 'info'));
+                    }}
+                    className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 hover:bg-indigo-100"
+                    title="Copy link /student kèm tin nhắn mẫu và mã PIN gửi học sinh"
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                    <span>Copy Link Cổng Học sinh</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const stu = workspace.students[0];
+                      const previewUrl = buildStudentHubLink({
+                        preview: true,
+                        studentId: stu.id,
+                      });
+                      window.open(previewUrl, '_blank', 'noopener');
+                    }}
+                    className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-amber-900 bg-amber-50 border border-amber-300 hover:bg-amber-100"
+                    title="Mở Cổng Học sinh ở chế độ Xem thử (bỏ qua PIN, không lưu dữ liệu thử)"
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    <span>Xem thử Cổng Học sinh</span>
+                  </button>
+                </>
+              ) : null}
+
               <button
                 type="button"
                 onClick={() => setSupabaseModalOpen(true)}
@@ -619,6 +663,7 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
             {activeTab === 'vocab' ? (
               <TeacherVocabTab
                 vocabCards={workspace.vocabCards}
+                vocabGameSessions={workspace.vocabGameSessions ?? []}
                 students={workspace.students}
                 onUpsertCard={handleSaveVocabCard}
                 onBulkImportCards={handleBulkImportVocab}
