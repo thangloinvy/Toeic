@@ -52,6 +52,7 @@ import { HighlightVocabContainer } from '../vocab/HighlightVocabContainer';
 import { QuickAddVocabDraft, QuickAddVocabModal } from '../vocab/QuickAddVocabModal';
 import { StudentProposeVocabModal } from '../vocab/StudentProposeVocabModal';
 import { AudioPlayer } from './AudioPlayer';
+import { PassageSplitReviewBlock } from './PassageSplitReviewBlock';
 import {
   extractQuestionNumber,
   groupQuestionsForDisplay,
@@ -1282,9 +1283,236 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
         ? Math.round((submitResult.score_correct / submitResult.score_total) * 100)
         : 0;
 
+    const reviewUnits = groupQuestionsForDisplay(submitResult.review_items);
+    const hasSplitPassageCluster = reviewUnits.some(
+      (u) => (u.part === 6 || u.part === 7) && Boolean(u.sharedPassageText?.trim())
+    );
+
+    const renderStandardReviewCard = (
+      item: StudentSubmissionResult['review_items'][number],
+      idx: number
+    ) => {
+      const prevItem = idx > 0 ? submitResult.review_items[idx - 1] : null;
+      const isSharedWithPrev =
+        Boolean(prevItem) &&
+        item.part >= 3 &&
+        item.part <= 4 &&
+        prevItem?.part === item.part &&
+        ((Boolean(item.group_id) && prevItem?.group_id === item.group_id) ||
+          (Boolean(item.audio_url) && prevItem?.audio_url === item.audio_url));
+      const isPassagePart = item.part >= 6;
+      const sameAsPrevPassage =
+        isPassagePart &&
+        Boolean(prevItem) &&
+        prevItem?.passage_text === item.passage_text;
+
+      const transcriptText =
+        item.part <= 4
+          ? item.passage_text?.trim() ||
+            (item.audio_url?.startsWith('tts://')
+              ? item.audio_url.replace(/^tts:\/\//, '').trim()
+              : '')
+          : '';
+      const passageText =
+        isPassagePart && !sameAsPrevPassage ? (item.passage_text?.trim() ?? '') : '';
+
+      const unanswered = !item.selected_option;
+      const optionKeys = (
+        item.part === 2 ? ['A', 'B', 'C'] : ['A', 'B', 'C', 'D']
+      ) as AnswerOption[];
+      const hasExplainContent = Boolean(
+        (transcriptText && !isSharedWithPrev) ||
+          item.explanation?.trim() ||
+          item.evidence_sentence?.trim()
+      );
+      const isExplainOpen =
+        expandedExplanations[item.question_id] ?? showAllExplanations;
+
+      return (
+        <div
+          key={item.question_id}
+          className={`p-4 sm:p-5 rounded-xl border space-y-3 ${
+            item.is_correct && !item.is_lucky_guess
+              ? 'bg-emerald-50/40 border-emerald-200'
+              : item.is_lucky_guess
+                ? 'bg-amber-50/50 border-amber-200'
+                : 'bg-rose-50/40 border-rose-200'
+          }`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[0.85em] font-bold text-slate-800">
+                Câu {extractQuestionNumber(item, item.order_index || idx + 1)} · Part {item.part}
+              </span>
+              <span className="text-[0.75em] text-slate-500">({item.source_label})</span>
+              {unanswered ? (
+                <span className="px-2 py-0.5 text-[0.75em] font-bold bg-orange-100 text-orange-800 border border-orange-300 rounded-full">
+                  Chưa chọn đáp án
+                </span>
+              ) : null}
+              {item.is_lucky_guess ? (
+                <span className="px-2 py-0.5 text-[0.75em] font-bold bg-amber-100 text-amber-900 border border-amber-400 rounded-full">
+                  Không chắc / Khoanh đại
+                </span>
+              ) : null}
+              {isPreviewMode ? (
+                <span className="px-2 py-0.5 text-[0.75em] font-medium bg-slate-100 text-slate-600 rounded-full">
+                  Nghe lại: {audioReplays[item.question_id] ?? 0}x •{' '}
+                  {timeSpentByQ[item.question_id] ?? 0}s
+                </span>
+              ) : null}
+            </div>
+            <div className="flex items-center gap-2 text-[0.85em] font-bold">
+              <span className="text-slate-500">
+                Chọn: {item.selected_option ?? '—'} → Đúng: {item.correct_option}
+              </span>
+              {item.is_correct ? (
+                <span className="text-emerald-700 inline-flex items-center gap-1">
+                  <CheckCircle2 className="w-4 h-4" /> Đúng
+                </span>
+              ) : unanswered ? (
+                <span className="text-orange-700">Bỏ trống</span>
+              ) : (
+                <span className="text-rose-700 inline-flex items-center gap-1">
+                  <XCircle className="w-4 h-4" /> Sai
+                </span>
+              )}
+            </div>
+          </div>
+
+          {item.audio_url && !isSharedWithPrev ? (
+            <AudioPlayer
+              audioUrl={item.audio_url}
+              replayCount={0}
+              onIncrementReplay={() => {}}
+              reviewMode
+            />
+          ) : null}
+
+          {passageText ? (
+            <div className="text-[1.05em] sm:text-[1.1em] text-slate-900 leading-relaxed bg-white p-4 rounded-lg border border-slate-200 whitespace-pre-line">
+              {passageText}
+            </div>
+          ) : null}
+
+          <p className="text-[1.05em] sm:text-[1.1em] leading-relaxed text-slate-900 font-medium">
+            {item.question_text}
+          </p>
+
+          <div className="space-y-2">
+            {optionKeys.map((key) => {
+              const isSel = item.selected_option === key;
+              const isCorr = item.correct_option === key;
+              let cls = 'bg-white border border-slate-200 text-slate-700';
+              let badge: string | null = null;
+              let icon: React.ReactNode = null;
+              if (isSel && isCorr) {
+                cls =
+                  'bg-emerald-50 border-2 border-emerald-500 font-semibold text-emerald-950';
+                badge = 'Bạn chọn · Đáp án đúng';
+                icon = <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />;
+              } else if (isSel) {
+                cls =
+                  'bg-rose-50 border-2 border-rose-500 font-medium text-rose-950';
+                badge = 'Bạn đã chọn (Sai)';
+                icon = <XCircle className="w-5 h-5 text-rose-600 shrink-0" />;
+              } else if (isCorr) {
+                cls =
+                  'bg-emerald-50 border-2 border-emerald-500 font-semibold text-emerald-950';
+                badge = 'Đáp án đúng';
+                icon = <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />;
+              }
+              return (
+                <div
+                  key={key}
+                  className={`px-4 py-3 rounded-xl flex items-start justify-between gap-3 text-base leading-relaxed ${cls}`}
+                >
+                  <div className="flex items-start gap-2.5">
+                    {icon}
+                    <span>
+                      <b className="mr-1.5">({key})</b>
+                      {item.options?.[key] ?? ''}
+                    </span>
+                  </div>
+                  {badge ? (
+                    <span className="shrink-0 px-2 py-0.5 rounded-full bg-white/80 border border-current text-xs font-bold">
+                      {badge}
+                    </span>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+
+          {hasExplainContent ? (
+            <div className="pt-1 space-y-2.5">
+              <button
+                type="button"
+                onClick={() =>
+                  setExpandedExplanations((prev) => ({
+                    ...prev,
+                    [item.question_id]: !isExplainOpen,
+                  }))
+                }
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold border transition-colors ${
+                  isExplainOpen
+                    ? 'bg-slate-100 text-slate-800 border-slate-300 hover:bg-slate-200'
+                    : 'bg-white text-indigo-700 border-indigo-200 hover:bg-indigo-50'
+                }`}
+              >
+                {isExplainOpen ? (
+                  <>
+                    <EyeOff className="w-4 h-4" />
+                    <span>Ẩn giải thích</span>
+                    <ChevronUp className="w-4 h-4" />
+                  </>
+                ) : (
+                  <>
+                    <Eye className="w-4 h-4" />
+                    <span>Xem giải thích</span>
+                    <ChevronDown className="w-4 h-4" />
+                  </>
+                )}
+              </button>
+
+              {isExplainOpen ? (
+                <div className="space-y-2.5">
+                  {transcriptText && !isSharedWithPrev ? (
+                    <div className="text-[15px] sm:text-base text-slate-800 bg-indigo-50/60 p-3.5 rounded-lg border border-indigo-200/80 space-y-1">
+                      <div className="font-bold text-indigo-900">Audio Transcript:</div>
+                      <p className="whitespace-pre-line leading-relaxed">
+                        {transcriptText}
+                      </p>
+                    </div>
+                  ) : null}
+
+                  {item.explanation ? (
+                    <p className="text-[15px] sm:text-base leading-relaxed text-slate-800 bg-slate-50 p-3.5 rounded-lg border border-slate-200">
+                      <b>Giải thích:</b> {item.explanation}
+                    </p>
+                  ) : null}
+
+                  {item.evidence_sentence ? (
+                    <p className="text-[15px] sm:text-base leading-relaxed text-slate-700 italic bg-yellow-50/60 px-3.5 py-2.5 rounded border border-yellow-200/70">
+                      <b>Bằng chứng:</b> &ldquo;{item.evidence_sentence}&rdquo;
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+      );
+    };
+
     return (
       <div className="min-h-screen bg-slate-50 py-8 px-4">
-        <div className="max-w-3xl mx-auto space-y-5">
+        <div
+          className={`${
+            hasSplitPassageCluster ? 'max-w-[1360px]' : 'max-w-3xl'
+          } mx-auto space-y-5`}
+        >
+          <div className="max-w-3xl mx-auto space-y-4">
           {isPreviewMode ? (
             <div className="bg-amber-500 text-slate-950 rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 shadow-sm">
               <span className="text-xs font-extrabold tracking-wide uppercase inline-flex items-center gap-1.5">
@@ -1401,9 +1629,10 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
               </button>
             </div>
           </div>
+          </div>
 
           {submitResult.show_result_immediately ? (
-            <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-3">
+            <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-base font-bold text-slate-900">Đáp án &amp; Giải thích chi tiết</h2>
                 <div className="flex flex-wrap items-center gap-2">
@@ -1453,223 +1682,49 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                 enabled
                 buttonLabel={isPreviewMode ? '+ Lưu từ vựng' : '+ Đề xuất thêm từ'}
                 onRequestQuickAdd={openQuickVocabModal}
-                className="space-y-4"
+                className="space-y-5"
               >
-                <div style={{ fontSize: reviewFontPx }} className="space-y-4">
-                {submitResult.review_items.map((item, idx) => {
-                  const prevItem = idx > 0 ? submitResult.review_items[idx - 1] : null;
-                  const isSharedWithPrev =
-                    Boolean(prevItem) &&
-                    item.part >= 3 &&
-                    item.part <= 4 &&
-                    prevItem?.part === item.part &&
-                    ((Boolean(item.group_id) && prevItem?.group_id === item.group_id) ||
-                      (Boolean(item.audio_url) && prevItem?.audio_url === item.audio_url));
-                  const isPassagePart = item.part >= 6;
-                  const sameAsPrevPassage =
-                    isPassagePart &&
-                    Boolean(prevItem) &&
-                    prevItem?.passage_text === item.passage_text;
+                {reviewUnits.map((unit, uIdx) => {
+                  const isReadingSplit =
+                    (unit.part === 6 || unit.part === 7) &&
+                    Boolean(unit.sharedPassageText?.trim());
 
-                  const transcriptText =
-                    item.part <= 4
-                      ? item.passage_text?.trim() ||
-                        (item.audio_url?.startsWith('tts://')
-                          ? item.audio_url.replace(/^tts:\/\//, '').trim()
-                          : '')
-                      : '';
-                  const passageText =
-                    isPassagePart && !sameAsPrevPassage ? item.passage_text?.trim() ?? '' : '';
-
-                  const unanswered = !item.selected_option;
-                  const optionKeys = (item.part === 2 ? ['A', 'B', 'C'] : ['A', 'B', 'C', 'D']) as AnswerOption[];
+                  if (isReadingSplit) {
+                    return (
+                      <PassageSplitReviewBlock
+                        key={`review-split-${uIdx}-${unit.questions[0]?.question_id}`}
+                        unit={unit}
+                        reviewFontPx={reviewFontPx}
+                        isPreviewMode={isPreviewMode}
+                        audioReplays={audioReplays}
+                        timeSpentByQ={timeSpentByQ}
+                        showAllExplanations={showAllExplanations}
+                        expandedExplanations={expandedExplanations}
+                        onToggleExplanation={(qId, nextOpen) =>
+                          setExpandedExplanations((prev) => ({
+                            ...prev,
+                            [qId]: nextOpen,
+                          }))
+                        }
+                      />
+                    );
+                  }
 
                   return (
                     <div
-                      key={item.question_id}
-                      className={`p-4 sm:p-5 rounded-xl border space-y-3 ${
-                        item.is_correct && !item.is_lucky_guess
-                          ? 'bg-emerald-50/40 border-emerald-200'
-                          : item.is_lucky_guess
-                            ? 'bg-amber-50/50 border-amber-200'
-                            : 'bg-rose-50/40 border-rose-200'
-                      }`}
+                      key={`review-std-${uIdx}-${unit.questions[0]?.question_id}`}
+                      style={{ fontSize: reviewFontPx }}
+                      className="max-w-3xl mx-auto space-y-4"
                     >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-[0.85em] font-bold text-slate-800">
-                            Câu {item.order_index} · Part {item.part}
-                          </span>
-                          <span className="text-[0.75em] text-slate-500">({item.source_label})</span>
-                          {unanswered ? (
-                            <span className="px-2 py-0.5 text-[0.75em] font-bold bg-orange-100 text-orange-800 border border-orange-300 rounded-full">
-                              Chưa chọn đáp án
-                            </span>
-                          ) : null}
-                          {item.is_lucky_guess ? (
-                            <span className="px-2 py-0.5 text-[0.75em] font-bold bg-amber-100 text-amber-900 border border-amber-400 rounded-full">
-                              Không chắc / Khoanh đại
-                            </span>
-                          ) : null}
-                          {isPreviewMode ? (
-                            <span className="px-2 py-0.5 text-[0.75em] font-medium bg-slate-100 text-slate-600 rounded-full">
-                              Nghe lại: {audioReplays[item.question_id] ?? 0}x • {timeSpentByQ[item.question_id] ?? 0}s
-                            </span>
-                          ) : null}
-                        </div>
-                        <div className="flex items-center gap-2 text-[0.85em] font-bold">
-                          <span className="text-slate-500">
-                            Chọn: {item.selected_option ?? '—'} → Đúng: {item.correct_option}
-                          </span>
-                          {item.is_correct ? (
-                            <span className="text-emerald-700 inline-flex items-center gap-1">
-                              <CheckCircle2 className="w-4 h-4" /> Đúng
-                            </span>
-                          ) : unanswered ? (
-                            <span className="text-orange-700">Bỏ trống</span>
-                          ) : (
-                            <span className="text-rose-700 inline-flex items-center gap-1">
-                              <XCircle className="w-4 h-4" /> Sai
-                            </span>
-                          )}
-                        </div>
-                      </div>
-
-                      {item.audio_url && !isSharedWithPrev ? (
-                        <AudioPlayer
-                          audioUrl={item.audio_url}
-                          replayCount={0}
-                          onIncrementReplay={() => {}}
-                          reviewMode
-                        />
-                      ) : null}
-
-                      {passageText ? (
-                        <div className="text-[1.05em] sm:text-[1.1em] text-slate-900 leading-relaxed bg-white p-4 rounded-lg border border-slate-200 whitespace-pre-line">
-                          {passageText}
-                        </div>
-                      ) : null}
-
-                      <p className="text-[1.05em] sm:text-[1.1em] leading-relaxed text-slate-900 font-medium">
-                        {item.question_text}
-                      </p>
-
-                      <div className="space-y-2">
-                        {optionKeys.map((key) => {
-                          const isSel = item.selected_option === key;
-                          const isCorr = item.correct_option === key;
-                          let cls = 'bg-white border border-slate-200 text-slate-700';
-                          let badge: string | null = null;
-                          let icon: React.ReactNode = null;
-                          if (isSel && isCorr) {
-                            cls = 'bg-emerald-50 border-2 border-emerald-500 font-semibold text-emerald-950';
-                            badge = 'Bạn chọn · Đáp án đúng';
-                            icon = <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />;
-                          } else if (isSel) {
-                            cls = 'bg-rose-50 border-2 border-rose-500 font-medium text-rose-950';
-                            badge = 'Bạn đã chọn (Sai)';
-                            icon = <XCircle className="w-5 h-5 text-rose-600 shrink-0" />;
-                          } else if (isCorr) {
-                            cls = 'bg-emerald-50 border-2 border-emerald-500 font-semibold text-emerald-950';
-                            badge = 'Đáp án đúng';
-                            icon = <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />;
-                          }
-                          return (
-                            <div
-                              key={key}
-                              className={`px-4 py-3 rounded-xl flex items-start justify-between gap-3 text-base leading-relaxed ${cls}`}
-                            >
-                              <div className="flex items-start gap-2.5">
-                                {icon}
-                                <span>
-                                  <b className="mr-1.5">({key})</b>
-                                  {item.options?.[key] ?? ''}
-                                </span>
-                              </div>
-                              {badge ? (
-                                <span className="shrink-0 px-2 py-0.5 rounded-full bg-white/80 border border-current text-xs font-bold">
-                                  {badge}
-                                </span>
-                              ) : null}
-                            </div>
-                          );
-                        })}
-                      </div>
-
-                      {(() => {
-                        const hasExplainContent = Boolean(
-                          (transcriptText && !isSharedWithPrev) ||
-                            item.explanation?.trim() ||
-                            item.evidence_sentence?.trim()
-                        );
-                        if (!hasExplainContent) return null;
-                        const isExplainOpen =
-                          expandedExplanations[item.question_id] ?? showAllExplanations;
-
-                        return (
-                          <div className="pt-1 space-y-2.5">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setExpandedExplanations((prev) => ({
-                                  ...prev,
-                                  [item.question_id]: !isExplainOpen,
-                                }))
-                              }
-                              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold border transition-colors ${
-                                isExplainOpen
-                                  ? 'bg-slate-100 text-slate-800 border-slate-300 hover:bg-slate-200'
-                                  : 'bg-white text-indigo-700 border-indigo-200 hover:bg-indigo-50'
-                              }`}
-                            >
-                              {isExplainOpen ? (
-                                <>
-                                  <EyeOff className="w-4 h-4" />
-                                  <span>Ẩn giải thích</span>
-                                  <ChevronUp className="w-4 h-4" />
-                                </>
-                              ) : (
-                                <>
-                                  <Eye className="w-4 h-4" />
-                                  <span>Xem giải thích</span>
-                                  <ChevronDown className="w-4 h-4" />
-                                </>
-                              )}
-                            </button>
-
-                            {isExplainOpen ? (
-                              <div className="space-y-2.5">
-                                {transcriptText && !isSharedWithPrev ? (
-                                  <div className="text-[15px] sm:text-base text-slate-800 bg-indigo-50/60 p-3.5 rounded-lg border border-indigo-200/80 space-y-1">
-                                    <div className="font-bold text-indigo-900">
-                                      Audio Transcript:
-                                    </div>
-                                    <p className="whitespace-pre-line leading-relaxed">
-                                      {transcriptText}
-                                    </p>
-                                  </div>
-                                ) : null}
-
-                                {item.explanation ? (
-                                  <p className="text-[15px] sm:text-base leading-relaxed text-slate-800 bg-slate-50 p-3.5 rounded-lg border border-slate-200">
-                                    <b>Giải thích:</b> {item.explanation}
-                                  </p>
-                                ) : null}
-
-                                {item.evidence_sentence ? (
-                                  <p className="text-[15px] sm:text-base leading-relaxed text-slate-700 italic bg-yellow-50/60 px-3.5 py-2.5 rounded border border-yellow-200/70">
-                                    <b>Bằng chứng:</b> &ldquo;{item.evidence_sentence}&rdquo;
-                                  </p>
-                                ) : null}
-                              </div>
-                            ) : null}
-                          </div>
-                        );
-                      })()}
+                      {unit.questions.map((item, offset) =>
+                        renderStandardReviewCard(
+                          item,
+                          unit.indices[offset] ?? offset
+                        )
+                      )}
                     </div>
                   );
                 })}
-                </div>
               </HighlightVocabContainer>
             </div>
           ) : (
@@ -1679,33 +1734,38 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
           )}
         </div>
 
-        <QuickAddVocabModal
-          open={Boolean(quickVocabDraft)}
-          draft={quickVocabDraft}
-          students={vocabStudents}
-          defaultStudentId={
-            examPayload?.student.id && examPayload.student.id !== 'preview-teacher'
-              ? examPayload.student.id
-              : vocabStudents[0]?.id
-          }
-          existingVocabCards={vocabCardsList}
-          onClose={() => setQuickVocabDraft(null)}
-          onSave={handleSaveQuickVocabFromPortal}
-        />
-
-        <StudentProposeVocabModal
-          open={Boolean(studentProposeDraft)}
-          draft={studentProposeDraft}
-          pin={pin || loadStudentSession()?.pin || ''}
-          defaultSourceLabel={examPayload?.assignment.title || activeCode || 'Bài tập TOEIC'}
-          onClose={() => setStudentProposeDraft(null)}
-          onProposed={(res) => {
-            onNotify?.(
-              res.message,
-              res.outcome === 'created_pending' ? 'success' : 'info'
-            );
-          }}
-        />
+        {isPreviewMode ? (
+          <QuickAddVocabModal
+            open={Boolean(quickVocabDraft)}
+            draft={quickVocabDraft}
+            students={vocabStudents}
+            defaultStudentId={
+              examPayload?.student.id && examPayload.student.id !== 'preview-teacher'
+                ? examPayload.student.id
+                : vocabStudents[0]?.id
+            }
+            mode="teacher"
+            existingVocabCards={vocabCardsList}
+            onClose={() => setQuickVocabDraft(null)}
+            onSave={handleSaveQuickVocabFromPortal}
+          />
+        ) : (
+          <StudentProposeVocabModal
+            open={Boolean(studentProposeDraft)}
+            draft={studentProposeDraft}
+            pin={pin || loadStudentSession()?.pin || ''}
+            defaultSourceLabel={
+              examPayload?.assignment.title || activeCode || 'Bài tập TOEIC'
+            }
+            onClose={() => setStudentProposeDraft(null)}
+            onProposed={(res) => {
+              onNotify?.(
+                res.message,
+                res.outcome === 'created_pending' ? 'success' : 'info'
+              );
+            }}
+          />
+        )}
       </div>
     );
   }
@@ -2724,15 +2784,18 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
         )}
       </HighlightVocabContainer>
 
-      <QuickAddVocabModal
-        open={Boolean(quickVocabDraft)}
-        draft={quickVocabDraft}
-        students={vocabStudents}
-        defaultStudentId={vocabStudents[0]?.id}
-        existingVocabCards={vocabCardsList}
-        onClose={() => setQuickVocabDraft(null)}
-        onSave={handleSaveQuickVocabFromPortal}
-      />
+      {isPreviewMode ? (
+        <QuickAddVocabModal
+          open={Boolean(quickVocabDraft)}
+          draft={quickVocabDraft}
+          students={vocabStudents}
+          defaultStudentId={vocabStudents[0]?.id}
+          mode="teacher"
+          existingVocabCards={vocabCardsList}
+          onClose={() => setQuickVocabDraft(null)}
+          onSave={handleSaveQuickVocabFromPortal}
+        />
+      ) : null}
 
       <ConfirmModal
         open={confirmSubmitOpen}

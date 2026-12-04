@@ -961,30 +961,33 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
         </section>
       </div>
 
-      <QuickAddVocabModal
-        open={Boolean(quickVocabDraft)}
-        draft={quickVocabDraft}
-        students={[studentForModal]}
-        defaultStudentId={student.id}
-        existingVocabCards={vocabCards}
-        onClose={() => setQuickVocabDraft(null)}
-        onSave={handleSaveQuickVocab}
-      />
-
-      <StudentProposeVocabModal
-        open={Boolean(studentProposeDraft)}
-        draft={studentProposeDraft}
-        pin={pin}
-        defaultSourceLabel={`${bookDetail.book.title} • ${activeSection?.title ?? 'Reading'}`}
-        onClose={() => setStudentProposeDraft(null)}
-        onProposed={(res) => {
-          onVocabCardSaved?.(res.card);
-          onNotify?.(
-            res.message,
-            res.outcome === 'created_pending' ? 'success' : 'info'
-          );
-        }}
-      />
+      {isPreviewMode ? (
+        <QuickAddVocabModal
+          open={Boolean(quickVocabDraft)}
+          draft={quickVocabDraft}
+          students={[studentForModal]}
+          defaultStudentId={student.id}
+          mode="teacher"
+          existingVocabCards={vocabCards}
+          onClose={() => setQuickVocabDraft(null)}
+          onSave={handleSaveQuickVocab}
+        />
+      ) : (
+        <StudentProposeVocabModal
+          open={Boolean(studentProposeDraft)}
+          draft={studentProposeDraft}
+          pin={pin}
+          defaultSourceLabel={`${bookDetail.book.title} • ${activeSection?.title ?? 'Reading'}`}
+          onClose={() => setStudentProposeDraft(null)}
+          onProposed={(res) => {
+            onVocabCardSaved?.(res.card);
+            onNotify?.(
+              res.message,
+              res.outcome === 'created_pending' ? 'success' : 'info'
+            );
+          }}
+        />
+      )}
     </div>
   );
 };

@@ -21,6 +21,7 @@ interface QuickAddVocabModalProps {
   draft: QuickAddVocabDraft | null;
   students: StudentRecord[];
   defaultStudentId?: string;
+  mode?: 'student' | 'teacher';
   existingVocabCards: VocabCardRecord[];
   vocabLibrary?: VocabLibraryRecord[];
   onClose: () => void;
@@ -46,6 +47,7 @@ export const QuickAddVocabModal: React.FC<QuickAddVocabModalProps> = ({
   draft,
   students,
   defaultStudentId,
+  mode = 'teacher',
   existingVocabCards,
   vocabLibrary = [],
   onClose,
@@ -271,7 +273,7 @@ export const QuickAddVocabModal: React.FC<QuickAddVocabModalProps> = ({
             />
           </div>
 
-          {students.length > 0 ? (
+          {mode !== 'student' && students.length > 0 ? (
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
                 Học sinh
