@@ -12,8 +12,10 @@ import {
   Link2,
   LogOut,
   RotateCcw,
+  Sparkles,
   Upload,
 } from 'lucide-react';
+import { StudentAiReportModal } from './StudentAiReportModal';
 import { dataService } from '../../services/dataService';
 import {
   exportDemoSnapshotJson,
@@ -89,6 +91,7 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
   const [builderOpenFromErrorBank, setBuilderOpenFromErrorBank] = useState(false);
 
   const [supabaseModalOpen, setSupabaseModalOpen] = useState(false);
+  const [aiReportOpen, setAiReportOpen] = useState(false);
   const [resetDemoOpen, setResetDemoOpen] = useState(false);
   const [seedingCloud, setSeedingCloud] = useState(false);
   const importInputRef = useRef<HTMLInputElement | null>(null);
@@ -460,6 +463,16 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
 
               <button
                 type="button"
+                onClick={() => setAiReportOpen(true)}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-white bg-indigo-600 border border-indigo-600 rounded-lg hover:bg-indigo-700"
+                title="Xuất báo cáo tiến độ từng học sinh để gửi AI phân tích"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span className="hidden lg:inline">Báo cáo AI</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={handleExportJson}
                 className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50"
                 title="Xuất dữ liệu JSON"
@@ -749,6 +762,15 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
           if (requiresReauth) onSignOut();
         }}
       />
+
+      {workspace ? (
+        <StudentAiReportModal
+          open={aiReportOpen}
+          onClose={() => setAiReportOpen(false)}
+          workspace={workspace}
+          onNotify={onNotify}
+        />
+      ) : null}
 
       <ConfirmModal
         open={resetDemoOpen}
