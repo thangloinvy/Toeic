@@ -264,6 +264,8 @@ export const WeaknessPrescriptionSection: React.FC<
                         errorBankIds: w.errorBankIds,
                         studentId: student.id,
                         primaryTag: w.tag,
+                        preReadSeconds:
+                          w.tag === 'lc_p34_missed_opening_8s' ? 10 : null,
                       })
                     }
                     className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-2xs transition-colors"

@@ -100,100 +100,201 @@ export const PRESCRIPTION_MAP: Record<ErrorTagId, PrescriptionMeta> = {
   },
 
   // 2. Listening (Part 1–4)
-  lc_p1_action_state: {
-    weaknessTitle: 'Part 1 · Nhầm hành động đang diễn ra & trạng thái bị động',
-    recommendedDrillTitle: 'Drill vá lỗi: Part 1 – Hành động vs Trạng thái',
+  // Part 1
+  lc_p1_passive_being: {
+    weaknessTitle: 'Part 1 · Bẫy bị động hành động (is being + V3) vs Trạng thái',
+    recommendedDrillTitle: 'Drill vá lỗi: Part 1 – Bị động đang diễn ra vs Trạng thái',
     recommendedDrillType:
-      'Luyện 6 tranh Part 1 tập trung phân biệt is being + V3 (đang có người làm) với has been / is + V3 (trạng thái vật)',
+      'Luyện 6 tranh Part 1 tập trung phân biệt is/are being + V3 (đang có người thực hiện) với is/has been + V3 (trạng thái vật)',
     suggestedTimeMinutes: 5,
     teacherActionHint:
-      'Cho học sinh đối chiếu chủ ngữ vật/người trong tranh trước khi bật audio và ghi chú động từ cốt lõi.',
+      'Cho học sinh kiểm tra có người trong tranh hay không trước khi nghe và gạch chân cấu trúc "being + V3" trong Audio Script.',
     studentQuickTip:
-      'Tranh không có người → loại ngay các câu có "being + V3" (đang được ai đó làm).',
+      'Tranh chỉ có vật, không có người → loại ngay các câu có "is/are being + V3" (đang được ai đó làm).',
     studentActionKind: 'self_practice_drill',
   },
-  lc_p2_sound_repeat: {
-    weaknessTitle: 'Part 2 · Sập bẫy đồng âm / lặp từ',
-    recommendedDrillTitle: 'Drill vá lỗi: Part 2 – Chống bẫy đồng âm & lặp từ',
+  lc_p1_similar_sound: {
+    weaknessTitle: 'Part 1 · Sập bẫy phát âm gần giống (Cận âm)',
+    recommendedDrillTitle: 'Drill vá lỗi: Part 1 – Phân biệt cặp từ cận âm',
     recommendedDrillType:
-      'Làm 10 câu Part 2 chuyên bẫy từ lặp âm (VD: copy–coffee, write–right), ưu tiên loại đáp án lặp nguyên từ trong câu hỏi',
+      'Luyện 6 tranh Part 1 chứa cặp từ dễ nhầm âm (walking/working, filing/piling, copy/coffee), đối chiếu phát âm với Audio Script',
+    suggestedTimeMinutes: 5,
+    teacherActionHint:
+      'Bật Audio Script sau khi làm để chỉ rõ cặp từ cận âm khiến học sinh nghe nhầm và lưu ngay vào Flashcard SRS.',
+    studentQuickTip:
+      'Nghe kỹ nguyên âm và âm cuối của động từ (VD: walking vs working) kết hợp đối chiếu hành động thực tế trong tranh.',
+    studentActionKind: 'self_practice_drill',
+  },
+  lc_p1_wrong_verb_prep: {
+    weaknessTitle: 'Part 1 · Đúng vật thể nhưng sai động từ / giới từ vị trí',
+    recommendedDrillTitle: 'Drill vá lỗi: Part 1 – Động từ & Giới từ vị trí',
+    recommendedDrillType:
+      'Luyện 6 tranh Part 1 rà soát đầy đủ 3 thành phần Chủ ngữ + Động từ + Giới từ vị trí (on/under/against/next to)',
+    suggestedTimeMinutes: 5,
+    teacherActionHint:
+      'Nhắc học sinh không dừng nghe ngay khi nghe trúng tên đồ vật — phải kiểm tra nốt động từ và giới từ vị trí phía sau.',
+    studentQuickTip:
+      'Nghe trúng tên đồ vật trong tranh chưa đủ — hãy kiểm tra xem động từ và giới từ vị trí (on/under/next to) có đúng không.',
+    studentActionKind: 'self_practice_drill',
+  },
+
+  // Part 2
+  lc_p2_exact_repeat: {
+    weaknessTitle: 'Part 2 · Sập bẫy lặp lại từ / cùng gốc từ của câu hỏi',
+    recommendedDrillTitle: 'Drill vá lỗi: Part 2 – Chống bẫy lặp từ',
+    recommendedDrillType:
+      'Drill 10 câu Part 2 (1 lượt nghe), áp dụng quy tắc nghe lặp từ hoặc cùng gốc từ với câu hỏi → loại ngay 80% khả năng là bẫy',
     suggestedTimeMinutes: 6,
     teacherActionHint:
-      'Bật Audio Transcript sau khi làm để chỉ ra cặp từ lặp âm khiến học sinh bị hút vào đáp án nhiễu.',
+      'Mở Audio Script có tô đỏ cặp từ lặp để học sinh thấy rõ bẫy và rèn phản xạ loại trừ ngay khi nghe lặp nguyên chữ.',
     studentQuickTip:
-      'Đáp án lặp lại y hệt một từ trong câu hỏi Part 2 thường là bẫy — hãy kiểm tra kỹ nghĩa trước khi chọn.',
+      'Nghe thấy đáp án lặp lại nguyên từ (hoặc cùng gốc từ) vừa xuất hiện trong câu hỏi Part 2 → cảnh giác cao độ, 80% là bẫy!',
     studentActionKind: 'self_practice_drill',
   },
-  lc_p2_indirect: {
-    weaknessTitle: 'Part 2 · Chưa quen câu trả lời gián tiếp / vòng vo',
+  lc_p2_similar_sound: {
+    weaknessTitle: 'Part 2 · Sập bẫy từ phát âm gần giống (Đồng âm / Cận âm)',
+    recommendedDrillTitle: 'Drill vá lỗi: Part 2 – Chống bẫy đồng âm & cận âm',
+    recommendedDrillType:
+      'Drill 10 câu Part 2 (1 lượt nghe), tập quy tắc nghe phát âm na ná câu hỏi (cabinet/cabins, copy/coffee, filing/tiles) → loại ngay 80% là bẫy',
+    suggestedTimeMinutes: 6,
+    teacherActionHint:
+      'Chỉ ra cặp từ cận âm được tô đỏ trên Audio Script và cho học sinh đọc to phân biệt âm tiết của cả 2 từ.',
+    studentQuickTip:
+      'Từ nghe na ná âm trong câu hỏi Part 2 (như cabinet–cabins) gần như chắc chắn là bẫy — hãy tập trung vào nghĩa cả câu.',
+    studentActionKind: 'self_practice_drill',
+  },
+  lc_p2_wh_yesno_trap: {
+    weaknessTitle: 'Part 2 · Chọn Yes/No cho câu hỏi Wh- hoặc câu lựa chọn Or',
+    recommendedDrillTitle: 'Drill vá lỗi: Part 2 – Loại thẳng Yes/No cho câu Wh-',
+    recommendedDrillType:
+      'Drill 10 câu Part 2 tập trung bắt 2 từ đầu câu hỏi (Wh-word / Or), loại trừ lập tức mọi đáp án mở đầu bằng Yes/No/Sure',
+    suggestedTimeMinutes: 6,
+    teacherActionHint:
+      'Luyện nghe ngắt quãng 1.5 giây đầu câu hỏi để học sinh nhận diện ngay nhóm Wh- hoặc Or và gạch thẳng đáp án Yes/No.',
+    studentQuickTip:
+      'Câu hỏi bắt đầu bằng Who/Where/When/Why/How hoặc câu lựa chọn "A or B?" KHÔNG BAO GIỜ trả lời bằng Yes hoặc No.',
+    studentActionKind: 'self_practice_drill',
+  },
+  lc_p2_wh_type_mismatch: {
+    weaknessTitle: 'Part 2 · Nghe nhầm từ để hỏi (Wh- Mismatch)',
+    recommendedDrillTitle: 'Drill vá lỗi: Part 2 – Bắt chuẩn 2 từ đầu câu hỏi',
+    recommendedDrillType:
+      'Drill 10 câu Part 2 tập trung bắt 2 từ đầu câu hỏi (Wh-word + Trợ động từ), loại trừ thẳng các đáp án lệch loại thông tin (hỏi Why chọn Where/When)',
+    suggestedTimeMinutes: 6,
+    teacherActionHint:
+      'Cho học sinh đọc lại từ để hỏi trong Audio Script và luyện phân biệt nhanh Where (địa điểm) – When (thời gian) – Why (lý do) – Who (người).',
+    studentQuickTip:
+      'Tập trung tuyệt đối vào 2 từ đầu tiên của câu hỏi; giữ đúng loại thông tin cần tìm trong đầu suốt 3 đáp án A–B–C.',
+    studentActionKind: 'self_practice_drill',
+  },
+  lc_p2_missed_indirect: {
+    weaknessTitle: 'Part 2 · Chưa nhận ra câu trả lời gián tiếp / vòng vo',
     recommendedDrillTitle: 'Drill vá lỗi: Part 2 – Câu trả lời gián tiếp',
     recommendedDrillType:
-      'Làm 10 câu Part 2 dạng phản hồi gián tiếp ("I haven\'t checked yet", "Ask Sarah", hỏi ngược lại...)',
+      'Drill 8–10 câu Part 2 trả lời gián tiếp ("I haven\'t checked", "Ask Sarah", "Must be approved first"), áp dụng chiến thuật loại 2 câu sai chắc chắn',
     suggestedTimeMinutes: 6,
     teacherActionHint:
-      'Tổng hợp 5 mẫu trả lời gián tiếp an toàn kinh điển của ETS và tập phản xạ bằng phương pháp loại trừ 2 câu sai.',
+      'Tổng hợp các mẫu trả lời gián tiếp kinh điển của ETS và tập phản xạ loại 2 câu sai thay vì chờ câu trả lời thẳng.',
     studentQuickTip:
-      'Với câu trả lời không trực diện, hãy loại 2 phương án sai rõ ràng — phương án hợp ngữ cảnh nhất sẽ là đáp án đúng.',
+      'Đừng đợi câu trả lời trực diện! Hãy loại 2 câu chắc chắn sai (lặp từ / sai Wh-) — câu hợp ngữ cảnh nhất sẽ là đáp án đúng.',
     studentActionKind: 'self_practice_drill',
   },
-  lc_p2_wh_mismatch: {
-    weaknessTitle: 'Part 2 · Nghe nhầm từ để hỏi (Wh- / Yes-No)',
-    recommendedDrillTitle: 'Drill vá lỗi: Part 2 – Bắt chuẩn từ để hỏi đầu câu',
+  lc_p2_topic_or_polarity: {
+    weaknessTitle: 'Part 2 · Bẫy từ liên tưởng chủ đề / Câu hỏi phủ định-đuôi',
+    recommendedDrillTitle: 'Drill vá lỗi: Part 2 – Câu hỏi phủ định, đuôi & trần thuật',
     recommendedDrillType:
-      'Làm 10 câu Part 2 tập trung nghe 3 chữ đầu tiên (Who/When/Where/Why/How) và loại ngay Yes/No khi gặp câu Wh-',
+      'Drill 10 câu Part 2 gồm câu hỏi phủ định (Isn\'t...?), câu hỏi đuôi (..., right?) và câu trần thuật, tập bắt ý chính thay vì bắt từ rời cùng chủ đề',
     suggestedTimeMinutes: 6,
     teacherActionHint:
-      'Luyện nghe ngắt quãng chỉ 1.5 giây đầu mỗi câu hỏi để học sinh phản xạ chính xác nhóm từ để hỏi.',
+      'Luyện nghe ngữ điệu câu trần thuật và nhắc quy tắc Yes/No trong tiếng Anh chỉ phụ thuộc vào sự thật (khẳng định = Yes, phủ định = No).',
     studentQuickTip:
-      'Tập trung tuyệt đối vào 2–3 chữ đầu câu hỏi; câu hỏi Wh- không bao giờ trả lời bằng Yes hoặc No.',
+      'Với câu hỏi phủ định/đuôi, hãy bỏ qua "not" và trả lời theo sự thật: Có làm → Yes, Không làm → No.',
     studentActionKind: 'self_practice_drill',
   },
-  lc_p34_slow_preread: {
-    weaknessTitle: 'Part 3–4 · Đọc trước câu hỏi chậm (hụt nhịp 8s)',
-    recommendedDrillTitle: 'Drill vá lỗi: Part 3–4 – Luyện đọc trước 8–12 giây',
+
+  // Part 3 & Part 4
+  lc_p34_wrong_speaker: {
+    weaknessTitle: 'Part 3 · Nghe nhầm người nói (hỏi Nữ lại lấy ý của Nam)',
+    recommendedDrillTitle: 'Drill vá lỗi: Part 3 – Phân biệt đúng người nói Nam/Nữ',
     recommendedDrillType:
-      'Làm 2 cụm (6 câu) Part 3–4 có bật đồng hồ đếm ngược 12 giây đọc trước câu hỏi để rèn mắt bắt từ khóa',
+      'Luyện 3 cụm Part 3 có phân vai Nam/Nữ rõ ràng, yêu cầu khoanh tròn chữ "man / woman" trong câu hỏi ngay trong 8 giây đọc trước',
     suggestedTimeMinutes: 8,
     teacherActionHint:
-      'Bật tính năng Pre-Read Timer (12s) trong bài giao để ép học sinh chỉ đọc từ khóa câu hỏi thay vì dịch cả 4 đáp án.',
+      'Mở Audio Script đã gắn nhãn người nói mục tiêu để học sinh thấy rõ mình vừa chọn nhầm lời của người kia.',
     studentQuickTip:
-      'Trong 8 giây nghỉ, chỉ cần gạch chân ý chính 3 câu hỏi (Ai? Ở đâu? Làm gì?) — không cố dịch hết 12 đáp án.',
+      'Trong 8 giây đọc trước câu hỏi Part 3, hãy luôn khoanh tròn chữ "man" hay "woman" để chỉ lọc thông tin từ đúng giọng đó.',
     studentActionKind: 'self_practice_drill',
   },
-  lc_p34_paraphrase: {
-    weaknessTitle: 'Part 3–4 · Sập bẫy Paraphrasing (diễn đạt lại)',
-    recommendedDrillTitle: 'Drill vá lỗi: Part 3–4 – Nhận diện Paraphrasing',
+  lc_p34_contrast_reversal: {
+    weaknessTitle: 'Part 3–4 · Dính bẫy đảo chiều (chọn ý trước "but / actually / instead")',
+    recommendedDrillTitle: 'Drill vá lỗi: Part 3–4 – Chống bẫy đảo chiều kế hoạch',
     recommendedDrillType:
-      'Làm 2 cụm (6 câu) Part 3–4 và lập bảng đối chiếu cụm từ trong Audio = cụm từ trong Đáp án đúng',
+      'Luyện 3 cụm Part 3–4 chứa tình huống thay đổi kế hoạch/sự cố; không chốt đáp án trước khi nghe qua từ đảo chiều (but, actually, however, instead)',
     suggestedTimeMinutes: 8,
     teacherActionHint:
-      'Mở Audio Transcript và bôi đen lưu ngay các cặp từ đồng nghĩa hay gặp vào Kho Từ vựng SRS.',
+      'Chỉ ra từ nối đảo chiều được tô cam trong Audio Script để học sinh thấy kế hoạch ban đầu luôn bị thay đổi ngay sau đó.',
     studentQuickTip:
-      'Đáp án đúng ở Part 3–4 thường diễn đạt lại ý bằng từ khác thay vì đọc nguyên xi từ trong băng.',
+      'Nghe thấy thông tin khớp đáp án vẫn phải nghe thêm 1 câu nữa! Khi có "but / actually / however / instead", đáp án thật nằm PHÍA SAU.',
     studentActionKind: 'self_practice_drill',
   },
-  lc_p34_graphic: {
-    weaknessTitle: 'Part 3–4 · Xử lý chậm câu hỏi bảng biểu / biểu đồ',
-    recommendedDrillTitle: 'Drill vá lỗi: Part 3–4 – Câu hỏi Bảng biểu',
+  lc_p34_script_word_trap: {
+    weaknessTitle: 'Part 3–4 · Dính bẫy từ nguyên văn trong Audio Script',
+    recommendedDrillTitle: 'Drill vá lỗi: Part 3–4 – Tránh bẫy từ nguyên văn & Học Paraphrase',
     recommendedDrillType:
-      'Làm 2 cụm (6 câu) Part 3–4 có bảng biểu/lịch trình, xác định trước cột thông tin cần nghe trước khi băng chạy',
+      'Luyện đối chiếu cặp từ Spoken (trong Script) ↔ Written (trong đáp án) qua 3 cụm Part 3–4 và nạp cụm paraphrase mới vào Flashcard SRS',
     suggestedTimeMinutes: 8,
     teacherActionHint:
-      'Hướng dẫn quy tắc đối chiếu chéo 2 cột: Audio nhắc giá trị cột A → mắt dò ngay sang cột B để chọn đáp án.',
+      'Bật Audio Script có tô đỏ từ nguyên văn bẫy và bôi đen lưu ngay cặp từ Spoken ↔ Written vào Kho Từ vựng SRS.',
     studentQuickTip:
-      'Nhìn nhanh tiêu đề các cột trong bảng trước khi nghe: băng thường đọc cột không có trong đáp án để em gióng ngang sang.',
+      'Đáp án chép nguyên xi 1–2 từ vừa nghe trong băng rất hay là bẫy — hãy kiểm tra xem cả câu có đúng với ý câu hỏi không.',
     studentActionKind: 'self_practice_drill',
   },
-  lc_p34_implied: {
-    weaknessTitle: 'Part 3–4 · Khó đoán câu hỏi ngụ ý (Trích dẫn "...")',
-    recommendedDrillTitle: 'Drill vá lỗi: Part 3–4 – Câu hỏi Ngụ ý',
+  lc_p34_paraphrase_miss: {
+    weaknessTitle: 'Part 3–4 · Không bắt được Paraphrase giữa Script và Đáp án đúng',
+    recommendedDrillTitle: 'Drill vá lỗi: Part 3–4 – Nhận diện Paraphrase Nghe',
     recommendedDrillType:
-      'Làm 6 câu Part 3–4 dạng "What does the speaker imply when saying...?", chú ý câu ngay trước và sau câu trích dẫn',
+      'Luyện đối chiếu cặp từ Spoken (trong Script) ↔ Written (trong đáp án đúng) qua 3 cụm Part 3–4 và ôn lại các cụm đồng nghĩa trong Flashcard SRS',
     suggestedTimeMinutes: 8,
     teacherActionHint:
-      'Cho học sinh nghe lại ngữ điệu (từ chối khéo, đồng ý, ngạc nhiên) xung quanh câu trích dẫn trong Transcript.',
+      'Mở Audio Script, gạch chân câu bằng chứng và bôi đen lưu ngay các cặp từ đồng nghĩa Spoken ↔ Written vào Kho Từ vựng SRS.',
     studentQuickTip:
-      'Đừng dịch nghĩa đen câu trong ngoặc kép — hãy nghe kỹ câu ngay trước nó để hiểu mục đích (từ chối, nhắc nhở hay đồng ý).',
+      'Đáp án đúng ở Part 3–4 thường diễn đạt lại ý bằng từ đồng nghĩa (VD: add new engineers → hire team members) thay vì lặp nguyên văn.',
+    studentActionKind: 'self_practice_drill',
+  },
+  lc_p34_missed_opening_8s: {
+    weaknessTitle: 'Part 3–4 · Lỡ thông tin đầu băng (25% đầu) do đọc câu hỏi chậm',
+    recommendedDrillTitle: 'Drill vá lỗi: Part 3–4 – Luyện đọc trước 8–10 giây',
+    recommendedDrillType:
+      'Luyện 3 cụm Part 3–4 bật sẵn tính năng Hẹn giờ che câu hỏi 8–10 giây (pre_read_seconds) để ép tốc độ đọc lướt từ khóa trước khi băng chạy',
+    suggestedTimeMinutes: 8,
+    teacherActionHint:
+      'Bấm "Tạo ngay bài Drill vá lỗi này" (tự động bật sẵn pre_read_seconds = 10s) để ép học sinh chỉ đọc từ khóa câu hỏi thay vì dịch cả 12 đáp án.',
+    studentQuickTip:
+      'Trong 8 giây nghỉ, chỉ đọc nhanh từ khóa 3 câu hỏi (Ai? Ở đâu? Làm gì?) — tuyệt đối không cố dịch hết 12 đáp án trước khi băng chạy.',
+    studentActionKind: 'self_practice_drill',
+  },
+  lc_p34_lost_track_ending: {
+    weaknessTitle: 'Part 3–4 · Mất dấu ở đoạn cuối / Câu hỏi hành động tiếp theo',
+    recommendedDrillTitle: 'Drill vá lỗi: Part 3–4 – Bắt thông tin cuối đoạn băng',
+    recommendedDrillType:
+      'Luyện 3 cụm Part 3–4 tập trung giữ nhịp đến câu cuối cùng (câu hỏi hành động tiếp theo / yêu cầu / đề nghị ở 25% cuối đoạn băng)',
+    suggestedTimeMinutes: 8,
+    teacherActionHint:
+      'Kiểm tra xem học sinh có bị kẹt ở câu 2 khiến bỏ lỡ câu 3 cuối băng không; tập kỹ năng bỏ qua câu lỡ để đón câu cuối.',
+    studentQuickTip:
+      'Câu hỏi thứ 3 trong cụm thường nằm ở 2 câu cuối cùng của bài nghe — nghe thấy từ "next / I\'ll / could you / let me" hãy tập trung tối đa.',
+    studentActionKind: 'self_practice_drill',
+  },
+  lc_p34_graphic_or_implied: {
+    weaknessTitle: 'Part 3–4 · Câu hỏi bảng biểu (Graphic) hoặc Ngụ ý ("...")',
+    recommendedDrillTitle: 'Drill vá lỗi: Part 3–4 – Bảng biểu & Câu hỏi Ngụ ý',
+    recommendedDrillType:
+      'Luyện riêng cụm câu hỏi bảng biểu (đọc tên 2 cột trục trước khi nghe) và câu hỏi trích dẫn ngụ ý (nghe kỹ câu ngay trước câu trích dẫn)',
+    suggestedTimeMinutes: 8,
+    teacherActionHint:
+      'Với bảng biểu: hướng dẫn đối chiếu chéo 2 cột; với câu ngụ ý: bật Audio Script nghe lại ngữ điệu câu trước và sau câu trích dẫn.',
+    studentQuickTip:
+      'Bảng biểu: nhìn sẵn tên 2 cột để gióng ngang khi băng đọc cột còn lại. Câu ngụ ý: nghe ngữ cảnh ngay trước câu trong ngoặc kép.',
     studentActionKind: 'self_practice_drill',
   },
 
@@ -581,9 +682,9 @@ function resolvePrimaryKnownTag(item: ErrorBankRecord): ErrorTagId {
   if (isKnownErrorTagId(norm)) return norm;
 
   // Fallback theo từng Part nếu thẻ cũ chưa có primary_tag chuẩn
-  if (item.part === 1) return 'lc_p1_action_state';
-  if (item.part === 2) return 'lc_p2_indirect';
-  if (item.part === 3 || item.part === 4) return 'lc_p34_slow_preread';
+  if (item.part === 1) return 'lc_p1_passive_being';
+  if (item.part === 2) return 'lc_p2_missed_indirect';
+  if (item.part === 3 || item.part === 4) return 'lc_p34_missed_opening_8s';
   if (item.part === 7) return 'rc_p7_guessing';
   return 'rc_vocab_context';
 }

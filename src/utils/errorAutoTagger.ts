@@ -1,14 +1,22 @@
 import { ERROR_TAXONOMY, ErrorTagId } from '../constants/errorTaxonomy';
+import { ListeningDiagnosticEvidence } from '../types';
+import { analyzeListeningError } from './listeningErrorAnalyzer';
+import { ScriptResolvableQuestion } from './listeningScriptParser';
 
 export interface AutoTagInput {
   part: number; // 1..7
+  group_id?: string | null;
   question_text?: string | null;
   passage_text?: string | null;
+  audio_script?: string | null;
+  audio_url?: string | null;
   options?: Record<string, string> | null; // { A, B, C, D }
   correct_option?: string | null;
   explanation?: string | null;
   evidence_sentence?: string | null;
   source_label?: string | null;
+  order_in_group?: number;
+  groupQuestions?: readonly ScriptResolvableQuestion[];
   // Hành vi làm bài
   selected_option?: string | null;
   initial_option?: string | null;
@@ -27,6 +35,7 @@ export interface AutoTagOutput {
   sub_skill: string; // Tên tiểu kỹ năng ngắn gọn (tiếng Việt)
   auto_confidence: number; // 0.45 – 0.98
   auto_tag_reason: string; // 1–2 câu ngắn gọn giải thích bằng chứng máy đã đọc
+  diagnostic_evidence?: ListeningDiagnosticEvidence | null;
 }
 
 const PRONOUN_SET = new Set([
@@ -339,111 +348,35 @@ export function autoTagErrorQuestion(input: AutoTagInput): AutoTagOutput {
     (input.knownVocabWords ?? []).map((w) => w.trim().toLowerCase()).filter(Boolean)
   );
 
-  if (part === 1) {
-    if (/bị động|being|has been|have been|trạng thái|vị trí/i.test(exp)) {
+  let listeningEvidence: ListeningDiagnosticEvidence | null = null;
+
+  if (part <= 4) {
+    const diag = analyzeListeningError({
+      part,
+      group_id: input.group_id,
+      audio_script: input.audio_script,
+      passage_text: input.passage_text,
+      audio_url: input.audio_url,
+      question_text: input.question_text,
+      options: input.options,
+      correct_option: input.correct_option,
+      selected_option: input.selected_option,
+      explanation: input.explanation,
+      evidence_sentence: input.evidence_sentence,
+      audio_replay_count: replays,
+      order_in_group: input.order_in_group,
+      groupQuestions: input.groupQuestions,
+    });
+    listeningEvidence = diag.diagnostic_evidence;
+    diag.error_tags.forEach((tagId, idx) => {
+      const conf = idx === 0 ? diag.auto_confidence : Math.max(0.75, Number((diag.auto_confidence - 0.04 * idx).toFixed(2)));
       addCandidate(
-        'lc_p1_action_state',
-        0.88,
-        'Giải thích Part 1 đề cập bẫy hành động/trạng thái bị động',
-        'Mô tả tranh (Động từ & Trạng thái)'
+        tagId,
+        conf,
+        idx === 0 ? diag.auto_tag_reason : ERROR_TAXONOMY[tagId].label,
+        idx === 0 ? diag.sub_skill : ERROR_TAXONOMY[tagId].shortLabel
       );
-    } else {
-      addCandidate(
-        'lc_p1_action_state',
-        0.72,
-        'Câu Part 1 mô tả tranh',
-        'Mô tả tranh (Động từ & Trạng thái)'
-      );
-    }
-  } else if (part === 2) {
-    if (
-      /đồng âm|lặp từ|phát âm giống|tương tự|homophone|similar sound|repeat/i.test(
-        exp
-      )
-    ) {
-      addCandidate(
-        'lc_p2_sound_repeat',
-        0.92,
-        'Giải thích chỉ rõ bẫy đồng âm / lặp từ Part 2',
-        'Bẫy đồng âm & Lặp từ'
-      );
-    } else if (
-      /gián tiếp|vòng vo|ngụ ý|từ chối|đẩy sang|không trả lời thẳng|indirect/i.test(
-        exp
-      )
-    ) {
-      addCandidate(
-        'lc_p2_indirect',
-        0.92,
-        'Giải thích chỉ rõ dạng câu trả lời gián tiếp Part 2',
-        'Câu trả lời gián tiếp'
-      );
-    } else if (
-      /sai wh|trả lời cho (when|where|who|why|how)|yes\/no|không dùng (yes|no)/i.test(
-        exp
-      )
-    ) {
-      addCandidate(
-        'lc_p2_wh_mismatch',
-        0.9,
-        'Giải thích chỉ rõ lỗi nghe nhầm từ để hỏi Wh- / Yes-No',
-        'Nghe nhầm từ để hỏi Wh-'
-      );
-    } else {
-      addCandidate(
-        'lc_p2_indirect',
-        0.55,
-        'Chưa có từ khóa bẫy trong giải thích — cần giáo viên kiểm tra lại',
-        'Phản xạ Part 2 (cần GV xác nhận)'
-      );
-    }
-  } else if (part === 3 || part === 4) {
-    let matchedP34 = false;
-    if (
-      /look at the (graphic|map|chart|table|schedule|list|directory|diagram|floor plan)/i.test(
-        qText
-      )
-    ) {
-      addCandidate(
-        'lc_p34_graphic',
-        0.96,
-        'Câu hỏi yêu cầu kết hợp hình ảnh / bảng biểu',
-        'Kết hợp hình ảnh / Biểu đồ'
-      );
-      matchedP34 = true;
-    }
-    if (
-      qText.includes('"') ||
-      qText.includes('“') ||
-      /imply when|mean when|why does the (man|woman|speaker) say/i.test(qText)
-    ) {
-      addCandidate(
-        'lc_p34_implied',
-        0.96,
-        'Câu hỏi trích dẫn lời nói hỏi ngụ ý (Implied Meaning)',
-        'Câu hỏi ngụ ý (Implied Meaning)'
-      );
-      matchedP34 = true;
-    }
-    if (/paraphras|đồng nghĩa|diễn đạt lại|=/i.test(exp)) {
-      addCandidate(
-        'lc_p34_paraphrase',
-        0.9,
-        'Giải thích chỉ rõ bẫy diễn đạt lại (Paraphrasing)',
-        'Bẫy Paraphrasing Nghe'
-      );
-      matchedP34 = true;
-    }
-    if (!matchedP34 || replays >= 2) {
-      addCandidate(
-        'lc_p34_slow_preread',
-        replays >= 2 ? 0.78 : 0.6,
-        replays >= 2
-          ? `Nghe lại ${replays} lượt — có dấu hiệu hụt nhịp đọc trước 8s`
-          : 'Câu nghe Part 3–4 chưa rõ loại bẫy cụ thể — nên rà soát kỹ năng đọc trước 8s',
-        'Đọc trước câu hỏi (8s) & Bắt ý chính'
-      );
-    }
+    });
   } else if (part === 5 || part === 6) {
     const avgOptLen =
       optValues.length > 0
@@ -686,7 +619,7 @@ export function autoTagErrorQuestion(input: AutoTagInput): AutoTagOutput {
   if (!primaryCandidate) {
     // Fallback an toàn tuyệt đối
     primaryCandidate = {
-      id: part <= 4 ? 'lc_p34_slow_preread' : part === 7 ? 'rc_p7_guessing' : 'rc_vocab_context',
+      id: part <= 4 ? 'lc_p34_missed_opening_8s' : part === 7 ? 'rc_p7_guessing' : 'rc_vocab_context',
       confidence: 0.55,
       reason: 'Chưa đủ dữ liệu phân tích sâu — cần giáo viên kiểm tra lại',
       subSkill: `Kỹ năng Part ${part}`,
@@ -712,10 +645,13 @@ export function autoTagErrorQuestion(input: AutoTagInput): AutoTagOutput {
   // Độ tin cậy tổng thể lấy theo nhãn nội dung mạnh nhất (hoặc primaryCandidate)
   const rawConf = contentTags[0]?.confidence ?? primaryCandidate.confidence;
   const auto_confidence = Number(Math.max(0.45, Math.min(0.98, rawConf)).toFixed(2));
-  const auto_tag_reason = orderedSelected
-    .slice(0, 2)
-    .map((c) => c.reason)
-    .join('; ');
+  const auto_tag_reason =
+    part <= 4 && primaryCandidate.reason
+      ? primaryCandidate.reason
+      : orderedSelected
+          .slice(0, 2)
+          .map((c) => c.reason)
+          .join('; ');
 
   return {
     error_tags,
@@ -723,5 +659,6 @@ export function autoTagErrorQuestion(input: AutoTagInput): AutoTagOutput {
     sub_skill,
     auto_confidence,
     auto_tag_reason,
+    diagnostic_evidence: listeningEvidence,
   };
 }

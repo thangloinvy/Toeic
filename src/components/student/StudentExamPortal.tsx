@@ -47,6 +47,9 @@ import {
 } from '../../types';
 import { buildStudentExamLink } from '../../utils/routing';
 import { autoTagErrorQuestion } from '../../utils/errorAutoTagger';
+import { analyzeListeningError } from '../../utils/listeningErrorAnalyzer';
+import { resolveListeningScript } from '../../utils/listeningScriptParser';
+import { AnnotatedScriptViewer } from '../AnnotatedScriptViewer';
 import { ConfirmModal } from '../ui/ConfirmModal';
 import { ChunkedTextRenderer } from '../vocab/ChunkedTextRenderer';
 import { HighlightVocabContainer } from '../vocab/HighlightVocabContainer';
@@ -811,12 +814,23 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
       const autoAnalysis = dataService.isLiveSupabase()
         ? examPayload.questions.map((q) => {
             const ans = items.find((i) => i.question_id === q.id);
+            const groupMates = examPayload.questions.filter(
+              (m) =>
+                (Boolean(q.group_id) && m.group_id === q.group_id) ||
+                (Boolean(q.audio_url) && m.audio_url === q.audio_url)
+            );
+            const orderInGroup = groupMates.findIndex((m) => m.id === q.id);
             const tagged = autoTagErrorQuestion({
               part: q.part,
+              group_id: q.group_id ?? null,
+              audio_script: q.audio_script ?? null,
+              audio_url: q.audio_url ?? null,
               question_text: q.question_text,
               passage_text: q.passage_text,
               options: q.options,
               source_label: q.source_label,
+              order_in_group: orderInGroup >= 0 ? orderInGroup : undefined,
+              groupQuestions: groupMates,
               selected_option: ans?.selected_option ?? null,
               initial_option: ans?.initial_option ?? null,
               is_correct: false,
@@ -832,11 +846,12 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
               sub_skill: tagged.sub_skill,
               auto_confidence: tagged.auto_confidence,
               auto_tag_reason: tagged.auto_tag_reason,
+              diagnostic_evidence: tagged.diagnostic_evidence ?? null,
             };
           })
         : undefined;
 
-      const res = await dataService.submitStudentExam({
+      const rawRes = await dataService.submitStudentExam({
         code: examPayload.assignment.code,
         pin: pin.trim(),
         startedAt,
@@ -846,6 +861,45 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
         answers: items,
         autoAnalysis,
       });
+
+      // Làm giàu chẩn đoán Listening ngay trên review_items (hữu ích khi Live Supabase vừa trả audio_script & đáp án đúng)
+      const res: StudentSubmissionResult = {
+        ...rawRes,
+        review_items: rawRes.review_items.map((item) => {
+          if (item.part > 4) return item;
+          if (item.is_correct && !item.is_lucky_guess) return item;
+          if (item.diagnostic_evidence && item.diagnostic_evidence.script_mode === 'full') {
+            return item;
+          }
+          const groupMates = rawRes.review_items.filter(
+            (m) =>
+              (Boolean(item.group_id) && m.group_id === item.group_id) ||
+              (Boolean(item.audio_url) && m.audio_url === item.audio_url)
+          );
+          const orderInGroup = groupMates.findIndex((m) => m.question_id === item.question_id);
+          const diag = analyzeListeningError({
+            part: item.part,
+            group_id: item.group_id,
+            audio_script: item.audio_script,
+            passage_text: item.passage_text,
+            audio_url: item.audio_url,
+            question_text: item.question_text,
+            options: item.options,
+            correct_option: item.correct_option,
+            selected_option: item.selected_option,
+            explanation: item.explanation,
+            evidence_sentence: item.evidence_sentence,
+            order_in_group: orderInGroup >= 0 ? orderInGroup : undefined,
+            groupQuestions: groupMates,
+          });
+          return {
+            ...item,
+            primary_tag: item.primary_tag ?? diag.primary_tag,
+            auto_tag_reason: diag.auto_tag_reason,
+            diagnostic_evidence: diag.diagnostic_evidence,
+          };
+        }),
+      };
 
       localStorage.removeItem(draftKey(examPayload.assignment.code));
       saveStudentSession(examPayload.student.id, pin.trim());
@@ -1336,13 +1390,11 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
         Boolean(prevItem) &&
         prevItem?.passage_text === item.passage_text;
 
-      const transcriptText =
+      const resolvedScript =
         item.part <= 4
-          ? item.passage_text?.trim() ||
-            (item.audio_url?.startsWith('tts://')
-              ? item.audio_url.replace(/^tts:\/\//, '').trim()
-              : '')
-          : '';
+          ? resolveListeningScript(item, submitResult.review_items)
+          : { script: '', source: 'none' as const };
+      const transcriptText = resolvedScript.script;
       const passageText =
         isPassagePart && !sameAsPrevPassage ? (item.passage_text?.trim() ?? '') : '';
 
@@ -1507,13 +1559,15 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
 
               {isExplainOpen ? (
                 <div className="space-y-2.5">
-                  {transcriptText && !isSharedWithPrev ? (
-                    <div className="text-[15px] sm:text-base text-slate-800 bg-indigo-50/60 p-3.5 rounded-lg border border-indigo-200/80 space-y-1">
-                      <div className="font-bold text-indigo-900">Audio Transcript:</div>
-                      <p className="whitespace-pre-line leading-relaxed">
-                        {transcriptText}
-                      </p>
-                    </div>
+                  {item.part <= 4 && (transcriptText || item.auto_tag_reason) && (!isSharedWithPrev || !item.is_correct || item.is_lucky_guess) ? (
+                    <AnnotatedScriptViewer
+                      part={item.part}
+                      script={transcriptText}
+                      primaryTag={!item.is_correct || item.is_lucky_guess ? item.primary_tag : null}
+                      autoTagReason={!item.is_correct || item.is_lucky_guess ? item.auto_tag_reason : null}
+                      evidence={!item.is_correct || item.is_lucky_guess ? item.diagnostic_evidence : null}
+                      showCallout={!item.is_correct || item.is_lucky_guess}
+                    />
                   ) : null}
 
                   {item.explanation ? (

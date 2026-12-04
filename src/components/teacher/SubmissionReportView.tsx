@@ -11,6 +11,7 @@ import {
   MessageSquareShare,
   MonitorPlay,
   Printer,
+  Sparkles,
   Volume2,
 } from 'lucide-react';
 import {
@@ -56,6 +57,9 @@ import { HighlightVocabContainer } from '../vocab/HighlightVocabContainer';
 import { QuickAddVocabDraft, QuickAddVocabModal } from '../vocab/QuickAddVocabModal';
 import { ErrorTagBadgesAndActions } from './ErrorTagEditorPopover';
 import { LiveReviewOverlay } from './LiveReviewOverlay';
+import { AnnotatedScriptViewer } from '../AnnotatedScriptViewer';
+import { analyzeListeningError } from '../../utils/listeningErrorAnalyzer';
+import { resolveListeningScript } from '../../utils/listeningScriptParser';
 
 interface SubmissionReportViewProps {
   submission: SubmissionRecord;
@@ -93,6 +97,7 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
   onNotify,
 }) => {
   const [tableFilter, setTableFilter] = useState<'focus' | 'all'>('focus');
+  const [reanalyzingListening, setReanalyzingListening] = useState(false);
   const [zaloModalOpen, setZaloModalOpen] = useState(false);
   const [liveReviewOpen, setLiveReviewOpen] = useState(false);
   const [liveReviewStartIdx, setLiveReviewStartIdx] = useState(0);
@@ -531,29 +536,106 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
             </p>
           </div>
 
-          <div className="no-print inline-flex bg-slate-100 p-0.5 rounded-lg border border-slate-200">
-            <button
-              type="button"
-              onClick={() => setTableFilter('focus')}
-              className={`px-3 py-1 rounded-md text-xs font-medium ${
-                tableFilter === 'focus'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Ưu tiên cần chữa ({diagnostics.rows.filter((r) => r.needsReview).length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setTableFilter('all')}
-              className={`px-3 py-1 rounded-md text-xs font-medium ${
-                tableFilter === 'all'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Tất cả câu ({diagnostics.rows.length})
-            </button>
+          <div className="no-print flex flex-wrap items-center gap-2">
+            {diagnostics.rows.some((r) => r.question.part <= 4 && r.needsReview) ? (
+              <button
+                type="button"
+                disabled={reanalyzingListening}
+                onClick={async () => {
+                  setReanalyzingListening(true);
+                  try {
+                    let count = 0;
+                    for (const row of diagnostics.rows) {
+                      const q = row.question;
+                      if (q.part > 4) continue;
+                      const eb = row.errorItem;
+                      if (!eb) continue;
+                      const groupMates = questions.filter(
+                        (m) =>
+                          (Boolean(q.group_id) && m.group_id === q.group_id) ||
+                          (Boolean(q.audio_url) && m.audio_url === q.audio_url)
+                      );
+                      const orderInGroup = groupMates.findIndex((m) => m.id === q.id);
+                      const diag = analyzeListeningError({
+                        part: q.part,
+                        group_id: q.group_id,
+                        audio_script: q.audio_script,
+                        passage_text: q.passage_text,
+                        audio_url: q.audio_url,
+                        question_text: q.question_text,
+                        options: q.options,
+                        correct_option: q.correct_option,
+                        selected_option: row.answer?.selected_option ?? eb.selected_option ?? null,
+                        explanation: q.explanation,
+                        evidence_sentence: q.evidence_sentence,
+                        audio_replay_count: row.answer?.audio_replay_count ?? 0,
+                        order_in_group: orderInGroup >= 0 ? orderInGroup : undefined,
+                        groupQuestions: groupMates,
+                      });
+                      if (eb.tag_verified) {
+                        await onUpdateErrorItem(eb.id, {
+                          auto_tags: diag.error_tags,
+                          auto_confidence: diag.auto_confidence,
+                          auto_tag_reason: diag.auto_tag_reason,
+                          diagnostic_evidence: diag.diagnostic_evidence,
+                        });
+                      } else {
+                        await onUpdateErrorItem(eb.id, {
+                          error_tags: diag.error_tags,
+                          auto_tags: diag.error_tags,
+                          primary_tag: diag.primary_tag,
+                          auto_confidence: diag.auto_confidence,
+                          auto_tag_reason: diag.auto_tag_reason,
+                          diagnostic_evidence: diag.diagnostic_evidence,
+                          sub_skill: diag.sub_skill,
+                        });
+                      }
+                      count += 1;
+                    }
+                    onNotify(
+                      count > 0
+                        ? `Đã phân tích chuyên sâu ${count} câu Listening từ Audio Script.`
+                        : 'Chưa có câu lỗi Listening nào cần phân tích lại trong bài nộp này.'
+                    );
+                  } finally {
+                    setReanalyzingListening(false);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 disabled:opacity-50"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>
+                  {reanalyzingListening
+                    ? 'Đang phân tích Script...'
+                    : 'Phân tích lại lỗi Listening bằng Script'}
+                </span>
+              </button>
+            ) : null}
+
+            <div className="inline-flex bg-slate-100 p-0.5 rounded-lg border border-slate-200">
+              <button
+                type="button"
+                onClick={() => setTableFilter('focus')}
+                className={`px-3 py-1 rounded-md text-xs font-medium ${
+                  tableFilter === 'focus'
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Ưu tiên cần chữa ({diagnostics.rows.filter((r) => r.needsReview).length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setTableFilter('all')}
+                className={`px-3 py-1 rounded-md text-xs font-medium ${
+                  tableFilter === 'all'
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Tất cả câu ({diagnostics.rows.length})
+              </button>
+            </div>
           </div>
         </div>
 
@@ -681,6 +763,45 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
                     </button>
                   ) : null}
                 </div>
+
+                {/* Annotated Listening Script Viewer (Part 1–4) */}
+                {q.part <= 4
+                  ? (() => {
+                      const resolved = resolveListeningScript(q, questions);
+                      const liveDiag =
+                        row.needsReview && !eb?.diagnostic_evidence && resolved.script
+                          ? analyzeListeningError({
+                              part: q.part,
+                              group_id: q.group_id,
+                              audio_script: q.audio_script,
+                              passage_text: q.passage_text,
+                              audio_url: q.audio_url,
+                              question_text: q.question_text,
+                              options: q.options,
+                              correct_option: q.correct_option,
+                              selected_option: row.answer?.selected_option ?? null,
+                              explanation: q.explanation,
+                              evidence_sentence: q.evidence_sentence,
+                              audio_replay_count: row.answer?.audio_replay_count ?? 0,
+                              groupQuestions: questions,
+                            })
+                          : null;
+                      if (!resolved.script && !eb?.diagnostic_evidence && !liveDiag) {
+                        return null;
+                      }
+                      return (
+                        <AnnotatedScriptViewer
+                          part={q.part}
+                          script={resolved.script}
+                          primaryTag={eb?.primary_tag ?? liveDiag?.primary_tag ?? null}
+                          autoTagReason={eb?.auto_tag_reason ?? liveDiag?.auto_tag_reason ?? null}
+                          evidence={eb?.diagnostic_evidence ?? liveDiag?.diagnostic_evidence ?? null}
+                          showCallout={row.needsReview}
+                          compact
+                        />
+                      );
+                    })()
+                  : null}
 
                 {/* Quick Error Tagging (Auto-Tag Review + 1-click Verify / Edit) */}
                 <div className="space-y-2 pt-1">

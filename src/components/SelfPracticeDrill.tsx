@@ -18,6 +18,9 @@ import {
 import { dataService } from '../services/dataService';
 import { AnswerOption, ErrorBankRecord, VocabCardRecord } from '../types';
 import { findEvidenceRangeInText } from '../utils/evidenceHighlight';
+import { analyzeListeningError } from '../utils/listeningErrorAnalyzer';
+import { resolveListeningScript } from '../utils/listeningScriptParser';
+import { AnnotatedScriptViewer } from './AnnotatedScriptViewer';
 import {
   extractQuestionNumber,
   groupQuestionsForDisplay,
@@ -281,15 +284,30 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
     const optionKeys = (item.part === 2 ? ['A', 'B', 'C'] : ['A', 'B', 'C', 'D']) as AnswerOption[];
     const isExplainOpen = Boolean(explainOpenMap[item.id]);
 
-    const transcriptText =
+    const resolvedScript =
       item.part <= 4
-        ? item.passage_text?.trim() ||
-          (item.audio_url?.startsWith('tts://')
-            ? item.audio_url.replace(/^tts:\/\//, '').trim()
-            : '')
-        : '';
+        ? resolveListeningScript(item, items)
+        : { script: '', source: 'none' as const };
+    const transcriptText = resolvedScript.script;
+    const liveListeningDiag =
+      item.part <= 4 && isChecked && !isCorrect
+        ? analyzeListeningError({
+            part: item.part,
+            group_id: item.group_id,
+            audio_script: item.audio_script,
+            passage_text: item.passage_text,
+            audio_url: item.audio_url,
+            question_text: item.question_text,
+            options: item.options,
+            correct_option: item.correct_option,
+            selected_option: picked ?? null,
+            explanation: item.explanation,
+            evidence_sentence: item.evidence_sentence,
+            groupQuestions: items,
+          })
+        : null;
     const hasExplain = Boolean(
-      transcriptText || item.explanation?.trim() || item.evidence_sentence?.trim()
+      transcriptText || item.explanation?.trim() || item.evidence_sentence?.trim() || liveListeningDiag
     );
     const hasPassageEvidence = Boolean(
       isSplitReading &&
@@ -471,11 +489,15 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
 
             {isExplainOpen ? (
               <div className="space-y-2">
-                {transcriptText ? (
-                  <div className="text-[0.9em] text-slate-800 bg-indigo-50/70 p-3.5 rounded-lg border border-indigo-200 space-y-1">
-                    <div className="font-bold text-indigo-900">Audio Transcript:</div>
-                    <p className="whitespace-pre-line leading-relaxed">{transcriptText}</p>
-                  </div>
+                {item.part <= 4 && (transcriptText || liveListeningDiag || item.diagnostic_evidence) ? (
+                  <AnnotatedScriptViewer
+                    part={item.part}
+                    script={transcriptText}
+                    primaryTag={liveListeningDiag?.primary_tag ?? item.primary_tag}
+                    autoTagReason={liveListeningDiag?.auto_tag_reason ?? item.auto_tag_reason}
+                    evidence={liveListeningDiag?.diagnostic_evidence ?? item.diagnostic_evidence}
+                    showCallout={!isCorrect}
+                  />
                 ) : null}
 
                 {item.explanation ? (

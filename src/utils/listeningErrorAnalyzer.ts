@@ -1,0 +1,1318 @@
+import { ErrorTagId } from '../constants/errorTaxonomy';
+import {
+  ListeningDiagnosticEvidence,
+  ScriptHighlightSpan,
+} from '../types';
+import {
+  Part2PromptType,
+  ScriptResolvableQuestion,
+  ScriptTurn,
+  parsePart1Script,
+  parsePart2Script,
+  parsePart34Script,
+  resolveListeningScript,
+} from './listeningScriptParser';
+
+export interface ListeningDiagnosis {
+  error_tags: ErrorTagId[];
+  primary_tag: ErrorTagId;
+  sub_skill: string;
+  auto_confidence: number;
+  auto_tag_reason: string;
+  diagnostic_evidence: ListeningDiagnosticEvidence;
+}
+
+export interface ListeningAnalyzeInput extends ScriptResolvableQuestion {
+  question_text?: string | null;
+  correct_option?: string | null;
+  selected_option?: string | null;
+  evidence_sentence?: string | null;
+  audio_replay_count?: number;
+  order_in_group?: number; // 0, 1, 2 for 3-question Part 3/4 clusters
+  groupQuestions?: readonly ScriptResolvableQuestion[];
+}
+
+export interface PhoneticTrapPair {
+  sourceWord: string;
+  trapWord: string;
+  score: number;
+}
+
+export interface OptionTurnMatch {
+  bestTurn: ScriptTurn | null;
+  overlapScore: number;
+  matchedTokens: string[];
+  positionRatio: number | null;
+}
+
+const STOPWORDS = new Set([
+  'the', 'a', 'an', 'is', 'are', 'was', 'were', 'be', 'been', 'being',
+  'to', 'of', 'in', 'on', 'at', 'for', 'with', 'by', 'from', 'and', 'or',
+  'that', 'this', 'these', 'those', 'it', 'its', 'they', 'them', 'their',
+  'we', 'us', 'our', 'you', 'your', 'i', 'me', 'my', 'he', 'him', 'his',
+  'she', 'her', 'do', 'does', 'did', 'will', 'would', 'can', 'could',
+  'should', 'may', 'might', 'must', 'have', 'has', 'had', 'very', 'just',
+  'some', 'any', 'about', 'there', 'here', 'not', 'no', 'yes', 'so', 'as',
+  'if', 'then', 'than', 'too', 'also', 'well', 'now', 'all', 'get', 'got',
+  'one', 'two', 'out', 'up', 'into', 'over', 'what', 'when', 'where',
+  'who', 'why', 'how', 'which', 'please', 'thank', 'thanks', 'sure',
+  'okay', 'going', 'want', 'need', 'like', 'know', 'think', 'make',
+]);
+
+const CONTRAST_PIVOTS = [
+  'on second thought',
+  'rather than',
+  'changed to',
+  'no longer',
+  'used to',
+  'unfortunately',
+  'actually',
+  'however',
+  'instead',
+  'originally',
+  'except',
+  'sorry',
+  'wait',
+  'but',
+  'now',
+];
+
+const PART1_LOCATION_PREPS = new Set([
+  'on', 'in', 'under', 'next', 'beside', 'against', 'across', 'behind',
+  'between', 'near', 'above', 'below', 'inside', 'outside', 'along', 'into',
+]);
+
+// ============================================================================
+// 3.1. 4 BỘ CÔNG CỤ NGÔN NGỮ HỌC LÕI (DETERMINISTIC NLP HELPERS)
+// ============================================================================
+
+export function stemEnglishWord(rawWord: string): string {
+  let w = rawWord.toLowerCase().replace(/[^a-z]/g, '');
+  if (w.length <= 3) return w;
+
+  if (w.endsWith('ies') && w.length > 4) {
+    return `${w.slice(0, -3)}y`;
+  }
+  if (w.endsWith('ation') && w.length > 7) {
+    return w.slice(0, -5);
+  }
+  if (w.endsWith('tion') && w.length > 6) {
+    return w.slice(0, -4);
+  }
+  if (w.endsWith('ment') && w.length > 6) {
+    return w.slice(0, -4);
+  }
+  if (w.endsWith('ing') && w.length > 5) {
+    let base = w.slice(0, -3);
+    if (base.length >= 3 && base[base.length - 1] === base[base.length - 2]) {
+      base = base.slice(0, -1);
+    }
+    return base;
+  }
+  if (w.endsWith('ed') && w.length > 4) {
+    let base = w.slice(0, -2);
+    if (base.length >= 3 && base[base.length - 1] === base[base.length - 2]) {
+      base = base.slice(0, -1);
+    }
+    return base;
+  }
+  if (w.endsWith('ly') && w.length > 5) {
+    return w.slice(0, -2);
+  }
+  if (w.endsWith('es') && w.length > 4 && /(?:sh|ch|x|z|s)es$/.test(w)) {
+    return w.slice(0, -2);
+  }
+  if (w.endsWith('s') && !w.endsWith('ss') && !w.endsWith('us') && w.length > 3) {
+    return w.slice(0, -1);
+  }
+  return w;
+}
+
+export interface ContentToken {
+  raw: string;
+  lower: string;
+  stem: string;
+}
+
+export function extractContentTokens(text: string): ContentToken[] {
+  const matches = (text ?? '').match(/[A-Za-z]+(?:'[A-Za-z]+)?/g) ?? [];
+  const out: ContentToken[] = [];
+  for (const m of matches) {
+    const clean = m.replace(/'s$|'t$|'re$|'ve$|'ll$|'d$|'m$/i, '');
+    const lower = clean.toLowerCase();
+    if (lower.length < 3 || STOPWORDS.has(lower)) continue;
+    const stem = stemEnglishWord(lower);
+    if (stem.length < 2) continue;
+    out.push({ raw: clean, lower, stem });
+  }
+  return out;
+}
+
+function isSameStem(a: ContentToken, b: ContentToken): boolean {
+  if (a.lower === b.lower || a.stem === b.stem) return true;
+  // Handle silent-e stem pairs like file/fil (filing -> fil, file -> file)
+  if (
+    (a.stem.length >= 3 && b.lower === `${a.stem}e`) ||
+    (b.stem.length >= 3 && a.lower === `${b.stem}e`) ||
+    (a.stem.length >= 3 && b.stem === `${a.stem}e`) ||
+    (b.stem.length >= 3 && a.stem === `${b.stem}e`)
+  ) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Chuẩn hóa âm vị tiếng Anh (Phonetic Key).
+ */
+export function toPhoneticKey(word: string): string {
+  let w = word.toLowerCase().replace(/[^a-z]/g, '');
+  if (!w) return '';
+
+  w = w
+    .replace(/^kn/, 'n')
+    .replace(/^wr/, 'r')
+    .replace(/ph/g, 'f')
+    .replace(/gh/g, '')
+    .replace(/ck/g, 'k')
+    .replace(/qu/g, 'kw')
+    .replace(/tion|sion/g, 'Xn')
+    .replace(/sh|ci(?=[aeiou])|ti(?=[aeiou])/g, 'X')
+    .replace(/ch/g, 'C')
+    .replace(/th/g, 'T')
+    .replace(/c(?=[eiy])/g, 's')
+    .replace(/c/g, 'k')
+    .replace(/x/g, 'ks');
+
+  if (w.length > 3 && w.endsWith('e')) {
+    w = w.slice(0, -1);
+  }
+
+  w = w
+    .replace(/ee|ea|ie|ei/g, 'i')
+    .replace(/oo|ou|ow/g, 'u')
+    .replace(/ai|ay/g, 'a')
+    .replace(/oa/g, 'o')
+    .replace(/([a-zA-Z])\1+/g, '$1');
+
+  return w;
+}
+
+function levenshteinDistance(a: string, b: string): number {
+  const m = a.length;
+  const n = b.length;
+  if (m === 0) return n;
+  if (n === 0) return m;
+  const dp: number[] = Array.from({ length: n + 1 }, (_, i) => i);
+  for (let i = 1; i <= m; i++) {
+    let prev = dp[0];
+    dp[0] = i;
+    for (let j = 1; j <= n; j++) {
+      const temp = dp[j];
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      dp[j] = Math.min(dp[j] + 1, dp[j - 1] + 1, prev + cost);
+      prev = temp;
+    }
+  }
+  return dp[n];
+}
+
+function similarity(a: string, b: string): number {
+  const maxLen = Math.max(a.length, b.length);
+  if (maxLen === 0) return 0;
+  return 1 - levenshteinDistance(a, b) / maxLen;
+}
+
+/**
+ * Phát hiện cặp từ cận âm / đồng âm giữa textA và textB (loại trừ từ giống hệt / cùng gốc từ).
+ */
+export function findPhoneticTrapPairs(
+  textA: string,
+  textB: string
+): PhoneticTrapPair[] {
+  const tokensA = extractContentTokens(textA);
+  const tokensB = extractContentTokens(textB);
+  const pairs: PhoneticTrapPair[] = [];
+  const seen = new Set<string>();
+
+  for (const a of tokensA) {
+    if (a.lower.length < 3) continue;
+    const pkA = toPhoneticKey(a.lower);
+    const pkAStem = toPhoneticKey(a.stem);
+    if (pkA.length < 2) continue;
+
+    for (const b of tokensB) {
+      if (b.lower.length < 3) continue;
+      if (isSameStem(a, b)) continue;
+
+      const pairKey = `${a.lower}::${b.lower}`;
+      if (seen.has(pairKey)) continue;
+
+      const pkB = toPhoneticKey(b.lower);
+      const pkBStem = toPhoneticKey(b.stem);
+      if (pkB.length < 2) continue;
+
+      let score = 0;
+
+      // Condition 1: Exact homophone
+      if (pkA === pkB || (pkAStem.length >= 3 && pkAStem === pkBStem)) {
+        score = 1.0;
+      } else {
+        // Condition 2: High Levenshtein similarity on phonetic keys
+        const simFull = similarity(pkA, pkB);
+        const simStem =
+          pkAStem.length >= 3 && pkBStem.length >= 3
+            ? similarity(pkAStem, pkBStem)
+            : 0;
+        const bestSim = Math.max(simFull, simStem);
+        if (bestSim >= 0.72) {
+          score = Number(bestSim.toFixed(2));
+        } else {
+          // Condition 3: Long word contains root/tail syllable of the other
+          const longerRaw = a.lower.length >= b.lower.length ? a.lower : b.lower;
+          const shorterRaw = a.lower.length >= b.lower.length ? b.lower : a.lower;
+          const shorterStem = a.lower.length >= b.lower.length ? b.stem : a.stem;
+          const longerPk = pkA.length >= pkB.length ? pkA : pkB;
+          const shorterPk = pkA.length >= pkB.length ? pkB : pkA;
+
+          const rawContains =
+            (shorterRaw.length >= 4 && longerRaw.includes(shorterRaw)) ||
+            (shorterStem.length >= 4 && longerRaw.includes(shorterStem));
+          const pkContains =
+            shorterPk.length >= 3 &&
+            longerPk.length >= shorterPk.length + 2 &&
+            longerPk.includes(shorterPk);
+          // Tail rhyme check for pairs like demonstration <-> station
+          const tailWindow = Math.min(longerPk.length, shorterPk.length + 1);
+          const tailSim =
+            shorterPk.length >= 4 && longerPk.length >= shorterPk.length + 2
+              ? similarity(longerPk.slice(-tailWindow), shorterPk)
+              : 0;
+
+          if (rawContains || pkContains || tailSim >= 0.8) {
+            score = rawContains ? 0.86 : tailSim >= 0.8 ? Number(tailSim.toFixed(2)) : 0.8;
+          }
+        }
+      }
+
+      if (score > 0) {
+        seen.add(pairKey);
+        pairs.push({ sourceWord: a.raw, trapWord: b.raw, score });
+      }
+    }
+  }
+
+  return pairs.sort((x, y) => y.score - x.score);
+}
+
+/**
+ * Tìm các cặp từ lặp nguyên văn hoặc cùng gốc từ giữa textA và textB.
+ */
+function findExactOrStemRepeats(
+  textA: string,
+  textB: string
+): Array<{ from: string; to: string }> {
+  const tokensA = extractContentTokens(textA);
+  const tokensB = extractContentTokens(textB);
+  const repeats: Array<{ from: string; to: string }> = [];
+  const seen = new Set<string>();
+
+  for (const a of tokensA) {
+    for (const b of tokensB) {
+      if (isSameStem(a, b)) {
+        const key = `${a.stem}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          repeats.push({ from: a.raw, to: b.raw });
+        }
+      }
+    }
+  }
+  return repeats;
+}
+
+/**
+ * Định vị câu/lượt thoại bằng chứng khớp nhất với optionText trong Script Part 3/4.
+ */
+export function locateOptionInScript(
+  optionText: string,
+  turns: readonly ScriptTurn[]
+): OptionTurnMatch {
+  const optTokens = extractContentTokens(optionText);
+  if (optTokens.length === 0 || turns.length === 0) {
+    return { bestTurn: null, overlapScore: 0, matchedTokens: [], positionRatio: null };
+  }
+
+  // Also capture numeric tokens (times, prices, room numbers, days)
+  const optNums = (optionText.match(/\b\d+(?:[.:]\d+)?\b/g) ?? []).map((n) => n.toLowerCase());
+  const optBigrams = new Set<string>();
+  for (let i = 0; i < optTokens.length - 1; i++) {
+    optBigrams.add(`${optTokens[i].stem}_${optTokens[i + 1].stem}`);
+  }
+
+  let bestTurn: ScriptTurn | null = null;
+  let bestScore = 0;
+  let bestMatched: string[] = [];
+
+  for (const turn of turns) {
+    const turnTokens = extractContentTokens(turn.text);
+    const turnNums = new Set(
+      (turn.text.match(/\b\d+(?:[.:]\d+)?\b/g) ?? []).map((n) => n.toLowerCase())
+    );
+    const matched: string[] = [];
+    const matchedSet = new Set<string>();
+
+    for (const ot of optTokens) {
+      const hit = turnTokens.find((tt) => isSameStem(ot, tt));
+      if (hit && !matchedSet.has(hit.lower)) {
+        matchedSet.add(hit.lower);
+        matched.push(hit.raw);
+      }
+    }
+
+    let numHits = 0;
+    for (const num of optNums) {
+      if (turnNums.has(num)) {
+        numHits += 1;
+        matched.push(num);
+      }
+    }
+
+    let bigramHits = 0;
+    if (optBigrams.size > 0) {
+      for (let i = 0; i < turnTokens.length - 1; i++) {
+        const bg = `${turnTokens[i].stem}_${turnTokens[i + 1].stem}`;
+        if (optBigrams.has(bg)) bigramHits += 1;
+      }
+    }
+
+    const denom = optTokens.length + optNums.length;
+    const baseOverlap = denom > 0 ? (matchedSet.size + numHits) / denom : 0;
+    const bigramBonus = optBigrams.size > 0 ? (bigramHits / optBigrams.size) * 0.2 : 0;
+    const score = Math.min(1, Number((baseOverlap + bigramBonus).toFixed(3)));
+
+    if (score > bestScore) {
+      bestScore = score;
+      bestTurn = turn;
+      bestMatched = matched;
+    }
+  }
+
+  return {
+    bestTurn,
+    overlapScore: bestScore,
+    matchedTokens: bestMatched,
+    positionRatio: bestTurn ? bestTurn.positionRatio : null,
+  };
+}
+
+/**
+ * Tìm từ nối đảo chiều (Contrast Pivot) trong một đoạn text.
+ */
+function findContrastPivot(text: string): { word: string; index: number } | null {
+  const lower = text.toLowerCase();
+  let best: { word: string; index: number } | null = null;
+
+  for (const pivot of CONTRAST_PIVOTS) {
+    const re = new RegExp(`\\b${pivot.replace(/\s+/g, '\\s+')}\\b`, 'i');
+    const m = re.exec(lower);
+    if (m) {
+      // Prefer strong pivots like but/however/actually/instead over "now"
+      const isStrong = pivot !== 'now' && pivot !== 'wait';
+      if (!best || (isStrong && (best.word === 'now' || best.word === 'wait')) || m.index < best.index) {
+        best = { word: text.slice(m.index, m.index + m[0].length), index: m.index };
+      }
+    }
+  }
+  return best;
+}
+
+// ============================================================================
+// PART 2 HELPERS
+// ============================================================================
+
+type Part2AnswerCategory =
+  | 'place'
+  | 'time'
+  | 'person'
+  | 'reason'
+  | 'frequency_cost'
+  | 'yes_no'
+  | 'other';
+
+function detectAnswerCategory(responseText: string): Part2AnswerCategory {
+  const text = (responseText ?? '').trim();
+  const lower = text.toLowerCase();
+  if (!lower) return 'other';
+
+  if (/^(?:yes|no|yeah|nope|sure|of course|certainly|not really)\b/i.test(lower)) {
+    return 'yes_no';
+  }
+  if (/\b(?:because|due to|since|so that|in order to)\b/i.test(lower)) {
+    return 'reason';
+  }
+  if (
+    /\b(?:once|twice|three times)\s+(?:a|per)\s+(?:day|week|month|year)\b/i.test(lower) ||
+    /\bevery\s+(?:day|week|month|morning|afternoon|monday|tuesday|wednesday|thursday|friday)\b/i.test(lower) ||
+    /\$\s*\d+|\b\d+\s*(?:dollars|cents|euros|percent|%)\b/i.test(lower)
+  ) {
+    return 'frequency_cost';
+  }
+  if (
+    /\b(?:o'clock|a\.?m\.?|p\.?m\.?|tomorrow|yesterday|tonight|today|noon|midnight|lunchtime|next\s+(?:week|month|year|monday|tuesday|wednesday|thursday|friday)|last\s+(?:week|month|night)|in\s+(?:an?\s+hour|\d+\s*(?:minutes|hours|days|weeks))|ago|until\s+\w+|monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|may|june|july|august|september|october|november|december)\b/i.test(
+      lower
+    )
+  ) {
+    return 'time';
+  }
+  if (
+    /\b(?:room\s+\w+|floor|building|desk|street|avenue|hallway|lobby|office|closet|shelf|cabinet|warehouse|station|next to|down the hall|across from|on the left|on the right|in the \w+|at the \w+|near the \w+|upstairs|downstairs)\b/i.test(
+      lower
+    )
+  ) {
+    return 'place';
+  }
+  if (
+    /\b(?:mr\.|ms\.|mrs\.|dr\.|manager|director|assistant|supervisor|receptionist|technician|accountant|department|team|staff)\b/i.test(
+      lower
+    ) ||
+    /^(?:he|she)\s+(?:will|is|did|was|has)\b/i.test(lower)
+  ) {
+    return 'person';
+  }
+  return 'other';
+}
+
+const INDIRECT_ANSWER_RE =
+  /\b(?:not sure|don't know|didn't know|no idea|ask\s+\w+|check\s+with|call\s+the|let me check|depends|hasn't been|haven't\s+\w+|being revised|must be approved|needs?\s+to be approved|canceled|cancelled|out of|i'm leaving|already|free because|avoid|actually|why don't we|still waiting|haven't decided|not yet|it's up to|talk to|contact\s+\w+)\b/i;
+
+function isIndirectPart2Answer(
+  promptType: Part2PromptType,
+  correctText: string
+): boolean {
+  if (!correctText) return false;
+  if (INDIRECT_ANSWER_RE.test(correctText)) return true;
+  if (correctText.trim().endsWith('?')) return true;
+
+  const cat = detectAnswerCategory(correctText);
+  if (promptType === 'wh_where' && cat !== 'place') return true;
+  if (promptType === 'wh_when' && cat !== 'time') return true;
+  if (promptType === 'wh_who' && cat !== 'person') return true;
+  if (promptType === 'wh_how_cost' && cat !== 'frequency_cost') return true;
+  if (promptType === 'wh_how_freq' && cat !== 'frequency_cost') return true;
+  if (promptType === 'choice' && cat === 'other' && !/\b(?:either|neither|both|first|second|former|latter)\b/i.test(correctText)) {
+    return true;
+  }
+  return false;
+}
+
+function getPromptTypeLabelVi(promptType: Part2PromptType): string {
+  switch (promptType) {
+    case 'wh_who': return 'Who (Hỏi người)';
+    case 'wh_where': return 'Where (Hỏi địa điểm)';
+    case 'wh_when': return 'When (Hỏi thời gian)';
+    case 'wh_why': return 'Why (Hỏi lý do)';
+    case 'wh_what': return 'What/Which';
+    case 'wh_how_freq': return 'How often (Tần suất)';
+    case 'wh_how_duration': return 'How long (Thời lượng)';
+    case 'wh_how_cost': return 'How much/many (Chi phí/Số lượng)';
+    case 'wh_how_method': return 'How (Cách thức)';
+    case 'choice': return 'Câu hỏi lựa chọn (Or)';
+    case 'tag': return 'Câu hỏi đuôi (Tag)';
+    case 'negative': return 'Câu hỏi phủ định';
+    case 'yes_no': return 'Câu hỏi Yes/No';
+    default: return 'Câu trần thuật (Statement)';
+  }
+}
+
+function getCategoryLabelVi(cat: Part2AnswerCategory): string {
+  switch (cat) {
+    case 'place': return 'địa điểm (Where)';
+    case 'time': return 'thời gian (When)';
+    case 'person': return 'người/chức vụ (Who)';
+    case 'reason': return 'lý do (Why)';
+    case 'frequency_cost': return 'tần suất/giá cả (How often/much)';
+    case 'yes_no': return 'Yes/No';
+    default: return 'thông tin khác';
+  }
+}
+
+// ============================================================================
+// MAIN PART-SPECIFIC ANALYZERS
+// ============================================================================
+
+function analyzePart1(
+  input: ListeningAnalyzeInput,
+  rawScript: string,
+  scriptMode: ListeningDiagnosticEvidence['script_mode']
+): ListeningDiagnosis {
+  const statements = parsePart1Script(rawScript);
+  const map: Partial<Record<'A' | 'B' | 'C' | 'D', string>> = {};
+  for (const s of statements) map[s.option] = s.text;
+
+  // Fallback to question.options if script didn't have A–D lines
+  for (const opt of ['A', 'B', 'C', 'D'] as const) {
+    if (!map[opt] && input.options?.[opt]) {
+      const val = String(input.options[opt]).trim();
+      if (val && val.length > 5 && !/^option\s+[a-d]$/i.test(val)) {
+        map[opt] = val;
+      }
+    }
+  }
+
+  const selKey = (input.selected_option?.toUpperCase() ?? null) as 'A' | 'B' | 'C' | 'D' | null;
+  const corKey = (input.correct_option?.toUpperCase() ?? null) as 'A' | 'B' | 'C' | 'D' | null;
+  const selText = selKey ? map[selKey] ?? '' : '';
+  const corText = corKey ? map[corKey] ?? '' : '';
+
+  const highlights: ScriptHighlightSpan[] = [];
+  if (corText && corKey) {
+    highlights.push({
+      quote: corText,
+      turnIndex: corKey,
+      kind: 'answer',
+      tooltip: `Đáp án đúng (${corKey})`,
+    });
+  }
+
+  const tags: ErrorTagId[] = [];
+  let primaryTag: ErrorTagId = 'lc_p1_wrong_verb_prep';
+  let subSkill = 'Mô tả tranh (Động từ & Vị trí)';
+  let confidence = 0.72;
+  let reason = 'Câu Part 1 mô tả tranh — cần đối chiếu chủ ngữ, động từ và vị trí vật thể.';
+  let matchedTrapPairs: ListeningDiagnosticEvidence['matched_trap_pairs'];
+
+  const passiveBeingRe = /\b(?:is|are)\s+being\s+\w+(?:ed|en|t)\b/i;
+
+  if (selText && corText) {
+    const selBeing = passiveBeingRe.exec(selText);
+    const corBeing = passiveBeingRe.exec(corText);
+
+    if (Boolean(selBeing) !== Boolean(corBeing)) {
+      primaryTag = 'lc_p1_passive_being';
+      tags.push('lc_p1_passive_being');
+      subSkill = 'Bẫy bị động hành động (is being + V3)';
+      confidence = 0.95;
+      reason = `HS chọn (${selKey}) chứa cấu trúc đang được làm ('${selBeing ? selBeing[0] : 'trạng thái'}') trong khi đáp án đúng (${corKey}) mô tả ${corBeing ? 'hành động đang diễn ra' : 'trạng thái/hành động khác'}.`;
+      if (selBeing && selKey) {
+        highlights.push({
+          quote: selBeing[0],
+          turnIndex: selKey,
+          kind: 'trap',
+          tooltip: 'Bẫy bị động đang diễn ra (being + V3)',
+        });
+      }
+    }
+
+    const phoneticPairs = findPhoneticTrapPairs(corText, selText);
+    if (phoneticPairs.length > 0) {
+      const top = phoneticPairs[0];
+      if (!tags.includes('lc_p1_similar_sound')) tags.push('lc_p1_similar_sound');
+      matchedTrapPairs = [{ from: top.sourceWord, to: top.trapWord, type: 'phonetic' }];
+      if (tags.length === 1) {
+        primaryTag = 'lc_p1_similar_sound';
+        subSkill = 'Bẫy cận âm Part 1';
+        confidence = 0.92;
+        reason = `Bẫy cận âm giữa đáp án đúng '${top.sourceWord}' (${corKey}) và phương án HS chọn '${top.trapWord}' (${selKey}).`;
+      }
+      if (selKey) {
+        highlights.push({
+          quote: top.trapWord,
+          turnIndex: selKey,
+          kind: 'trap',
+          tooltip: `Cận âm với '${top.sourceWord}'`,
+        });
+      }
+    }
+
+    const sharedNouns = findExactOrStemRepeats(corText, selText);
+    const selPreps = selText.toLowerCase().split(/\W+/).filter((w) => PART1_LOCATION_PREPS.has(w));
+    const corPreps = corText.toLowerCase().split(/\W+/).filter((w) => PART1_LOCATION_PREPS.has(w));
+    const prepDiff = selPreps.join(',') !== corPreps.join(',');
+
+    if (sharedNouns.length > 0 || prepDiff) {
+      if (!tags.includes('lc_p1_wrong_verb_prep')) tags.push('lc_p1_wrong_verb_prep');
+      if (tags.length === 1) {
+        primaryTag = 'lc_p1_wrong_verb_prep';
+        subSkill = 'Đúng vật thể nhưng sai động từ / giới từ';
+        confidence = 0.88;
+        const nounStr = sharedNouns[0]?.to ?? sharedNouns[0]?.from ?? 'vật thể trong tranh';
+        reason = `Phương án (${selKey}) HS chọn nhắc đúng vật thể ('${nounStr}') nhưng sai hành động/vị trí so với tranh.`;
+      }
+      if (selKey && sharedNouns[0]) {
+        highlights.push({
+          quote: sharedNouns[0].to,
+          turnIndex: selKey,
+          kind: 'trap',
+          tooltip: 'Nhắc đúng vật thể nhưng sai động từ/vị trí',
+        });
+      }
+    }
+  } else {
+    const exp = (input.explanation ?? '').toLowerCase();
+    if (/being|bị động|has been|have been/.test(exp)) {
+      primaryTag = 'lc_p1_passive_being';
+      tags.push('lc_p1_passive_being');
+      confidence = 0.85;
+      reason = 'Giải thích Part 1 đề cập bẫy bị động hành động (is being + V3) vs trạng thái.';
+    } else if (/cận âm|đồng âm|phát âm giống|similar sound/.test(exp)) {
+      primaryTag = 'lc_p1_similar_sound';
+      tags.push('lc_p1_similar_sound');
+      confidence = 0.85;
+      reason = 'Giải thích Part 1 chỉ rõ bẫy phát âm gần giống.';
+    } else {
+      tags.push('lc_p1_wrong_verb_prep');
+    }
+  }
+
+  if (tags.length === 0) tags.push(primaryTag);
+
+  return {
+    error_tags: tags.slice(0, 3),
+    primary_tag: primaryTag,
+    sub_skill: subSkill,
+    auto_confidence: confidence,
+    auto_tag_reason: reason,
+    diagnostic_evidence: {
+      script_mode: selText && corText ? 'full' : scriptMode,
+      selected_option: selKey,
+      correct_option: corKey,
+      matched_trap_pairs: matchedTrapPairs,
+      script_highlights: highlights,
+    },
+  };
+}
+
+function analyzePart2(
+  input: ListeningAnalyzeInput,
+  rawScript: string,
+  scriptMode: ListeningDiagnosticEvidence['script_mode']
+): ListeningDiagnosis {
+  const parsed = parsePart2Script(rawScript);
+  const selKey = (input.selected_option?.toUpperCase() ?? null) as 'A' | 'B' | 'C' | null;
+  const corKey = (input.correct_option?.toUpperCase() ?? null) as 'A' | 'B' | 'C' | null;
+
+  const Q = parsed.promptText || (input.question_text ?? '').trim();
+  const selText = selKey ? parsed.responses[selKey] ?? '' : '';
+  const corText = corKey ? parsed.responses[corKey] ?? '' : '';
+
+  const highlights: ScriptHighlightSpan[] = [];
+  const matchedTrapPairs: Array<{ from: string; to: string; type: 'repeat' | 'phonetic' }> = [];
+
+  if (corText && corKey) {
+    highlights.push({
+      quote: corText,
+      turnIndex: corKey,
+      kind: 'answer',
+      tooltip: `Đáp án đúng (${corKey})`,
+    });
+  }
+
+  interface ScoredCandidate {
+    tag: ErrorTagId;
+    confidence: number;
+    reason: string;
+    subSkill: string;
+  }
+  const scored: ScoredCandidate[] = [];
+  const pushScored = (tag: ErrorTagId, confidence: number, reason: string, subSkill: string) => {
+    const existing = scored.find((s) => s.tag === tag);
+    if (!existing) scored.push({ tag, confidence, reason, subSkill });
+    else if (confidence > existing.confidence) {
+      existing.confidence = confidence;
+      existing.reason = reason;
+      existing.subSkill = subSkill;
+    }
+  };
+
+  const isFull = Boolean(Q && selText && corText);
+
+  if (isFull && selKey && corKey) {
+    // 1. Yes/No cho câu hỏi Wh- hoặc Choice
+    const isWhOrChoice = parsed.promptType.startsWith('wh_') || parsed.promptType === 'choice';
+    const yesNoMatch = selText.match(
+      /^(yes|no|yeah|nope|sure|of course|certainly|not really)\b/i
+    );
+    if (isWhOrChoice && yesNoMatch) {
+      pushScored(
+        'lc_p2_wh_yesno_trap',
+        0.98,
+        `Câu hỏi dạng ${getPromptTypeLabelVi(parsed.promptType)} nhưng HS chọn phương án (${selKey}) mở đầu bằng '${yesNoMatch[1]}'.`,
+        'Bẫy Yes/No cho câu hỏi Wh-/Choice'
+      );
+      highlights.push({
+        quote: yesNoMatch[1],
+        turnIndex: selKey,
+        kind: 'trap',
+        tooltip: `Câu hỏi ${getPromptTypeLabelVi(parsed.promptType)} không trả lời bằng '${yesNoMatch[1]}'`,
+      });
+    }
+
+    // 2. Bẫy lặp từ / cùng gốc từ (có trong Q & selText nhưng KHÔNG lặp ở corText)
+    const corStems = new Set(extractContentTokens(corText).map((t) => t.stem));
+    const exactRepeats = findExactOrStemRepeats(Q, selText).filter(
+      (r) => !corStems.has(stemEnglishWord(r.from))
+    );
+    if (exactRepeats.length > 0) {
+      const top = exactRepeats[0];
+      matchedTrapPairs.push({ from: top.from, to: top.to, type: 'repeat' });
+      pushScored(
+        'lc_p2_exact_repeat',
+        0.95,
+        `Phương án (${selKey}) HS chọn lặp lại từ '${top.to}' (cùng gốc với '${top.from}' trong câu hỏi).`,
+        'Bẫy lặp từ / cùng gốc từ'
+      );
+      highlights.push(
+        {
+          quote: top.from,
+          turnIndex: 'Q',
+          kind: 'trap',
+          tooltip: `Từ bị lặp lại ở phương án (${selKey})`,
+        },
+        {
+          quote: top.to,
+          turnIndex: selKey,
+          kind: 'trap',
+          tooltip: `Lặp từ '${top.from}' trong câu hỏi`,
+        }
+      );
+    }
+
+    // 3. Bẫy phát âm gần giống (đồng âm / cận âm)
+    const phoneticPairs = findPhoneticTrapPairs(Q, selText);
+    if (phoneticPairs.length > 0) {
+      const top = phoneticPairs[0];
+      matchedTrapPairs.push({ from: top.sourceWord, to: top.trapWord, type: 'phonetic' });
+      pushScored(
+        'lc_p2_similar_sound',
+        0.93,
+        `Bẫy phát âm gần giống: câu hỏi có '${top.sourceWord}', HS bị kéo sang '${top.trapWord}' ở phương án (${selKey}).`,
+        'Bẫy đồng âm / cận âm Part 2'
+      );
+      highlights.push(
+        {
+          quote: top.sourceWord,
+          turnIndex: 'Q',
+          kind: 'trap',
+          tooltip: `Từ gốc gây bẫy cận âm với '${top.trapWord}'`,
+        },
+        {
+          quote: top.trapWord,
+          turnIndex: selKey,
+          kind: 'trap',
+          tooltip: `Phát âm gần giống '${top.sourceWord}' trong câu hỏi`,
+        }
+      );
+    }
+
+    // 4. Nghe nhầm loại câu hỏi Wh-
+    const selCat = detectAnswerCategory(selText);
+    const isWhMismatch =
+      (parsed.promptType === 'wh_why' && (selCat === 'place' || selCat === 'time' || selCat === 'person')) ||
+      (parsed.promptType === 'wh_where' && (selCat === 'time' || selCat === 'person')) ||
+      (parsed.promptType === 'wh_when' && (selCat === 'place' || selCat === 'person')) ||
+      (parsed.promptType === 'wh_who' && (selCat === 'time' || selCat === 'place'));
+
+    if (isWhMismatch) {
+      pushScored(
+        'lc_p2_wh_type_mismatch',
+        0.92,
+        `Câu hỏi hỏi ${getPromptTypeLabelVi(parsed.promptType)} nhưng HS chọn phương án (${selKey}) trả lời cho ${getCategoryLabelVi(selCat)} ('${selText}').`,
+        'Nghe nhầm từ để hỏi Wh-'
+      );
+      highlights.push({
+        quote: selText,
+        turnIndex: selKey,
+        kind: 'trap',
+        tooltip: `Trả lời lệch loại câu hỏi (thuộc nhóm ${getCategoryLabelVi(selCat)})`,
+      });
+    }
+
+    // 5. Bỏ lỡ câu trả lời gián tiếp
+    if (isIndirectPart2Answer(parsed.promptType, corText)) {
+      pushScored(
+        'lc_p2_missed_indirect',
+        0.9,
+        `Đáp án đúng (${corKey}) là câu trả lời gián tiếp ('${corText}'), HS chưa quen cách trả lời không đi thẳng vào Wh-.`,
+        'Câu trả lời gián tiếp / vòng vo'
+      );
+    }
+
+    // 6. Phủ định / Câu hỏi đuôi / Liên tưởng chủ đề
+    if (scored.length === 0) {
+      if (
+        parsed.promptType === 'negative' ||
+        parsed.promptType === 'tag' ||
+        parsed.promptType === 'statement'
+      ) {
+        pushScored(
+          'lc_p2_topic_or_polarity',
+          0.84,
+          `Câu mở đầu dạng ${getPromptTypeLabelVi(parsed.promptType)}; phương án (${selKey}) đánh lạc hướng theo ngữ cảnh/cực tính.`,
+          'Câu hỏi phủ định / đuôi / trần thuật'
+        );
+      } else {
+        pushScored(
+          'lc_p2_topic_or_polarity',
+          0.78,
+          `Phương án (${selKey}) đánh lạc hướng theo ngữ cảnh/từ liên tưởng cùng chủ đề.`,
+          'Bẫy liên tưởng cùng chủ đề'
+        );
+      }
+      highlights.push({
+        quote: selText,
+        turnIndex: selKey,
+        kind: 'trap',
+        tooltip: 'Phương án nhiễu cùng chủ đề',
+      });
+    }
+  } else {
+    // Trường hợp 2: Partial script / fallback explanation
+    const exp = input.explanation ?? '';
+    const expLower = exp.toLowerCase();
+
+    if (corText && isIndirectPart2Answer(parsed.promptType, corText)) {
+      pushScored(
+        'lc_p2_missed_indirect',
+        0.86,
+        `Đáp án đúng (${corKey ?? '?'}) là câu trả lời gián tiếp ('${corText}').`,
+        'Câu trả lời gián tiếp'
+      );
+    }
+
+    // Quét riêng đoạn mô tả của selected_option trong explanation (nếu có)
+    const selScopedRe = selKey
+      ? new RegExp(`\\(${selKey}\\)[^\\n(]{0,140}`, 'i')
+      : null;
+    const selScopedText = selScopedRe ? exp.match(selScopedRe)?.[0] ?? exp : exp;
+    const scopedLower = selScopedText.toLowerCase();
+
+    if (/lặp từ|lặp lại|repeat/.test(scopedLower)) {
+      pushScored(
+        'lc_p2_exact_repeat',
+        0.86,
+        `Giải thích chỉ rõ phương án (${selKey ?? '?'}) dính bẫy lặp từ.`,
+        'Bẫy lặp từ'
+      );
+    } else if (/đồng âm|cận âm|phát âm giống|similar sound|homophone/.test(scopedLower)) {
+      pushScored(
+        'lc_p2_similar_sound',
+        0.86,
+        `Giải thích chỉ rõ phương án (${selKey ?? '?'}) dính bẫy đồng âm/cận âm.`,
+        'Bẫy đồng âm / cận âm'
+      );
+    } else if (/yes\/no|không dùng (?:yes|no)/.test(scopedLower)) {
+      pushScored(
+        'lc_p2_wh_yesno_trap',
+        0.88,
+        `Giải thích chỉ rõ lỗi chọn Yes/No cho câu hỏi Wh-.`,
+        'Bẫy Yes/No'
+      );
+    } else if (/sai wh|nhầm từ để hỏi|trả lời cho (?:when|where|who|why|how)/.test(scopedLower)) {
+      pushScored(
+        'lc_p2_wh_type_mismatch',
+        0.85,
+        `Giải thích chỉ rõ lỗi nghe nhầm từ để hỏi Wh-.`,
+        'Nghe nhầm từ để hỏi'
+      );
+    } else if (/gián tiếp|vòng vo|ngụ ý|indirect/.test(expLower)) {
+      pushScored(
+        'lc_p2_missed_indirect',
+        0.84,
+        `Giải thích chỉ rõ đáp án đúng là câu trả lời gián tiếp.`,
+        'Câu trả lời gián tiếp'
+      );
+    }
+
+    if (scored.length === 0) {
+      pushScored(
+        'lc_p2_topic_or_polarity',
+        0.58,
+        'Chưa đủ dữ liệu text phương án sai trong script để xác định loại bẫy cụ thể.',
+        'Phản xạ Part 2 (thiếu full script)'
+      );
+    }
+  }
+
+  scored.sort((a, b) => b.confidence - a.confidence);
+  const top = scored[0];
+  const noteMissing =
+    !isFull
+      ? ' (Script câu này chưa có nội dung của cả 3 phương án A–B–C; dán đủ script sẽ tăng độ chính xác chẩn đoán).'
+      : '';
+
+  return {
+    error_tags: scored.slice(0, 3).map((s) => s.tag),
+    primary_tag: top.tag,
+    sub_skill: top.subSkill,
+    auto_confidence: top.confidence,
+    auto_tag_reason: `${top.reason}${noteMissing}`,
+    diagnostic_evidence: {
+      script_mode: isFull ? 'full' : scriptMode === 'fallback_explanation' ? 'fallback_explanation' : 'partial',
+      selected_option: selKey,
+      correct_option: corKey,
+      matched_trap_pairs: matchedTrapPairs.length > 0 ? matchedTrapPairs : undefined,
+      script_highlights: highlights,
+    },
+  };
+}
+
+function analyzePart34(
+  input: ListeningAnalyzeInput,
+  rawScript: string,
+  scriptMode: ListeningDiagnosticEvidence['script_mode']
+): ListeningDiagnosis {
+  const turns = parsePart34Script(rawScript);
+  const qText = (input.question_text ?? '').trim();
+  const qLower = qText.toLowerCase();
+  const selKey = (input.selected_option?.toUpperCase() ?? null) as 'A' | 'B' | 'C' | 'D' | null;
+  const corKey = (input.correct_option?.toUpperCase() ?? null) as 'A' | 'B' | 'C' | 'D' | null;
+  const selText = selKey ? String(input.options?.[selKey] ?? '').trim() : '';
+  const corText = corKey ? String(input.options?.[corKey] ?? '').trim() : '';
+  const replays = Math.max(0, Math.round(input.audio_replay_count ?? 0));
+
+  const highlights: ScriptHighlightSpan[] = [];
+
+  interface ScoredCandidate {
+    tag: ErrorTagId;
+    confidence: number;
+    reason: string;
+    subSkill: string;
+  }
+  const scored: ScoredCandidate[] = [];
+  const pushScored = (tag: ErrorTagId, confidence: number, reason: string, subSkill: string) => {
+    const existing = scored.find((s) => s.tag === tag);
+    if (!existing) scored.push({ tag, confidence, reason, subSkill });
+    else if (confidence > existing.confidence) {
+      existing.confidence = confidence;
+      existing.reason = reason;
+      existing.subSkill = subSkill;
+    }
+  };
+
+  // 1. Dạng đặc thù: Graphic / Implied Meaning
+  if (
+    /look at the (?:graphic|map|chart|table|schedule|list|directory|diagram|floor plan)/i.test(
+      qLower
+    )
+  ) {
+    pushScored(
+      'lc_p34_graphic_or_implied',
+      0.96,
+      'Câu hỏi yêu cầu kết hợp thông tin nghe với bảng biểu/hình ảnh.',
+      'Câu hỏi bảng biểu (Graphic)'
+    );
+  }
+  if (
+    qText.includes('"') ||
+    qText.includes('“') ||
+    /imply when|mean when|why does the (?:man|woman|speaker) say/i.test(qLower)
+  ) {
+    pushScored(
+      'lc_p34_graphic_or_implied',
+      0.96,
+      'Câu hỏi ngụ ý (Implied Meaning): cần hiểu mục đích giao tiếp của câu trích dẫn thay vì dịch nghĩa đen.',
+      'Câu hỏi ngụ ý (Implied Meaning)'
+    );
+  }
+
+  let targetSpeaker: 'man' | 'woman' | null = null;
+  let selectedFoundInSpeaker: 'man' | 'woman' | null = null;
+  let pivotWord: string | null = null;
+  let answerPositionBucket: 'start_25' | 'middle_50' | 'end_25' | null = null;
+
+  if (turns.length > 0) {
+    const selectedMatch = selText
+      ? locateOptionInScript(selText, turns)
+      : { bestTurn: null, overlapScore: 0, matchedTokens: [], positionRatio: null };
+    const correctMatch = corText
+      ? locateOptionInScript(corText, turns)
+      : { bestTurn: null, overlapScore: 0, matchedTokens: [], positionRatio: null };
+
+    // Also locate via evidence_sentence if provided (helpful when correct answer is paraphrased)
+    const evidenceMatch = input.evidence_sentence?.trim()
+      ? locateOptionInScript(input.evidence_sentence, turns)
+      : null;
+    const effectiveCorrectTurn =
+      correctMatch.overlapScore >= 0.25
+        ? correctMatch.bestTurn
+        : evidenceMatch?.bestTurn ?? correctMatch.bestTurn;
+
+    if (effectiveCorrectTurn) {
+      const answerQuote =
+        correctMatch.matchedTokens.length > 0 && correctMatch.bestTurn === effectiveCorrectTurn
+          ? correctMatch.matchedTokens.join(' ')
+          : input.evidence_sentence?.trim() || effectiveCorrectTurn.text;
+      highlights.push({
+        quote:
+          effectiveCorrectTurn.text.toLowerCase().includes(answerQuote.toLowerCase())
+            ? answerQuote
+            : effectiveCorrectTurn.text,
+        turnIndex: effectiveCorrectTurn.turnIndex,
+        kind: 'answer',
+        tooltip: `Bằng chứng đáp án đúng (${corKey ?? '?'})`,
+      });
+    }
+
+    // 2. Nghe nhầm Người nói (Riêng Part 3)
+    if (input.part === 3 && selText) {
+      const asksSpeakers = /\b(?:speakers|both|they|conversation)\b/i.test(qLower);
+      if (!asksSpeakers) {
+        if (/\b(?:woman|she|her)\b/i.test(qLower) && !/\b(?:man|he|him)\b/i.test(qLower)) {
+          targetSpeaker = 'woman';
+        } else if (/\b(?:man|he|him)\b/i.test(qLower) && !/\b(?:woman|she|her)\b/i.test(qLower)) {
+          targetSpeaker = 'man';
+        }
+      }
+
+      if (targetSpeaker) {
+        const otherSpeaker: 'man' | 'woman' = targetSpeaker === 'woman' ? 'man' : 'woman';
+        const targetTurns = turns.filter((t) => t.speakerGender === targetSpeaker);
+        const otherTurns = turns.filter((t) => t.speakerGender === otherSpeaker);
+
+        if (targetTurns.length > 0 && otherTurns.length > 0) {
+          const targetMatch = locateOptionInScript(selText, targetTurns);
+          const otherMatch = locateOptionInScript(selText, otherTurns);
+
+          if (
+            otherMatch.overlapScore >= 0.35 &&
+            otherMatch.overlapScore > targetMatch.overlapScore * 1.5 &&
+            otherMatch.bestTurn
+          ) {
+            selectedFoundInSpeaker = otherSpeaker;
+            const targetVi = targetSpeaker === 'woman' ? 'Nữ' : 'Nam';
+            const otherVi = otherSpeaker === 'woman' ? 'Nữ' : 'Nam';
+            const tokensStr = otherMatch.matchedTokens.slice(0, 4).join(', ');
+            pushScored(
+              'lc_p34_wrong_speaker',
+              0.93,
+              `Câu hỏi hỏi về người ${targetVi}, nhưng thông tin '${tokensStr}' trong phương án (${selKey}) HS chọn lại do người ${otherVi} (${otherMatch.bestTurn.speakerRaw}) nói ở lượt thoại #${otherMatch.bestTurn.turnIndex + 1}.`,
+              'Nghe nhầm người nói (Nam/Nữ)'
+            );
+            highlights.push({
+              quote: otherMatch.bestTurn.text,
+              turnIndex: otherMatch.bestTurn.turnIndex,
+              kind: 'wrong_speaker',
+              tooltip: `Ý HS chọn thuộc về người ${otherVi} (${otherMatch.bestTurn.speakerRaw}), không phải người ${targetVi}`,
+            });
+          }
+        }
+      }
+    }
+
+    // 3. Bẫy Đảo chiều / Thay đổi ý định (Contrast Reversal)
+    if (selectedMatch.bestTurn && selectedMatch.overlapScore >= 0.25) {
+      const selTurn = selectedMatch.bestTurn;
+      const corTurn = effectiveCorrectTurn;
+      let detectedPivot: { word: string; turnIndex: number } | null = null;
+
+      // Case A: Same turn — pivot appears after selected token
+      const sameTurnPivot = findContrastPivot(selTurn.text);
+      if (sameTurnPivot) {
+        const firstSelTok = selectedMatch.matchedTokens[0]?.toLowerCase() ?? '';
+        const tokIdx = firstSelTok ? selTurn.text.toLowerCase().indexOf(firstSelTok) : -1;
+        if (tokIdx >= 0 && tokIdx < sameTurnPivot.index) {
+          detectedPivot = { word: sameTurnPivot.word, turnIndex: selTurn.turnIndex };
+        }
+      }
+
+      // Case B: Next turn (or turn containing correct answer) has a contrast pivot
+      if (!detectedPivot && corTurn && corTurn.turnIndex >= selTurn.turnIndex && corTurn.turnIndex <= selTurn.turnIndex + 2) {
+        for (let idx = selTurn.turnIndex; idx <= corTurn.turnIndex; idx++) {
+          const p = findContrastPivot(turns[idx].text);
+          if (p) {
+            // Avoid matching pivot at the start before selected token in the same turn
+            if (idx === selTurn.turnIndex && idx === corTurn.turnIndex) {
+              const firstSelTok = selectedMatch.matchedTokens[0]?.toLowerCase() ?? '';
+              const tokIdx = firstSelTok ? turns[idx].text.toLowerCase().indexOf(firstSelTok) : -1;
+              if (tokIdx >= p.index) continue;
+            }
+            detectedPivot = { word: p.word, turnIndex: idx };
+            break;
+          }
+        }
+      }
+
+      if (detectedPivot) {
+        pivotWord = detectedPivot.word;
+        const tokensStr = selectedMatch.matchedTokens.slice(0, 3).join(', ');
+        pushScored(
+          'lc_p34_contrast_reversal',
+          0.92,
+          `HS chọn phương án (${selKey}) nhắc tới '${tokensStr}' xuất hiện TRƯỚC từ đảo chiều '${detectedPivot.word}'; thông tin cuối cùng đã thay đổi ngay sau đó.`,
+          'Bẫy đảo chiều (but / actually / instead)'
+        );
+        for (const tok of selectedMatch.matchedTokens.slice(0, 2)) {
+          highlights.push({
+            quote: tok,
+            turnIndex: selTurn.turnIndex,
+            kind: 'trap',
+            tooltip: `Ý cũ xuất hiện trước từ đảo chiều '${detectedPivot.word}'`,
+          });
+        }
+        highlights.push({
+          quote: detectedPivot.word,
+          turnIndex: detectedPivot.turnIndex,
+          kind: 'pivot',
+          tooltip: 'Từ nối đảo chiều (thay đổi ý định/kế hoạch)',
+        });
+        // Also highlight "instead" if present in the same pivot turn and different from primary pivotWord
+        if (
+          detectedPivot.word.toLowerCase() !== 'instead' &&
+          /\binstead\b/i.test(turns[detectedPivot.turnIndex].text)
+        ) {
+          highlights.push({
+            quote: 'instead',
+            turnIndex: detectedPivot.turnIndex,
+            kind: 'pivot',
+            tooltip: 'Từ nhấn mạnh phương án thay thế',
+          });
+        }
+      }
+    }
+
+    // 4. Bẫy Từ nguyên văn vs Lỗi Paraphrase
+    if (
+      selectedMatch.bestTurn &&
+      selectedMatch.overlapScore >= 0.35 &&
+      selectedMatch.overlapScore > correctMatch.overlapScore + 0.12 &&
+      !scored.some((s) => s.tag === 'lc_p34_wrong_speaker' || s.tag === 'lc_p34_contrast_reversal')
+    ) {
+      const tokensStr = selectedMatch.matchedTokens.slice(0, 4).join(', ');
+      pushScored(
+        'lc_p34_script_word_trap',
+        0.91,
+        `HS bị hút theo từ nguyên văn '${tokensStr}' phát ra trong băng ở phương án (${selKey}), trong khi đáp án đúng (${corKey}) được diễn đạt lại (paraphrase).`,
+        'Bẫy từ nguyên văn trong Script'
+      );
+      for (const tok of selectedMatch.matchedTokens.slice(0, 2)) {
+        highlights.push({
+          quote: tok,
+          turnIndex: selectedMatch.bestTurn.turnIndex,
+          kind: 'trap',
+          tooltip: 'Từ nguyên văn trong băng dùng làm bẫy kéo sang đáp án sai',
+        });
+      }
+    }
+
+    if (corText && correctMatch.overlapScore < 0.3) {
+      pushScored(
+        'lc_p34_paraphrase_miss',
+        0.88,
+        `Đáp án đúng (${corKey}) sử dụng cách diễn đạt lại (paraphrase) khác với từ nguyên văn trong script.`,
+        'Không bắt được Paraphrase'
+      );
+    }
+
+    // 5. Mất dấu theo vị trí đoạn băng (Opening 25% vs Ending 25%)
+    const pos =
+      effectiveCorrectTurn?.positionRatio ??
+      (input.order_in_group === 0 ? 0.15 : input.order_in_group === 2 ? 0.85 : 0.5);
+
+    answerPositionBucket =
+      pos <= 0.3 ? 'start_25' : pos >= 0.7 ? 'end_25' : 'middle_50';
+
+    const isOpeningQuestion =
+      pos <= 0.3 ||
+      /where (?:is|are|does|most likely)|who (?:most likely|is the)|main purpose|what is the (?:purpose|topic|problem)/i.test(
+        qLower
+      );
+    const isEndingQuestion =
+      pos >= 0.7 ||
+      /(?:probably|likely)\s+do\s+next|ask\s+.+\s+to\s+do|offer\s+to\s+do|what will .+ do next/i.test(
+        qLower
+      );
+
+    if (isOpeningQuestion && (pos <= 0.3 || replays >= 2 || input.order_in_group === 0)) {
+      const turnNum = (effectiveCorrectTurn?.turnIndex ?? 0) + 1;
+      pushScored(
+        'lc_p34_missed_opening_8s',
+        replays >= 2 || !input.selected_option ? 0.86 : 0.82,
+        `Đáp án nằm ở 25–30% đầu đoạn băng (lượt thoại #${turnNum}); HS có dấu hiệu chưa đọc xong câu hỏi trong 8 giây trước khi băng chạy.`,
+        'Lỡ đầu băng (Đọc trước 8s chậm)'
+      );
+    } else if (isEndingQuestion) {
+      const turnNum = (effectiveCorrectTurn?.turnIndex ?? Math.max(0, turns.length - 1)) + 1;
+      pushScored(
+        'lc_p34_lost_track_ending',
+        0.85,
+        `Đáp án nằm ở đoạn cuối bài nghe (lượt thoại #${turnNum}, câu hỏi hành động tiếp theo); HS bị mất tập trung hoặc đuối nhịp ở cuối đoạn.`,
+        'Mất dấu đoạn cuối / Hành động tiếp theo'
+      );
+    }
+  } else {
+    // Fallback when no script is available
+    const exp = (input.explanation ?? '').toLowerCase();
+    if (/paraphras|đồng nghĩa|diễn đạt lại|=/.test(exp)) {
+      pushScored(
+        'lc_p34_paraphrase_miss',
+        0.84,
+        'Giải thích chỉ rõ đáp án đúng sử dụng cách diễn đạt lại (paraphrase).',
+        'Bẫy Paraphrasing Nghe'
+      );
+    }
+    if (/(?:probably|likely)\s+do\s+next|offer\s+to\s+do/.test(qLower)) {
+      pushScored(
+        'lc_p34_lost_track_ending',
+        0.78,
+        'Câu hỏi về hành động tiếp theo ở cuối đoạn băng.',
+        'Mất dấu đoạn cuối'
+      );
+    }
+  }
+
+  if (scored.length === 0) {
+    pushScored(
+      'lc_p34_missed_opening_8s',
+      replays >= 2 ? 0.78 : 0.62,
+      replays >= 2
+        ? `Nghe lại ${replays} lượt — có dấu hiệu hụt nhịp đọc trước 8s.`
+        : 'Chưa có Audio Script đầy đủ cho câu Part 3–4 này — nên dán script để chẩn đoán chính xác loại bẫy.',
+      'Đọc trước câu hỏi (8s) & Bắt ý chính'
+    );
+  }
+
+  scored.sort((a, b) => b.confidence - a.confidence);
+  const top = scored[0];
+
+  return {
+    error_tags: scored.slice(0, 3).map((s) => s.tag),
+    primary_tag: top.tag,
+    sub_skill: top.subSkill,
+    auto_confidence: top.confidence,
+    auto_tag_reason: top.reason,
+    diagnostic_evidence: {
+      script_mode: turns.length > 0 ? 'full' : scriptMode,
+      selected_option: selKey,
+      correct_option: corKey,
+      target_speaker: targetSpeaker,
+      selected_found_in_speaker: selectedFoundInSpeaker,
+      answer_position_bucket: answerPositionBucket,
+      pivot_word: pivotWord,
+      script_highlights: highlights,
+    },
+  };
+}
+
+/**
+ * Entry point duy nhất cho chẩn đoán lỗi Listening (Part 1–4) dựa trên Audio Script.
+ */
+export function analyzeListeningError(
+  input: ListeningAnalyzeInput
+): ListeningDiagnosis {
+  const resolved = resolveListeningScript(input, input.groupQuestions);
+  const scriptMode: ListeningDiagnosticEvidence['script_mode'] =
+    resolved.source === 'explanation_fallback'
+      ? 'fallback_explanation'
+      : resolved.script
+        ? 'full'
+        : 'partial';
+
+  if (input.part === 1) {
+    return analyzePart1(input, resolved.script, scriptMode);
+  }
+  if (input.part === 2) {
+    return analyzePart2(input, resolved.script, scriptMode);
+  }
+  return analyzePart34(input, resolved.script, scriptMode);
+}

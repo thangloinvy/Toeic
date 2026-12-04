@@ -164,6 +164,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
   // Group 3 questions (Part 3 / Part 4 shared audio & optional graphic)
   const [grpPart, setGrpPart] = useState<3 | 4>(3);
   const [grpAudio, setGrpAudio] = useState('');
+  const [grpAudioScript, setGrpAudioScript] = useState('');
   const [grpPassage, setGrpPassage] = useState('');
   const [grpItems, setGrpItems] = useState<Group3DraftItem[]>(() => makeEmptyGroup3Items());
 
@@ -171,6 +172,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
   const [mPart, setMPart] = useState<ToeicPart>(5);
   const [mSource, setMSource] = useState('ETS 2022 – Test 2 – Q');
   const [mPassage, setMPassage] = useState('');
+  const [mAudioScript, setMAudioScript] = useState('');
   const [mAudio, setMAudio] = useState('');
   const [mQuestion, setMQuestion] = useState('');
   const [mA, setMA] = useState('');
@@ -213,6 +215,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
     setEditingDraft(null);
     setViewMode(initialViewMode);
     setGrpAudio('');
+    setGrpAudioScript('');
     setGrpPassage('');
     setGrpItems(makeEmptyGroup3Items());
 
@@ -236,6 +239,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
           group_id: q.group_id ?? null,
           source_label: q.source_label,
           passage_text: q.passage_text ?? null,
+          audio_script: q.audio_script ?? null,
           audio_url: q.audio_url ?? null,
           question_text: q.question_text,
           options: { ...q.options },
@@ -268,7 +272,10 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
         drillPreset?.timeLimitMinutes ?? Math.max(10, picked.length * 2)
       );
       setMaxAudioReplays(null);
-      setPreReadSeconds(null);
+      setPreReadSeconds(
+        drillPreset?.preReadSeconds ??
+          (drillPreset?.primaryTag === 'lc_p34_missed_opening_8s' ? 10 : null)
+      );
       setFolderId(defaultFolderId ?? '');
       setQuestions(
         picked.map((eb) => {
@@ -278,6 +285,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
             group_id: origQ?.group_id ?? eb.group_id ?? null,
             source_label: origQ?.source_label || eb.source_label,
             passage_text: origQ?.passage_text ?? eb.passage_text ?? null,
+            audio_script: origQ?.audio_script ?? eb.audio_script ?? null,
             audio_url: origQ?.audio_url ?? eb.audio_url ?? null,
             question_text: origQ?.question_text || eb.question_text,
             options: origQ?.options ?? eb.options,
@@ -347,6 +355,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
           part: mPart,
           source_label: mSource.trim() || `ETS Q${prev.length + 1}`,
           passage_text: mPassage.trim() || null,
+          audio_script: mPart <= 4 ? mAudioScript.trim() || null : null,
           audio_url: resolveAudioUrl(mAudio.trim() || null, ghReleaseInput || undefined),
           question_text: mQuestion.trim(),
           options: {
@@ -371,6 +380,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
     // Giữ nguyên audio khi đang nhập nối tiếp các câu Part 3/4 chung đoạn nghe
     if (mPart !== 3 && mPart !== 4) {
       setMAudio('');
+      setMAudioScript('');
     }
     setMExpl('');
     setMEvidence('');
@@ -398,12 +408,14 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
       ghReleaseInput.trim() || undefined
     );
     const sharedPassage = grpPassage.trim() || null;
+    const sharedAudioScript = grpAudioScript.trim() || null;
 
     const toAdd: EditableQuestionDraft[] = grpItems.map((item, idx) => ({
       part: grpPart,
       group_id: sharedGroupId,
       source_label: item.source_label.trim() || `Part ${grpPart} – Câu ${idx + 1}`,
       passage_text: sharedPassage,
+      audio_script: sharedAudioScript,
       audio_url: sharedAudioUrl,
       question_text:
         item.question_text.trim() || `[Listening Part ${grpPart}] Câu hỏi #${idx + 1}`,
@@ -421,6 +433,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
 
     setQuestions((prev) => sortQuestionsByToeicPart([...prev, ...toAdd]));
     setGrpAudio('');
+    setGrpAudioScript('');
     setGrpPassage('');
     setGrpItems(makeEmptyGroup3Items());
   };
@@ -689,6 +702,10 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                 source_label: editingDraft.source_label.trim() || `ETS Q${i + 1}`,
                 question_text: editingDraft.question_text.trim(),
                 passage_text: editingDraft.passage_text?.trim() || null,
+                audio_script:
+                  editingDraft.part <= 4
+                    ? editingDraft.audio_script?.trim() || null
+                    : null,
                 audio_url: resolveAudioUrl(
                   editingDraft.audio_url?.trim() || null,
                   ghReleaseInput || undefined
@@ -1445,6 +1462,43 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                       </select>
                     ) : null}
                   </div>
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-[11px] font-semibold text-indigo-800">
+                        Audio Script (dùng để chẩn đoán tự động lỗi Listening)
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setMAudioScript(
+                            mPart === 2
+                              ? 'Q: Where can I get a new filing cabinet?\n(A) The cabins are in the woods.\n(B) Those tiles are new.\n(C) All furniture requests must be approved first.'
+                              : mPart === 1
+                                ? '(A) A man is walking along the street.\n(B) A man is working at a desk.\n(C) Some chairs are being stacked.\n(D) Papers are scattered on the floor.'
+                                : 'W-Br: I need to reserve the conference room for Friday.\nM-Au: Originally yes, but the projector is being repaired, so let us move it to Thursday instead.'
+                          )
+                        }
+                        className="text-[10px] font-semibold text-indigo-600 hover:underline"
+                      >
+                        Chèn mẫu chuẩn Part {mPart}
+                      </button>
+                    </div>
+                    <textarea
+                      rows={3}
+                      value={mAudioScript}
+                      onChange={(e) => setMAudioScript(e.target.value)}
+                      placeholder={
+                        mPart === 2
+                          ? 'Định dạng chuẩn 95%+: Q: ... (A) ... (B) ... (C) ...'
+                          : mPart === 3
+                            ? 'Định dạng chuẩn 95%+: W-Br: ... / M-Au: ... (dán 1 lần cho cả cụm 3 câu)'
+                            : mPart === 1
+                              ? 'Định dạng chuẩn: (A) ... (B) ... (C) ... (D) ...'
+                              : 'Dán toàn bộ bài nói (Audio Script) Part 4...'
+                      }
+                      className="w-full px-2.5 py-1.5 text-xs border border-indigo-200 bg-indigo-50/30 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-400"
+                    />
+                  </div>
                 </div>
               ) : null}
 
@@ -1619,6 +1673,37 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                       </select>
                     ) : null}
                   </div>
+                </div>
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="block text-[11px] font-semibold text-indigo-800">
+                      Audio Script chung cho cả cụm 3 câu (Part {grpPart})
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setGrpAudioScript(
+                          grpPart === 3
+                            ? 'W-Br: ...\nM-Au: ...\nW-Br: ...'
+                            : 'Good morning, everyone. Today I would like to announce...'
+                        )
+                      }
+                      className="text-[10px] font-semibold text-indigo-600 hover:underline"
+                    >
+                      Chèn mẫu chuẩn
+                    </button>
+                  </div>
+                  <textarea
+                    rows={3}
+                    value={grpAudioScript}
+                    onChange={(e) => setGrpAudioScript(e.target.value)}
+                    placeholder={
+                      grpPart === 3
+                        ? 'Dán hội thoại 1 lần cho cả 3 câu (chuẩn ETS: W-Br: ... / M-Au: ...)'
+                        : 'Dán bài nói Part 4 1 lần cho cả cụm 3 câu...'
+                    }
+                    className="w-full px-2.5 py-1.5 text-xs bg-indigo-50/30 border border-indigo-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-400"
+                  />
                 </div>
                 <div className="space-y-1">
                   <label className="block text-[11px] font-medium text-slate-600">
@@ -1973,6 +2058,28 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                         className="w-full h-8"
                       />
                     ) : null}
+                    <div className="pt-1 space-y-1">
+                      <label className="block text-[11px] font-semibold text-indigo-800">
+                        Audio Script (Part {editingDraft.part})
+                      </label>
+                      <textarea
+                        rows={3}
+                        value={editingDraft.audio_script ?? ''}
+                        onChange={(e) =>
+                          setEditingDraft((d) =>
+                            d ? { ...d, audio_script: e.target.value } : d
+                          )
+                        }
+                        placeholder={
+                          editingDraft.part === 2
+                            ? 'Q: ... (A) ... (B) ... (C) ...'
+                            : editingDraft.part === 3
+                              ? 'W-Br: ... / M-Au: ...'
+                              : 'Dán Audio Script của câu Listening...'
+                        }
+                        className="w-full px-2.5 py-1.5 text-xs bg-indigo-50/30 border border-indigo-200 rounded-lg"
+                      />
+                    </div>
                   </div>
                 ) : null}
 

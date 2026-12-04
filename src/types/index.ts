@@ -79,6 +79,25 @@ export interface QuestionChunkHighlight {
   targetField: 'question_text' | 'passage_text';
 }
 
+export interface ScriptHighlightSpan {
+  quote: string;
+  turnIndex?: number | 'Q' | 'A' | 'B' | 'C' | 'D';
+  kind: 'trap' | 'answer' | 'pivot' | 'wrong_speaker';
+  tooltip: string;
+}
+
+export interface ListeningDiagnosticEvidence {
+  script_mode: 'full' | 'partial' | 'fallback_explanation';
+  selected_option: string | null;
+  correct_option: string | null;
+  matched_trap_pairs?: Array<{ from: string; to: string; type: 'repeat' | 'phonetic' }>;
+  target_speaker?: 'man' | 'woman' | null;
+  selected_found_in_speaker?: 'man' | 'woman' | null;
+  answer_position_bucket?: 'start_25' | 'middle_50' | 'end_25' | null;
+  pivot_word?: string | null;
+  script_highlights: ScriptHighlightSpan[];
+}
+
 export interface QuestionRecord {
   id: string;
   assignment_id: string;
@@ -87,6 +106,7 @@ export interface QuestionRecord {
   group_id?: string | null;
   source_label: string;
   passage_text?: string | null;
+  audio_script?: string | null;
   audio_url?: string | null;
   question_text: string;
   options: Record<AnswerOption, string>;
@@ -98,12 +118,13 @@ export interface QuestionRecord {
 
 export type StudentQuestionPayload = Omit<
   QuestionRecord,
-  'correct_option' | 'explanation' | 'evidence_sentence'
+  'correct_option' | 'explanation' | 'evidence_sentence' | 'audio_script'
 > & {
   // Chỉ có giá trị trong chế độ Giáo viên Kiểm tra thử (Preview)
   correct_option?: AnswerOption;
   explanation?: string;
   evidence_sentence?: string | null;
+  audio_script?: string | null;
 };
 
 export interface TimeLogByPartSeconds {
@@ -153,6 +174,7 @@ export interface ErrorBankRecord {
   part: ToeicPart;
   question_text: string;
   passage_text?: string | null;
+  audio_script?: string | null;
   audio_url?: string | null;
   group_id?: string | null;
   options: Record<AnswerOption, string>;
@@ -167,6 +189,7 @@ export interface ErrorBankRecord {
   tag_verified?: boolean;
   auto_confidence?: number;
   auto_tag_reason?: string | null;
+  diagnostic_evidence?: ListeningDiagnosticEvidence | null;
   sub_skill?: string | null;
   last_selected_option?: AnswerOption | null;
   last_time_spent_seconds?: number;
@@ -189,6 +212,7 @@ export interface AutoTagAnalysisSubmitItem {
   sub_skill: string;
   auto_confidence: number;
   auto_tag_reason: string;
+  diagnostic_evidence?: ListeningDiagnosticEvidence | null;
 }
 
 export interface StudentWeaknessPartStat {
@@ -233,6 +257,7 @@ export interface DrillPresetConfig {
   errorBankIds: string[];
   studentId?: string | null;
   primaryTag?: ErrorTagId;
+  preReadSeconds?: number | null;
 }
 
 export type VocabMediaType = 'image' | 'gif' | 'video';
@@ -412,6 +437,7 @@ export interface StudentSubmissionResult {
     group_id?: string | null;
     source_label: string;
     audio_url?: string | null;
+    audio_script?: string | null;
     passage_text?: string | null;
     question_text: string;
     options: Record<AnswerOption, string>;
@@ -421,6 +447,9 @@ export interface StudentSubmissionResult {
     is_lucky_guess: boolean;
     explanation: string;
     evidence_sentence?: string | null;
+    primary_tag?: ErrorTag | null;
+    auto_tag_reason?: string | null;
+    diagnostic_evidence?: ListeningDiagnosticEvidence | null;
   }>;
 }
 

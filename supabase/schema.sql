@@ -437,6 +437,13 @@ end;
 $$;
 
 -- 3) Nộp bài thi: chấm điểm trên server, lưu telemetry & tự động đồng bộ error_bank
+-- 12.0 Bổ sung cột audio_script cho bảng questions và diagnostic_evidence cho bảng error_bank
+alter table public.questions
+  add column if not exists audio_script text;
+
+alter table public.error_bank
+  add column if not exists diagnostic_evidence jsonb default null;
+
 create or replace function public.submit_student_exam(
   p_code text,
   p_pin text,
@@ -584,6 +591,7 @@ begin
         'group_id', v_q.group_id,
         'source_label', v_q.source_label,
         'audio_url', v_q.audio_url,
+        'audio_script', v_q.audio_script,
         'passage_text', v_q.passage_text,
         'question_text', v_q.question_text,
         'options', v_q.options,
@@ -592,7 +600,10 @@ begin
         'is_correct', v_is_correct,
         'is_lucky_guess', v_is_lucky,
         'explanation', v_q.explanation,
-        'evidence_sentence', v_q.evidence_sentence
+        'evidence_sentence', v_q.evidence_sentence,
+        'primary_tag', case when (not v_is_correct) or (v_selected is null) or v_is_lucky then v_primary_tag else null end,
+        'auto_tag_reason', case when (not v_is_correct) or (v_selected is null) or v_is_lucky then v_reason else null end,
+        'diagnostic_evidence', case when (not v_is_correct) or (v_selected is null) or v_is_lucky then v_diagnostic_evidence else null end
       );
     end if;
   end loop;
@@ -2484,6 +2495,13 @@ drop function if exists public.submit_student_exam(
 );
 
 -- Nâng cấp submit_student_exam: hỗ trợ p_auto_analysis + SQL fallback + bảo toàn tag_verified
+-- 12.0 Bổ sung cột audio_script cho bảng questions và diagnostic_evidence cho bảng error_bank
+alter table public.questions
+  add column if not exists audio_script text;
+
+alter table public.error_bank
+  add column if not exists diagnostic_evidence jsonb default null;
+
 create or replace function public.submit_student_exam(
   p_code text,
   p_pin text,
@@ -2523,6 +2541,7 @@ declare
   v_sub_skill text;
   v_confidence numeric(3,2);
   v_reason text;
+  v_diagnostic_evidence jsonb;
   v_merged_tags text[];
   v_beh_tag text;
 begin
@@ -2615,13 +2634,18 @@ begin
         v_sub_skill := nullif(trim(coalesce(v_ana->>'sub_skill', '')), '');
         v_confidence := greatest(0.00, least(1.00, coalesce((v_ana->>'auto_confidence')::numeric(3,2), 0.70)));
         v_reason := nullif(trim(coalesce(v_ana->>'auto_tag_reason', '')), '');
+        v_diagnostic_evidence := case
+          when v_ana ? 'diagnostic_evidence' and jsonb_typeof(v_ana->'diagnostic_evidence') = 'object'
+            then v_ana->'diagnostic_evidence'
+          else null
+        end;
       else
         -- SQL Fallback Auto-Tagging (luôn có nhãn kể cả khi client không gửi p_auto_analysis)
         v_primary_tag := case
           when v_selected is null then 'beh_rushed_or_blank'
-          when v_q.part = 1 then 'lc_p1_action_state'
-          when v_q.part = 2 then 'lc_p2_indirect'
-          when v_q.part in (3, 4) then 'lc_p34_slow_preread'
+          when v_q.part = 1 then 'lc_p1_passive_being'
+          when v_q.part = 2 then 'lc_p2_missed_indirect'
+          when v_q.part in (3, 4) then 'lc_p34_missed_opening_8s'
           when v_q.part = 7 then 'rc_p7_guessing'
           else 'rc_vocab_context'
         end;
@@ -2635,6 +2659,7 @@ begin
         v_sub_skill := format('Kỹ năng Part %s', v_q.part);
         v_confidence := 0.60;
         v_reason := 'Gắn nhãn tự động mặc định theo Part & hành vi làm bài (chờ GV kiểm tra)';
+        v_diagnostic_evidence := null;
       end if;
 
       select coalesce(array_agg(distinct x), '{}'::text[]) into v_auto_tags_arr
@@ -2650,7 +2675,7 @@ begin
           question_text, passage_text, options, correct_option, selected_option,
           explanation, evidence_sentence, error_tags,
           primary_tag, auto_tags, tag_source, tag_verified,
-          auto_confidence, auto_tag_reason, sub_skill,
+          auto_confidence, auto_tag_reason, diagnostic_evidence, sub_skill,
           last_selected_option, last_time_spent_seconds, last_is_lucky_guess,
           wrong_count, self_practice_correct_count,
           teacher_note, status, consecutive_correct_count, updated_at
@@ -2659,7 +2684,7 @@ begin
           v_q.question_text, v_q.passage_text, v_q.options, v_q.correct_option, v_selected,
           v_q.explanation, v_q.evidence_sentence, v_auto_tags_arr,
           v_primary_tag, v_auto_tags_json, 'auto', false,
-          v_confidence, v_reason, v_sub_skill,
+          v_confidence, v_reason, v_diagnostic_evidence, v_sub_skill,
           v_selected, v_time_spent, v_is_lucky,
           1, 0,
           case when v_is_lucky and v_is_correct then 'Học sinh tự tích Khoanh đại — đã tự gắn nhãn.' else '' end,
@@ -2687,6 +2712,7 @@ begin
               error_tags = v_merged_tags,
               auto_tags = v_auto_tags_json,
               auto_tag_reason = v_reason,
+              diagnostic_evidence = coalesce(v_diagnostic_evidence, diagnostic_evidence),
               updated_at = now()
           where id = v_existing_err.id;
         else
@@ -2703,6 +2729,7 @@ begin
               primary_tag = v_primary_tag,
               auto_confidence = v_confidence,
               auto_tag_reason = v_reason,
+              diagnostic_evidence = coalesce(v_diagnostic_evidence, diagnostic_evidence),
               sub_skill = v_sub_skill,
               updated_at = now()
           where id = v_existing_err.id;
@@ -2731,6 +2758,7 @@ begin
         'group_id', v_q.group_id,
         'source_label', v_q.source_label,
         'audio_url', v_q.audio_url,
+        'audio_script', v_q.audio_script,
         'passage_text', v_q.passage_text,
         'question_text', v_q.question_text,
         'options', v_q.options,
@@ -2739,7 +2767,10 @@ begin
         'is_correct', v_is_correct,
         'is_lucky_guess', v_is_lucky,
         'explanation', v_q.explanation,
-        'evidence_sentence', v_q.evidence_sentence
+        'evidence_sentence', v_q.evidence_sentence,
+        'primary_tag', case when (not v_is_correct) or (v_selected is null) or v_is_lucky then v_primary_tag else null end,
+        'auto_tag_reason', case when (not v_is_correct) or (v_selected is null) or v_is_lucky then v_reason else null end,
+        'diagnostic_evidence', case when (not v_is_correct) or (v_selected is null) or v_is_lucky then v_diagnostic_evidence else null end
       );
     end if;
   end loop;
@@ -2810,6 +2841,7 @@ begin
         'part', coalesce(q.part, eb.part),
         'group_id', q.group_id,
         'audio_url', q.audio_url,
+        'audio_script', q.audio_script,
         'passage_text', coalesce(q.passage_text, eb.passage_text),
         'question_text', coalesce(nullif(q.question_text, ''), eb.question_text),
         'options', coalesce(q.options, eb.options),
@@ -2824,6 +2856,7 @@ begin
         'tag_verified', coalesce(eb.tag_verified, false),
         'auto_confidence', coalesce(eb.auto_confidence, 0),
         'auto_tag_reason', eb.auto_tag_reason,
+        'diagnostic_evidence', eb.diagnostic_evidence,
         'sub_skill', eb.sub_skill,
         'last_selected_option', eb.last_selected_option,
         'last_time_spent_seconds', coalesce(eb.last_time_spent_seconds, 0),

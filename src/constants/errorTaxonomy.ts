@@ -13,14 +13,25 @@ export type ErrorTagId =
   | 'beh_slow_processing'
   | 'beh_multi_replay'
   // 2. Nhóm Listening (Part 1–4)
-  | 'lc_p1_action_state'
-  | 'lc_p2_sound_repeat'
-  | 'lc_p2_indirect'
-  | 'lc_p2_wh_mismatch'
-  | 'lc_p34_slow_preread'
-  | 'lc_p34_paraphrase'
-  | 'lc_p34_graphic'
-  | 'lc_p34_implied'
+  // PART 1 (3 nguyên nhân gốc)
+  | 'lc_p1_passive_being'
+  | 'lc_p1_similar_sound'
+  | 'lc_p1_wrong_verb_prep'
+  // PART 2 (6 nguyên nhân gốc)
+  | 'lc_p2_exact_repeat'
+  | 'lc_p2_similar_sound'
+  | 'lc_p2_wh_yesno_trap'
+  | 'lc_p2_wh_type_mismatch'
+  | 'lc_p2_missed_indirect'
+  | 'lc_p2_topic_or_polarity'
+  // PART 3 & PART 4 (7 nguyên nhân gốc)
+  | 'lc_p34_wrong_speaker'
+  | 'lc_p34_contrast_reversal'
+  | 'lc_p34_script_word_trap'
+  | 'lc_p34_paraphrase_miss'
+  | 'lc_p34_missed_opening_8s'
+  | 'lc_p34_lost_track_ending'
+  | 'lc_p34_graphic_or_implied'
   // 3. Nhóm Reading – Ngữ pháp & Cấu trúc (Part 5–6)
   | 'rc_p56_broken_trick'
   | 'rc_p56_word_form'
@@ -122,76 +133,153 @@ export const ERROR_TAXONOMY: Record<ErrorTagId, ErrorTagMeta> = {
   },
 
   // 2. Listening (Part 1–4)
-  lc_p1_action_state: {
-    id: 'lc_p1_action_state',
-    label: 'Part 1 · Bẫy hành động / Trạng thái bị động',
-    shortLabel: 'P1 Hành động/Bị động',
+  // Part 1
+  lc_p1_passive_being: {
+    id: 'lc_p1_passive_being',
+    label: 'Part 1 · Bẫy bị động hành động (is being + V3) vs Trạng thái',
+    shortLabel: 'P1 Bị động being',
     category: 'listening',
     parts: [1],
-    colorToken: 'bg-cyan-50 text-cyan-800 border-cyan-200',
-    severityWeight: 1.1,
+    colorToken: 'bg-cyan-50 text-cyan-900 border-cyan-300',
+    severityWeight: 1.2,
   },
-  lc_p2_sound_repeat: {
-    id: 'lc_p2_sound_repeat',
-    label: 'Part 2 · Bẫy đồng âm / Lặp từ',
-    shortLabel: 'P2 Đồng âm/Lặp từ',
+  lc_p1_similar_sound: {
+    id: 'lc_p1_similar_sound',
+    label: 'Part 1 · Bẫy phát âm gần giống (Cận âm)',
+    shortLabel: 'P1 Cận âm',
+    category: 'listening',
+    parts: [1],
+    colorToken: 'bg-sky-50 text-sky-900 border-sky-300',
+    severityWeight: 1.2,
+  },
+  lc_p1_wrong_verb_prep: {
+    id: 'lc_p1_wrong_verb_prep',
+    label: 'Part 1 · Đúng vật thể nhưng sai động từ / giới từ vị trí',
+    shortLabel: 'P1 Sai động từ/vị trí',
+    category: 'listening',
+    parts: [1],
+    colorToken: 'bg-teal-50 text-teal-900 border-teal-300',
+    severityWeight: 1.15,
+  },
+
+  // Part 2
+  lc_p2_exact_repeat: {
+    id: 'lc_p2_exact_repeat',
+    label: 'Part 2 · Dính bẫy lặp lại từ / cùng gốc từ của câu hỏi',
+    shortLabel: 'P2 Bẫy lặp từ',
+    category: 'listening',
+    parts: [2],
+    colorToken: 'bg-rose-50 text-rose-900 border-rose-300',
+    severityWeight: 1.3,
+  },
+  lc_p2_similar_sound: {
+    id: 'lc_p2_similar_sound',
+    label: 'Part 2 · Dính bẫy từ phát âm gần giống (Đồng âm / Cận âm)',
+    shortLabel: 'P2 Bẫy cận âm',
     category: 'listening',
     parts: [2],
     colorToken: 'bg-sky-50 text-sky-900 border-sky-300',
+    severityWeight: 1.3,
+  },
+  lc_p2_wh_yesno_trap: {
+    id: 'lc_p2_wh_yesno_trap',
+    label: 'Part 2 · Chọn Yes/No cho câu hỏi Wh- (hoặc câu lựa chọn Or)',
+    shortLabel: 'P2 Bẫy Yes/No',
+    category: 'listening',
+    parts: [2],
+    colorToken: 'bg-orange-50 text-orange-900 border-orange-300',
+    severityWeight: 1.35,
+  },
+  lc_p2_wh_type_mismatch: {
+    id: 'lc_p2_wh_type_mismatch',
+    label: 'Part 2 · Nghe nhầm từ để hỏi (VD: hỏi Why chọn Where/When)',
+    shortLabel: 'P2 Nhầm từ để hỏi',
+    category: 'listening',
+    parts: [2],
+    colorToken: 'bg-indigo-50 text-indigo-900 border-indigo-300',
     severityWeight: 1.25,
   },
-  lc_p2_indirect: {
-    id: 'lc_p2_indirect',
-    label: 'Part 2 · Trả lời gián tiếp / Vòng vo',
+  lc_p2_missed_indirect: {
+    id: 'lc_p2_missed_indirect',
+    label: 'Part 2 · Không nhận ra câu trả lời gián tiếp / vòng vo',
     shortLabel: 'P2 Trả lời gián tiếp',
     category: 'listening',
     parts: [2],
     colorToken: 'bg-blue-50 text-blue-900 border-blue-300',
     severityWeight: 1.4,
   },
-  lc_p2_wh_mismatch: {
-    id: 'lc_p2_wh_mismatch',
-    label: 'Part 2 · Nghe nhầm từ để hỏi (Wh- / Yes-No)',
-    shortLabel: 'P2 Nhầm Wh-',
+  lc_p2_topic_or_polarity: {
+    id: 'lc_p2_topic_or_polarity',
+    label: 'Part 2 · Bẫy từ liên tưởng cùng chủ đề / Câu hỏi phủ định-đuôi',
+    shortLabel: 'P2 Liên tưởng/Phủ định',
     category: 'listening',
     parts: [2],
-    colorToken: 'bg-indigo-50 text-indigo-800 border-indigo-200',
-    severityWeight: 1.2,
+    colorToken: 'bg-cyan-50 text-cyan-900 border-cyan-200',
+    severityWeight: 1.15,
   },
-  lc_p34_slow_preread: {
-    id: 'lc_p34_slow_preread',
-    label: 'Part 3–4 · Đọc câu hỏi chậm (8s)',
-    shortLabel: 'P3–4 Đọc chậm 8s',
+
+  // Part 3 & Part 4
+  lc_p34_wrong_speaker: {
+    id: 'lc_p34_wrong_speaker',
+    label: 'Part 3 · Nghe nhầm người nói (hỏi Nữ lại lấy ý của Nam)',
+    shortLabel: 'P3 Nhầm người nói',
+    category: 'listening',
+    parts: [3],
+    colorToken: 'bg-fuchsia-50 text-fuchsia-900 border-fuchsia-300',
+    severityWeight: 1.35,
+  },
+  lc_p34_contrast_reversal: {
+    id: 'lc_p34_contrast_reversal',
+    label: 'Part 3–4 · Dính bẫy đảo chiều (chọn ý trước "but/actually/instead")',
+    shortLabel: 'P3–4 Bẫy đảo chiều',
     category: 'listening',
     parts: [3, 4],
-    colorToken: 'bg-violet-50 text-violet-800 border-violet-200',
-    severityWeight: 1.25,
+    colorToken: 'bg-amber-50 text-amber-900 border-amber-300',
+    severityWeight: 1.35,
   },
-  lc_p34_paraphrase: {
-    id: 'lc_p34_paraphrase',
-    label: 'Part 3–4 · Bẫy Paraphrasing',
+  lc_p34_script_word_trap: {
+    id: 'lc_p34_script_word_trap',
+    label: 'Part 3–4 · Dính bẫy từ nguyên văn trong script',
+    shortLabel: 'P3–4 Bẫy từ nguyên văn',
+    category: 'listening',
+    parts: [3, 4],
+    colorToken: 'bg-rose-50 text-rose-900 border-rose-300',
+    severityWeight: 1.3,
+  },
+  lc_p34_paraphrase_miss: {
+    id: 'lc_p34_paraphrase_miss',
+    label: 'Part 3–4 · Không bắt được Paraphrase giữa Script và Đáp án đúng',
     shortLabel: 'P3–4 Paraphrase',
     category: 'listening',
     parts: [3, 4],
-    colorToken: 'bg-purple-50 text-purple-800 border-purple-200',
+    colorToken: 'bg-purple-50 text-purple-900 border-purple-300',
     severityWeight: 1.3,
   },
-  lc_p34_graphic: {
-    id: 'lc_p34_graphic',
-    label: 'Part 3–4 · Câu hỏi bảng biểu / Biểu đồ',
-    shortLabel: 'P3–4 Bảng biểu',
+  lc_p34_missed_opening_8s: {
+    id: 'lc_p34_missed_opening_8s',
+    label: 'Part 3–4 · Lỡ thông tin đầu băng (25% đầu) do đọc câu hỏi chậm',
+    shortLabel: 'P3–4 Lỡ đầu băng 8s',
     category: 'listening',
     parts: [3, 4],
-    colorToken: 'bg-fuchsia-50 text-fuchsia-800 border-fuchsia-200',
-    severityWeight: 1.2,
+    colorToken: 'bg-violet-50 text-violet-900 border-violet-300',
+    severityWeight: 1.3,
   },
-  lc_p34_implied: {
-    id: 'lc_p34_implied',
-    label: 'Part 3–4 · Câu hỏi ngụ ý (Trích dẫn "...")',
-    shortLabel: 'P3–4 Ngụ ý',
+  lc_p34_lost_track_ending: {
+    id: 'lc_p34_lost_track_ending',
+    label: 'Part 3–4 · Mất dấu ở đoạn cuối / Câu hỏi hành động tiếp theo',
+    shortLabel: 'P3–4 Mất đoạn cuối',
     category: 'listening',
     parts: [3, 4],
-    colorToken: 'bg-pink-50 text-pink-800 border-pink-200',
+    colorToken: 'bg-indigo-50 text-indigo-900 border-indigo-300',
+    severityWeight: 1.25,
+  },
+  lc_p34_graphic_or_implied: {
+    id: 'lc_p34_graphic_or_implied',
+    label: 'Part 3–4 · Câu hỏi bảng biểu (Graphic) hoặc Ngụ ý ("...")',
+    shortLabel: 'P3–4 Bảng biểu/Ngụ ý',
+    category: 'listening',
+    parts: [3, 4],
+    colorToken: 'bg-pink-50 text-pink-900 border-pink-300',
     severityWeight: 1.25,
   },
 
@@ -358,6 +446,21 @@ export function normalizeLegacyTag(
   if (!clean) return '';
   if (isKnownErrorTagId(clean)) return clean;
 
+  // Ánh xạ tương thích ngược cho các mã Listening ID phiên bản cũ
+  const LEGACY_LISTENING_ID_MAP: Record<string, ErrorTagId> = {
+    lc_p1_action_state: 'lc_p1_passive_being',
+    lc_p2_sound_repeat: 'lc_p2_similar_sound',
+    lc_p2_indirect: 'lc_p2_missed_indirect',
+    lc_p2_wh_mismatch: 'lc_p2_wh_type_mismatch',
+    lc_p34_slow_preread: 'lc_p34_missed_opening_8s',
+    lc_p34_paraphrase: 'lc_p34_paraphrase_miss',
+    lc_p34_graphic: 'lc_p34_graphic_or_implied',
+    lc_p34_implied: 'lc_p34_graphic_or_implied',
+  };
+  if (LEGACY_LISTENING_ID_MAP[clean]) {
+    return LEGACY_LISTENING_ID_MAP[clean];
+  }
+
   const lower = clean.toLowerCase();
   if (lower.includes('mẹo hỏng') || lower.includes('nhìn 1 từ')) {
     return 'rc_p56_broken_trick';
@@ -371,14 +474,23 @@ export function normalizeLegacyTag(
   if (lower.includes('đoán bừa part 7') || lower.includes('suy diễn')) {
     return 'rc_p7_guessing';
   }
-  if (lower.includes('đồng âm') || lower.includes('lặp từ')) {
-    return 'lc_p2_sound_repeat';
+  if (lower.includes('lặp từ')) {
+    return 'lc_p2_exact_repeat';
   }
-  if (lower.includes('đọc chậm 8s') || lower.includes('đọc câu hỏi chậm')) {
-    return 'lc_p34_slow_preread';
+  if (lower.includes('đồng âm') || lower.includes('cận âm')) {
+    return part === 1 ? 'lc_p1_similar_sound' : 'lc_p2_similar_sound';
+  }
+  if (lower.includes('đọc chậm 8s') || lower.includes('đọc câu hỏi chậm') || lower.includes('lỡ thông tin đầu')) {
+    return 'lc_p34_missed_opening_8s';
+  }
+  if (lower.includes('đảo chiều')) {
+    return 'lc_p34_contrast_reversal';
+  }
+  if (lower.includes('nhầm người nói')) {
+    return 'lc_p34_wrong_speaker';
   }
   if (lower.includes('paraphras')) {
-    return part && part <= 4 ? 'lc_p34_paraphrase' : 'rc_p7_paraphrase';
+    return part && part <= 4 ? 'lc_p34_paraphrase_miss' : 'rc_p7_paraphrase';
   }
   if (lower.includes('thiếu giờ') || lower.includes('xử lý chậm')) {
     return 'beh_slow_processing';
@@ -393,7 +505,7 @@ export function normalizeLegacyTag(
     return 'beh_rushed_or_blank';
   }
   if (lower.includes('gián tiếp')) {
-    return 'lc_p2_indirect';
+    return 'lc_p2_missed_indirect';
   }
   if (lower.includes('từ loại') || lower.includes('word form')) {
     return 'rc_p56_word_form';
@@ -405,7 +517,7 @@ export function normalizeLegacyTag(
     return 'rc_p56_pronoun';
   }
   if (lower.includes('bị động') || lower.includes('dạng động từ')) {
-    return part === 1 ? 'lc_p1_action_state' : 'rc_p56_verb_tense_voice';
+    return part === 1 ? 'lc_p1_passive_being' : 'rc_p56_verb_tense_voice';
   }
 
   return clean;

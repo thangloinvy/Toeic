@@ -31,6 +31,8 @@ import { Modal } from '../ui/Modal';
 import { HighlightVocabContainer } from '../vocab/HighlightVocabContainer';
 import { QuickAddVocabDraft, QuickAddVocabModal } from '../vocab/QuickAddVocabModal';
 import { ErrorTagBadgesAndActions } from './ErrorTagEditorPopover';
+import { AnnotatedScriptViewer } from '../AnnotatedScriptViewer';
+import { resolveListeningScript } from '../../utils/listeningScriptParser';
 
 interface TeacherErrorBankTabProps {
   errorBank: ErrorBankRecord[];
@@ -238,6 +240,28 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
     }
   };
 
+  const handleReanalyzeListeningScript = async () => {
+    setBulkBusy(true);
+    try {
+      const count = await dataService.reanalyzeListeningErrorsFromScript({
+        includeLowConfidenceVerified: false,
+      });
+      if (onReloadWorkspace) await onReloadWorkspace();
+      onNotify?.(
+        count > 0
+          ? `Đã phân tích chuyên sâu ${count} câu Listening từ Audio Script.`
+          : 'Không có câu lỗi Listening chưa duyệt nào cần phân tích lại.'
+      );
+    } catch (err) {
+      onNotify?.(
+        err instanceof Error ? err.message : 'Không thể phân tích lại lỗi Listening.',
+        'error'
+      );
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
   const handleSaveManual = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!mQuestion.trim()) return;
@@ -361,6 +385,16 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                 </span>
               </button>
             ) : null}
+
+            <button
+              type="button"
+              disabled={bulkBusy}
+              onClick={() => void handleReanalyzeListeningScript()}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-sky-800 bg-sky-50 border border-sky-200 hover:bg-sky-100 disabled:opacity-50"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>Phân tích lại lỗi Listening bằng Script</span>
+            </button>
 
             <button
               type="button"
@@ -558,6 +592,24 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                   onSaveTags={handleSaveItemTags}
                 />
               </div>
+
+              {item.part <= 4
+                ? (() => {
+                    const resolved = resolveListeningScript(item);
+                    if (!resolved.script && !item.diagnostic_evidence) return null;
+                    return (
+                      <AnnotatedScriptViewer
+                        part={item.part}
+                        script={resolved.script}
+                        primaryTag={item.primary_tag}
+                        autoTagReason={item.auto_tag_reason}
+                        evidence={item.diagnostic_evidence}
+                        showCallout
+                        compact
+                      />
+                    );
+                  })()
+                : null}
 
               {item.teacher_note ? (
                 <p className="text-xs text-slate-600 bg-slate-50 border border-slate-100 rounded-lg px-3 py-2">

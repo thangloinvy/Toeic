@@ -201,11 +201,19 @@ export function parseAssignmentBulkJson(
         errors.push(`Câu #${idx + 1} (${sourceLabel}): Thiếu đáp án đúng — vui lòng chọn A/B/C/D.`);
       }
 
+      const audioScriptVal =
+        item.audio_script || item.audioScript || item.transcript || item.script
+          ? String(
+              item.audio_script ?? item.audioScript ?? item.transcript ?? item.script
+            ).trim()
+          : null;
+
       valid.push({
         part,
         group_id: typeof item.group_id === 'string' ? item.group_id : null,
         source_label: sourceLabel,
         passage_text: passageVal,
+        audio_script: audioScriptVal,
         audio_url: resolveAudioUrl(
           item.audio_url ? String(item.audio_url).trim() : null,
           opts.defaultAudioBaseUrl
@@ -706,6 +714,7 @@ export function parseAssignmentBulkText(
                 : null,
             source_label: srcLabel,
             passage_text: passageVal,
+            audio_script: transcriptText || null,
             audio_url: resolvedAudio,
             question_text: qText,
             options: buildOptionsForPart(part, {

@@ -556,10 +556,19 @@ export function demoSubmitStudentExam(params: {
 
     if (!isCorrect || !selected || isLucky) {
       const providedAna = anaMap.get(q.id);
+      const groupMates = assignQuestions.filter(
+        (m) =>
+          (Boolean(q.group_id) && m.group_id === q.group_id) ||
+          (Boolean(q.audio_url) && m.audio_url === q.audio_url)
+      );
+      const orderInGroup = groupMates.findIndex((m) => m.id === q.id);
       const tagged = providedAna
         ? providedAna
         : autoTagErrorQuestion({
             part: q.part,
+            group_id: q.group_id ?? null,
+            audio_script: q.audio_script ?? null,
+            audio_url: q.audio_url ?? null,
             question_text: q.question_text,
             passage_text: q.passage_text,
             options: q.options,
@@ -567,6 +576,8 @@ export function demoSubmitStudentExam(params: {
             explanation: q.explanation,
             evidence_sentence: q.evidence_sentence,
             source_label: q.source_label,
+            order_in_group: orderInGroup >= 0 ? orderInGroup : undefined,
+            groupQuestions: groupMates,
             selected_option: selected,
             initial_option: initial,
             is_correct: isCorrect,
@@ -586,6 +597,7 @@ export function demoSubmitStudentExam(params: {
           part: q.part,
           question_text: q.question_text,
           passage_text: q.passage_text ?? null,
+          audio_script: q.audio_script ?? null,
           audio_url: q.audio_url ?? null,
           group_id: q.group_id ?? null,
           options: q.options,
@@ -600,6 +612,7 @@ export function demoSubmitStudentExam(params: {
           tag_verified: false,
           auto_confidence: tagged.auto_confidence,
           auto_tag_reason: tagged.auto_tag_reason,
+          diagnostic_evidence: tagged.diagnostic_evidence ?? null,
           sub_skill: tagged.sub_skill,
           last_selected_option: selected,
           last_time_spent_seconds: timeSpent,
@@ -630,6 +643,7 @@ export function demoSubmitStudentExam(params: {
           }
           snap.errorBank[existingErrIdx] = {
             ...cur,
+            audio_script: q.audio_script ?? cur.audio_script ?? null,
             selected_option: selected,
             last_selected_option: selected,
             last_time_spent_seconds: timeSpent,
@@ -640,11 +654,13 @@ export function demoSubmitStudentExam(params: {
             error_tags: mergedTags,
             auto_tags: tagged.error_tags,
             auto_tag_reason: tagged.auto_tag_reason,
+            diagnostic_evidence: tagged.diagnostic_evidence ?? cur.diagnostic_evidence ?? null,
             updated_at: nowIso,
           };
         } else {
           snap.errorBank[existingErrIdx] = {
             ...cur,
+            audio_script: q.audio_script ?? cur.audio_script ?? null,
             selected_option: selected,
             last_selected_option: selected,
             last_time_spent_seconds: timeSpent,
@@ -657,6 +673,7 @@ export function demoSubmitStudentExam(params: {
             primary_tag: tagged.primary_tag,
             auto_confidence: tagged.auto_confidence,
             auto_tag_reason: tagged.auto_tag_reason,
+            diagnostic_evidence: tagged.diagnostic_evidence ?? null,
             sub_skill: tagged.sub_skill,
             updated_at: nowIso,
           };
@@ -679,6 +696,11 @@ export function demoSubmitStudentExam(params: {
     }
 
     if (assign.show_result_immediately) {
+      const latestErr = snap.errorBank.find(
+        (eb) =>
+          eb.student_id === student.id &&
+          (eb.question_id === q.id || eb.source_label === q.source_label)
+      );
       reviewItems.push({
         question_id: q.id,
         order_index: q.order_index,
@@ -686,6 +708,7 @@ export function demoSubmitStudentExam(params: {
         group_id: q.group_id ?? null,
         source_label: q.source_label,
         audio_url: q.audio_url ?? null,
+        audio_script: q.audio_script ?? null,
         passage_text: q.passage_text ?? null,
         question_text: q.question_text,
         options: q.options,
@@ -695,6 +718,9 @@ export function demoSubmitStudentExam(params: {
         is_lucky_guess: isLucky,
         explanation: q.explanation,
         evidence_sentence: q.evidence_sentence ?? null,
+        primary_tag: !isCorrect || !selected || isLucky ? (latestErr?.primary_tag ?? null) : null,
+        auto_tag_reason: !isCorrect || !selected || isLucky ? (latestErr?.auto_tag_reason ?? null) : null,
+        diagnostic_evidence: !isCorrect || !selected || isLucky ? (latestErr?.diagnostic_evidence ?? null) : null,
       });
     }
   }
@@ -1881,8 +1907,20 @@ export function demoBackfillAutoTagsForStudent(studentId?: string): number {
     if (!needsTag) return e;
 
     const q = e.question_id ? qById.get(e.question_id) : undefined;
+    const groupMates = q
+      ? snap.questions.filter(
+          (m) =>
+            m.assignment_id === q.assignment_id &&
+            ((Boolean(q.group_id) && m.group_id === q.group_id) ||
+              (Boolean(q.audio_url) && m.audio_url === q.audio_url))
+        )
+      : [];
+    const orderInGroup = q ? groupMates.findIndex((m) => m.id === q.id) : -1;
     const tagged = autoTagErrorQuestion({
       part: q?.part ?? e.part,
+      group_id: q?.group_id ?? e.group_id ?? null,
+      audio_script: q?.audio_script ?? e.audio_script ?? null,
+      audio_url: q?.audio_url ?? e.audio_url ?? null,
       question_text: q?.question_text || e.question_text,
       passage_text: q?.passage_text ?? e.passage_text,
       options: q?.options ?? e.options,
@@ -1890,6 +1928,8 @@ export function demoBackfillAutoTagsForStudent(studentId?: string): number {
       explanation: q?.explanation || e.explanation,
       evidence_sentence: q?.evidence_sentence ?? e.evidence_sentence,
       source_label: q?.source_label || e.source_label,
+      order_in_group: orderInGroup >= 0 ? orderInGroup : undefined,
+      groupQuestions: groupMates,
       selected_option: e.last_selected_option ?? e.selected_option ?? null,
       is_correct: false,
       is_lucky_guess: Boolean(e.last_is_lucky_guess),
@@ -1899,11 +1939,99 @@ export function demoBackfillAutoTagsForStudent(studentId?: string): number {
     updatedCount += 1;
     return {
       ...e,
+      audio_script: q?.audio_script ?? e.audio_script ?? null,
       error_tags: tagged.error_tags,
       auto_tags: tagged.error_tags,
       primary_tag: tagged.primary_tag,
       auto_confidence: tagged.auto_confidence,
       auto_tag_reason: tagged.auto_tag_reason,
+      diagnostic_evidence: tagged.diagnostic_evidence ?? null,
+      sub_skill: tagged.sub_skill,
+      tag_source: 'auto',
+      tag_verified: false,
+      updated_at: nowIso,
+    };
+  });
+
+  if (updatedCount > 0) saveDemoSnapshot(snap);
+  return updatedCount;
+}
+
+export function demoReanalyzeListeningErrorsFromScript(options?: {
+  studentId?: string;
+  includeLowConfidenceVerified?: boolean;
+}): number {
+  const snap = loadDemoSnapshot();
+  const qById = new Map(snap.questions.map((q) => [q.id, q]));
+  const knownVocabWords = (snap.vocabLibrary ?? []).map((v) => v.word);
+  const nowIso = new Date().toISOString();
+  let updatedCount = 0;
+
+  snap.errorBank = snap.errorBank.map((e) => {
+    if (options?.studentId && e.student_id !== options.studentId) return e;
+    const q = e.question_id ? qById.get(e.question_id) : undefined;
+    const part = q?.part ?? e.part;
+    if (part > 4) return e;
+
+    const isLowConfOrNoEvidence =
+      !e.diagnostic_evidence || (e.auto_confidence ?? 0) < 0.75;
+    if (e.tag_verified && !(options?.includeLowConfidenceVerified && isLowConfOrNoEvidence)) {
+      return e;
+    }
+
+    const groupMates = q
+      ? snap.questions.filter(
+          (m) =>
+            m.assignment_id === q.assignment_id &&
+            ((Boolean(q.group_id) && m.group_id === q.group_id) ||
+              (Boolean(q.audio_url) && m.audio_url === q.audio_url))
+        )
+      : [];
+    const orderInGroup = q ? groupMates.findIndex((m) => m.id === q.id) : -1;
+
+    const tagged = autoTagErrorQuestion({
+      part,
+      group_id: q?.group_id ?? e.group_id ?? null,
+      audio_script: q?.audio_script ?? e.audio_script ?? null,
+      audio_url: q?.audio_url ?? e.audio_url ?? null,
+      question_text: q?.question_text || e.question_text,
+      passage_text: q?.passage_text ?? e.passage_text,
+      options: q?.options ?? e.options,
+      correct_option: q?.correct_option ?? e.correct_option,
+      explanation: q?.explanation || e.explanation,
+      evidence_sentence: q?.evidence_sentence ?? e.evidence_sentence,
+      source_label: q?.source_label || e.source_label,
+      order_in_group: orderInGroup >= 0 ? orderInGroup : undefined,
+      groupQuestions: groupMates,
+      selected_option: e.last_selected_option ?? e.selected_option ?? null,
+      is_correct: false,
+      is_lucky_guess: Boolean(e.last_is_lucky_guess),
+      time_spent_seconds: e.last_time_spent_seconds ?? 0,
+      knownVocabWords,
+    });
+    updatedCount += 1;
+
+    if (e.tag_verified) {
+      return {
+        ...e,
+        audio_script: q?.audio_script ?? e.audio_script ?? null,
+        auto_tags: tagged.error_tags,
+        auto_confidence: tagged.auto_confidence,
+        auto_tag_reason: tagged.auto_tag_reason,
+        diagnostic_evidence: tagged.diagnostic_evidence ?? null,
+        updated_at: nowIso,
+      };
+    }
+
+    return {
+      ...e,
+      audio_script: q?.audio_script ?? e.audio_script ?? null,
+      error_tags: tagged.error_tags,
+      auto_tags: tagged.error_tags,
+      primary_tag: tagged.primary_tag,
+      auto_confidence: tagged.auto_confidence,
+      auto_tag_reason: tagged.auto_tag_reason,
+      diagnostic_evidence: tagged.diagnostic_evidence ?? null,
       sub_skill: tagged.sub_skill,
       tag_source: 'auto',
       tag_verified: false,
@@ -1947,6 +2075,7 @@ export function demoGetStudentWeaknessProfile(
         ...eb,
         group_id: q?.group_id ?? eb.group_id ?? null,
         audio_url: q?.audio_url ?? eb.audio_url ?? null,
+        audio_script: q?.audio_script ?? eb.audio_script ?? null,
         passage_text: q?.passage_text ?? eb.passage_text ?? null,
         question_text: q?.question_text || eb.question_text,
         options: q?.options ?? eb.options,

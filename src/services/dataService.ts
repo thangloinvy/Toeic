@@ -59,6 +59,7 @@ import {
   demoApprovePendingVocabCard,
   demoAssignLibraryItemsToStudents,
   demoBackfillAutoTagsForStudent,
+  demoReanalyzeListeningErrorsFromScript,
   demoBulkApproveMatchedPendingCards,
   demoBulkVerifyErrorBankItems,
   demoDeleteReadingBook,
@@ -708,9 +709,9 @@ export const dataService = {
       .from('questions')
       .insert(qRows)
       .select();
-    if (qErr && /(group_id|chunk_highlights)/i.test(qErr.message)) {
+    if (qErr && /(group_id|chunk_highlights|audio_script)/i.test(qErr.message)) {
       const fallbackRows = qRows.map(
-        ({ group_id: _g, chunk_highlights: _ch, ...r }) => r
+        ({ group_id: _g, chunk_highlights: _ch, audio_script: _as, ...r }) => r
       );
       const retry = await sb.from('questions').insert(fallbackRows).select();
       qData = retry.data;
@@ -847,8 +848,8 @@ export const dataService = {
           .update(payload)
           .eq('id', id)
           .eq('assignment_id', assignmentId);
-        if (upErr && /group_id/i.test(upErr.message)) {
-          const { group_id: _g, ...fallbackPayload } = payload;
+        if (upErr && /(group_id|audio_script)/i.test(upErr.message)) {
+          const { group_id: _g, audio_script: _as, ...fallbackPayload } = payload;
           const retry = await sb
             .from('questions')
             .update(fallbackPayload)
@@ -1334,9 +1335,8 @@ export const dataService = {
     ]);
     if (errRes.error) throw new Error(errRes.error.message);
 
-    const qById = new Map(
-      ((qRes.data ?? []) as QuestionRecord[]).map((q) => [q.id, q])
-    );
+    const allQuestions = (qRes.data ?? []) as QuestionRecord[];
+    const qById = new Map(allQuestions.map((q) => [q.id, q]));
     const knownVocabWords = (
       (libRes.data ?? []) as Array<{ word: string }>
     ).map((l) => l.word);
@@ -1350,8 +1350,20 @@ export const dataService = {
       if (!needsTag) continue;
 
       const q = eb.question_id ? qById.get(eb.question_id) : undefined;
+      const groupMates = q
+        ? allQuestions.filter(
+            (m) =>
+              m.assignment_id === q.assignment_id &&
+              ((Boolean(q.group_id) && m.group_id === q.group_id) ||
+                (Boolean(q.audio_url) && m.audio_url === q.audio_url))
+          )
+        : [];
+      const orderInGroup = q ? groupMates.findIndex((m) => m.id === q.id) : -1;
       const tagged = autoTagErrorQuestion({
         part: q?.part ?? eb.part,
+        group_id: q?.group_id ?? eb.group_id ?? null,
+        audio_script: q?.audio_script ?? eb.audio_script ?? null,
+        audio_url: q?.audio_url ?? eb.audio_url ?? null,
         question_text: q?.question_text || eb.question_text,
         passage_text: q?.passage_text ?? eb.passage_text,
         options: q?.options ?? eb.options,
@@ -1359,6 +1371,8 @@ export const dataService = {
         explanation: q?.explanation || eb.explanation,
         evidence_sentence: q?.evidence_sentence ?? eb.evidence_sentence,
         source_label: q?.source_label || eb.source_label,
+        order_in_group: orderInGroup >= 0 ? orderInGroup : undefined,
+        groupQuestions: groupMates,
         selected_option: eb.last_selected_option ?? eb.selected_option ?? null,
         is_correct: false,
         is_lucky_guess: Boolean(eb.last_is_lucky_guess),
@@ -1366,20 +1380,141 @@ export const dataService = {
         knownVocabWords,
       });
 
-      const { error: uErr } = await sb
+      const updatePayload: Record<string, unknown> = {
+        error_tags: tagged.error_tags,
+        auto_tags: tagged.error_tags,
+        primary_tag: tagged.primary_tag,
+        auto_confidence: tagged.auto_confidence,
+        auto_tag_reason: tagged.auto_tag_reason,
+        diagnostic_evidence: tagged.diagnostic_evidence ?? null,
+        sub_skill: tagged.sub_skill,
+        tag_source: 'auto',
+        tag_verified: false,
+        updated_at: nowIso,
+      };
+      let { error: uErr } = await sb
         .from('error_bank')
-        .update({
-          error_tags: tagged.error_tags,
-          auto_tags: tagged.error_tags,
-          primary_tag: tagged.primary_tag,
-          auto_confidence: tagged.auto_confidence,
-          auto_tag_reason: tagged.auto_tag_reason,
-          sub_skill: tagged.sub_skill,
-          tag_source: 'auto',
-          tag_verified: false,
-          updated_at: nowIso,
-        })
+        .update(updatePayload)
         .eq('id', eb.id);
+      if (uErr && /diagnostic_evidence/i.test(uErr.message)) {
+        const { diagnostic_evidence: _de, ...fallbackUpd } = updatePayload;
+        const retry = await sb
+          .from('error_bank')
+          .update(fallbackUpd)
+          .eq('id', eb.id);
+        uErr = retry.error;
+      }
+      if (!uErr) updatedCount += 1;
+    }
+
+    return updatedCount;
+  },
+
+  async reanalyzeListeningErrorsFromScript(options?: {
+    studentId?: string;
+    includeLowConfidenceVerified?: boolean;
+  }): Promise<number> {
+    if (!useLiveSupabase()) {
+      return demoReanalyzeListeningErrorsFromScript(options);
+    }
+    const sb = getSupabaseClient()!;
+    let errQuery = sb.from('error_bank').select('*').lte('part', 4);
+    if (options?.studentId) errQuery = errQuery.eq('student_id', options.studentId);
+
+    const [errRes, qRes, libRes] = await Promise.all([
+      errQuery,
+      sb.from('questions').select('*'),
+      sb.from('vocab_library').select('word'),
+    ]);
+    if (errRes.error) throw new Error(errRes.error.message);
+
+    const allQuestions = (qRes.data ?? []) as QuestionRecord[];
+    const qById = new Map(allQuestions.map((q) => [q.id, q]));
+    const knownVocabWords = (
+      (libRes.data ?? []) as Array<{ word: string }>
+    ).map((l) => l.word);
+
+    const nowIso = new Date().toISOString();
+    let updatedCount = 0;
+
+    for (const eb of (errRes.data ?? []) as ErrorBankRecord[]) {
+      const q = eb.question_id ? qById.get(eb.question_id) : undefined;
+      const part = q?.part ?? eb.part;
+      if (part > 4) continue;
+
+      const isLowConfOrNoEvidence =
+        !eb.diagnostic_evidence || (eb.auto_confidence ?? 0) < 0.75;
+      if (
+        eb.tag_verified &&
+        !(options?.includeLowConfidenceVerified && isLowConfOrNoEvidence)
+      ) {
+        continue;
+      }
+
+      const groupMates = q
+        ? allQuestions.filter(
+            (m) =>
+              m.assignment_id === q.assignment_id &&
+              ((Boolean(q.group_id) && m.group_id === q.group_id) ||
+                (Boolean(q.audio_url) && m.audio_url === q.audio_url))
+          )
+        : [];
+      const orderInGroup = q ? groupMates.findIndex((m) => m.id === q.id) : -1;
+
+      const tagged = autoTagErrorQuestion({
+        part,
+        group_id: q?.group_id ?? eb.group_id ?? null,
+        audio_script: q?.audio_script ?? eb.audio_script ?? null,
+        audio_url: q?.audio_url ?? eb.audio_url ?? null,
+        question_text: q?.question_text || eb.question_text,
+        passage_text: q?.passage_text ?? eb.passage_text,
+        options: q?.options ?? eb.options,
+        correct_option: q?.correct_option ?? eb.correct_option,
+        explanation: q?.explanation || eb.explanation,
+        evidence_sentence: q?.evidence_sentence ?? eb.evidence_sentence,
+        source_label: q?.source_label || eb.source_label,
+        order_in_group: orderInGroup >= 0 ? orderInGroup : undefined,
+        groupQuestions: groupMates,
+        selected_option: eb.last_selected_option ?? eb.selected_option ?? null,
+        is_correct: false,
+        is_lucky_guess: Boolean(eb.last_is_lucky_guess),
+        time_spent_seconds: eb.last_time_spent_seconds ?? 0,
+        knownVocabWords,
+      });
+
+      const updatePayload: Record<string, unknown> = eb.tag_verified
+        ? {
+            auto_tags: tagged.error_tags,
+            auto_confidence: tagged.auto_confidence,
+            auto_tag_reason: tagged.auto_tag_reason,
+            diagnostic_evidence: tagged.diagnostic_evidence ?? null,
+            updated_at: nowIso,
+          }
+        : {
+            error_tags: tagged.error_tags,
+            auto_tags: tagged.error_tags,
+            primary_tag: tagged.primary_tag,
+            auto_confidence: tagged.auto_confidence,
+            auto_tag_reason: tagged.auto_tag_reason,
+            diagnostic_evidence: tagged.diagnostic_evidence ?? null,
+            sub_skill: tagged.sub_skill,
+            tag_source: 'auto',
+            tag_verified: false,
+            updated_at: nowIso,
+          };
+
+      let { error: uErr } = await sb
+        .from('error_bank')
+        .update(updatePayload)
+        .eq('id', eb.id);
+      if (uErr && /diagnostic_evidence/i.test(uErr.message)) {
+        const { diagnostic_evidence: _de, ...fallbackUpd } = updatePayload;
+        const retry = await sb
+          .from('error_bank')
+          .update(fallbackUpd)
+          .eq('id', eb.id);
+        uErr = retry.error;
+      }
       if (!uErr) updatedCount += 1;
     }
 
@@ -2387,6 +2522,7 @@ export const dataService = {
             ...eb,
             group_id: q?.group_id ?? null,
             audio_url: q?.audio_url ?? null,
+            audio_script: q?.audio_script ?? eb.audio_script ?? null,
             passage_text: q?.passage_text ?? eb.passage_text ?? null,
             question_text: q?.question_text || eb.question_text,
             options: q?.options ?? eb.options,
