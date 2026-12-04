@@ -1,0 +1,289 @@
+import React, { useMemo } from 'react';
+import {
+  CheckCircle2,
+  Clock,
+  Copy,
+  Flame,
+  Sparkles,
+  Target,
+  Zap,
+} from 'lucide-react';
+import {
+  DrillPresetConfig,
+  ErrorBankRecord,
+  QuestionRecord,
+  StudentRecord,
+  SubmissionAnswerRecord,
+  SubmissionRecord,
+  ToeicPart,
+} from '../../types';
+import {
+  PartHealthLevel,
+  buildZaloPracticePlanText,
+  computePartHealthScores,
+  computePartStatsFromWorkspace,
+  rankStudentWeaknesses,
+} from '../../utils/recommendationEngine';
+
+interface WeaknessPrescriptionSectionProps {
+  student: StudentRecord;
+  submissions: SubmissionRecord[];
+  submissionAnswers: SubmissionAnswerRecord[];
+  questions: QuestionRecord[];
+  errorItems: ErrorBankRecord[];
+  onCreateDrillFromPreset: (preset: DrillPresetConfig) => void;
+  onSelectPartToInspect?: (part: ToeicPart) => void;
+  onNotify: (msg: string, type?: 'success' | 'info' | 'error') => void;
+}
+
+const HEALTH_STYLE: Record<
+  PartHealthLevel,
+  { badge: string; border: string; bar: string; label: string }
+> = {
+  critical: {
+    badge: 'bg-rose-100 text-rose-800 border-rose-300',
+    border: 'border-rose-300 bg-rose-50/40',
+    bar: 'bg-rose-500',
+    label: 'Yếu nặng',
+  },
+  weak: {
+    badge: 'bg-orange-100 text-orange-800 border-orange-300',
+    border: 'border-orange-300 bg-orange-50/40',
+    bar: 'bg-orange-500',
+    label: 'Cần vá lỗi',
+  },
+  developing: {
+    badge: 'bg-amber-100 text-amber-900 border-amber-300',
+    border: 'border-amber-200 bg-amber-50/30',
+    bar: 'bg-amber-500',
+    label: 'Đang lên',
+  },
+  strong: {
+    badge: 'bg-emerald-100 text-emerald-800 border-emerald-300',
+    border: 'border-emerald-200 bg-emerald-50/30',
+    bar: 'bg-emerald-500',
+    label: 'Vững',
+  },
+  no_data: {
+    badge: 'bg-slate-100 text-slate-500 border-slate-200',
+    border: 'border-slate-200 bg-slate-50/40',
+    bar: 'bg-slate-300',
+    label: 'Chưa có bài',
+  },
+};
+
+export const WeaknessPrescriptionSection: React.FC<
+  WeaknessPrescriptionSectionProps
+> = ({
+  student,
+  submissions,
+  submissionAnswers,
+  questions,
+  errorItems,
+  onCreateDrillFromPreset,
+  onSelectPartToInspect,
+  onNotify,
+}) => {
+  const partHealth = useMemo(() => {
+    const stats = computePartStatsFromWorkspace(
+      submissions,
+      submissionAnswers,
+      questions,
+      student.id
+    );
+    return computePartHealthScores(stats, errorItems);
+  }, [submissions, submissionAnswers, questions, student.id, errorItems]);
+
+  const rankedWeaknesses = useMemo(
+    () => rankStudentWeaknesses(errorItems, 5),
+    [errorItems]
+  );
+
+  const handleCopyZaloPlan = () => {
+    const text = buildZaloPracticePlanText(student.name, rankedWeaknesses);
+    navigator.clipboard
+      ?.writeText(text)
+      .then(() => onNotify('Đã copy kế hoạch luyện tập tuần này để gửi qua Zalo!'))
+      .catch(() => onNotify('Không thể copy tự động, vui lòng thử lại.', 'error'));
+  };
+
+  return (
+    <div className="space-y-5">
+      {/* 1. 7-Part Skill Health Matrix */}
+      <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+              <Target className="w-4 h-4 text-indigo-600" />
+              <span>Bản đồ Sức khỏe 7 Part (Part 1 → Part 7)</span>
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Tính theo % chính xác thực (câu khoanh đại chỉ tính 50%) kết hợp tốc độ làm bài. Bấm vào từng Part để xem lỗi chi tiết.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleCopyZaloPlan}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 hover:bg-indigo-100"
+          >
+            <Copy className="w-3.5 h-3.5" />
+            <span>Copy kế hoạch luyện tập gửi Zalo</span>
+          </button>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
+          {partHealth.map((ph) => {
+            const st = HEALTH_STYLE[ph.level];
+            return (
+              <button
+                key={ph.part}
+                type="button"
+                onClick={() => onSelectPartToInspect?.(ph.part)}
+                className={`p-3 rounded-xl border text-left transition-all hover:shadow-xs space-y-2 ${st.border}`}
+              >
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-xs font-extrabold text-slate-900">
+                    Part {ph.part}
+                  </span>
+                  <span
+                    className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${st.badge}`}
+                  >
+                    {st.label}
+                  </span>
+                </div>
+
+                <div className="text-lg font-extrabold text-slate-900 tabular-nums">
+                  {ph.level === 'no_data' ? '—' : `${ph.effectiveAccuracy}%`}
+                </div>
+
+                <div className="h-1.5 bg-white/80 rounded-full overflow-hidden">
+                  <div
+                    className={`h-full rounded-full ${st.bar}`}
+                    style={{
+                      width: `${ph.level === 'no_data' ? 0 : ph.healthScore}%`,
+                    }}
+                  />
+                </div>
+
+                <div className="flex items-center justify-between text-[10px] text-slate-600 tabular-nums">
+                  <span>{ph.activeErrorCount} câu yếu</span>
+                  {ph.part >= 5 && ph.avgTimeSeconds > 0 ? (
+                    <span className="inline-flex items-center gap-0.5">
+                      <Clock className="w-2.5 h-2.5" />
+                      {ph.avgTimeSeconds}s
+                    </span>
+                  ) : null}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* 2. Top 3-5 Priority Weakness Prescriptions */}
+      <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-4">
+        <div>
+          <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+            <Flame className="w-4 h-4 text-rose-600" />
+            <span>Chẩn đoán Điểm yếu &amp; Đề xuất Dạng bài cần vá ngay</span>
+          </h2>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Xếp hạng tự động theo số câu yếu tồn đọng, tần suất sai lặp lại, câu khoanh đại và tốc độ xử lý.
+          </p>
+        </div>
+
+        {rankedWeaknesses.length === 0 ? (
+          <div className="p-8 rounded-xl bg-emerald-50/50 border border-emerald-200 text-center space-y-1.5">
+            <CheckCircle2 className="w-7 h-7 text-emerald-600 mx-auto" />
+            <div className="text-sm font-bold text-emerald-950">
+              {submissions.length === 0
+                ? 'Chưa có dữ liệu lỗi sai để chẩn đoán'
+                : 'Không còn câu yếu tồn đọng!'}
+            </div>
+            <p className="text-xs text-emerald-800">
+              {submissions.length === 0
+                ? 'Sau khi học sinh nộp bài tập đầu tiên, hệ thống sẽ tự động gắn nhãn lỗi và đề xuất phác đồ luyện tập tại đây.'
+                : 'Học sinh đang giữ phong độ tốt — bạn có thể giao bài nâng tốc độ hoặc tăng độ khó Part 7.'}
+            </p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {rankedWeaknesses.map((w, idx) => (
+              <div
+                key={w.key}
+                className="p-4 rounded-xl border border-slate-200 bg-slate-50/50 flex flex-col justify-between gap-3.5"
+              >
+                <div className="space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span
+                      className={`px-2.5 py-0.5 rounded-full text-[11px] font-extrabold border ${
+                        idx === 0
+                          ? 'bg-rose-100 text-rose-900 border-rose-300'
+                          : idx === 1
+                            ? 'bg-orange-100 text-orange-900 border-orange-300'
+                            : 'bg-amber-100 text-amber-900 border-amber-300'
+                      }`}
+                    >
+                      Ưu tiên #{idx + 1}
+                      {idx === 0 ? ' · Khẩn cấp' : ''} · Part {w.part}
+                    </span>
+
+                    <span className="text-xs font-semibold text-slate-600 tabular-nums">
+                      {w.activeErrorCount} câu chưa khắc phục
+                      {w.luckyGuessCount > 0
+                        ? ` · ${w.luckyGuessCount} khoanh đại`
+                        : ''}
+                      {w.avgTimeSeconds > 0 ? ` · TB ${w.avgTimeSeconds}s/câu` : ''}
+                    </span>
+                  </div>
+
+                  <div className="text-sm sm:text-base font-extrabold text-slate-900">
+                    {w.prescription.weaknessTitle}
+                  </div>
+
+                  <div className="space-y-1.5 text-xs text-slate-700 bg-white p-3 rounded-xl border border-slate-200/80">
+                    <p>
+                      <b className="text-indigo-800">Dạng bài nên làm thêm:</b>{' '}
+                      {w.prescription.recommendedDrillType}
+                    </p>
+                    <p>
+                      <b className="text-emerald-800">Gợi ý dạy trên lớp:</b>{' '}
+                      {w.prescription.teacherActionHint}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onCreateDrillFromPreset({
+                        title: w.prescription.recommendedDrillTitle,
+                        timeLimitMinutes: w.prescription.suggestedTimeMinutes,
+                        errorBankIds: w.errorBankIds,
+                        studentId: student.id,
+                        primaryTag: w.tag,
+                      })
+                    }
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-2xs transition-colors"
+                  >
+                    <Zap className="w-3.5 h-3.5" />
+                    <span>
+                      Tạo ngay bài Drill vá lỗi này ({w.errorBankIds.length} câu)
+                    </span>
+                  </button>
+
+                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500">
+                    <Sparkles className="w-3 h-3 text-indigo-500" />
+                    <span>Đề xuất {w.prescription.suggestedTimeMinutes} phút</span>
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};

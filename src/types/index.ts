@@ -1,3 +1,6 @@
+import type { ErrorTagCategory, ErrorTagId } from '../constants/errorTaxonomy';
+export type { ErrorTagCategory, ErrorTagId };
+
 export type ToeicPart = 1 | 2 | 3 | 4 | 5 | 6 | 7;
 export type AnswerOption = 'A' | 'B' | 'C' | 'D';
 
@@ -5,18 +8,8 @@ export function getChoicesForPart(part: ToeicPart): AnswerOption[] {
   return part === 2 ? ['A', 'B', 'C'] : ['A', 'B', 'C', 'D'];
 }
 
-export const ERROR_TAGS = [
-  'Mẹo hỏng (nhìn 1 từ trước–sau)',
-  'Tách sai cụm S–V–O',
-  'Từ đa nghĩa',
-  'Đoán bừa Part 7',
-  'Bẫy đồng âm/lặp từ',
-  'Đọc chậm 8s Part 3–4',
-  'Bẫy Paraphrasing',
-  'Thiếu giờ',
-] as const;
-
-export type ErrorTag = (typeof ERROR_TAGS)[number];
+export type ErrorTag = ErrorTagId | (string & {});
+export type ErrorTagSource = 'auto' | 'teacher' | 'hybrid';
 export type AssignmentType = 'micro_homework' | 'mini_test' | 'full_test' | 'weakness_drill';
 export type ErrorStatus = 'new' | 'reviewing' | 'mastered';
 export type SubmissionStatus = 'submitted' | 'reviewed';
@@ -160,17 +153,86 @@ export interface ErrorBankRecord {
   part: ToeicPart;
   question_text: string;
   passage_text?: string | null;
+  audio_url?: string | null;
+  group_id?: string | null;
   options: Record<AnswerOption, string>;
   correct_option: AnswerOption;
   selected_option?: AnswerOption | null;
   explanation: string;
   evidence_sentence?: string | null;
   error_tags: ErrorTag[];
+  primary_tag?: ErrorTag | null;
+  auto_tags?: ErrorTag[];
+  tag_source?: ErrorTagSource;
+  tag_verified?: boolean;
+  auto_confidence?: number;
+  auto_tag_reason?: string | null;
+  sub_skill?: string | null;
+  last_selected_option?: AnswerOption | null;
+  last_time_spent_seconds?: number;
+  last_is_lucky_guess?: boolean;
+  wrong_count?: number;
+  self_practice_correct_count?: number;
+  verified_at?: string | null;
+  updated_at?: string;
   teacher_note: string;
   status: ErrorStatus;
   consecutive_correct_count: number;
   visual_chunks: VisualChunkSpan[];
   created_at: string;
+}
+
+export interface AutoTagAnalysisSubmitItem {
+  question_id: string;
+  error_tags: ErrorTagId[];
+  primary_tag: ErrorTagId;
+  sub_skill: string;
+  auto_confidence: number;
+  auto_tag_reason: string;
+}
+
+export interface StudentWeaknessPartStat {
+  part: ToeicPart;
+  total_answered: number;
+  correct_count: number;
+  lucky_guess_count: number;
+  lucky_guess_correct_count?: number;
+  avg_time_seconds: number;
+  total_time_seconds: number;
+}
+
+export interface StudentWeaknessPendingAssignment {
+  id: string;
+  code: string;
+  title: string;
+  type: AssignmentType;
+  time_limit_minutes: number;
+  parts: ToeicPart[];
+  question_count: number;
+}
+
+export interface StudentWeaknessProfilePayload {
+  student: {
+    id: string;
+    name: string;
+  };
+  error_items: ErrorBankRecord[];
+  part_stats: StudentWeaknessPartStat[];
+  recent_time_logs: TimeLogByPartSeconds[];
+  vocab_summary: {
+    due_count: number;
+    approved_total: number;
+    top_missed_words: string[];
+  };
+  pending_assignments: StudentWeaknessPendingAssignment[];
+}
+
+export interface DrillPresetConfig {
+  title: string;
+  timeLimitMinutes: number;
+  errorBankIds: string[];
+  studentId?: string | null;
+  primaryTag?: ErrorTagId;
 }
 
 export type VocabMediaType = 'image' | 'gif' | 'video';

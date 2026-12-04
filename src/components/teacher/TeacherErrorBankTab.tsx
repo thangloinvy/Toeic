@@ -1,15 +1,23 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
+  CheckCheck,
   FilterX,
   Flame,
   Plus,
   Search,
   Sparkles,
   Trash2,
+  Wand2,
 } from 'lucide-react';
 import {
+  ALL_ERROR_TAG_IDS,
+  ERROR_TAXONOMY,
+  getTagLabel,
+  normalizeLegacyTag,
+} from '../../constants/errorTaxonomy';
+import { dataService } from '../../services/dataService';
+import {
   AnswerOption,
-  ERROR_TAGS,
   ErrorBankRecord,
   ErrorStatus,
   ErrorTag,
@@ -22,11 +30,13 @@ import { ConfirmModal } from '../ui/ConfirmModal';
 import { Modal } from '../ui/Modal';
 import { HighlightVocabContainer } from '../vocab/HighlightVocabContainer';
 import { QuickAddVocabDraft, QuickAddVocabModal } from '../vocab/QuickAddVocabModal';
+import { ErrorTagBadgesAndActions } from './ErrorTagEditorPopover';
 
 interface TeacherErrorBankTabProps {
   errorBank: ErrorBankRecord[];
   students: StudentRecord[];
   vocabCards?: VocabCardRecord[];
+  initialPartFilter?: ToeicPart | 'all';
   onSaveVocabCard?: (
     card: Omit<VocabCardRecord, 'id' | 'created_at'> & { id?: string }
   ) => Promise<void>;
@@ -34,6 +44,8 @@ interface TeacherErrorBankTabProps {
   onUpdateErrorItem: (id: string, patch: Partial<ErrorBankRecord>) => Promise<void>;
   onDeleteErrorItem: (id: string) => Promise<void>;
   onBuildDrillFromErrorIds: (ids: string[]) => void;
+  onReloadWorkspace?: () => Promise<void>;
+  onNotify?: (msg: string, type?: 'success' | 'info' | 'error') => void;
 }
 
 const STATUS_BADGE: Record<ErrorStatus, { label: string; cls: string }> = {
@@ -46,20 +58,31 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
   errorBank,
   students,
   vocabCards = [],
+  initialPartFilter = 'all',
   onSaveVocabCard,
   onAddErrorItem,
   onUpdateErrorItem,
   onDeleteErrorItem,
   onBuildDrillFromErrorIds,
+  onReloadWorkspace,
+  onNotify,
 }) => {
   const [quickVocabDraft, setQuickVocabDraft] = useState<
     (QuickAddVocabDraft & { studentId?: string }) | null
   >(null);
   const [search, setSearch] = useState('');
-  const [partFilter, setPartFilter] = useState<ToeicPart | 'all'>('all');
+  const [partFilter, setPartFilter] = useState<ToeicPart | 'all'>(initialPartFilter);
   const [statusFilter, setStatusFilter] = useState<ErrorStatus | 'untagged' | 'all'>('all');
+  const [verifyFilter, setVerifyFilter] = useState<
+    'all' | 'pending_review' | 'low_confidence' | 'verified'
+  >('all');
   const [tagFilter, setTagFilter] = useState<ErrorTag | 'all'>('all');
   const [selectedIds, setSelectedIds] = useState<Record<string, boolean>>({});
+  const [bulkBusy, setBulkBusy] = useState(false);
+
+  useEffect(() => {
+    setPartFilter(initialPartFilter);
+  }, [initialPartFilter]);
 
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<ErrorBankRecord | null>(null);
@@ -77,41 +100,142 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
   });
   const [mCorrect, setMCorrect] = useState<AnswerOption>('A');
   const [mSelected, setMSelected] = useState<AnswerOption>('B');
-  const [mTags, setMTags] = useState<ErrorTag[]>(['Mẹo hỏng (nhìn 1 từ trước–sau)']);
+  const [mTags, setMTags] = useState<ErrorTag[]>(['rc_p56_broken_trick']);
   const [mNote, setMNote] = useState('');
+
+  const pendingReviewCount = useMemo(
+    () => errorBank.filter((e) => !e.tag_verified).length,
+    [errorBank]
+  );
+  const lowConfidenceCount = useMemo(
+    () =>
+      errorBank.filter(
+        (e) =>
+          !e.tag_verified &&
+          ((e.error_tags ?? []).length === 0 || Number(e.auto_confidence ?? 0) < 0.65)
+      ).length,
+    [errorBank]
+  );
+  const highConfidenceUnverifiedIds = useMemo(
+    () =>
+      errorBank
+        .filter(
+          (e) =>
+            !e.tag_verified &&
+            (e.error_tags ?? []).length > 0 &&
+            Number(e.auto_confidence ?? 0) >= 0.85
+        )
+        .map((e) => e.id),
+    [errorBank]
+  );
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return errorBank.filter((item) => {
-      if (partFilter !== 'all' && item.part !== partFilter) return false;
-      if (statusFilter === 'untagged' && item.error_tags.length > 0) return false;
-      if (
-        statusFilter !== 'all' &&
-        statusFilter !== 'untagged' &&
-        item.status !== statusFilter
-      ) {
-        return false;
-      }
-      if (tagFilter !== 'all' && !item.error_tags.includes(tagFilter)) return false;
-      if (q) {
-        const hay = `${item.source_label} ${item.question_text} ${item.teacher_note}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
-    });
-  }, [errorBank, search, partFilter, statusFilter, tagFilter]);
+    return errorBank
+      .filter((item) => {
+        if (partFilter !== 'all' && item.part !== partFilter) return false;
+        if (statusFilter === 'untagged' && item.error_tags.length > 0) return false;
+        if (
+          statusFilter !== 'all' &&
+          statusFilter !== 'untagged' &&
+          item.status !== statusFilter
+        ) {
+          return false;
+        }
+        if (verifyFilter === 'pending_review' && item.tag_verified) return false;
+        if (
+          verifyFilter === 'low_confidence' &&
+          (item.tag_verified ||
+            ((item.error_tags ?? []).length > 0 &&
+              Number(item.auto_confidence ?? 0) >= 0.65))
+        ) {
+          return false;
+        }
+        if (verifyFilter === 'verified' && !item.tag_verified) return false;
+
+        if (tagFilter !== 'all') {
+          const hasTag = (item.error_tags ?? []).some(
+            (t) => normalizeLegacyTag(t, item.part) === tagFilter
+          );
+          if (!hasTag) return false;
+        }
+        if (q) {
+          const hay = `${item.source_label} ${item.question_text} ${item.teacher_note} ${item.auto_tag_reason ?? ''}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => {
+        if (verifyFilter === 'pending_review' || verifyFilter === 'low_confidence') {
+          return Number(a.auto_confidence ?? 0) - Number(b.auto_confidence ?? 0);
+        }
+        return (b.updated_at || b.created_at).localeCompare(
+          a.updated_at || a.created_at
+        );
+      });
+  }, [errorBank, search, partFilter, statusFilter, verifyFilter, tagFilter]);
 
   const untaggedCount = errorBank.filter((e) => e.error_tags.length === 0).length;
   const selectedIdList = Object.entries(selectedIds)
     .filter(([, v]) => v)
     .map(([k]) => k);
 
-  const handleToggleTag = (item: ErrorBankRecord, tag: ErrorTag) => {
-    const exists = item.error_tags.includes(tag);
-    const next = exists
-      ? item.error_tags.filter((t) => t !== tag)
-      : [...item.error_tags, tag];
-    void onUpdateErrorItem(item.id, { error_tags: next });
+  const handleVerifyItem = async (id: string) => {
+    await dataService.verifyErrorBankItem(id, true);
+    if (onReloadWorkspace) await onReloadWorkspace();
+    onNotify?.('Đã xác nhận nhãn lỗi!');
+  };
+
+  const handleSaveItemTags = async (
+    id: string,
+    payload: {
+      error_tags: ErrorTag[];
+      primary_tag?: ErrorTag | null;
+      teacher_note?: string;
+    }
+  ) => {
+    await dataService.updateErrorBankTags(id, payload);
+    if (onReloadWorkspace) await onReloadWorkspace();
+    onNotify?.('Đã lưu và xác nhận nhãn lỗi giáo viên!');
+  };
+
+  const handleBulkVerifyHighConfidence = async () => {
+    if (highConfidenceUnverifiedIds.length === 0) return;
+    setBulkBusy(true);
+    try {
+      const count = await dataService.bulkVerifyErrorBankItems(
+        highConfidenceUnverifiedIds
+      );
+      if (onReloadWorkspace) await onReloadWorkspace();
+      onNotify?.(`Đã duyệt nhanh ${count} câu có độ tin cậy cao (≥85%)!`);
+    } catch (err) {
+      onNotify?.(
+        err instanceof Error ? err.message : 'Không thể duyệt hàng loạt.',
+        'error'
+      );
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
+  const handleBackfillAutoTags = async () => {
+    setBulkBusy(true);
+    try {
+      const count = await dataService.backfillAutoTagsForStudent();
+      if (onReloadWorkspace) await onReloadWorkspace();
+      onNotify?.(
+        count > 0
+          ? `Đã tự động gắn nhãn cho ${count} câu lỗi cũ.`
+          : 'Tất cả câu lỗi hiện có đều đã được duyệt hoặc gắn nhãn đầy đủ.'
+      );
+    } catch (err) {
+      onNotify?.(
+        err instanceof Error ? err.message : 'Không thể tự động gắn nhãn câu cũ.',
+        'error'
+      );
+    } finally {
+      setBulkBusy(false);
+    }
   };
 
   const handleSaveManual = async (e: React.FormEvent) => {
@@ -193,6 +317,63 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
 
       {/* Filters */}
       <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
+        {/* Verification Quick Filter Pills & Bulk Review Actions */}
+        <div className="flex flex-wrap items-center justify-between gap-2.5 pb-3 border-b border-slate-100">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(
+              [
+                ['all', `Tất cả (${errorBank.length})`],
+                ['pending_review', `Chờ GV kiểm tra (${pendingReviewCount})`],
+                ['low_confidence', `Tin cậy thấp (${lowConfidenceCount})`],
+                ['verified', `Đã duyệt (${errorBank.length - pendingReviewCount})`],
+              ] as const
+            ).map(([k, lbl]) => (
+              <button
+                key={k}
+                type="button"
+                onClick={() => setVerifyFilter(k)}
+                className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-colors ${
+                  verifyFilter === k
+                    ? k === 'low_confidence'
+                      ? 'bg-amber-500 text-slate-950 border-amber-500'
+                      : k === 'pending_review'
+                        ? 'bg-indigo-600 text-white border-indigo-600'
+                        : 'bg-slate-900 text-white border-slate-900'
+                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                }`}
+              >
+                {lbl}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {highConfidenceUnverifiedIds.length > 0 ? (
+              <button
+                type="button"
+                disabled={bulkBusy}
+                onClick={() => void handleBulkVerifyHighConfidence()}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50"
+              >
+                <CheckCheck className="w-3.5 h-3.5" />
+                <span>
+                  Duyệt nhanh tin cậy cao (≥85%) · {highConfidenceUnverifiedIds.length}
+                </span>
+              </button>
+            ) : null}
+
+            <button
+              type="button"
+              disabled={bulkBusy}
+              onClick={() => void handleBackfillAutoTags()}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 disabled:opacity-50"
+            >
+              <Wand2 className="w-3.5 h-3.5" />
+              <span>Tự động gắn nhãn câu cũ</span>
+            </button>
+          </div>
+        </div>
+
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
           <div className="relative">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -211,7 +392,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
             className="px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg"
           >
             <option value="all">Tất cả trạng thái</option>
-            <option value="untagged">Chờ gắn nhãn ({untaggedCount})</option>
+            <option value="untagged">Chưa có nhãn ({untaggedCount})</option>
             <option value="new">Mới sai</option>
             <option value="reviewing">Đang luyện lại</option>
             <option value="mastered">Đã vượt qua</option>
@@ -223,9 +404,9 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
             className="px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg"
           >
             <option value="all">Tất cả nhãn lỗi</option>
-            {ERROR_TAGS.map((t) => (
+            {ALL_ERROR_TAG_IDS.map((t) => (
               <option key={t} value={t}>
-                {t}
+                {ERROR_TAXONOMY[t].label}
               </option>
             ))}
           </select>
@@ -370,24 +551,12 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                 })}
               </div>
 
-              <div className="flex flex-wrap gap-1.5 pt-1">
-                {ERROR_TAGS.map((tag) => {
-                  const active = item.error_tags.includes(tag);
-                  return (
-                    <button
-                      key={tag}
-                      type="button"
-                      onClick={() => handleToggleTag(item, tag)}
-                      className={`px-2 py-0.5 rounded-full text-[11px] font-medium border transition-colors ${
-                        active
-                          ? 'bg-blue-600 text-white border-blue-600'
-                          : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-                      }`}
-                    >
-                      {tag}
-                    </button>
-                  );
-                })}
+              <div className="pt-1">
+                <ErrorTagBadgesAndActions
+                  item={item}
+                  onVerify={handleVerifyItem}
+                  onSaveTags={handleSaveItemTags}
+                />
               </div>
 
               {item.teacher_note ? (
@@ -507,7 +676,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
           <div>
             <label className="block text-xs font-medium text-slate-700 mb-1">Nhãn lỗi</label>
             <div className="flex flex-wrap gap-1.5">
-              {ERROR_TAGS.map((t) => {
+              {ALL_ERROR_TAG_IDS.slice(0, 14).map((t) => {
                 const active = mTags.includes(t);
                 return (
                   <button
@@ -524,7 +693,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                         : 'bg-white text-slate-600 border-slate-200'
                     }`}
                   >
-                    {t}
+                    {getTagLabel(t)}
                   </button>
                 );
               })}

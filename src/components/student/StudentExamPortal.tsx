@@ -46,6 +46,7 @@ import {
   VocabCardRecord,
 } from '../../types';
 import { buildStudentExamLink } from '../../utils/routing';
+import { autoTagErrorQuestion } from '../../utils/errorAutoTagger';
 import { ConfirmModal } from '../ui/ConfirmModal';
 import { ChunkedTextRenderer } from '../vocab/ChunkedTextRenderer';
 import { HighlightVocabContainer } from '../vocab/HighlightVocabContainer';
@@ -807,6 +808,34 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
         audio_replay_count: audioReplays[q.id] ?? 0,
       }));
 
+      const autoAnalysis = dataService.isLiveSupabase()
+        ? examPayload.questions.map((q) => {
+            const ans = items.find((i) => i.question_id === q.id);
+            const tagged = autoTagErrorQuestion({
+              part: q.part,
+              question_text: q.question_text,
+              passage_text: q.passage_text,
+              options: q.options,
+              source_label: q.source_label,
+              selected_option: ans?.selected_option ?? null,
+              initial_option: ans?.initial_option ?? null,
+              is_correct: false,
+              is_lucky_guess: Boolean(ans?.is_lucky_guess),
+              time_spent_seconds: ans?.time_spent_seconds ?? 0,
+              answer_change_count: ans?.answer_change_count ?? 0,
+              audio_replay_count: ans?.audio_replay_count ?? 0,
+            });
+            return {
+              question_id: q.id,
+              error_tags: tagged.error_tags,
+              primary_tag: tagged.primary_tag,
+              sub_skill: tagged.sub_skill,
+              auto_confidence: tagged.auto_confidence,
+              auto_tag_reason: tagged.auto_tag_reason,
+            };
+          })
+        : undefined;
+
       const res = await dataService.submitStudentExam({
         code: examPayload.assignment.code,
         pin: pin.trim(),
@@ -815,6 +844,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
         tabSwitchCount,
         timeLogByPart,
         answers: items,
+        autoAnalysis,
       });
 
       localStorage.removeItem(draftKey(examPayload.assignment.code));

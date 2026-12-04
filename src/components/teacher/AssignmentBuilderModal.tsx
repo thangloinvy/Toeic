@@ -33,6 +33,7 @@ import {
   AssignmentFolderRecord,
   AssignmentRecord,
   AssignmentType,
+  DrillPresetConfig,
   ErrorBankRecord,
   getChoicesForPart,
   QuestionRecord,
@@ -65,7 +66,9 @@ interface AssignmentBuilderModalProps {
   folders?: AssignmentFolderRecord[];
   defaultFolderId?: string | null;
   errorBank: ErrorBankRecord[];
+  allQuestions?: QuestionRecord[];
   preselectedErrorIds?: string[];
+  drillPreset?: DrillPresetConfig | null;
   editingAssignment?: AssignmentRecord | null;
   initialQuestions?: QuestionRecord[];
   initialViewMode?: 'edit' | 'preview';
@@ -128,7 +131,9 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
   folders = [],
   defaultFolderId = null,
   errorBank,
+  allQuestions = [],
   preselectedErrorIds,
+  drillPreset = null,
   editingAssignment,
   initialQuestions,
   initialViewMode = 'edit',
@@ -244,29 +249,44 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
       return;
     }
 
-    setStudentId(students[0]?.id ?? '');
-    if (preselectedErrorIds && preselectedErrorIds.length > 0) {
-      const idSet = new Set(preselectedErrorIds);
+    setStudentId(drillPreset?.studentId || students[0]?.id || '');
+    const effectivePreIds =
+      drillPreset && drillPreset.errorBankIds.length > 0
+        ? drillPreset.errorBankIds
+        : preselectedErrorIds;
+
+    if (effectivePreIds && effectivePreIds.length > 0) {
+      const idSet = new Set(effectivePreIds);
       const picked = errorBank.filter((eb) => idSet.has(eb.id));
-      setTitle(`Weakness Drill (${picked.length} câu yếu)`);
+      const qById = new Map(allQuestions.map((q) => [q.id, q]));
+      setTitle(
+        drillPreset?.title || `Weakness Drill (${picked.length} câu yếu)`
+      );
       setCode(randomCode('DRILL'));
       setType('weakness_drill');
-      setTimeLimit(Math.max(10, picked.length * 2));
+      setTimeLimit(
+        drillPreset?.timeLimitMinutes ?? Math.max(10, picked.length * 2)
+      );
       setMaxAudioReplays(null);
       setPreReadSeconds(null);
       setFolderId(defaultFolderId ?? '');
       setQuestions(
-        picked.map((eb) => ({
-          part: eb.part,
-          source_label: eb.source_label,
-          passage_text: eb.passage_text ?? null,
-          audio_url: null,
-          question_text: eb.question_text,
-          options: eb.options,
-          correct_option: eb.correct_option,
-          explanation: eb.explanation || eb.teacher_note,
-          evidence_sentence: eb.evidence_sentence ?? null,
-        }))
+        picked.map((eb) => {
+          const origQ = eb.question_id ? qById.get(eb.question_id) : undefined;
+          return {
+            part: origQ?.part ?? eb.part,
+            group_id: origQ?.group_id ?? eb.group_id ?? null,
+            source_label: origQ?.source_label || eb.source_label,
+            passage_text: origQ?.passage_text ?? eb.passage_text ?? null,
+            audio_url: origQ?.audio_url ?? eb.audio_url ?? null,
+            question_text: origQ?.question_text || eb.question_text,
+            options: origQ?.options ?? eb.options,
+            correct_option: origQ?.correct_option ?? eb.correct_option,
+            explanation: origQ?.explanation || eb.explanation || eb.teacher_note,
+            evidence_sentence:
+              origQ?.evidence_sentence ?? eb.evidence_sentence ?? null,
+          };
+        })
       );
       setSourceMode('error_bank');
     } else {
@@ -287,6 +307,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
     initialQuestions,
     initialViewMode,
     preselectedErrorIds,
+    drillPreset,
     students,
     errorBank,
   ]);

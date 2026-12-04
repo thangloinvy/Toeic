@@ -1,10 +1,16 @@
 import { INITIAL_DEMO_SNAPSHOT } from '../data/demoSeed';
 import { buildEllisIslandSeedBundle } from '../data/ellisIslandSeed';
 import {
+  normalizeErrorTagList,
+  normalizeLegacyTag,
+} from '../constants/errorTaxonomy';
+import {
   AssignmentFolderRecord,
   AssignmentRecord,
   AssignmentStatus,
+  AutoTagAnalysisSubmitItem,
   ErrorBankRecord,
+  ErrorTag,
   QuestionChunkHighlight,
   QuestionRecord,
   ReadingActivityRecord,
@@ -26,9 +32,12 @@ import {
   StudentSubmissionResult,
   StudentVocabDeckPayload,
   StudentVocabRequestResult,
+  StudentWeaknessPendingAssignment,
+  StudentWeaknessProfilePayload,
   SubmissionRecord,
   TeacherProfile,
   TimeLogByPartSeconds,
+  ToeicPart,
   VocabBulkImportItem,
   VocabBulkImportMode,
   VocabBulkImportResult,
@@ -40,14 +49,18 @@ import {
   WorkspaceSnapshot,
 } from '../types';
 import { DraftQuestionInput, EditableQuestionDraft } from '../utils/bulkParser';
+import { autoTagErrorQuestion } from '../utils/errorAutoTagger';
 import { evaluateReadingSection } from '../utils/readingEngine';
+import { computePartStatsFromWorkspace } from '../utils/recommendationEngine';
 import { getTodayDateString } from '../utils/srs';
 import {
   DEMO_STORE_KEY,
   demoAddStudentVocabByPin,
   demoApprovePendingVocabCard,
   demoAssignLibraryItemsToStudents,
+  demoBackfillAutoTagsForStudent,
   demoBulkApproveMatchedPendingCards,
+  demoBulkVerifyErrorBankItems,
   demoDeleteReadingBook,
   demoDeleteReadingSection,
   demoDeleteSingleSubmission,
@@ -56,11 +69,13 @@ import {
   demoGetReadingBookDetail,
   demoGetStudentReadingBooks,
   demoGetStudentVocabDeck,
+  demoGetStudentWeaknessProfile,
   demoGetTeacherStudentHubPreview,
   demoGetTeacherVocabPreview,
   demoGradeStudentVocabCard,
   demoGradeVocabCardAsTeacher,
   demoLoginStudentHub,
+  demoRecordSelfPracticeAttempt,
   demoRejectPendingVocabCard,
   demoResetAssignmentData,
   demoResetReadingSubmission,
@@ -72,10 +87,12 @@ import {
   demoStartTeacherPreview,
   demoStudentRequestVocabCard,
   demoSubmitStudentExam,
+  demoUpdateErrorBankTags,
   demoUpdateReadingActivityAnswerKey,
   demoUpsertReadingBook,
   demoUpsertReadingSection,
   demoUpsertVocabLibraryItem,
+  demoVerifyErrorBankItem,
   getDemoTeacherSession,
   loadDemoSnapshot,
   loginDemoTeacher,
@@ -434,7 +451,32 @@ export const dataService = {
       questions: (questionsRes.data ?? []) as QuestionRecord[],
       submissions: (submissionsRes.data ?? []) as SubmissionRecord[],
       submissionAnswers: (answersRes.data ?? []) as WorkspaceSnapshot['submissionAnswers'],
-      errorBank: (errorBankRes.data ?? []) as ErrorBankRecord[],
+      errorBank: ((errorBankRes.data ?? []) as ErrorBankRecord[]).map((eb) => {
+        const normTags = normalizeErrorTagList(eb.error_tags ?? [], eb.part);
+        const hasTags = normTags.length > 0;
+        const tagSource = eb.tag_source ?? (hasTags ? 'teacher' : 'auto');
+        const tagVerified =
+          eb.tag_verified !== undefined
+            ? Boolean(eb.tag_verified)
+            : hasTags && tagSource === 'teacher';
+        return {
+          ...eb,
+          error_tags: normTags,
+          primary_tag: eb.primary_tag
+            ? normalizeLegacyTag(eb.primary_tag, eb.part)
+            : (normTags[0] ?? null),
+          auto_tags: Array.isArray(eb.auto_tags) ? eb.auto_tags : [],
+          tag_source: tagSource,
+          tag_verified: tagVerified,
+          auto_confidence:
+            eb.auto_confidence !== undefined && eb.auto_confidence !== null
+              ? Number(eb.auto_confidence)
+              : 0,
+          wrong_count: eb.wrong_count ?? 1,
+          self_practice_correct_count: eb.self_practice_correct_count ?? 0,
+          updated_at: eb.updated_at ?? eb.created_at,
+        };
+      }),
       vocabCards: normalizedVocabCards,
       vocabLibrary,
       vocabGameSessions: vocabGameRes.error
@@ -1174,6 +1216,174 @@ export const dataService = {
     const sb = getSupabaseClient()!;
     const { error } = await sb.from('error_bank').delete().eq('id', id);
     if (error) throw new Error(error.message);
+  },
+
+  async verifyErrorBankItem(
+    id: string,
+    verified = true
+  ): Promise<ErrorBankRecord> {
+    if (!useLiveSupabase()) {
+      return demoVerifyErrorBankItem(id, verified);
+    }
+    const sb = getSupabaseClient()!;
+    const nowIso = new Date().toISOString();
+    const { data, error } = await sb
+      .from('error_bank')
+      .update({
+        tag_verified: verified,
+        verified_at: verified ? nowIso : null,
+        updated_at: nowIso,
+      })
+      .eq('id', id)
+      .select()
+      .single();
+    if (error) throw new Error(error.message);
+    return data as ErrorBankRecord;
+  },
+
+  async updateErrorBankTags(
+    id: string,
+    payload: {
+      error_tags: ErrorTag[];
+      primary_tag?: ErrorTag | null;
+      sub_skill?: string | null;
+      teacher_note?: string;
+    }
+  ): Promise<ErrorBankRecord> {
+    if (!useLiveSupabase()) {
+      return demoUpdateErrorBankTags(id, payload);
+    }
+    const sb = getSupabaseClient()!;
+    const nowIso = new Date().toISOString();
+    const cleanTags = normalizeErrorTagList(payload.error_tags);
+    const primary = payload.primary_tag
+      ? normalizeLegacyTag(payload.primary_tag)
+      : (cleanTags[0] ?? null);
+
+    const updateBody: Record<string, unknown> = {
+      error_tags: cleanTags,
+      primary_tag: primary,
+      tag_source: 'teacher',
+      tag_verified: true,
+      verified_at: nowIso,
+      updated_at: nowIso,
+    };
+    if (payload.sub_skill !== undefined) updateBody.sub_skill = payload.sub_skill;
+    if (payload.teacher_note !== undefined) updateBody.teacher_note = payload.teacher_note;
+
+    let { data, error } = await sb
+      .from('error_bank')
+      .update(updateBody)
+      .eq('id', id)
+      .select()
+      .single();
+    if (error && isMissingColumnOrTableError(error.message)) {
+      const retry = await sb
+        .from('error_bank')
+        .update({
+          error_tags: cleanTags,
+          ...(payload.teacher_note !== undefined
+            ? { teacher_note: payload.teacher_note }
+            : {}),
+        })
+        .eq('id', id)
+        .select()
+        .single();
+      data = retry.data;
+      error = retry.error;
+    }
+    if (error) throw new Error(error.message);
+    return data as ErrorBankRecord;
+  },
+
+  async bulkVerifyErrorBankItems(ids: string[]): Promise<number> {
+    if (ids.length === 0) return 0;
+    if (!useLiveSupabase()) {
+      return demoBulkVerifyErrorBankItems(ids);
+    }
+    const sb = getSupabaseClient()!;
+    const { data, error } = await sb.rpc('verify_or_edit_error_tags', {
+      p_ids: ids,
+      p_mark_as_teacher_edit: false,
+    });
+    if (!error && typeof data === 'number') {
+      return data;
+    }
+    // Fallback trực tiếp nếu chưa chạy migration RPC
+    const nowIso = new Date().toISOString();
+    const { error: updErr } = await sb
+      .from('error_bank')
+      .update({ tag_verified: true, verified_at: nowIso, updated_at: nowIso })
+      .in('id', ids);
+    if (updErr) throw new Error(updErr.message);
+    return ids.length;
+  },
+
+  async backfillAutoTagsForStudent(studentId?: string): Promise<number> {
+    if (!useLiveSupabase()) {
+      return demoBackfillAutoTagsForStudent(studentId);
+    }
+    const sb = getSupabaseClient()!;
+    let errQuery = sb.from('error_bank').select('*');
+    if (studentId) errQuery = errQuery.eq('student_id', studentId);
+
+    const [errRes, qRes, libRes] = await Promise.all([
+      errQuery,
+      sb.from('questions').select('*'),
+      sb.from('vocab_library').select('word'),
+    ]);
+    if (errRes.error) throw new Error(errRes.error.message);
+
+    const qById = new Map(
+      ((qRes.data ?? []) as QuestionRecord[]).map((q) => [q.id, q])
+    );
+    const knownVocabWords = (
+      (libRes.data ?? []) as Array<{ word: string }>
+    ).map((l) => l.word);
+
+    const nowIso = new Date().toISOString();
+    let updatedCount = 0;
+
+    for (const eb of (errRes.data ?? []) as ErrorBankRecord[]) {
+      const needsTag =
+        (eb.error_tags ?? []).length === 0 || !eb.tag_verified;
+      if (!needsTag) continue;
+
+      const q = eb.question_id ? qById.get(eb.question_id) : undefined;
+      const tagged = autoTagErrorQuestion({
+        part: q?.part ?? eb.part,
+        question_text: q?.question_text || eb.question_text,
+        passage_text: q?.passage_text ?? eb.passage_text,
+        options: q?.options ?? eb.options,
+        correct_option: q?.correct_option ?? eb.correct_option,
+        explanation: q?.explanation || eb.explanation,
+        evidence_sentence: q?.evidence_sentence ?? eb.evidence_sentence,
+        source_label: q?.source_label || eb.source_label,
+        selected_option: eb.last_selected_option ?? eb.selected_option ?? null,
+        is_correct: false,
+        is_lucky_guess: Boolean(eb.last_is_lucky_guess),
+        time_spent_seconds: eb.last_time_spent_seconds ?? 0,
+        knownVocabWords,
+      });
+
+      const { error: uErr } = await sb
+        .from('error_bank')
+        .update({
+          error_tags: tagged.error_tags,
+          auto_tags: tagged.error_tags,
+          primary_tag: tagged.primary_tag,
+          auto_confidence: tagged.auto_confidence,
+          auto_tag_reason: tagged.auto_tag_reason,
+          sub_skill: tagged.sub_skill,
+          tag_source: 'auto',
+          tag_verified: false,
+          updated_at: nowIso,
+        })
+        .eq('id', eb.id);
+      if (!uErr) updatedCount += 1;
+    }
+
+    return updatedCount;
   },
 
   // --------------------------------------------------------------------------
@@ -2078,12 +2288,13 @@ export const dataService = {
     tabSwitchCount: number;
     timeLogByPart: TimeLogByPartSeconds;
     answers: StudentAnswerSubmitItem[];
+    autoAnalysis?: AutoTagAnalysisSubmitItem[];
   }): Promise<StudentSubmissionResult> {
     if (!useLiveSupabase()) {
       return demoSubmitStudentExam(params);
     }
     const sb = getSupabaseClient()!;
-    const { data, error } = await sb.rpc('submit_student_exam', {
+    let { data, error } = await sb.rpc('submit_student_exam', {
       p_code: params.code,
       p_pin: params.pin,
       p_started_at: params.startedAt,
@@ -2091,9 +2302,202 @@ export const dataService = {
       p_tab_switch_count: params.tabSwitchCount,
       p_time_log_by_part: params.timeLogByPart,
       p_answers: params.answers,
+      p_auto_analysis: params.autoAnalysis ?? [],
     });
+    if (error && isMissingRpcError(error.message)) {
+      const retry = await sb.rpc('submit_student_exam', {
+        p_code: params.code,
+        p_pin: params.pin,
+        p_started_at: params.startedAt,
+        p_total_seconds: params.totalSeconds,
+        p_tab_switch_count: params.tabSwitchCount,
+        p_time_log_by_part: params.timeLogByPart,
+        p_answers: params.answers,
+      });
+      data = retry.data;
+      error = retry.error;
+    }
     if (error) throw new Error(error.message);
     return data as StudentSubmissionResult;
+  },
+
+  async getStudentWeaknessProfile(
+    pin: string,
+    options?: { isPreview?: boolean; studentId?: string | null }
+  ): Promise<StudentWeaknessProfilePayload> {
+    if (!useLiveSupabase()) {
+      return demoGetStudentWeaknessProfile(pin, options);
+    }
+    const sb = getSupabaseClient()!;
+
+    if (options?.isPreview) {
+      // Giáo viên xem thử bằng quyền auth hiện tại (không cần PIN, không ghi DB)
+      let stuQuery = sb
+        .from('students')
+        .select('id, name')
+        .order('created_at', { ascending: true });
+      if (options.studentId) stuQuery = stuQuery.eq('id', options.studentId);
+      const { data: stuRow, error: sErr } = await stuQuery.limit(1).single();
+      if (sErr || !stuRow) {
+        throw new Error(sErr?.message || 'Không tìm thấy hồ sơ học sinh.');
+      }
+
+      const [ebRes, qRes, asgRes, subRes, saRes, vcRes, gsRes] = await Promise.all([
+        sb
+          .from('error_bank')
+          .select('*')
+          .eq('student_id', stuRow.id)
+          .in('status', ['new', 'reviewing']),
+        sb.from('questions').select('*'),
+        sb.from('assignments').select('*'),
+        sb
+          .from('submissions')
+          .select('*')
+          .eq('student_id', stuRow.id)
+          .order('submitted_at', { ascending: false }),
+        sb.from('submission_answers').select('*'),
+        sb
+          .from('vocab_cards')
+          .select('*')
+          .eq('student_id', stuRow.id),
+        sb
+          .from('vocab_game_sessions')
+          .select('*')
+          .eq('student_id', stuRow.id)
+          .order('played_at', { ascending: false })
+          .limit(20),
+      ]);
+
+      const questions = (qRes.data ?? []) as QuestionRecord[];
+      const qById = new Map(questions.map((q) => [q.id, q]));
+      const assigns = (asgRes.data ?? []) as AssignmentRecord[];
+      const asgById = new Map(assigns.map((a) => [a.id, a]));
+      const subs = (subRes.data ?? []) as SubmissionRecord[];
+      const subAnswers = (saRes.data ?? []) as WorkspaceSnapshot['submissionAnswers'];
+
+      const errorItems: ErrorBankRecord[] = ((ebRes.data ?? []) as ErrorBankRecord[])
+        .filter((eb) => {
+          const q = eb.question_id ? qById.get(eb.question_id) : undefined;
+          const a = q ? asgById.get(q.assignment_id) : undefined;
+          return !a || (a.status ?? 'published') === 'published';
+        })
+        .map((eb) => {
+          const q = eb.question_id ? qById.get(eb.question_id) : undefined;
+          return {
+            ...eb,
+            group_id: q?.group_id ?? null,
+            audio_url: q?.audio_url ?? null,
+            passage_text: q?.passage_text ?? eb.passage_text ?? null,
+            question_text: q?.question_text || eb.question_text,
+            options: q?.options ?? eb.options,
+            correct_option: q?.correct_option ?? eb.correct_option,
+            explanation: q?.explanation || eb.explanation,
+            evidence_sentence: q?.evidence_sentence ?? eb.evidence_sentence ?? null,
+          };
+        });
+
+      const partStats = computePartStatsFromWorkspace(
+        subs,
+        subAnswers,
+        questions,
+        stuRow.id
+      ).map((p) => ({ ...p, total_time_seconds: p.total_time_seconds ?? 0 }));
+
+      const approvedVc = ((vcRes.data ?? []) as VocabCardRecord[]).filter(
+        (c) => (c.status ?? 'approved') === 'approved'
+      );
+      const nowMs = Date.now();
+      const dueCount = approvedVc.filter(
+        (c) => new Date(c.next_review_at).getTime() <= nowMs
+      ).length;
+
+      const missedMap = new Map<string, number>();
+      for (const gs of (gsRes.data ?? []) as VocabGameSessionRecord[]) {
+        for (const w of gs.missed_words ?? []) {
+          const clean = String(w ?? '').trim();
+          if (clean) missedMap.set(clean, (missedMap.get(clean) ?? 0) + 1);
+        }
+      }
+      const topMissed = Array.from(missedMap.entries())
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 10)
+        .map(([w]) => w);
+
+      const submittedIds = new Set(subs.map((s) => s.assignment_id));
+      const pendingAssignments: StudentWeaknessPendingAssignment[] = assigns
+        .filter(
+          (a) =>
+            (a.status ?? 'published') === 'published' &&
+            (!a.student_id || a.student_id === stuRow.id) &&
+            !submittedIds.has(a.id)
+        )
+        .map((a) => {
+          const aQs = questions.filter((q) => q.assignment_id === a.id);
+          return {
+            id: a.id,
+            code: a.code,
+            title: a.title,
+            type: a.type,
+            time_limit_minutes: a.time_limit_minutes,
+            parts: Array.from(new Set(aQs.map((q) => q.part))).sort(
+              (x, y) => x - y
+            ) as ToeicPart[],
+            question_count: aQs.length,
+          };
+        });
+
+      return {
+        student: { id: stuRow.id, name: stuRow.name },
+        error_items: errorItems,
+        part_stats: partStats,
+        recent_time_logs: subs.slice(0, 5).map((s) => s.time_log_by_part ?? {}),
+        vocab_summary: {
+          due_count: dueCount,
+          approved_total: approvedVc.length,
+          top_missed_words: topMissed,
+        },
+        pending_assignments: pendingAssignments,
+      };
+    }
+
+    const { data, error } = await sb.rpc('get_student_weakness_profile', {
+      p_pin: pin.trim(),
+    });
+    if (error) {
+      if (isMissingRpcError(error.message)) {
+        throw new Error(
+          'Hàm RPC get_student_weakness_profile chưa được cài trên Supabase. Vui lòng chạy lại supabase/schema.sql trong SQL Editor.'
+        );
+      }
+      throw new Error(error.message);
+    }
+    return data as StudentWeaknessProfilePayload;
+  },
+
+  async recordSelfPracticeAttempt(
+    pin: string,
+    errorBankId: string,
+    isCorrect: boolean
+  ): Promise<{
+    id: string;
+    status: ErrorBankRecord['status'];
+    self_practice_correct_count: number;
+  }> {
+    if (!useLiveSupabase()) {
+      return demoRecordSelfPracticeAttempt(pin, errorBankId, isCorrect);
+    }
+    const sb = getSupabaseClient()!;
+    const { data, error } = await sb.rpc('record_self_practice_attempt', {
+      p_pin: pin.trim(),
+      p_error_bank_id: errorBankId,
+      p_is_correct: isCorrect,
+    });
+    if (error) throw new Error(error.message);
+    return data as {
+      id: string;
+      status: ErrorBankRecord['status'];
+      self_practice_correct_count: number;
+    };
   },
 
   async getStudentVocabDeck(

@@ -24,8 +24,11 @@ import {
   YAxis,
 } from 'recharts';
 import {
+  getTagShortLabel,
+  getTagsForPart,
+} from '../../constants/errorTaxonomy';
+import {
   AssignmentRecord,
-  ERROR_TAGS,
   ErrorBankRecord,
   ErrorTag,
   QuestionChunkHighlight,
@@ -51,6 +54,7 @@ import { formatDateVi } from '../../utils/srs';
 import { Modal } from '../ui/Modal';
 import { HighlightVocabContainer } from '../vocab/HighlightVocabContainer';
 import { QuickAddVocabDraft, QuickAddVocabModal } from '../vocab/QuickAddVocabModal';
+import { ErrorTagBadgesAndActions } from './ErrorTagEditorPopover';
 import { LiveReviewOverlay } from './LiveReviewOverlay';
 
 interface SubmissionReportViewProps {
@@ -678,30 +682,50 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
                   ) : null}
                 </div>
 
-                {/* Quick Error Tagging Pills */}
+                {/* Quick Error Tagging (Auto-Tag Review + 1-click Verify / Edit) */}
                 <div className="space-y-2 pt-1">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-[11px] font-semibold text-slate-500 mr-1">
-                      Nhãn lỗi:
-                    </span>
-                    {ERROR_TAGS.map((tag) => {
-                      const active = Boolean(eb?.error_tags.includes(tag));
-                      return (
-                        <button
-                          key={tag}
-                          type="button"
-                          onClick={() => handleToggleTag(row, tag)}
-                          className={`px-2 py-0.5 rounded-full text-[11px] font-medium border transition-colors ${
-                            active
-                              ? 'bg-blue-600 text-white border-blue-600'
-                              : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-                          }`}
-                        >
-                          {tag}
-                        </button>
-                      );
-                    })}
-                  </div>
+                  {eb ? (
+                    <ErrorTagBadgesAndActions
+                      item={eb}
+                      compact
+                      onVerify={async (id) => {
+                        await onUpdateErrorItem(id, {
+                          tag_verified: true,
+                          verified_at: new Date().toISOString(),
+                        });
+                        onNotify('Đã xác nhận nhãn lỗi!');
+                      }}
+                      onSaveTags={async (id, payload) => {
+                        await onUpdateErrorItem(id, {
+                          error_tags: payload.error_tags,
+                          primary_tag:
+                            payload.primary_tag ?? payload.error_tags[0] ?? null,
+                          tag_source: 'teacher',
+                          tag_verified: true,
+                          verified_at: new Date().toISOString(),
+                        });
+                        onNotify('Đã lưu nhãn lỗi giáo viên!');
+                      }}
+                    />
+                  ) : (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-[11px] font-semibold text-slate-500 mr-1">
+                        Thêm vào Kho Câu yếu với nhãn:
+                      </span>
+                      {getTagsForPart(q.part)
+                        .slice(0, 6)
+                        .map((meta) => (
+                          <button
+                            key={meta.id}
+                            type="button"
+                            onClick={() => handleToggleTag(row, meta.id)}
+                            className="px-2 py-0.5 rounded-full text-[11px] font-medium border bg-white text-slate-600 border-slate-200 hover:bg-blue-50 hover:text-blue-700 hover:border-blue-300 transition-colors"
+                          >
+                            + {getTagShortLabel(meta.id)}
+                          </button>
+                        ))}
+                    </div>
+                  )}
 
                   {eb ? (
                     <div className="no-print flex items-center gap-2">

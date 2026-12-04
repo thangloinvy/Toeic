@@ -1,8 +1,14 @@
 import { DEMO_TEACHER_ACCOUNT, INITIAL_DEMO_SNAPSHOT } from '../data/demoSeed';
 import { buildEllisIslandSeedBundle } from '../data/ellisIslandSeed';
 import {
+  normalizeErrorTagList,
+  normalizeLegacyTag,
+} from '../constants/errorTaxonomy';
+import {
   AssignmentRecord,
+  AutoTagAnalysisSubmitItem,
   ErrorBankRecord,
+  ErrorTag,
   QuestionRecord,
   ReadingActivityRecord,
   ReadingAnswerKey,
@@ -20,17 +26,22 @@ import {
   StudentSubmissionResult,
   StudentVocabDeckPayload,
   StudentVocabRequestResult,
+  StudentWeaknessPendingAssignment,
+  StudentWeaknessProfilePayload,
   SubmissionAnswerRecord,
   SubmissionRecord,
   TeacherProfile,
   TimeLogByPartSeconds,
+  ToeicPart,
   VocabCardRecord,
   VocabGameSessionRecord,
   VocabGameType,
   VocabLibraryRecord,
   WorkspaceSnapshot,
 } from '../types';
+import { autoTagErrorQuestion } from '../utils/errorAutoTagger';
 import { evaluateReadingSection } from '../utils/readingEngine';
+import { computePartStatsFromWorkspace } from '../utils/recommendationEngine';
 import { getTodayDateString } from '../utils/srs';
 
 export const DEMO_STORE_KEY = 'toeic_cbt_platform_demo_v1';
@@ -171,6 +182,37 @@ export function upsertDemoLibraryEntryInSnap(
   return created;
 }
 
+function hydrateDemoErrorBank(rawErrors: ErrorBankRecord[]): ErrorBankRecord[] {
+  return rawErrors.map((e) => {
+    const normalizedTags = normalizeErrorTagList(e.error_tags ?? [], e.part);
+    const hasExistingTags = normalizedTags.length > 0;
+    const tagSource = e.tag_source ?? (hasExistingTags ? 'teacher' : 'auto');
+    const tagVerified = e.tag_verified ?? (hasExistingTags && tagSource === 'teacher');
+    const primaryTag = e.primary_tag
+      ? normalizeLegacyTag(e.primary_tag, e.part)
+      : (normalizedTags[0] ?? null);
+
+    return {
+      ...e,
+      error_tags: normalizedTags,
+      primary_tag: primaryTag,
+      auto_tags: Array.isArray(e.auto_tags) ? e.auto_tags : [],
+      tag_source: tagSource,
+      tag_verified: tagVerified,
+      auto_confidence: typeof e.auto_confidence === 'number' ? e.auto_confidence : 0,
+      auto_tag_reason: e.auto_tag_reason ?? null,
+      sub_skill: e.sub_skill ?? null,
+      last_selected_option: e.last_selected_option ?? e.selected_option ?? null,
+      last_time_spent_seconds: e.last_time_spent_seconds ?? 0,
+      last_is_lucky_guess: e.last_is_lucky_guess ?? false,
+      wrong_count: e.wrong_count ?? 1,
+      self_practice_correct_count: e.self_practice_correct_count ?? 0,
+      verified_at: e.verified_at ?? (tagVerified ? e.created_at : null),
+      updated_at: e.updated_at ?? e.created_at,
+    };
+  });
+}
+
 export function loadDemoSnapshot(): WorkspaceSnapshot {
   try {
     const raw = localStorage.getItem(DEMO_STORE_KEY);
@@ -179,6 +221,7 @@ export function loadDemoSnapshot(): WorkspaceSnapshot {
       const hydrated = hydrateDemoVocabAndLibrary(fresh.vocabCards, fresh.vocabLibrary);
       fresh.vocabCards = hydrated.vocabCards;
       fresh.vocabLibrary = hydrated.vocabLibrary;
+      fresh.errorBank = hydrateDemoErrorBank(fresh.errorBank);
       saveDemoSnapshot(fresh);
       return fresh;
     }
@@ -188,6 +231,7 @@ export function loadDemoSnapshot(): WorkspaceSnapshot {
       const hydrated = hydrateDemoVocabAndLibrary(fallback.vocabCards, fallback.vocabLibrary);
       fallback.vocabCards = hydrated.vocabCards;
       fallback.vocabLibrary = hydrated.vocabLibrary;
+      fallback.errorBank = hydrateDemoErrorBank(fallback.errorBank);
       return fallback;
     }
     const hydrated = hydrateDemoVocabAndLibrary(
@@ -207,7 +251,9 @@ export function loadDemoSnapshot(): WorkspaceSnapshot {
       questions: Array.isArray(parsed.questions) ? parsed.questions : [],
       submissions: Array.isArray(parsed.submissions) ? parsed.submissions : [],
       submissionAnswers: Array.isArray(parsed.submissionAnswers) ? parsed.submissionAnswers : [],
-      errorBank: Array.isArray(parsed.errorBank) ? parsed.errorBank : [],
+      errorBank: hydrateDemoErrorBank(
+        Array.isArray(parsed.errorBank) ? parsed.errorBank : []
+      ),
       vocabCards: hydrated.vocabCards,
       vocabLibrary: hydrated.vocabLibrary,
       vocabGameSessions: Array.isArray(parsed.vocabGameSessions)
@@ -251,6 +297,7 @@ export function resetDemoSnapshot(): WorkspaceSnapshot {
   const hydrated = hydrateDemoVocabAndLibrary(fresh.vocabCards, fresh.vocabLibrary);
   fresh.vocabCards = hydrated.vocabCards;
   fresh.vocabLibrary = hydrated.vocabLibrary;
+  fresh.errorBank = hydrateDemoErrorBank(fresh.errorBank);
   saveDemoSnapshot(fresh);
   return fresh;
 }
@@ -445,6 +492,7 @@ export function demoSubmitStudentExam(params: {
   tabSwitchCount: number;
   timeLogByPart: TimeLogByPartSeconds;
   answers: StudentAnswerSubmitItem[];
+  autoAnalysis?: AutoTagAnalysisSubmitItem[];
 }): StudentSubmissionResult {
   const snap = loadDemoSnapshot();
   const assign = snap.assignments.find(
@@ -465,6 +513,8 @@ export function demoSubmitStudentExam(params: {
     .sort((a, b) => a.order_index - b.order_index);
 
   const ansMap = new Map(params.answers.map((a) => [a.question_id, a]));
+  const anaMap = new Map((params.autoAnalysis ?? []).map((a) => [a.question_id, a]));
+  const knownVocabWords = (snap.vocabLibrary ?? []).map((l) => l.word);
   const subId = makeId('sub');
   const nowIso = new Date().toISOString();
 
@@ -475,8 +525,12 @@ export function demoSubmitStudentExam(params: {
   for (const q of assignQuestions) {
     const input = ansMap.get(q.id);
     const selected = input?.selected_option ?? null;
+    const initial = input?.initial_option ?? selected;
     const isCorrect = Boolean(selected) && selected === q.correct_option;
     const isLucky = Boolean(input?.is_lucky_guess);
+    const timeSpent = Math.max(0, input?.time_spent_seconds ?? 0);
+    const changes = Math.max(0, input?.answer_change_count ?? 0);
+    const replays = Math.max(0, input?.audio_replay_count ?? 0);
 
     if (isCorrect) scoreCorrect += 1;
 
@@ -485,20 +539,44 @@ export function demoSubmitStudentExam(params: {
       submission_id: subId,
       question_id: q.id,
       selected_option: selected,
-      initial_option: input?.initial_option ?? selected,
+      initial_option: initial,
       is_correct: isCorrect,
       is_lucky_guess: isLucky,
-      time_spent_seconds: Math.max(0, input?.time_spent_seconds ?? 0),
-      answer_change_count: Math.max(0, input?.answer_change_count ?? 0),
-      audio_replay_count: Math.max(0, input?.audio_replay_count ?? 0),
+      time_spent_seconds: timeSpent,
+      answer_change_count: changes,
+      audio_replay_count: replays,
     });
 
-    // Auto-sync error_bank
+    // Auto-sync error_bank với bộ máy Auto-Tagging 2 lớp + Bảo toàn nhãn GV đã duyệt
     const existingErrIdx = snap.errorBank.findIndex(
-      (eb) => eb.student_id === student.id && eb.source_label === q.source_label
+      (eb) =>
+        eb.student_id === student.id &&
+        (eb.question_id === q.id || eb.source_label === q.source_label)
     );
 
-    if (!isCorrect || isLucky) {
+    if (!isCorrect || !selected || isLucky) {
+      const providedAna = anaMap.get(q.id);
+      const tagged = providedAna
+        ? providedAna
+        : autoTagErrorQuestion({
+            part: q.part,
+            question_text: q.question_text,
+            passage_text: q.passage_text,
+            options: q.options,
+            correct_option: q.correct_option,
+            explanation: q.explanation,
+            evidence_sentence: q.evidence_sentence,
+            source_label: q.source_label,
+            selected_option: selected,
+            initial_option: initial,
+            is_correct: isCorrect,
+            is_lucky_guess: isLucky,
+            time_spent_seconds: timeSpent,
+            answer_change_count: changes,
+            audio_replay_count: replays,
+            knownVocabWords,
+          });
+
       if (existingErrIdx === -1) {
         const newErr: ErrorBankRecord = {
           id: makeId('eb'),
@@ -508,15 +586,31 @@ export function demoSubmitStudentExam(params: {
           part: q.part,
           question_text: q.question_text,
           passage_text: q.passage_text ?? null,
+          audio_url: q.audio_url ?? null,
+          group_id: q.group_id ?? null,
           options: q.options,
           correct_option: q.correct_option,
           selected_option: selected,
           explanation: q.explanation,
           evidence_sentence: q.evidence_sentence ?? null,
-          error_tags: [],
+          error_tags: tagged.error_tags,
+          primary_tag: tagged.primary_tag,
+          auto_tags: tagged.error_tags,
+          tag_source: 'auto',
+          tag_verified: false,
+          auto_confidence: tagged.auto_confidence,
+          auto_tag_reason: tagged.auto_tag_reason,
+          sub_skill: tagged.sub_skill,
+          last_selected_option: selected,
+          last_time_spent_seconds: timeSpent,
+          last_is_lucky_guess: isLucky,
+          wrong_count: 1,
+          self_practice_correct_count: 0,
+          verified_at: null,
+          updated_at: nowIso,
           teacher_note:
             isLucky && isCorrect
-              ? 'Học sinh tự tích Khoanh đại — chờ giáo viên gắn nhãn.'
+              ? 'Học sinh tự tích Khoanh đại — đã tự động gắn nhãn.'
               : '',
           status: 'new',
           consecutive_correct_count: 0,
@@ -526,21 +620,62 @@ export function demoSubmitStudentExam(params: {
         snap.errorBank.unshift(newErr);
       } else {
         const cur = snap.errorBank[existingErrIdx];
-        snap.errorBank[existingErrIdx] = {
-          ...cur,
-          selected_option: selected,
-          consecutive_correct_count: 0,
-          status: cur.status === 'mastered' ? 'reviewing' : cur.status,
-        };
+        if (cur.tag_verified) {
+          // Bảo toàn tuyệt đối nhãn GV đã duyệt; chỉ hợp nhất thêm nhãn hành vi mới phát sinh
+          const mergedTags = [...cur.error_tags];
+          for (const t of tagged.error_tags) {
+            if (t.startsWith('beh_') && !mergedTags.includes(t)) {
+              mergedTags.push(t);
+            }
+          }
+          snap.errorBank[existingErrIdx] = {
+            ...cur,
+            selected_option: selected,
+            last_selected_option: selected,
+            last_time_spent_seconds: timeSpent,
+            last_is_lucky_guess: isLucky,
+            wrong_count: (cur.wrong_count ?? 1) + 1,
+            consecutive_correct_count: 0,
+            status: cur.status === 'mastered' ? 'reviewing' : cur.status,
+            error_tags: mergedTags,
+            auto_tags: tagged.error_tags,
+            auto_tag_reason: tagged.auto_tag_reason,
+            updated_at: nowIso,
+          };
+        } else {
+          snap.errorBank[existingErrIdx] = {
+            ...cur,
+            selected_option: selected,
+            last_selected_option: selected,
+            last_time_spent_seconds: timeSpent,
+            last_is_lucky_guess: isLucky,
+            wrong_count: (cur.wrong_count ?? 1) + 1,
+            consecutive_correct_count: 0,
+            status: cur.status === 'mastered' ? 'reviewing' : cur.status,
+            error_tags: tagged.error_tags,
+            auto_tags: tagged.error_tags,
+            primary_tag: tagged.primary_tag,
+            auto_confidence: tagged.auto_confidence,
+            auto_tag_reason: tagged.auto_tag_reason,
+            sub_skill: tagged.sub_skill,
+            updated_at: nowIso,
+          };
+        }
       }
     } else if (existingErrIdx !== -1) {
       const cur = snap.errorBank[existingErrIdx];
-      const nextCount = cur.consecutive_correct_count + 1;
-      snap.errorBank[existingErrIdx] = {
-        ...cur,
-        consecutive_correct_count: nextCount,
-        status: nextCount >= 2 ? 'mastered' : 'reviewing',
-      };
+      if (cur.status === 'new' || cur.status === 'reviewing') {
+        const nextCount = cur.consecutive_correct_count + 1;
+        snap.errorBank[existingErrIdx] = {
+          ...cur,
+          last_selected_option: selected,
+          last_time_spent_seconds: timeSpent,
+          last_is_lucky_guess: false,
+          consecutive_correct_count: nextCount,
+          status: nextCount >= 2 ? 'mastered' : 'reviewing',
+          updated_at: nowIso,
+        };
+      }
     }
 
     if (assign.show_result_immediately) {
@@ -1638,6 +1773,308 @@ export function demoResetReadingSubmission(
     (sub) => !(sub.student_id === studentId && sub.section_id === sectionId)
   );
   saveDemoSnapshot(snap);
+}
+
+// ============================================================================
+// AUTO-TAGGING, VERIFICATION & STUDENT WEAKNESS PROFILE — DEMO SANDBOX
+// ============================================================================
+
+export function demoVerifyErrorBankItem(
+  id: string,
+  verified = true
+): ErrorBankRecord {
+  const snap = loadDemoSnapshot();
+  const nowIso = new Date().toISOString();
+  let updated: ErrorBankRecord | null = null;
+  snap.errorBank = snap.errorBank.map((e) => {
+    if (e.id === id) {
+      updated = {
+        ...e,
+        tag_verified: verified,
+        verified_at: verified ? nowIso : null,
+        updated_at: nowIso,
+      };
+      return updated;
+    }
+    return e;
+  });
+  if (!updated) throw new Error('Không tìm thấy câu hỏi trong Kho Câu yếu.');
+  saveDemoSnapshot(snap);
+  return updated;
+}
+
+export function demoUpdateErrorBankTags(
+  id: string,
+  payload: {
+    error_tags: ErrorTag[];
+    primary_tag?: ErrorTag | null;
+    sub_skill?: string | null;
+    teacher_note?: string;
+  }
+): ErrorBankRecord {
+  const snap = loadDemoSnapshot();
+  const nowIso = new Date().toISOString();
+  let updated: ErrorBankRecord | null = null;
+  snap.errorBank = snap.errorBank.map((e) => {
+    if (e.id === id) {
+      const cleanTags = normalizeErrorTagList(payload.error_tags, e.part);
+      const primary = payload.primary_tag
+        ? normalizeLegacyTag(payload.primary_tag, e.part)
+        : (cleanTags[0] ?? null);
+      updated = {
+        ...e,
+        error_tags: cleanTags,
+        primary_tag: primary,
+        sub_skill:
+          payload.sub_skill !== undefined ? payload.sub_skill : e.sub_skill,
+        teacher_note:
+          payload.teacher_note !== undefined
+            ? payload.teacher_note
+            : e.teacher_note,
+        tag_source: 'teacher',
+        tag_verified: true,
+        verified_at: nowIso,
+        updated_at: nowIso,
+      };
+      return updated;
+    }
+    return e;
+  });
+  if (!updated) throw new Error('Không tìm thấy câu hỏi trong Kho Câu yếu.');
+  saveDemoSnapshot(snap);
+  return updated;
+}
+
+export function demoBulkVerifyErrorBankItems(ids: string[]): number {
+  if (ids.length === 0) return 0;
+  const snap = loadDemoSnapshot();
+  const idSet = new Set(ids);
+  const nowIso = new Date().toISOString();
+  let count = 0;
+  snap.errorBank = snap.errorBank.map((e) => {
+    if (idSet.has(e.id)) {
+      count += 1;
+      return {
+        ...e,
+        tag_verified: true,
+        verified_at: nowIso,
+        updated_at: nowIso,
+      };
+    }
+    return e;
+  });
+  saveDemoSnapshot(snap);
+  return count;
+}
+
+export function demoBackfillAutoTagsForStudent(studentId?: string): number {
+  const snap = loadDemoSnapshot();
+  const qById = new Map(snap.questions.map((q) => [q.id, q]));
+  const knownVocabWords = (snap.vocabLibrary ?? []).map((l) => l.word);
+  const nowIso = new Date().toISOString();
+  let updatedCount = 0;
+
+  snap.errorBank = snap.errorBank.map((e) => {
+    if (studentId && e.student_id !== studentId) return e;
+    const needsTag =
+      (e.error_tags ?? []).length === 0 || !e.tag_verified;
+    if (!needsTag) return e;
+
+    const q = e.question_id ? qById.get(e.question_id) : undefined;
+    const tagged = autoTagErrorQuestion({
+      part: q?.part ?? e.part,
+      question_text: q?.question_text || e.question_text,
+      passage_text: q?.passage_text ?? e.passage_text,
+      options: q?.options ?? e.options,
+      correct_option: q?.correct_option ?? e.correct_option,
+      explanation: q?.explanation || e.explanation,
+      evidence_sentence: q?.evidence_sentence ?? e.evidence_sentence,
+      source_label: q?.source_label || e.source_label,
+      selected_option: e.last_selected_option ?? e.selected_option ?? null,
+      is_correct: false,
+      is_lucky_guess: Boolean(e.last_is_lucky_guess),
+      time_spent_seconds: e.last_time_spent_seconds ?? 0,
+      knownVocabWords,
+    });
+    updatedCount += 1;
+    return {
+      ...e,
+      error_tags: tagged.error_tags,
+      auto_tags: tagged.error_tags,
+      primary_tag: tagged.primary_tag,
+      auto_confidence: tagged.auto_confidence,
+      auto_tag_reason: tagged.auto_tag_reason,
+      sub_skill: tagged.sub_skill,
+      tag_source: 'auto',
+      tag_verified: false,
+      updated_at: nowIso,
+    };
+  });
+
+  if (updatedCount > 0) saveDemoSnapshot(snap);
+  return updatedCount;
+}
+
+export function demoGetStudentWeaknessProfile(
+  pin: string,
+  options?: { isPreview?: boolean; studentId?: string | null }
+): StudentWeaknessProfilePayload {
+  const snap = loadDemoSnapshot();
+  const isPreview = Boolean(options?.isPreview);
+  const student = isPreview
+    ? (snap.students.find((s) => s.id === options?.studentId) ?? snap.students[0])
+    : snap.students.find(
+        (s) => s.pin_code.trim().toUpperCase() === pin.trim().toUpperCase()
+      );
+  if (!student) {
+    throw new Error('Mã PIN học sinh không chính xác.');
+  }
+
+  const qById = new Map(snap.questions.map((q) => [q.id, q]));
+  const assignById = new Map(snap.assignments.map((a) => [a.id, a]));
+
+  const errorItems: ErrorBankRecord[] = snap.errorBank
+    .filter((eb) => {
+      if (eb.student_id !== student.id || eb.status === 'mastered') return false;
+      const q = eb.question_id ? qById.get(eb.question_id) : undefined;
+      const asg = q ? assignById.get(q.assignment_id) : undefined;
+      if (asg && (asg.status ?? 'published') !== 'published') return false;
+      return true;
+    })
+    .map((eb) => {
+      const q = eb.question_id ? qById.get(eb.question_id) : undefined;
+      return {
+        ...eb,
+        group_id: q?.group_id ?? eb.group_id ?? null,
+        audio_url: q?.audio_url ?? eb.audio_url ?? null,
+        passage_text: q?.passage_text ?? eb.passage_text ?? null,
+        question_text: q?.question_text || eb.question_text,
+        options: q?.options ?? eb.options,
+        correct_option: q?.correct_option ?? eb.correct_option,
+        explanation: q?.explanation || eb.explanation,
+        evidence_sentence: q?.evidence_sentence ?? eb.evidence_sentence ?? null,
+      };
+    });
+
+  const partStats = computePartStatsFromWorkspace(
+    snap.submissions,
+    snap.submissionAnswers,
+    snap.questions,
+    student.id
+  ).map((p) => ({
+    ...p,
+    total_time_seconds: p.total_time_seconds ?? 0,
+  }));
+
+  const studentSubs = snap.submissions
+    .filter((s) => s.student_id === student.id)
+    .sort((a, b) => b.submitted_at.localeCompare(a.submitted_at));
+
+  const recentTimeLogs = studentSubs.slice(0, 5).map((s) => s.time_log_by_part ?? {});
+
+  const nowMs = Date.now();
+  const approvedVocab = snap.vocabCards.filter(
+    (c) => c.student_id === student.id && (c.status ?? 'approved') === 'approved'
+  );
+  const dueVocabCount = approvedVocab.filter(
+    (c) => new Date(c.next_review_at).getTime() <= nowMs
+  ).length;
+
+  const missedCountMap = new Map<string, number>();
+  for (const gs of snap.vocabGameSessions ?? []) {
+    if (gs.student_id !== student.id) continue;
+    for (const w of gs.missed_words ?? []) {
+      const clean = w.trim();
+      if (!clean) continue;
+      missedCountMap.set(clean, (missedCountMap.get(clean) ?? 0) + 1);
+    }
+  }
+  const topMissedWords = Array.from(missedCountMap.entries())
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, 10)
+    .map(([w]) => w);
+
+  const submittedAssignIds = new Set(studentSubs.map((s) => s.assignment_id));
+  const pendingAssignments: StudentWeaknessPendingAssignment[] = snap.assignments
+    .filter(
+      (a) =>
+        (a.status ?? 'published') === 'published' &&
+        (!a.student_id || a.student_id === student.id) &&
+        !submittedAssignIds.has(a.id)
+    )
+    .map((a) => {
+      const aQs = snap.questions.filter((q) => q.assignment_id === a.id);
+      const parts = Array.from(new Set(aQs.map((q) => q.part))).sort(
+        (x, y) => x - y
+      ) as ToeicPart[];
+      return {
+        id: a.id,
+        code: a.code,
+        title: a.title,
+        type: a.type,
+        time_limit_minutes: a.time_limit_minutes,
+        parts,
+        question_count: aQs.length,
+      };
+    });
+
+  return {
+    student: { id: student.id, name: student.name },
+    error_items: errorItems,
+    part_stats: partStats,
+    recent_time_logs: recentTimeLogs,
+    vocab_summary: {
+      due_count: dueVocabCount,
+      approved_total: approvedVocab.length,
+      top_missed_words: topMissedWords,
+    },
+    pending_assignments: pendingAssignments,
+  };
+}
+
+export function demoRecordSelfPracticeAttempt(
+  pin: string,
+  errorBankId: string,
+  isCorrect: boolean
+): { id: string; status: ErrorBankRecord['status']; self_practice_correct_count: number } {
+  const snap = loadDemoSnapshot();
+  const student = snap.students.find(
+    (s) => s.pin_code.trim().toUpperCase() === pin.trim().toUpperCase()
+  );
+  if (!student) throw new Error('Mã PIN học sinh không chính xác.');
+
+  const nowIso = new Date().toISOString();
+  let result: {
+    id: string;
+    status: ErrorBankRecord['status'];
+    self_practice_correct_count: number;
+  } | null = null;
+
+  snap.errorBank = snap.errorBank.map((e) => {
+    if (e.id === errorBankId && e.student_id === student.id) {
+      const nextSelfCount = isCorrect
+        ? (e.self_practice_correct_count ?? 0) + 1
+        : (e.self_practice_correct_count ?? 0);
+      const nextStatus =
+        isCorrect && e.status === 'new' ? 'reviewing' : e.status;
+      result = {
+        id: e.id,
+        status: nextStatus,
+        self_practice_correct_count: nextSelfCount,
+      };
+      return {
+        ...e,
+        self_practice_correct_count: nextSelfCount,
+        status: nextStatus,
+        updated_at: nowIso,
+      };
+    }
+    return e;
+  });
+
+  if (!result) throw new Error('Không tìm thấy câu yếu thuộc tài khoản của em.');
+  saveDemoSnapshot(snap);
+  return result;
 }
 
 export type { AssignmentRecord, QuestionRecord };

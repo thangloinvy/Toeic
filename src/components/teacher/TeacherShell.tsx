@@ -24,12 +24,14 @@ import {
   AssignmentFolderRecord,
   AssignmentRecord,
   AssignmentStatus,
+  DrillPresetConfig,
   ErrorBankRecord,
   ErrorTag,
   ResetAssignmentResult,
   ScoreCheckpointRecord,
   TeacherProfile,
   TeacherTab,
+  ToeicPart,
   VocabBulkImportItem,
   VocabBulkImportMode,
   VocabBulkImportResult,
@@ -82,6 +84,8 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
   const [loadError, setLoadError] = useState('');
 
   const [preselectedErrorIds, setPreselectedErrorIds] = useState<string[] | undefined>(undefined);
+  const [drillPreset, setDrillPreset] = useState<DrillPresetConfig | null>(null);
+  const [errorBankPartFilter, setErrorBankPartFilter] = useState<ToeicPart | 'all'>('all');
   const [builderOpenFromErrorBank, setBuilderOpenFromErrorBank] = useState(false);
 
   const [supabaseModalOpen, setSupabaseModalOpen] = useState(false);
@@ -123,6 +127,10 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
 
   const pendingVocabRequestsCount =
     workspace?.vocabCards.filter((c) => c.status === 'pending').length ?? 0;
+
+  const pendingErrorTagReviewCount =
+    workspace?.errorBank.filter((e) => !e.tag_verified && e.status !== 'mastered')
+      .length ?? 0;
 
   const handleMarkReviewed = async (subId: string) => {
     await dataService.markSubmissionReviewed(subId);
@@ -531,6 +539,14 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
                       {unreadSubmissions}
                     </span>
                   ) : null}
+                  {item.id === 'error-bank' && pendingErrorTagReviewCount > 0 ? (
+                    <span
+                      className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[11px] font-bold bg-amber-100 text-amber-900 rounded-full tabular-nums"
+                      title="Số câu lỗi tự động gắn nhãn đang chờ GV kiểm tra"
+                    >
+                      {pendingErrorTagReviewCount}
+                    </span>
+                  ) : null}
                   {item.id === 'vocab' && pendingVocabRequestsCount > 0 ? (
                     <span className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[11px] font-bold bg-rose-600 text-white rounded-full tabular-nums">
                       {pendingVocabRequestsCount}
@@ -612,10 +628,12 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
               <AssignmentsTab
                 workspace={workspace}
                 preselectedErrorIds={preselectedErrorIds}
+                drillPreset={drillPreset}
                 builderOpenExternal={builderOpenFromErrorBank}
                 onCloseBuilderExternal={() => {
                   setBuilderOpenFromErrorBank(false);
                   setPreselectedErrorIds(undefined);
+                  setDrillPreset(null);
                 }}
                 onCreateAssignment={handleCreateAssignment}
                 onUpdateAssignment={handleUpdateAssignment}
@@ -635,6 +653,9 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
                 errorBank={workspace.errorBank}
                 students={workspace.students}
                 vocabCards={workspace.vocabCards}
+                initialPartFilter={errorBankPartFilter}
+                onReloadWorkspace={loadWorkspace}
+                onNotify={(m, t) => onNotify(m, t)}
                 onSaveVocabCard={handleSaveVocabCard}
                 onAddErrorItem={async (item) => {
                   const created = await dataService.addErrorBankItem(teacher.id, item);
@@ -672,7 +693,17 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
                   await loadWorkspace();
                   onNotify('Đã lưu mốc điểm mới.');
                 }}
-                onNotify={(m) => onNotify(m)}
+                onCreateDrillFromPreset={(preset) => {
+                  setDrillPreset(preset);
+                  setPreselectedErrorIds(preset.errorBankIds);
+                  setBuilderOpenFromErrorBank(true);
+                  setActiveTab('assignments');
+                }}
+                onInspectPartErrors={(part) => {
+                  setErrorBankPartFilter(part);
+                  setActiveTab('error-bank');
+                }}
+                onNotify={(m, t) => onNotify(m, t)}
               />
             ) : null}
 

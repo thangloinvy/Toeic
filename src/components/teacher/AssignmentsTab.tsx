@@ -28,6 +28,7 @@ import {
   AssignmentFolderRecord,
   AssignmentRecord,
   AssignmentStatus,
+  DrillPresetConfig,
   ErrorBankRecord,
   ResetAssignmentResult,
   StudentRecord,
@@ -43,6 +44,7 @@ import { AssignmentBuilderModal } from './AssignmentBuilderModal';
 interface AssignmentsTabProps {
   workspace: WorkspaceSnapshot;
   preselectedErrorIds?: string[];
+  drillPreset?: DrillPresetConfig | null;
   builderOpenExternal?: boolean;
   onCloseBuilderExternal?: () => void;
   onCreateAssignment: (
@@ -78,6 +80,7 @@ interface AssignmentsTabProps {
 export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
   workspace,
   preselectedErrorIds,
+  drillPreset = null,
   builderOpenExternal,
   onCloseBuilderExternal,
   onCreateAssignment,
@@ -875,7 +878,9 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
             : null
         }
         errorBank={workspace.errorBank as ErrorBankRecord[]}
+        allQuestions={workspace.questions}
         preselectedErrorIds={editingTarget ? undefined : preselectedErrorIds}
+        drillPreset={editingTarget ? null : drillPreset}
         editingAssignment={editingTarget?.assignment ?? null}
         initialQuestions={
           editingTarget

@@ -2421,6 +2421,659 @@ begin
   end if;
 end $$;
 
+-- ============================================================================
+-- 12) HỆ THỐNG TỰ ĐỘNG GẮN NHÃN LỖI (AUTO-TAGGING) & CHẨN ĐOÁN ĐIỂM YẾU (v1.8+)
+-- ============================================================================
+
+alter table public.error_bank
+  add column if not exists primary_tag text,
+  add column if not exists auto_tags jsonb not null default '[]'::jsonb,
+  add column if not exists tag_source text not null default 'auto',
+  add column if not exists tag_verified boolean not null default false,
+  add column if not exists auto_confidence numeric(3,2) not null default 0.00,
+  add column if not exists auto_tag_reason text,
+  add column if not exists sub_skill text,
+  add column if not exists last_selected_option text,
+  add column if not exists last_time_spent_seconds int default 0,
+  add column if not exists last_is_lucky_guess boolean default false,
+  add column if not exists wrong_count int not null default 1,
+  add column if not exists self_practice_correct_count int not null default 0,
+  add column if not exists verified_at timestamptz,
+  add column if not exists updated_at timestamptz not null default now();
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint where conname = 'error_bank_tag_source_check'
+  ) then
+    alter table public.error_bank
+      add constraint error_bank_tag_source_check
+      check (tag_source in ('auto', 'teacher', 'hybrid'));
+  end if;
+
+  if not exists (
+    select 1 from pg_constraint where conname = 'error_bank_auto_confidence_check'
+  ) then
+    alter table public.error_bank
+      add constraint error_bank_auto_confidence_check
+      check (auto_confidence >= 0 and auto_confidence <= 1);
+  end if;
+end $$;
+
+create index if not exists idx_error_bank_student_status
+  on public.error_bank (student_id, status);
+create index if not exists idx_error_bank_student_verified
+  on public.error_bank (student_id, tag_verified);
+
+-- Migration dữ liệu cũ an toàn: bảo toàn 100% nhãn giáo viên đã gắn trước đây
+update public.error_bank
+set
+  tag_source = 'teacher',
+  tag_verified = true,
+  verified_at = coalesce(verified_at, created_at),
+  primary_tag = coalesce(primary_tag, error_tags[1]),
+  updated_at = coalesce(updated_at, created_at)
+where coalesce(array_length(error_tags, 1), 0) > 0
+  and tag_verified = false
+  and tag_source = 'auto'
+  and verified_at is null;
+
+-- Xóa chữ ký 7 tham số cũ để tránh lỗi quá tải hàm (overload ambiguity) trên PostgREST
+drop function if exists public.submit_student_exam(
+  text, text, timestamptz, integer, integer, jsonb, jsonb
+);
+
+-- Nâng cấp submit_student_exam: hỗ trợ p_auto_analysis + SQL fallback + bảo toàn tag_verified
+create or replace function public.submit_student_exam(
+  p_code text,
+  p_pin text,
+  p_started_at timestamptz,
+  p_total_seconds integer,
+  p_tab_switch_count integer,
+  p_time_log_by_part jsonb,
+  p_answers jsonb,
+  p_auto_analysis jsonb default '[]'::jsonb
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_assign record;
+  v_student record;
+  v_submission_id uuid;
+  v_q record;
+  v_ans jsonb;
+  v_ana jsonb;
+  v_selected text;
+  v_initial text;
+  v_is_correct boolean;
+  v_is_lucky boolean;
+  v_time_spent int;
+  v_changes int;
+  v_replays int;
+  v_score_correct int := 0;
+  v_score_total int := 0;
+  v_existing_err record;
+  v_review_items jsonb := '[]'::jsonb;
+  v_auto_tags_json jsonb;
+  v_auto_tags_arr text[];
+  v_primary_tag text;
+  v_sub_skill text;
+  v_confidence numeric(3,2);
+  v_reason text;
+  v_merged_tags text[];
+  v_beh_tag text;
+begin
+  select * into v_assign
+  from public.assignments
+  where lower(code) = lower(trim(p_code))
+  limit 1;
+
+  if v_assign is null then
+    raise exception 'Không tìm thấy bài tập.';
+  end if;
+
+  if v_assign.student_id is not null then
+    select * into v_student
+    from public.students
+    where id = v_assign.student_id and trim(upper(pin_code)) = trim(upper(p_pin))
+    limit 1;
+  else
+    select * into v_student
+    from public.students
+    where teacher_id = v_assign.teacher_id and trim(upper(pin_code)) = trim(upper(p_pin))
+    limit 1;
+  end if;
+
+  if v_student is null then
+    raise exception 'Mã PIN không hợp lệ.';
+  end if;
+
+  insert into public.submissions (
+    assignment_id, student_id, started_at, submitted_at,
+    total_seconds, score_correct, score_total, tab_switch_count,
+    time_log_by_part, status
+  )
+  values (
+    v_assign.id, v_student.id, coalesce(p_started_at, now()), now(),
+    greatest(0, p_total_seconds), 0, 0, greatest(0, p_tab_switch_count),
+    coalesce(p_time_log_by_part, '{}'::jsonb), 'submitted'
+  )
+  returning id into v_submission_id;
+
+  for v_q in
+    select * from public.questions where assignment_id = v_assign.id order by order_index asc
+  loop
+    v_score_total := v_score_total + 1;
+
+    select elem into v_ans
+    from jsonb_array_elements(coalesce(p_answers, '[]'::jsonb)) elem
+    where (elem->>'question_id')::uuid = v_q.id
+    limit 1;
+
+    v_selected := nullif(trim(coalesce(v_ans->>'selected_option', '')), '');
+    v_initial := nullif(trim(coalesce(v_ans->>'initial_option', '')), '');
+    v_is_lucky := coalesce((v_ans->>'is_lucky_guess')::boolean, false);
+    v_time_spent := greatest(0, coalesce((v_ans->>'time_spent_seconds')::int, 0));
+    v_changes := greatest(0, coalesce((v_ans->>'answer_change_count')::int, 0));
+    v_replays := greatest(0, coalesce((v_ans->>'audio_replay_count')::int, 0));
+
+    v_is_correct := (v_selected is not null and v_selected = v_q.correct_option);
+    if v_is_correct then
+      v_score_correct := v_score_correct + 1;
+    end if;
+
+    insert into public.submission_answers (
+      submission_id, question_id, selected_option, initial_option,
+      is_correct, is_lucky_guess, time_spent_seconds,
+      answer_change_count, audio_replay_count
+    ) values (
+      v_submission_id, v_q.id, v_selected, v_initial,
+      v_is_correct, v_is_lucky, v_time_spent,
+      v_changes, v_replays
+    );
+
+    -- Tra cứu bản ghi error_bank hiện có của học sinh cho câu này
+    select * into v_existing_err
+    from public.error_bank
+    where student_id = v_student.id
+      and (question_id = v_q.id or source_label = v_q.source_label)
+    limit 1;
+
+    if (not v_is_correct) or (v_selected is null) or v_is_lucky then
+      -- Lấy phân tích tự động từ client nếu có
+      select elem into v_ana
+      from jsonb_array_elements(coalesce(p_auto_analysis, '[]'::jsonb)) elem
+      where (elem->>'question_id')::uuid = v_q.id
+      limit 1;
+
+      if v_ana is not null and jsonb_typeof(v_ana->'error_tags') = 'array' and jsonb_array_length(v_ana->'error_tags') > 0 then
+        v_auto_tags_json := v_ana->'error_tags';
+        v_primary_tag := nullif(trim(coalesce(v_ana->>'primary_tag', '')), '');
+        v_sub_skill := nullif(trim(coalesce(v_ana->>'sub_skill', '')), '');
+        v_confidence := greatest(0.00, least(1.00, coalesce((v_ana->>'auto_confidence')::numeric(3,2), 0.70)));
+        v_reason := nullif(trim(coalesce(v_ana->>'auto_tag_reason', '')), '');
+      else
+        -- SQL Fallback Auto-Tagging (luôn có nhãn kể cả khi client không gửi p_auto_analysis)
+        v_primary_tag := case
+          when v_selected is null then 'beh_rushed_or_blank'
+          when v_q.part = 1 then 'lc_p1_action_state'
+          when v_q.part = 2 then 'lc_p2_indirect'
+          when v_q.part in (3, 4) then 'lc_p34_slow_preread'
+          when v_q.part = 7 then 'rc_p7_guessing'
+          else 'rc_vocab_context'
+        end;
+        v_auto_tags_json := jsonb_build_array(v_primary_tag);
+        if v_is_lucky and v_primary_tag <> 'beh_lucky_guess' then
+          v_auto_tags_json := v_auto_tags_json || jsonb_build_array('beh_lucky_guess');
+        end if;
+        if v_initial is not null and v_initial = v_q.correct_option and v_selected is distinct from v_q.correct_option then
+          v_auto_tags_json := v_auto_tags_json || jsonb_build_array('beh_changed_right_wrong');
+        end if;
+        v_sub_skill := format('Kỹ năng Part %s', v_q.part);
+        v_confidence := 0.60;
+        v_reason := 'Gắn nhãn tự động mặc định theo Part & hành vi làm bài (chờ GV kiểm tra)';
+      end if;
+
+      select coalesce(array_agg(distinct x), '{}'::text[]) into v_auto_tags_arr
+      from jsonb_array_elements_text(v_auto_tags_json) x;
+
+      if v_primary_tag is null and coalesce(array_length(v_auto_tags_arr, 1), 0) > 0 then
+        v_primary_tag := v_auto_tags_arr[1];
+      end if;
+
+      if v_existing_err is null then
+        insert into public.error_bank (
+          teacher_id, student_id, question_id, source_label, part,
+          question_text, passage_text, options, correct_option, selected_option,
+          explanation, evidence_sentence, error_tags,
+          primary_tag, auto_tags, tag_source, tag_verified,
+          auto_confidence, auto_tag_reason, sub_skill,
+          last_selected_option, last_time_spent_seconds, last_is_lucky_guess,
+          wrong_count, self_practice_correct_count,
+          teacher_note, status, consecutive_correct_count, updated_at
+        ) values (
+          v_assign.teacher_id, v_student.id, v_q.id, v_q.source_label, v_q.part,
+          v_q.question_text, v_q.passage_text, v_q.options, v_q.correct_option, v_selected,
+          v_q.explanation, v_q.evidence_sentence, v_auto_tags_arr,
+          v_primary_tag, v_auto_tags_json, 'auto', false,
+          v_confidence, v_reason, v_sub_skill,
+          v_selected, v_time_spent, v_is_lucky,
+          1, 0,
+          case when v_is_lucky and v_is_correct then 'Học sinh tự tích Khoanh đại — đã tự gắn nhãn.' else '' end,
+          'new', 0, now()
+        );
+      else
+        if coalesce(v_existing_err.tag_verified, false) = true then
+          -- BẢO TOÀN 100% NHÃN GIÁO VIÊN ĐÃ DUYỆT; chỉ hợp nhất thêm nhãn hành vi mới nếu phát sinh
+          v_merged_tags := coalesce(v_existing_err.error_tags, '{}'::text[]);
+          foreach v_beh_tag in array v_auto_tags_arr
+          loop
+            if v_beh_tag like 'beh_%' and not (v_beh_tag = any(v_merged_tags)) then
+              v_merged_tags := array_append(v_merged_tags, v_beh_tag);
+            end if;
+          end loop;
+
+          update public.error_bank
+          set consecutive_correct_count = 0,
+              wrong_count = coalesce(wrong_count, 1) + 1,
+              selected_option = v_selected,
+              last_selected_option = v_selected,
+              last_time_spent_seconds = v_time_spent,
+              last_is_lucky_guess = v_is_lucky,
+              status = case when status = 'mastered' then 'reviewing' else status end,
+              error_tags = v_merged_tags,
+              auto_tags = v_auto_tags_json,
+              auto_tag_reason = v_reason,
+              updated_at = now()
+          where id = v_existing_err.id;
+        else
+          update public.error_bank
+          set consecutive_correct_count = 0,
+              wrong_count = coalesce(wrong_count, 1) + 1,
+              selected_option = v_selected,
+              last_selected_option = v_selected,
+              last_time_spent_seconds = v_time_spent,
+              last_is_lucky_guess = v_is_lucky,
+              status = case when status = 'mastered' then 'reviewing' else status end,
+              error_tags = v_auto_tags_arr,
+              auto_tags = v_auto_tags_json,
+              primary_tag = v_primary_tag,
+              auto_confidence = v_confidence,
+              auto_tag_reason = v_reason,
+              sub_skill = v_sub_skill,
+              updated_at = now()
+          where id = v_existing_err.id;
+        end if;
+      end if;
+    elsif v_existing_err is not null and v_existing_err.status in ('new', 'reviewing') then
+      -- Đúng chắc chắn (không khoanh đại): tăng chuỗi liên tiếp; >= 2 -> mastered
+      update public.error_bank
+      set consecutive_correct_count = consecutive_correct_count + 1,
+          last_selected_option = v_selected,
+          last_time_spent_seconds = v_time_spent,
+          last_is_lucky_guess = false,
+          status = case
+            when consecutive_correct_count + 1 >= 2 then 'mastered'
+            else 'reviewing'
+          end,
+          updated_at = now()
+      where id = v_existing_err.id;
+    end if;
+
+    if v_assign.show_result_immediately then
+      v_review_items := v_review_items || jsonb_build_object(
+        'question_id', v_q.id,
+        'order_index', v_q.order_index,
+        'part', v_q.part,
+        'group_id', v_q.group_id,
+        'source_label', v_q.source_label,
+        'audio_url', v_q.audio_url,
+        'passage_text', v_q.passage_text,
+        'question_text', v_q.question_text,
+        'options', v_q.options,
+        'selected_option', v_selected,
+        'correct_option', v_q.correct_option,
+        'is_correct', v_is_correct,
+        'is_lucky_guess', v_is_lucky,
+        'explanation', v_q.explanation,
+        'evidence_sentence', v_q.evidence_sentence
+      );
+    end if;
+  end loop;
+
+  update public.submissions
+  set score_correct = v_score_correct,
+      score_total = v_score_total
+  where id = v_submission_id;
+
+  return jsonb_build_object(
+    'submission_id', v_submission_id,
+    'assignment_title', v_assign.title,
+    'student_name', v_student.name,
+    'score_correct', v_score_correct,
+    'score_total', v_score_total,
+    'total_seconds', p_total_seconds,
+    'show_result_immediately', v_assign.show_result_immediately,
+    'review_items', v_review_items
+  );
+end;
+$$;
+
+grant execute on function public.submit_student_exam(
+  text, text, timestamptz, integer, integer, jsonb, jsonb, jsonb
+) to anon, authenticated;
+
+-- RPC 12.1: Lấy hồ sơ điểm yếu & đề xuất cho Cổng Học sinh (/student)
+create or replace function public.get_student_weakness_profile(
+  p_pin text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_student record;
+  v_error_items jsonb;
+  v_part_stats jsonb;
+  v_recent_time_logs jsonb;
+  v_due_vocab int := 0;
+  v_approved_vocab int := 0;
+  v_top_missed jsonb := '[]'::jsonb;
+  v_pending_assignments jsonb := '[]'::jsonb;
+begin
+  if p_pin is null or trim(p_pin) = '' then
+    raise exception 'Vui lòng nhập mã PIN học sinh.';
+  end if;
+
+  select * into v_student
+  from public.students
+  where trim(upper(pin_code)) = trim(upper(p_pin))
+  order by created_at asc
+  limit 1;
+
+  if v_student is null then
+    raise exception 'Mã PIN học sinh không chính xác.';
+  end if;
+
+  -- 1. Toàn bộ error_bank chưa mastered (JOIN questions, loại trừ câu từ bài draft)
+  select coalesce(
+    jsonb_agg(
+      jsonb_build_object(
+        'id', eb.id,
+        'student_id', eb.student_id,
+        'question_id', eb.question_id,
+        'source_label', coalesce(q.source_label, eb.source_label),
+        'part', coalesce(q.part, eb.part),
+        'group_id', q.group_id,
+        'audio_url', q.audio_url,
+        'passage_text', coalesce(q.passage_text, eb.passage_text),
+        'question_text', coalesce(nullif(q.question_text, ''), eb.question_text),
+        'options', coalesce(q.options, eb.options),
+        'correct_option', coalesce(q.correct_option, eb.correct_option),
+        'selected_option', eb.selected_option,
+        'explanation', coalesce(nullif(q.explanation, ''), eb.explanation),
+        'evidence_sentence', coalesce(q.evidence_sentence, eb.evidence_sentence),
+        'error_tags', to_jsonb(coalesce(eb.error_tags, '{}'::text[])),
+        'primary_tag', eb.primary_tag,
+        'auto_tags', coalesce(eb.auto_tags, '[]'::jsonb),
+        'tag_source', coalesce(eb.tag_source, 'auto'),
+        'tag_verified', coalesce(eb.tag_verified, false),
+        'auto_confidence', coalesce(eb.auto_confidence, 0),
+        'auto_tag_reason', eb.auto_tag_reason,
+        'sub_skill', eb.sub_skill,
+        'last_selected_option', eb.last_selected_option,
+        'last_time_spent_seconds', coalesce(eb.last_time_spent_seconds, 0),
+        'last_is_lucky_guess', coalesce(eb.last_is_lucky_guess, false),
+        'wrong_count', coalesce(eb.wrong_count, 1),
+        'self_practice_correct_count', coalesce(eb.self_practice_correct_count, 0),
+        'teacher_note', eb.teacher_note,
+        'status', eb.status,
+        'consecutive_correct_count', eb.consecutive_correct_count,
+        'visual_chunks', coalesce(eb.visual_chunks, '[]'::jsonb),
+        'created_at', eb.created_at,
+        'updated_at', coalesce(eb.updated_at, eb.created_at)
+      )
+      order by eb.updated_at desc, eb.created_at desc
+    ),
+    '[]'::jsonb
+  ) into v_error_items
+  from public.error_bank eb
+  left join public.questions q on q.id = eb.question_id
+  left join public.assignments a on a.id = q.assignment_id
+  where eb.student_id = v_student.id
+    and eb.status in ('new', 'reviewing')
+    and (a.id is null or coalesce(a.status, 'published') = 'published');
+
+  -- 2. Thống kê theo Part 1..7 từ submissions + submission_answers
+  select coalesce(
+    jsonb_agg(
+      jsonb_build_object(
+        'part', ps.part,
+        'total_answered', ps.total_answered,
+        'correct_count', ps.correct_count,
+        'lucky_guess_count', ps.lucky_guess_count,
+        'lucky_guess_correct_count', ps.lucky_guess_correct_count,
+        'avg_time_seconds', ps.avg_time_seconds,
+        'total_time_seconds', ps.total_time_seconds
+      )
+      order by ps.part asc
+    ),
+    '[]'::jsonb
+  ) into v_part_stats
+  from (
+    select
+      q.part,
+      count(*)::int as total_answered,
+      count(*) filter (where sa.is_correct)::int as correct_count,
+      count(*) filter (where sa.is_lucky_guess)::int as lucky_guess_count,
+      count(*) filter (where sa.is_lucky_guess and sa.is_correct)::int as lucky_guess_correct_count,
+      coalesce(round(avg(greatest(0, sa.time_spent_seconds))), 0)::int as avg_time_seconds,
+      coalesce(sum(greatest(0, sa.time_spent_seconds)), 0)::int as total_time_seconds
+    from public.submission_answers sa
+    join public.submissions s on s.id = sa.submission_id
+    join public.questions q on q.id = sa.question_id
+    where s.student_id = v_student.id
+    group by q.part
+  ) ps;
+
+  -- 3. 5 time_log_by_part gần nhất
+  select coalesce(jsonb_agg(t.time_log_by_part), '[]'::jsonb)
+  into v_recent_time_logs
+  from (
+    select time_log_by_part
+    from public.submissions
+    where student_id = v_student.id
+    order by submitted_at desc
+    limit 5
+  ) t;
+
+  -- 4. Tóm tắt từ vựng approved & Top 10 từ hay sai trong game
+  select
+    count(*) filter (where next_review_at <= now())::int,
+    count(*)::int
+  into v_due_vocab, v_approved_vocab
+  from public.vocab_cards
+  where student_id = v_student.id
+    and coalesce(status, 'approved') = 'approved';
+
+  select coalesce(jsonb_agg(mw.word), '[]'::jsonb)
+  into v_top_missed
+  from (
+    select trim(w) as word, count(*) as cnt
+    from public.vocab_game_sessions vgs,
+         lateral jsonb_array_elements_text(coalesce(vgs.missed_words, '[]'::jsonb)) w
+    where vgs.student_id = v_student.id
+      and trim(w) <> ''
+    group by trim(w)
+    order by cnt desc, trim(w) asc
+    limit 10
+  ) mw;
+
+  -- 5. Bài tập published chưa nộp của học sinh
+  select coalesce(
+    jsonb_agg(
+      jsonb_build_object(
+        'id', a.id,
+        'code', a.code,
+        'title', a.title,
+        'type', a.type,
+        'time_limit_minutes', a.time_limit_minutes,
+        'question_count', (select count(*)::int from public.questions q where q.assignment_id = a.id),
+        'parts', coalesce((
+          select jsonb_agg(distinct q.part order by q.part)
+          from public.questions q
+          where q.assignment_id = a.id
+        ), '[]'::jsonb)
+      )
+      order by a.created_at desc
+    ),
+    '[]'::jsonb
+  ) into v_pending_assignments
+  from public.assignments a
+  where coalesce(a.status, 'published') = 'published'
+    and (a.student_id = v_student.id or (a.student_id is null and a.teacher_id = v_student.teacher_id))
+    and not exists (
+      select 1 from public.submissions s
+      where s.assignment_id = a.id and s.student_id = v_student.id
+    );
+
+  return jsonb_build_object(
+    'student', jsonb_build_object('id', v_student.id, 'name', v_student.name),
+    'error_items', v_error_items,
+    'part_stats', v_part_stats,
+    'recent_time_logs', v_recent_time_logs,
+    'vocab_summary', jsonb_build_object(
+      'due_count', coalesce(v_due_vocab, 0),
+      'approved_total', coalesce(v_approved_vocab, 0),
+      'top_missed_words', v_top_missed
+    ),
+    'pending_assignments', v_pending_assignments
+  );
+end;
+$$;
+
+grant execute on function public.get_student_weakness_profile(text) to anon, authenticated;
+
+-- RPC 12.2: Ghi nhận 1 lượt tự luyện câu yếu của Học sinh (cô lập khỏi submissions chính thức)
+create or replace function public.record_self_practice_attempt(
+  p_pin text,
+  p_error_bank_id uuid,
+  p_is_correct boolean
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_student record;
+  v_updated public.error_bank;
+begin
+  if p_pin is null or trim(p_pin) = '' then
+    raise exception 'Vui lòng nhập mã PIN học sinh.';
+  end if;
+
+  select * into v_student
+  from public.students
+  where trim(upper(pin_code)) = trim(upper(p_pin))
+  order by created_at asc
+  limit 1;
+
+  if v_student is null then
+    raise exception 'Mã PIN học sinh không chính xác.';
+  end if;
+
+  update public.error_bank
+  set
+    self_practice_correct_count = case
+      when coalesce(p_is_correct, false) then coalesce(self_practice_correct_count, 0) + 1
+      else coalesce(self_practice_correct_count, 0)
+    end,
+    status = case
+      when coalesce(p_is_correct, false) and status = 'new' then 'reviewing'
+      else status
+    end,
+    updated_at = now()
+  where id = p_error_bank_id
+    and student_id = v_student.id
+  returning * into v_updated;
+
+  if v_updated.id is null then
+    raise exception 'Không tìm thấy câu yếu thuộc tài khoản của em.';
+  end if;
+
+  return jsonb_build_object(
+    'id', v_updated.id,
+    'status', v_updated.status,
+    'self_practice_correct_count', v_updated.self_practice_correct_count,
+    'updated_at', v_updated.updated_at
+  );
+end;
+$$;
+
+grant execute on function public.record_self_practice_attempt(text, uuid, boolean) to anon, authenticated;
+
+-- RPC 12.3: Giáo viên xác nhận nhanh / sửa nhãn / duyệt hàng loạt error_bank
+create or replace function public.verify_or_edit_error_tags(
+  p_ids uuid[],
+  p_error_tags text[] default null,
+  p_primary_tag text default null,
+  p_sub_skill text default null,
+  p_teacher_note text default null,
+  p_mark_as_teacher_edit boolean default false
+)
+returns int
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_count int := 0;
+begin
+  if auth.uid() is null then
+    raise exception 'Vui lòng đăng nhập tài khoản Giáo viên.';
+  end if;
+
+  if p_ids is null or coalesce(array_length(p_ids, 1), 0) = 0 then
+    return 0;
+  end if;
+
+  if p_mark_as_teacher_edit or p_error_tags is not null then
+    update public.error_bank
+    set
+      error_tags = coalesce(p_error_tags, error_tags),
+      primary_tag = coalesce(nullif(trim(coalesce(p_primary_tag, '')), ''), p_error_tags[1], primary_tag),
+      sub_skill = coalesce(nullif(trim(coalesce(p_sub_skill, '')), ''), sub_skill),
+      teacher_note = coalesce(p_teacher_note, teacher_note),
+      tag_source = 'teacher',
+      tag_verified = true,
+      verified_at = now(),
+      updated_at = now()
+    where id = any(p_ids)
+      and teacher_id = auth.uid();
+  else
+    update public.error_bank
+    set
+      tag_verified = true,
+      verified_at = now(),
+      updated_at = now()
+    where id = any(p_ids)
+      and teacher_id = auth.uid();
+  end if;
+
+  get diagnostics v_count = row_count;
+  return v_count;
+end;
+$$;
+
+grant execute on function public.verify_or_edit_error_tags(
+  uuid[], text[], text, text, text, boolean
+) to authenticated;
+
 -- Làm mới PostgREST schema cache ngay sau khi chạy migration
 notify pgrst, 'reload schema';
 

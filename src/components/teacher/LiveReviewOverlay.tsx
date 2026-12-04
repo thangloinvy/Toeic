@@ -14,8 +14,12 @@ import {
   X,
 } from 'lucide-react';
 import {
+  getTagShortLabel,
+  getTagsForPart,
+  normalizeLegacyTag,
+} from '../../constants/errorTaxonomy';
+import {
   ChunkType,
-  ERROR_TAGS,
   ErrorBankRecord,
   ErrorTag,
   getChoicesForPart,
@@ -396,20 +400,22 @@ export const LiveReviewOverlay: React.FC<LiveReviewOverlayProps> = ({
                     Gắn nhanh nhãn lỗi vào Kho Câu yếu:
                   </div>
                   <div className="flex flex-wrap gap-1.5">
-                    {ERROR_TAGS.map((tag) => {
-                      const active = eb.error_tags.includes(tag);
+                    {getTagsForPart(q.part).map((meta) => {
+                      const active = eb.error_tags.some(
+                        (t) => normalizeLegacyTag(t, q.part) === meta.id
+                      );
                       return (
                         <button
-                          key={tag}
+                          key={meta.id}
                           type="button"
-                          onClick={() => onToggleErrorTag(current, tag)}
+                          onClick={() => onToggleErrorTag(current, meta.id)}
                           className={`px-2.5 py-1 rounded-full text-[11px] font-medium border ${
                             active
                               ? 'bg-blue-600 text-white border-blue-600'
                               : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
                           }`}
                         >
-                          {tag}
+                          {getTagShortLabel(meta.id)}
                         </button>
                       );
                     })}

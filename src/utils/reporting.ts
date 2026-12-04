@@ -1,6 +1,11 @@
 import {
+  ALL_ERROR_TAG_IDS,
+  getTagLabel,
+  getTagShortLabel,
+  normalizeLegacyTag,
+} from '../constants/errorTaxonomy';
+import {
   AssignmentRecord,
-  ERROR_TAGS,
   ErrorBankRecord,
   ErrorTag,
   PART_TIME_TARGETS,
@@ -341,14 +346,39 @@ export function exportSubmissionCsv(
 }
 
 export function computeGlobalErrorTagStats(errorBank: ErrorBankRecord[]) {
-  return ERROR_TAGS.map((tag) => {
-    const matched = errorBank.filter((e) => e.error_tags.includes(tag));
-    const unresolved = matched.filter((e) => e.status !== 'mastered');
-    return {
-      tag,
-      shortLabel: tag.length > 22 ? `${tag.slice(0, 20)}…` : tag,
-      total: matched.length,
-      unresolved: unresolved.length,
-    };
-  }).sort((a, b) => b.unresolved - a.unresolved || b.total - a.total);
+  const counts = new Map<string, { total: number; unresolved: number }>();
+
+  for (const e of errorBank) {
+    const uniqueNormalized = new Set(
+      (e.error_tags ?? [])
+        .map((t) => normalizeLegacyTag(t, e.part))
+        .filter(Boolean)
+    );
+    uniqueNormalized.forEach((tagId) => {
+      const cur = counts.get(tagId) ?? { total: 0, unresolved: 0 };
+      cur.total += 1;
+      if (e.status !== 'mastered') cur.unresolved += 1;
+      counts.set(tagId, cur);
+    });
+  }
+
+  const allKeys = Array.from(
+    new Set([...counts.keys(), ...ALL_ERROR_TAG_IDS.slice(0, 6)])
+  );
+
+  return allKeys
+    .map((tagId) => {
+      const c = counts.get(tagId) ?? { total: 0, unresolved: 0 };
+      const label = getTagLabel(tagId);
+      const short = getTagShortLabel(tagId);
+      return {
+        tag: label,
+        tagId,
+        shortLabel: short.length > 22 ? `${short.slice(0, 20)}…` : short,
+        total: c.total,
+        unresolved: c.unresolved,
+      };
+    })
+    .filter((row) => row.total > 0)
+    .sort((a, b) => b.unresolved - a.unresolved || b.total - a.total);
 }

@@ -26,8 +26,10 @@ import {
   YAxis,
 } from 'recharts';
 import {
+  DrillPresetConfig,
   ScoreCheckpointRecord,
   StudentRecord,
+  ToeicPart,
   WorkspaceSnapshot,
 } from '../../types';
 import {
@@ -36,6 +38,7 @@ import {
 } from '../../utils/reporting';
 import { formatDateVi, getTodayDateString } from '../../utils/srs';
 import { Modal } from '../ui/Modal';
+import { WeaknessPrescriptionSection } from './WeaknessPrescriptionSection';
 
 interface TeacherAnalyticsTabProps {
   workspace: WorkspaceSnapshot;
@@ -43,13 +46,17 @@ interface TeacherAnalyticsTabProps {
     student: Omit<StudentRecord, 'id' | 'created_at'> & { id?: string }
   ) => Promise<void>;
   onAddCheckpoint: (cp: Omit<ScoreCheckpointRecord, 'id'>) => Promise<void>;
-  onNotify: (msg: string) => void;
+  onCreateDrillFromPreset?: (preset: DrillPresetConfig) => void;
+  onInspectPartErrors?: (part: ToeicPart) => void;
+  onNotify: (msg: string, type?: 'success' | 'info' | 'error') => void;
 }
 
 export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
   workspace,
   onUpsertStudent,
   onAddCheckpoint,
+  onCreateDrillFromPreset,
+  onInspectPartErrors,
   onNotify,
 }) => {
   const [selectedStudentId, setSelectedStudentId] = useState(
@@ -341,6 +348,20 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
             <div className="mt-2 text-xs text-slate-500">Tự động cập nhật khi học sinh nộp bài đúng</div>
           </div>
         </div>
+      ) : null}
+
+      {/* Chẩn đoán Điểm yếu & Đề xuất Dạng bài (7-Part Skill Health + Prescription Cards) */}
+      {student ? (
+        <WeaknessPrescriptionSection
+          student={student}
+          submissions={studentSubmissions}
+          submissionAnswers={workspace.submissionAnswers}
+          questions={workspace.questions}
+          errorItems={studentErrors}
+          onCreateDrillFromPreset={(preset) => onCreateDrillFromPreset?.(preset)}
+          onSelectPartToInspect={onInspectPartErrors}
+          onNotify={onNotify}
+        />
       ) : null}
 
       {/* Charts Grid */}

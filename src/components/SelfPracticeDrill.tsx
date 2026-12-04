@@ -1,0 +1,694 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ArrowLeft,
+  BookOpen,
+  CheckCircle2,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronUp,
+  Eye,
+  EyeOff,
+  MapPin,
+  RotateCcw,
+  Sparkles,
+  Trophy,
+  XCircle,
+} from 'lucide-react';
+import { dataService } from '../services/dataService';
+import { AnswerOption, ErrorBankRecord, VocabCardRecord } from '../types';
+import { findEvidenceRangeInText } from '../utils/evidenceHighlight';
+import {
+  extractQuestionNumber,
+  groupQuestionsForDisplay,
+  splitReadingPassages,
+} from '../utils/questionGrouping';
+import { AudioPlayer } from './student/AudioPlayer';
+import { HighlightVocabContainer } from './vocab/HighlightVocabContainer';
+import { QuickAddVocabDraft } from './vocab/QuickAddVocabModal';
+import { StudentProposeVocabModal } from './vocab/StudentProposeVocabModal';
+
+interface SelfPracticeDrillProps {
+  title: string;
+  subtitle?: string;
+  items: ErrorBankRecord[];
+  pin: string;
+  isPreviewMode?: boolean;
+  onBackToRecommendations: () => void;
+  onAttemptRecorded?: (
+    errorBankId: string,
+    isCorrect: boolean
+  ) => void;
+  onVocabProposed?: (card: VocabCardRecord) => void;
+  onNotify?: (msg: string, type?: 'success' | 'info' | 'error') => void;
+}
+
+export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
+  title,
+  subtitle,
+  items,
+  pin,
+  isPreviewMode = false,
+  onBackToRecommendations,
+  onAttemptRecorded,
+  onVocabProposed,
+  onNotify,
+}) => {
+  const [practiceItems, setPracticeItems] = useState<ErrorBankRecord[]>(items);
+  const [unitIdx, setUnitIdx] = useState(0);
+  const [selectedMap, setSelectedMap] = useState<Record<string, AnswerOption>>({});
+  const [checkedMap, setCheckedMap] = useState<Record<string, boolean>>({});
+  const [explainOpenMap, setExplainOpenMap] = useState<Record<string, boolean>>({});
+  const [activeEvidenceQId, setActiveEvidenceQId] = useState<string | null>(null);
+  const [scrollPulse, setScrollPulse] = useState(0);
+  const [mobilePassageCollapsed, setMobilePassageCollapsed] = useState(false);
+  const [showSummary, setShowSummary] = useState(false);
+
+  const [reviewFont, setReviewFont] = useState<'sm' | 'md' | 'lg'>(() => {
+    try {
+      const v = localStorage.getItem('toeic_review_font');
+      return v === 'sm' || v === 'lg' ? v : 'md';
+    } catch {
+      return 'md';
+    }
+  });
+  const reviewFontPx =
+    reviewFont === 'sm' ? '16px' : reviewFont === 'lg' ? '20px' : '18px';
+  const changeReviewFont = (k: 'sm' | 'md' | 'lg') => {
+    setReviewFont(k);
+    try {
+      localStorage.setItem('toeic_review_font', k);
+    } catch {
+      // ignore
+    }
+  };
+
+  // Highlight-to-Propose Vocab (Student only — hidden student picker)
+  const [proposeDraft, setProposeDraft] = useState<QuickAddVocabDraft | null>(null);
+  const activeMarkRef = useRef<HTMLElement | null>(null);
+
+  const units = useMemo(
+    () => groupQuestionsForDisplay(practiceItems),
+    [practiceItems]
+  );
+
+  const currentUnit = units[unitIdx] ?? units[0];
+
+  useEffect(() => {
+    if (!activeEvidenceQId) return;
+    const t = window.setTimeout(() => {
+      activeMarkRef.current?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'center',
+      });
+    }, 60);
+    return () => window.clearTimeout(t);
+  }, [activeEvidenceQId, scrollPulse, mobilePassageCollapsed]);
+
+  const checkedCount = useMemo(
+    () => practiceItems.filter((it) => checkedMap[it.id]).length,
+    [practiceItems, checkedMap]
+  );
+
+  const correctCount = useMemo(
+    () =>
+      practiceItems.filter(
+        (it) => checkedMap[it.id] && selectedMap[it.id] === it.correct_option
+      ).length,
+    [practiceItems, checkedMap, selectedMap]
+  );
+
+  const stillWrongItems = useMemo(
+    () =>
+      practiceItems.filter(
+        (it) => !checkedMap[it.id] || selectedMap[it.id] !== it.correct_option
+      ),
+    [practiceItems, checkedMap, selectedMap]
+  );
+
+  const handleCheckItem = async (item: ErrorBankRecord) => {
+    const picked = selectedMap[item.id];
+    if (!picked || checkedMap[item.id]) return;
+
+    const isCorrect = picked === item.correct_option;
+    setCheckedMap((prev) => ({ ...prev, [item.id]: true }));
+    // Mặc định ẨN giải thích ngay sau khi kiểm tra đáp án
+    setExplainOpenMap((prev) => ({ ...prev, [item.id]: false }));
+
+    if (!isPreviewMode && pin.trim()) {
+      try {
+        await dataService.recordSelfPracticeAttempt(pin, item.id, isCorrect);
+        onAttemptRecorded?.(item.id, isCorrect);
+      } catch {
+        // Không làm gián đoạn trải nghiệm luyện tập nếu mạng chập chờn
+      }
+    }
+  };
+
+  const handleRestartSubset = (nextList: ErrorBankRecord[]) => {
+    if (nextList.length === 0) return;
+    setPracticeItems(nextList);
+    setUnitIdx(0);
+    setSelectedMap({});
+    setCheckedMap({});
+    setExplainOpenMap({});
+    setActiveEvidenceQId(null);
+    setShowSummary(false);
+  };
+
+  // Summary Screen
+  if (showSummary) {
+    const pct =
+      practiceItems.length > 0
+        ? Math.round((correctCount / practiceItems.length) * 100)
+        : 0;
+
+    return (
+      <div className="max-w-2xl mx-auto bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 text-center space-y-5 shadow-xs">
+        <div className="w-14 h-14 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center mx-auto">
+          <Trophy className="w-7 h-7" />
+        </div>
+        <div>
+          <h2 className="text-xl font-extrabold text-slate-900">
+            Hoàn thành phiên Tự luyện câu yếu!
+          </h2>
+          <p className="text-sm text-slate-600 mt-1">
+            {title}
+            {isPreviewMode
+              ? ' (Chế độ Xem thử — không lưu dữ liệu)'
+              : ' — Kết quả tự luyện đã được ghi nhận riêng, không ảnh hưởng điểm bài kiểm tra chính thức.'}
+          </p>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3 max-w-sm mx-auto">
+          <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200">
+            <div className="text-xs font-semibold text-emerald-700">
+              Vừa chinh phục đúng
+            </div>
+            <div className="text-2xl font-extrabold text-emerald-950 tabular-nums mt-0.5">
+              {correctCount}/{practiceItems.length} câu
+            </div>
+          </div>
+          <div className="p-4 rounded-xl bg-indigo-50 border border-indigo-200">
+            <div className="text-xs font-semibold text-indigo-700">Độ chính xác</div>
+            <div className="text-2xl font-extrabold text-indigo-950 tabular-nums mt-0.5">
+              {pct}%
+            </div>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+          {stillWrongItems.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => handleRestartSubset(stillWrongItems)}
+              className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-sm font-extrabold"
+            >
+              <RotateCcw className="w-4 h-4" />
+              <span>Luyện lại {stillWrongItems.length} câu vẫn còn sai</span>
+            </button>
+          ) : null}
+
+          <button
+            type="button"
+            onClick={onBackToRecommendations}
+            className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>Quay lại Gợi ý</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (!currentUnit) {
+    return (
+      <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center space-y-3">
+        <p className="text-sm text-slate-500">Không có câu yếu nào để luyện tập.</p>
+        <button
+          type="button"
+          onClick={onBackToRecommendations}
+          className="px-4 py-2 text-xs font-bold text-white bg-indigo-600 rounded-lg"
+        >
+          Quay lại Gợi ý
+        </button>
+      </div>
+    );
+  }
+
+  const isSplitReading =
+    (currentUnit.part === 6 || currentUnit.part === 7) &&
+    Boolean(currentUnit.sharedPassageText?.trim());
+  const passages = isSplitReading
+    ? splitReadingPassages(currentUnit.sharedPassageText)
+    : [];
+
+  const activeEvidenceItem = activeEvidenceQId
+    ? currentUnit.questions.find((q) => q.id === activeEvidenceQId) ?? null
+    : null;
+  const firstMatchedPassageIdx =
+    activeEvidenceItem?.evidence_sentence
+      ? passages.findIndex((p) =>
+          Boolean(findEvidenceRangeInText(p, activeEvidenceItem.evidence_sentence))
+        )
+      : -1;
+
+  const renderPassageWithHighlight = (text: string, isFirstMatch: boolean) => {
+    const range = activeEvidenceItem?.evidence_sentence
+      ? findEvidenceRangeInText(text, activeEvidenceItem.evidence_sentence)
+      : null;
+    if (!range) return text;
+    return (
+      <>
+        {text.slice(0, range.start)}
+        <mark
+          ref={isFirstMatch ? activeMarkRef : undefined}
+          className="bg-amber-200/90 text-slate-950 rounded px-0.5 ring-2 ring-amber-400/70"
+        >
+          {text.slice(range.start, range.end)}
+        </mark>
+        {text.slice(range.end)}
+      </>
+    );
+  };
+
+  const renderQuestionBlock = (item: ErrorBankRecord, idxInUnit: number) => {
+    const qNum = extractQuestionNumber(item, (currentUnit.indices[idxInUnit] ?? idxInUnit) + 1);
+    const picked = selectedMap[item.id];
+    const isChecked = Boolean(checkedMap[item.id]);
+    const isCorrect = isChecked && picked === item.correct_option;
+    const optionKeys = (item.part === 2 ? ['A', 'B', 'C'] : ['A', 'B', 'C', 'D']) as AnswerOption[];
+    const isExplainOpen = Boolean(explainOpenMap[item.id]);
+
+    const transcriptText =
+      item.part <= 4
+        ? item.passage_text?.trim() ||
+          (item.audio_url?.startsWith('tts://')
+            ? item.audio_url.replace(/^tts:\/\//, '').trim()
+            : '')
+        : '';
+    const hasExplain = Boolean(
+      transcriptText || item.explanation?.trim() || item.evidence_sentence?.trim()
+    );
+    const hasPassageEvidence = Boolean(
+      isSplitReading &&
+        item.evidence_sentence?.trim() &&
+        passages.some((p) => Boolean(findEvidenceRangeInText(p, item.evidence_sentence)))
+    );
+
+    return (
+      <div
+        key={item.id}
+        data-vocab-source={item.source_label}
+        className={`p-4 sm:p-5 rounded-xl border space-y-3.5 ${
+          !isChecked
+            ? 'bg-white border-slate-200'
+            : isCorrect
+              ? 'bg-emerald-50/40 border-emerald-200'
+              : 'bg-rose-50/40 border-rose-200'
+        }`}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="px-2 py-0.5 rounded bg-indigo-600 text-white text-xs font-extrabold">
+              Part {item.part} · Câu {qNum}
+            </span>
+            <span className="text-xs text-slate-500">({item.source_label})</span>
+          </div>
+
+          {isChecked ? (
+            isCorrect ? (
+              <span className="inline-flex items-center gap-1 text-xs font-extrabold text-emerald-700">
+                <CheckCircle2 className="w-4 h-4" /> Chính xác!
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1 text-xs font-extrabold text-rose-700">
+                <XCircle className="w-4 h-4" /> Chưa đúng (Đáp án: {item.correct_option})
+              </span>
+            )
+          ) : (
+            <span className="text-xs text-slate-400">Chọn đáp án rồi bấm Kiểm tra</span>
+          )}
+        </div>
+
+        {/* Audio cho Part 1–2 riêng lẻ */}
+        {item.audio_url && item.part <= 2 ? (
+          <AudioPlayer
+            audioUrl={item.audio_url}
+            replayCount={0}
+            onIncrementReplay={() => {}}
+            reviewMode
+          />
+        ) : null}
+
+        <p className="text-[1.02em] leading-relaxed font-medium text-slate-900">
+          {item.question_text}
+        </p>
+
+        <div className="space-y-2">
+          {optionKeys.map((key) => {
+            const isSel = picked === key;
+            const isCorr = item.correct_option === key;
+
+            let cls =
+              'bg-white border border-slate-200 text-slate-800 hover:border-indigo-400 hover:bg-indigo-50/40';
+            let badge: string | null = null;
+            let icon: React.ReactNode = null;
+
+            if (!isChecked) {
+              if (isSel) {
+                cls = 'bg-indigo-50 border-2 border-indigo-600 font-semibold text-indigo-950';
+              }
+            } else {
+              if (isSel && isCorr) {
+                cls =
+                  'bg-emerald-50 border-2 border-emerald-500 font-semibold text-emerald-950';
+                badge = 'Bạn chọn · Đáp án đúng';
+                icon = <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />;
+              } else if (isSel) {
+                cls = 'bg-rose-50 border-2 border-rose-500 font-medium text-rose-950';
+                badge = 'Bạn đã chọn (Sai)';
+                icon = <XCircle className="w-5 h-5 text-rose-600 shrink-0" />;
+              } else if (isCorr) {
+                cls =
+                  'bg-emerald-50 border-2 border-emerald-500 font-semibold text-emerald-950';
+                badge = 'Đáp án đúng';
+                icon = <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />;
+              }
+            }
+
+            return (
+              <button
+                key={key}
+                type="button"
+                disabled={isChecked}
+                onClick={() =>
+                  setSelectedMap((prev) => ({ ...prev, [item.id]: key }))
+                }
+                className={`w-full text-left px-4 py-3 rounded-xl flex items-start justify-between gap-3 text-[0.95em] leading-relaxed transition-all ${cls}`}
+              >
+                <div className="flex items-start gap-2.5">
+                  {icon}
+                  <span>
+                    <b className="mr-1.5">({key})</b>
+                    {item.options?.[key] ?? ''}
+                  </span>
+                </div>
+                {badge ? (
+                  <span className="shrink-0 px-2 py-0.5 rounded-full bg-white/80 border border-current text-[11px] font-bold">
+                    {badge}
+                  </span>
+                ) : null}
+              </button>
+            );
+          })}
+        </div>
+
+        {!isChecked ? (
+          <div className="flex justify-end pt-1">
+            <button
+              type="button"
+              disabled={!picked}
+              onClick={() => void handleCheckItem(item)}
+              className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white text-xs sm:text-sm font-bold"
+            >
+              Kiểm tra đáp án
+            </button>
+          </div>
+        ) : hasExplain ? (
+          <div className="pt-1 space-y-2.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !isExplainOpen;
+                  setExplainOpenMap((prev) => ({ ...prev, [item.id]: next }));
+                  if (next && hasPassageEvidence) {
+                    setMobilePassageCollapsed(false);
+                    setActiveEvidenceQId(item.id);
+                    setScrollPulse((n) => n + 1);
+                  } else if (!next && activeEvidenceQId === item.id) {
+                    setActiveEvidenceQId(null);
+                  }
+                }}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold border transition-colors ${
+                  isExplainOpen
+                    ? 'bg-slate-100 text-slate-800 border-slate-300 hover:bg-slate-200'
+                    : 'bg-white text-indigo-700 border-indigo-200 hover:bg-indigo-50'
+                }`}
+              >
+                {isExplainOpen ? (
+                  <>
+                    <EyeOff className="w-4 h-4" />
+                    <span>Ẩn giải thích</span>
+                    <ChevronUp className="w-4 h-4" />
+                  </>
+                ) : (
+                  <>
+                    <Eye className="w-4 h-4" />
+                    <span>Xem giải thích</span>
+                    <ChevronDown className="w-4 h-4" />
+                  </>
+                )}
+              </button>
+
+              {hasPassageEvidence ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobilePassageCollapsed(false);
+                    setActiveEvidenceQId(item.id);
+                    setScrollPulse((n) => n + 1);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold border bg-amber-50 text-amber-900 border-amber-200 hover:bg-amber-100"
+                >
+                  <MapPin className="w-3.5 h-3.5" />
+                  <span>Tìm bằng chứng trong bài</span>
+                </button>
+              ) : null}
+            </div>
+
+            {isExplainOpen ? (
+              <div className="space-y-2">
+                {transcriptText ? (
+                  <div className="text-[0.9em] text-slate-800 bg-indigo-50/70 p-3.5 rounded-lg border border-indigo-200 space-y-1">
+                    <div className="font-bold text-indigo-900">Audio Transcript:</div>
+                    <p className="whitespace-pre-line leading-relaxed">{transcriptText}</p>
+                  </div>
+                ) : null}
+
+                {item.explanation ? (
+                  <p className="text-[0.9em] leading-relaxed text-slate-800 bg-white p-3.5 rounded-lg border border-slate-200">
+                    <b>Giải thích:</b> {item.explanation}
+                  </p>
+                ) : null}
+
+                {item.evidence_sentence ? (
+                  <p className="text-[0.9em] leading-relaxed text-slate-800 italic bg-amber-50/80 px-3.5 py-2.5 rounded-lg border border-amber-200">
+                    <b>Bằng chứng:</b> &ldquo;{item.evidence_sentence}&rdquo;
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+    );
+  };
+
+  return (
+    <div className="space-y-4">
+      {/* Top Toolbar */}
+      <div className="bg-white border border-slate-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={onBackToRecommendations}
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Quay lại Gợi ý</span>
+          </button>
+          <div>
+            <div className="text-sm sm:text-base font-extrabold text-slate-900 flex items-center gap-1.5">
+              <Sparkles className="w-4 h-4 text-indigo-600" />
+              <span>Tự luyện: {title}</span>
+            </div>
+            <div className="text-xs text-slate-500">
+              {subtitle || 'Tự luyện tập không ảnh hưởng điểm chính thức • Tô đen từ bất kỳ để đề xuất thêm từ'}
+            </div>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <span className="px-2.5 py-1 rounded-full bg-indigo-50 border border-indigo-200 text-xs font-bold text-indigo-800 tabular-nums">
+            Đã làm {checkedCount}/{practiceItems.length} câu
+          </span>
+
+          <div className="inline-flex items-center gap-1 bg-slate-100 p-0.5 rounded-lg border border-slate-200">
+            {([['sm', 'A-'], ['md', 'Mặc định'], ['lg', 'A+']] as const).map(([k, lbl]) => (
+              <button
+                key={k}
+                type="button"
+                onClick={() => changeReviewFont(k)}
+                className={`px-2.5 py-1 rounded-md text-xs font-bold ${
+                  reviewFont === k ? 'bg-white text-indigo-700 shadow-xs' : 'text-slate-600'
+                }`}
+              >
+                {lbl}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Main Content wrapped in HighlightVocabContainer */}
+      <HighlightVocabContainer
+        enabled={!isPreviewMode}
+        buttonLabel="+ Đề xuất thêm từ"
+        onRequestQuickAdd={(draft) => setProposeDraft(draft)}
+        className="space-y-4"
+      >
+        {isSplitReading ? (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            {/* Left Sticky Passage */}
+            <div className="lg:col-span-6 lg:sticky lg:top-20">
+              <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-2xs">
+                <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-indigo-700">
+                    <BookOpen className="w-3.5 h-3.5" />
+                    <span>Đoạn văn Part {currentUnit.part}</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setMobilePassageCollapsed((v) => !v)}
+                    className="lg:hidden inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-700"
+                  >
+                    {mobilePassageCollapsed ? 'Mở rộng đoạn văn' : 'Thu gọn đoạn văn'}
+                  </button>
+                </div>
+
+                {!mobilePassageCollapsed ? (
+                  <div
+                    style={{ fontSize: reviewFontPx }}
+                    className="p-4 sm:p-5 max-h-[42vh] lg:max-h-[calc(100vh-7rem)] overflow-y-auto clean-scroll space-y-4"
+                  >
+                    {passages.length > 1 ? (
+                      passages.map((pText, pIdx) => (
+                        <div
+                          key={pIdx}
+                          className="p-3.5 rounded-xl bg-slate-50/70 border border-slate-200 space-y-1.5"
+                        >
+                          <div className="text-xs font-extrabold uppercase text-indigo-700">
+                            Đoạn văn {pIdx + 1}
+                          </div>
+                          <div className="text-[1em] leading-relaxed text-slate-900 whitespace-pre-line">
+                            {renderPassageWithHighlight(
+                              pText,
+                              pIdx === firstMatchedPassageIdx
+                            )}
+                          </div>
+                        </div>
+                      ))
+                    ) : (
+                      <div className="text-[1em] leading-relaxed text-slate-900 whitespace-pre-line">
+                        {renderPassageWithHighlight(
+                          passages[0] ?? currentUnit.sharedPassageText ?? '',
+                          firstMatchedPassageIdx === 0
+                        )}
+                      </div>
+                    )}
+                  </div>
+                ) : null}
+              </div>
+            </div>
+
+            {/* Right Questions */}
+            <div style={{ fontSize: reviewFontPx }} className="lg:col-span-6 space-y-4">
+              {currentUnit.questions.map((q, idx) => renderQuestionBlock(q, idx))}
+            </div>
+          </div>
+        ) : (
+          <div style={{ fontSize: reviewFontPx }} className="max-w-3xl mx-auto space-y-4">
+            {/* Shared Audio cho cụm Part 3–4 */}
+            {(currentUnit.part === 3 || currentUnit.part === 4) &&
+            currentUnit.sharedAudioUrl ? (
+              <div className="bg-white border border-slate-200 rounded-xl p-4">
+                <AudioPlayer
+                  audioUrl={currentUnit.sharedAudioUrl}
+                  replayCount={0}
+                  onIncrementReplay={() => {}}
+                  reviewMode
+                />
+              </div>
+            ) : null}
+
+            {currentUnit.questions.map((q, idx) => renderQuestionBlock(q, idx))}
+          </div>
+        )}
+      </HighlightVocabContainer>
+
+      {/* Bottom Navigation */}
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+        <button
+          type="button"
+          disabled={unitIdx <= 0}
+          onClick={() => {
+            setUnitIdx((i) => Math.max(0, i - 1));
+            setActiveEvidenceQId(null);
+          }}
+          className="inline-flex items-center gap-1 px-4 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 disabled:opacity-40 text-xs sm:text-sm font-bold text-slate-700"
+        >
+          <ChevronLeft className="w-4 h-4" />
+          <span>Cụm / Câu trước</span>
+        </button>
+
+        <span className="text-xs font-semibold text-slate-500 tabular-nums">
+          Phần {unitIdx + 1} / {units.length}
+        </span>
+
+        {unitIdx + 1 < units.length ? (
+          <button
+            type="button"
+            onClick={() => {
+              setUnitIdx((i) => Math.min(units.length - 1, i + 1));
+              setActiveEvidenceQId(null);
+            }}
+            className="inline-flex items-center gap-1 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-bold"
+          >
+            <span>Cụm / Câu tiếp theo</span>
+            <ChevronRight className="w-4 h-4" />
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setShowSummary(true)}
+            className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-extrabold"
+          >
+            <Trophy className="w-4 h-4" />
+            <span>Xem tổng kết phiên tự luyện</span>
+          </button>
+        )}
+      </div>
+
+      {/* Student-only Propose Vocab Modal (ZERO student dropdown) */}
+      {!isPreviewMode ? (
+        <StudentProposeVocabModal
+          open={Boolean(proposeDraft)}
+          draft={proposeDraft}
+          pin={pin}
+          defaultSourceLabel={`Tự luyện: ${title}`}
+          onClose={() => setProposeDraft(null)}
+          onProposed={(res) => {
+            onVocabProposed?.(res.card);
+            onNotify?.(
+              res.message,
+              res.outcome === 'created_pending' ? 'success' : 'info'
+            );
+          }}
+        />
+      ) : null}
+    </div>
+  );
+};
