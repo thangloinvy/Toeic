@@ -257,6 +257,23 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
   const [submitResult, setSubmitResult] = useState<StudentSubmissionResult | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [confirmSubmitOpen, setConfirmSubmitOpen] = useState(false);
+  const [reviewFont, setReviewFont] = useState<'sm' | 'md' | 'lg'>(() => {
+    try {
+      const v = localStorage.getItem('toeic_review_font');
+      return v === 'sm' || v === 'lg' ? v : 'md';
+    } catch {
+      return 'md';
+    }
+  });
+  const reviewFontPx = reviewFont === 'sm' ? '16px' : reviewFont === 'lg' ? '20px' : '18px';
+  const changeReviewFont = (k: 'sm' | 'md' | 'lg') => {
+    setReviewFont(k);
+    try {
+      localStorage.setItem('toeic_review_font', k);
+    } catch {
+      // ignore
+    }
+  };
   const [part5Layout, setPart5Layout] = useState<'single' | 'list'>('single');
 
   // Behavioral Telemetry & Answers
@@ -1074,14 +1091,29 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
 
           {submitResult.show_result_immediately ? (
             <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-3">
-              <h2 className="text-sm font-bold text-slate-900">
-                Đáp án & Giải thích chi tiết
-              </h2>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-base font-bold text-slate-900">Đáp án &amp; Giải thích chi tiết</h2>
+                <div className="inline-flex items-center gap-1 bg-slate-100 p-0.5 rounded-lg border border-slate-200">
+                  {([['sm', 'A-'], ['md', 'Mặc định'], ['lg', 'A+']] as const).map(([k, lbl]) => (
+                    <button
+                      key={k}
+                      type="button"
+                      onClick={() => changeReviewFont(k)}
+                      className={`px-2.5 py-1 rounded-md text-xs font-bold ${
+                        reviewFont === k ? 'bg-white text-indigo-700 shadow-xs' : 'text-slate-600'
+                      }`}
+                    >
+                      {lbl}
+                    </button>
+                  ))}
+                </div>
+              </div>
               <HighlightVocabContainer
                 enabled
                 onRequestQuickAdd={openQuickVocabModal}
-                className="space-y-3"
+                className="space-y-4"
               >
+                <div style={{ fontSize: reviewFontPx }} className="space-y-4">
                 {submitResult.review_items.map((item, idx) => {
                   const prevItem = idx > 0 ? submitResult.review_items[idx - 1] : null;
                   const isSharedWithPrev =
@@ -1091,6 +1123,11 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                     prevItem?.part === item.part &&
                     ((Boolean(item.group_id) && prevItem?.group_id === item.group_id) ||
                       (Boolean(item.audio_url) && prevItem?.audio_url === item.audio_url));
+                  const isPassagePart = item.part >= 6;
+                  const sameAsPrevPassage =
+                    isPassagePart &&
+                    Boolean(prevItem) &&
+                    prevItem?.passage_text === item.passage_text;
 
                   const transcriptText =
                     item.part <= 4
@@ -1099,11 +1136,16 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                           ? item.audio_url.replace(/^tts:\/\//, '').trim()
                           : '')
                       : '';
+                  const passageText =
+                    isPassagePart && !sameAsPrevPassage ? item.passage_text?.trim() ?? '' : '';
+
+                  const unanswered = !item.selected_option;
+                  const optionKeys = (item.part === 2 ? ['A', 'B', 'C'] : ['A', 'B', 'C', 'D']) as AnswerOption[];
 
                   return (
                     <div
                       key={item.question_id}
-                      className={`p-4 rounded-xl border text-sm space-y-2.5 ${
+                      className={`p-4 sm:p-5 rounded-xl border space-y-3 ${
                         item.is_correct && !item.is_lucky_guess
                           ? 'bg-emerald-50/40 border-emerald-200'
                           : item.is_lucky_guess
@@ -1113,28 +1155,39 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-xs font-semibold text-slate-700">
-                            Câu {item.order_index} • Part {item.part} ({item.source_label})
+                          <span className="text-[0.85em] font-bold text-slate-800">
+                            Câu {item.order_index} · Part {item.part}
                           </span>
+                          <span className="text-[0.75em] text-slate-500">({item.source_label})</span>
+                          {unanswered ? (
+                            <span className="px-2 py-0.5 text-[0.75em] font-bold bg-orange-100 text-orange-800 border border-orange-300 rounded-full">
+                              Chưa chọn đáp án
+                            </span>
+                          ) : null}
+                          {item.is_lucky_guess ? (
+                            <span className="px-2 py-0.5 text-[0.75em] font-bold bg-amber-100 text-amber-900 border border-amber-400 rounded-full">
+                              Không chắc / Khoanh đại
+                            </span>
+                          ) : null}
                           {isPreviewMode ? (
-                            <span className="px-2 py-0.5 text-[11px] font-medium bg-slate-100 text-slate-600 rounded-full">
-                              Nghe lại: {audioReplays[item.question_id] ?? 0}x • Thời gian:{' '}
-                              {timeSpentByQ[item.question_id] ?? 0}s
+                            <span className="px-2 py-0.5 text-[0.75em] font-medium bg-slate-100 text-slate-600 rounded-full">
+                              Nghe lại: {audioReplays[item.question_id] ?? 0}x • {timeSpentByQ[item.question_id] ?? 0}s
                             </span>
                           ) : null}
                         </div>
-                        <div className="flex items-center gap-1.5 text-xs font-bold">
-                          {item.is_lucky_guess ? (
-                            <span className="text-amber-700">Khoanh đại</span>
-                          ) : null}
+                        <div className="flex items-center gap-2 text-[0.85em] font-bold">
+                          <span className="text-slate-500">
+                            Chọn: {item.selected_option ?? '—'} → Đúng: {item.correct_option}
+                          </span>
                           {item.is_correct ? (
                             <span className="text-emerald-700 inline-flex items-center gap-1">
-                              <CheckCircle2 className="w-3.5 h-3.5" /> Đúng ({item.correct_option})
+                              <CheckCircle2 className="w-4 h-4" /> Đúng
                             </span>
+                          ) : unanswered ? (
+                            <span className="text-orange-700">Bỏ trống</span>
                           ) : (
                             <span className="text-rose-700 inline-flex items-center gap-1">
-                              <XCircle className="w-3.5 h-3.5" /> Chọn {item.selected_option ?? '—'} / Đúng{' '}
-                              {item.correct_option}
+                              <XCircle className="w-4 h-4" /> Sai
                             </span>
                           )}
                         </div>
@@ -1149,29 +1202,80 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                         />
                       ) : null}
 
-                      <p className="text-slate-900 font-medium">{item.question_text}</p>
+                      {passageText ? (
+                        <div className="text-[1.05em] sm:text-[1.1em] text-slate-900 leading-relaxed bg-white p-4 rounded-lg border border-slate-200 whitespace-pre-line">
+                          {passageText}
+                        </div>
+                      ) : null}
+
+                      <p className="text-[1.05em] sm:text-[1.1em] leading-relaxed text-slate-900 font-medium">
+                        {item.question_text}
+                      </p>
+
+                      <div className="space-y-2">
+                        {optionKeys.map((key) => {
+                          const isSel = item.selected_option === key;
+                          const isCorr = item.correct_option === key;
+                          let cls = 'bg-white border border-slate-200 text-slate-700';
+                          let badge: string | null = null;
+                          let icon: React.ReactNode = null;
+                          if (isSel && isCorr) {
+                            cls = 'bg-emerald-50 border-2 border-emerald-500 font-semibold text-emerald-950';
+                            badge = 'Bạn chọn · Đáp án đúng';
+                            icon = <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />;
+                          } else if (isSel) {
+                            cls = 'bg-rose-50 border-2 border-rose-500 font-medium text-rose-950';
+                            badge = 'Bạn đã chọn (Sai)';
+                            icon = <XCircle className="w-5 h-5 text-rose-600 shrink-0" />;
+                          } else if (isCorr) {
+                            cls = 'bg-emerald-50 border-2 border-emerald-500 font-semibold text-emerald-950';
+                            badge = 'Đáp án đúng';
+                            icon = <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />;
+                          }
+                          return (
+                            <div
+                              key={key}
+                              className={`px-4 py-3 rounded-xl flex items-start justify-between gap-3 text-base leading-relaxed ${cls}`}
+                            >
+                              <div className="flex items-start gap-2.5">
+                                {icon}
+                                <span>
+                                  <b className="mr-1.5">({key})</b>
+                                  {item.options?.[key] ?? ''}
+                                </span>
+                              </div>
+                              {badge ? (
+                                <span className="shrink-0 px-2 py-0.5 rounded-full bg-white/80 border border-current text-xs font-bold">
+                                  {badge}
+                                </span>
+                              ) : null}
+                            </div>
+                          );
+                        })}
+                      </div>
 
                       {transcriptText && !isSharedWithPrev ? (
-                        <div className="text-xs text-slate-700 bg-indigo-50/60 p-3 rounded-lg border border-indigo-200/80 space-y-1">
+                        <div className="text-[15px] sm:text-base text-slate-800 bg-indigo-50/60 p-3.5 rounded-lg border border-indigo-200/80 space-y-1">
                           <div className="font-bold text-indigo-900">Audio Transcript:</div>
                           <p className="whitespace-pre-line leading-relaxed">{transcriptText}</p>
                         </div>
                       ) : null}
 
                       {item.explanation ? (
-                        <p className="text-xs text-slate-600 bg-white/80 p-2.5 rounded-lg border border-slate-200/70">
+                        <p className="text-[15px] sm:text-base leading-relaxed text-slate-800 bg-slate-50 p-3.5 rounded-lg border border-slate-200">
                           <b>Giải thích:</b> {item.explanation}
                         </p>
                       ) : null}
 
                       {item.evidence_sentence ? (
-                        <p className="text-xs text-slate-600 italic bg-white/60 px-2.5 py-1.5 rounded border border-slate-200/50">
+                        <p className="text-[15px] sm:text-base leading-relaxed text-slate-700 italic bg-yellow-50/60 px-3.5 py-2.5 rounded border border-yellow-200/70">
                           <b>Bằng chứng:</b> &ldquo;{item.evidence_sentence}&rdquo;
                         </p>
                       ) : null}
                     </div>
                   );
                 })}
+                </div>
               </HighlightVocabContainer>
             </div>
           ) : (

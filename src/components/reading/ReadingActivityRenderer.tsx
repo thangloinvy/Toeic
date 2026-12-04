@@ -1222,7 +1222,13 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
   };
 
   return (
-    <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-2xs space-y-4">
+    <div
+      className={`bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-2xs space-y-4 ${
+        mode === 'review' || isReview
+          ? 'text-base [&_.text-sm]:!text-base [&_.text-xs]:!text-[15px] [&_.sm\\:text-sm]:!text-base [&_.sm\\:text-base]:!text-lg leading-relaxed'
+          : ''
+      }`}
+    >
       <div className="flex flex-wrap items-start justify-between gap-2 pb-3 border-b border-slate-100">
         <div className="space-y-1">
           {activity.title ? (
