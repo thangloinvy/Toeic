@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
+  BookOpen,
   BookOpenCheck,
   CheckCircle2,
   Clock,
@@ -28,14 +29,16 @@ import {
   VocabCardRecord,
   VocabGameSessionRecord,
 } from '../../types';
+import { StudentReadingTab } from '../reading/StudentReadingTab';
 import { StudentVocabPortal } from './StudentVocabPortal';
 import { VocabArcadeTab } from '../vocab/arcade/VocabArcadeTab';
 
-export type StudentHubTabId = 'assignments' | 'srs' | 'arcade';
+export type StudentHubTabId = 'assignments' | 'srs' | 'arcade' | 'reading';
 type AssignmentFilter = 'todo' | 'completed' | 'all';
 
 interface StudentHubProps {
   studentId?: string | null;
+  bookId?: string | null;
   isPreviewMode?: boolean;
   onOpenExam: (code: string, options?: { preview?: boolean }) => void;
   onGoToTeacherPortal: () => void;
@@ -53,6 +56,7 @@ function hasBrowserDraftForCode(code: string): boolean {
 
 export const StudentHub: React.FC<StudentHubProps> = ({
   studentId,
+  bookId = null,
   isPreviewMode = false,
   onOpenExam,
   onGoToTeacherPortal,
@@ -64,7 +68,9 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   const [loginError, setLoginError] = useState('');
   const [hubData, setHubData] = useState<StudentHubPayload | null>(null);
 
-  const [activeTab, setActiveTab] = useState<StudentHubTabId>('assignments');
+  const [activeTab, setActiveTab] = useState<StudentHubTabId>(
+    bookId ? 'reading' : 'assignments'
+  );
   const [assignFilter, setAssignFilter] = useState<AssignmentFilter>('todo');
   const [srsFocusWords, setSrsFocusWords] = useState<string[] | null>(null);
 
@@ -445,6 +451,19 @@ export const StudentHub: React.FC<StudentHubProps> = ({
               <Gamepad2 className="w-4 h-4" />
               <span>Trò chơi Từ vựng (Vocab Arcade)</span>
             </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('reading')}
+              className={`inline-flex items-center gap-2 px-3.5 py-2.5 text-xs sm:text-sm font-bold border-b-2 whitespace-nowrap transition-colors ${
+                activeTab === 'reading'
+                  ? 'border-indigo-600 text-indigo-700 bg-indigo-50/40'
+                  : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+              }`}
+            >
+              <BookOpen className="w-4 h-4" />
+              <span>Đọc mở rộng (Reading)</span>
+            </button>
           </nav>
         </div>
       </header>
@@ -609,7 +628,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
               onNotify={onNotify}
             />
           </div>
-        ) : (
+        ) : activeTab === 'arcade' ? (
           <VocabArcadeTab
             cards={hubData.vocab_cards}
             pin={activePin}
@@ -617,6 +636,30 @@ export const StudentHub: React.FC<StudentHubProps> = ({
             gameSessions={hubData.recent_game_sessions}
             onSessionSaved={handleSessionSaved}
             onReviewMissedInFlashcard={handleReviewMissedInFlashcard}
+            onNotify={onNotify}
+          />
+        ) : (
+          <StudentReadingTab
+            student={{
+              id: hubData.student.id,
+              name: hubData.student.name,
+            }}
+            pin={activePin}
+            isPreviewMode={isPreviewMode}
+            initialBookId={bookId}
+            vocabCards={hubData.vocab_cards}
+            onVocabCardSaved={(savedCard) =>
+              setHubData((prev) => {
+                if (!prev) return prev;
+                const exists = prev.vocab_cards.some((c) => c.id === savedCard.id);
+                return {
+                  ...prev,
+                  vocab_cards: exists
+                    ? prev.vocab_cards.map((c) => (c.id === savedCard.id ? savedCard : c))
+                    : [savedCard, ...prev.vocab_cards],
+                };
+              })
+            }
             onNotify={onNotify}
           />
         )}

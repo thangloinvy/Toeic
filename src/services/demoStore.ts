@@ -1,13 +1,22 @@
 import { DEMO_TEACHER_ACCOUNT, INITIAL_DEMO_SNAPSHOT } from '../data/demoSeed';
+import { buildEllisIslandSeedBundle } from '../data/ellisIslandSeed';
 import {
   AssignmentRecord,
   ErrorBankRecord,
   QuestionRecord,
+  ReadingActivityRecord,
+  ReadingAnswerKey,
+  ReadingBookRecord,
+  ReadingSectionRecord,
+  ReadingStudentActivityAnswer,
+  ReadingSubmissionRecord,
   StudentAnswerSubmitItem,
   StudentExamStartPayload,
   StudentHubAssignmentItem,
   StudentHubPayload,
   StudentPublicExamInfo,
+  StudentReadingBookDetailPayload,
+  StudentReadingBookSummary,
   StudentSubmissionResult,
   StudentVocabDeckPayload,
   SubmissionAnswerRecord,
@@ -19,6 +28,8 @@ import {
   VocabGameType,
   WorkspaceSnapshot,
 } from '../types';
+import { evaluateReadingSection } from '../utils/readingEngine';
+import { getTodayDateString } from '../utils/srs';
 
 export const DEMO_STORE_KEY = 'toeic_cbt_platform_demo_v1';
 const DEMO_AUTH_KEY = 'toeic_cbt_demo_auth_v1';
@@ -59,6 +70,21 @@ export function loadDemoSnapshot(): WorkspaceSnapshot {
       vocabGameSessions: Array.isArray(parsed.vocabGameSessions)
         ? parsed.vocabGameSessions
         : structuredClone(INITIAL_DEMO_SNAPSHOT.vocabGameSessions ?? []),
+      readingBooks:
+        Array.isArray(parsed.readingBooks) && parsed.readingBooks.length > 0
+          ? parsed.readingBooks
+          : structuredClone(INITIAL_DEMO_SNAPSHOT.readingBooks ?? []),
+      readingSections:
+        Array.isArray(parsed.readingSections) && parsed.readingSections.length > 0
+          ? parsed.readingSections
+          : structuredClone(INITIAL_DEMO_SNAPSHOT.readingSections ?? []),
+      readingActivities:
+        Array.isArray(parsed.readingActivities) && parsed.readingActivities.length > 0
+          ? parsed.readingActivities
+          : structuredClone(INITIAL_DEMO_SNAPSHOT.readingActivities ?? []),
+      readingSubmissions: Array.isArray(parsed.readingSubmissions)
+        ? parsed.readingSubmissions
+        : [],
     };
   } catch {
     return structuredClone(INITIAL_DEMO_SNAPSHOT);
@@ -438,6 +464,10 @@ export function importDemoSnapshotJson(raw: string): WorkspaceSnapshot {
     errorBank: Array.isArray(parsed.errorBank) ? parsed.errorBank : [],
     vocabCards: Array.isArray(parsed.vocabCards) ? parsed.vocabCards : [],
     vocabGameSessions: Array.isArray(parsed.vocabGameSessions) ? parsed.vocabGameSessions : [],
+    readingBooks: Array.isArray(parsed.readingBooks) ? parsed.readingBooks : [],
+    readingSections: Array.isArray(parsed.readingSections) ? parsed.readingSections : [],
+    readingActivities: Array.isArray(parsed.readingActivities) ? parsed.readingActivities : [],
+    readingSubmissions: Array.isArray(parsed.readingSubmissions) ? parsed.readingSubmissions : [],
   };
   saveDemoSnapshot(normalized);
   return normalized;
@@ -652,6 +682,418 @@ export function demoGradeStudentVocabCard(
   snap.vocabCards = snap.vocabCards.map((c) => (c.id === cardId ? updated : c));
   saveDemoSnapshot(snap);
   return updated;
+}
+
+// ============================================================================
+// EXTENSIVE READING — DEMO SANDBOX STORE
+// ============================================================================
+
+function isBookAssignedToStudent(book: ReadingBookRecord, studentId: string): boolean {
+  const assigned = book.assigned_student_ids ?? [];
+  return assigned.length === 0 || assigned.includes(studentId);
+}
+
+export function demoGetStudentReadingBooks(
+  pin: string,
+  previewStudentId?: string | null
+): StudentReadingBookSummary[] {
+  const snap = loadDemoSnapshot();
+  const student = previewStudentId
+    ? snap.students.find((s) => s.id === previewStudentId) ?? snap.students[0]
+    : snap.students.find((s) => s.pin_code.trim().toUpperCase() === pin.trim().toUpperCase());
+
+  if (!student) {
+    throw new Error('Mã PIN học sinh không chính xác.');
+  }
+
+  const books = (snap.readingBooks ?? []).filter(
+    (b) => b.status === 'published' && isBookAssignedToStudent(b, student.id)
+  );
+  const allSections = snap.readingSections ?? [];
+  const allSubs = (snap.readingSubmissions ?? []).filter((sub) => sub.student_id === student.id);
+
+  return books.map((book) => {
+    const bSections = allSections.filter((s) => s.book_id === book.id);
+    const bSubs = allSubs.filter((sub) => sub.book_id === book.id);
+    return {
+      book,
+      total_sections: bSections.length,
+      completed_sections: bSubs.filter(
+        (sub) => sub.status === 'submitted' || sub.status === 'reviewed'
+      ).length,
+      reviewed_sections: bSubs.filter((sub) => sub.status === 'reviewed').length,
+      in_progress_sections: bSubs.filter((sub) => sub.status === 'in_progress').length,
+      section_progress: bSubs.map((sub) => ({
+        section_id: sub.section_id,
+        status: sub.status,
+        auto_score: sub.auto_score,
+        auto_total: sub.auto_total,
+        time_spent_seconds: sub.time_spent_seconds,
+        submitted_at: sub.submitted_at,
+        reviewed_at: sub.reviewed_at,
+      })),
+    };
+  });
+}
+
+export function demoGetReadingBookDetail(
+  pin: string,
+  bookId: string,
+  options?: { isTeacherPreview?: boolean; studentId?: string | null }
+): StudentReadingBookDetailPayload {
+  const snap = loadDemoSnapshot();
+  const isPreview = Boolean(options?.isTeacherPreview);
+
+  const student = isPreview
+    ? snap.students.find((s) => s.id === options?.studentId) ?? snap.students[0]
+    : snap.students.find((s) => s.pin_code.trim().toUpperCase() === pin.trim().toUpperCase());
+
+  if (!student && !isPreview) {
+    throw new Error('Mã PIN học sinh không chính xác.');
+  }
+
+  const book = (snap.readingBooks ?? []).find((b) => b.id === bookId);
+  if (!book || (!isPreview && book.status !== 'published')) {
+    throw new Error('Không tìm thấy cuốn sách hoặc sách chưa được mở.');
+  }
+
+  const sections = (snap.readingSections ?? [])
+    .filter((s) => s.book_id === book.id)
+    .sort((a, b) => a.sort_order - b.sort_order);
+
+  const sectionIds = new Set(sections.map((s) => s.id));
+  const submissions = isPreview
+    ? []
+    : (snap.readingSubmissions ?? []).filter(
+        (sub) => sub.book_id === book.id && student && sub.student_id === student.id
+      );
+
+  const submittedSecIds = new Set(
+    submissions
+      .filter((sub) => sub.status === 'submitted' || sub.status === 'reviewed')
+      .map((sub) => sub.section_id)
+  );
+
+  const rawActivities = (snap.readingActivities ?? [])
+    .filter((a) => sectionIds.has(a.section_id))
+    .sort((a, b) => a.sort_order - b.sort_order);
+
+  const activities: ReadingActivityRecord[] = rawActivities.map((act) => {
+    const hasKey =
+      act.answer_key !== null &&
+      act.answer_key !== undefined &&
+      (Array.isArray(act.answer_key)
+        ? act.answer_key.length > 0
+        : Object.keys(act.answer_key).length > 0);
+    const canRevealKey =
+      isPreview ||
+      ((book.show_answers_after_submit ?? true) && submittedSecIds.has(act.section_id));
+
+    return {
+      ...act,
+      has_answer_key: hasKey,
+      answer_key: canRevealKey ? act.answer_key : null,
+    };
+  });
+
+  return {
+    book,
+    sections,
+    activities,
+    submissions,
+  };
+}
+
+export function demoSaveStudentReadingSection(params: {
+  pin: string;
+  bookId: string;
+  sectionId: string;
+  answers: Record<string, ReadingStudentActivityAnswer>;
+  status: 'in_progress' | 'submitted';
+  timeSpentSeconds: number;
+}): ReadingSubmissionRecord {
+  const snap = loadDemoSnapshot();
+  const student = snap.students.find(
+    (s) => s.pin_code.trim().toUpperCase() === params.pin.trim().toUpperCase()
+  );
+  if (!student) {
+    throw new Error('Mã PIN học sinh không chính xác.');
+  }
+
+  const section = (snap.readingSections ?? []).find(
+    (s) => s.id === params.sectionId && s.book_id === params.bookId
+  );
+  if (!section) {
+    throw new Error('Không tìm thấy mục đọc hiểu.');
+  }
+  if (!section.is_unlocked) {
+    throw new Error('Mục này đang được giáo viên khóa tạm thời.');
+  }
+
+  const secActivities = (snap.readingActivities ?? []).filter(
+    (a) => a.section_id === params.sectionId
+  );
+  const evalRes = evaluateReadingSection(secActivities, params.answers);
+
+  const existingList = snap.readingSubmissions ?? [];
+  const existing = existingList.find(
+    (sub) => sub.student_id === student.id && sub.section_id === params.sectionId
+  );
+
+  const nowIso = new Date().toISOString();
+  const saved: ReadingSubmissionRecord = existing
+    ? {
+        ...existing,
+        answers: params.answers,
+        auto_score: evalRes.autoScore,
+        auto_total: evalRes.autoTotal,
+        status: params.status,
+        time_spent_seconds: Math.max(existing.time_spent_seconds ?? 0, params.timeSpentSeconds),
+        submitted_at:
+          params.status === 'submitted' ? nowIso : existing.submitted_at,
+        updated_at: nowIso,
+      }
+    : {
+        id: makeId('rsub'),
+        student_id: student.id,
+        book_id: params.bookId,
+        section_id: params.sectionId,
+        answers: params.answers,
+        auto_score: evalRes.autoScore,
+        auto_total: evalRes.autoTotal,
+        status: params.status,
+        time_spent_seconds: Math.max(0, params.timeSpentSeconds),
+        teacher_feedback: null,
+        teacher_item_notes: {},
+        submitted_at: params.status === 'submitted' ? nowIso : null,
+        reviewed_at: null,
+        updated_at: nowIso,
+      };
+
+  snap.readingSubmissions = existing
+    ? existingList.map((s) => (s.id === existing.id ? saved : s))
+    : [saved, ...existingList];
+
+  saveDemoSnapshot(snap);
+  return saved;
+}
+
+export function demoAddStudentVocabByPin(params: {
+  pin: string;
+  word: string;
+  toeicMeaning: string;
+  commonTrapMeaning?: string;
+  partOfSpeech?: string;
+  exampleSentence?: string;
+  sourceLabel?: string;
+}): VocabCardRecord {
+  const snap = loadDemoSnapshot();
+  const student = snap.students.find(
+    (s) => s.pin_code.trim().toUpperCase() === params.pin.trim().toUpperCase()
+  );
+  if (!student) {
+    throw new Error('Mã PIN học sinh không chính xác.');
+  }
+
+  const cleanWord = params.word.trim();
+  const existing = snap.vocabCards.find(
+    (c) => c.student_id === student.id && c.word.trim().toLowerCase() === cleanWord.toLowerCase()
+  );
+
+  if (existing) {
+    const updated: VocabCardRecord = {
+      ...existing,
+      toeic_meaning: params.toeicMeaning.trim(),
+      common_trap_meaning: params.commonTrapMeaning?.trim() || existing.common_trap_meaning,
+      part_of_speech: params.partOfSpeech?.trim() || existing.part_of_speech,
+      example_sentence: params.exampleSentence?.trim() || existing.example_sentence,
+      source_label: params.sourceLabel?.trim() || existing.source_label,
+    };
+    snap.vocabCards = snap.vocabCards.map((c) => (c.id === existing.id ? updated : c));
+    saveDemoSnapshot(snap);
+    return updated;
+  }
+
+  const created: VocabCardRecord = {
+    id: makeId('vc'),
+    student_id: student.id,
+    word: cleanWord,
+    part_of_speech: params.partOfSpeech?.trim() || undefined,
+    common_trap_meaning: params.commonTrapMeaning?.trim() || '',
+    toeic_meaning: params.toeicMeaning.trim(),
+    example_sentence: params.exampleSentence?.trim() || '',
+    source_label: params.sourceLabel?.trim() || 'Extensive Reading',
+    cohort: 'recent',
+    next_review_at: getTodayDateString(),
+    mastery_level: 0,
+    created_at: new Date().toISOString(),
+  };
+  snap.vocabCards = [created, ...snap.vocabCards];
+  saveDemoSnapshot(snap);
+  return created;
+}
+
+export function demoSeedEllisIslandBook(): ReadingBookRecord {
+  const snap = loadDemoSnapshot();
+  const existing = (snap.readingBooks ?? []).find(
+    (b) => b.title.trim().toLowerCase() === 'ellis island'
+  );
+  if (existing) return existing;
+
+  const seed = buildEllisIslandSeedBundle();
+  snap.readingBooks = [seed.book, ...(snap.readingBooks ?? [])];
+  snap.readingSections = [...(snap.readingSections ?? []), ...seed.sections];
+  snap.readingActivities = [...(snap.readingActivities ?? []), ...seed.activities];
+  saveDemoSnapshot(snap);
+  return seed.book;
+}
+
+export function demoUpsertReadingBook(
+  book: Omit<ReadingBookRecord, 'id' | 'created_at'> & { id?: string }
+): ReadingBookRecord {
+  const snap = loadDemoSnapshot();
+  const list = snap.readingBooks ?? [];
+  if (book.id) {
+    const prev = list.find((b) => b.id === book.id);
+    if (prev) {
+      const updated: ReadingBookRecord = { ...prev, ...book, id: prev.id };
+      snap.readingBooks = list.map((b) => (b.id === prev.id ? updated : b));
+      saveDemoSnapshot(snap);
+      return updated;
+    }
+  }
+  const created: ReadingBookRecord = {
+    id: book.id || makeId('rb'),
+    title: book.title.trim(),
+    level: book.level ?? null,
+    description: book.description ?? null,
+    cover_url: book.cover_url ?? null,
+    status: book.status,
+    show_answers_after_submit: book.show_answers_after_submit ?? true,
+    assigned_student_ids: book.assigned_student_ids ?? [],
+    created_at: new Date().toISOString(),
+  };
+  snap.readingBooks = [created, ...list];
+  saveDemoSnapshot(snap);
+  return created;
+}
+
+export function demoDeleteReadingBook(bookId: string): void {
+  const snap = loadDemoSnapshot();
+  const secIds = new Set(
+    (snap.readingSections ?? []).filter((s) => s.book_id === bookId).map((s) => s.id)
+  );
+  snap.readingBooks = (snap.readingBooks ?? []).filter((b) => b.id !== bookId);
+  snap.readingSections = (snap.readingSections ?? []).filter((s) => s.book_id !== bookId);
+  snap.readingActivities = (snap.readingActivities ?? []).filter(
+    (a) => !secIds.has(a.section_id)
+  );
+  snap.readingSubmissions = (snap.readingSubmissions ?? []).filter(
+    (sub) => sub.book_id !== bookId
+  );
+  saveDemoSnapshot(snap);
+}
+
+export function demoUpsertReadingSection(
+  section: Omit<ReadingSectionRecord, 'id'> & { id?: string }
+): ReadingSectionRecord {
+  const snap = loadDemoSnapshot();
+  const list = snap.readingSections ?? [];
+  if (section.id) {
+    const prev = list.find((s) => s.id === section.id);
+    if (prev) {
+      const updated: ReadingSectionRecord = { ...prev, ...section, id: prev.id };
+      snap.readingSections = list.map((s) => (s.id === prev.id ? updated : s));
+      saveDemoSnapshot(snap);
+      return updated;
+    }
+  }
+  const created: ReadingSectionRecord = {
+    id: section.id || makeId('rs'),
+    book_id: section.book_id,
+    category: section.category,
+    title: section.title.trim(),
+    sort_order: section.sort_order,
+    is_unlocked: section.is_unlocked,
+  };
+  snap.readingSections = [...list, created];
+  saveDemoSnapshot(snap);
+  return created;
+}
+
+export function demoDeleteReadingSection(sectionId: string): void {
+  const snap = loadDemoSnapshot();
+  snap.readingSections = (snap.readingSections ?? []).filter((s) => s.id !== sectionId);
+  snap.readingActivities = (snap.readingActivities ?? []).filter(
+    (a) => a.section_id !== sectionId
+  );
+  snap.readingSubmissions = (snap.readingSubmissions ?? []).filter(
+    (sub) => sub.section_id !== sectionId
+  );
+  saveDemoSnapshot(snap);
+}
+
+export function demoUpdateReadingActivityAnswerKey(
+  activityId: string,
+  answerKey: ReadingAnswerKey
+): ReadingActivityRecord {
+  const snap = loadDemoSnapshot();
+  const list = snap.readingActivities ?? [];
+  const target = list.find((a) => a.id === activityId);
+  if (!target) throw new Error('Không tìm thấy bài tập.');
+  const updated: ReadingActivityRecord = { ...target, answer_key: answerKey };
+  snap.readingActivities = list.map((a) => (a.id === activityId ? updated : a));
+
+  // Đồng bộ chấm lại tự động các bài nộp hiện có của section này!
+  const secActivities = snap.readingActivities.filter(
+    (a) => a.section_id === updated.section_id
+  );
+  snap.readingSubmissions = (snap.readingSubmissions ?? []).map((sub) => {
+    if (sub.section_id !== updated.section_id) return sub;
+    const evalRes = evaluateReadingSection(secActivities, sub.answers);
+    return {
+      ...sub,
+      auto_score: evalRes.autoScore,
+      auto_total: evalRes.autoTotal,
+    };
+  });
+
+  saveDemoSnapshot(snap);
+  return updated;
+}
+
+export function demoReviewReadingSubmission(params: {
+  submissionId: string;
+  teacherFeedback: string;
+  teacherItemNotes: Record<string, string>;
+}): ReadingSubmissionRecord {
+  const snap = loadDemoSnapshot();
+  const list = snap.readingSubmissions ?? [];
+  const target = list.find((s) => s.id === params.submissionId);
+  if (!target) throw new Error('Không tìm thấy bài nộp của học sinh.');
+  const nowIso = new Date().toISOString();
+  const updated: ReadingSubmissionRecord = {
+    ...target,
+    status: 'reviewed',
+    teacher_feedback: params.teacherFeedback.trim() || null,
+    teacher_item_notes: params.teacherItemNotes,
+    reviewed_at: nowIso,
+    updated_at: nowIso,
+  };
+  snap.readingSubmissions = list.map((s) => (s.id === params.submissionId ? updated : s));
+  saveDemoSnapshot(snap);
+  return updated;
+}
+
+export function demoResetReadingSubmission(
+  studentId: string,
+  sectionId: string
+): void {
+  const snap = loadDemoSnapshot();
+  snap.readingSubmissions = (snap.readingSubmissions ?? []).filter(
+    (sub) => !(sub.student_id === studentId && sub.section_id === sectionId)
+  );
+  saveDemoSnapshot(snap);
 }
 
 export type { AssignmentRecord, QuestionRecord };

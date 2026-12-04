@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   BarChart3,
+  BookOpen,
   Copy,
   Database,
   Download,
@@ -45,6 +46,7 @@ import { SubmissionsInboxTab } from './SubmissionsInboxTab';
 import { SupabaseSettingsModal } from './SupabaseSettingsModal';
 import { TeacherAnalyticsTab } from './TeacherAnalyticsTab';
 import { TeacherErrorBankTab } from './TeacherErrorBankTab';
+import { TeacherReadingTab } from './TeacherReadingTab';
 import { TeacherVocabTab } from './TeacherVocabTab';
 
 interface TeacherShellProps {
@@ -65,6 +67,7 @@ const NAV_ITEMS: Array<{
   { id: 'error-bank', label: 'Kho Câu yếu', shortLabel: 'Câu yếu', icon: FolderKanban },
   { id: 'analytics', label: 'Phân tích dài hạn', shortLabel: 'Phân tích', icon: BarChart3 },
   { id: 'vocab', label: 'Từ đa nghĩa SRS', shortLabel: 'Từ vựng', icon: Layers },
+  { id: 'reading', label: 'Đọc mở rộng', shortLabel: 'Đọc sách', icon: BookOpen },
 ];
 
 export const TeacherShell: React.FC<TeacherShellProps> = ({
@@ -109,6 +112,14 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
 
   const unreadSubmissions =
     workspace?.submissions.filter((s) => s.status === 'submitted').length ?? 0;
+
+  const pendingReadingReviews =
+    workspace?.readingSubmissions?.filter((sub) => {
+      if (sub.status !== 'submitted') return false;
+      return (workspace.readingActivities ?? []).some(
+        (a) => a.section_id === sub.section_id && a.grading_mode === 'teacher_review'
+      );
+    }).length ?? 0;
 
   const handleMarkReviewed = async (subId: string) => {
     await dataService.markSubmissionReviewed(subId);
@@ -526,6 +537,12 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
                       {unreadSubmissions}
                     </span>
                   ) : null}
+                  {item.id === 'reading' && pendingReadingReviews > 0 ? (
+                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[11px] font-bold bg-orange-100 text-orange-800 rounded-full tabular-nums">
+                      <span className="w-1.5 h-1.5 rounded-full bg-orange-500" />
+                      {pendingReadingReviews}
+                    </span>
+                  ) : null}
                 </button>
               );
             })}
@@ -675,6 +692,16 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
                   );
                   onNotify('Đã xóa thẻ từ vựng.', 'info');
                 }}
+              />
+            ) : null}
+
+            {activeTab === 'reading' ? (
+              <TeacherReadingTab
+                teacherId={teacher.id}
+                workspace={workspace}
+                onReloadWorkspace={loadWorkspace}
+                onSaveVocabCard={handleSaveVocabCard}
+                onNotify={(m, t) => onNotify(m, t)}
               />
             ) : null}
           </>

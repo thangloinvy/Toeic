@@ -1196,7 +1196,667 @@ grant execute on function public.login_student_hub(text) to anon, authenticated;
 grant execute on function public.save_vocab_game_session(text, text, int, int, numeric, jsonb) to anon, authenticated;
 grant execute on function public.get_teacher_student_hub_preview(uuid) to authenticated;
 
--- Bật Supabase Realtime cho bảng submissions và vocab_game_sessions
+-- ============================================================================
+-- 10) PHÂN HỆ EXTENSIVE READING (ĐỌC MỞ RỘNG — ELLIS ISLAND & TỦ SÁCH ĐỌC HIỂU)
+-- ============================================================================
+
+create table if not exists public.reading_books (
+  id uuid primary key default gen_random_uuid(),
+  teacher_id uuid default auth.uid() references auth.users(id) on delete cascade,
+  title text not null,
+  level text,
+  description text,
+  cover_url text,
+  status text not null default 'draft' check (status in ('draft', 'published')),
+  show_answers_after_submit boolean not null default true,
+  assigned_student_ids jsonb default '[]'::jsonb,
+  created_at timestamptz default now()
+);
+
+create table if not exists public.reading_sections (
+  id uuid primary key default gen_random_uuid(),
+  book_id uuid not null references public.reading_books(id) on delete cascade,
+  category text not null check (
+    category in ('pre_reading', 'chapter_check', 'vocabulary', 'language', 'discussion', 'project')
+  ),
+  title text not null,
+  sort_order int not null default 0,
+  is_unlocked boolean not null default true
+);
+
+create index if not exists idx_reading_sections_book_sort
+  on public.reading_sections(book_id, sort_order asc);
+
+create table if not exists public.reading_activities (
+  id uuid primary key default gen_random_uuid(),
+  section_id uuid not null references public.reading_sections(id) on delete cascade,
+  sort_order int not null default 0,
+  title text,
+  instruction text not null,
+  activity_type text not null check (
+    activity_type in (
+      'multi_select',
+      'true_false',
+      'fill_word_bank',
+      'ordering',
+      'matching',
+      'inline_choice',
+      'text_highlight',
+      'short_answer',
+      'writing_project'
+    )
+  ),
+  grading_mode text not null default 'auto' check (
+    grading_mode in ('auto', 'teacher_review', 'opinion_only')
+  ),
+  payload jsonb not null,
+  answer_key jsonb
+);
+
+create index if not exists idx_reading_activities_section_sort
+  on public.reading_activities(section_id, sort_order asc);
+
+create table if not exists public.reading_submissions (
+  id uuid primary key default gen_random_uuid(),
+  student_id uuid not null references public.students(id) on delete cascade,
+  book_id uuid not null references public.reading_books(id) on delete cascade,
+  section_id uuid not null references public.reading_sections(id) on delete cascade,
+  answers jsonb not null default '{}'::jsonb,
+  auto_score int default 0,
+  auto_total int default 0,
+  status text not null default 'in_progress' check (
+    status in ('in_progress', 'submitted', 'reviewed')
+  ),
+  time_spent_seconds int default 0,
+  teacher_feedback text,
+  teacher_item_notes jsonb default '{}'::jsonb,
+  submitted_at timestamptz,
+  reviewed_at timestamptz,
+  updated_at timestamptz default now(),
+  unique (student_id, section_id)
+);
+
+create index if not exists idx_reading_submissions_book_student
+  on public.reading_submissions(book_id, student_id);
+
+alter table public.reading_books enable row level security;
+alter table public.reading_sections enable row level security;
+alter table public.reading_activities enable row level security;
+alter table public.reading_submissions enable row level security;
+
+grant select, insert, update, delete on
+  public.reading_books,
+  public.reading_sections,
+  public.reading_activities,
+  public.reading_submissions
+to authenticated;
+
+drop policy if exists "Teacher manages own reading books" on public.reading_books;
+create policy "Teacher manages own reading books"
+  on public.reading_books for all
+  to authenticated
+  using (teacher_id is null or teacher_id = auth.uid())
+  with check (teacher_id is null or teacher_id = auth.uid());
+
+drop policy if exists "Teacher manages sections of own reading books" on public.reading_sections;
+create policy "Teacher manages sections of own reading books"
+  on public.reading_sections for all
+  to authenticated
+  using (
+    exists (
+      select 1 from public.reading_books b
+      where b.id = reading_sections.book_id
+        and (b.teacher_id is null or b.teacher_id = auth.uid())
+    )
+  )
+  with check (
+    exists (
+      select 1 from public.reading_books b
+      where b.id = reading_sections.book_id
+        and (b.teacher_id is null or b.teacher_id = auth.uid())
+    )
+  );
+
+drop policy if exists "Teacher manages activities of own reading books" on public.reading_activities;
+create policy "Teacher manages activities of own reading books"
+  on public.reading_activities for all
+  to authenticated
+  using (
+    exists (
+      select 1 from public.reading_sections s
+      join public.reading_books b on b.id = s.book_id
+      where s.id = reading_activities.section_id
+        and (b.teacher_id is null or b.teacher_id = auth.uid())
+    )
+  )
+  with check (
+    exists (
+      select 1 from public.reading_sections s
+      join public.reading_books b on b.id = s.book_id
+      where s.id = reading_activities.section_id
+        and (b.teacher_id is null or b.teacher_id = auth.uid())
+    )
+  );
+
+drop policy if exists "Teacher manages reading submissions of own students" on public.reading_submissions;
+create policy "Teacher manages reading submissions of own students"
+  on public.reading_submissions for all
+  to authenticated
+  using (
+    exists (
+      select 1 from public.students st
+      where st.id = reading_submissions.student_id
+        and st.teacher_id = auth.uid()
+    )
+  )
+  with check (
+    exists (
+      select 1 from public.students st
+      where st.id = reading_submissions.student_id
+        and st.teacher_id = auth.uid()
+    )
+  );
+
+-- RPC 1: Danh sách sách Extensive Reading đã xuất bản kèm tiến độ từng section cho Học sinh
+create or replace function public.get_student_reading_books(p_pin text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_student record;
+  v_result jsonb;
+begin
+  if p_pin is null or trim(p_pin) = '' then
+    raise exception 'Vui lòng nhập mã PIN học sinh.';
+  end if;
+
+  select * into v_student
+  from public.students
+  where trim(upper(pin_code)) = trim(upper(p_pin))
+  order by created_at asc
+  limit 1;
+
+  if v_student is null then
+    raise exception 'Mã PIN học sinh không chính xác.';
+  end if;
+
+  select coalesce(jsonb_agg(book_item order by created_at desc), '[]'::jsonb)
+  into v_result
+  from (
+    select
+      b.created_at,
+      jsonb_build_object(
+        'book', jsonb_build_object(
+          'id', b.id,
+          'title', b.title,
+          'level', b.level,
+          'description', b.description,
+          'cover_url', b.cover_url,
+          'status', b.status,
+          'show_answers_after_submit', coalesce(b.show_answers_after_submit, true),
+          'assigned_student_ids', coalesce(b.assigned_student_ids, '[]'::jsonb),
+          'created_at', b.created_at
+        ),
+        'total_sections', (
+          select count(*)::int from public.reading_sections rs where rs.book_id = b.id
+        ),
+        'completed_sections', (
+          select count(*)::int
+          from public.reading_submissions rsub
+          where rsub.book_id = b.id
+            and rsub.student_id = v_student.id
+            and rsub.status in ('submitted', 'reviewed')
+        ),
+        'reviewed_sections', (
+          select count(*)::int
+          from public.reading_submissions rsub
+          where rsub.book_id = b.id
+            and rsub.student_id = v_student.id
+            and rsub.status = 'reviewed'
+        ),
+        'in_progress_sections', (
+          select count(*)::int
+          from public.reading_submissions rsub
+          where rsub.book_id = b.id
+            and rsub.student_id = v_student.id
+            and rsub.status = 'in_progress'
+        ),
+        'section_progress', coalesce((
+          select jsonb_agg(
+            jsonb_build_object(
+              'section_id', rsub.section_id,
+              'status', rsub.status,
+              'auto_score', coalesce(rsub.auto_score, 0),
+              'auto_total', coalesce(rsub.auto_total, 0),
+              'time_spent_seconds', coalesce(rsub.time_spent_seconds, 0),
+              'submitted_at', rsub.submitted_at,
+              'reviewed_at', rsub.reviewed_at
+            )
+          )
+          from public.reading_submissions rsub
+          where rsub.book_id = b.id and rsub.student_id = v_student.id
+        ), '[]'::jsonb)
+      ) as book_item
+    from public.reading_books b
+    where b.status = 'published'
+      and (b.teacher_id is null or b.teacher_id = v_student.teacher_id)
+      and (
+        jsonb_array_length(coalesce(b.assigned_student_ids, '[]'::jsonb)) = 0
+        or coalesce(b.assigned_student_ids, '[]'::jsonb) ? (v_student.id::text)
+      )
+  ) sub_books;
+
+  return v_result;
+end;
+$$;
+
+-- RPC 2: Chi tiết cuốn sách (ẩn answer_key khi học sinh chưa nộp section đó)
+create or replace function public.get_reading_book_detail(p_pin text, p_book_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_student record;
+  v_book record;
+  v_sections jsonb;
+  v_activities jsonb;
+  v_submissions jsonb;
+begin
+  if p_pin is null or trim(p_pin) = '' then
+    raise exception 'Vui lòng nhập mã PIN học sinh.';
+  end if;
+
+  select * into v_student
+  from public.students
+  where trim(upper(pin_code)) = trim(upper(p_pin))
+  order by created_at asc
+  limit 1;
+
+  if v_student is null then
+    raise exception 'Mã PIN học sinh không chính xác.';
+  end if;
+
+  select * into v_book
+  from public.reading_books b
+  where b.id = p_book_id
+    and b.status = 'published'
+    and (b.teacher_id is null or b.teacher_id = v_student.teacher_id)
+    and (
+      jsonb_array_length(coalesce(b.assigned_student_ids, '[]'::jsonb)) = 0
+      or coalesce(b.assigned_student_ids, '[]'::jsonb) ? (v_student.id::text)
+    )
+  limit 1;
+
+  if v_book is null then
+    raise exception 'Không tìm thấy cuốn sách hoặc sách chưa được mở cho bạn.';
+  end if;
+
+  select coalesce(jsonb_agg(
+    jsonb_build_object(
+      'id', s.id,
+      'book_id', s.book_id,
+      'category', s.category,
+      'title', s.title,
+      'sort_order', s.sort_order,
+      'is_unlocked', s.is_unlocked
+    ) order by s.sort_order asc
+  ), '[]'::jsonb)
+  into v_sections
+  from public.reading_sections s
+  where s.book_id = v_book.id;
+
+  select coalesce(jsonb_agg(
+    jsonb_build_object(
+      'id', a.id,
+      'section_id', a.section_id,
+      'sort_order', a.sort_order,
+      'title', a.title,
+      'instruction', a.instruction,
+      'activity_type', a.activity_type,
+      'grading_mode', a.grading_mode,
+      'payload', a.payload,
+      'has_answer_key', (a.answer_key is not null),
+      'answer_key', case
+        when coalesce(v_book.show_answers_after_submit, true)
+          and exists (
+            select 1 from public.reading_submissions rsub
+            where rsub.student_id = v_student.id
+              and rsub.section_id = a.section_id
+              and rsub.status in ('submitted', 'reviewed')
+          )
+        then a.answer_key
+        else null
+      end
+    ) order by s.sort_order asc, a.sort_order asc
+  ), '[]'::jsonb)
+  into v_activities
+  from public.reading_activities a
+  join public.reading_sections s on s.id = a.section_id
+  where s.book_id = v_book.id;
+
+  select coalesce(jsonb_agg(
+    jsonb_build_object(
+      'id', sub.id,
+      'student_id', sub.student_id,
+      'book_id', sub.book_id,
+      'section_id', sub.section_id,
+      'answers', coalesce(sub.answers, '{}'::jsonb),
+      'auto_score', coalesce(sub.auto_score, 0),
+      'auto_total', coalesce(sub.auto_total, 0),
+      'status', sub.status,
+      'time_spent_seconds', coalesce(sub.time_spent_seconds, 0),
+      'teacher_feedback', sub.teacher_feedback,
+      'teacher_item_notes', coalesce(sub.teacher_item_notes, '{}'::jsonb),
+      'submitted_at', sub.submitted_at,
+      'reviewed_at', sub.reviewed_at,
+      'updated_at', sub.updated_at
+    )
+  ), '[]'::jsonb)
+  into v_submissions
+  from public.reading_submissions sub
+  where sub.book_id = v_book.id and sub.student_id = v_student.id;
+
+  return jsonb_build_object(
+    'book', jsonb_build_object(
+      'id', v_book.id,
+      'title', v_book.title,
+      'level', v_book.level,
+      'description', v_book.description,
+      'cover_url', v_book.cover_url,
+      'status', v_book.status,
+      'show_answers_after_submit', coalesce(v_book.show_answers_after_submit, true),
+      'assigned_student_ids', coalesce(v_book.assigned_student_ids, '[]'::jsonb),
+      'created_at', v_book.created_at
+    ),
+    'sections', v_sections,
+    'activities', v_activities,
+    'submissions', v_submissions
+  );
+end;
+$$;
+
+-- RPC 3: Lưu nháp hoặc Nộp từng Section đọc hiểu + Tự động chấm điểm các bài auto có answer_key
+create or replace function public.save_student_reading_section(
+  p_pin text,
+  p_book_id uuid,
+  p_section_id uuid,
+  p_answers jsonb,
+  p_status text,
+  p_time_spent_seconds int default 0
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_student record;
+  v_section record;
+  v_act record;
+  v_student_ans jsonb;
+  v_auto_score int := 0;
+  v_auto_total int := 0;
+  v_hits int;
+  v_misses int;
+  v_idx int;
+  v_len int;
+  v_kv record;
+  v_saved public.reading_submissions;
+begin
+  if p_pin is null or trim(p_pin) = '' then
+    raise exception 'Mã PIN học sinh không hợp lệ.';
+  end if;
+
+  if p_status not in ('in_progress', 'submitted') then
+    raise exception 'Trạng thái lưu bài không hợp lệ.';
+  end if;
+
+  select * into v_student
+  from public.students
+  where trim(upper(pin_code)) = trim(upper(p_pin))
+  order by created_at asc
+  limit 1;
+
+  if v_student is null then
+    raise exception 'Mã PIN học sinh không chính xác.';
+  end if;
+
+  select s.* into v_section
+  from public.reading_sections s
+  join public.reading_books b on b.id = s.book_id
+  where s.id = p_section_id
+    and s.book_id = p_book_id
+    and b.status = 'published'
+  limit 1;
+
+  if v_section is null then
+    raise exception 'Không tìm thấy mục bài tập hoặc sách chưa xuất bản.';
+  end if;
+
+  if not coalesce(v_section.is_unlocked, true) then
+    raise exception 'Mục bài tập này hiện đang khóa bởi giáo viên.';
+  end if;
+
+  -- Tự động tính điểm cho các bài tập auto đã có answer_key
+  for v_act in
+    select id, activity_type, grading_mode, answer_key
+    from public.reading_activities
+    where section_id = p_section_id
+      and grading_mode = 'auto'
+      and answer_key is not null
+  loop
+    v_student_ans := coalesce(p_answers -> (v_act.id::text), 'null'::jsonb);
+
+    if v_act.activity_type in ('multi_select', 'text_highlight')
+       and jsonb_typeof(v_act.answer_key) = 'array' then
+      v_len := jsonb_array_length(v_act.answer_key);
+      v_auto_total := v_auto_total + v_len;
+
+      if jsonb_typeof(v_student_ans) = 'array' then
+        select count(*)::int into v_hits
+        from (select distinct value as val from jsonb_array_elements_text(v_student_ans)) sa
+        where exists (
+          select 1 from jsonb_array_elements_text(v_act.answer_key) ak where ak.value = sa.val
+        );
+
+        select count(*)::int into v_misses
+        from (select distinct value as val from jsonb_array_elements_text(v_student_ans)) sa
+        where not exists (
+          select 1 from jsonb_array_elements_text(v_act.answer_key) ak where ak.value = sa.val
+        );
+
+        v_auto_score := v_auto_score + greatest(0, v_hits - v_misses);
+      end if;
+
+    elsif v_act.activity_type = 'ordering'
+          and jsonb_typeof(v_act.answer_key) = 'array' then
+      v_len := jsonb_array_length(v_act.answer_key);
+      v_auto_total := v_auto_total + v_len;
+
+      if jsonb_typeof(v_student_ans) = 'array' then
+        for v_idx in 0 .. (v_len - 1) loop
+          if coalesce(v_student_ans ->> v_idx, '') = coalesce(v_act.answer_key ->> v_idx, '__none__') then
+            v_auto_score := v_auto_score + 1;
+          end if;
+        end loop;
+      end if;
+
+    elsif v_act.activity_type = 'true_false'
+          and jsonb_typeof(v_act.answer_key) = 'object' then
+      for v_kv in select key, value from jsonb_each(v_act.answer_key) loop
+        v_auto_total := v_auto_total + 1;
+        if jsonb_typeof(v_student_ans) = 'object' and (v_student_ans -> v_kv.key) = v_kv.value then
+          v_auto_score := v_auto_score + 1;
+        end if;
+      end loop;
+
+    elsif v_act.activity_type in ('fill_word_bank', 'matching', 'inline_choice')
+          and jsonb_typeof(v_act.answer_key) = 'object' then
+      for v_kv in select key, value from jsonb_each_text(v_act.answer_key) loop
+        v_auto_total := v_auto_total + 1;
+        if jsonb_typeof(v_student_ans) = 'object'
+           and lower(trim(coalesce(v_student_ans ->> v_kv.key, ''))) = lower(trim(coalesce(v_kv.value, '__none__'))) then
+          v_auto_score := v_auto_score + 1;
+        end if;
+      end loop;
+    end if;
+  end loop;
+
+  insert into public.reading_submissions (
+    student_id,
+    book_id,
+    section_id,
+    answers,
+    auto_score,
+    auto_total,
+    status,
+    time_spent_seconds,
+    submitted_at,
+    updated_at
+  )
+  values (
+    v_student.id,
+    p_book_id,
+    p_section_id,
+    coalesce(p_answers, '{}'::jsonb),
+    v_auto_score,
+    v_auto_total,
+    p_status,
+    greatest(0, coalesce(p_time_spent_seconds, 0)),
+    case when p_status = 'submitted' then now() else null end,
+    now()
+  )
+  on conflict (student_id, section_id)
+  do update set
+    answers = excluded.answers,
+    auto_score = excluded.auto_score,
+    auto_total = excluded.auto_total,
+    status = case
+      when public.reading_submissions.status = 'reviewed' and excluded.status = 'in_progress'
+        then 'in_progress'
+      else excluded.status
+    end,
+    time_spent_seconds = greatest(
+      coalesce(public.reading_submissions.time_spent_seconds, 0),
+      excluded.time_spent_seconds
+    ),
+    submitted_at = case
+      when excluded.status = 'submitted' then now()
+      else public.reading_submissions.submitted_at
+    end,
+    updated_at = now()
+  returning * into v_saved;
+
+  return jsonb_build_object(
+    'submission', jsonb_build_object(
+      'id', v_saved.id,
+      'student_id', v_saved.student_id,
+      'book_id', v_saved.book_id,
+      'section_id', v_saved.section_id,
+      'answers', coalesce(v_saved.answers, '{}'::jsonb),
+      'auto_score', coalesce(v_saved.auto_score, 0),
+      'auto_total', coalesce(v_saved.auto_total, 0),
+      'status', v_saved.status,
+      'time_spent_seconds', coalesce(v_saved.time_spent_seconds, 0),
+      'teacher_feedback', v_saved.teacher_feedback,
+      'teacher_item_notes', coalesce(v_saved.teacher_item_notes, '{}'::jsonb),
+      'submitted_at', v_saved.submitted_at,
+      'reviewed_at', v_saved.reviewed_at,
+      'updated_at', v_saved.updated_at
+    )
+  );
+end;
+$$;
+
+-- RPC phụ trợ: Học sinh tự lưu từ mới tô đen từ bài đọc vào bộ vocab_cards bằng mã PIN
+create or replace function public.add_student_vocab_by_pin(
+  p_pin text,
+  p_word text,
+  p_toeic_meaning text,
+  p_common_trap_meaning text default '',
+  p_part_of_speech text default '',
+  p_example_sentence text default '',
+  p_source_label text default 'Extensive Reading'
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_student record;
+  v_existing record;
+  v_saved public.vocab_cards;
+begin
+  select * into v_student
+  from public.students
+  where trim(upper(pin_code)) = trim(upper(p_pin))
+  order by created_at asc
+  limit 1;
+
+  if v_student is null then
+    raise exception 'Mã PIN học sinh không hợp lệ.';
+  end if;
+
+  select * into v_existing
+  from public.vocab_cards
+  where student_id = v_student.id
+    and lower(trim(word)) = lower(trim(p_word))
+  limit 1;
+
+  if v_existing is not null then
+    update public.vocab_cards
+    set toeic_meaning = trim(p_toeic_meaning),
+        common_trap_meaning = coalesce(nullif(trim(p_common_trap_meaning), ''), common_trap_meaning),
+        part_of_speech = coalesce(nullif(trim(p_part_of_speech), ''), part_of_speech),
+        example_sentence = coalesce(nullif(trim(p_example_sentence), ''), example_sentence),
+        source_label = coalesce(nullif(trim(p_source_label), ''), source_label)
+    where id = v_existing.id
+    returning * into v_saved;
+  else
+    insert into public.vocab_cards (
+      teacher_id,
+      student_id,
+      word,
+      part_of_speech,
+      common_trap_meaning,
+      toeic_meaning,
+      example_sentence,
+      source_label,
+      cohort,
+      next_review_at,
+      mastery_level
+    )
+    values (
+      v_student.teacher_id,
+      v_student.id,
+      trim(p_word),
+      nullif(trim(p_part_of_speech), ''),
+      coalesce(trim(p_common_trap_meaning), ''),
+      trim(p_toeic_meaning),
+      coalesce(trim(p_example_sentence), ''),
+      coalesce(nullif(trim(p_source_label), ''), 'Extensive Reading'),
+      'recent',
+      current_date,
+      0
+    )
+    returning * into v_saved;
+  end if;
+
+  return to_jsonb(v_saved);
+end;
+$$;
+
+grant execute on function public.get_student_reading_books(text) to anon, authenticated;
+grant execute on function public.get_reading_book_detail(text, uuid) to anon, authenticated;
+grant execute on function public.save_student_reading_section(text, uuid, uuid, jsonb, text, int) to anon, authenticated;
+grant execute on function public.add_student_vocab_by_pin(text, text, text, text, text, text, text) to anon, authenticated;
+
+-- Bật Supabase Realtime cho bảng submissions, vocab_game_sessions và reading_submissions
 do $$
 begin
   if not exists (
@@ -1215,6 +1875,15 @@ begin
       and tablename = 'vocab_game_sessions'
   ) then
     alter publication supabase_realtime add table public.vocab_game_sessions;
+  end if;
+
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'reading_submissions'
+  ) then
+    alter publication supabase_realtime add table public.reading_submissions;
   end if;
 end $$;
 

@@ -1,4 +1,5 @@
 import { INITIAL_DEMO_SNAPSHOT } from '../data/demoSeed';
+import { buildEllisIslandSeedBundle } from '../data/ellisIslandSeed';
 import {
   AssignmentFolderRecord,
   AssignmentRecord,
@@ -6,6 +7,12 @@ import {
   ErrorBankRecord,
   QuestionChunkHighlight,
   QuestionRecord,
+  ReadingActivityRecord,
+  ReadingAnswerKey,
+  ReadingBookRecord,
+  ReadingSectionRecord,
+  ReadingStudentActivityAnswer,
+  ReadingSubmissionRecord,
   ResetAssignmentResult,
   ScoreCheckpointRecord,
   StudentAnswerSubmitItem,
@@ -13,6 +20,8 @@ import {
   StudentHubAssignmentItem,
   StudentHubPayload,
   StudentPublicExamInfo,
+  StudentReadingBookDetailPayload,
+  StudentReadingBookSummary,
   StudentRecord,
   StudentSubmissionResult,
   StudentVocabDeckPayload,
@@ -29,10 +38,16 @@ import {
   WorkspaceSnapshot,
 } from '../types';
 import { DraftQuestionInput, EditableQuestionDraft } from '../utils/bulkParser';
+import { evaluateReadingSection } from '../utils/readingEngine';
 import {
   DEMO_STORE_KEY,
+  demoAddStudentVocabByPin,
+  demoDeleteReadingBook,
+  demoDeleteReadingSection,
   demoDeleteSingleSubmission,
   demoGetAssignmentPublicInfo,
+  demoGetReadingBookDetail,
+  demoGetStudentReadingBooks,
   demoGetStudentVocabDeck,
   demoGetTeacherStudentHubPreview,
   demoGetTeacherVocabPreview,
@@ -40,10 +55,17 @@ import {
   demoGradeVocabCardAsTeacher,
   demoLoginStudentHub,
   demoResetAssignmentData,
+  demoResetReadingSubmission,
+  demoReviewReadingSubmission,
+  demoSaveStudentReadingSection,
   demoSaveVocabGameSession,
+  demoSeedEllisIslandBook,
   demoStartStudentExam,
   demoStartTeacherPreview,
   demoSubmitStudentExam,
+  demoUpdateReadingActivityAnswerKey,
+  demoUpsertReadingBook,
+  demoUpsertReadingSection,
   getDemoTeacherSession,
   loadDemoSnapshot,
   loginDemoTeacher,
@@ -222,6 +244,10 @@ export const dataService = {
       errorBankRes,
       vocabRes,
       vocabGameRes,
+      rBooksRes,
+      rSectionsRes,
+      rActivitiesRes,
+      rSubsRes,
     ] = await Promise.all([
       sb.from('students').select('*').order('created_at', { ascending: true }),
       sb.from('score_checkpoints').select('*').order('recorded_at', { ascending: true }),
@@ -233,6 +259,10 @@ export const dataService = {
       sb.from('error_bank').select('*').order('created_at', { ascending: false }),
       sb.from('vocab_cards').select('*').order('created_at', { ascending: false }),
       sb.from('vocab_game_sessions').select('*').order('played_at', { ascending: false }).limit(100),
+      sb.from('reading_books').select('*').order('created_at', { ascending: false }),
+      sb.from('reading_sections').select('*').order('sort_order', { ascending: true }),
+      sb.from('reading_activities').select('*').order('sort_order', { ascending: true }),
+      sb.from('reading_submissions').select('*').order('updated_at', { ascending: false }),
     ]);
 
     const firstErr =
@@ -271,6 +301,23 @@ export const dataService = {
             accuracy: g.accuracy !== null && g.accuracy !== undefined ? Number(g.accuracy) : null,
             missed_words: Array.isArray(g.missed_words) ? g.missed_words : [],
           })),
+      readingBooks: rBooksRes.error
+        ? []
+        : ((rBooksRes.data ?? []) as ReadingBookRecord[]).map((b) => ({
+            ...b,
+            assigned_student_ids: Array.isArray(b.assigned_student_ids)
+              ? b.assigned_student_ids
+              : [],
+          })),
+      readingSections: rSectionsRes.error
+        ? []
+        : ((rSectionsRes.data ?? []) as ReadingSectionRecord[]),
+      readingActivities: rActivitiesRes.error
+        ? []
+        : ((rActivitiesRes.data ?? []) as ReadingActivityRecord[]),
+      readingSubmissions: rSubsRes.error
+        ? []
+        : ((rSubsRes.data ?? []) as ReadingSubmissionRecord[]),
     };
   },
 
@@ -1773,10 +1820,442 @@ export const dataService = {
         { event: 'INSERT', schema: 'public', table: 'vocab_game_sessions' },
         () => onUpdate()
       )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'reading_submissions' },
+        () => onUpdate()
+      )
       .subscribe();
     return () => {
       sb.removeChannel(channel);
     };
+  },
+
+  // --------------------------------------------------------------------------
+  // EXTENSIVE READING (STUDENT RPCs + TEACHER MANAGEMENT)
+  // --------------------------------------------------------------------------
+  async getStudentReadingBooks(
+    pin: string,
+    options?: { isPreview?: boolean; studentId?: string | null }
+  ): Promise<StudentReadingBookSummary[]> {
+    if (!useLiveSupabase()) {
+      return demoGetStudentReadingBooks(
+        pin,
+        options?.isPreview ? options.studentId ?? '__first__' : null
+      );
+    }
+
+    const sb = getSupabaseClient()!;
+    if (options?.isPreview) {
+      // Giáo viên xem thử danh sách sách (hiện cả draft để giáo viên kiểm tra nhanh)
+      const [booksRes, secRes] = await Promise.all([
+        sb.from('reading_books').select('*').order('created_at', { ascending: false }),
+        sb.from('reading_sections').select('id, book_id'),
+      ]);
+      if (booksRes.error) throw new Error(booksRes.error.message);
+      const secList = (secRes.data ?? []) as Array<{ id: string; book_id: string }>;
+      return ((booksRes.data ?? []) as ReadingBookRecord[]).map((b) => ({
+        book: {
+          ...b,
+          assigned_student_ids: Array.isArray(b.assigned_student_ids)
+            ? b.assigned_student_ids
+            : [],
+        },
+        total_sections: secList.filter((s) => s.book_id === b.id).length,
+        completed_sections: 0,
+        reviewed_sections: 0,
+        in_progress_sections: 0,
+        section_progress: [],
+      }));
+    }
+
+    const { data, error } = await sb.rpc('get_student_reading_books', {
+      p_pin: pin.trim(),
+    });
+    if (error) {
+      if (isMissingRpcError(error.message)) {
+        return [];
+      }
+      throw new Error(error.message);
+    }
+    return (data ?? []) as StudentReadingBookSummary[];
+  },
+
+  async getReadingBookDetail(
+    pin: string,
+    bookId: string,
+    options?: { isPreview?: boolean; studentId?: string | null }
+  ): Promise<StudentReadingBookDetailPayload> {
+    if (!useLiveSupabase()) {
+      return demoGetReadingBookDetail(pin, bookId, {
+        isTeacherPreview: options?.isPreview,
+        studentId: options?.studentId,
+      });
+    }
+
+    const sb = getSupabaseClient()!;
+    if (options?.isPreview) {
+      const [bookRes, secRes] = await Promise.all([
+        sb.from('reading_books').select('*').eq('id', bookId).single(),
+        sb
+          .from('reading_sections')
+          .select('*')
+          .eq('book_id', bookId)
+          .order('sort_order', { ascending: true }),
+      ]);
+      if (bookRes.error || !bookRes.data) {
+        throw new Error(bookRes.error?.message || 'Không tìm thấy cuốn sách.');
+      }
+      const sections = (secRes.data ?? []) as ReadingSectionRecord[];
+      const secIds = sections.map((s) => s.id);
+      const actRes =
+        secIds.length > 0
+          ? await sb
+              .from('reading_activities')
+              .select('*')
+              .in('section_id', secIds)
+              .order('sort_order', { ascending: true })
+          : { data: [], error: null };
+      if (actRes.error) throw new Error(actRes.error.message);
+
+      const activities = ((actRes.data ?? []) as ReadingActivityRecord[]).map((a) => ({
+        ...a,
+        has_answer_key:
+          a.answer_key !== null &&
+          a.answer_key !== undefined &&
+          (Array.isArray(a.answer_key)
+            ? a.answer_key.length > 0
+            : Object.keys(a.answer_key).length > 0),
+      }));
+
+      return {
+        book: bookRes.data as ReadingBookRecord,
+        sections,
+        activities,
+        submissions: [],
+      };
+    }
+
+    const { data, error } = await sb.rpc('get_reading_book_detail', {
+      p_pin: pin.trim(),
+      p_book_id: bookId,
+    });
+    if (error) throw new Error(error.message);
+    return data as StudentReadingBookDetailPayload;
+  },
+
+  async saveStudentReadingSection(params: {
+    pin: string;
+    bookId: string;
+    sectionId: string;
+    answers: Record<string, ReadingStudentActivityAnswer>;
+    status: 'in_progress' | 'submitted';
+    timeSpentSeconds: number;
+  }): Promise<ReadingSubmissionRecord> {
+    if (!useLiveSupabase()) {
+      return demoSaveStudentReadingSection(params);
+    }
+    const sb = getSupabaseClient()!;
+    const { data, error } = await sb.rpc('save_student_reading_section', {
+      p_pin: params.pin.trim(),
+      p_book_id: params.bookId,
+      p_section_id: params.sectionId,
+      p_answers: params.answers,
+      p_status: params.status,
+      p_time_spent_seconds: Math.max(0, Math.round(params.timeSpentSeconds)),
+    });
+    if (error) throw new Error(error.message);
+    const wrapped = data as { submission: ReadingSubmissionRecord };
+    return wrapped.submission;
+  },
+
+  async addStudentVocabByPin(params: {
+    pin: string;
+    word: string;
+    toeicMeaning: string;
+    commonTrapMeaning?: string;
+    partOfSpeech?: string;
+    exampleSentence?: string;
+    sourceLabel?: string;
+  }): Promise<VocabCardRecord> {
+    if (!useLiveSupabase()) {
+      return demoAddStudentVocabByPin(params);
+    }
+    const sb = getSupabaseClient()!;
+    const { data, error } = await sb.rpc('add_student_vocab_by_pin', {
+      p_pin: params.pin.trim(),
+      p_word: params.word.trim(),
+      p_toeic_meaning: params.toeicMeaning.trim(),
+      p_common_trap_meaning: params.commonTrapMeaning?.trim() ?? '',
+      p_part_of_speech: params.partOfSpeech?.trim() ?? '',
+      p_example_sentence: params.exampleSentence?.trim() ?? '',
+      p_source_label: params.sourceLabel?.trim() ?? 'Extensive Reading',
+    });
+    if (error) throw new Error(error.message);
+    return data as VocabCardRecord;
+  },
+
+  async seedEllisIslandBook(teacherId: string): Promise<{
+    book: ReadingBookRecord;
+    alreadyExisted: boolean;
+  }> {
+    if (!useLiveSupabase()) {
+      const snapBefore = loadDemoSnapshot();
+      const existed = (snapBefore.readingBooks ?? []).find(
+        (b) => b.title.trim().toLowerCase() === 'ellis island'
+      );
+      if (existed) return { book: existed, alreadyExisted: true };
+      const book = demoSeedEllisIslandBook();
+      return { book, alreadyExisted: false };
+    }
+
+    const sb = getSupabaseClient()!;
+    const { data: existingRows, error: checkErr } = await sb
+      .from('reading_books')
+      .select('*')
+      .ilike('title', 'Ellis Island')
+      .limit(1);
+
+    if (checkErr) {
+      throw new Error(
+        `Không thể kiểm tra bảng reading_books (${checkErr.message}). Hãy chạy file supabase/schema.sql trong SQL Editor trước.`
+      );
+    }
+
+    if (existingRows && existingRows.length > 0) {
+      return {
+        book: existingRows[0] as ReadingBookRecord,
+        alreadyExisted: true,
+      };
+    }
+
+    const seed = buildEllisIslandSeedBundle();
+    const { data: insertedBook, error: bErr } = await sb
+      .from('reading_books')
+      .insert({
+        teacher_id: teacherId,
+        title: seed.book.title,
+        level: seed.book.level,
+        description: seed.book.description,
+        cover_url: seed.book.cover_url,
+        status: 'published',
+        show_answers_after_submit: true,
+        assigned_student_ids: [],
+      })
+      .select()
+      .single();
+
+    if (bErr || !insertedBook) {
+      throw new Error(bErr?.message || 'Không thể tạo sách Ellis Island.');
+    }
+
+    const sectionIdMap = new Map<string, string>();
+    for (const sec of seed.sections) {
+      const { data: secRow, error: sErr } = await sb
+        .from('reading_sections')
+        .insert({
+          book_id: insertedBook.id,
+          category: sec.category,
+          title: sec.title,
+          sort_order: sec.sort_order,
+          is_unlocked: sec.is_unlocked,
+        })
+        .select()
+        .single();
+      if (sErr || !secRow) {
+        throw new Error(sErr?.message || `Lỗi tạo mục ${sec.title}.`);
+      }
+      sectionIdMap.set(sec.id, secRow.id as string);
+    }
+
+    const activityInserts = seed.activities.map((act) => ({
+      section_id: sectionIdMap.get(act.section_id)!,
+      sort_order: act.sort_order,
+      title: act.title ?? null,
+      instruction: act.instruction,
+      activity_type: act.activity_type,
+      grading_mode: act.grading_mode,
+      payload: act.payload,
+      answer_key: act.answer_key,
+    }));
+
+    const { error: aErr } = await sb.from('reading_activities').insert(activityInserts);
+    if (aErr) throw new Error(aErr.message);
+
+    return {
+      book: insertedBook as ReadingBookRecord,
+      alreadyExisted: false,
+    };
+  },
+
+  async upsertReadingBook(
+    teacherId: string,
+    book: Omit<ReadingBookRecord, 'id' | 'created_at'> & { id?: string }
+  ): Promise<ReadingBookRecord> {
+    if (!useLiveSupabase()) {
+      return demoUpsertReadingBook(book);
+    }
+    const sb = getSupabaseClient()!;
+    const payload = {
+      teacher_id: teacherId,
+      title: book.title.trim(),
+      level: book.level ?? null,
+      description: book.description ?? null,
+      cover_url: book.cover_url ?? null,
+      status: book.status,
+      show_answers_after_submit: book.show_answers_after_submit ?? true,
+      assigned_student_ids: book.assigned_student_ids ?? [],
+    };
+    if (book.id) {
+      const { data, error } = await sb
+        .from('reading_books')
+        .update(payload)
+        .eq('id', book.id)
+        .select()
+        .single();
+      if (error) throw new Error(error.message);
+      return data as ReadingBookRecord;
+    }
+    const { data, error } = await sb
+      .from('reading_books')
+      .insert(payload)
+      .select()
+      .single();
+    if (error) throw new Error(error.message);
+    return data as ReadingBookRecord;
+  },
+
+  async deleteReadingBook(bookId: string): Promise<void> {
+    if (!useLiveSupabase()) {
+      demoDeleteReadingBook(bookId);
+      return;
+    }
+    const sb = getSupabaseClient()!;
+    const { error } = await sb.from('reading_books').delete().eq('id', bookId);
+    if (error) throw new Error(error.message);
+  },
+
+  async upsertReadingSection(
+    section: Omit<ReadingSectionRecord, 'id'> & { id?: string }
+  ): Promise<ReadingSectionRecord> {
+    if (!useLiveSupabase()) {
+      return demoUpsertReadingSection(section);
+    }
+    const sb = getSupabaseClient()!;
+    const payload = {
+      book_id: section.book_id,
+      category: section.category,
+      title: section.title.trim(),
+      sort_order: section.sort_order,
+      is_unlocked: section.is_unlocked,
+    };
+    if (section.id) {
+      const { data, error } = await sb
+        .from('reading_sections')
+        .update(payload)
+        .eq('id', section.id)
+        .select()
+        .single();
+      if (error) throw new Error(error.message);
+      return data as ReadingSectionRecord;
+    }
+    const { data, error } = await sb
+      .from('reading_sections')
+      .insert(payload)
+      .select()
+      .single();
+    if (error) throw new Error(error.message);
+    return data as ReadingSectionRecord;
+  },
+
+  async deleteReadingSection(sectionId: string): Promise<void> {
+    if (!useLiveSupabase()) {
+      demoDeleteReadingSection(sectionId);
+      return;
+    }
+    const sb = getSupabaseClient()!;
+    const { error } = await sb.from('reading_sections').delete().eq('id', sectionId);
+    if (error) throw new Error(error.message);
+  },
+
+  async updateReadingActivityAnswerKey(
+    activityId: string,
+    answerKey: ReadingAnswerKey
+  ): Promise<ReadingActivityRecord> {
+    if (!useLiveSupabase()) {
+      return demoUpdateReadingActivityAnswerKey(activityId, answerKey);
+    }
+    const sb = getSupabaseClient()!;
+    const { data, error } = await sb
+      .from('reading_activities')
+      .update({ answer_key: answerKey })
+      .eq('id', activityId)
+      .select()
+      .single();
+    if (error) throw new Error(error.message);
+
+    // Tự động tính lại auto_score cho các bài nộp hiện có của section này
+    const updatedAct = data as ReadingActivityRecord;
+    const [secActsRes, subsRes] = await Promise.all([
+      sb.from('reading_activities').select('*').eq('section_id', updatedAct.section_id),
+      sb.from('reading_submissions').select('*').eq('section_id', updatedAct.section_id),
+    ]);
+
+    if (!secActsRes.error && !subsRes.error && subsRes.data && subsRes.data.length > 0) {
+      const secActs = (secActsRes.data ?? []) as ReadingActivityRecord[];
+      for (const sub of subsRes.data as ReadingSubmissionRecord[]) {
+        const evalRes = evaluateReadingSection(secActs, sub.answers ?? {});
+        await sb
+          .from('reading_submissions')
+          .update({
+            auto_score: evalRes.autoScore,
+            auto_total: evalRes.autoTotal,
+          })
+          .eq('id', sub.id);
+      }
+    }
+
+    return updatedAct;
+  },
+
+  async reviewReadingSubmission(params: {
+    submissionId: string;
+    teacherFeedback: string;
+    teacherItemNotes: Record<string, string>;
+  }): Promise<ReadingSubmissionRecord> {
+    if (!useLiveSupabase()) {
+      return demoReviewReadingSubmission(params);
+    }
+    const sb = getSupabaseClient()!;
+    const nowIso = new Date().toISOString();
+    const { data, error } = await sb
+      .from('reading_submissions')
+      .update({
+        status: 'reviewed',
+        teacher_feedback: params.teacherFeedback.trim() || null,
+        teacher_item_notes: params.teacherItemNotes,
+        reviewed_at: nowIso,
+        updated_at: nowIso,
+      })
+      .eq('id', params.submissionId)
+      .select()
+      .single();
+    if (error) throw new Error(error.message);
+    return data as ReadingSubmissionRecord;
+  },
+
+  async resetReadingSubmission(studentId: string, sectionId: string): Promise<void> {
+    if (!useLiveSupabase()) {
+      demoResetReadingSubmission(studentId, sectionId);
+      return;
+    }
+    const sb = getSupabaseClient()!;
+    const { error } = await sb
+      .from('reading_submissions')
+      .delete()
+      .eq('student_id', studentId)
+      .eq('section_id', sectionId);
+    if (error) throw new Error(error.message);
   },
 
   // --------------------------------------------------------------------------

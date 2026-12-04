@@ -1,0 +1,1248 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  AlertCircle,
+  BookOpen,
+  CheckCircle2,
+  Clock,
+  Copy,
+  Eye,
+  Key,
+  Lock,
+  MessageSquareQuote,
+  Plus,
+  RotateCcw,
+  Save,
+  Settings2,
+  Sparkles,
+  Trash2,
+  Unlock,
+  Users,
+  X,
+} from 'lucide-react';
+import { dataService } from '../../services/dataService';
+import {
+  READING_CATEGORY_LABELS,
+  ReadingActivityRecord,
+  ReadingAnswerKey,
+  ReadingBookRecord,
+  ReadingBookStatus,
+  ReadingSectionCategory,
+  ReadingSectionRecord,
+  ReadingStudentActivityAnswer,
+  ReadingSubmissionRecord,
+  VocabCardRecord,
+  WorkspaceSnapshot,
+} from '../../types';
+import { buildStudentHubLink } from '../../utils/routing';
+import { ReadingActivityRenderer } from '../reading/ReadingActivityRenderer';
+import { ConfirmModal } from '../ui/ConfirmModal';
+import { Modal } from '../ui/Modal';
+import { HighlightVocabContainer } from '../vocab/HighlightVocabContainer';
+import { QuickAddVocabDraft, QuickAddVocabModal } from '../vocab/QuickAddVocabModal';
+
+interface TeacherReadingTabProps {
+  teacherId: string;
+  workspace: WorkspaceSnapshot;
+  onReloadWorkspace: () => Promise<void>;
+  onSaveVocabCard: (
+    card: Omit<VocabCardRecord, 'id' | 'created_at'> & { id?: string }
+  ) => Promise<void>;
+  onNotify: (msg: string, type?: 'success' | 'info' | 'error') => void;
+}
+
+function shortSectionBadgeTitle(title: string): string {
+  const m = title.match(/^Chapter\s+(\d+)$/i);
+  if (m) return `Ch.${m[1]}`;
+  if (/Think Ahead/i.test(title)) return 'Think';
+  if (/Vocabulary/i.test(title)) return 'Vocab';
+  if (/Language/i.test(title)) return 'Lang';
+  if (/Discussion/i.test(title)) return 'Discuss';
+  if (/Project/i.test(title)) return 'Project';
+  return title.length > 10 ? `${title.slice(0, 9)}…` : title;
+}
+
+export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
+  teacherId,
+  workspace,
+  onReloadWorkspace,
+  onSaveVocabCard,
+  onNotify,
+}) => {
+  const books = workspace.readingBooks ?? [];
+  const sections = workspace.readingSections ?? [];
+  const activities = workspace.readingActivities ?? [];
+  const submissions = workspace.readingSubmissions ?? [];
+  const students = workspace.students;
+
+  const [selectedBookId, setSelectedBookId] = useState<string>(books[0]?.id ?? '');
+  const [subTab, setSubTab] = useState<'tracker' | 'editor'>('tracker');
+  const [seeding, setSeeding] = useState(false);
+
+  // Editor states
+  const [selectedEditorSecId, setSelectedEditorSecId] = useState<string>('');
+  const [keyDrafts, setKeyDrafts] = useState<Record<string, ReadingStudentActivityAnswer>>({});
+  const [savingKeyId, setSavingKeyId] = useState<string | null>(null);
+
+  // Add Book / Add Section Modals
+  const [bookModalOpen, setBookModalOpen] = useState(false);
+  const [newBookTitle, setNewBookTitle] = useState('');
+  const [newBookLevel, setNewBookLevel] = useState('Graded Reader • A2 / B1');
+  const [newBookDesc, setNewBookDesc] = useState('');
+
+  const [sectionModalOpen, setSectionModalOpen] = useState(false);
+  const [newSecTitle, setNewSecTitle] = useState('');
+  const [newSecCat, setNewSecCat] = useState<ReadingSectionCategory>('chapter_check');
+
+  const [deleteBookTarget, setDeleteBookTarget] = useState<ReadingBookRecord | null>(null);
+
+  // Review Drawer State
+  const [reviewCell, setReviewCell] = useState<{
+    studentId: string;
+    sectionId: string;
+  } | null>(null);
+  const [feedbackDraft, setFeedbackDraft] = useState('');
+  const [itemNotesDraft, setItemNotesDraft] = useState<Record<string, string>>({});
+  const [savingReview, setSavingReview] = useState(false);
+  const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
+
+  // Highlight-to-Add Vocab inside Review Drawer
+  const [quickVocabDraft, setQuickVocabDraft] = useState<QuickAddVocabDraft | null>(null);
+
+  useEffect(() => {
+    if (!selectedBookId && books[0]) {
+      setSelectedBookId(books[0].id);
+    } else if (selectedBookId && !books.some((b) => b.id === selectedBookId)) {
+      setSelectedBookId(books[0]?.id ?? '');
+    }
+  }, [books, selectedBookId]);
+
+  const selectedBook = useMemo(
+    () => books.find((b) => b.id === selectedBookId) ?? null,
+    [books, selectedBookId]
+  );
+
+  const bookSections = useMemo(
+    () =>
+      sections
+        .filter((s) => s.book_id === selectedBookId)
+        .sort((a, b) => a.sort_order - b.sort_order),
+    [sections, selectedBookId]
+  );
+
+  useEffect(() => {
+    if (bookSections.length === 0) {
+      setSelectedEditorSecId('');
+      return;
+    }
+    if (!selectedEditorSecId || !bookSections.some((s) => s.id === selectedEditorSecId)) {
+      setSelectedEditorSecId(bookSections[0].id);
+    }
+  }, [bookSections, selectedEditorSecId]);
+
+  const editorActivities = useMemo(
+    () =>
+      activities
+        .filter((a) => a.section_id === selectedEditorSecId)
+        .sort((a, b) => a.sort_order - b.sort_order),
+    [activities, selectedEditorSecId]
+  );
+
+  useEffect(() => {
+    const nextDrafts: Record<string, ReadingStudentActivityAnswer> = {};
+    for (const act of editorActivities) {
+      if (act.answer_key !== null && act.answer_key !== undefined) {
+        nextDrafts[act.id] = act.answer_key as ReadingStudentActivityAnswer;
+      }
+    }
+    setKeyDrafts(nextDrafts);
+  }, [editorActivities]);
+
+  const handleSeedEllisIsland = async () => {
+    setSeeding(true);
+    try {
+      const res = await dataService.seedEllisIslandBook(teacherId);
+      await onReloadWorkspace();
+      setSelectedBookId(res.book.id);
+      onNotify(
+        res.alreadyExisted
+          ? 'Cuốn sách "Ellis Island" đã có sẵn trong tủ sách (không tạo trùng lặp).'
+          : 'Đã nạp thành công trọn bộ 14 mục bài tập sách "Ellis Island"!'
+      );
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : 'Không thể nạp sách Ellis Island.',
+        'error'
+      );
+    } finally {
+      setSeeding(false);
+    }
+  };
+
+  const handleToggleBookStatus = async (book: ReadingBookRecord) => {
+    const nextStatus: ReadingBookStatus =
+      book.status === 'published' ? 'draft' : 'published';
+    try {
+      await dataService.upsertReadingBook(teacherId, {
+        ...book,
+        status: nextStatus,
+      });
+      await onReloadWorkspace();
+      onNotify(
+        nextStatus === 'published'
+          ? `Đã mở xuất bản sách "${book.title}" cho học sinh.`
+          : `Đã chuyển sách "${book.title}" về Bản nháp.`
+      );
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Lỗi cập nhật trạng thái sách.', 'error');
+    }
+  };
+
+  const handleToggleAssignedStudent = async (book: ReadingBookRecord, stuId: string) => {
+    const current = book.assigned_student_ids ?? [];
+    const next = current.includes(stuId)
+      ? current.filter((id) => id !== stuId)
+      : [...current, stuId];
+    try {
+      await dataService.upsertReadingBook(teacherId, {
+        ...book,
+        assigned_student_ids: next,
+      });
+      await onReloadWorkspace();
+      onNotify('Đã cập nhật danh sách học sinh được giao sách.');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Lỗi cập nhật học sinh.', 'error');
+    }
+  };
+
+  const handleToggleSectionLock = async (sec: ReadingSectionRecord) => {
+    try {
+      await dataService.upsertReadingSection({
+        ...sec,
+        is_unlocked: !sec.is_unlocked,
+      });
+      await onReloadWorkspace();
+      onNotify(
+        !sec.is_unlocked
+          ? `Đã mở khóa mục "${sec.title}".`
+          : `Đã khóa tạm thời mục "${sec.title}".`
+      );
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Lỗi khóa/mở chương.', 'error');
+    }
+  };
+
+  const handleSaveAnswerKey = async (act: ReadingActivityRecord, clear = false) => {
+    setSavingKeyId(act.id);
+    try {
+      const nextKey: ReadingAnswerKey = clear
+        ? null
+        : ((keyDrafts[act.id] ?? null) as ReadingAnswerKey);
+      await dataService.updateReadingActivityAnswerKey(act.id, nextKey);
+      await onReloadWorkspace();
+      onNotify(
+        clear
+          ? `Đã xóa đáp án của "${act.title || act.instruction.slice(0, 28)}".`
+          : `Đã lưu đáp án chuẩn & tự động chấm lại các bài nộp của mục này!`
+      );
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Lỗi lưu đáp án.', 'error');
+    } finally {
+      setSavingKeyId(null);
+    }
+  };
+
+  const handleCreateBook = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newBookTitle.trim()) return;
+    try {
+      const created = await dataService.upsertReadingBook(teacherId, {
+        title: newBookTitle.trim(),
+        level: newBookLevel.trim() || null,
+        description: newBookDesc.trim() || null,
+        cover_url: null,
+        status: 'draft',
+        show_answers_after_submit: true,
+        assigned_student_ids: [],
+      });
+      await onReloadWorkspace();
+      setSelectedBookId(created.id);
+      setSubTab('editor');
+      setBookModalOpen(false);
+      setNewBookTitle('');
+      setNewBookDesc('');
+      onNotify(`Đã tạo đầu sách mới "${created.title}".`);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Không thể tạo sách.', 'error');
+    }
+  };
+
+  const handleCreateSection = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedBook || !newSecTitle.trim()) return;
+    try {
+      const nextSort =
+        bookSections.reduce((m, s) => Math.max(m, s.sort_order), 0) + 1;
+      const created = await dataService.upsertReadingSection({
+        book_id: selectedBook.id,
+        category: newSecCat,
+        title: newSecTitle.trim(),
+        sort_order: nextSort,
+        is_unlocked: true,
+      });
+      await onReloadWorkspace();
+      setSelectedEditorSecId(created.id);
+      setSectionModalOpen(false);
+      setNewSecTitle('');
+      onNotify(`Đã thêm mục "${created.title}".`);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Không thể thêm mục.', 'error');
+    }
+  };
+
+  const openReviewDrawer = (studentId: string, sectionId: string) => {
+    const sub = submissions.find(
+      (s) => s.student_id === studentId && s.section_id === sectionId
+    );
+    setFeedbackDraft(sub?.teacher_feedback ?? '');
+    setItemNotesDraft(sub?.teacher_item_notes ?? {});
+    setReviewCell({ studentId, sectionId });
+  };
+
+  const handleCopyZaloProgress = (stuId: string) => {
+    if (!selectedBook) return;
+    const stu = students.find((s) => s.id === stuId);
+    if (!stu) return;
+    const stuSubs = submissions.filter(
+      (s) =>
+        s.book_id === selectedBook.id &&
+        s.student_id === stu.id &&
+        (s.status === 'submitted' || s.status === 'reviewed')
+    );
+    const totalAutoScore = stuSubs.reduce((sum, s) => sum + (s.auto_score ?? 0), 0);
+    const totalAutoPossible = stuSubs.reduce((sum, s) => sum + (s.auto_total ?? 0), 0);
+    const avgPct =
+      totalAutoPossible > 0
+        ? `${Math.round((totalAutoScore / totalAutoPossible) * 100)}% (${totalAutoScore}/${totalAutoPossible} câu tự động)`
+        : 'Đang cập nhật';
+    const latestNote =
+      stuSubs
+        .filter((s) => s.teacher_feedback?.trim())
+        .sort((a, b) => b.updated_at.localeCompare(a.updated_at))[0]
+        ?.teacher_feedback ?? '';
+
+    const msg =
+      `📚 Báo cáo Đọc mở rộng (${selectedBook.title}) — Học sinh: ${stu.name}\n` +
+      `• Tiến độ hoàn thành: ${stuSubs.length}/${bookSections.length} mục\n` +
+      `• Kết quả bài tập đọc hiểu: ${avgPct}\n` +
+      (latestNote ? `• Nhận xét của giáo viên: ${latestNote}\n` : '') +
+      `• Link tự học tiếp: ${buildStudentHubLink()} (PIN: ${stu.pin_code})`;
+
+    navigator.clipboard
+      ?.writeText(msg)
+      .then(() => onNotify(`Đã copy báo cáo đọc sách của ${stu.name} để gửi Zalo!`))
+      .catch(() => onNotify(msg, 'info'));
+  };
+
+  // Active Review Drawer Computed Data
+  const activeReviewStudent = reviewCell
+    ? students.find((s) => s.id === reviewCell.studentId) ?? null
+    : null;
+  const activeReviewSection = reviewCell
+    ? bookSections.find((s) => s.id === reviewCell.sectionId) ?? null
+    : null;
+  const activeReviewSub: ReadingSubmissionRecord | null = reviewCell
+    ? submissions.find(
+        (s) =>
+          s.student_id === reviewCell.studentId && s.section_id === reviewCell.sectionId
+      ) ?? null
+    : null;
+  const activeReviewActivities = useMemo(
+    () =>
+      reviewCell
+        ? activities
+            .filter((a) => a.section_id === reviewCell.sectionId)
+            .sort((a, b) => a.sort_order - b.sort_order)
+        : [],
+    [activities, reviewCell]
+  );
+
+  const handleSaveTeacherReview = async () => {
+    if (!activeReviewSub) return;
+    setSavingReview(true);
+    try {
+      await dataService.reviewReadingSubmission({
+        submissionId: activeReviewSub.id,
+        teacherFeedback: feedbackDraft,
+        teacherItemNotes: itemNotesDraft,
+      });
+      await onReloadWorkspace();
+      onNotify('Đã lưu nhận xét & đánh dấu Đã chấm!');
+      setReviewCell(null);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Lỗi lưu nhận xét.', 'error');
+    } finally {
+      setSavingReview(false);
+    }
+  };
+
+  const handleResetSubmission = async () => {
+    if (!reviewCell) return;
+    try {
+      await dataService.resetReadingSubmission(reviewCell.studentId, reviewCell.sectionId);
+      await onReloadWorkspace();
+      setResetConfirmOpen(false);
+      setReviewCell(null);
+      onNotify('Đã đặt lại dữ liệu mục này của học sinh.', 'info');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Không thể reset mục này.', 'error');
+    }
+  };
+
+  const hasEllisIsland = books.some(
+    (b) => b.title.trim().toLowerCase() === 'ellis island'
+  );
+
+  return (
+    <div className="space-y-5">
+      {/* Top Header & Actions */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold text-slate-900 tracking-tight">
+            Đọc mở rộng (Extensive Reading)
+          </h1>
+          <p className="text-sm text-slate-500 mt-0.5">
+            Giao sách đọc phân cấp theo chương, chấm bài nghiên cứu/thảo luận &amp; cài đáp án trực quan
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {!hasEllisIsland ? (
+            <button
+              type="button"
+              disabled={seeding}
+              onClick={() => void handleSeedEllisIsland()}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-xs sm:text-sm font-semibold text-white disabled:opacity-50"
+            >
+              <Sparkles className="w-4 h-4" />
+              <span>
+                {seeding ? 'Đang nạp 14 mục...' : 'Nạp dữ liệu mẫu sách Ellis Island'}
+              </span>
+            </button>
+          ) : null}
+
+          {selectedBook ? (
+            <button
+              type="button"
+              onClick={() => {
+                const url = buildStudentHubLink({
+                  preview: true,
+                  studentId: students[0]?.id ?? null,
+                  bookId: selectedBook.id,
+                });
+                window.open(url, '_blank', 'noopener');
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-300 text-xs sm:text-sm font-semibold text-amber-950"
+            >
+              <Eye className="w-4 h-4" />
+              <span>Xem thử (Preview)</span>
+            </button>
+          ) : null}
+
+          <button
+            type="button"
+            onClick={() => setBookModalOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-xs sm:text-sm font-medium text-white"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Thêm sách mới</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Empty Bookshelf State */}
+      {books.length === 0 ? (
+        <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center space-y-4">
+          <div className="w-12 h-12 rounded-2xl bg-indigo-100 text-indigo-600 flex items-center justify-center mx-auto">
+            <BookOpen className="w-6 h-6" />
+          </div>
+          <div className="space-y-1 max-w-lg mx-auto">
+            <h2 className="text-base font-bold text-slate-900">
+              Chưa có cuốn sách Extensive Reading nào trên hệ thống
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-500">
+              Bấm nút bên dưới để nạp tự động toàn bộ 14 mục bài tập của cuốn sách mẫu <b>&ldquo;Ellis Island&rdquo;</b> (Think Ahead, Chapter 1–9, Vocabulary, Language, Discussion &amp; Project).
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={seeding}
+            onClick={() => void handleSeedEllisIsland()}
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-sm font-bold text-white disabled:opacity-50"
+          >
+            <Sparkles className="w-4 h-4" />
+            <span>{seeding ? 'Đang khởi tạo Ellis Island...' : 'Nạp ngay sách mẫu "Ellis Island"'}</span>
+          </button>
+        </div>
+      ) : selectedBook ? (
+        <>
+          {/* Book Selector & Sub-Tab Bar */}
+          <div className="bg-white border border-slate-200 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <label className="text-xs font-bold text-slate-500 uppercase">Đầu sách:</label>
+              <select
+                value={selectedBook.id}
+                onChange={(e) => setSelectedBookId(e.target.value)}
+                className="px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-sm font-bold text-slate-900"
+              >
+                {books.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.title} ({b.status === 'published' ? 'Đã xuất bản' : 'Bản nháp'})
+                  </option>
+                ))}
+              </select>
+
+              <button
+                type="button"
+                onClick={() => void handleToggleBookStatus(selectedBook)}
+                className={`px-2.5 py-1 rounded-full text-xs font-bold border transition-colors ${
+                  selectedBook.status === 'published'
+                    ? 'bg-emerald-50 text-emerald-700 border-emerald-300 hover:bg-emerald-100'
+                    : 'bg-slate-100 text-slate-700 border-slate-300 hover:bg-slate-200'
+                }`}
+              >
+                {selectedBook.status === 'published' ? '✓ Published (Đang mở)' : 'Draft (Đang ẩn)'}
+              </button>
+            </div>
+
+            <div className="inline-flex bg-slate-100 p-0.5 rounded-xl border border-slate-200">
+              <button
+                type="button"
+                onClick={() => setSubTab('tracker')}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                  subTab === 'tracker'
+                    ? 'bg-white text-indigo-700 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Users className="w-3.5 h-3.5" />
+                <span>Ma trận Tiến độ &amp; Chấm bài</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setSubTab('editor')}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                  subTab === 'editor'
+                    ? 'bg-white text-indigo-700 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Key className="w-3.5 h-3.5" />
+                <span>Khóa/Mở Chương &amp; Cài Đáp án</span>
+              </button>
+            </div>
+          </div>
+
+          {/* ================================================================ */}
+          {/* SUB-TAB 1: PROGRESS MATRIX & REVIEW                              */}
+          {/* ================================================================ */}
+          {subTab === 'tracker' ? (
+            <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+                <span>
+                  Nhấp vào bất kỳ ô mục nào của học sinh để xem chi tiết bài làm, chấm câu hỏi mở hoặc gửi nhận xét.
+                </span>
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="inline-flex items-center gap-1">
+                    <span className="w-2.5 h-2.5 rounded-xs bg-slate-100 border border-slate-300" />
+                    Chưa làm
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <span className="w-2.5 h-2.5 rounded-xs bg-amber-100 border border-amber-400" />
+                    Đang làm
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <span className="w-2.5 h-2.5 rounded-xs bg-blue-100 border border-blue-400" />
+                    Đã nộp
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <span className="w-2 h-2 rounded-full bg-orange-500" />
+                    Chờ GV nhận xét
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <span className="w-2.5 h-2.5 rounded-xs bg-emerald-100 border border-emerald-500" />
+                    GV đã chấm
+                  </span>
+                </div>
+              </div>
+
+              {students.length === 0 ? (
+                <div className="p-8 text-center text-sm text-slate-500">
+                  Chưa có hồ sơ học sinh nào.
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {students.map((stu) => {
+                    const stuSubs = submissions.filter(
+                      (s) => s.book_id === selectedBook.id && s.student_id === stu.id
+                    );
+                    const subBySec = new Map(stuSubs.map((s) => [s.section_id, s]));
+                    const completedCount = stuSubs.filter(
+                      (s) => s.status === 'submitted' || s.status === 'reviewed'
+                    ).length;
+                    const totalMinutes = Math.max(
+                      0,
+                      Math.round(
+                        stuSubs.reduce((acc, s) => acc + (s.time_spent_seconds ?? 0), 0) / 60
+                      )
+                    );
+                    const latestSub = [...stuSubs].sort((a, b) =>
+                      b.updated_at.localeCompare(a.updated_at)
+                    )[0];
+                    const pct =
+                      bookSections.length > 0
+                        ? Math.round((completedCount / bookSections.length) * 100)
+                        : 0;
+
+                    return (
+                      <div
+                        key={stu.id}
+                        className="p-4 rounded-2xl border border-slate-200 bg-slate-50/40 space-y-3"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          <div className="space-y-1">
+                            <div className="flex items-center gap-2">
+                              <span className="text-sm font-extrabold text-slate-900">
+                                {stu.name}
+                              </span>
+                              <span className="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-[11px] font-bold tabular-nums">
+                                {completedCount}/{bookSections.length} mục ({pct}%)
+                              </span>
+                            </div>
+                            <div className="text-xs text-slate-500 flex flex-wrap items-center gap-3">
+                              <span className="inline-flex items-center gap-1">
+                                <Clock className="w-3.5 h-3.5" />
+                                Tổng thời gian: <b>{totalMinutes} phút</b>
+                              </span>
+                              {latestSub ? (
+                                <span>
+                                  • Hoạt động gần nhất:{' '}
+                                  {new Date(latestSub.updated_at).toLocaleString('vi-VN', {
+                                    day: '2-digit',
+                                    month: '2-digit',
+                                    hour: '2-digit',
+                                    minute: '2-digit',
+                                  })}
+                                </span>
+                              ) : null}
+                            </div>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => handleCopyZaloProgress(stu.id)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-indigo-50 hover:border-indigo-200 text-xs font-semibold text-indigo-700"
+                          >
+                            <Copy className="w-3.5 h-3.5" />
+                            <span>Copy tóm tắt tiến độ đọc gửi Zalo</span>
+                          </button>
+                        </div>
+
+                        {/* Progress Bar */}
+                        <div className="h-2 rounded-full bg-slate-200/80 overflow-hidden">
+                          <div
+                            style={{ width: `${pct}%` }}
+                            className="h-full rounded-full bg-indigo-600 transition-all"
+                          />
+                        </div>
+
+                        {/* Section Matrix Cells */}
+                        <div className="flex flex-wrap gap-1.5 pt-1">
+                          {bookSections.map((sec) => {
+                            const sub = subBySec.get(sec.id);
+                            const secActs = activities.filter((a) => a.section_id === sec.id);
+                            const hasOpenReview = secActs.some(
+                              (a) => a.grading_mode === 'teacher_review'
+                            );
+                            const needsReview =
+                              sub?.status === 'submitted' && hasOpenReview;
+
+                            let cellClass =
+                              'bg-white border-slate-200 text-slate-500 hover:border-slate-400';
+                            if (sub?.status === 'reviewed') {
+                              cellClass =
+                                'bg-emerald-100 border-emerald-400 text-emerald-950 font-bold';
+                            } else if (sub?.status === 'submitted') {
+                              cellClass =
+                                'bg-blue-100 border-blue-400 text-blue-950 font-bold';
+                            } else if (sub?.status === 'in_progress') {
+                              cellClass =
+                                'bg-amber-100 border-amber-400 text-amber-950 font-semibold';
+                            }
+
+                            return (
+                              <button
+                                key={sec.id}
+                                type="button"
+                                onClick={() => openReviewDrawer(stu.id, sec.id)}
+                                title={`${sec.title} • ${
+                                  sub
+                                    ? sub.status === 'reviewed'
+                                      ? 'Đã chấm'
+                                      : sub.status === 'submitted'
+                                        ? `Đã nộp (${sub.auto_score}/${sub.auto_total})`
+                                        : 'Đang làm dở'
+                                    : 'Chưa làm'
+                                }`}
+                                className={`relative px-2.5 py-1.5 rounded-lg border text-[11px] transition-all ${cellClass}`}
+                              >
+                                <span>{shortSectionBadgeTitle(sec.title)}</span>
+                                {sub && sub.auto_total > 0 && sub.status !== 'in_progress' ? (
+                                  <span className="ml-1 opacity-80 tabular-nums">
+                                    {sub.auto_score}/{sub.auto_total}
+                                  </span>
+                                ) : null}
+                                {needsReview ? (
+                                  <span
+                                    title="Đang chờ giáo viên nhận xét bài mở"
+                                    className="w-2.5 h-2.5 rounded-full bg-orange-500 ring-2 ring-white absolute -top-1 -right-1"
+                                  />
+                                ) : null}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          ) : (
+            /* ============================================================== */
+            /* SUB-TAB 2: BOOK SETTINGS, UNLOCK TOGGLES & ANSWER KEY SETUP    */
+            /* ============================================================== */
+            <div className="space-y-4">
+              {/* Book Assignment & Settings Bar */}
+              <div className="bg-white border border-slate-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-3 text-xs">
+                  <span className="inline-flex items-center gap-1 font-bold text-slate-700">
+                    <Settings2 className="w-4 h-4 text-indigo-600" />
+                    <span>Giao sách cho học sinh:</span>
+                  </span>
+
+                  <span className="text-slate-500">
+                    {(selectedBook.assigned_student_ids ?? []).length === 0
+                      ? 'Đang mở cho Tất cả học sinh'
+                      : `Chỉ mở cho ${selectedBook.assigned_student_ids.length} học sinh đã chọn`}
+                  </span>
+
+                  {students.map((stu) => {
+                    const checked = (selectedBook.assigned_student_ids ?? []).includes(stu.id);
+                    return (
+                      <label
+                        key={stu.id}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200 cursor-pointer"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() =>
+                            void handleToggleAssignedStudent(selectedBook, stu.id)
+                          }
+                          className="rounded border-slate-300 text-indigo-600"
+                        />
+                        <span className="font-semibold text-slate-700">{stu.name}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setSectionModalOpen(true)}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-xs font-bold text-indigo-700"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Thêm chương mới</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setDeleteBookTarget(selectedBook)}
+                    className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                    title="Xóa đầu sách này"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                {/* Left: Sections & Lock/Unlock Toggles */}
+                <div className="lg:col-span-4 bg-white border border-slate-200 rounded-2xl p-3.5 space-y-2 max-h-[75vh] overflow-y-auto">
+                  <div className="px-2 pb-1 text-xs font-extrabold uppercase tracking-wider text-slate-500">
+                    Mục lục ({bookSections.length} mục)
+                  </div>
+
+                  {bookSections.map((sec) => {
+                    const secActs = activities.filter((a) => a.section_id === sec.id);
+                    const missingKeysCount = secActs.filter(
+                      (a) =>
+                        a.grading_mode === 'auto' &&
+                        (a.answer_key === null || a.answer_key === undefined)
+                    ).length;
+                    const active = sec.id === selectedEditorSecId;
+
+                    return (
+                      <div
+                        key={sec.id}
+                        onClick={() => setSelectedEditorSecId(sec.id)}
+                        className={`p-2.5 rounded-xl border flex items-center justify-between gap-2 cursor-pointer transition-all ${
+                          active
+                            ? 'bg-indigo-50 border-indigo-400'
+                            : 'bg-white border-slate-200 hover:bg-slate-50'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="text-xs font-extrabold text-slate-900 truncate">
+                            {sec.title}
+                          </div>
+                          <div className="flex items-center gap-1.5 text-[10px] mt-0.5">
+                            <span className="text-slate-500">
+                              {READING_CATEGORY_LABELS[sec.category]}
+                            </span>
+                            {missingKeysCount > 0 ? (
+                              <span className="px-1.5 py-0.2 rounded bg-amber-100 text-amber-800 font-bold">
+                                Chờ cài {missingKeysCount} đáp án
+                              </span>
+                            ) : (
+                              <span className="text-emerald-700 font-semibold">
+                                ✓ Đủ cấu hình
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void handleToggleSectionLock(sec);
+                          }}
+                          title={
+                            sec.is_unlocked
+                              ? 'Đang mở cho học sinh (Bấm để khóa tạm thời)'
+                              : 'Đang khóa (Bấm để mở khóa cho học sinh)'
+                          }
+                          className={`p-1.5 rounded-lg border transition-colors shrink-0 ${
+                            sec.is_unlocked
+                              ? 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100'
+                              : 'bg-slate-100 border-slate-300 text-slate-500 hover:bg-slate-200'
+                          }`}
+                        >
+                          {sec.is_unlocked ? (
+                            <Unlock className="w-3.5 h-3.5" />
+                          ) : (
+                            <Lock className="w-3.5 h-3.5" />
+                          )}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Right: Interactive Answer Key Setup */}
+                <div className="lg:col-span-8 space-y-4">
+                  {editorActivities.length === 0 ? (
+                    <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center text-xs text-slate-500">
+                      Mục này chưa có bài tập nào.
+                    </div>
+                  ) : (
+                    editorActivities.map((act) => {
+                      const isAuto = act.grading_mode === 'auto';
+                      const hasSavedKey =
+                        act.answer_key !== null && act.answer_key !== undefined;
+
+                      return (
+                        <div key={act.id} className="space-y-2">
+                          <ReadingActivityRenderer
+                            activity={act}
+                            mode={isAuto ? 'key_editor' : 'review'}
+                            value={keyDrafts[act.id]}
+                            onChange={(next) =>
+                              setKeyDrafts((prev) => ({ ...prev, [act.id]: next }))
+                            }
+                            showTeacherSamples
+                          />
+
+                          {isAuto ? (
+                            <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-indigo-50/70 border border-indigo-200 text-xs">
+                              <span className="inline-flex items-center gap-1.5 font-semibold text-indigo-900">
+                                {hasSavedKey ? (
+                                  <>
+                                    <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                                    <span>Đã cài đáp án tự động cho bài này</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <AlertCircle className="w-4 h-4 text-amber-600" />
+                                    <span>
+                                      Hãy chọn đáp án đúng trực tiếp ở khung trên rồi bấm Lưu đáp án
+                                    </span>
+                                  </>
+                                )}
+                              </span>
+
+                              <div className="flex items-center gap-2">
+                                {hasSavedKey ? (
+                                  <button
+                                    type="button"
+                                    disabled={savingKeyId === act.id}
+                                    onClick={() => void handleSaveAnswerKey(act, true)}
+                                    className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-slate-600 hover:text-rose-600 font-semibold"
+                                  >
+                                    Xóa đáp án
+                                  </button>
+                                ) : null}
+                                <button
+                                  type="button"
+                                  disabled={savingKeyId === act.id}
+                                  onClick={() => void handleSaveAnswerKey(act, false)}
+                                  className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold disabled:opacity-50"
+                                >
+                                  <Save className="w-3.5 h-3.5" />
+                                  <span>
+                                    {savingKeyId === act.id ? 'Đang lưu...' : 'Lưu đáp án chuẩn'}
+                                  </span>
+                                </button>
+                              </div>
+                            </div>
+                          ) : null}
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+        </>
+      ) : null}
+
+      {/* ==================================================================== */}
+      {/* REVIEW DRAWER / SLIDE-OVER FOR GRADING STUDENT SECTION               */}
+      {/* ==================================================================== */}
+      {reviewCell && activeReviewStudent && activeReviewSection ? (
+        <div className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-2xs flex justify-end">
+          <div className="w-full max-w-3xl bg-slate-50 h-full flex flex-col shadow-2xl border-l border-slate-200">
+            <div className="bg-white border-b border-slate-200 px-5 py-4 flex items-center justify-between gap-3">
+              <div>
+                <div className="text-xs font-bold uppercase text-indigo-600">
+                  Chấm bài &amp; Nhận xét Đọc mở rộng
+                </div>
+                <h3 className="text-base font-extrabold text-slate-900">
+                  {activeReviewStudent.name} • {activeReviewSection.title}
+                </h3>
+              </div>
+
+              <div className="flex items-center gap-2">
+                {activeReviewSub ? (
+                  <button
+                    type="button"
+                    onClick={() => setResetConfirmOpen(true)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 text-xs font-semibold text-rose-700"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Reset dữ liệu mục này</span>
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={() => setReviewCell(null)}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-900 hover:bg-slate-100"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-5 space-y-4">
+              {!activeReviewSub ? (
+                <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center text-sm text-slate-500">
+                  Học sinh <b>{activeReviewStudent.name}</b> chưa làm mục{' '}
+                  <b>{activeReviewSection.title}</b>.
+                </div>
+              ) : (
+                <>
+                  <div className="bg-white border border-slate-200 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="flex flex-wrap items-center gap-3">
+                      <span>
+                        Trạng thái:{' '}
+                        <b className="text-indigo-700 uppercase">{activeReviewSub.status}</b>
+                      </span>
+                      {activeReviewSub.auto_total > 0 ? (
+                        <span>
+                          • Điểm tự động:{' '}
+                          <b className="text-emerald-700">
+                            {activeReviewSub.auto_score}/{activeReviewSub.auto_total}
+                          </b>
+                        </span>
+                      ) : null}
+                      <span>
+                        • Thời gian làm:{' '}
+                        <b>{Math.max(1, Math.round(activeReviewSub.time_spent_seconds / 60))} phút</b>
+                      </span>
+                    </div>
+
+                    <span className="text-slate-400">
+                      Tô đen từ bất kỳ để thêm nhanh vào SRS của {activeReviewStudent.name}
+                    </span>
+                  </div>
+
+                  <HighlightVocabContainer
+                    enabled
+                    onRequestQuickAdd={(draft) =>
+                      setQuickVocabDraft({
+                        ...draft,
+                        source_label: `${selectedBook?.title ?? 'Reading'} • ${activeReviewSection.title}`,
+                      })
+                    }
+                    className="space-y-4"
+                  >
+                    {activeReviewActivities.map((act) => (
+                      <div key={act.id} className="space-y-2">
+                        <ReadingActivityRenderer
+                          activity={act}
+                          mode="review"
+                          value={activeReviewSub.answers?.[act.id]}
+                          showTeacherSamples
+                        />
+
+                        {act.grading_mode !== 'auto' ? (
+                          <div className="px-4 py-3 rounded-xl bg-amber-50/60 border border-amber-200 space-y-1.5">
+                            <label className="block text-xs font-bold text-amber-900">
+                              Nhận xét riêng cho {act.title || 'bài tập mở này'}:
+                            </label>
+                            <input
+                              type="text"
+                              value={itemNotesDraft[act.id] ?? ''}
+                              onChange={(e) =>
+                                setItemNotesDraft((prev) => ({
+                                  ...prev,
+                                  [act.id]: e.target.value,
+                                }))
+                              }
+                              placeholder="VD: Ý tưởng rất tốt, chú ý chia thì quá khứ đơn..."
+                              className="w-full px-3 py-1.5 text-xs bg-white border border-amber-300 rounded-lg"
+                            />
+                          </div>
+                        ) : null}
+                      </div>
+                    ))}
+                  </HighlightVocabContainer>
+
+                  {/* Overall Feedback Box */}
+                  <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-2.5">
+                    <label className="flex items-center gap-1.5 text-xs font-extrabold uppercase text-slate-700">
+                      <MessageSquareQuote className="w-4 h-4 text-indigo-600" />
+                      <span>Nhận xét chung gửi học sinh cho mục {activeReviewSection.title}</span>
+                    </label>
+                    <textarea
+                      rows={3}
+                      value={feedbackDraft}
+                      onChange={(e) => setFeedbackDraft(e.target.value)}
+                      placeholder="Nhập nhận xét khích lệ hoặc góp ý diễn đạt tiếng Anh cho học sinh..."
+                      className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                  </div>
+                </>
+              )}
+            </div>
+
+            {activeReviewSub ? (
+              <div className="bg-white border-t border-slate-200 px-5 py-3.5 flex flex-wrap items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleCopyZaloProgress(activeReviewStudent.id)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                  <span>Copy tóm tắt gửi Zalo</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={savingReview}
+                  onClick={() => void handleSaveTeacherReview()}
+                  className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-xs sm:text-sm font-extrabold text-white disabled:opacity-50"
+                >
+                  <CheckCircle2 className="w-4 h-4" />
+                  <span>
+                    {savingReview
+                      ? 'Đang lưu...'
+                      : 'Đánh dấu đã chấm & Gửi phản hồi'}
+                  </span>
+                </button>
+              </div>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+
+      {/* Create Book Modal */}
+      <Modal
+        open={bookModalOpen}
+        onClose={() => setBookModalOpen(false)}
+        title="Thêm đầu sách Đọc mở rộng mới"
+      >
+        <form onSubmit={handleCreateBook} className="space-y-3.5">
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              Tên cuốn sách *
+            </label>
+            <input
+              type="text"
+              required
+              value={newBookTitle}
+              onChange={(e) => setNewBookTitle(e.target.value)}
+              placeholder="VD: The Phantom of the Opera"
+              className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              Cấp độ (Level)
+            </label>
+            <input
+              type="text"
+              value={newBookLevel}
+              onChange={(e) => setNewBookLevel(e.target.value)}
+              placeholder="Graded Reader • A2 / B1"
+              className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              Mô tả ngắn
+            </label>
+            <textarea
+              rows={2}
+              value={newBookDesc}
+              onChange={(e) => setNewBookDesc(e.target.value)}
+              placeholder="Tóm tắt nội dung cuốn sách..."
+              className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+            />
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setBookModalOpen(false)}
+              className="px-4 py-2 text-xs font-medium text-slate-600 border border-slate-200 rounded-lg"
+            >
+              Hủy
+            </button>
+            <button
+              type="submit"
+              className="px-4 py-2 text-xs font-bold text-white bg-blue-600 rounded-lg"
+            >
+              Tạo sách mới
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Create Section Modal */}
+      <Modal
+        open={sectionModalOpen}
+        onClose={() => setSectionModalOpen(false)}
+        title="Thêm chương / mục mới vào sách"
+      >
+        <form onSubmit={handleCreateSection} className="space-y-3.5">
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              Nhóm mục (Category)
+            </label>
+            <select
+              value={newSecCat}
+              onChange={(e) => setNewSecCat(e.target.value as ReadingSectionCategory)}
+              className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white"
+            >
+              {Object.entries(READING_CATEGORY_LABELS).map(([k, lbl]) => (
+                <option key={k} value={k}>
+                  {lbl}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              Tiêu đề chương / mục *
+            </label>
+            <input
+              type="text"
+              required
+              value={newSecTitle}
+              onChange={(e) => setNewSecTitle(e.target.value)}
+              placeholder="VD: Chapter 10"
+              className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+            />
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setSectionModalOpen(false)}
+              className="px-4 py-2 text-xs font-medium text-slate-600 border border-slate-200 rounded-lg"
+            >
+              Hủy
+            </button>
+            <button
+              type="submit"
+              className="px-4 py-2 text-xs font-bold text-white bg-indigo-600 rounded-lg"
+            >
+              Thêm mục
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      <ConfirmModal
+        open={resetConfirmOpen}
+        title="Reset dữ liệu mục này?"
+        message={`Xóa toàn bộ bài làm của ${activeReviewStudent?.name ?? ''} tại mục "${activeReviewSection?.title ?? ''}" để học sinh làm lại từ đầu?`}
+        confirmLabel="Xóa sạch bài làm mục này"
+        onConfirm={() => void handleResetSubmission()}
+        onCancel={() => setResetConfirmOpen(false)}
+      />
+
+      <ConfirmModal
+        open={Boolean(deleteBookTarget)}
+        title="Xóa đầu sách này?"
+        message={
+          deleteBookTarget
+            ? `Xóa sách "${deleteBookTarget.title}" cùng toàn bộ chương và bài nộp liên quan?`
+            : ''
+        }
+        confirmLabel="Xóa sách"
+        onConfirm={async () => {
+          if (!deleteBookTarget) return;
+          await dataService.deleteReadingBook(deleteBookTarget.id);
+          setDeleteBookTarget(null);
+          await onReloadWorkspace();
+          onNotify('Đã xóa đầu sách.', 'info');
+        }}
+        onCancel={() => setDeleteBookTarget(null)}
+      />
+
+      <QuickAddVocabModal
+        open={Boolean(quickVocabDraft)}
+        draft={quickVocabDraft}
+        students={students}
+        defaultStudentId={activeReviewStudent?.id ?? students[0]?.id}
+        existingVocabCards={workspace.vocabCards}
+        onClose={() => setQuickVocabDraft(null)}
+        onSave={onSaveVocabCard}
+      />
+    </div>
+  );
+};

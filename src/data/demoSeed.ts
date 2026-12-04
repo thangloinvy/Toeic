@@ -1,4 +1,7 @@
 import { WorkspaceSnapshot } from '../types';
+import { buildEllisIslandSeedBundle } from './ellisIslandSeed';
+
+const ELLIS_SEED = buildEllisIslandSeedBundle();
 
 export const DEMO_TEACHER_ACCOUNT = {
   id: 'demo-teacher-01',
@@ -665,4 +668,8 @@ export const INITIAL_DEMO_SNAPSHOT: WorkspaceSnapshot = {
       played_at: '2026-12-02T20:22:00.000Z',
     },
   ],
+  readingBooks: [ELLIS_SEED.book],
+  readingSections: ELLIS_SEED.sections,
+  readingActivities: ELLIS_SEED.activities,
+  readingSubmissions: [],
 };

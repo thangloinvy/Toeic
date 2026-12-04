@@ -1,0 +1,1262 @@
+import React, { useMemo, useState } from 'react';
+import {
+  ArrowDown,
+  ArrowUp,
+  BookOpen,
+  Check,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Clock,
+  GripVertical,
+  MessageSquareQuote,
+  Sparkles,
+  XCircle,
+} from 'lucide-react';
+import {
+  FillWordBankPayload,
+  InlineChoicePayload,
+  MatchingPayload,
+  MultiSelectPayload,
+  OrderingPayload,
+  ReadingActivityRecord,
+  ReadingStudentActivityAnswer,
+  ShortAnswerPayload,
+  ShortAnswerStudentResponse,
+  TextHighlightPayload,
+  TrueFalsePayload,
+  WritingProjectPayload,
+  WritingProjectStudentResponse,
+} from '../../types/reading';
+import {
+  countWordsInText,
+  evaluateReadingActivity,
+  tokenizeHighlightPassage,
+} from '../../utils/readingEngine';
+
+export type ReadingRendererMode = 'taking' | 'review' | 'preview' | 'key_editor';
+
+interface ReadingActivityRendererProps {
+  activity: ReadingActivityRecord;
+  mode: ReadingRendererMode;
+  value: ReadingStudentActivityAnswer;
+  onChange?: (next: ReadingStudentActivityAnswer) => void;
+  showAnswerPreview?: boolean;
+  showTeacherSamples?: boolean;
+  teacherItemNote?: string;
+}
+
+const PAIR_COLORS = [
+  'bg-indigo-100 text-indigo-900 border-indigo-300',
+  'bg-emerald-100 text-emerald-900 border-emerald-300',
+  'bg-amber-100 text-amber-900 border-amber-300',
+  'bg-sky-100 text-sky-900 border-sky-300',
+  'bg-rose-100 text-rose-900 border-rose-300',
+  'bg-violet-100 text-violet-900 border-violet-300',
+];
+
+function renderFormattedExampleText(raw: string) {
+  const parts = raw.split(/(\*[^*]+\*)/g);
+  return parts.map((part, i) => {
+    if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
+      return (
+        <strong key={i} className="font-extrabold text-indigo-700 underline underline-offset-4">
+          {part.slice(1, -1)}
+        </strong>
+      );
+    }
+    return <React.Fragment key={i}>{part}</React.Fragment>;
+  });
+}
+
+function renderUnderlinedSentence(raw: string) {
+  const parts = raw.split(/(<u>.*?<\/u>)/gi);
+  return parts.map((part, i) => {
+    const m = part.match(/^<u>(.*?)<\/u>$/i);
+    if (m) {
+      return (
+        <u
+          key={i}
+          className="decoration-2 decoration-indigo-600 underline-offset-4 font-bold text-indigo-950 bg-indigo-50 px-1 rounded"
+        >
+          {m[1]}
+        </u>
+      );
+    }
+    return <React.Fragment key={i}>{part}</React.Fragment>;
+  });
+}
+
+export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = ({
+  activity,
+  mode,
+  value,
+  onChange,
+  showAnswerPreview = false,
+  showTeacherSamples = false,
+  teacherItemNote,
+}) => {
+  const interactive = mode === 'taking' || mode === 'preview' || mode === 'key_editor';
+  const isReview = mode === 'review' || (mode === 'preview' && showAnswerPreview);
+
+  const evaluation = useMemo(
+    () => evaluateReadingActivity(activity, value),
+    [activity, value]
+  );
+
+  // Local states for smooth UX
+  const [activeBlankId, setActiveBlankId] = useState<string | null>(null);
+  const [selectedLeftMatchId, setSelectedLeftMatchId] = useState<string | null>(null);
+  const [dragOrderIdx, setDragOrderIdx] = useState<number | null>(null);
+  const [modelExpanded, setModelExpanded] = useState(true);
+
+  const renderModeBadge = () => {
+    if (mode === 'key_editor') {
+      return (
+        <span className="px-2.5 py-0.5 rounded-full bg-indigo-100 border border-indigo-300 text-[11px] font-bold text-indigo-800">
+          Đang chọn đáp án chuẩn
+        </span>
+      );
+    }
+    if (activity.grading_mode === 'opinion_only') {
+      return (
+        <span className="px-2.5 py-0.5 rounded-full bg-sky-50 border border-sky-200 text-[11px] font-semibold text-sky-800">
+          Quan điểm / Thảo luận
+        </span>
+      );
+    }
+    if (activity.grading_mode === 'teacher_review') {
+      return (
+        <span className="px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-[11px] font-semibold text-amber-800">
+          {mode === 'review' ? 'Giáo viên chấm & nhận xét' : 'Bài mở • GV nhận xét'}
+        </span>
+      );
+    }
+    // auto
+    if (isReview) {
+      if (evaluation.hasKey) {
+        return (
+          <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 border border-emerald-300 text-[11px] font-bold text-emerald-900 tabular-nums">
+            Điểm tự động: {evaluation.score}/{evaluation.total}
+          </span>
+        );
+      }
+      return (
+        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-[11px] font-semibold text-slate-600">
+          <Clock className="w-3 h-3" />
+          <span>Đã lưu • Chờ giáo viên xác nhận đáp án</span>
+        </span>
+      );
+    }
+    return null;
+  };
+
+  // ==========================================================================
+  // 1. MULTI_SELECT
+  // ==========================================================================
+  const renderMultiSelect = () => {
+    const p = activity.payload as MultiSelectPayload;
+    const selectedSet = new Set(
+      Array.isArray(value) ? value.map((v) => String(v)) : []
+    );
+    const keySet = new Set(
+      Array.isArray(activity.answer_key)
+        ? activity.answer_key.map((v) => String(v))
+        : []
+    );
+
+    const toggleItem = (id: string) => {
+      if (!interactive || !onChange) return;
+      const next = new Set(selectedSet);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        if (mode !== 'key_editor' && p.max_select && next.size >= p.max_select) {
+          return;
+        }
+        next.add(id);
+      }
+      onChange(Array.from(next));
+    };
+
+    return (
+      <div className="space-y-2.5">
+        {p.max_select ? (
+          <div className="text-xs font-semibold text-indigo-700">
+            Chọn đúng <b>{p.max_select}</b> câu ({selectedSet.size}/{p.max_select} đã chọn)
+          </div>
+        ) : null}
+
+        <div className="space-y-2">
+          {p.items.map((item) => {
+            const checked = selectedSet.has(item.id);
+            const isTrueKey = keySet.has(item.id);
+
+            let rowStyle = 'bg-white border-slate-200 hover:border-indigo-300';
+            if (checked) {
+              rowStyle = 'bg-indigo-50/70 border-indigo-400';
+            }
+            if (isReview && evaluation.hasKey) {
+              if (checked && isTrueKey) {
+                rowStyle = 'bg-emerald-50 border-emerald-400';
+              } else if (checked && !isTrueKey) {
+                rowStyle = 'bg-rose-50 border-rose-400';
+              } else if (!checked && isTrueKey) {
+                rowStyle = 'bg-amber-50/70 border-amber-300 border-dashed';
+              }
+            }
+
+            return (
+              <div
+                key={item.id}
+                role={interactive ? 'checkbox' : undefined}
+                aria-checked={checked}
+                tabIndex={interactive ? 0 : -1}
+                onClick={() => toggleItem(item.id)}
+                onKeyDown={(e) => {
+                  if (interactive && (e.key === ' ' || e.key === 'Enter')) {
+                    e.preventDefault();
+                    toggleItem(item.id);
+                  }
+                }}
+                className={`p-3.5 rounded-xl border flex items-start justify-between gap-3 transition-all ${
+                  interactive ? 'cursor-pointer' : ''
+                } ${rowStyle}`}
+              >
+                <div className="flex items-start gap-3">
+                  <div
+                    className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 mt-0.5 transition-colors ${
+                      checked
+                        ? 'bg-indigo-600 border-indigo-600 text-white'
+                        : 'bg-white border-slate-300'
+                    }`}
+                  >
+                    {checked ? <Check className="w-3.5 h-3.5" /> : null}
+                  </div>
+                  <span className="text-sm text-slate-800 leading-relaxed">
+                    {item.text}
+                  </span>
+                </div>
+
+                {isReview && evaluation.hasKey ? (
+                  <div className="shrink-0 text-xs font-bold">
+                    {checked && isTrueKey ? (
+                      <span className="text-emerald-700 inline-flex items-center gap-1">
+                        <CheckCircle2 className="w-4 h-4" /> Đúng
+                      </span>
+                    ) : checked && !isTrueKey ? (
+                      <span className="text-rose-700 inline-flex items-center gap-1">
+                        <XCircle className="w-4 h-4" /> Thừa
+                      </span>
+                    ) : !checked && isTrueKey ? (
+                      <span className="text-amber-800">Đáp án đúng ✓</span>
+                    ) : null}
+                  </div>
+                ) : null}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    );
+  };
+
+  // ==========================================================================
+  // 2. TRUE_FALSE
+  // ==========================================================================
+  const renderTrueFalse = () => {
+    const p = activity.payload as TrueFalsePayload;
+    const ansMap =
+      value && !Array.isArray(value) && typeof value === 'object'
+        ? (value as Record<string, boolean>)
+        : {};
+    const keyMap =
+      activity.answer_key &&
+      !Array.isArray(activity.answer_key) &&
+      typeof activity.answer_key === 'object'
+        ? (activity.answer_key as Record<string, boolean>)
+        : {};
+
+    const setChoice = (id: string, boolVal: boolean) => {
+      if (!interactive || !onChange) return;
+      onChange({ ...ansMap, [id]: boolVal });
+    };
+
+    return (
+      <div className="space-y-2.5">
+        {p.items.map((item, idx) => {
+          const picked = ansMap[item.id];
+          const expected = keyMap[item.id];
+          const hasItemKey = typeof expected === 'boolean';
+          const isCorrect = hasItemKey && picked === expected;
+
+          return (
+            <div
+              key={item.id}
+              className={`p-3.5 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                isReview && evaluation.hasKey
+                  ? isCorrect
+                    ? 'bg-emerald-50/50 border-emerald-300'
+                    : 'bg-rose-50/50 border-rose-300'
+                  : 'bg-white border-slate-200'
+              }`}
+            >
+              <div className="text-sm text-slate-800 leading-relaxed">
+                <span className="font-bold text-slate-500 mr-1.5">{idx + 1}.</span>
+                {item.text}
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                {(
+                  [
+                    [true, 'True'],
+                    [false, 'False'],
+                  ] as const
+                ).map(([boolVal, label]) => {
+                  const active = picked === boolVal;
+                  return (
+                    <button
+                      key={label}
+                      type="button"
+                      disabled={!interactive}
+                      onClick={() => setChoice(item.id, boolVal)}
+                      className={`px-3.5 py-1.5 rounded-lg text-xs font-bold border transition-all ${
+                        active
+                          ? boolVal
+                            ? 'bg-emerald-600 text-white border-emerald-600 shadow-2xs'
+                            : 'bg-rose-600 text-white border-rose-600 shadow-2xs'
+                          : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+
+                {isReview && evaluation.hasKey && hasItemKey && !isCorrect ? (
+                  <span className="text-xs font-bold text-emerald-700 ml-1">
+                    → {expected ? 'True' : 'False'}
+                  </span>
+                ) : null}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    );
+  };
+
+  // ==========================================================================
+  // 3. FILL_WORD_BANK (sentence_list | replace_underlined | cloze_passage)
+  // ==========================================================================
+  const renderFillWordBank = () => {
+    const p = activity.payload as FillWordBankPayload;
+    const ansMap =
+      value && !Array.isArray(value) && typeof value === 'object'
+        ? (value as Record<string, string>)
+        : {};
+    const keyMap =
+      activity.answer_key &&
+      !Array.isArray(activity.answer_key) &&
+      typeof activity.answer_key === 'object'
+        ? (activity.answer_key as Record<string, string>)
+        : {};
+
+    const allBlankIds =
+      p.variant === 'cloze_passage'
+        ? p.blank_ids ?? ['1', '2', '3', '4', '5']
+        : (p.items ?? []).map((i) => i.id);
+
+    const usedWordsLower = new Set(
+      Object.values(ansMap)
+        .filter(Boolean)
+        .map((w) => w.trim().toLowerCase())
+    );
+
+    const setBlankWord = (blankId: string, word: string) => {
+      if (!interactive || !onChange) return;
+      const next = { ...ansMap };
+      if (!word) {
+        delete next[blankId];
+      } else {
+        next[blankId] = word;
+      }
+      onChange(next);
+    };
+
+    const handleWordChipClick = (word: string) => {
+      if (!interactive || !onChange) return;
+      if (!p.reusable && usedWordsLower.has(word.toLowerCase())) return;
+      const targetId =
+        activeBlankId && allBlankIds.includes(activeBlankId)
+          ? activeBlankId
+          : allBlankIds.find((id) => !ansMap[id]) ?? allBlankIds[0];
+      if (!targetId) return;
+      setBlankWord(targetId, word);
+      const nextEmpty = allBlankIds.find((id) => id !== targetId && !ansMap[id]);
+      setActiveBlankId(nextEmpty ?? null);
+    };
+
+    const renderSelectControl = (blankId: string, inlineLabel?: string) => {
+      const currentVal = ansMap[blankId] ?? '';
+      const expected = keyMap[blankId];
+      const isCorrect =
+        Boolean(expected) &&
+        currentVal.trim().toLowerCase() === expected.trim().toLowerCase();
+
+      let selectBorder = 'border-indigo-300 bg-indigo-50/60 text-indigo-950';
+      if (activeBlankId === blankId && interactive) {
+        selectBorder = 'border-indigo-600 bg-white ring-2 ring-indigo-200 text-indigo-950';
+      }
+      if (isReview && evaluation.hasKey) {
+        selectBorder = isCorrect
+          ? 'border-emerald-500 bg-emerald-50 text-emerald-950'
+          : 'border-rose-500 bg-rose-50 text-rose-950';
+      }
+
+      return (
+        <span className="inline-flex items-center gap-1.5 align-baseline mx-1">
+          {inlineLabel ? (
+            <span className="text-xs font-bold text-slate-400">({inlineLabel})</span>
+          ) : null}
+          <select
+            disabled={!interactive}
+            value={currentVal}
+            onFocus={() => setActiveBlankId(blankId)}
+            onChange={(e) => setBlankWord(blankId, e.target.value)}
+            className={`px-2.5 py-1 rounded-lg border text-xs sm:text-sm font-bold focus:outline-none transition-all ${selectBorder}`}
+          >
+            <option value="">— Chọn từ —</option>
+            {p.word_bank.map((w) => {
+              const usedElsewhere =
+                !p.reusable &&
+                w.toLowerCase() !== currentVal.toLowerCase() &&
+                usedWordsLower.has(w.toLowerCase());
+              return (
+                <option key={w} value={w} disabled={usedElsewhere}>
+                  {w}
+                  {usedElsewhere ? ' (đã dùng)' : ''}
+                </option>
+              );
+            })}
+          </select>
+
+          {isReview && evaluation.hasKey && expected && !isCorrect ? (
+            <span className="text-xs font-extrabold text-emerald-700 bg-emerald-100 px-1.5 py-0.5 rounded">
+              ✓ {expected}
+            </span>
+          ) : null}
+        </span>
+      );
+    };
+
+    return (
+      <div className="space-y-4">
+        {/* Word Bank Box */}
+        <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+          <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wide text-slate-500">
+            <span>Word Bank (Bấm từ để điền nhanh hoặc chọn trong ô trống)</span>
+            {p.reusable ? (
+              <span className="text-indigo-600 normal-case">
+                • Các từ có thể dùng nhiều lần
+              </span>
+            ) : null}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {p.word_bank.map((word) => {
+              const isUsed = !p.reusable && usedWordsLower.has(word.toLowerCase());
+              return (
+                <button
+                  key={word}
+                  type="button"
+                  disabled={!interactive || isUsed}
+                  onClick={() => handleWordChipClick(word)}
+                  className={`px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold border transition-all ${
+                    isUsed
+                      ? 'bg-slate-100 text-slate-400 border-slate-200 line-through cursor-default'
+                      : 'bg-white text-indigo-800 border-indigo-200 hover:bg-indigo-50 hover:border-indigo-400 shadow-2xs'
+                  }`}
+                >
+                  {word}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Example sentence if provided (e.g. Focus on Language Ex 1) */}
+        {p.example_text ? (
+          <div className="px-3.5 py-2.5 rounded-xl bg-indigo-50/50 border border-indigo-100 text-xs sm:text-sm italic text-slate-700">
+            <span className="not-italic font-bold text-indigo-700 mr-1.5">Example:</span>
+            {renderFormattedExampleText(p.example_text)}
+          </div>
+        ) : null}
+
+        {/* Variant 1: sentence_list */}
+        {p.variant === 'sentence_list' && p.items ? (
+          <div className="space-y-2.5">
+            {p.items.map((item, idx) => {
+              const segments = item.text.split(/_{3,}/);
+              return (
+                <div
+                  key={item.id}
+                  className="p-3.5 rounded-xl bg-white border border-slate-200 text-sm text-slate-800 leading-loose"
+                >
+                  <span className="font-bold text-slate-500 mr-1.5">{idx + 1}.</span>
+                  {segments.length > 1 ? (
+                    <>
+                      <span>{segments[0]}</span>
+                      {renderSelectControl(item.id)}
+                      <span>{segments.slice(1).join('')}</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>{item.text} </span>
+                      {renderSelectControl(item.id)}
+                    </>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        ) : null}
+
+        {/* Variant 2: replace_underlined */}
+        {p.variant === 'replace_underlined' && p.items ? (
+          <div className="space-y-2.5">
+            {p.items.map((item, idx) => (
+              <div
+                key={item.id}
+                className="p-3.5 rounded-xl bg-white border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+              >
+                <div className="text-sm text-slate-800 leading-relaxed">
+                  <span className="font-bold text-slate-500 mr-1.5">{idx + 1}.</span>
+                  {renderUnderlinedSentence(item.text)}
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <span className="text-xs font-bold text-slate-400">→</span>
+                  {renderSelectControl(item.id)}
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : null}
+
+        {/* Variant 3: cloze_passage */}
+        {p.variant === 'cloze_passage' && p.passage ? (
+          <div className="p-4 sm:p-5 rounded-2xl bg-white border border-slate-200 text-sm sm:text-base text-slate-800 leading-[2.3]">
+            {p.passage.split(/(\{\{\d+\}\})/g).map((chunk, i) => {
+              const m = chunk.match(/^\{\{(\d+)\}\}$/);
+              if (m) {
+                return (
+                  <React.Fragment key={i}>
+                    {renderSelectControl(m[1], m[1])}
+                  </React.Fragment>
+                );
+              }
+              return <span key={i}>{chunk}</span>;
+            })}
+          </div>
+        ) : null}
+      </div>
+    );
+  };
+
+  // ==========================================================================
+  // 4. ORDERING (Drag & Drop + Up/Down Arrows + Auto vs Opinion Scale)
+  // ==========================================================================
+  const renderOrdering = () => {
+    const p = activity.payload as OrderingPayload;
+    const defaultIds = p.items.map((i) => i.id);
+    const currentOrder: string[] =
+      Array.isArray(value) && value.length === defaultIds.length
+        ? value.map(String)
+        : defaultIds;
+
+    const itemById = new Map(p.items.map((i) => [i.id, i]));
+    const expectedOrder = Array.isArray(activity.answer_key)
+      ? activity.answer_key.map(String)
+      : null;
+
+    const moveItem = (fromIdx: number, toIdx: number) => {
+      if (!interactive || !onChange) return;
+      if (toIdx < 0 || toIdx >= currentOrder.length || fromIdx === toIdx) return;
+      const next = [...currentOrder];
+      const [moved] = next.splice(fromIdx, 1);
+      next.splice(toIdx, 0, moved);
+      onChange(next);
+    };
+
+    return (
+      <div className="space-y-2.5">
+        {p.top_label ? (
+          <div className="px-3 py-1.5 rounded-lg bg-rose-50 border border-rose-200 text-xs font-extrabold text-rose-800 inline-block">
+            ↑ {p.top_label}
+          </div>
+        ) : null}
+
+        <div className="space-y-2">
+          {currentOrder.map((id, idx) => {
+            const item = itemById.get(id);
+            if (!item) return null;
+
+            const isAutoReview =
+              isReview && activity.grading_mode === 'auto' && Boolean(expectedOrder);
+            const isPosCorrect = isAutoReview && expectedOrder?.[idx] === id;
+
+            let rowStyle = 'bg-white border-slate-200 hover:border-indigo-300';
+            if (isAutoReview) {
+              rowStyle = isPosCorrect
+                ? 'bg-emerald-50 border-emerald-400'
+                : 'bg-rose-50 border-rose-400';
+            } else if (activity.grading_mode === 'opinion_only') {
+              rowStyle = 'bg-sky-50/40 border-sky-200';
+            }
+
+            return (
+              <div
+                key={id}
+                draggable={interactive}
+                onDragStart={() => setDragOrderIdx(idx)}
+                onDragOver={(e) => {
+                  if (interactive) e.preventDefault();
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  if (dragOrderIdx !== null && dragOrderIdx !== idx) {
+                    moveItem(dragOrderIdx, idx);
+                  }
+                  setDragOrderIdx(null);
+                }}
+                onDragEnd={() => setDragOrderIdx(null)}
+                className={`p-3 rounded-xl border flex items-center justify-between gap-3 transition-all ${
+                  interactive ? 'cursor-grab active:cursor-grabbing' : ''
+                } ${rowStyle}`}
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  {interactive ? (
+                    <GripVertical className="w-4 h-4 text-slate-400 shrink-0" />
+                  ) : null}
+                  <span className="w-6 h-6 rounded-lg bg-slate-900 text-white text-xs font-extrabold flex items-center justify-center shrink-0 tabular-nums">
+                    {idx + 1}
+                  </span>
+                  {item.label ? (
+                    <span className="px-1.5 py-0.5 rounded bg-slate-100 text-xs font-mono font-bold text-slate-600 shrink-0">
+                      ({item.label})
+                    </span>
+                  ) : null}
+                  <span className="text-sm text-slate-800 leading-snug">{item.text}</span>
+                </div>
+
+                <div className="flex items-center gap-1 shrink-0">
+                  {interactive ? (
+                    <>
+                      <button
+                        type="button"
+                        disabled={idx === 0}
+                        onClick={() => moveItem(idx, idx - 1)}
+                        className="p-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 disabled:opacity-35"
+                        title="Đẩy lên"
+                      >
+                        <ArrowUp className="w-3.5 h-3.5 text-slate-700" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={idx === currentOrder.length - 1}
+                        onClick={() => moveItem(idx, idx + 1)}
+                        className="p-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 disabled:opacity-35"
+                        title="Đẩy xuống"
+                      >
+                        <ArrowDown className="w-3.5 h-3.5 text-slate-700" />
+                      </button>
+                    </>
+                  ) : null}
+
+                  {isAutoReview && expectedOrder ? (
+                    isPosCorrect ? (
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600 ml-1" />
+                    ) : (
+                      <span className="text-xs font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded ml-1">
+                        Đúng: ({expectedOrder[idx]})
+                      </span>
+                    )
+                  ) : null}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {p.bottom_label ? (
+          <div className="px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-xs font-extrabold text-emerald-800 inline-block">
+            ↓ {p.bottom_label}
+          </div>
+        ) : null}
+      </div>
+    );
+  };
+
+  // ==========================================================================
+  // 5. MATCHING (Click Left -> Click Right OR Dropdown)
+  // ==========================================================================
+  const renderMatching = () => {
+    const p = activity.payload as MatchingPayload;
+    const ansMap =
+      value && !Array.isArray(value) && typeof value === 'object'
+        ? (value as Record<string, string>)
+        : {};
+    const keyMap =
+      activity.answer_key &&
+      !Array.isArray(activity.answer_key) &&
+      typeof activity.answer_key === 'object'
+        ? (activity.answer_key as Record<string, string>)
+        : {};
+
+    const setPair = (leftId: string, rightId: string) => {
+      if (!interactive || !onChange) return;
+      const next = { ...ansMap };
+      if (!rightId) {
+        delete next[leftId];
+      } else {
+        // Bỏ ghép cũ nếu rightId này đang nối với câu khác
+        for (const [k, v] of Object.entries(next)) {
+          if (v === rightId && k !== leftId) {
+            delete next[k];
+          }
+        }
+        next[leftId] = rightId;
+      }
+      onChange(next);
+      setSelectedLeftMatchId(null);
+    };
+
+    const leftIdxByRightId = new Map<string, number>();
+    p.left_items.forEach((li, idx) => {
+      const rId = ansMap[li.id];
+      if (rId) leftIdxByRightId.set(rId, idx);
+    });
+
+    return (
+      <div className="space-y-3">
+        {interactive ? (
+          <div className="text-xs text-slate-500">
+            Mẹo: Nhấp câu bên trái rồi nhấp vế bên phải để nối cặp (hoặc chọn trực tiếp chữ cái a–f).
+          </div>
+        ) : null}
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+          {/* Left Column */}
+          <div className="space-y-2">
+            {p.left_items.map((li, idx) => {
+              const pairedRight = ansMap[li.id] ?? '';
+              const expectedRight = keyMap[li.id];
+              const isSelected = selectedLeftMatchId === li.id;
+              const colorClass = pairedRight
+                ? PAIR_COLORS[idx % PAIR_COLORS.length]
+                : 'bg-white border-slate-200 text-slate-800';
+
+              const isCorrect =
+                isReview && evaluation.hasKey && pairedRight === expectedRight;
+
+              return (
+                <div
+                  key={li.id}
+                  onClick={() => {
+                    if (!interactive) return;
+                    setSelectedLeftMatchId((cur) => (cur === li.id ? null : li.id));
+                  }}
+                  className={`p-3 rounded-xl border flex items-center justify-between gap-2 transition-all ${
+                    interactive ? 'cursor-pointer' : ''
+                  } ${
+                    isReview && evaluation.hasKey
+                      ? isCorrect
+                        ? 'bg-emerald-50 border-emerald-400'
+                        : 'bg-rose-50 border-rose-400'
+                      : isSelected
+                        ? 'ring-2 ring-indigo-500 border-indigo-500 bg-indigo-50/60'
+                        : colorClass
+                  }`}
+                >
+                  <div className="text-xs sm:text-sm font-medium leading-snug">
+                    {!/^\d+\./.test(li.text.trim()) ? (
+                      <b className="mr-1.5">{li.id}.</b>
+                    ) : null}
+                    {li.text}
+                  </div>
+
+                  <div
+                    className="flex items-center gap-1.5 shrink-0"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <select
+                      disabled={!interactive}
+                      value={pairedRight}
+                      onChange={(e) => setPair(li.id, e.target.value)}
+                      className="px-2 py-1 rounded-lg border border-slate-300 bg-white text-xs font-extrabold text-slate-900"
+                    >
+                      <option value="">—</option>
+                      {p.right_items.map((ri) => (
+                        <option key={ri.id} value={ri.id}>
+                          {ri.id}
+                        </option>
+                      ))}
+                    </select>
+
+                    {isReview && evaluation.hasKey && expectedRight && !isCorrect ? (
+                      <span className="text-xs font-extrabold text-emerald-800 bg-emerald-100 px-1.5 py-0.5 rounded">
+                        ✓ {expectedRight}
+                      </span>
+                    ) : null}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Right Column */}
+          <div className="space-y-2">
+            {p.right_items.map((ri) => {
+              const matchedLeftIdx = leftIdxByRightId.get(ri.id);
+              const colorClass =
+                matchedLeftIdx !== undefined
+                  ? PAIR_COLORS[matchedLeftIdx % PAIR_COLORS.length]
+                  : 'bg-slate-50/80 border-slate-200 text-slate-800';
+
+              return (
+                <div
+                  key={ri.id}
+                  onClick={() => {
+                    if (!interactive || !selectedLeftMatchId) return;
+                    setPair(selectedLeftMatchId, ri.id);
+                  }}
+                  className={`p-3 rounded-xl border flex items-start gap-2.5 transition-all ${
+                    interactive && selectedLeftMatchId
+                      ? 'cursor-pointer hover:border-indigo-400 hover:bg-indigo-50/40'
+                      : ''
+                  } ${colorClass}`}
+                >
+                  <span className="px-2 py-0.5 rounded-md bg-white border border-slate-200 text-xs font-extrabold text-slate-900 shrink-0">
+                    {ri.id}
+                  </span>
+                  <span className="text-xs sm:text-sm leading-snug">{ri.text}</span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  // ==========================================================================
+  // 6. INLINE_CHOICE (Chọn 1 trong 2 từ ngay trong câu)
+  // ==========================================================================
+  const renderInlineChoice = () => {
+    const p = activity.payload as InlineChoicePayload;
+    const ansMap =
+      value && !Array.isArray(value) && typeof value === 'object'
+        ? (value as Record<string, string>)
+        : {};
+    const keyMap =
+      activity.answer_key &&
+      !Array.isArray(activity.answer_key) &&
+      typeof activity.answer_key === 'object'
+        ? (activity.answer_key as Record<string, string>)
+        : {};
+
+    const pickOption = (id: string, opt: string) => {
+      if (!interactive || !onChange) return;
+      onChange({ ...ansMap, [id]: opt });
+    };
+
+    return (
+      <div className="space-y-2.5">
+        {p.items.map((item, idx) => {
+          const picked = ansMap[item.id] ?? '';
+          const expected = keyMap[item.id];
+          const [before, after] = item.template.split(/\{\{[^}]+\}\}/);
+
+          return (
+            <div
+              key={item.id}
+              className="p-3.5 rounded-xl bg-white border border-slate-200 text-sm text-slate-800 leading-loose"
+            >
+              <span className="font-bold text-slate-500 mr-1.5">{idx + 1}.</span>
+              <span>{before}</span>
+              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 mx-1 rounded-xl bg-slate-100 border border-slate-200 align-baseline">
+                {item.options.map((opt, oIdx) => {
+                  const isPicked = picked.toLowerCase() === opt.toLowerCase();
+                  const isExpected =
+                    Boolean(expected) && expected.toLowerCase() === opt.toLowerCase();
+
+                  let pillClass =
+                    'text-slate-700 hover:bg-white hover:text-indigo-700';
+                  if (isPicked) {
+                    pillClass = 'bg-indigo-600 text-white shadow-2xs';
+                  }
+                  if (isReview && evaluation.hasKey) {
+                    if (isPicked && isExpected) {
+                      pillClass = 'bg-emerald-600 text-white';
+                    } else if (isPicked && !isExpected) {
+                      pillClass = 'bg-rose-600 text-white line-through';
+                    } else if (!isPicked && isExpected) {
+                      pillClass = 'bg-emerald-100 text-emerald-900 ring-1 ring-emerald-500';
+                    }
+                  }
+
+                  return (
+                    <React.Fragment key={opt}>
+                      {oIdx > 0 ? (
+                        <span className="text-slate-400 text-xs font-bold">/</span>
+                      ) : null}
+                      <button
+                        type="button"
+                        disabled={!interactive}
+                        onClick={() => pickOption(item.id, opt)}
+                        className={`px-2.5 py-0.5 rounded-lg text-xs sm:text-sm italic font-bold transition-all ${pillClass}`}
+                      >
+                        {opt}
+                      </button>
+                    </React.Fragment>
+                  );
+                })}
+              </span>
+              <span>{after}</span>
+            </div>
+          );
+        })}
+      </div>
+    );
+  };
+
+  // ==========================================================================
+  // 7. TEXT_HIGHLIGHT (DECODE - Bấm gạch chân từ mục tiêu trong đoạn văn)
+  // ==========================================================================
+  const renderTextHighlight = () => {
+    const p = activity.payload as TextHighlightPayload;
+    const tokens = tokenizeHighlightPassage(p.text);
+    const selectedSet = new Set(
+      Array.isArray(value) ? value.map((v) => String(v)) : []
+    );
+    const keySet = new Set(
+      Array.isArray(activity.answer_key)
+        ? activity.answer_key.map((v) => String(v))
+        : []
+    );
+
+    const toggleToken = (idx: number) => {
+      if (!interactive || !onChange) return;
+      const key = String(idx);
+      const next = new Set(selectedSet);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      onChange(
+        Array.from(next).sort((a, b) => Number(a) - Number(b))
+      );
+    };
+
+    return (
+      <div className="space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+          <span>
+            Nhấp trực tiếp vào từ trong đoạn văn để gạch chân ({selectedSet.size} từ đã chọn)
+          </span>
+          {p.target_hint ? (
+            <span className="font-semibold text-indigo-700">
+              Từ mục tiêu: <i>{p.target_hint}</i>
+            </span>
+          ) : null}
+        </div>
+
+        <div className="p-4 sm:p-5 rounded-2xl bg-amber-50/30 border border-amber-200/80 text-base text-slate-900 leading-loose select-none">
+          {tokens.map((tok) => {
+            const k = String(tok.index);
+            const picked = selectedSet.has(k);
+            const isTarget = keySet.has(k);
+
+            let wordClass =
+              'hover:bg-amber-100/70 rounded px-0.5 transition-colors';
+            if (picked) {
+              wordClass =
+                'bg-amber-200 text-slate-950 font-extrabold underline decoration-2 decoration-indigo-600 underline-offset-4 rounded px-1';
+            }
+
+            if (isReview && evaluation.hasKey) {
+              if (picked && isTarget) {
+                wordClass =
+                  'bg-emerald-200 text-emerald-950 font-extrabold underline decoration-2 decoration-emerald-700 underline-offset-4 rounded px-1';
+              } else if (picked && !isTarget) {
+                wordClass =
+                  'bg-rose-200 text-rose-950 font-bold line-through rounded px-1';
+              } else if (!picked && isTarget) {
+                wordClass =
+                  'bg-sky-100 text-sky-900 font-extrabold underline decoration-dashed decoration-2 decoration-sky-600 underline-offset-4 rounded px-1';
+              }
+            }
+
+            return (
+              <React.Fragment key={tok.index}>
+                <span>{tok.leadingPunct}</span>
+                <button
+                  type="button"
+                  disabled={!interactive}
+                  onClick={() => toggleToken(tok.index)}
+                  className={`inline font-serif sm:font-sans ${
+                    interactive ? 'cursor-pointer' : 'cursor-default'
+                  } ${wordClass}`}
+                >
+                  {tok.wordCore}
+                </button>
+                <span>{tok.trailingPunct} </span>
+              </React.Fragment>
+            );
+          })}
+        </div>
+      </div>
+    );
+  };
+
+  // ==========================================================================
+  // 8. SHORT_ANSWER (Hội thoại / Reading Box / Trả lời câu hỏi mở / Thảo luận)
+  // ==========================================================================
+  const renderShortAnswer = () => {
+    const p = activity.payload as ShortAnswerPayload;
+    const ans: ShortAnswerStudentResponse =
+      value && !Array.isArray(value) && typeof value === 'object'
+        ? (value as ShortAnswerStudentResponse)
+        : {};
+    const responses = ans.responses ?? {};
+
+    const updateAnswer = (patch: Partial<ShortAnswerStudentResponse>) => {
+      if (!interactive || !onChange) return;
+      onChange({ ...ans, ...patch });
+    };
+
+    return (
+      <div className="space-y-4">
+        {/* Reading Box (e.g. Charlie Chaplin profile) */}
+        {p.reading_box ? (
+          <div className="p-4 rounded-2xl bg-indigo-50/50 border border-indigo-200 space-y-1.5">
+            {p.reading_box.title ? (
+              <div className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-indigo-800">
+                <BookOpen className="w-3.5 h-3.5" />
+                <span>{p.reading_box.title}</span>
+              </div>
+            ) : null}
+            <p className="text-sm text-slate-800 leading-relaxed">
+              {p.reading_box.text}
+            </p>
+          </div>
+        ) : null}
+
+        {/* Dialogue Block (Discussion Ex 1) */}
+        {p.dialogue_lines && p.dialogue_lines.length > 0 ? (
+          <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
+            {p.dialogue_lines.map((line, idx) => (
+              <div key={idx} className="flex items-start gap-2.5 text-sm">
+                <span
+                  className={`w-6 h-6 rounded-full text-xs font-extrabold flex items-center justify-center shrink-0 mt-0.5 ${
+                    line.speaker === 'A'
+                      ? 'bg-indigo-600 text-white'
+                      : 'bg-emerald-600 text-white'
+                  }`}
+                >
+                  {line.speaker}
+                </span>
+                <p className="text-slate-800 leading-relaxed">{line.text}</p>
+              </div>
+            ))}
+          </div>
+        ) : null}
+
+        {/* Choice Prompt (Speaker A vs Speaker B) */}
+        {p.choice_prompt ? (
+          <div className="space-y-2">
+            <div className="text-xs font-bold text-slate-700">
+              {p.choice_prompt.label}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {p.choice_prompt.options.map((opt) => {
+                const active = ans.choice === opt;
+                return (
+                  <button
+                    key={opt}
+                    type="button"
+                    disabled={!interactive}
+                    onClick={() => updateAnswer({ choice: opt })}
+                    className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold border transition-all ${
+                      active
+                        ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                        : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                    }`}
+                  >
+                    {opt}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ) : null}
+
+        {/* Teacher Reference Note (shown in Teacher Review / Sample mode) */}
+        {showTeacherSamples && p.reference_note ? (
+          <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900">
+            <b>Gợi ý đáp án cho Giáo viên:</b> {p.reference_note}
+          </div>
+        ) : null}
+
+        {/* Open Questions */}
+        {p.questions && p.questions.length > 0 ? (
+          <div className="space-y-3">
+            {p.questions.map((q) => (
+              <div key={q.id} className="space-y-1.5">
+                <label className="block text-xs sm:text-sm font-semibold text-slate-800">
+                  {q.prompt}
+                </label>
+                <textarea
+                  rows={2}
+                  disabled={!interactive}
+                  value={responses[q.id] ?? ''}
+                  onChange={(e) =>
+                    updateAnswer({
+                      responses: { ...responses, [q.id]: e.target.value },
+                    })
+                  }
+                  placeholder={q.placeholder ?? 'Type your answer in English...'}
+                  className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:bg-slate-50"
+                />
+                {showTeacherSamples && q.sample_answer ? (
+                  <div className="text-xs text-emerald-700 font-medium">
+                    ✓ Đáp án tham khảo: <b>{q.sample_answer}</b>
+                  </div>
+                ) : null}
+              </div>
+            ))}
+          </div>
+        ) : null}
+
+        {/* Discussion Completion Checkbox */}
+        {p.checklist_label ? (
+          <label className="flex items-center gap-2.5 p-3 rounded-xl bg-emerald-50/60 border border-emerald-200 text-xs sm:text-sm font-semibold text-emerald-950 cursor-pointer">
+            <input
+              type="checkbox"
+              disabled={!interactive}
+              checked={Boolean(ans.checked)}
+              onChange={(e) => updateAnswer({ checked: e.target.checked })}
+              className="rounded border-emerald-400 text-emerald-600 focus:ring-emerald-500"
+            />
+            <span>{p.checklist_label}</span>
+          </label>
+        ) : null}
+      </div>
+    );
+  };
+
+  // ==========================================================================
+  // 9. WRITING_PROJECT (Model Profile + Writing Box + Live Word Counter)
+  // ==========================================================================
+  const renderWritingProject = () => {
+    const p = activity.payload as WritingProjectPayload;
+    const ans: WritingProjectStudentResponse =
+      value &&
+      !Array.isArray(value) &&
+      typeof value === 'object' &&
+      'text' in value
+        ? (value as WritingProjectStudentResponse)
+        : { text: '' };
+
+    const wordCount = countWordsInText(ans.text ?? '');
+
+    return (
+      <div className="space-y-4">
+        {p.model_profile ? (
+          <div className="rounded-2xl border border-indigo-200 bg-indigo-50/40 overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setModelExpanded((v) => !v)}
+              className="w-full px-4 py-2.5 flex items-center justify-between text-left bg-indigo-50/80 hover:bg-indigo-100/60 transition-colors"
+            >
+              <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-indigo-900">
+                <Sparkles className="w-3.5 h-3.5 text-indigo-600" />
+                <span>{p.model_profile.title}</span>
+              </span>
+              {modelExpanded ? (
+                <ChevronUp className="w-4 h-4 text-indigo-700" />
+              ) : (
+                <ChevronDown className="w-4 h-4 text-indigo-700" />
+              )}
+            </button>
+            {modelExpanded ? (
+              <div className="p-4 text-sm text-slate-800 leading-relaxed border-t border-indigo-100">
+                {p.model_profile.text}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+
+        {p.prompt_hint ? (
+          <p className="text-xs text-slate-600 italic">{p.prompt_hint}</p>
+        ) : null}
+
+        <div className="space-y-1.5">
+          <textarea
+            rows={6}
+            disabled={!interactive}
+            value={ans.text ?? ''}
+            onChange={(e) => {
+              if (!interactive || !onChange) return;
+              onChange({ text: e.target.value });
+            }}
+            placeholder={p.placeholder ?? 'Write your profile paragraph here...'}
+            className="w-full px-4 py-3 text-sm leading-relaxed bg-white border border-slate-200 rounded-2xl focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:bg-slate-50"
+          />
+          <div className="flex items-center justify-between text-xs text-slate-500 px-1">
+            <span>Viết đoạn văn hoàn chỉnh theo mẫu</span>
+            <span className="font-bold text-indigo-700 tabular-nums">
+              Số từ (Word Count): {wordCount} từ
+            </span>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-2xs space-y-4">
+      <div className="flex flex-wrap items-start justify-between gap-2 pb-3 border-b border-slate-100">
+        <div className="space-y-1">
+          {activity.title ? (
+            <div className="text-[11px] font-extrabold uppercase tracking-wider text-indigo-600">
+              {activity.title}
+            </div>
+          ) : null}
+          <h3 className="text-sm sm:text-base font-bold text-slate-900 leading-snug">
+            {activity.instruction}
+          </h3>
+        </div>
+        {renderModeBadge()}
+      </div>
+
+      {activity.activity_type === 'multi_select' ? renderMultiSelect() : null}
+      {activity.activity_type === 'true_false' ? renderTrueFalse() : null}
+      {activity.activity_type === 'fill_word_bank' ? renderFillWordBank() : null}
+      {activity.activity_type === 'ordering' ? renderOrdering() : null}
+      {activity.activity_type === 'matching' ? renderMatching() : null}
+      {activity.activity_type === 'inline_choice' ? renderInlineChoice() : null}
+      {activity.activity_type === 'text_highlight' ? renderTextHighlight() : null}
+      {activity.activity_type === 'short_answer' ? renderShortAnswer() : null}
+      {activity.activity_type === 'writing_project' ? renderWritingProject() : null}
+
+      {/* Nhận xét riêng của giáo viên cho bài tập mở này */}
+      {teacherItemNote?.trim() ? (
+        <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 flex items-start gap-2.5 text-xs sm:text-sm text-emerald-950">
+          <MessageSquareQuote className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+          <div>
+            <span className="font-extrabold text-emerald-800">Nhận xét của Giáo viên: </span>
+            <span>{teacherItemNote}</span>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+};

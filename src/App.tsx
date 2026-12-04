@@ -77,6 +77,7 @@ export function App() {
       {route.portal === 'student_hub' ? (
         <StudentHub
           studentId={route.studentId}
+          bookId={route.bookId}
           isPreviewMode={route.isPreview}
           onOpenExam={handleOpenStudentPortal}
           onGoToTeacherPortal={handleGoTeacherPortal}

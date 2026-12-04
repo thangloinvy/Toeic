@@ -332,6 +332,15 @@ export interface StudentSubmissionResult {
   }>;
 }
 
+import type {
+  ReadingActivityRecord,
+  ReadingBookRecord,
+  ReadingSectionRecord,
+  ReadingSubmissionRecord,
+} from './reading';
+
+export * from './reading';
+
 export interface WorkspaceSnapshot {
   students: StudentRecord[];
   checkpoints: ScoreCheckpointRecord[];
@@ -343,9 +352,19 @@ export interface WorkspaceSnapshot {
   errorBank: ErrorBankRecord[];
   vocabCards: VocabCardRecord[];
   vocabGameSessions?: VocabGameSessionRecord[];
+  readingBooks?: ReadingBookRecord[];
+  readingSections?: ReadingSectionRecord[];
+  readingActivities?: ReadingActivityRecord[];
+  readingSubmissions?: ReadingSubmissionRecord[];
 }
 
-export type TeacherTab = 'submissions' | 'assignments' | 'error-bank' | 'analytics' | 'vocab';
+export type TeacherTab =
+  | 'submissions'
+  | 'assignments'
+  | 'error-bank'
+  | 'analytics'
+  | 'vocab'
+  | 'reading';
 
 export const ASSIGNMENT_TYPE_LABELS: Record<AssignmentType, string> = {
   micro_homework: 'Micro-Homework 15p',

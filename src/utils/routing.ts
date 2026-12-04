@@ -2,12 +2,19 @@ export interface ParsedRoute {
   portal: 'teacher' | 'student' | 'student_vocab' | 'student_hub';
   assignmentCode: string | null;
   studentId?: string | null;
+  bookId?: string | null;
   isPreview: boolean;
 }
 
 export function parseCurrentRoute(): ParsedRoute {
   if (typeof window === 'undefined') {
-    return { portal: 'teacher', assignmentCode: null, studentId: null, isPreview: false };
+    return {
+      portal: 'teacher',
+      assignmentCode: null,
+      studentId: null,
+      bookId: null,
+      isPreview: false,
+    };
   }
 
   const params = new URLSearchParams(window.location.search);
@@ -18,6 +25,7 @@ export function parseCurrentRoute(): ParsedRoute {
   const isPreview =
     params.get('mode') === 'preview' || hashParams.get('mode') === 'preview';
   const queryStudentId = params.get('studentId') || hashParams.get('studentId') || null;
+  const queryBookId = params.get('bookId') || hashParams.get('bookId') || null;
 
   const studentHubHashMatch = window.location.hash.match(/^#\/student(?:\/|\?|$)/i);
   if (studentHubHashMatch) {
@@ -25,6 +33,7 @@ export function parseCurrentRoute(): ParsedRoute {
       portal: 'student_hub',
       assignmentCode: null,
       studentId: queryStudentId,
+      bookId: queryBookId,
       isPreview,
     };
   }
@@ -35,6 +44,7 @@ export function parseCurrentRoute(): ParsedRoute {
       portal: 'student_hub',
       assignmentCode: null,
       studentId: queryStudentId,
+      bookId: queryBookId,
       isPreview,
     };
   }
@@ -120,11 +130,15 @@ export function buildStudentVocabLink(
 export function buildStudentHubLink(options?: {
   preview?: boolean;
   studentId?: string | null;
+  bookId?: string | null;
 }): string {
   const queryParts: string[] = [];
   if (options?.preview) queryParts.push('mode=preview');
   if (options?.studentId) {
     queryParts.push(`studentId=${encodeURIComponent(options.studentId)}`);
+  }
+  if (options?.bookId) {
+    queryParts.push(`bookId=${encodeURIComponent(options.bookId)}`);
   }
   const suffix = queryParts.length > 0 ? `?${queryParts.join('&')}` : '';
   const basePath = `/student${suffix}`;

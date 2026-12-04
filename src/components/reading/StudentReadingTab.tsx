@@ -1,0 +1,862 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  BookOpen,
+  CheckCircle2,
+  Circle,
+  Clock,
+  Eye,
+  Lock,
+  MessageSquareQuote,
+  RotateCcw,
+  Save,
+  Send,
+  Sparkles,
+} from 'lucide-react';
+import { dataService } from '../../services/dataService';
+import {
+  READING_CATEGORY_LABELS,
+  ReadingSectionCategory,
+  ReadingSectionRecord,
+  ReadingStudentActivityAnswer,
+  ReadingSubmissionRecord,
+  StudentReadingBookDetailPayload,
+  StudentReadingBookSummary,
+  StudentRecord,
+  VocabCardRecord,
+} from '../../types';
+import { evaluateReadingSection } from '../../utils/readingEngine';
+import { HighlightVocabContainer } from '../vocab/HighlightVocabContainer';
+import { QuickAddVocabDraft, QuickAddVocabModal } from '../vocab/QuickAddVocabModal';
+import { ReadingActivityRenderer } from './ReadingActivityRenderer';
+
+interface StudentReadingTabProps {
+  student: { id: string; name: string };
+  pin: string;
+  isPreviewMode?: boolean;
+  initialBookId?: string | null;
+  vocabCards: VocabCardRecord[];
+  onVocabCardSaved?: (card: VocabCardRecord) => void;
+  onNotify?: (msg: string, type?: 'success' | 'info' | 'error') => void;
+}
+
+const CATEGORY_ORDER: ReadingSectionCategory[] = [
+  'pre_reading',
+  'chapter_check',
+  'vocabulary',
+  'language',
+  'discussion',
+  'project',
+];
+
+export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
+  student,
+  pin,
+  isPreviewMode = false,
+  initialBookId = null,
+  vocabCards,
+  onVocabCardSaved,
+  onNotify,
+}) => {
+  const [books, setBooks] = useState<StudentReadingBookSummary[]>([]);
+  const [loadingBooks, setLoadingBooks] = useState(true);
+  const [activeBookId, setActiveBookId] = useState<string | null>(initialBookId);
+  const [bookDetail, setBookDetail] = useState<StudentReadingBookDetailPayload | null>(null);
+  const [loadingDetail, setLoadingDetail] = useState(false);
+
+  const [activeSectionId, setActiveSectionId] = useState<string | null>(null);
+  const [draftAnswersBySec, setDraftAnswersBySec] = useState<
+    Record<string, Record<string, ReadingStudentActivityAnswer>>
+  >({});
+  const [retryingSections, setRetryingSections] = useState<Record<string, boolean>>({});
+  const [previewSubsBySec, setPreviewSubsBySec] = useState<
+    Record<string, ReadingSubmissionRecord>
+  >({});
+  const [showPreviewAnswers, setShowPreviewAnswers] = useState(false);
+
+  const [savingDraft, setSavingDraft] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [lastAutoSavedAt, setLastAutoSavedAt] = useState<string | null>(null);
+
+  // Highlight-to-Add Vocab
+  const [quickVocabDraft, setQuickVocabDraft] = useState<QuickAddVocabDraft | null>(null);
+
+  // Per-section timer
+  const sectionElapsedRef = useRef<Record<string, number>>({});
+  const autoSaveTimerRef = useRef<number | null>(null);
+
+  const loadBooks = useCallback(async () => {
+    setLoadingBooks(true);
+    try {
+      const list = await dataService.getStudentReadingBooks(pin, {
+        isPreview: isPreviewMode,
+        studentId: student.id,
+      });
+      setBooks(list);
+    } catch (err) {
+      onNotify?.(
+        err instanceof Error ? err.message : 'Không thể tải danh sách sách đọc mở rộng.',
+        'error'
+      );
+    } finally {
+      setLoadingBooks(false);
+    }
+  }, [pin, isPreviewMode, student.id, onNotify]);
+
+  useEffect(() => {
+    void loadBooks();
+  }, [loadBooks]);
+
+  const loadBookDetail = useCallback(
+    async (bookId: string, preserveActiveSec = false) => {
+      setLoadingDetail(true);
+      try {
+        const detail = await dataService.getReadingBookDetail(pin, bookId, {
+          isPreview: isPreviewMode,
+          studentId: student.id,
+        });
+        setBookDetail(detail);
+
+        const initialDrafts: Record<
+          string,
+          Record<string, ReadingStudentActivityAnswer>
+        > = {};
+        for (const sub of detail.submissions) {
+          initialDrafts[sub.section_id] = sub.answers ?? {};
+          sectionElapsedRef.current[sub.section_id] = sub.time_spent_seconds ?? 0;
+        }
+        setDraftAnswersBySec((prev) => ({ ...prev, ...initialDrafts }));
+
+        if (!preserveActiveSec) {
+          const firstUnlocked =
+            detail.sections.find((s) => s.is_unlocked || isPreviewMode) ??
+            detail.sections[0];
+          // Ưu tiên mở mục đầu tiên chưa nộp
+          const submittedIds = new Set(
+            detail.submissions
+              .filter((s) => s.status === 'submitted' || s.status === 'reviewed')
+              .map((s) => s.section_id)
+          );
+          const firstTodo = detail.sections.find(
+            (s) => (s.is_unlocked || isPreviewMode) && !submittedIds.has(s.id)
+          );
+          setActiveSectionId((firstTodo ?? firstUnlocked)?.id ?? null);
+        }
+      } catch (err) {
+        onNotify?.(
+          err instanceof Error ? err.message : 'Không thể mở chi tiết sách.',
+          'error'
+        );
+        setActiveBookId(null);
+      } finally {
+        setLoadingDetail(false);
+      }
+    },
+    [pin, isPreviewMode, student.id, onNotify]
+  );
+
+  useEffect(() => {
+    if (activeBookId) {
+      void loadBookDetail(activeBookId, false);
+    } else {
+      setBookDetail(null);
+    }
+  }, [activeBookId, loadBookDetail]);
+
+  // Đếm thời gian làm bài trên từng section
+  useEffect(() => {
+    if (!activeBookId || !activeSectionId) return;
+    const id = window.setInterval(() => {
+      sectionElapsedRef.current[activeSectionId] =
+        (sectionElapsedRef.current[activeSectionId] ?? 0) + 1;
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [activeBookId, activeSectionId]);
+
+  const submissionBySecId = useMemo(() => {
+    const map = new Map<string, ReadingSubmissionRecord>();
+    if (isPreviewMode) {
+      for (const [secId, sub] of Object.entries(previewSubsBySec)) {
+        map.set(secId, sub);
+      }
+      return map;
+    }
+    for (const sub of bookDetail?.submissions ?? []) {
+      map.set(sub.section_id, sub);
+    }
+    return map;
+  }, [bookDetail?.submissions, isPreviewMode, previewSubsBySec]);
+
+  const activeSection: ReadingSectionRecord | undefined = useMemo(
+    () => bookDetail?.sections.find((s) => s.id === activeSectionId),
+    [bookDetail?.sections, activeSectionId]
+  );
+
+  const activeActivities = useMemo(
+    () =>
+      (bookDetail?.activities ?? [])
+        .filter((a) => a.section_id === activeSectionId)
+        .sort((a, b) => a.sort_order - b.sort_order),
+    [bookDetail?.activities, activeSectionId]
+  );
+
+  const activeSub = activeSectionId ? submissionBySecId.get(activeSectionId) : undefined;
+  const isSubmittedView =
+    Boolean(activeSub) &&
+    (activeSub?.status === 'submitted' || activeSub?.status === 'reviewed') &&
+    !(activeSectionId && retryingSections[activeSectionId]);
+
+  const currentSectionAnswers = useMemo(
+    () => (activeSectionId ? draftAnswersBySec[activeSectionId] ?? {} : {}),
+    [draftAnswersBySec, activeSectionId]
+  );
+
+  const handleActivityAnswerChange = (
+    activityId: string,
+    nextVal: ReadingStudentActivityAnswer
+  ) => {
+    if (!activeSectionId || !activeBookId) return;
+    const nextSecAnswers = {
+      ...(draftAnswersBySec[activeSectionId] ?? {}),
+      [activityId]: nextVal,
+    };
+    setDraftAnswersBySec((prev) => ({
+      ...prev,
+      [activeSectionId]: nextSecAnswers,
+    }));
+
+    // Auto-save nháp ngầm sau 900ms (không ghi DB khi ở Preview Mode)
+    if (!isPreviewMode) {
+      if (autoSaveTimerRef.current) {
+        window.clearTimeout(autoSaveTimerRef.current);
+      }
+      autoSaveTimerRef.current = window.setTimeout(() => {
+        void dataService
+          .saveStudentReadingSection({
+            pin,
+            bookId: activeBookId,
+            sectionId: activeSectionId,
+            answers: nextSecAnswers,
+            status: 'in_progress',
+            timeSpentSeconds: sectionElapsedRef.current[activeSectionId] ?? 0,
+          })
+          .then((saved) => {
+            setBookDetail((prev) => {
+              if (!prev) return prev;
+              const exists = prev.submissions.some((s) => s.section_id === saved.section_id);
+              return {
+                ...prev,
+                submissions: exists
+                  ? prev.submissions.map((s) =>
+                      s.section_id === saved.section_id ? saved : s
+                    )
+                  : [...prev.submissions, saved],
+              };
+            });
+            setLastAutoSavedAt(
+              new Date().toLocaleTimeString('vi-VN', {
+                hour: '2-digit',
+                minute: '2-digit',
+              })
+            );
+          })
+          .catch(() => undefined);
+      }, 900);
+    }
+  };
+
+  const handleSaveDraftManual = async () => {
+    if (!activeBookId || !activeSectionId) return;
+    if (isPreviewMode) {
+      onNotify?.('Chế độ Xem thử: Nháp chỉ lưu tạm trên RAM, không ghi vào CSDL.', 'info');
+      return;
+    }
+    setSavingDraft(true);
+    try {
+      const saved = await dataService.saveStudentReadingSection({
+        pin,
+        bookId: activeBookId,
+        sectionId: activeSectionId,
+        answers: currentSectionAnswers,
+        status: 'in_progress',
+        timeSpentSeconds: sectionElapsedRef.current[activeSectionId] ?? 0,
+      });
+      setBookDetail((prev) => {
+        if (!prev) return prev;
+        const exists = prev.submissions.some((s) => s.section_id === saved.section_id);
+        return {
+          ...prev,
+          submissions: exists
+            ? prev.submissions.map((s) =>
+                s.section_id === saved.section_id ? saved : s
+              )
+            : [...prev.submissions, saved],
+        };
+      });
+      onNotify?.('Đã lưu nháp mục hiện tại!');
+    } catch (err) {
+      onNotify?.(
+        err instanceof Error ? err.message : 'Không thể lưu nháp.',
+        'error'
+      );
+    } finally {
+      setSavingDraft(false);
+    }
+  };
+
+  const handleSubmitSection = async () => {
+    if (!activeBookId || !activeSectionId || !activeSection) return;
+    if (autoSaveTimerRef.current) {
+      window.clearTimeout(autoSaveTimerRef.current);
+    }
+
+    if (isPreviewMode) {
+      const evalRes = evaluateReadingSection(activeActivities, currentSectionAnswers);
+      const fakeSub: ReadingSubmissionRecord = {
+        id: `preview-${activeSectionId}`,
+        student_id: student.id,
+        book_id: activeBookId,
+        section_id: activeSectionId,
+        answers: currentSectionAnswers,
+        auto_score: evalRes.autoScore,
+        auto_total: evalRes.autoTotal,
+        status: 'submitted',
+        time_spent_seconds: sectionElapsedRef.current[activeSectionId] ?? 0,
+        teacher_feedback: null,
+        teacher_item_notes: {},
+        submitted_at: new Date().toISOString(),
+        reviewed_at: null,
+        updated_at: new Date().toISOString(),
+      };
+      setPreviewSubsBySec((prev) => ({ ...prev, [activeSectionId]: fakeSub }));
+      setRetryingSections((prev) => ({ ...prev, [activeSectionId]: false }));
+      onNotify?.('Đã chấm thử mục này (In-memory Preview — không lưu DB)!');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      await dataService.saveStudentReadingSection({
+        pin,
+        bookId: activeBookId,
+        sectionId: activeSectionId,
+        answers: currentSectionAnswers,
+        status: 'submitted',
+        timeSpentSeconds: sectionElapsedRef.current[activeSectionId] ?? 0,
+      });
+      setRetryingSections((prev) => ({ ...prev, [activeSectionId]: false }));
+      // Tải lại chi tiết sách để nhận answer_key đối chiếu cho section vừa nộp
+      await loadBookDetail(activeBookId, true);
+      void loadBooks();
+      onNotify?.(`Đã nộp mục "${activeSection.title}" thành công!`);
+    } catch (err) {
+      onNotify?.(
+        err instanceof Error ? err.message : 'Không thể nộp mục này.',
+        'error'
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleSaveQuickVocab = async (payload: {
+    id?: string;
+    student_id: string;
+    word: string;
+    part_of_speech: string;
+    common_trap_meaning: string;
+    toeic_meaning: string;
+    example_sentence: string;
+    source_label: string;
+    cohort: 'recent' | 'older';
+    next_review_at: string;
+    mastery_level: number;
+  }) => {
+    if (isPreviewMode) {
+      const teacher = await dataService.getCurrentTeacher();
+      const saved = await dataService.upsertVocabCard(teacher?.id ?? 'demo-teacher', payload);
+      onVocabCardSaved?.(saved);
+      onNotify?.(`Đã lưu từ "${saved.word}" vào kho SRS học sinh!`);
+      return;
+    }
+    const saved = await dataService.addStudentVocabByPin({
+      pin,
+      word: payload.word,
+      toeicMeaning: payload.toeic_meaning,
+      commonTrapMeaning: payload.common_trap_meaning,
+      partOfSpeech: payload.part_of_speech,
+      exampleSentence: payload.example_sentence,
+      sourceLabel: payload.source_label || `Ellis Island • ${activeSection?.title ?? 'Reading'}`,
+    });
+    onVocabCardSaved?.(saved);
+    onNotify?.(`Đã thêm "${saved.word}" vào bộ Flashcard SRS của bạn!`);
+  };
+
+  const groupedSections = useMemo(() => {
+    if (!bookDetail) return [];
+    return CATEGORY_ORDER.map((cat) => ({
+      category: cat,
+      label: READING_CATEGORY_LABELS[cat],
+      sections: bookDetail.sections.filter((s) => s.category === cat),
+    })).filter((g) => g.sections.length > 0);
+  }, [bookDetail]);
+
+  const nextUnlockedSection = useMemo(() => {
+    if (!bookDetail || !activeSection) return null;
+    const idx = bookDetail.sections.findIndex((s) => s.id === activeSection.id);
+    if (idx < 0) return null;
+    for (let i = idx + 1; i < bookDetail.sections.length; i++) {
+      if (bookDetail.sections[i].is_unlocked || isPreviewMode) {
+        return bookDetail.sections[i];
+      }
+    }
+    return null;
+  }, [bookDetail, activeSection, isPreviewMode]);
+
+  // ==========================================================================
+  // VIEW 1: BOOKSHELF LIST
+  // ==========================================================================
+  if (!activeBookId) {
+    if (loadingBooks) {
+      return (
+        <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center text-sm text-slate-500">
+          Đang tải tủ sách Đọc mở rộng...
+        </div>
+      );
+    }
+
+    if (books.length === 0) {
+      return (
+        <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center space-y-2">
+          <BookOpen className="w-8 h-8 text-indigo-400 mx-auto" />
+          <div className="text-sm font-bold text-slate-900">
+            Chưa có sách Đọc mở rộng nào được mở
+          </div>
+          <p className="text-xs text-slate-500">
+            Giáo viên sẽ sớm mở sách đọc hiểu cho bạn trong mục này.
+          </p>
+        </div>
+      );
+    }
+
+    return (
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+        {books.map((item) => {
+          const pct =
+            item.total_sections > 0
+              ? Math.round((item.completed_sections / item.total_sections) * 100)
+              : 0;
+
+          return (
+            <div
+              key={item.book.id}
+              className="bg-white border-2 border-slate-200 hover:border-indigo-300 rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-5 shadow-xs transition-all"
+            >
+              <div className="flex items-start gap-4">
+                {item.book.cover_url ? (
+                  <img
+                    src={item.book.cover_url}
+                    alt={item.book.title}
+                    referrerPolicy="no-referrer"
+                    className="w-20 h-28 rounded-xl object-cover border border-slate-200 shrink-0"
+                  />
+                ) : (
+                  <div className="w-20 h-28 rounded-xl bg-gradient-to-br from-indigo-700 via-indigo-800 to-slate-900 text-white p-2.5 flex flex-col justify-between shrink-0 shadow-sm">
+                    <span className="text-[9px] font-bold uppercase tracking-wider text-indigo-200">
+                      Reader
+                    </span>
+                    <div className="text-xs font-extrabold leading-tight">
+                      {item.book.title}
+                    </div>
+                  </div>
+                )}
+
+                <div className="space-y-1.5 min-w-0 flex-1">
+                  {item.book.level ? (
+                    <span className="inline-block px-2 py-0.5 rounded-md bg-indigo-50 border border-indigo-200 text-[11px] font-bold text-indigo-700">
+                      {item.book.level}
+                    </span>
+                  ) : null}
+                  <h3 className="text-lg font-extrabold text-slate-900">
+                    {item.book.title}
+                  </h3>
+                  {item.book.description ? (
+                    <p className="text-xs text-slate-600 leading-relaxed line-clamp-3">
+                      {item.book.description}
+                    </p>
+                  ) : null}
+                </div>
+              </div>
+
+              <div className="space-y-3 pt-3 border-t border-slate-100">
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-bold text-slate-700">
+                      Đã hoàn thành {item.completed_sections}/{item.total_sections} mục
+                    </span>
+                    <span className="font-extrabold text-indigo-700 tabular-nums">
+                      {pct}%
+                    </span>
+                  </div>
+                  <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
+                    <div
+                      style={{ width: `${pct}%` }}
+                      className="h-full rounded-full bg-indigo-600 transition-all"
+                    />
+                  </div>
+                  {item.reviewed_sections > 0 ? (
+                    <div className="text-[11px] font-semibold text-emerald-700">
+                      ✓ Giáo viên đã nhận xét {item.reviewed_sections} mục
+                    </div>
+                  ) : null}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveBookId(item.book.id)}
+                  className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
+                >
+                  <BookOpen className="w-4 h-4" />
+                  <span>
+                    {item.completed_sections > 0 ? 'Tiếp tục làm bài đọc' : 'Mở sách bắt đầu học'}
+                  </span>
+                </button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    );
+  }
+
+  // ==========================================================================
+  // VIEW 2: INSIDE BOOK (2-COLUMN SIDEBAR + SECTION WORKSPACE)
+  // ==========================================================================
+  if (loadingDetail || !bookDetail) {
+    return (
+      <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center text-sm text-slate-500">
+        Đang tải nội dung sách...
+      </div>
+    );
+  }
+
+  const completedCount = Array.from(submissionBySecId.values()).filter(
+    (s) => s.status === 'submitted' || s.status === 'reviewed'
+  ).length;
+
+  const studentForModal: StudentRecord = {
+    id: student.id,
+    name: student.name,
+    pin_code: pin,
+    current_listening: 300,
+    current_reading: 200,
+    target_score: 600,
+    created_at: '',
+  };
+
+  return (
+    <div className="space-y-4">
+      {/* Book Top Bar */}
+      <div className="bg-white border border-slate-200 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => setActiveBookId(null)}
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Tủ sách</span>
+          </button>
+          <div>
+            <div className="text-sm sm:text-base font-extrabold text-slate-900">
+              {bookDetail.book.title}
+            </div>
+            <div className="text-[11px] text-slate-500">
+              Hoàn thành <b>{completedCount}</b>/{bookDetail.sections.length} mục
+              {lastAutoSavedAt ? ` • Tự động lưu nháp lúc ${lastAutoSavedAt}` : ''}
+            </div>
+          </div>
+        </div>
+
+        {isPreviewMode ? (
+          <button
+            type="button"
+            onClick={() => setShowPreviewAnswers((v) => !v)}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
+              showPreviewAnswers
+                ? 'bg-emerald-600 text-white border-emerald-700'
+                : 'bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100'
+            }`}
+          >
+            <Eye className="w-3.5 h-3.5" />
+            <span>{showPreviewAnswers ? 'Đang hiện đáp án mẫu' : 'Hiện đáp án mẫu (Preview)'}</span>
+          </button>
+        ) : null}
+      </div>
+
+      {/* 2-Column Reader Layout */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        {/* Left Sidebar: Table of Contents grouped by 6 categories */}
+        <aside className="lg:col-span-4 bg-white border border-slate-200 rounded-2xl p-3.5 space-y-3.5 lg:sticky lg:top-28 max-h-[75vh] overflow-y-auto">
+          {groupedSections.map((group) => (
+            <div key={group.category} className="space-y-1">
+              <div className="px-2 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                {group.label}
+              </div>
+
+              {group.sections.map((sec) => {
+                const sub = submissionBySecId.get(sec.id);
+                const active = sec.id === activeSectionId;
+                const locked = !sec.is_unlocked && !isPreviewMode;
+
+                return (
+                  <button
+                    key={sec.id}
+                    type="button"
+                    disabled={locked}
+                    onClick={() => setActiveSectionId(sec.id)}
+                    className={`w-full px-3 py-2 rounded-xl text-left flex items-center justify-between gap-2 text-xs transition-all ${
+                      locked
+                        ? 'opacity-45 cursor-not-allowed text-slate-400'
+                        : active
+                          ? 'bg-indigo-600 text-white font-bold shadow-2xs'
+                          : 'hover:bg-slate-50 text-slate-700 font-medium'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      {locked ? (
+                        <Lock className="w-3.5 h-3.5 shrink-0" />
+                      ) : sub?.status === 'reviewed' ? (
+                        <CheckCircle2
+                          className={`w-4 h-4 shrink-0 ${
+                            active ? 'text-emerald-300' : 'text-emerald-600'
+                          }`}
+                        />
+                      ) : sub?.status === 'submitted' ? (
+                        <CheckCircle2
+                          className={`w-4 h-4 shrink-0 ${
+                            active ? 'text-sky-200' : 'text-blue-600'
+                          }`}
+                        />
+                      ) : sub?.status === 'in_progress' ? (
+                        <Clock
+                          className={`w-3.5 h-3.5 shrink-0 ${
+                            active ? 'text-amber-200' : 'text-amber-500'
+                          }`}
+                        />
+                      ) : (
+                        <Circle
+                          className={`w-3.5 h-3.5 shrink-0 ${
+                            active ? 'text-indigo-200' : 'text-slate-300'
+                          }`}
+                        />
+                      )}
+                      <span className="truncate">{sec.title}</span>
+                    </div>
+
+                    {sub?.status === 'reviewed' ? (
+                      <span
+                        className={`px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${
+                          active
+                            ? 'bg-emerald-400/25 text-emerald-100'
+                            : 'bg-emerald-50 text-emerald-700'
+                        }`}
+                      >
+                        GV đã chấm
+                      </span>
+                    ) : sub?.status === 'submitted' ? (
+                      <span
+                        className={`px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 tabular-nums ${
+                          active
+                            ? 'bg-white/20 text-white'
+                            : 'bg-blue-50 text-blue-700'
+                        }`}
+                      >
+                        {sub.auto_total > 0
+                          ? `Đã nộp · ${sub.auto_score}/${sub.auto_total}`
+                          : 'Đã nộp'}
+                      </span>
+                    ) : sub?.status === 'in_progress' ? (
+                      <span
+                        className={`px-1.5 py-0.5 rounded text-[10px] font-semibold shrink-0 ${
+                          active
+                            ? 'bg-amber-400/25 text-amber-100'
+                            : 'bg-amber-50 text-amber-700'
+                        }`}
+                      >
+                        Đang làm
+                      </span>
+                    ) : null}
+                  </button>
+                );
+              })}
+            </div>
+          ))}
+        </aside>
+
+        {/* Right Workspace: Active Section */}
+        <section className="lg:col-span-8 space-y-4">
+          {activeSection ? (
+            <>
+              {/* Section Status & Teacher Overall Feedback Banner */}
+              <div className="bg-white border border-slate-200 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div className="text-[11px] font-extrabold uppercase tracking-wider text-indigo-600">
+                    {READING_CATEGORY_LABELS[activeSection.category]}
+                  </div>
+                  <h2 className="text-lg font-extrabold text-slate-900">
+                    {activeSection.title}
+                  </h2>
+                </div>
+
+                {isSubmittedView && activeSub ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    {activeSub.auto_total > 0 ? (
+                      <span className="px-3 py-1 rounded-full bg-emerald-100 border border-emerald-300 text-xs font-extrabold text-emerald-900 tabular-nums">
+                        Điểm tự động: {activeSub.auto_score}/{activeSub.auto_total}
+                      </span>
+                    ) : null}
+                    {activeActivities.some((a) => a.grading_mode === 'teacher_review') ? (
+                      <span
+                        className={`px-3 py-1 rounded-full text-xs font-bold border ${
+                          activeSub.status === 'reviewed'
+                            ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
+                            : 'bg-amber-50 border-amber-300 text-amber-800'
+                        }`}
+                      >
+                        {activeSub.status === 'reviewed'
+                          ? '✓ Giáo viên đã nhận xét'
+                          : 'Đã gửi giáo viên chấm/nhận xét'}
+                      </span>
+                    ) : null}
+                  </div>
+                ) : (
+                  <span className="inline-flex items-center gap-1 text-xs text-slate-500">
+                    <Sparkles className="w-3.5 h-3.5 text-indigo-500" />
+                    <span>Sau khi nộp bài, tô đen từ bất kỳ để lưu nhanh vào Flashcard SRS</span>
+                  </span>
+                )}
+              </div>
+
+              {isSubmittedView && activeSub?.teacher_feedback ? (
+                <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-start gap-3">
+                  <MessageSquareQuote className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+                  <div className="space-y-1 text-sm text-emerald-950">
+                    <div className="font-extrabold text-emerald-800">
+                      Nhận xét tổng kết của Giáo viên:
+                    </div>
+                    <p className="leading-relaxed whitespace-pre-line">
+                      {activeSub.teacher_feedback}
+                    </p>
+                  </div>
+                </div>
+              ) : null}
+
+              {/* Activities List wrapped in HighlightVocabContainer when submitted or in Preview */}
+              <HighlightVocabContainer
+                enabled={isSubmittedView || isPreviewMode}
+                onRequestQuickAdd={(draft) =>
+                  setQuickVocabDraft({
+                    ...draft,
+                    source_label: `${bookDetail.book.title} • ${activeSection.title}`,
+                  })
+                }
+                className="space-y-4"
+              >
+                {activeActivities.map((act) => {
+                  const rendererMode = isSubmittedView
+                    ? 'review'
+                    : isPreviewMode
+                      ? 'preview'
+                      : 'taking';
+                  const displayVal =
+                    isPreviewMode && showPreviewAnswers && act.answer_key
+                      ? (act.answer_key as ReadingStudentActivityAnswer)
+                      : currentSectionAnswers[act.id];
+
+                  return (
+                    <ReadingActivityRenderer
+                      key={act.id}
+                      activity={act}
+                      mode={rendererMode}
+                      value={displayVal}
+                      onChange={(next) => handleActivityAnswerChange(act.id, next)}
+                      showAnswerPreview={showPreviewAnswers}
+                      showTeacherSamples={isPreviewMode && showPreviewAnswers}
+                      teacherItemNote={activeSub?.teacher_item_notes?.[act.id]}
+                    />
+                  );
+                })}
+              </HighlightVocabContainer>
+
+              {/* Section Action Footer */}
+              <div className="bg-white border border-slate-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+                {!isSubmittedView ? (
+                  <>
+                    <button
+                      type="button"
+                      disabled={savingDraft || submitting}
+                      onClick={() => void handleSaveDraftManual()}
+                      className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs sm:text-sm font-bold text-slate-700 disabled:opacity-50"
+                    >
+                      <Save className="w-4 h-4" />
+                      <span>{savingDraft ? 'Đang lưu...' : 'Lưu nháp'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={() => void handleSubmitSection()}
+                      className="inline-flex items-center gap-1.5 px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-xs sm:text-sm font-extrabold text-white shadow-xs disabled:opacity-50"
+                    >
+                      <Send className="w-4 h-4" />
+                      <span>{submitting ? 'Đang nộp...' : 'Nộp mục này'}</span>
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setRetryingSections((prev) => ({
+                          ...prev,
+                          [activeSection.id]: true,
+                        }))
+                      }
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>Chỉnh sửa / Nộp lại mục này</span>
+                    </button>
+
+                    {nextUnlockedSection ? (
+                      <button
+                        type="button"
+                        onClick={() => setActiveSectionId(nextUnlockedSection.id)}
+                        className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-xs sm:text-sm font-extrabold text-white"
+                      >
+                        <span>Mục tiếp theo: {nextUnlockedSection.title}</span>
+                        <ArrowRight className="w-4 h-4" />
+                      </button>
+                    ) : null}
+                  </>
+                )}
+              </div>
+            </>
+          ) : null}
+        </section>
+      </div>
+
+      <QuickAddVocabModal
+        open={Boolean(quickVocabDraft)}
+        draft={quickVocabDraft}
+        students={[studentForModal]}
+        defaultStudentId={student.id}
+        existingVocabCards={vocabCards}
+        onClose={() => setQuickVocabDraft(null)}
+        onSave={handleSaveQuickVocab}
+      />
+    </div>
+  );
+};

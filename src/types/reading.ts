@@ -1,0 +1,245 @@
+export type ReadingBookStatus = 'draft' | 'published';
+
+export type ReadingSectionCategory =
+  | 'pre_reading'
+  | 'chapter_check'
+  | 'vocabulary'
+  | 'language'
+  | 'discussion'
+  | 'project';
+
+export const READING_CATEGORY_LABELS: Record<ReadingSectionCategory, string> = {
+  pre_reading: 'Think Ahead',
+  chapter_check: 'Chapter Check',
+  vocabulary: 'Focus on Vocabulary',
+  language: 'Focus on Language',
+  discussion: 'Discussion',
+  project: 'Project',
+};
+
+export type ReadingActivityType =
+  | 'multi_select'
+  | 'true_false'
+  | 'fill_word_bank'
+  | 'ordering'
+  | 'matching'
+  | 'inline_choice'
+  | 'text_highlight'
+  | 'short_answer'
+  | 'writing_project';
+
+export const READING_ACTIVITY_TYPE_LABELS: Record<ReadingActivityType, string> = {
+  multi_select: 'Tick chọn câu đúng (Multi-select)',
+  true_false: 'Đúng / Sai (True / False)',
+  fill_word_bank: 'Điền từ từ hộp từ (Word Bank)',
+  ordering: 'Sắp xếp thứ tự (Ordering)',
+  matching: 'Nối cặp (Matching)',
+  inline_choice: 'Chọn 1 trong 2 từ trong câu (Inline Choice)',
+  text_highlight: 'Bấm gạch chân từ trong đoạn (DECODE)',
+  short_answer: 'Trả lời câu hỏi mở / Thảo luận',
+  writing_project: 'Đọc mẫu & Viết dự án (Writing Project)',
+};
+
+export type ReadingGradingMode = 'auto' | 'teacher_review' | 'opinion_only';
+
+export type ReadingSubmissionStatus = 'in_progress' | 'submitted' | 'reviewed';
+
+export interface ReadingBookRecord {
+  id: string;
+  title: string;
+  level: string | null;
+  description: string | null;
+  cover_url: string | null;
+  status: ReadingBookStatus;
+  show_answers_after_submit?: boolean;
+  assigned_student_ids: string[];
+  created_at: string;
+}
+
+export interface ReadingSectionRecord {
+  id: string;
+  book_id: string;
+  category: ReadingSectionCategory;
+  title: string;
+  sort_order: number;
+  is_unlocked: boolean;
+}
+
+// ----------------------------------------------------------------------------
+// Activity Payloads for the 9 Activity Types
+// ----------------------------------------------------------------------------
+
+export interface MultiSelectPayload {
+  max_select?: number;
+  items: Array<{ id: string; text: string }>;
+}
+
+export interface TrueFalsePayload {
+  items: Array<{ id: string; text: string }>;
+}
+
+export type FillWordBankVariant = 'sentence_list' | 'replace_underlined' | 'cloze_passage';
+
+export interface FillWordBankPayload {
+  variant: FillWordBankVariant;
+  reusable: boolean;
+  word_bank: string[];
+  example_text?: string;
+  items?: Array<{ id: string; text: string }>;
+  passage?: string; // Dùng {{1}}, {{2}}... cho cloze_passage
+  blank_ids?: string[];
+}
+
+export interface OrderingPayload {
+  top_label?: string;
+  bottom_label?: string;
+  items: Array<{ id: string; label?: string; text: string }>;
+}
+
+export interface MatchingPayload {
+  left_items: Array<{ id: string; text: string }>;
+  right_items: Array<{ id: string; text: string }>;
+}
+
+export interface InlineChoicePayload {
+  items: Array<{
+    id: string;
+    // Chuỗi có chứa {{optA|optB}}
+    template: string;
+    options: [string, string];
+  }>;
+}
+
+export interface TextHighlightPayload {
+  text: string;
+  target_hint?: string;
+}
+
+export interface ShortAnswerPayload {
+  reading_box?: {
+    title?: string;
+    text: string;
+  };
+  dialogue_lines?: Array<{
+    speaker: string;
+    text: string;
+  }>;
+  choice_prompt?: {
+    label: string;
+    options: string[];
+  };
+  questions?: Array<{
+    id: string;
+    prompt: string;
+    sample_answer?: string;
+    placeholder?: string;
+  }>;
+  reference_note?: string;
+  checklist_label?: string;
+}
+
+export interface WritingProjectPayload {
+  model_profile?: {
+    title: string;
+    text: string;
+  };
+  prompt_hint?: string;
+  placeholder?: string;
+}
+
+export type ReadingActivityPayload =
+  | MultiSelectPayload
+  | TrueFalsePayload
+  | FillWordBankPayload
+  | OrderingPayload
+  | MatchingPayload
+  | InlineChoicePayload
+  | TextHighlightPayload
+  | ShortAnswerPayload
+  | WritingProjectPayload;
+
+// Answer key schemas:
+// - multi_select: string[] (item ids)
+// - true_false: Record<string, boolean>
+// - fill_word_bank: Record<string, string>
+// - ordering: string[] (ordered item ids)
+// - matching: Record<string, string> (left id -> right id)
+// - inline_choice: Record<string, string> (item id -> chosen option)
+// - text_highlight: string[] (0-based word token indices as strings, e.g. ["7", "14", "19", "38"])
+export type ReadingAnswerKey =
+  | string[]
+  | Record<string, boolean>
+  | Record<string, string>
+  | null;
+
+export interface ReadingActivityRecord {
+  id: string;
+  section_id: string;
+  sort_order: number;
+  title?: string | null;
+  instruction: string;
+  activity_type: ReadingActivityType;
+  grading_mode: ReadingGradingMode;
+  payload: ReadingActivityPayload;
+  answer_key: ReadingAnswerKey;
+  has_answer_key?: boolean;
+}
+
+export interface ShortAnswerStudentResponse {
+  choice?: string;
+  responses?: Record<string, string>;
+  checked?: boolean;
+}
+
+export interface WritingProjectStudentResponse {
+  text: string;
+}
+
+export type ReadingStudentActivityAnswer =
+  | string[]
+  | Record<string, boolean>
+  | Record<string, string>
+  | ShortAnswerStudentResponse
+  | WritingProjectStudentResponse
+  | undefined;
+
+export interface ReadingSubmissionRecord {
+  id: string;
+  student_id: string;
+  book_id: string;
+  section_id: string;
+  answers: Record<string, ReadingStudentActivityAnswer>;
+  auto_score: number;
+  auto_total: number;
+  status: ReadingSubmissionStatus;
+  time_spent_seconds: number;
+  teacher_feedback: string | null;
+  teacher_item_notes: Record<string, string>;
+  submitted_at: string | null;
+  reviewed_at: string | null;
+  updated_at: string;
+}
+
+export interface StudentReadingBookSummary {
+  book: ReadingBookRecord;
+  total_sections: number;
+  completed_sections: number;
+  reviewed_sections: number;
+  in_progress_sections: number;
+  section_progress: Array<{
+    section_id: string;
+    status: ReadingSubmissionStatus;
+    auto_score: number;
+    auto_total: number;
+    time_spent_seconds: number;
+    submitted_at: string | null;
+    reviewed_at: string | null;
+  }>;
+}
+
+export interface StudentReadingBookDetailPayload {
+  book: ReadingBookRecord;
+  sections: ReadingSectionRecord[];
+  activities: ReadingActivityRecord[];
+  submissions: ReadingSubmissionRecord[];
+}
