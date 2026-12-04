@@ -13,6 +13,7 @@ interface HighlightVocabContainerProps {
     questionId: string,
     highlight: Omit<QuestionChunkHighlight, 'id'>
   ) => void;
+  buttonLabel?: string;
   className?: string;
 }
 
@@ -65,6 +66,7 @@ export const HighlightVocabContainer: React.FC<HighlightVocabContainerProps> = (
   children,
   onRequestQuickAdd,
   onAddChunkHighlight,
+  buttonLabel = '+ Lưu từ vựng',
   className = '',
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -267,7 +269,7 @@ export const HighlightVocabContainer: React.FC<HighlightVocabContainerProps> = (
             className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-500 rounded-lg transition-colors"
           >
             <BookPlus className="w-3.5 h-3.5" />
-            <span>+ Lưu từ vựng</span>
+            <span>{buttonLabel}</span>
           </button>
         </div>
       ) : null}

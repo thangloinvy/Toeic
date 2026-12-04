@@ -618,7 +618,8 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                 id: hubData.student.id,
                 name: hubData.student.name,
               }}
-              embeddedCards={hubData.vocab_cards}
+               embeddedCards={hubData.vocab_cards}
+              embeddedPendingCards={hubData.pending_vocab_cards ?? []}
               embeddedPin={activePin}
               focusWords={srsFocusWords}
               onClearFocusWords={() => setSrsFocusWords(null)}
@@ -651,6 +652,16 @@ export const StudentHub: React.FC<StudentHubProps> = ({
             onVocabCardSaved={(savedCard) =>
               setHubData((prev) => {
                 if (!prev) return prev;
+                if (savedCard.status === 'pending') {
+                  const list = prev.pending_vocab_cards ?? [];
+                  const existsPending = list.some((c) => c.id === savedCard.id);
+                  return {
+                    ...prev,
+                    pending_vocab_cards: existsPending
+                      ? list.map((c) => (c.id === savedCard.id ? savedCard : c))
+                      : [savedCard, ...list],
+                  };
+                }
                 const exists = prev.vocab_cards.some((c) => c.id === savedCard.id);
                 return {
                   ...prev,

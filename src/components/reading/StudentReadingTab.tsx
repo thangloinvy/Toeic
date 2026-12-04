@@ -7,6 +7,7 @@ import {
   Circle,
   Clock,
   Eye,
+  EyeOff,
   Lock,
   MessageSquareQuote,
   RotateCcw,
@@ -29,6 +30,7 @@ import {
 import { evaluateReadingSection } from '../../utils/readingEngine';
 import { HighlightVocabContainer } from '../vocab/HighlightVocabContainer';
 import { QuickAddVocabDraft, QuickAddVocabModal } from '../vocab/QuickAddVocabModal';
+import { StudentProposeVocabModal } from '../vocab/StudentProposeVocabModal';
 import { ReadingActivityRenderer } from './ReadingActivityRenderer';
 
 interface StudentReadingTabProps {
@@ -81,6 +83,30 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
 
   // Highlight-to-Add Vocab
   const [quickVocabDraft, setQuickVocabDraft] = useState<QuickAddVocabDraft | null>(null);
+  const [studentProposeDraft, setStudentProposeDraft] =
+    useState<QuickAddVocabDraft | null>(null);
+
+  // Show / Hide Explanations in Submitted Reading View (Default: Hidden)
+  const [showAllExplanations, setShowAllExplanations] = useState(false);
+  const [expandedActivityExplanations, setExpandedActivityExplanations] = useState<
+    Record<string, boolean>
+  >({});
+  const [reviewFont, setReviewFont] = useState<'sm' | 'md' | 'lg'>(() => {
+    try {
+      const v = localStorage.getItem('toeic_review_font');
+      return v === 'sm' || v === 'lg' ? v : 'md';
+    } catch {
+      return 'md';
+    }
+  });
+  const changeReviewFont = (k: 'sm' | 'md' | 'lg') => {
+    setReviewFont(k);
+    try {
+      localStorage.setItem('toeic_review_font', k);
+    } catch {
+      // ignore
+    }
+  };
 
   // Per-section timer
   const sectionElapsedRef = useRef<Record<string, number>>({});
@@ -331,6 +357,8 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
       };
       setPreviewSubsBySec((prev) => ({ ...prev, [activeSectionId]: fakeSub }));
       setRetryingSections((prev) => ({ ...prev, [activeSectionId]: false }));
+      setShowAllExplanations(false);
+      setExpandedActivityExplanations({});
       onNotify?.('Đã chấm thử mục này (In-memory Preview — không lưu DB)!');
       return;
     }
@@ -346,6 +374,8 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
         timeSpentSeconds: sectionElapsedRef.current[activeSectionId] ?? 0,
       });
       setRetryingSections((prev) => ({ ...prev, [activeSectionId]: false }));
+      setShowAllExplanations(false);
+      setExpandedActivityExplanations({});
       // Tải lại chi tiết sách để nhận answer_key đối chiếu cho section vừa nộp
       await loadBookDetail(activeBookId, true);
       void loadBooks();
@@ -730,11 +760,58 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                           : 'Đã gửi giáo viên chấm/nhận xét'}
                       </span>
                     ) : null}
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = !showAllExplanations;
+                        setShowAllExplanations(next);
+                        setExpandedActivityExplanations({});
+                      }}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold border transition-colors ${
+                        showAllExplanations
+                          ? 'bg-indigo-50 text-indigo-800 border-indigo-300'
+                          : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                      }`}
+                    >
+                      {showAllExplanations ? (
+                        <>
+                          <EyeOff className="w-3.5 h-3.5" />
+                          <span>Ẩn tất cả giải thích</span>
+                        </>
+                      ) : (
+                        <>
+                          <Eye className="w-3.5 h-3.5" />
+                          <span>Hiện tất cả giải thích</span>
+                        </>
+                      )}
+                    </button>
+
+                    <div className="inline-flex items-center gap-1 bg-slate-100 p-0.5 rounded-lg border border-slate-200">
+                      {([['sm', 'A-'], ['md', 'Mặc định'], ['lg', 'A+']] as const).map(
+                        ([k, lbl]) => (
+                          <button
+                            key={k}
+                            type="button"
+                            onClick={() => changeReviewFont(k)}
+                            className={`px-2 py-0.5 rounded text-[11px] font-bold ${
+                              reviewFont === k
+                                ? 'bg-white text-indigo-700 shadow-xs'
+                                : 'text-slate-600'
+                            }`}
+                          >
+                            {lbl}
+                          </button>
+                        )
+                      )}
+                    </div>
                   </div>
                 ) : (
                   <span className="inline-flex items-center gap-1 text-xs text-slate-500">
                     <Sparkles className="w-3.5 h-3.5 text-indigo-500" />
-                    <span>Sau khi nộp bài, tô đen từ bất kỳ để lưu nhanh vào Flashcard SRS</span>
+                    <span>
+                      Sau khi nộp bài, tô đen từ bất kỳ để đề xuất giáo viên thêm vào bộ học
+                    </span>
                   </span>
                 )}
               </div>
@@ -756,38 +833,74 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
               {/* Activities List wrapped in HighlightVocabContainer when submitted or in Preview */}
               <HighlightVocabContainer
                 enabled={isSubmittedView || isPreviewMode}
-                onRequestQuickAdd={(draft) =>
-                  setQuickVocabDraft({
+                buttonLabel={isPreviewMode ? '+ Lưu từ vựng' : '+ Đề xuất thêm từ'}
+                onRequestQuickAdd={(draft) => {
+                  const enriched = {
                     ...draft,
                     source_label: `${bookDetail.book.title} • ${activeSection.title}`,
-                  })
-                }
+                  };
+                  if (isPreviewMode) {
+                    setQuickVocabDraft(enriched);
+                  } else {
+                    setStudentProposeDraft(enriched);
+                  }
+                }}
                 className="space-y-4"
               >
-                {activeActivities.map((act) => {
-                  const rendererMode = isSubmittedView
-                    ? 'review'
-                    : isPreviewMode
-                      ? 'preview'
-                      : 'taking';
-                  const displayVal =
-                    isPreviewMode && showPreviewAnswers && act.answer_key
-                      ? (act.answer_key as ReadingStudentActivityAnswer)
-                      : currentSectionAnswers[act.id];
+                <div
+                  style={
+                    isSubmittedView
+                      ? {
+                          fontSize:
+                            reviewFont === 'sm'
+                              ? '16px'
+                              : reviewFont === 'lg'
+                                ? '20px'
+                                : '18px',
+                        }
+                      : undefined
+                  }
+                  className="space-y-4"
+                >
+                  {activeActivities.map((act) => {
+                    const rendererMode = isSubmittedView
+                      ? 'review'
+                      : isPreviewMode
+                        ? 'preview'
+                        : 'taking';
+                    const displayVal =
+                      isPreviewMode && showPreviewAnswers && act.answer_key
+                        ? (act.answer_key as ReadingStudentActivityAnswer)
+                        : currentSectionAnswers[act.id];
+                    const isActExplainOpen =
+                      expandedActivityExplanations[act.id] ?? showAllExplanations;
 
-                  return (
-                    <ReadingActivityRenderer
-                      key={act.id}
-                      activity={act}
-                      mode={rendererMode}
-                      value={displayVal}
-                      onChange={(next) => handleActivityAnswerChange(act.id, next)}
-                      showAnswerPreview={showPreviewAnswers}
-                      showTeacherSamples={isPreviewMode && showPreviewAnswers}
-                      teacherItemNote={activeSub?.teacher_item_notes?.[act.id]}
-                    />
-                  );
-                })}
+                    return (
+                      <ReadingActivityRenderer
+                        key={act.id}
+                        activity={act}
+                        mode={rendererMode}
+                        value={displayVal}
+                        onChange={(next) => handleActivityAnswerChange(act.id, next)}
+                        showAnswerPreview={showPreviewAnswers}
+                        showTeacherSamples={isPreviewMode && showPreviewAnswers}
+                        teacherItemNote={activeSub?.teacher_item_notes?.[act.id]}
+                        explanationOpen={
+                          isSubmittedView ? isActExplainOpen : undefined
+                        }
+                        onToggleExplanation={
+                          isSubmittedView
+                            ? () =>
+                                setExpandedActivityExplanations((prev) => ({
+                                  ...prev,
+                                  [act.id]: !isActExplainOpen,
+                                }))
+                            : undefined
+                        }
+                      />
+                    );
+                  })}
+                </div>
               </HighlightVocabContainer>
 
               {/* Section Action Footer */}
@@ -856,6 +969,21 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
         existingVocabCards={vocabCards}
         onClose={() => setQuickVocabDraft(null)}
         onSave={handleSaveQuickVocab}
+      />
+
+      <StudentProposeVocabModal
+        open={Boolean(studentProposeDraft)}
+        draft={studentProposeDraft}
+        pin={pin}
+        defaultSourceLabel={`${bookDetail.book.title} • ${activeSection?.title ?? 'Reading'}`}
+        onClose={() => setStudentProposeDraft(null)}
+        onProposed={(res) => {
+          onVocabCardSaved?.(res.card);
+          onNotify?.(
+            res.message,
+            res.outcome === 'created_pending' ? 'success' : 'info'
+          );
+        }}
       />
     </div>
   );

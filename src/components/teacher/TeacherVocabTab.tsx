@@ -2,21 +2,30 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
   BookOpen,
+  Check,
   CheckCircle2,
+  CheckSquare,
   Clock,
   Copy,
+  Database,
   Edit3,
   Eye,
   FileSpreadsheet,
+  Image as ImageIcon,
+  Inbox,
   KeyRound,
   Pause,
   Play,
   Plus,
   RotateCcw,
   Search,
+  Send,
   Sparkles,
   Trash2,
+  Users,
+  X,
 } from 'lucide-react';
+import { dataService } from '../../services/dataService';
 import {
   StudentRecord,
   VocabBulkImportItem,
@@ -24,6 +33,7 @@ import {
   VocabBulkImportResult,
   VocabCardRecord,
   VocabGameSessionRecord,
+  VocabLibraryRecord,
   VocabMediaType,
 } from '../../types';
 import { normalizeMediaUrl } from '../../utils/vocabMedia';
@@ -63,8 +73,22 @@ import { Modal } from '../ui/Modal';
 import { BulkImportVocabModal } from './BulkImportVocabModal';
 import { StudentSelfStudyReport } from './StudentSelfStudyReport';
 
+type VocabSubTab = 'student_cards' | 'pending_requests' | 'master_library';
+
+interface PendingDraftEdit {
+  word: string;
+  part_of_speech: string;
+  toeic_meaning: string;
+  common_trap_meaning: string;
+  example_sentence: string;
+  media_url: string;
+  media_type: VocabMediaType;
+}
+
 interface TeacherVocabTabProps {
+  teacherId: string;
   vocabCards: VocabCardRecord[];
+  vocabLibrary?: VocabLibraryRecord[];
   vocabGameSessions?: VocabGameSessionRecord[];
   students: StudentRecord[];
   onUpsertCard: (
@@ -76,6 +100,7 @@ interface TeacherVocabTabProps {
     mode: VocabBulkImportMode
   ) => Promise<VocabBulkImportResult>;
   onDeleteCard: (id: string) => Promise<void>;
+  onReloadWorkspace: () => Promise<void>;
   onNotify?: (msg: string, type?: 'success' | 'info' | 'error') => void;
 }
 
@@ -85,14 +110,21 @@ function formatClock(sec: number): string {
 }
 
 export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
+  teacherId,
   vocabCards,
+  vocabLibrary = [],
   vocabGameSessions = [],
   students,
   onUpsertCard,
   onBulkImportCards,
   onDeleteCard,
+  onReloadWorkspace,
   onNotify,
 }) => {
+  const [subTab, setSubTab] = useState<VocabSubTab>('student_cards');
+  const [selectedStudentId, setSelectedStudentId] = useState<string>(
+    students[0]?.id ?? 'all'
+  );
   const [bulkModalOpen, setBulkModalOpen] = useState(false);
   const [search, setSearch] = useState('');
   const [cohortFilter, setCohortFilter] = useState<'all' | 'recent' | 'older'>('all');
@@ -127,11 +159,12 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
   );
   const prevQuizFlippedRef = useRef(false);
 
-  // Add/Edit Modal
+  // Student Card Add/Edit Modal
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<VocabCardRecord | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<VocabCardRecord | null>(null);
 
+  const [cardStudentId, setCardStudentId] = useState<string>(students[0]?.id ?? '');
   const [word, setWord] = useState('');
   const [pos, setPos] = useState('v.');
   const [trapMeaning, setTrapMeaning] = useState('');
@@ -141,6 +174,174 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
   const [mediaType, setMediaType] = useState<VocabMediaType>('image');
   const [source, setSource] = useState('ETS 2022');
   const [cohort, setCohort] = useState<'recent' | 'older'>('recent');
+
+  // Sub-tab 2: Pending Approval States
+  const [expandedPendingEdits, setExpandedPendingEdits] = useState<Record<string, boolean>>({});
+  const [pendingDrafts, setPendingDrafts] = useState<Record<string, PendingDraftEdit>>({});
+  const [busyPendingId, setBusyPendingId] = useState<string | null>(null);
+  const [bulkApproving, setBulkApproving] = useState(false);
+
+  // Sub-tab 3: Master Library States
+  const [libSearch, setLibSearch] = useState('');
+  const [libTagFilter, setLibTagFilter] = useState('all');
+  const [libOnlyMedia, setLibOnlyMedia] = useState(false);
+  const [selectedLibIds, setSelectedLibIds] = useState<string[]>([]);
+
+  // Master Library Add/Edit Modal
+  const [libModalOpen, setLibModalOpen] = useState(false);
+  const [editingLib, setEditingLib] = useState<VocabLibraryRecord | null>(null);
+  const [libWord, setLibWord] = useState('');
+  const [libPos, setLibPos] = useState('');
+  const [libTrap, setLibTrap] = useState('');
+  const [libMeaning, setLibMeaning] = useState('');
+  const [libExample, setLibExample] = useState('');
+  const [libMediaUrl, setLibMediaUrl] = useState('');
+  const [libMediaType, setLibMediaType] = useState<VocabMediaType>('image');
+  const [libTagsText, setLibTagsText] = useState('');
+  const [syncLibToStudents, setSyncLibToStudents] = useState(true);
+  const [savingLib, setSavingLib] = useState(false);
+  const [deleteLibTarget, setDeleteLibTarget] = useState<VocabLibraryRecord | null>(null);
+
+  // Assign Library Words to Students Modal
+  const [assignModalOpen, setAssignModalOpen] = useState(false);
+  const [assignTargetLibIds, setAssignTargetLibIds] = useState<string[]>([]);
+  const [assignStudentIds, setAssignStudentIds] = useState<string[]>([]);
+  const [assigningBusy, setAssigningBusy] = useState(false);
+
+  useEffect(() => {
+    if (
+      selectedStudentId !== 'all' &&
+      students.length > 0 &&
+      !students.some((s) => s.id === selectedStudentId)
+    ) {
+      setSelectedStudentId(students[0].id);
+    }
+  }, [students, selectedStudentId]);
+
+  const studentNameMap = useMemo(() => {
+    const m = new Map<string, StudentRecord>();
+    for (const s of students) m.set(s.id, s);
+    return m;
+  }, [students]);
+
+  const libraryByNorm = useMemo(() => {
+    const m = new Map<string, VocabLibraryRecord>();
+    for (const l of vocabLibrary) {
+      m.set(l.word.trim().toLowerCase(), l);
+    }
+    return m;
+  }, [vocabLibrary]);
+
+  const libraryById = useMemo(() => {
+    const m = new Map<string, VocabLibraryRecord>();
+    for (const l of vocabLibrary) {
+      m.set(l.id, l);
+    }
+    return m;
+  }, [vocabLibrary]);
+
+  // Approved cards vs Pending cards
+  const approvedCardsAll = useMemo(
+    () => vocabCards.filter((c) => (c.status ?? 'approved') === 'approved'),
+    [vocabCards]
+  );
+
+  const approvedCardsForSelectedStudent = useMemo(() => {
+    if (selectedStudentId === 'all' || students.length <= 1) {
+      return selectedStudentId === 'all'
+        ? approvedCardsAll
+        : approvedCardsAll.filter((c) => c.student_id === selectedStudentId);
+    }
+    return approvedCardsAll.filter((c) => c.student_id === selectedStudentId);
+  }, [approvedCardsAll, selectedStudentId, students.length]);
+
+  const pendingCards = useMemo(
+    () =>
+      vocabCards
+        .filter((c) => c.status === 'pending')
+        .sort((a, b) => (b.created_at || '').localeCompare(a.created_at || '')),
+    [vocabCards]
+  );
+
+  const getLibraryMatchForCard = useCallback(
+    (card: VocabCardRecord): VocabLibraryRecord | null => {
+      if (card.library_id && libraryById.has(card.library_id)) {
+        return libraryById.get(card.library_id)!;
+      }
+      return libraryByNorm.get(card.word.trim().toLowerCase()) ?? null;
+    },
+    [libraryById, libraryByNorm]
+  );
+
+  const matchedPendingCount = useMemo(
+    () =>
+      pendingCards.filter((c) => {
+        const lib = getLibraryMatchForCard(c);
+        return Boolean(lib && lib.toeic_meaning?.trim());
+      }).length,
+    [pendingCards, getLibraryMatchForCard]
+  );
+
+  // Auto-lookup in Student Card Add/Edit modal
+  const matchedLibInCardModal = useMemo(() => {
+    const clean = word.trim().toLowerCase();
+    if (!clean) return null;
+    return libraryByNorm.get(clean) ?? null;
+  }, [word, libraryByNorm]);
+
+  const applyLibraryToCardForm = () => {
+    if (!matchedLibInCardModal) return;
+    setWord(matchedLibInCardModal.word);
+    if (matchedLibInCardModal.part_of_speech) setPos(matchedLibInCardModal.part_of_speech);
+    setToeicMeaning(matchedLibInCardModal.toeic_meaning);
+    setTrapMeaning(matchedLibInCardModal.common_trap_meaning ?? '');
+    if (!example.trim() && matchedLibInCardModal.example_sentence) {
+      setExample(matchedLibInCardModal.example_sentence);
+    }
+    if (matchedLibInCardModal.media_url) {
+      setMediaUrl(matchedLibInCardModal.media_url);
+      setMediaType(
+        matchedLibInCardModal.media_type ??
+          normalizeMediaUrl(matchedLibInCardModal.media_url).type
+      );
+    }
+  };
+
+  // Student count per library word
+  const studentCountByLibNorm = useMemo(() => {
+    const sets = new Map<string, Set<string>>();
+    for (const c of approvedCardsAll) {
+      const norm = c.word.trim().toLowerCase();
+      if (!sets.has(norm)) sets.set(norm, new Set());
+      sets.get(norm)!.add(c.student_id);
+    }
+    const counts = new Map<string, number>();
+    sets.forEach((stuSet, norm) => counts.set(norm, stuSet.size));
+    return counts;
+  }, [approvedCardsAll]);
+
+  const allLibraryTags = useMemo(() => {
+    const t = new Set<string>();
+    for (const item of vocabLibrary) {
+      for (const tag of item.tags ?? []) {
+        if (tag.trim()) t.add(tag.trim());
+      }
+    }
+    return Array.from(t).sort();
+  }, [vocabLibrary]);
+
+  const filteredLibrary = useMemo(() => {
+    const q = libSearch.trim().toLowerCase();
+    return vocabLibrary.filter((item) => {
+      if (libOnlyMedia && !item.media_url?.trim()) return false;
+      if (libTagFilter !== 'all' && !(item.tags ?? []).includes(libTagFilter)) return false;
+      if (q) {
+        const hay = `${item.word} ${item.toeic_meaning} ${item.common_trap_meaning ?? ''} ${item.example_sentence ?? ''} ${(item.tags ?? []).join(' ')}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [vocabLibrary, libSearch, libTagFilter, libOnlyMedia]);
 
   const resetQuizCardInteraction = useCallback(() => {
     setShowLetterHint(false);
@@ -193,9 +394,9 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
     return () => window.clearInterval(id);
   }, [quizActive, quizFinished, quizRunning]);
 
-  const filtered = useMemo(() => {
+  const filteredStudentCards = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return vocabCards.filter((c) => {
+    return approvedCardsForSelectedStudent.filter((c) => {
       if (cohortFilter === 'recent' && !isRecentVocab(c)) return false;
       if (cohortFilter === 'older' && isRecentVocab(c)) return false;
       if (q) {
@@ -204,10 +405,10 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
       }
       return true;
     });
-  }, [vocabCards, search, cohortFilter]);
+  }, [approvedCardsForSelectedStudent, search, cohortFilter]);
 
   const startQuiz = () => {
-    const deck = buildOralQuizDeck(vocabCards, 8);
+    const deck = buildOralQuizDeck(approvedCardsForSelectedStudent, 8);
     if (deck.length === 0) return;
     setQuizDeck(deck);
     setQuizMixedDirections(buildMixedDirectionsForQueue(deck));
@@ -229,7 +430,6 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
     return quizMixedDirections[quizIdx] ?? 'en_to_vi';
   }, [studyDirection, quizMixedDirections, quizIdx]);
 
-  // Tự động đọc khi lật mặt sau ở chiều Việt + Ảnh -> Anh (nếu bật)
   useEffect(() => {
     if (
       quizActive &&
@@ -287,7 +487,6 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
     [quizDeck, quizIdx, quizGrading, onUpsertCard, resetQuizCardInteraction]
   );
 
-  // Phím tắt cho In-Class Quiz: Space lật thẻ, 1/2/3 chấm nhanh sau khi lật
   useEffect(() => {
     if (!quizActive || quizFinished) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -319,9 +518,15 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
 
   const handleSaveCard = async (e: React.FormEvent) => {
     e.preventDefault();
+    const targetStu =
+      editing?.student_id ||
+      cardStudentId ||
+      (selectedStudentId !== 'all' ? selectedStudentId : students[0]?.id) ||
+      'stu-01';
+
     await onUpsertCard({
       id: editing?.id,
-      student_id: editing?.student_id ?? students[0]?.id ?? 'stu-01',
+      student_id: targetStu,
       word: word.trim(),
       part_of_speech: pos.trim() || undefined,
       common_trap_meaning: trapMeaning.trim(),
@@ -333,8 +538,221 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
       cohort,
       next_review_at: editing?.next_review_at ?? getTodayDateString(),
       mastery_level: editing?.mastery_level ?? (cohort === 'recent' ? 1 : 2),
+      status: 'approved',
+      requested_by: editing?.requested_by ?? 'teacher',
     });
     setModalOpen(false);
+  };
+
+  // Pending Proposal Handlers
+  const getPendingDraft = (card: VocabCardRecord): PendingDraftEdit => {
+    if (pendingDrafts[card.id]) return pendingDrafts[card.id];
+    const lib = getLibraryMatchForCard(card);
+    const rawMedia = card.media_url || lib?.media_url || '';
+    return {
+      word: lib?.word || card.word,
+      part_of_speech: card.part_of_speech || lib?.part_of_speech || '',
+      toeic_meaning: card.toeic_meaning || lib?.toeic_meaning || '',
+      common_trap_meaning:
+        card.common_trap_meaning || lib?.common_trap_meaning || '',
+      example_sentence: card.example_sentence || lib?.example_sentence || '',
+      media_url: rawMedia,
+      media_type:
+        card.media_type ??
+        lib?.media_type ??
+        (rawMedia ? normalizeMediaUrl(rawMedia).type : 'image'),
+    };
+  };
+
+  const updatePendingDraftField = (
+    card: VocabCardRecord,
+    patch: Partial<PendingDraftEdit>
+  ) => {
+    setPendingDrafts((prev) => ({
+      ...prev,
+      [card.id]: {
+        ...getPendingDraft(card),
+        ...patch,
+      },
+    }));
+  };
+
+  const handleOneClickApprove = async (card: VocabCardRecord) => {
+    const draft = getPendingDraft(card);
+    if (!draft.toeic_meaning.trim()) {
+      setExpandedPendingEdits((p) => ({ ...p, [card.id]: true }));
+      onNotify?.('Vui lòng nhập Nghĩa TOEIC chuẩn trước khi duyệt.', 'error');
+      return;
+    }
+    setBusyPendingId(card.id);
+    try {
+      await dataService.approvePendingVocabCard(teacherId, card.id, {
+        word: draft.word.trim(),
+        part_of_speech: draft.part_of_speech.trim(),
+        toeic_meaning: draft.toeic_meaning.trim(),
+        common_trap_meaning: draft.common_trap_meaning.trim(),
+        example_sentence: draft.example_sentence.trim(),
+        media_url: draft.media_url.trim()
+          ? normalizeMediaUrl(draft.media_url).url
+          : null,
+        media_type: draft.media_url.trim() ? draft.media_type : null,
+      });
+      await onReloadWorkspace();
+      onNotify?.(`Đã duyệt từ "${draft.word}" và đưa vào bộ học của học sinh!`);
+    } catch (err) {
+      onNotify?.(
+        err instanceof Error ? err.message : 'Không thể duyệt từ đề xuất.',
+        'error'
+      );
+    } finally {
+      setBusyPendingId(null);
+    }
+  };
+
+  const handleBulkApproveMatched = async () => {
+    setBulkApproving(true);
+    try {
+      const res = await dataService.bulkApproveMatchedPendingCards(teacherId);
+      await onReloadWorkspace();
+      onNotify?.(
+        `Đã duyệt nhanh ${res.approvedCount} từ có sẵn trong Kho chung!`
+      );
+    } catch (err) {
+      onNotify?.(
+        err instanceof Error ? err.message : 'Không thể duyệt hàng loạt.',
+        'error'
+      );
+    } finally {
+      setBulkApproving(false);
+    }
+  };
+
+  const handleRejectPending = async (card: VocabCardRecord) => {
+    setBusyPendingId(card.id);
+    try {
+      await dataService.rejectPendingVocabCard(card.id);
+      await onReloadWorkspace();
+      onNotify?.(`Đã từ chối đề xuất từ "${card.word}".`, 'info');
+    } catch (err) {
+      onNotify?.(
+        err instanceof Error ? err.message : 'Không thể từ chối đề xuất.',
+        'error'
+      );
+    } finally {
+      setBusyPendingId(null);
+    }
+  };
+
+  // Master Library Handlers
+  const openCreateLibModal = () => {
+    setEditingLib(null);
+    setLibWord('');
+    setLibPos('v.');
+    setLibMeaning('');
+    setLibTrap('');
+    setLibExample('');
+    setLibMediaUrl('');
+    setLibMediaType('image');
+    setLibTagsText('');
+    setSyncLibToStudents(true);
+    setLibModalOpen(true);
+  };
+
+  const openEditLibModal = (item: VocabLibraryRecord) => {
+    setEditingLib(item);
+    setLibWord(item.word);
+    setLibPos(item.part_of_speech ?? '');
+    setLibMeaning(item.toeic_meaning);
+    setLibTrap(item.common_trap_meaning ?? '');
+    setLibExample(item.example_sentence ?? '');
+    setLibMediaUrl(item.media_url ?? '');
+    setLibMediaType(
+      item.media_type ??
+        (item.media_url ? normalizeMediaUrl(item.media_url).type : 'image')
+    );
+    setLibTagsText((item.tags ?? []).join(', '));
+    setSyncLibToStudents(true);
+    setLibModalOpen(true);
+  };
+
+  const handleSaveLibItem = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingLib(true);
+    try {
+      const tags = libTagsText
+        .split(',')
+        .map((t) => t.trim())
+        .filter(Boolean);
+      const saved = await dataService.upsertVocabLibraryItem(
+        {
+          id: editingLib?.id,
+          word: libWord.trim(),
+          part_of_speech: libPos.trim(),
+          toeic_meaning: libMeaning.trim(),
+          common_trap_meaning: libTrap.trim(),
+          example_sentence: libExample.trim(),
+          media_url: libMediaUrl.trim() ? normalizeMediaUrl(libMediaUrl).url : null,
+          media_type: libMediaUrl.trim() ? libMediaType : null,
+          tags,
+        },
+        syncLibToStudents
+      );
+      await onReloadWorkspace();
+      setLibModalOpen(false);
+      onNotify?.(
+        editingLib
+          ? `Đã cập nhật "${saved.word}" trong Kho chung${
+              syncLibToStudents ? ' và đồng bộ sang học sinh' : ''
+            }.`
+          : `Đã thêm "${saved.word}" vào Kho từ vựng chung.`
+      );
+    } catch (err) {
+      onNotify?.(
+        err instanceof Error ? err.message : 'Không thể lưu vào Kho từ vựng chung.',
+        'error'
+      );
+    } finally {
+      setSavingLib(false);
+    }
+  };
+
+  const openAssignModalForIds = (ids: string[]) => {
+    if (ids.length === 0) return;
+    setAssignTargetLibIds(ids);
+    setAssignStudentIds(
+      selectedStudentId !== 'all'
+        ? [selectedStudentId]
+        : students[0]
+          ? [students[0].id]
+          : []
+    );
+    setAssignModalOpen(true);
+  };
+
+  const handleConfirmAssignLibrary = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (assignTargetLibIds.length === 0 || assignStudentIds.length === 0) return;
+    setAssigningBusy(true);
+    try {
+      const res = await dataService.assignLibraryItemsToStudents(
+        teacherId,
+        assignTargetLibIds,
+        assignStudentIds
+      );
+      await onReloadWorkspace();
+      setAssignModalOpen(false);
+      setSelectedLibIds([]);
+      onNotify?.(
+        `Đã giao ${res.assigned} thẻ từ vựng cho ${assignStudentIds.length} học sinh (tự động bỏ qua ${res.skipped} từ đã có).`
+      );
+    } catch (err) {
+      onNotify?.(
+        err instanceof Error ? err.message : 'Không thể giao từ vựng cho học sinh.',
+        'error'
+      );
+    } finally {
+      setAssigningBusy(false);
+    }
   };
 
   if (quizActive) {
@@ -343,7 +761,6 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
 
     return (
       <div className="max-w-3xl mx-auto space-y-5">
-        {/* Preload thông minh cho thẻ hiện tại + 3 thẻ kế tiếp */}
         <VocabMediaPreloader
           active={quizActive && !quizFinished}
           cards={quizDeck.slice(quizIdx, quizIdx + 4)}
@@ -593,102 +1010,57 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
     );
   }
 
+  const activeStudentObj =
+    (selectedStudentId !== 'all'
+      ? studentNameMap.get(selectedStudentId)
+      : students[0]) ?? students[0];
+
   return (
     <div className="space-y-5">
+      {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="flex flex-wrap items-center gap-2.5">
             <h1 className="text-xl font-semibold text-slate-900 tracking-tight">
-              Từ đa nghĩa &amp; Collocations (In-Class SRS)
+              Quản lý Từ vựng SRS &amp; Kho Từ vựng dùng chung
             </h1>
-            {students[0] ? (
+            {activeStudentObj ? (
               <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold">
                 <KeyRound className="w-3 h-3" />
                 <span>
-                  {students[0].name} • PIN: <b>{students[0].pin_code}</b>
+                  {activeStudentObj.name} • PIN: <b>{activeStudentObj.pin_code}</b>
                 </span>
               </span>
             ) : null}
           </div>
           <p className="text-sm text-slate-500 mt-0.5">
-            Đối chiếu 2 cột Nghĩa cũ hay nhầm vs Nghĩa công sở TOEIC &amp; Kiểm tra miệng 5 phút đầu giờ
+            Tái sử dụng nghĩa TOEIC &amp; GIF từ Kho chung cho mọi học sinh • Chỉ từ đã duyệt mới vào SRS &amp; Trò chơi
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <StudyDirectionSelector
-            value={studyDirection}
-            onChange={handleChangeStudyDirection}
-            size="sm"
-          />
-
-          <button
-            type="button"
-            disabled={vocabCards.length === 0}
-            onClick={startQuiz}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 disabled:opacity-40"
-          >
-            <Sparkles className="w-4 h-4" />
-            <span>Kiểm tra miệng 5 phút (50/50)</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setEditing(null);
-              setWord('');
-              setPos('v.');
-              setTrapMeaning('');
-              setToeicMeaning('');
-              setExample('');
-              setMediaUrl('');
-              setMediaType('image');
-              setSource('ETS 2022');
-              setCohort('recent');
-              setModalOpen(true);
-            }}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Thêm từ mới</span>
-          </button>
-
-          {onBulkImportCards ? (
-            <button
-              type="button"
-              onClick={() => setBulkModalOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded-lg hover:bg-blue-100"
-            >
-              <FileSpreadsheet className="w-4 h-4" />
-              <span>Nhập hàng loạt từ Text</span>
-            </button>
-          ) : null}
-
-          {students[0] ? (
+          {activeStudentObj ? (
             <>
               <button
                 type="button"
                 onClick={() => {
-                  const stu = students[0];
                   const hubPreviewLink = buildStudentHubLink({
                     preview: true,
-                    studentId: stu.id,
+                    studentId: activeStudentObj.id,
                   });
                   window.open(hubPreviewLink, '_blank', 'noopener');
                 }}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold text-amber-900 bg-amber-50 border border-amber-300 rounded-lg hover:bg-amber-100"
-                title="Mở Cổng Học sinh (/student) ở chế độ Xem thử — không lưu dữ liệu thử vào Database"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-amber-900 bg-amber-50 border border-amber-300 rounded-lg hover:bg-amber-100"
               >
-                <Eye className="w-4 h-4" />
-                <span>Xem thử Cổng Học sinh (Preview)</span>
+                <Eye className="w-3.5 h-3.5" />
+                <span>Xem thử Cổng Học sinh</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => {
-                  const stu = students[0];
                   const hubLink = buildStudentHubLink();
-                  const msg = `Chào ${stu.name}, đây là Cổng tự học TOEIC 1-1 của em (xem toàn bộ bài tập, ôn Flashcard SRS & chơi 3 game từ vựng):\n• Link Cổng Học sinh: ${hubLink}\n• Mã PIN đăng nhập của em: ${stu.pin_code}`;
+                  const msg = `Chào ${activeStudentObj.name}, đây là Cổng tự học TOEIC 1-1 của em (xem toàn bộ bài tập, ôn Flashcard SRS & chơi 3 game từ vựng):\n• Link Cổng Học sinh: ${hubLink}\n• Mã PIN đăng nhập của em: ${activeStudentObj.pin_code}`;
                   navigator.clipboard
                     ?.writeText(msg)
                     .then(() =>
@@ -696,163 +1068,969 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
                     )
                     .catch(() => onNotify?.(`Link Cổng Học sinh: ${hubLink}`, 'info'));
                 }}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-lg hover:bg-indigo-100"
-                title="Copy link /student kèm tin nhắn mẫu và mã PIN gửi 1 lần qua Zalo"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-lg hover:bg-indigo-100"
               >
-                <Copy className="w-4 h-4" />
-                <span>Copy Link Cổng Học sinh</span>
+                <Copy className="w-3.5 h-3.5" />
+                <span>Copy Link Cổng HS</span>
               </button>
             </>
           ) : null}
         </div>
       </div>
 
-      {/* Khối đồng bộ báo cáo hoạt động tự học & trò chơi của Học sinh */}
-      <StudentSelfStudyReport
-        sessions={vocabGameSessions}
-        vocabCards={vocabCards}
-      />
-
-      <div className="bg-white border border-slate-200 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3">
-        <div className="relative flex-1 min-w-[220px]">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Tìm từ vựng, nghĩa hay câu ví dụ..."
-            className="w-full pl-9 pr-3 py-1.5 text-sm border border-slate-200 rounded-lg"
-          />
-        </div>
-
-        <div className="inline-flex bg-slate-100 p-0.5 rounded-lg border border-slate-200">
-          {([
-            ['all', `Tất cả (${vocabCards.length})`],
-            ['recent', 'Từ mới'],
-            ['older', 'Từ cũ 1–2 tuần'],
-          ] as const).map(([k, lbl]) => (
-            <button
-              key={k}
-              type="button"
-              onClick={() => setCohortFilter(k)}
-              className={`px-3 py-1 rounded-md text-xs font-medium ${
-                cohortFilter === k ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
+      {/* 3 Sub-tabs Navigation */}
+      <div className="bg-white border border-slate-200 rounded-2xl p-1.5 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-1">
+          <button
+            type="button"
+            onClick={() => setSubTab('student_cards')}
+            className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-colors ${
+              subTab === 'student_cards'
+                ? 'bg-blue-600 text-white shadow-xs'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+            }`}
+          >
+            <Users className="w-4 h-4" />
+            <span>Từ của Học sinh</span>
+            <span
+              className={`px-1.5 py-0.5 text-[11px] rounded-full tabular-nums ${
+                subTab === 'student_cards'
+                  ? 'bg-blue-500 text-white'
+                  : 'bg-slate-100 text-slate-600'
               }`}
             >
-              {lbl}
-            </button>
-          ))}
+              {approvedCardsForSelectedStudent.length}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setSubTab('pending_requests')}
+            className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-colors ${
+              subTab === 'pending_requests'
+                ? 'bg-rose-600 text-white shadow-xs'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+            }`}
+          >
+            <Inbox className="w-4 h-4" />
+            <span>Chờ duyệt từ HS</span>
+            {pendingCards.length > 0 ? (
+              <span
+                className={`px-2 py-0.5 text-[11px] font-extrabold rounded-full tabular-nums ${
+                  subTab === 'pending_requests'
+                    ? 'bg-white text-rose-700'
+                    : 'bg-rose-600 text-white'
+                }`}
+              >
+                {pendingCards.length}
+              </span>
+            ) : (
+              <span
+                className={`px-1.5 py-0.5 text-[11px] rounded-full tabular-nums ${
+                  subTab === 'pending_requests'
+                    ? 'bg-rose-500 text-white'
+                    : 'bg-slate-100 text-slate-500'
+                }`}
+              >
+                0
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setSubTab('master_library')}
+            className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-colors ${
+              subTab === 'master_library'
+                ? 'bg-emerald-600 text-white shadow-xs'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+            }`}
+          >
+            <Database className="w-4 h-4" />
+            <span>Kho Từ vựng chung</span>
+            <span
+              className={`px-1.5 py-0.5 text-[11px] rounded-full tabular-nums ${
+                subTab === 'master_library'
+                  ? 'bg-emerald-500 text-white'
+                  : 'bg-slate-100 text-slate-600'
+              }`}
+            >
+              {vocabLibrary.length}
+            </span>
+          </button>
         </div>
+
+        {students.length > 1 && subTab === 'student_cards' ? (
+          <div className="flex items-center gap-2 px-2">
+            <span className="text-xs font-semibold text-slate-500">Học sinh:</span>
+            <select
+              value={selectedStudentId}
+              onChange={(e) => setSelectedStudentId(e.target.value)}
+              className="px-2.5 py-1.5 text-xs font-semibold border border-slate-200 rounded-lg bg-slate-50"
+            >
+              <option value="all">Tất cả học sinh ({approvedCardsAll.length})</option>
+              {students.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        ) : null}
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        {filtered.map((card) => (
-          <div
-            key={card.id}
-            className="bg-white border border-slate-200 rounded-xl p-4 space-y-3"
-          >
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="text-lg font-bold text-slate-900">{card.word}</span>
-                  {card.part_of_speech ? (
-                    <span className="text-xs px-1.5 py-0.5 bg-slate-100 text-slate-600 rounded">
-                      {card.part_of_speech}
-                    </span>
-                  ) : null}
-                  <span
-                    className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border ${
-                      isRecentVocab(card)
-                        ? 'bg-blue-50 text-blue-700 border-blue-200'
-                        : 'bg-indigo-50 text-indigo-700 border-indigo-200'
-                    }`}
-                  >
-                    {isRecentVocab(card) ? 'Mới' : '1–2 tuần trước'}
-                  </span>
-                </div>
-                <div className="text-[11px] text-slate-400 mt-0.5 tabular-nums">
-                  {card.source_label} • Mức {card.mastery_level}/5 • Ôn tiếp:{' '}
-                  {formatDateVi(card.next_review_at)}
-                </div>
-              </div>
+      {/* =====================================================================
+          SUB-TAB 1: TỪ CỦA HỌC SINH (APPROVED CARDS)
+         ===================================================================== */}
+      {subTab === 'student_cards' ? (
+        <div className="space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-2.5 bg-white border border-slate-200 rounded-xl p-3.5">
+            <StudyDirectionSelector
+              value={studyDirection}
+              onChange={handleChangeStudyDirection}
+              size="sm"
+            />
 
-              <div className="flex gap-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={approvedCardsForSelectedStudent.length === 0}
+                onClick={startQuiz}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 disabled:opacity-40"
+              >
+                <Sparkles className="w-4 h-4" />
+                <span>Kiểm tra miệng 5 phút (50/50)</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setEditing(null);
+                  setCardStudentId(
+                    selectedStudentId !== 'all'
+                      ? selectedStudentId
+                      : (students[0]?.id ?? '')
+                  );
+                  setWord('');
+                  setPos('v.');
+                  setTrapMeaning('');
+                  setToeicMeaning('');
+                  setExample('');
+                  setMediaUrl('');
+                  setMediaType('image');
+                  setSource('ETS 2022');
+                  setCohort('recent');
+                  setModalOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Thêm từ mới</span>
+              </button>
+
+              {onBulkImportCards ? (
                 <button
                   type="button"
-                  onClick={() => {
-                    setEditing(card);
-                    setWord(card.word);
-                    setPos(card.part_of_speech ?? '');
-                    setTrapMeaning(card.common_trap_meaning);
-                    setToeicMeaning(card.toeic_meaning);
-                    setExample(card.example_sentence);
-                    setMediaUrl(card.media_url ?? '');
-                    setMediaType(
-                      card.media_type ??
-                        (card.media_url ? normalizeMediaUrl(card.media_url).type : 'image')
-                    );
-                    setSource(card.source_label);
-                    setCohort(card.cohort);
-                    setModalOpen(true);
-                  }}
-                  className="p-1.5 text-slate-400 hover:text-blue-600 rounded-lg"
+                  onClick={() => setBulkModalOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded-lg hover:bg-blue-100"
                 >
-                  <Edit3 className="w-3.5 h-3.5" />
+                  <FileSpreadsheet className="w-4 h-4" />
+                  <span>Nhập hàng loạt từ Text</span>
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setDeleteTarget(card)}
-                  className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
-              </div>
+              ) : null}
             </div>
+          </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200">
-                <div className="text-[11px] font-semibold text-rose-700 mb-0.5">
-                  Nghĩa cũ hay nhầm
-                </div>
-                <div className="text-xs font-medium text-rose-900">
-                  {card.common_trap_meaning}
-                </div>
-              </div>
-              <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200">
-                <div className="text-[11px] font-semibold text-emerald-700 mb-0.5">
-                  Nghĩa công sở TOEIC
-                </div>
-                <div className="text-xs font-semibold text-emerald-950">{card.toeic_meaning}</div>
-              </div>
-            </div>
+          <StudentSelfStudyReport
+            sessions={vocabGameSessions}
+            vocabCards={approvedCardsForSelectedStudent}
+          />
 
-            <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-100 text-xs text-slate-700 flex items-start gap-2">
-              <BookOpen className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
-              <span>"{card.example_sentence}"</span>
-            </div>
-
-            {card.media_url ? (
-              <VocabMediaPreview
-                cardId={card.id}
-                variant="thumbnail"
-                lazyPlay
-                mediaUrl={card.media_url}
-                mediaType={card.media_type}
-                alt={card.word}
-                enableZoom
-                className="h-24 w-36 rounded-lg border border-slate-200 object-cover bg-slate-50"
+          <div className="bg-white border border-slate-200 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div className="relative flex-1 min-w-[220px]">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Tìm từ vựng, nghĩa hay câu ví dụ..."
+                className="w-full pl-9 pr-3 py-1.5 text-sm border border-slate-200 rounded-lg"
               />
+            </div>
+
+            <div className="inline-flex bg-slate-100 p-0.5 rounded-lg border border-slate-200">
+              {(
+                [
+                  ['all', `Tất cả (${approvedCardsForSelectedStudent.length})`],
+                  ['recent', 'Từ mới'],
+                  ['older', 'Từ cũ 1–2 tuần'],
+                ] as const
+              ).map(([k, lbl]) => (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => setCohortFilter(k)}
+                  className={`px-3 py-1 rounded-md text-xs font-medium ${
+                    cohortFilter === k
+                      ? 'bg-white text-slate-900 shadow-xs'
+                      : 'text-slate-600'
+                  }`}
+                >
+                  {lbl}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {filteredStudentCards.length === 0 ? (
+            <div className="bg-white border border-slate-200 rounded-xl p-10 text-center text-sm text-slate-500">
+              Chưa có thẻ từ vựng đã duyệt phù hợp bộ lọc. Bạn có thể bấm{' '}
+              <b>Thêm từ mới</b> hoặc chọn từ có sẵn từ tab <b>Kho Từ vựng chung</b> để giao cho học sinh!
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              {filteredStudentCards.map((card) => {
+                const stuObj = studentNameMap.get(card.student_id);
+                return (
+                  <div
+                    key={card.id}
+                    className="bg-white border border-slate-200 rounded-xl p-4 space-y-3"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-lg font-bold text-slate-900">
+                            {card.word}
+                          </span>
+                          {card.part_of_speech ? (
+                            <span className="text-xs px-1.5 py-0.5 bg-slate-100 text-slate-600 rounded">
+                              {card.part_of_speech}
+                            </span>
+                          ) : null}
+                          <span
+                            className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border ${
+                              isRecentVocab(card)
+                                ? 'bg-blue-50 text-blue-700 border-blue-200'
+                                : 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                            }`}
+                          >
+                            {isRecentVocab(card) ? 'Mới' : '1–2 tuần trước'}
+                          </span>
+                          {students.length > 1 && stuObj ? (
+                            <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
+                              {stuObj.name}
+                            </span>
+                          ) : null}
+                        </div>
+                        <div className="text-[11px] text-slate-400 mt-0.5 tabular-nums">
+                          {card.source_label} • Mức {card.mastery_level}/5 • Ôn tiếp:{' '}
+                          {formatDateVi(card.next_review_at)}
+                        </div>
+                      </div>
+
+                      <div className="flex gap-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditing(card);
+                            setCardStudentId(card.student_id);
+                            setWord(card.word);
+                            setPos(card.part_of_speech ?? '');
+                            setTrapMeaning(card.common_trap_meaning);
+                            setToeicMeaning(card.toeic_meaning);
+                            setExample(card.example_sentence);
+                            setMediaUrl(card.media_url ?? '');
+                            setMediaType(
+                              card.media_type ??
+                                (card.media_url
+                                  ? normalizeMediaUrl(card.media_url).type
+                                  : 'image')
+                            );
+                            setSource(card.source_label);
+                            setCohort(card.cohort);
+                            setModalOpen(true);
+                          }}
+                          className="p-1.5 text-slate-400 hover:text-blue-600 rounded-lg"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeleteTarget(card)}
+                          className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200">
+                        <div className="text-[11px] font-semibold text-rose-700 mb-0.5">
+                          Nghĩa cũ hay nhầm
+                        </div>
+                        <div className="text-xs font-medium text-rose-900">
+                          {card.common_trap_meaning || '—'}
+                        </div>
+                      </div>
+                      <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200">
+                        <div className="text-[11px] font-semibold text-emerald-700 mb-0.5">
+                          Nghĩa công sở TOEIC
+                        </div>
+                        <div className="text-xs font-semibold text-emerald-950">
+                          {card.toeic_meaning}
+                        </div>
+                      </div>
+                    </div>
+
+                    {card.example_sentence ? (
+                      <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-100 text-xs text-slate-700 flex items-start gap-2">
+                        <BookOpen className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
+                        <span>"{card.example_sentence}"</span>
+                      </div>
+                    ) : null}
+
+                    {card.media_url ? (
+                      <VocabMediaPreview
+                        cardId={card.id}
+                        variant="thumbnail"
+                        lazyPlay
+                        mediaUrl={card.media_url}
+                        mediaType={card.media_type}
+                        alt={card.word}
+                        enableZoom
+                        className="h-24 w-36 rounded-lg border border-slate-200 object-cover bg-slate-50"
+                      />
+                    ) : null}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      ) : null}
+
+      {/* =====================================================================
+          SUB-TAB 2: CHỜ DUYỆT TỪ HỌC SINH (PENDING REQUESTS)
+         ===================================================================== */}
+      {subTab === 'pending_requests' ? (
+        <div className="space-y-4">
+          <div className="bg-white border border-slate-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="text-sm font-bold text-slate-900">
+                Hàng đợi Từ đề xuất từ Học sinh ({pendingCards.length})
+              </div>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Học sinh bôi đen từ lúc xem lại bài sẽ gửi vào đây. Chỉ khi bạn bấm <b>Duyệt</b> từ mới xuất hiện trong Flashcard &amp; Game của học sinh.
+              </p>
+            </div>
+
+            {matchedPendingCount > 0 ? (
+              <button
+                type="button"
+                disabled={bulkApproving}
+                onClick={() => void handleBulkApproveMatched()}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold disabled:opacity-50"
+              >
+                <CheckCircle2 className="w-4 h-4" />
+                <span>
+                  {bulkApproving
+                    ? 'Đang duyệt hàng loạt...'
+                    : `Duyệt tất cả từ đã có trong Kho chung (${matchedPendingCount})`}
+                </span>
+              </button>
             ) : null}
           </div>
-        ))}
-      </div>
 
+          {pendingCards.length === 0 ? (
+            <div className="bg-white border border-slate-200 rounded-2xl p-12 text-center space-y-2">
+              <CheckCircle2 className="w-8 h-8 text-emerald-500 mx-auto" />
+              <div className="text-sm font-bold text-slate-900">
+                Không có từ đề xuất nào đang chờ duyệt
+              </div>
+              <p className="text-xs text-slate-500">
+                Khi học sinh bôi đen từ mới trong màn hình xem lại bài thi hoặc sách đọc mở rộng, yêu cầu sẽ hiện tại đây.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3.5">
+              {pendingCards.map((card) => {
+                const stu = studentNameMap.get(card.student_id);
+                const libMatch = getLibraryMatchForCard(card);
+                const hasReadyLibraryMatch = Boolean(
+                  libMatch && libMatch.toeic_meaning?.trim()
+                );
+                const isEditingInline =
+                  !hasReadyLibraryMatch || Boolean(expandedPendingEdits[card.id]);
+                const draft = getPendingDraft(card);
+                const isBusy = busyPendingId === card.id;
+
+                return (
+                  <div
+                    key={card.id}
+                    className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-3.5 shadow-2xs"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-2.5">
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200 text-xs font-bold">
+                            HS: {stu?.name ?? 'Học sinh'}
+                          </span>
+                          <span className="text-lg font-extrabold text-slate-900">
+                            {card.word}
+                          </span>
+                          {hasReadyLibraryMatch ? (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-900 border border-emerald-300 text-xs font-bold">
+                              <Sparkles className="w-3 h-3" />
+                              <span>Đã có sẵn trong Kho chung</span>
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-xs font-semibold">
+                              Từ mới chưa có trong Kho chung
+                            </span>
+                          )}
+                          {card.source_label ? (
+                            <span className="text-[11px] text-slate-400">
+                              • Nguồn: {card.source_label}
+                            </span>
+                          ) : null}
+                        </div>
+
+                        {card.example_sentence ? (
+                          <p className="text-xs sm:text-sm text-slate-700 bg-slate-50 border border-slate-200/80 rounded-xl px-3 py-2">
+                            <span className="font-semibold text-slate-500 mr-1.5">
+                              Ngữ cảnh:
+                            </span>
+                            &ldquo;{card.example_sentence}&rdquo;
+                          </p>
+                        ) : null}
+
+                        {card.student_note ? (
+                          <p className="text-xs font-medium text-indigo-800 bg-indigo-50/70 border border-indigo-200 rounded-xl px-3 py-1.5">
+                            <b>Ghi chú của học sinh:</b> {card.student_note}
+                          </p>
+                        ) : null}
+                      </div>
+
+                      {hasReadyLibraryMatch && !isEditingInline ? (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => void handleOneClickApprove(card)}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold disabled:opacity-50"
+                          >
+                            <Check className="w-4 h-4" />
+                            <span>Duyệt ngay (1-click)</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() =>
+                              setExpandedPendingEdits((p) => ({ ...p, [card.id]: true }))
+                            }
+                            className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                            <span>Sửa</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => void handleRejectPending(card)}
+                            className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                            <span>Từ chối</span>
+                          </button>
+                        </div>
+                      ) : null}
+                    </div>
+
+                    {/* Preview meaning when matched in Library and collapsed */}
+                    {hasReadyLibraryMatch && !isEditingInline && libMatch ? (
+                      <div className="p-3 rounded-xl bg-emerald-50/60 border border-emerald-200 flex flex-wrap items-center justify-between gap-3 text-xs">
+                        <div className="space-y-0.5">
+                          <div className="text-emerald-950">
+                            <b>Nghĩa TOEIC (Kho chung):</b> {libMatch.toeic_meaning}
+                            {libMatch.part_of_speech
+                              ? ` (${libMatch.part_of_speech})`
+                              : ''}
+                          </div>
+                          {libMatch.common_trap_meaning ? (
+                            <div className="text-rose-800">
+                              <b>Nghĩa bẫy:</b> {libMatch.common_trap_meaning}
+                            </div>
+                          ) : null}
+                        </div>
+                        {libMatch.media_url ? (
+                          <VocabMediaPreview
+                            variant="thumbnail"
+                            lazyPlay
+                            mediaUrl={libMatch.media_url}
+                            mediaType={libMatch.media_type}
+                            alt={libMatch.word}
+                            enableZoom
+                            className="h-16 w-24 rounded-lg border border-emerald-200 object-cover bg-white"
+                          />
+                        ) : null}
+                      </div>
+                    ) : null}
+
+                    {/* Inline Editor for New Words (or when Sửa clicked) */}
+                    {isEditingInline ? (
+                      <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+                        <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+                          <div className="sm:col-span-3">
+                            <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                              Từ / Cụm từ chuẩn *
+                            </label>
+                            <input
+                              type="text"
+                              value={draft.word}
+                              onChange={(e) =>
+                                updatePendingDraftField(card, { word: e.target.value })
+                              }
+                              className="w-full px-3 py-1.5 text-sm font-bold bg-white border border-slate-200 rounded-lg"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                              Loại từ
+                            </label>
+                            <input
+                              type="text"
+                              value={draft.part_of_speech}
+                              onChange={(e) =>
+                                updatePendingDraftField(card, {
+                                  part_of_speech: e.target.value,
+                                })
+                              }
+                              placeholder="n. / v. / adj."
+                              className="w-full px-3 py-1.5 text-sm bg-white border border-slate-200 rounded-lg"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          <div>
+                            <label className="block text-[11px] font-semibold text-emerald-800 mb-1">
+                              Nghĩa công sở TOEIC *
+                            </label>
+                            <input
+                              type="text"
+                              value={draft.toeic_meaning}
+                              onChange={(e) =>
+                                updatePendingDraftField(card, {
+                                  toeic_meaning: e.target.value,
+                                })
+                              }
+                              placeholder="Nhập nghĩa TOEIC chuẩn..."
+                              className="w-full px-3 py-1.5 text-sm bg-white border border-emerald-300 rounded-lg"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-semibold text-rose-800 mb-1">
+                              Nghĩa bẫy hay nhầm (tùy chọn)
+                            </label>
+                            <input
+                              type="text"
+                              value={draft.common_trap_meaning}
+                              onChange={(e) =>
+                                updatePendingDraftField(card, {
+                                  common_trap_meaning: e.target.value,
+                                })
+                              }
+                              placeholder="Nghĩa phổ thông dễ bẫy..."
+                              className="w-full px-3 py-1.5 text-sm bg-white border border-slate-200 rounded-lg"
+                            />
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                            Câu ví dụ ngữ cảnh
+                          </label>
+                          <input
+                            type="text"
+                            value={draft.example_sentence}
+                            onChange={(e) =>
+                              updatePendingDraftField(card, {
+                                example_sentence: e.target.value,
+                              })
+                            }
+                            className="w-full px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg"
+                          />
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          <input
+                            type="text"
+                            value={draft.media_url}
+                            onChange={(e) => {
+                              const v = e.target.value;
+                              const norm = normalizeMediaUrl(v);
+                              updatePendingDraftField(card, {
+                                media_url: norm.url || v,
+                                ...(v.trim() ? { media_type: norm.type } : {}),
+                              });
+                            }}
+                            placeholder="Link Ảnh / GIF minh họa (tùy chọn)..."
+                            className="flex-1 min-w-[200px] px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg"
+                          />
+                          <select
+                            value={draft.media_type}
+                            onChange={(e) =>
+                              updatePendingDraftField(card, {
+                                media_type: e.target.value as VocabMediaType,
+                              })
+                            }
+                            className="px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg"
+                          >
+                            <option value="image">Ảnh</option>
+                            <option value="gif">GIF</option>
+                            <option value="video">Video MP4</option>
+                          </select>
+                        </div>
+
+                        {draft.media_url.trim() ? (
+                          <VocabMediaPreview
+                            mediaUrl={draft.media_url}
+                            mediaType={draft.media_type}
+                            alt={draft.word}
+                            onResolvedUrl={(resolved, mt) =>
+                              updatePendingDraftField(card, {
+                                media_url: resolved,
+                                media_type: mt,
+                              })
+                            }
+                            className="max-h-28 w-auto rounded-lg border border-slate-200 object-contain bg-white"
+                          />
+                        ) : null}
+
+                        <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                          {hasReadyLibraryMatch ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setExpandedPendingEdits((p) => ({
+                                  ...p,
+                                  [card.id]: false,
+                                }))
+                              }
+                              className="px-3 py-1.5 text-xs font-medium text-slate-600 bg-white border border-slate-200 rounded-lg"
+                            >
+                              Thu gọn
+                            </button>
+                          ) : null}
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => void handleRejectPending(card)}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-lg hover:bg-rose-100"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                            <span>Từ chối</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => void handleOneClickApprove(card)}
+                            className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg disabled:opacity-50"
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                            <span>
+                              {isBusy
+                                ? 'Đang duyệt...'
+                                : 'Duyệt & Lưu vào Kho chung'}
+                            </span>
+                          </button>
+                        </div>
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      ) : null}
+
+      {/* =====================================================================
+          SUB-TAB 3: KHO TỪ VỰNG CHUNG (MASTER LIBRARY)
+         ===================================================================== */}
+      {subTab === 'master_library' ? (
+        <div className="space-y-4">
+          <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div className="text-sm font-bold text-slate-900">
+                  Kho Từ vựng dùng chung ({vocabLibrary.length} từ duy nhất)
+                </div>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Soạn nghĩa TOEIC &amp; gắn ảnh GIF 1 lần duy nhất — chọn nhiều từ để giao nhanh cho bất kỳ học sinh mới nào mà không phải gõ lại.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {selectedLibIds.length > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => openAssignModalForIds(selectedLibIds)}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-bold shadow-xs"
+                  >
+                    <Send className="w-4 h-4" />
+                    <span>Giao cho Học sinh... ({selectedLibIds.length} từ)</span>
+                  </button>
+                ) : null}
+
+                <button
+                  type="button"
+                  onClick={openCreateLibModal}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Thêm từ vào Kho chung</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
+              <div className="relative flex-1 min-w-[220px]">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={libSearch}
+                  onChange={(e) => setLibSearch(e.target.value)}
+                  placeholder="Tìm kiếm từ, nghĩa TOEIC, nghĩa bẫy trong Kho chung..."
+                  className="w-full pl-9 pr-3 py-1.5 text-sm border border-slate-200 rounded-lg"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {allLibraryTags.length > 0 ? (
+                  <select
+                    value={libTagFilter}
+                    onChange={(e) => setLibTagFilter(e.target.value)}
+                    className="px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg bg-white"
+                  >
+                    <option value="all">Mọi chủ đề / Tag</option>
+                    {allLibraryTags.map((tag) => (
+                      <option key={tag} value={tag}>
+                        {tag}
+                      </option>
+                    ))}
+                  </select>
+                ) : null}
+
+                <button
+                  type="button"
+                  onClick={() => setLibOnlyMedia((v) => !v)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+                    libOnlyMedia
+                      ? 'bg-blue-50 text-blue-700 border-blue-300'
+                      : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                  }`}
+                >
+                  <ImageIcon className="w-3.5 h-3.5" />
+                  <span>Có Ảnh/GIF</span>
+                </button>
+
+                {filteredLibrary.length > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const allFilteredIds = filteredLibrary.map((i) => i.id);
+                      const allSelected = allFilteredIds.every((id) =>
+                        selectedLibIds.includes(id)
+                      );
+                      if (allSelected) {
+                        setSelectedLibIds((prev) =>
+                          prev.filter((id) => !allFilteredIds.includes(id))
+                        );
+                      } else {
+                        setSelectedLibIds(
+                          Array.from(new Set([...selectedLibIds, ...allFilteredIds]))
+                        );
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700"
+                  >
+                    <CheckSquare className="w-3.5 h-3.5" />
+                    <span>Chọn tất cả ({filteredLibrary.length})</span>
+                  </button>
+                ) : null}
+              </div>
+            </div>
+          </div>
+
+          {filteredLibrary.length === 0 ? (
+            <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center text-sm text-slate-500">
+              Không tìm thấy từ vựng nào trong Kho chung khớp với bộ lọc hiện tại.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              {filteredLibrary.map((item) => {
+                const checked = selectedLibIds.includes(item.id);
+                const studyingCount =
+                  studentCountByLibNorm.get(item.word.trim().toLowerCase()) ?? 0;
+
+                return (
+                  <div
+                    key={item.id}
+                    className={`bg-white border rounded-xl p-4 space-y-3 transition-colors ${
+                      checked
+                        ? 'border-indigo-400 ring-2 ring-indigo-100'
+                        : 'border-slate-200'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <label className="flex items-start gap-2.5 cursor-pointer min-w-0">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={(e) => {
+                            if (e.target.checked) {
+                              setSelectedLibIds((p) => [...p, item.id]);
+                            } else {
+                              setSelectedLibIds((p) => p.filter((x) => x !== item.id));
+                            }
+                          }}
+                          className="mt-1.5 w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                        />
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-lg font-bold text-slate-900">
+                              {item.word}
+                            </span>
+                            {item.part_of_speech ? (
+                              <span className="text-xs px-1.5 py-0.5 bg-slate-100 text-slate-600 rounded">
+                                {item.part_of_speech}
+                              </span>
+                            ) : null}
+                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
+                              <Users className="w-3 h-3" />
+                              <span>{studyingCount} HS đang học</span>
+                            </span>
+                          </div>
+
+                          {(item.tags ?? []).length > 0 ? (
+                            <div className="flex flex-wrap gap-1 mt-1">
+                              {(item.tags ?? []).map((tag) => (
+                                <span
+                                  key={tag}
+                                  className="text-[10px] font-medium px-2 py-0.5 rounded bg-slate-100 text-slate-600"
+                                >
+                                  {tag}
+                                </span>
+                              ))}
+                            </div>
+                          ) : null}
+                        </div>
+                      </label>
+
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => openAssignModalForIds([item.id])}
+                          className="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-semibold"
+                          title="Giao từ này cho học sinh"
+                        >
+                          Giao HS
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openEditLibModal(item)}
+                          className="p-1.5 text-slate-400 hover:text-blue-600 rounded-lg"
+                          title="Sửa từ trong Kho chung"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeleteLibTarget(item)}
+                          className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg"
+                          title="Xóa khỏi Kho chung"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200">
+                        <div className="text-[11px] font-semibold text-rose-700 mb-0.5">
+                          Nghĩa cũ hay nhầm
+                        </div>
+                        <div className="text-xs font-medium text-rose-900">
+                          {item.common_trap_meaning || '—'}
+                        </div>
+                      </div>
+                      <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200">
+                        <div className="text-[11px] font-semibold text-emerald-700 mb-0.5">
+                          Nghĩa công sở TOEIC
+                        </div>
+                        <div className="text-xs font-semibold text-emerald-950">
+                          {item.toeic_meaning}
+                        </div>
+                      </div>
+                    </div>
+
+                    {item.example_sentence ? (
+                      <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-100 text-xs text-slate-700 flex items-start gap-2">
+                        <BookOpen className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
+                        <span>"{item.example_sentence}"</span>
+                      </div>
+                    ) : null}
+
+                    {item.media_url ? (
+                      <VocabMediaPreview
+                        variant="thumbnail"
+                        lazyPlay
+                        mediaUrl={item.media_url}
+                        mediaType={item.media_type}
+                        alt={item.word}
+                        enableZoom
+                        className="h-24 w-36 rounded-lg border border-slate-200 object-cover bg-slate-50"
+                      />
+                    ) : null}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      ) : null}
+
+      {/* =====================================================================
+          MODAL 1: THÊM / SỬA THẺ TỪ CỦA HỌC SINH (CÓ TÁI SỬ DỤNG 1-CLICK)
+         ===================================================================== */}
       <Modal
         open={modalOpen}
         onClose={() => setModalOpen(false)}
-        title={editing ? 'Chỉnh sửa thẻ từ' : 'Thêm từ đa nghĩa / Collocation'}
+        title={editing ? 'Chỉnh sửa thẻ từ học sinh' : 'Thêm từ đa nghĩa / Collocation'}
+        subtitle="Tự động đồng bộ vào Kho từ vựng chung để tái sử dụng cho các học sinh sau"
       >
         <form onSubmit={handleSaveCard} className="space-y-3.5">
+          {!editing && students.length > 1 ? (
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Giao cho Học sinh
+              </label>
+              <select
+                value={cardStudentId}
+                onChange={(e) => setCardStudentId(e.target.value)}
+                className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg"
+              >
+                {students.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : null}
+
           <div className="grid grid-cols-3 gap-3">
             <input
               type="text"
@@ -860,7 +2038,7 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
               value={word}
               onChange={(e) => setWord(e.target.value)}
               placeholder="Từ vựng *"
-              className="col-span-2 px-3 py-2 text-sm border border-slate-200 rounded-lg"
+              className="col-span-2 px-3 py-2 text-sm font-semibold border border-slate-200 rounded-lg"
             />
             <input
               type="text"
@@ -870,13 +2048,34 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
               className="px-3 py-2 text-sm border border-slate-200 rounded-lg"
             />
           </div>
+
+          {matchedLibInCardModal ? (
+            <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-300 text-xs text-emerald-950 flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0 flex-1 space-y-0.5">
+                <div className="flex items-center gap-1.5 font-bold text-emerald-800">
+                  <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                  <span>Đã có sẵn trong Kho từ vựng chung</span>
+                </div>
+                <p className="truncate">
+                  <b>{matchedLibInCardModal.word}</b> → {matchedLibInCardModal.toeic_meaning}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={applyLibraryToCardForm}
+                className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shrink-0"
+              >
+                Tái sử dụng từ Kho chung
+              </button>
+            </div>
+          ) : null}
+
           <div className="grid grid-cols-2 gap-3">
             <input
               type="text"
-              required
               value={trapMeaning}
               onChange={(e) => setTrapMeaning(e.target.value)}
-              placeholder="Nghĩa cũ hay nhầm *"
+              placeholder="Nghĩa cũ hay nhầm (tùy chọn)"
               className="px-3 py-2 text-sm bg-rose-50/40 border border-rose-200 rounded-lg"
             />
             <input
@@ -923,9 +2122,6 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
                 <option value="video">Video MP4</option>
               </select>
             </div>
-            <p className="text-[11px] text-slate-400 leading-relaxed">
-              Mẹo: Có thể dán link từ Tenor, GIPHY, GitHub Release, hoặc chuột phải vào ảnh trên Google → chọn &ldquo;Sao chép địa chỉ hình ảnh&rdquo;.
-            </p>
             {mediaUrl.trim() ? (
               <VocabMediaPreview
                 mediaUrl={mediaUrl}
@@ -968,7 +2164,231 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
               type="submit"
               className="px-4 py-2 text-xs font-semibold text-white bg-blue-600 rounded-lg"
             >
-              Lưu thẻ từ
+              Lưu thẻ từ &amp; Đồng bộ Kho chung
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* =====================================================================
+          MODAL 2: THÊM / SỬA TỪ TRONG KHO CHUNG (MASTER LIBRARY)
+         ===================================================================== */}
+      <Modal
+        open={libModalOpen}
+        onClose={() => setLibModalOpen(false)}
+        title={
+          editingLib
+            ? 'Chỉnh sửa từ trong Kho từ vựng chung'
+            : 'Thêm từ mới vào Kho từ vựng chung'
+        }
+        subtitle="Từ trong Kho chung không phân biệt hoa/thường và dùng chung cho mọi học sinh"
+      >
+        <form onSubmit={handleSaveLibItem} className="space-y-3.5">
+          <div className="grid grid-cols-3 gap-3">
+            <input
+              type="text"
+              required
+              value={libWord}
+              onChange={(e) => setLibWord(e.target.value)}
+              placeholder="Từ / Cụm từ *"
+              className="col-span-2 px-3 py-2 text-sm font-bold border border-slate-200 rounded-lg"
+            />
+            <input
+              type="text"
+              value={libPos}
+              onChange={(e) => setLibPos(e.target.value)}
+              placeholder="Loại từ (n./v.)"
+              className="px-3 py-2 text-sm border border-slate-200 rounded-lg"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <input
+              type="text"
+              value={libTrap}
+              onChange={(e) => setLibTrap(e.target.value)}
+              placeholder="Nghĩa cũ hay nhầm (tùy chọn)"
+              className="px-3 py-2 text-sm bg-rose-50/40 border border-rose-200 rounded-lg"
+            />
+            <input
+              type="text"
+              required
+              value={libMeaning}
+              onChange={(e) => setLibMeaning(e.target.value)}
+              placeholder="Nghĩa công sở TOEIC *"
+              className="px-3 py-2 text-sm bg-emerald-50/40 border border-emerald-200 rounded-lg"
+            />
+          </div>
+
+          <textarea
+            rows={2}
+            value={libExample}
+            onChange={(e) => setLibExample(e.target.value)}
+            placeholder="Câu ví dụ chuẩn (tùy chọn)"
+            className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+          />
+
+          <input
+            type="text"
+            value={libTagsText}
+            onChange={(e) => setLibTagsText(e.target.value)}
+            placeholder="Chủ đề / Tags (cách nhau bởi dấu phẩy, VD: Part 5, Hợp đồng, ETS 2024)"
+            className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg"
+          />
+
+          <div className="space-y-1.5">
+            <label className="block text-xs font-medium text-slate-700">
+              Link Ảnh / GIF / Video minh họa
+            </label>
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                value={libMediaUrl}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  const norm = normalizeMediaUrl(v);
+                  setLibMediaUrl(norm.url || v);
+                  if (v.trim()) setLibMediaType(norm.type);
+                }}
+                placeholder="Dán link Ảnh / GIF / Video..."
+                className="flex-1 px-3 py-1.5 text-xs border border-slate-200 rounded-lg"
+              />
+              <select
+                value={libMediaType}
+                onChange={(e) => setLibMediaType(e.target.value as VocabMediaType)}
+                className="px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg bg-white"
+              >
+                <option value="image">Ảnh</option>
+                <option value="gif">GIF</option>
+                <option value="video">Video MP4</option>
+              </select>
+            </div>
+            {libMediaUrl.trim() ? (
+              <VocabMediaPreview
+                mediaUrl={libMediaUrl}
+                mediaType={libMediaType}
+                alt={libWord}
+                onResolvedUrl={(resolved, mt) => {
+                  setLibMediaUrl(resolved);
+                  setLibMediaType(mt);
+                }}
+                className="max-h-32 w-auto rounded-lg border border-slate-200 object-contain"
+              />
+            ) : null}
+          </div>
+
+          {editingLib ? (
+            <label className="flex items-center gap-2.5 p-3 rounded-xl bg-blue-50/70 border border-blue-200 cursor-pointer text-xs text-blue-950 font-medium">
+              <input
+                type="checkbox"
+                checked={syncLibToStudents}
+                onChange={(e) => setSyncLibToStudents(e.target.checked)}
+                className="w-4 h-4 rounded border-blue-300 text-blue-600"
+              />
+              <span>
+                Đồng bộ cập nhật nghĩa &amp; ảnh minh họa sang tất cả học sinh đang học từ này
+              </span>
+            </label>
+          ) : null}
+
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setLibModalOpen(false)}
+              className="px-4 py-2 text-xs font-medium text-slate-600 bg-white border border-slate-200 rounded-lg"
+            >
+              Hủy
+            </button>
+            <button
+              type="submit"
+              disabled={savingLib}
+              className="px-4 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg disabled:opacity-50"
+            >
+              {savingLib ? 'Đang lưu...' : 'Lưu vào Kho chung'}
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* =====================================================================
+          MODAL 3: GIAO TỪ TỪ KHO CHUNG CHO 1 HOẶC NHIỀU HỌC SINH
+         ===================================================================== */}
+      <Modal
+        open={assignModalOpen}
+        onClose={() => setAssignModalOpen(false)}
+        title={`Giao ${assignTargetLibIds.length} từ vựng cho Học sinh`}
+        subtitle="Hệ thống sẽ tự động bỏ qua những từ mà học sinh đã có sẵn trong bộ học"
+      >
+        <form onSubmit={handleConfirmAssignLibrary} className="space-y-4">
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-bold text-slate-700">
+                Chọn Học sinh nhận từ vựng ({assignStudentIds.length}/{students.length})
+              </label>
+              {students.length > 1 ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setAssignStudentIds(
+                      assignStudentIds.length === students.length
+                        ? []
+                        : students.map((s) => s.id)
+                    )
+                  }
+                  className="text-xs font-semibold text-indigo-600 hover:underline"
+                >
+                  {assignStudentIds.length === students.length
+                    ? 'Bỏ chọn tất cả'
+                    : 'Chọn tất cả học sinh'}
+                </button>
+              ) : null}
+            </div>
+
+            <div className="max-h-56 overflow-y-auto divide-y divide-slate-100 border border-slate-200 rounded-xl">
+              {students.map((s) => {
+                const checked = assignStudentIds.includes(s.id);
+                return (
+                  <label
+                    key={s.id}
+                    className="flex items-center justify-between px-3.5 py-2.5 hover:bg-slate-50 cursor-pointer text-sm"
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={(e) => {
+                          if (e.target.checked) {
+                            setAssignStudentIds((p) => [...p, s.id]);
+                          } else {
+                            setAssignStudentIds((p) => p.filter((id) => id !== s.id));
+                          }
+                        }}
+                        className="w-4 h-4 rounded border-slate-300 text-indigo-600"
+                      />
+                      <span className="font-semibold text-slate-900">{s.name}</span>
+                    </div>
+                    <span className="text-xs text-slate-400">PIN: {s.pin_code}</span>
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setAssignModalOpen(false)}
+              className="px-4 py-2 text-xs font-medium text-slate-600 bg-white border border-slate-200 rounded-lg"
+            >
+              Hủy
+            </button>
+            <button
+              type="submit"
+              disabled={assigningBusy || assignStudentIds.length === 0}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg disabled:opacity-50"
+            >
+              <Send className="w-3.5 h-3.5" />
+              <span>{assigningBusy ? 'Đang giao...' : 'Xác nhận giao từ vựng'}</span>
             </button>
           </div>
         </form>
@@ -976,9 +2396,13 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
 
       <ConfirmModal
         open={Boolean(deleteTarget)}
-        title="Xóa thẻ từ?"
-        message={deleteTarget ? `Xóa từ "${deleteTarget.word}" khỏi kho SRS?` : ''}
-        confirmLabel="Xóa"
+        title="Xóa thẻ từ của học sinh?"
+        message={
+          deleteTarget
+            ? `Xóa từ "${deleteTarget.word}" khỏi bộ học của học sinh này? (Từ gốc trong Kho chung vẫn được giữ nguyên)`
+            : ''
+        }
+        confirmLabel="Xóa khỏi bộ HS"
         onConfirm={() => {
           if (deleteTarget) void onDeleteCard(deleteTarget.id);
           setDeleteTarget(null);
@@ -986,12 +2410,39 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
         onCancel={() => setDeleteTarget(null)}
       />
 
+      <ConfirmModal
+        open={Boolean(deleteLibTarget)}
+        title="Xóa từ khỏi Kho từ vựng chung?"
+        message={
+          deleteLibTarget
+            ? `Xóa từ "${deleteLibTarget.word}" khỏi Kho chung? Các thẻ đã giao cho học sinh trước đó sẽ không bị mất.`
+            : ''
+        }
+        confirmLabel="Xóa khỏi Kho chung"
+        onConfirm={async () => {
+          if (deleteLibTarget) {
+            try {
+              await dataService.deleteVocabLibraryItem(deleteLibTarget.id);
+              await onReloadWorkspace();
+              onNotify?.(`Đã xóa "${deleteLibTarget.word}" khỏi Kho chung.`, 'info');
+            } catch (err) {
+              onNotify?.(
+                err instanceof Error ? err.message : 'Không thể xóa từ khỏi Kho chung.',
+                'error'
+              );
+            }
+          }
+          setDeleteLibTarget(null);
+        }}
+        onCancel={() => setDeleteLibTarget(null)}
+      />
+
       {onBulkImportCards ? (
         <BulkImportVocabModal
           open={bulkModalOpen}
           onClose={() => setBulkModalOpen(false)}
           students={students}
-          existingVocabCards={vocabCards}
+          existingVocabCards={approvedCardsAll}
           onBulkImport={onBulkImportCards}
         />
       ) : null}

@@ -8,6 +8,8 @@ import {
   ChevronDown,
   ChevronUp,
   Clock,
+  Eye,
+  EyeOff,
   GripVertical,
   MessageSquareQuote,
   Sparkles,
@@ -44,6 +46,8 @@ interface ReadingActivityRendererProps {
   showAnswerPreview?: boolean;
   showTeacherSamples?: boolean;
   teacherItemNote?: string;
+  explanationOpen?: boolean;
+  onToggleExplanation?: () => void;
 }
 
 const PAIR_COLORS = [
@@ -95,9 +99,12 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
   showAnswerPreview = false,
   showTeacherSamples = false,
   teacherItemNote,
+  explanationOpen,
+  onToggleExplanation,
 }) => {
   const interactive = mode === 'taking' || mode === 'preview' || mode === 'key_editor';
   const isReview = mode === 'review' || (mode === 'preview' && showAnswerPreview);
+  const isExplainVisible = explanationOpen ?? true;
 
   const evaluation = useMemo(
     () => evaluateReadingActivity(activity, value),
@@ -1098,10 +1105,10 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
           </div>
         ) : null}
 
-        {/* Teacher Reference Note (shown in Teacher Review / Sample mode) */}
-        {showTeacherSamples && p.reference_note ? (
+        {/* Teacher Reference Note (shown in Teacher Review / Sample mode or when Explanation toggled open) */}
+        {(showTeacherSamples || (isReview && isExplainVisible)) && p.reference_note ? (
           <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900">
-            <b>Gợi ý đáp án cho Giáo viên:</b> {p.reference_note}
+            <b>Gợi ý / Giải thích:</b> {p.reference_note}
           </div>
         ) : null}
 
@@ -1125,7 +1132,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
                   placeholder={q.placeholder ?? 'Type your answer in English...'}
                   className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:bg-slate-50"
                 />
-                {showTeacherSamples && q.sample_answer ? (
+                {(showTeacherSamples || (isReview && isExplainVisible)) && q.sample_answer ? (
                   <div className="text-xs text-emerald-700 font-medium">
                     ✓ Đáp án tham khảo: <b>{q.sample_answer}</b>
                   </div>
@@ -1253,16 +1260,63 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
       {activity.activity_type === 'short_answer' ? renderShortAnswer() : null}
       {activity.activity_type === 'writing_project' ? renderWritingProject() : null}
 
-      {/* Nhận xét riêng của giáo viên cho bài tập mở này */}
-      {teacherItemNote?.trim() ? (
-        <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 flex items-start gap-2.5 text-xs sm:text-sm text-emerald-950">
-          <MessageSquareQuote className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-          <div>
-            <span className="font-extrabold text-emerald-800">Nhận xét của Giáo viên: </span>
-            <span>{teacherItemNote}</span>
-          </div>
-        </div>
-      ) : null}
+      {/* Nút Xem / Ẩn giải thích & nhận xét khi ở chế độ Xem lại */}
+      {(() => {
+        const shortP =
+          activity.activity_type === 'short_answer'
+            ? (activity.payload as ShortAnswerPayload)
+            : null;
+        const hasShortSamples = Boolean(
+          shortP?.reference_note ||
+            shortP?.questions?.some((q) => Boolean(q.sample_answer))
+        );
+        const hasNote = Boolean(teacherItemNote?.trim());
+        const hasToggleableDetails = hasNote || (isReview && hasShortSamples);
+
+        return (
+          <>
+            {isReview && onToggleExplanation && hasToggleableDetails ? (
+              <div className="pt-1">
+                <button
+                  type="button"
+                  onClick={onToggleExplanation}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold border transition-colors ${
+                    isExplainVisible
+                      ? 'bg-slate-100 text-slate-800 border-slate-300 hover:bg-slate-200'
+                      : 'bg-white text-indigo-700 border-indigo-200 hover:bg-indigo-50'
+                  }`}
+                >
+                  {isExplainVisible ? (
+                    <>
+                      <EyeOff className="w-4 h-4" />
+                      <span>Ẩn giải thích</span>
+                      <ChevronUp className="w-4 h-4" />
+                    </>
+                  ) : (
+                    <>
+                      <Eye className="w-4 h-4" />
+                      <span>Xem giải thích</span>
+                      <ChevronDown className="w-4 h-4" />
+                    </>
+                  )}
+                </button>
+              </div>
+            ) : null}
+
+            {hasNote && (!onToggleExplanation || isExplainVisible) ? (
+              <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 flex items-start gap-2.5 text-xs sm:text-sm text-emerald-950">
+                <MessageSquareQuote className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                <div>
+                  <span className="font-extrabold text-emerald-800">
+                    Nhận xét của Giáo viên:{' '}
+                  </span>
+                  <span>{teacherItemNote}</span>
+                </div>
+              </div>
+            ) : null}
+          </>
+        );
+      })()}
     </div>
   );
 };

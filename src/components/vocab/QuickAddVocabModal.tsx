@@ -1,6 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, BookPlus, Check, Image, X } from 'lucide-react';
-import { StudentRecord, VocabCardRecord, VocabMediaType } from '../../types';
+import { AlertTriangle, BookPlus, Check, Image, Sparkles, X } from 'lucide-react';
+import {
+  StudentRecord,
+  VocabCardRecord,
+  VocabLibraryRecord,
+  VocabMediaType,
+} from '../../types';
 import { normalizeMediaUrl } from '../../utils/vocabMedia';
 import { Modal } from '../ui/Modal';
 import { VocabMediaPreview } from './VocabMediaPreview';
@@ -17,6 +22,7 @@ interface QuickAddVocabModalProps {
   students: StudentRecord[];
   defaultStudentId?: string;
   existingVocabCards: VocabCardRecord[];
+  vocabLibrary?: VocabLibraryRecord[];
   onClose: () => void;
   onSave: (payload: {
     id?: string;
@@ -41,10 +47,12 @@ export const QuickAddVocabModal: React.FC<QuickAddVocabModalProps> = ({
   students,
   defaultStudentId,
   existingVocabCards,
+  vocabLibrary = [],
   onClose,
   onSave,
 }) => {
   const [word, setWord] = useState('');
+  const [pos, setPos] = useState('');
   const [studentId, setStudentId] = useState('');
   const [trapMeaning, setTrapMeaning] = useState('');
   const [toeicMeaning, setToeicMeaning] = useState('');
@@ -58,6 +66,7 @@ export const QuickAddVocabModal: React.FC<QuickAddVocabModalProps> = ({
   useEffect(() => {
     if (!open || !draft) return;
     setWord(draft.word);
+    setPos('');
     setExampleSentence(draft.example_sentence);
     setStudentId(defaultStudentId || students[0]?.id || '');
     setTrapMeaning('');
@@ -78,10 +87,53 @@ export const QuickAddVocabModal: React.FC<QuickAddVocabModalProps> = ({
       existingVocabCards.find(
         (c) =>
           (!studentId || c.student_id === studentId) &&
+          (c.status ?? 'approved') === 'approved' &&
           c.word.trim().toLowerCase() === clean
       ) ?? null
     );
   }, [existingVocabCards, studentId, word]);
+
+  const matchedLibraryItem = useMemo(() => {
+    const clean = word.trim().toLowerCase();
+    if (!clean) return null;
+    const fromLib = vocabLibrary.find((l) => l.word.trim().toLowerCase() === clean);
+    if (fromLib) return fromLib;
+    const fromAnyApproved = existingVocabCards.find(
+      (c) =>
+        (c.status ?? 'approved') === 'approved' &&
+        c.word.trim().toLowerCase() === clean &&
+        Boolean(c.toeic_meaning?.trim())
+    );
+    if (!fromAnyApproved) return null;
+    return {
+      id: fromAnyApproved.library_id || fromAnyApproved.id,
+      word: fromAnyApproved.word,
+      part_of_speech: fromAnyApproved.part_of_speech ?? '',
+      toeic_meaning: fromAnyApproved.toeic_meaning,
+      common_trap_meaning: fromAnyApproved.common_trap_meaning ?? '',
+      example_sentence: fromAnyApproved.example_sentence ?? '',
+      media_url: fromAnyApproved.media_url ?? null,
+      media_type: fromAnyApproved.media_type ?? null,
+    };
+  }, [vocabLibrary, existingVocabCards, word]);
+
+  const applyLibraryMatch = () => {
+    if (!matchedLibraryItem) return;
+    setWord(matchedLibraryItem.word);
+    if (matchedLibraryItem.part_of_speech) setPos(matchedLibraryItem.part_of_speech);
+    setToeicMeaning(matchedLibraryItem.toeic_meaning);
+    setTrapMeaning(matchedLibraryItem.common_trap_meaning ?? '');
+    if (!exampleSentence.trim() && matchedLibraryItem.example_sentence) {
+      setExampleSentence(matchedLibraryItem.example_sentence);
+    }
+    if (matchedLibraryItem.media_url) {
+      setMediaUrl(matchedLibraryItem.media_url);
+      setMediaType(
+        matchedLibraryItem.media_type ??
+          normalizeMediaUrl(matchedLibraryItem.media_url).type
+      );
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent, isOverwrite = false) => {
     e.preventDefault();
@@ -116,7 +168,7 @@ export const QuickAddVocabModal: React.FC<QuickAddVocabModalProps> = ({
           id: duplicateCard.id,
           student_id: duplicateCard.student_id || targetStudentId,
           word: cleanWord,
-          part_of_speech: duplicateCard.part_of_speech ?? '',
+          part_of_speech: pos.trim() || duplicateCard.part_of_speech || '',
           common_trap_meaning:
             trapMeaning.trim() || duplicateCard.common_trap_meaning,
           toeic_meaning: cleanMeaning,
@@ -134,7 +186,7 @@ export const QuickAddVocabModal: React.FC<QuickAddVocabModalProps> = ({
         await onSave({
           student_id: targetStudentId,
           word: cleanWord,
-          part_of_speech: '',
+          part_of_speech: pos.trim(),
           common_trap_meaning: trapMeaning.trim(),
           toeic_meaning: cleanMeaning,
           example_sentence: exampleSentence.trim(),
@@ -172,6 +224,31 @@ export const QuickAddVocabModal: React.FC<QuickAddVocabModalProps> = ({
             <p className="text-amber-800">
               Hiện tại: <b>{duplicateCard.word}</b> → {duplicateCard.toeic_meaning}
             </p>
+          </div>
+        ) : null}
+
+        {matchedLibraryItem && !duplicateCard ? (
+          <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-300 text-xs text-emerald-950 flex flex-wrap items-center justify-between gap-2">
+            <div className="space-y-0.5 min-w-0 flex-1">
+              <div className="flex items-center gap-1.5 font-bold text-emerald-800">
+                <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                <span>Đã có sẵn trong Kho từ vựng chung</span>
+              </div>
+              <p className="text-emerald-900 truncate">
+                <b>{matchedLibraryItem.word}</b>
+                {matchedLibraryItem.part_of_speech
+                  ? ` (${matchedLibraryItem.part_of_speech})`
+                  : ''}{' '}
+                → {matchedLibraryItem.toeic_meaning}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={applyLibraryMatch}
+              className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shrink-0"
+            >
+              Tái sử dụng từ Kho chung
+            </button>
           </div>
         ) : null}
 

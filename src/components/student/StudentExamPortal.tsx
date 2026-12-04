@@ -3,15 +3,20 @@ import {
   AlertCircle,
   ArrowLeft,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   Clock,
   Eye,
+  EyeOff,
   Flag,
+  Headphones,
   HelpCircle,
   KeyRound,
   LayoutList,
   Lock,
+  PlayCircle,
   RotateCcw,
   Send,
   Share2,
@@ -45,6 +50,7 @@ import { ConfirmModal } from '../ui/ConfirmModal';
 import { ChunkedTextRenderer } from '../vocab/ChunkedTextRenderer';
 import { HighlightVocabContainer } from '../vocab/HighlightVocabContainer';
 import { QuickAddVocabDraft, QuickAddVocabModal } from '../vocab/QuickAddVocabModal';
+import { StudentProposeVocabModal } from '../vocab/StudentProposeVocabModal';
 import { AudioPlayer } from './AudioPlayer';
 import {
   extractQuestionNumber,
@@ -124,9 +130,22 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
 
   // Highlight-to-Add Vocab (chỉ bật ở Preview hoặc sau khi đã nộp bài)
   const [quickVocabDraft, setQuickVocabDraft] = useState<QuickAddVocabDraft | null>(null);
+  const [studentProposeDraft, setStudentProposeDraft] =
+    useState<QuickAddVocabDraft | null>(null);
   const [vocabCardsList, setVocabCardsList] = useState<VocabCardRecord[]>([]);
   const [vocabStudents, setVocabStudents] = useState<StudentRecord[]>([]);
   const [dueVocabCount, setDueVocabCount] = useState<number>(0);
+
+  // Show / Hide Explanations on Submitted Review (Default: Hidden)
+  const [showAllExplanations, setShowAllExplanations] = useState(false);
+  const [expandedExplanations, setExpandedExplanations] = useState<
+    Record<string, boolean>
+  >({});
+
+  // Speaker / Headphone Test on Ready Screen
+  const [speakerTesting, setSpeakerTesting] = useState(false);
+  const [speakerTested, setSpeakerTested] = useState(false);
+  const [pendingDraftState, setPendingDraftState] = useState<ExamDraftState | null>(null);
 
   // Timed Question Hide (Luyện đọc nhanh câu hỏi)
   const [preReadDuration, setPreReadDuration] = useState<number>(12);
@@ -173,6 +192,10 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
   };
 
   const openQuickVocabModal = (draft: QuickAddVocabDraft) => {
+    if (!isPreviewMode) {
+      setStudentProposeDraft(draft);
+      return;
+    }
     if (!dataService.isLiveSupabase()) {
       const snap = loadDemoSnapshot();
       setVocabCardsList(snap.vocabCards);
@@ -218,7 +241,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState('');
 
-  const [phase, setPhase] = useState<'pin' | 'taking' | 'submitted'>('pin');
+  const [phase, setPhase] = useState<'pin' | 'ready' | 'taking' | 'submitted'>('pin');
   const [examPayload, setExamPayload] = useState<StudentExamStartPayload | null>(null);
 
   useEffect(() => {
@@ -232,13 +255,141 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
     setChunkHighlightsMap(init);
     if (examPayload.assignment.pre_read_seconds && examPayload.assignment.pre_read_seconds > 0) {
       setPreReadDuration(examPayload.assignment.pre_read_seconds);
-      if (!isPreviewMode) {
-        setPreReadRemaining(examPayload.assignment.pre_read_seconds);
-        setPreReadRunning(true);
-        setPreReadRevealed(false);
+    }
+  }, [examPayload]);
+
+  // Reset Show/Hide explanations về mặc định ẨN mỗi khi có bài nộp mới
+  const resetExplanationVisibility = () => {
+    setShowAllExplanations(false);
+    setExpandedExplanations({});
+  };
+
+  const stopSpeakerTestAudio = () => {
+    setSpeakerTesting(false);
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // ignore
       }
     }
-  }, [examPayload, isPreviewMode]);
+  };
+
+  const handleTestSpeaker = () => {
+    setSpeakerTesting(true);
+    setSpeakerTested(true);
+    try {
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext })
+          .webkitAudioContext;
+      if (AudioCtx) {
+        const ctx = new AudioCtx();
+        const now = ctx.currentTime;
+        const notes = [523.25, 659.25, 783.99];
+        notes.forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now + idx * 0.16);
+          gain.gain.setValueAtTime(0.001, now + idx * 0.16);
+          gain.gain.exponentialRampToValueAtTime(0.14, now + idx * 0.16 + 0.03);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.16 + 0.25);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now + idx * 0.16);
+          osc.stop(now + idx * 0.16 + 0.26);
+        });
+      }
+    } catch {
+      // ignore WebAudio restrictions
+    }
+
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(
+          'Audio check. Your headphones are working clearly.'
+        );
+        u.lang = 'en-US';
+        u.rate = 0.95;
+        u.onend = () => setSpeakerTesting(false);
+        u.onerror = () => setSpeakerTesting(false);
+        window.speechSynthesis.speak(u);
+        return;
+      } catch {
+        // fallback timeout below
+      }
+    }
+    window.setTimeout(() => setSpeakerTesting(false), 900);
+  };
+
+  const handleBeginTakingExam = (useSavedDraft: boolean) => {
+    if (!examPayload) return;
+    stopSpeakerTestAudio();
+
+    if (useSavedDraft && pendingDraftState) {
+      setStartedAt(pendingDraftState.startedAt || new Date().toISOString());
+      setCurrentIndex(
+        Math.min(
+          pendingDraftState.currentIndex ?? 0,
+          Math.max(0, examPayload.questions.length - 1)
+        )
+      );
+      setElapsedTotal(pendingDraftState.elapsedTotal ?? 0);
+      setAnswers(pendingDraftState.answers ?? {});
+      setInitialOptions(pendingDraftState.initialOptions ?? {});
+      setLuckyGuesses(pendingDraftState.luckyGuesses ?? {});
+      setTimeSpentByQ(pendingDraftState.timeSpentByQ ?? {});
+      setAnswerChanges(pendingDraftState.answerChanges ?? {});
+      setAudioReplays(pendingDraftState.audioReplays ?? {});
+      setTabSwitchCount(pendingDraftState.tabSwitchCount ?? 0);
+      setTimeLogByPart(pendingDraftState.timeLogByPart ?? {});
+      setPreReadRunning(false);
+      setPreReadRemaining(null);
+      setPhase('taking');
+      return;
+    }
+
+    if (!useSavedDraft) {
+      try {
+        localStorage.removeItem(draftKey(examPayload.assignment.code));
+      } catch {
+        // ignore
+      }
+      setPendingDraftState(null);
+      setHasSavedDraft(false);
+    }
+
+    setStartedAt(new Date().toISOString());
+    setCurrentIndex(0);
+    setElapsedTotal(0);
+    setAnswers({});
+    setInitialOptions({});
+    setLuckyGuesses({});
+    setTimeSpentByQ({});
+    setAnswerChanges({});
+    setAudioReplays({});
+    setTabSwitchCount(0);
+    setTimeLogByPart({});
+    setTabAlertBanner(false);
+
+    if (
+      examPayload.assignment.pre_read_seconds &&
+      examPayload.assignment.pre_read_seconds > 0
+    ) {
+      setPreReadDuration(examPayload.assignment.pre_read_seconds);
+      setPreReadRemaining(examPayload.assignment.pre_read_seconds);
+      setPreReadRunning(true);
+      setPreReadRevealed(false);
+    } else {
+      setPreReadRunning(false);
+      setPreReadRemaining(null);
+      setPreReadRevealed(false);
+    }
+
+    setPhase('taking');
+  };
 
   useEffect(() => {
     if (phase !== 'taking' || !preReadRunning) return;
@@ -402,44 +553,24 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
             setExamPayload(payload);
             saveStudentSession(payload.student.id, sessionPin);
 
+            let matchedDraft: ExamDraftState | null = null;
             const rawDraft = localStorage.getItem(draftKey(payload.assignment.code));
             if (rawDraft) {
               try {
                 const draft = JSON.parse(rawDraft) as ExamDraftState;
                 if (draft.pin?.trim().toUpperCase() === sessionPin.toUpperCase()) {
-                  setStartedAt(draft.startedAt || new Date().toISOString());
-                  setCurrentIndex(
-                    Math.min(draft.currentIndex ?? 0, Math.max(0, payload.questions.length - 1))
-                  );
-                  setElapsedTotal(draft.elapsedTotal ?? 0);
-                  setAnswers(draft.answers ?? {});
-                  setInitialOptions(draft.initialOptions ?? {});
-                  setLuckyGuesses(draft.luckyGuesses ?? {});
-                  setTimeSpentByQ(draft.timeSpentByQ ?? {});
-                  setAnswerChanges(draft.answerChanges ?? {});
-                  setAudioReplays(draft.audioReplays ?? {});
-                  setTabSwitchCount(draft.tabSwitchCount ?? 0);
-                  setTimeLogByPart(draft.timeLogByPart ?? {});
-                  setPhase('taking');
-                  return;
+                  matchedDraft = draft;
                 }
               } catch {
                 // ignore corrupt draft
               }
             }
 
-            setStartedAt(new Date().toISOString());
-            setCurrentIndex(0);
-            setElapsedTotal(0);
-            setAnswers({});
-            setInitialOptions({});
-            setLuckyGuesses({});
-            setTimeSpentByQ({});
-            setAnswerChanges({});
-            setAudioReplays({});
-            setTabSwitchCount(0);
-            setTimeLogByPart({});
-            setPhase('taking');
+            setPendingDraftState(matchedDraft);
+            setHasSavedDraft(Boolean(matchedDraft));
+            setSpeakerTested(false);
+            // KHÓA ĐỒNG HỒ: Dừng ở màn hình Chuẩn bị ('ready'), chưa bắt đầu tính giờ!
+            setPhase('ready');
           } catch {
             // Nếu mã PIN phiên cũ không thuộc bài tập này -> hiện màn hình nhập PIN bình thường
           }
@@ -576,45 +707,25 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
       setExamPayload(payload);
       saveStudentSession(payload.student.id, pin.trim());
 
-      // Restore saved draft if present for this assignment + PIN
+      // Check saved draft for this assignment + PIN without starting clocks yet
+      let matchedDraft: ExamDraftState | null = null;
       const rawDraft = localStorage.getItem(draftKey(payload.assignment.code));
       if (rawDraft) {
         try {
           const draft = JSON.parse(rawDraft) as ExamDraftState;
-          if (draft.pin === pin.trim()) {
-            setStartedAt(draft.startedAt || new Date().toISOString());
-            setCurrentIndex(
-              Math.min(draft.currentIndex ?? 0, Math.max(0, payload.questions.length - 1))
-            );
-            setElapsedTotal(draft.elapsedTotal ?? 0);
-            setAnswers(draft.answers ?? {});
-            setInitialOptions(draft.initialOptions ?? {});
-            setLuckyGuesses(draft.luckyGuesses ?? {});
-            setTimeSpentByQ(draft.timeSpentByQ ?? {});
-            setAnswerChanges(draft.answerChanges ?? {});
-            setAudioReplays(draft.audioReplays ?? {});
-            setTabSwitchCount(draft.tabSwitchCount ?? 0);
-            setTimeLogByPart(draft.timeLogByPart ?? {});
-            setPhase('taking');
-            return;
+          if (draft.pin?.trim().toUpperCase() === pin.trim().toUpperCase()) {
+            matchedDraft = draft;
           }
         } catch {
           // ignore corrupt draft
         }
       }
 
-      setStartedAt(new Date().toISOString());
-      setCurrentIndex(0);
-      setElapsedTotal(0);
-      setAnswers({});
-      setInitialOptions({});
-      setLuckyGuesses({});
-      setTimeSpentByQ({});
-      setAnswerChanges({});
-      setAudioReplays({});
-      setTabSwitchCount(0);
-      setTimeLogByPart({});
-      setPhase('taking');
+      setPendingDraftState(matchedDraft);
+      setHasSavedDraft(Boolean(matchedDraft));
+      setSpeakerTested(false);
+      // KHÓA ĐỒNG HỒ: Chuyển vào màn hình Chuẩn bị ('ready'), chỉ tính giờ khi bấm nút Bắt đầu làm bài
+      setPhase('ready');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Không thể bắt đầu làm bài.';
       if (msg.includes('ASSIGNMENT_NOT_PUBLISHED')) {
@@ -670,6 +781,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
           };
         });
         const scoreCorrect = reviewItems.filter((r) => r.is_correct).length;
+        resetExplanationVisibility();
         setSubmitResult({
           submission_id: 'preview-in-memory',
           assignment_title: examPayload.assignment.title,
@@ -716,6 +828,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
           setDueVocabCount(due);
         })
         .catch(() => setDueVocabCount(0));
+      resetExplanationVisibility();
       setSubmitResult(res);
       setPhase('submitted');
     } catch (err) {
@@ -947,7 +1060,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                   disabled={starting || !pin.trim()}
                   className="w-full py-3 text-sm font-semibold text-white bg-blue-600 rounded-xl hover:bg-blue-700 disabled:opacity-50 transition-colors"
                 >
-                  {starting ? 'Đang mở đề thi...' : hasSavedDraft ? 'Tiếp tục làm bài' : 'Bắt đầu làm bài'}
+                  {starting ? 'Đang mở đề thi...' : 'Xác nhận Mã PIN →'}
                 </button>
               </form>
             )}
@@ -955,6 +1068,206 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
         </div>
         <div className="text-center text-xs text-slate-400 py-4">
           Hệ thống tự động lưu nháp bài làm và đo thời gian làm từng câu để giáo viên hỗ trợ sát nhất.
+        </div>
+      </div>
+    );
+  }
+
+  // --------------------------------------------------------------------------
+  // STEP 1B: EXAM PREPARATION SCREEN ('ready' — CLOCKS STRICTLY LOCKED)
+  // --------------------------------------------------------------------------
+  if (phase === 'ready' && examPayload) {
+    const totalQuestions = examPayload.questions.length;
+    const uniqueParts = Array.from(
+      new Set(examPayload.questions.map((q) => q.part))
+    ).sort((a, b) => a - b);
+    const hasListening = examPayload.questions.some(
+      (q) => q.part <= 4 || Boolean(q.audio_url)
+    );
+    const limitMinutes = examPayload.assignment.time_limit_minutes;
+    const limitSecondsTotal = limitMinutes * 60;
+    const draftAnsweredCount = pendingDraftState
+      ? Object.keys(pendingDraftState.answers ?? {}).length
+      : 0;
+    const draftRemainingSec = pendingDraftState
+      ? Math.max(0, limitSecondsTotal - (pendingDraftState.elapsedTotal ?? 0))
+      : limitSecondsTotal;
+
+    return (
+      <div className="min-h-screen bg-slate-50 flex flex-col justify-between p-4 sm:p-6">
+        <div className="max-w-xl w-full mx-auto mt-6 sm:mt-12 space-y-5">
+          <div className="flex items-center justify-between gap-2">
+            {onGoToStudentHub ? (
+              <button
+                type="button"
+                onClick={() => {
+                  stopSpeakerTestAudio();
+                  onGoToStudentHub();
+                }}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-700 hover:text-indigo-900"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Về Cổng Học sinh</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  stopSpeakerTestAudio();
+                  setPhase('pin');
+                }}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Quay lại</span>
+              </button>
+            )}
+
+            <span className="text-xs text-slate-500">
+              Học sinh: <b className="text-slate-800">{examPayload.student.name}</b>
+            </span>
+          </div>
+
+          <div className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-7 shadow-xs space-y-6">
+            <div className="space-y-2 text-center pb-4 border-b border-slate-100">
+              <div className="inline-flex items-center gap-2">
+                <span className="px-3 py-0.5 text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-full">
+                  {ASSIGNMENT_TYPE_LABELS[examPayload.assignment.type]}
+                </span>
+                <span className="text-xs font-mono text-slate-400">
+                  Mã: {examPayload.assignment.code}
+                </span>
+              </div>
+              <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 leading-snug">
+                {examPayload.assignment.title}
+              </h1>
+              <p className="text-xs sm:text-sm text-slate-500">
+                Kiểm tra thông tin bài tập bên dưới. Đồng hồ chỉ bắt đầu chạy khi em bấm nút{' '}
+                <b>Bắt đầu làm bài</b>.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+                <div className="text-xs text-slate-500">Tổng số câu hỏi</div>
+                <div className="text-base font-extrabold text-slate-900 mt-0.5">
+                  {totalQuestions} câu
+                </div>
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+                <div className="text-xs text-slate-500">Các phần trong đề</div>
+                <div className="text-base font-extrabold text-slate-900 mt-0.5">
+                  {uniqueParts.length > 0
+                    ? uniqueParts.map((p) => `Part ${p}`).join(', ')
+                    : 'Tổng hợp'}
+                </div>
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+                <div className="text-xs text-slate-500">Thời gian làm bài</div>
+                <div className="text-base font-extrabold text-blue-700 mt-0.5">
+                  {limitMinutes} phút
+                </div>
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+                <div className="text-xs text-slate-500">
+                  {hasListening ? 'Giới hạn nghe lại Audio' : 'Chế độ hiển thị đáp án'}
+                </div>
+                <div className="text-base font-extrabold text-slate-900 mt-0.5">
+                  {hasListening
+                    ? examPayload.assignment.max_audio_replays != null
+                      ? `Tối đa ${examPayload.assignment.max_audio_replays} lần / đoạn`
+                      : 'Không giới hạn lượt nghe'
+                    : examPayload.assignment.show_result_immediately
+                      ? 'Xem điểm ngay sau khi nộp'
+                      : 'Giáo viên chữa trên lớp'}
+                </div>
+              </div>
+            </div>
+
+            {hasListening ? (
+              <div className="p-4 rounded-xl bg-indigo-50/70 border border-indigo-200 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-start gap-2.5">
+                  <Headphones className="w-5 h-5 text-indigo-600 shrink-0 mt-0.5" />
+                  <div>
+                    <div className="text-xs sm:text-sm font-bold text-indigo-950">
+                      Bài tập có phần Nghe (Listening)
+                    </div>
+                    <div className="text-xs text-indigo-800 mt-0.5">
+                      Hãy bật loa hoặc đeo tai nghe và bấm nghe thử trước khi bắt đầu tính giờ.
+                    </div>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleTestSpeaker}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-indigo-100 text-indigo-800 border border-indigo-300 text-xs font-bold shadow-2xs transition-colors"
+                >
+                  <Volume2 className="w-4 h-4 text-indigo-600" />
+                  <span>
+                    {speakerTesting
+                      ? 'Đang phát thử...'
+                      : speakerTested
+                        ? '✓ Nghe thử lại loa / tai nghe'
+                        : 'Kiểm tra loa / tai nghe'}
+                  </span>
+                </button>
+              </div>
+            ) : null}
+
+            {pendingDraftState ? (
+              <div className="space-y-3">
+                <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-300 text-xs sm:text-sm text-amber-950 flex flex-wrap items-center justify-between gap-2">
+                  <span>
+                    Phát hiện phiên làm dở trên trình duyệt:{' '}
+                    <b>
+                      đã lưu {draftAnsweredCount}/{totalQuestions} câu
+                    </b>
+                  </span>
+                  <span className="font-bold tabular-nums text-amber-900">
+                    Thời gian còn lại: {formatClock(draftRemainingSec)}
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => handleBeginTakingExam(true)}
+                  className="w-full py-3.5 px-5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-sm sm:text-base font-extrabold inline-flex items-center justify-center gap-2 shadow-xs transition-colors"
+                >
+                  <PlayCircle className="w-5 h-5" />
+                  <span>
+                    Tiếp tục làm bài (đã lưu {draftAnsweredCount}/{totalQuestions} câu)
+                  </span>
+                </button>
+
+                <div className="text-center">
+                  <button
+                    type="button"
+                    onClick={() => handleBeginTakingExam(false)}
+                    className="text-xs font-semibold text-slate-500 hover:text-slate-800 hover:underline"
+                  >
+                    Xóa bản nháp này và làm mới từ đầu
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => handleBeginTakingExam(false)}
+                className="w-full py-3.5 px-5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm sm:text-base font-extrabold inline-flex items-center justify-center gap-2 shadow-xs transition-colors"
+              >
+                <PlayCircle className="w-5 h-5" />
+                <span>Bắt đầu làm bài</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="text-center text-xs text-slate-400 py-4">
+          Đồng hồ đếm ngược và theo dõi chuyển tab hiện đang khóa — chỉ kích hoạt sau khi bấm Bắt đầu làm bài.
         </div>
       </div>
     );
@@ -1093,23 +1406,52 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
             <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-base font-bold text-slate-900">Đáp án &amp; Giải thích chi tiết</h2>
-                <div className="inline-flex items-center gap-1 bg-slate-100 p-0.5 rounded-lg border border-slate-200">
-                  {([['sm', 'A-'], ['md', 'Mặc định'], ['lg', 'A+']] as const).map(([k, lbl]) => (
-                    <button
-                      key={k}
-                      type="button"
-                      onClick={() => changeReviewFont(k)}
-                      className={`px-2.5 py-1 rounded-md text-xs font-bold ${
-                        reviewFont === k ? 'bg-white text-indigo-700 shadow-xs' : 'text-slate-600'
-                      }`}
-                    >
-                      {lbl}
-                    </button>
-                  ))}
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = !showAllExplanations;
+                      setShowAllExplanations(next);
+                      setExpandedExplanations({});
+                    }}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors ${
+                      showAllExplanations
+                        ? 'bg-indigo-50 text-indigo-800 border-indigo-300 hover:bg-indigo-100'
+                        : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                    }`}
+                  >
+                    {showAllExplanations ? (
+                      <>
+                        <EyeOff className="w-3.5 h-3.5" />
+                        <span>Ẩn tất cả giải thích</span>
+                      </>
+                    ) : (
+                      <>
+                        <Eye className="w-3.5 h-3.5" />
+                        <span>Hiện tất cả giải thích</span>
+                      </>
+                    )}
+                  </button>
+
+                  <div className="inline-flex items-center gap-1 bg-slate-100 p-0.5 rounded-lg border border-slate-200">
+                    {([['sm', 'A-'], ['md', 'Mặc định'], ['lg', 'A+']] as const).map(([k, lbl]) => (
+                      <button
+                        key={k}
+                        type="button"
+                        onClick={() => changeReviewFont(k)}
+                        className={`px-2.5 py-1 rounded-md text-xs font-bold ${
+                          reviewFont === k ? 'bg-white text-indigo-700 shadow-xs' : 'text-slate-600'
+                        }`}
+                      >
+                        {lbl}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
               <HighlightVocabContainer
                 enabled
+                buttonLabel={isPreviewMode ? '+ Lưu từ vựng' : '+ Đề xuất thêm từ'}
                 onRequestQuickAdd={openQuickVocabModal}
                 className="space-y-4"
               >
@@ -1254,24 +1596,76 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                         })}
                       </div>
 
-                      {transcriptText && !isSharedWithPrev ? (
-                        <div className="text-[15px] sm:text-base text-slate-800 bg-indigo-50/60 p-3.5 rounded-lg border border-indigo-200/80 space-y-1">
-                          <div className="font-bold text-indigo-900">Audio Transcript:</div>
-                          <p className="whitespace-pre-line leading-relaxed">{transcriptText}</p>
-                        </div>
-                      ) : null}
+                      {(() => {
+                        const hasExplainContent = Boolean(
+                          (transcriptText && !isSharedWithPrev) ||
+                            item.explanation?.trim() ||
+                            item.evidence_sentence?.trim()
+                        );
+                        if (!hasExplainContent) return null;
+                        const isExplainOpen =
+                          expandedExplanations[item.question_id] ?? showAllExplanations;
 
-                      {item.explanation ? (
-                        <p className="text-[15px] sm:text-base leading-relaxed text-slate-800 bg-slate-50 p-3.5 rounded-lg border border-slate-200">
-                          <b>Giải thích:</b> {item.explanation}
-                        </p>
-                      ) : null}
+                        return (
+                          <div className="pt-1 space-y-2.5">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setExpandedExplanations((prev) => ({
+                                  ...prev,
+                                  [item.question_id]: !isExplainOpen,
+                                }))
+                              }
+                              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold border transition-colors ${
+                                isExplainOpen
+                                  ? 'bg-slate-100 text-slate-800 border-slate-300 hover:bg-slate-200'
+                                  : 'bg-white text-indigo-700 border-indigo-200 hover:bg-indigo-50'
+                              }`}
+                            >
+                              {isExplainOpen ? (
+                                <>
+                                  <EyeOff className="w-4 h-4" />
+                                  <span>Ẩn giải thích</span>
+                                  <ChevronUp className="w-4 h-4" />
+                                </>
+                              ) : (
+                                <>
+                                  <Eye className="w-4 h-4" />
+                                  <span>Xem giải thích</span>
+                                  <ChevronDown className="w-4 h-4" />
+                                </>
+                              )}
+                            </button>
 
-                      {item.evidence_sentence ? (
-                        <p className="text-[15px] sm:text-base leading-relaxed text-slate-700 italic bg-yellow-50/60 px-3.5 py-2.5 rounded border border-yellow-200/70">
-                          <b>Bằng chứng:</b> &ldquo;{item.evidence_sentence}&rdquo;
-                        </p>
-                      ) : null}
+                            {isExplainOpen ? (
+                              <div className="space-y-2.5">
+                                {transcriptText && !isSharedWithPrev ? (
+                                  <div className="text-[15px] sm:text-base text-slate-800 bg-indigo-50/60 p-3.5 rounded-lg border border-indigo-200/80 space-y-1">
+                                    <div className="font-bold text-indigo-900">
+                                      Audio Transcript:
+                                    </div>
+                                    <p className="whitespace-pre-line leading-relaxed">
+                                      {transcriptText}
+                                    </p>
+                                  </div>
+                                ) : null}
+
+                                {item.explanation ? (
+                                  <p className="text-[15px] sm:text-base leading-relaxed text-slate-800 bg-slate-50 p-3.5 rounded-lg border border-slate-200">
+                                    <b>Giải thích:</b> {item.explanation}
+                                  </p>
+                                ) : null}
+
+                                {item.evidence_sentence ? (
+                                  <p className="text-[15px] sm:text-base leading-relaxed text-slate-700 italic bg-yellow-50/60 px-3.5 py-2.5 rounded border border-yellow-200/70">
+                                    <b>Bằng chứng:</b> &ldquo;{item.evidence_sentence}&rdquo;
+                                  </p>
+                                ) : null}
+                              </div>
+                            ) : null}
+                          </div>
+                        );
+                      })()}
                     </div>
                   );
                 })}
@@ -1297,6 +1691,20 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
           existingVocabCards={vocabCardsList}
           onClose={() => setQuickVocabDraft(null)}
           onSave={handleSaveQuickVocabFromPortal}
+        />
+
+        <StudentProposeVocabModal
+          open={Boolean(studentProposeDraft)}
+          draft={studentProposeDraft}
+          pin={pin || loadStudentSession()?.pin || ''}
+          defaultSourceLabel={examPayload?.assignment.title || activeCode || 'Bài tập TOEIC'}
+          onClose={() => setStudentProposeDraft(null)}
+          onProposed={(res) => {
+            onNotify?.(
+              res.message,
+              res.outcome === 'created_pending' ? 'success' : 'info'
+            );
+          }}
         />
       </div>
     );

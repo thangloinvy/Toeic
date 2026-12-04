@@ -25,6 +25,7 @@ import {
   StudentRecord,
   StudentSubmissionResult,
   StudentVocabDeckPayload,
+  StudentVocabRequestResult,
   SubmissionRecord,
   TeacherProfile,
   TimeLogByPartSeconds,
@@ -34,17 +35,23 @@ import {
   VocabCardRecord,
   VocabGameSessionRecord,
   VocabGameType,
+  VocabLibraryRecord,
   VocabMediaType,
   WorkspaceSnapshot,
 } from '../types';
 import { DraftQuestionInput, EditableQuestionDraft } from '../utils/bulkParser';
 import { evaluateReadingSection } from '../utils/readingEngine';
+import { getTodayDateString } from '../utils/srs';
 import {
   DEMO_STORE_KEY,
   demoAddStudentVocabByPin,
+  demoApprovePendingVocabCard,
+  demoAssignLibraryItemsToStudents,
+  demoBulkApproveMatchedPendingCards,
   demoDeleteReadingBook,
   demoDeleteReadingSection,
   demoDeleteSingleSubmission,
+  demoDeleteVocabLibraryItem,
   demoGetAssignmentPublicInfo,
   demoGetReadingBookDetail,
   demoGetStudentReadingBooks,
@@ -54,6 +61,7 @@ import {
   demoGradeStudentVocabCard,
   demoGradeVocabCardAsTeacher,
   demoLoginStudentHub,
+  demoRejectPendingVocabCard,
   demoResetAssignmentData,
   demoResetReadingSubmission,
   demoReviewReadingSubmission,
@@ -62,16 +70,19 @@ import {
   demoSeedEllisIslandBook,
   demoStartStudentExam,
   demoStartTeacherPreview,
+  demoStudentRequestVocabCard,
   demoSubmitStudentExam,
   demoUpdateReadingActivityAnswerKey,
   demoUpsertReadingBook,
   demoUpsertReadingSection,
+  demoUpsertVocabLibraryItem,
   getDemoTeacherSession,
   loadDemoSnapshot,
   loginDemoTeacher,
   logoutDemoTeacher,
   makeId,
   saveDemoSnapshot,
+  upsertDemoLibraryEntryInSnap,
 } from './demoStore';
 import { getSupabaseClient, isSupabaseConfigured } from './supabaseClient';
 
@@ -145,6 +156,93 @@ function useLiveSupabase(): boolean {
 
 function isMissingRpcError(message: string): boolean {
   return /could not find the function|schema cache|does not exist/i.test(message);
+}
+
+function isMissingColumnOrTableError(message: string): boolean {
+  return /column .* does not exist|could not find the .* column|relation .* does not exist|schema cache/i.test(
+    message
+  );
+}
+
+async function syncWordToSupabaseLibrary(entry: {
+  word: string;
+  part_of_speech?: string;
+  toeic_meaning: string;
+  common_trap_meaning?: string;
+  example_sentence?: string;
+  media_url?: string | null;
+  media_type?: VocabMediaType | null;
+  source_tag?: string;
+}): Promise<VocabLibraryRecord | null> {
+  const sb = getSupabaseClient();
+  const cleanWord = entry.word.trim();
+  const cleanMeaning = entry.toeic_meaning.trim();
+  if (!sb || !cleanWord || !cleanMeaning) return null;
+
+  const norm = cleanWord.toLowerCase();
+  const nowIso = new Date().toISOString();
+
+  try {
+    const { data: existing, error: selErr } = await sb
+      .from('vocab_library')
+      .select('*')
+      .eq('word_normalized', norm)
+      .maybeSingle();
+
+    if (selErr) {
+      return null;
+    }
+
+    if (existing) {
+      const prev = existing as VocabLibraryRecord;
+      const mergedTags = Array.from(
+        new Set([
+          ...(Array.isArray(prev.tags) ? prev.tags : []),
+          ...(entry.source_tag?.trim() ? [entry.source_tag.trim()] : []),
+        ])
+      );
+      const { data: updated, error: updErr } = await sb
+        .from('vocab_library')
+        .update({
+          word: cleanWord,
+          part_of_speech: entry.part_of_speech?.trim() || prev.part_of_speech || '',
+          toeic_meaning: cleanMeaning,
+          common_trap_meaning:
+            entry.common_trap_meaning?.trim() || prev.common_trap_meaning || '',
+          example_sentence:
+            entry.example_sentence?.trim() || prev.example_sentence || '',
+          media_url: entry.media_url ?? prev.media_url ?? null,
+          media_type: entry.media_type ?? prev.media_type ?? null,
+          tags: mergedTags,
+          updated_at: nowIso,
+        })
+        .eq('id', prev.id)
+        .select()
+        .single();
+      if (updErr || !updated) return prev;
+      return updated as VocabLibraryRecord;
+    }
+
+    const { data: inserted, error: insErr } = await sb
+      .from('vocab_library')
+      .insert({
+        word: cleanWord,
+        part_of_speech: entry.part_of_speech?.trim() || '',
+        toeic_meaning: cleanMeaning,
+        common_trap_meaning: entry.common_trap_meaning?.trim() || '',
+        example_sentence: entry.example_sentence?.trim() || '',
+        media_url: entry.media_url ?? null,
+        media_type: entry.media_type ?? null,
+        tags: entry.source_tag?.trim() ? [entry.source_tag.trim()] : [],
+        updated_at: nowIso,
+      })
+      .select()
+      .single();
+    if (insErr || !inserted) return null;
+    return inserted as VocabLibraryRecord;
+  } catch {
+    return null;
+  }
 }
 
 export const dataService = {
@@ -243,6 +341,7 @@ export const dataService = {
       answersRes,
       errorBankRes,
       vocabRes,
+      vocabLibRes,
       vocabGameRes,
       rBooksRes,
       rSectionsRes,
@@ -258,6 +357,7 @@ export const dataService = {
       sb.from('submission_answers').select('*'),
       sb.from('error_bank').select('*').order('created_at', { ascending: false }),
       sb.from('vocab_cards').select('*').order('created_at', { ascending: false }),
+      sb.from('vocab_library').select('*').order('updated_at', { ascending: false }),
       sb.from('vocab_game_sessions').select('*').order('played_at', { ascending: false }).limit(100),
       sb.from('reading_books').select('*').order('created_at', { ascending: false }),
       sb.from('reading_sections').select('*').order('sort_order', { ascending: true }),
@@ -279,6 +379,48 @@ export const dataService = {
       throw new Error(`Lỗi tải dữ liệu Supabase: ${firstErr.message}`);
     }
 
+    const normalizedVocabCards: VocabCardRecord[] = (
+      (vocabRes.data ?? []) as VocabCardRecord[]
+    ).map((c) => ({
+      ...c,
+      status: c.status ?? 'approved',
+      requested_by: c.requested_by ?? 'teacher',
+      student_note: c.student_note ?? null,
+    }));
+
+    let vocabLibrary: VocabLibraryRecord[] = [];
+    if (!vocabLibRes.error && Array.isArray(vocabLibRes.data)) {
+      vocabLibrary = (vocabLibRes.data as VocabLibraryRecord[]).map((l) => ({
+        ...l,
+        word_normalized: l.word_normalized || l.word.trim().toLowerCase(),
+        tags: Array.isArray(l.tags) ? l.tags : [],
+      }));
+    } else {
+      // Fallback tự suy diễn Kho chung từ các thẻ đã duyệt nếu bảng vocab_library chưa chạy migration
+      const seen = new Map<string, VocabLibraryRecord>();
+      for (const c of normalizedVocabCards) {
+        if (c.status !== 'approved' || !c.word?.trim() || !c.toeic_meaning?.trim()) continue;
+        const norm = c.word.trim().toLowerCase();
+        if (!seen.has(norm)) {
+          seen.set(norm, {
+            id: c.library_id || `derived-${c.id}`,
+            word: c.word.trim(),
+            word_normalized: norm,
+            part_of_speech: c.part_of_speech ?? '',
+            toeic_meaning: c.toeic_meaning,
+            common_trap_meaning: c.common_trap_meaning ?? '',
+            example_sentence: c.example_sentence ?? '',
+            media_url: c.media_url ?? null,
+            media_type: c.media_type ?? null,
+            tags: c.source_label ? [c.source_label] : [],
+            created_at: c.created_at,
+            updated_at: c.created_at,
+          });
+        }
+      }
+      vocabLibrary = Array.from(seen.values());
+    }
+
     return {
       students: (studentsRes.data ?? []) as StudentRecord[],
       checkpoints: (checkpointsRes.data ?? []) as ScoreCheckpointRecord[],
@@ -293,7 +435,8 @@ export const dataService = {
       submissions: (submissionsRes.data ?? []) as SubmissionRecord[],
       submissionAnswers: (answersRes.data ?? []) as WorkspaceSnapshot['submissionAnswers'],
       errorBank: (errorBankRes.data ?? []) as ErrorBankRecord[],
-      vocabCards: (vocabRes.data ?? []) as VocabCardRecord[],
+      vocabCards: normalizedVocabCards,
+      vocabLibrary,
       vocabGameSessions: vocabGameRes.error
         ? []
         : ((vocabGameRes.data ?? []) as VocabGameSessionRecord[]).map((g) => ({
@@ -1034,7 +1177,7 @@ export const dataService = {
   },
 
   // --------------------------------------------------------------------------
-  // VOCAB CARDS (SRS)
+  // VOCAB CARDS (SRS) & MASTER VOCAB LIBRARY
   // --------------------------------------------------------------------------
   async upsertVocabCard(
     teacherId: string,
@@ -1042,11 +1185,27 @@ export const dataService = {
   ): Promise<VocabCardRecord> {
     if (!useLiveSupabase()) {
       const snap = loadDemoSnapshot();
+      const libEntry = upsertDemoLibraryEntryInSnap(snap, {
+        word: card.word,
+        part_of_speech: card.part_of_speech,
+        toeic_meaning: card.toeic_meaning,
+        common_trap_meaning: card.common_trap_meaning,
+        example_sentence: card.example_sentence,
+        media_url: card.media_url ?? null,
+        media_type: card.media_type ?? null,
+        source_tag: card.source_label,
+      });
       if (card.id) {
         let updated: VocabCardRecord | null = null;
         snap.vocabCards = snap.vocabCards.map((c) => {
           if (c.id === card.id) {
-            updated = { ...c, ...card };
+            updated = {
+              ...c,
+              ...card,
+              library_id: libEntry?.id ?? card.library_id ?? c.library_id ?? null,
+              status: card.status ?? 'approved',
+              requested_by: card.requested_by ?? c.requested_by ?? 'teacher',
+            };
             return updated;
           }
           return c;
@@ -1057,28 +1216,57 @@ export const dataService = {
       const created: VocabCardRecord = {
         ...card,
         id: makeId('vc'),
+        library_id: libEntry?.id ?? card.library_id ?? null,
+        status: card.status ?? 'approved',
+        requested_by: card.requested_by ?? 'teacher',
         created_at: new Date().toISOString(),
       };
       snap.vocabCards.unshift(created);
       saveDemoSnapshot(snap);
       return created;
     }
+
     const sb = getSupabaseClient()!;
+    const libEntry = await syncWordToSupabaseLibrary({
+      word: card.word,
+      part_of_speech: card.part_of_speech,
+      toeic_meaning: card.toeic_meaning,
+      common_trap_meaning: card.common_trap_meaning,
+      example_sentence: card.example_sentence,
+      media_url: card.media_url ?? null,
+      media_type: card.media_type ?? null,
+      source_tag: card.source_label,
+    });
+
     if (card.id) {
       const { id, ...rest } = card;
+      const updatePayload = {
+        ...rest,
+        library_id: libEntry?.id ?? rest.library_id ?? null,
+        status: rest.status ?? 'approved',
+      };
       let { data, error } = await sb
         .from('vocab_cards')
-        .update(rest)
+        .update(updatePayload)
         .eq('id', id)
         .select()
         .single();
-      if (error && /(part_of_speech|media_url|media_type)/i.test(error.message)) {
+      if (
+        error &&
+        /(part_of_speech|media_url|media_type|library_id|status|requested_by|student_note)/i.test(
+          error.message
+        )
+      ) {
         const {
           part_of_speech: _pos,
           media_url: _mu,
           media_type: _mt,
+          library_id: _lid,
+          status: _st,
+          requested_by: _rb,
+          student_note: _sn,
           ...fallbackRest
-        } = rest;
+        } = updatePayload;
         const retry = await sb
           .from('vocab_cards')
           .update(fallbackRest)
@@ -1089,19 +1277,38 @@ export const dataService = {
         error = retry.error;
       }
       if (error) throw new Error(error.message);
-      return data as VocabCardRecord;
+      return {
+        ...(data as VocabCardRecord),
+        status: (data as VocabCardRecord).status ?? 'approved',
+      };
     }
-    const insertPayload = { ...card, teacher_id: teacherId };
+
+    const insertPayload = {
+      ...card,
+      teacher_id: teacherId,
+      library_id: libEntry?.id ?? card.library_id ?? null,
+      status: card.status ?? 'approved',
+      requested_by: card.requested_by ?? 'teacher',
+    };
     let { data, error } = await sb
       .from('vocab_cards')
       .insert(insertPayload)
       .select()
       .single();
-    if (error && /(part_of_speech|media_url|media_type)/i.test(error.message)) {
+    if (
+      error &&
+      /(part_of_speech|media_url|media_type|library_id|status|requested_by|student_note)/i.test(
+        error.message
+      )
+    ) {
       const {
         part_of_speech: _pos,
         media_url: _mu,
         media_type: _mt,
+        library_id: _lid,
+        status: _st,
+        requested_by: _rb,
+        student_note: _sn,
         ...fallbackInsert
       } = insertPayload;
       const retry = await sb
@@ -1113,7 +1320,10 @@ export const dataService = {
       error = retry.error;
     }
     if (error) throw new Error(error.message);
-    return data as VocabCardRecord;
+    return {
+      ...(data as VocabCardRecord),
+      status: (data as VocabCardRecord).status ?? 'approved',
+    };
   },
 
   async deleteVocabCard(id: string): Promise<void> {
@@ -1168,21 +1378,36 @@ export const dataService = {
         }
         seenBatch.add(key);
 
+        const libEntry = upsertDemoLibraryEntryInSnap(snap, {
+          word: item.word,
+          part_of_speech: item.part_of_speech,
+          toeic_meaning: item.toeic_meaning,
+          common_trap_meaning: item.common_trap_meaning,
+          example_sentence: item.example_sentence,
+          media_url: item.media_url ?? null,
+          media_type: item.media_type ?? null,
+          source_tag: item.source_label,
+        });
+
         const existing = existingByLower.get(key);
         if (existing) {
-          if (mode === 'skip') {
+          if (mode === 'skip' && (existing.status ?? 'approved') === 'approved') {
             skipped += 1;
             continue;
           }
           const patched: VocabCardRecord = {
             ...existing,
+            library_id: libEntry?.id ?? existing.library_id ?? null,
             word: item.word,
             part_of_speech: item.part_of_speech ?? existing.part_of_speech ?? '',
             common_trap_meaning:
               item.common_trap_meaning || existing.common_trap_meaning,
             toeic_meaning: item.toeic_meaning,
             example_sentence: item.example_sentence || existing.example_sentence,
+            media_url: item.media_url ?? existing.media_url ?? null,
+            media_type: item.media_type ?? existing.media_type ?? null,
             source_label: item.source_label ?? existing.source_label,
+            status: 'approved',
           };
           snap.vocabCards = snap.vocabCards.map((c) =>
             c.id === existing.id ? patched : c
@@ -1194,15 +1419,20 @@ export const dataService = {
           const created: VocabCardRecord = {
             id: makeId('vc'),
             student_id: studentId,
+            library_id: libEntry?.id ?? null,
             word: item.word,
             part_of_speech: item.part_of_speech ?? '',
             common_trap_meaning: item.common_trap_meaning,
             toeic_meaning: item.toeic_meaning,
             example_sentence: item.example_sentence,
+            media_url: item.media_url ?? null,
+            media_type: item.media_type ?? null,
             source_label: item.source_label ?? 'Bulk Import',
             cohort: item.cohort ?? 'recent',
             next_review_at: nowIso,
             mastery_level: 0,
+            status: 'approved',
+            requested_by: 'teacher',
             created_at: nowIso,
           };
           snap.vocabCards.unshift(created);
@@ -1241,15 +1471,27 @@ export const dataService = {
       }
       seenBatch.add(key);
 
+      const libEntry = await syncWordToSupabaseLibrary({
+        word: item.word,
+        part_of_speech: item.part_of_speech,
+        toeic_meaning: item.toeic_meaning,
+        common_trap_meaning: item.common_trap_meaning,
+        example_sentence: item.example_sentence,
+        media_url: item.media_url ?? null,
+        media_type: item.media_type ?? null,
+        source_tag: item.source_label,
+      });
+
       const existing = existingByLower.get(key);
       if (existing) {
-        if (mode === 'skip') {
+        if (mode === 'skip' && (existing.status ?? 'approved') === 'approved') {
           skipped += 1;
           continue;
         }
         toUpdate.push({
           id: existing.id,
           patch: {
+            library_id: libEntry?.id ?? existing.library_id ?? null,
             word: item.word,
             part_of_speech: item.part_of_speech ?? existing.part_of_speech ?? '',
             common_trap_meaning:
@@ -1259,12 +1501,14 @@ export const dataService = {
             media_url: item.media_url ?? existing.media_url ?? null,
             media_type: item.media_type ?? existing.media_type ?? null,
             source_label: item.source_label ?? existing.source_label,
+            status: 'approved',
           },
         });
       } else {
         toInsert.push({
           teacher_id: teacherId,
           student_id: studentId,
+          library_id: libEntry?.id ?? null,
           word: item.word,
           part_of_speech: item.part_of_speech ?? '',
           common_trap_meaning: item.common_trap_meaning,
@@ -1275,7 +1519,9 @@ export const dataService = {
           source_label: item.source_label ?? 'Bulk Import',
           cohort: item.cohort ?? 'recent',
           next_review_at: nowIso,
-          mastery_level: 1,
+          mastery_level: 0,
+          status: 'approved',
+          requested_by: 'teacher',
         });
       }
     }
@@ -1286,9 +1532,22 @@ export const dataService = {
         .from('vocab_cards')
         .insert(toInsert)
         .select();
-      if (insErr && /(part_of_speech|media_url|media_type)/i.test(insErr.message)) {
+      if (
+        insErr &&
+        /(part_of_speech|media_url|media_type|library_id|status|requested_by)/i.test(
+          insErr.message
+        )
+      ) {
         const fallbackRows = toInsert.map(
-          ({ part_of_speech: _pos, media_url: _mu, media_type: _mt, ...r }) => r
+          ({
+            part_of_speech: _pos,
+            media_url: _mu,
+            media_type: _mt,
+            library_id: _lid,
+            status: _st,
+            requested_by: _rb,
+            ...r
+          }) => r
         );
         const retry = await sb.from('vocab_cards').insert(fallbackRows).select();
         inserted = retry.data;
@@ -1305,11 +1564,16 @@ export const dataService = {
         .eq('id', upd.id)
         .select()
         .single();
-      if (updErr && /(part_of_speech|media_url|media_type)/i.test(updErr.message)) {
+      if (
+        updErr &&
+        /(part_of_speech|media_url|media_type|library_id|status)/i.test(updErr.message)
+      ) {
         const {
           part_of_speech: _pos,
           media_url: _mu,
           media_type: _mt,
+          library_id: _lid,
+          status: _st,
           ...fallbackPatch
         } = upd.patch;
         const retry = await sb
@@ -1330,6 +1594,404 @@ export const dataService = {
       updated: toUpdate.length,
       skipped,
       cards: savedCards,
+    };
+  },
+
+  async studentRequestVocabCard(params: {
+    pin: string;
+    word: string;
+    exampleSentence?: string;
+    studentNote?: string;
+    sourceLabel?: string;
+  }): Promise<StudentVocabRequestResult> {
+    if (!useLiveSupabase()) {
+      return demoStudentRequestVocabCard(params);
+    }
+    const sb = getSupabaseClient()!;
+    const { data, error } = await sb.rpc('student_add_vocab_card', {
+      p_pin: params.pin.trim(),
+      p_word: params.word.trim(),
+      p_example_sentence: params.exampleSentence?.trim() ?? '',
+      p_student_note: params.studentNote?.trim() ?? '',
+      p_source_label: params.sourceLabel?.trim() ?? 'Học sinh đề xuất',
+    });
+    if (error) {
+      if (isMissingRpcError(error.message)) {
+        throw new Error(
+          'Hàm RPC student_add_vocab_card chưa được cài đặt trên Supabase. Vui lòng chạy lại file supabase/schema.sql trong SQL Editor.'
+        );
+      }
+      throw new Error(error.message);
+    }
+    return data as StudentVocabRequestResult;
+  },
+
+  async approvePendingVocabCard(
+    _teacherId: string,
+    cardId: string,
+    patch?: {
+      word?: string;
+      part_of_speech?: string;
+      toeic_meaning?: string;
+      common_trap_meaning?: string;
+      example_sentence?: string;
+      media_url?: string | null;
+      media_type?: VocabCardRecord['media_type'];
+    }
+  ): Promise<{ card: VocabCardRecord; libraryItem: VocabLibraryRecord | null }> {
+    if (!useLiveSupabase()) {
+      return demoApprovePendingVocabCard(cardId, patch);
+    }
+    const sb = getSupabaseClient()!;
+    const { data: currentRow, error: curErr } = await sb
+      .from('vocab_cards')
+      .select('*')
+      .eq('id', cardId)
+      .single();
+    if (curErr || !currentRow) {
+      throw new Error(curErr?.message || 'Không tìm thấy thẻ từ đề xuất.');
+    }
+    const current = currentRow as VocabCardRecord;
+    const finalWord = (patch?.word ?? current.word).trim();
+    const finalMeaning = (patch?.toeic_meaning ?? current.toeic_meaning ?? '').trim();
+    if (!finalWord || !finalMeaning) {
+      throw new Error('Vui lòng nhập Nghĩa TOEIC chuẩn trước khi duyệt từ vựng này.');
+    }
+    const finalPos = (patch?.part_of_speech ?? current.part_of_speech ?? '').trim();
+    const finalTrap = (patch?.common_trap_meaning ?? current.common_trap_meaning ?? '').trim();
+    const finalEx = (patch?.example_sentence ?? current.example_sentence ?? '').trim();
+    const finalMediaUrl =
+      patch?.media_url !== undefined ? patch.media_url : (current.media_url ?? null);
+    const finalMediaType =
+      patch?.media_type !== undefined ? patch.media_type : (current.media_type ?? null);
+
+    const libItem = await syncWordToSupabaseLibrary({
+      word: finalWord,
+      part_of_speech: finalPos,
+      toeic_meaning: finalMeaning,
+      common_trap_meaning: finalTrap,
+      example_sentence: finalEx,
+      media_url: finalMediaUrl,
+      media_type: finalMediaType,
+      source_tag: current.source_label,
+    });
+
+    const { data: updated, error: updErr } = await sb
+      .from('vocab_cards')
+      .update({
+        library_id: libItem?.id ?? current.library_id ?? null,
+        word: finalWord,
+        part_of_speech: finalPos,
+        toeic_meaning: finalMeaning,
+        common_trap_meaning: finalTrap,
+        example_sentence: finalEx,
+        media_url: finalMediaUrl,
+        media_type: finalMediaType,
+        status: 'approved',
+        mastery_level: 0,
+        next_review_at: getTodayDateString(),
+      })
+      .eq('id', cardId)
+      .select()
+      .single();
+    if (updErr || !updated) {
+      throw new Error(updErr?.message || 'Không thể duyệt thẻ từ vựng.');
+    }
+    return {
+      card: updated as VocabCardRecord,
+      libraryItem: libItem,
+    };
+  },
+
+  async bulkApproveMatchedPendingCards(
+    _teacherId: string,
+    studentId?: string | null
+  ): Promise<{ approvedCount: number; cards: VocabCardRecord[] }> {
+    if (!useLiveSupabase()) {
+      return demoBulkApproveMatchedPendingCards(studentId);
+    }
+    const sb = getSupabaseClient()!;
+    let pendingQuery = sb.from('vocab_cards').select('*').eq('status', 'pending');
+    if (studentId) {
+      pendingQuery = pendingQuery.eq('student_id', studentId);
+    }
+    const [pendingRes, libRes] = await Promise.all([
+      pendingQuery,
+      sb.from('vocab_library').select('*'),
+    ]);
+    if (pendingRes.error) throw new Error(pendingRes.error.message);
+
+    const libByNorm = new Map<string, VocabLibraryRecord>();
+    const libById = new Map<string, VocabLibraryRecord>();
+    for (const l of (libRes.data ?? []) as VocabLibraryRecord[]) {
+      libByNorm.set(l.word.trim().toLowerCase(), l);
+      libById.set(l.id, l);
+    }
+
+    const today = getTodayDateString();
+    const approvedCards: VocabCardRecord[] = [];
+    for (const raw of (pendingRes.data ?? []) as VocabCardRecord[]) {
+      const lib =
+        (raw.library_id ? libById.get(raw.library_id) : undefined) ??
+        libByNorm.get(raw.word.trim().toLowerCase());
+      const meaning = (lib?.toeic_meaning || raw.toeic_meaning || '').trim();
+      if (!lib || !meaning) continue;
+
+      const { data: upd, error: uErr } = await sb
+        .from('vocab_cards')
+        .update({
+          library_id: lib.id,
+          word: lib.word,
+          part_of_speech: lib.part_of_speech || raw.part_of_speech || '',
+          toeic_meaning: meaning,
+          common_trap_meaning: lib.common_trap_meaning || raw.common_trap_meaning || '',
+          example_sentence: raw.example_sentence || lib.example_sentence || '',
+          media_url: lib.media_url ?? raw.media_url ?? null,
+          media_type: lib.media_type ?? raw.media_type ?? null,
+          status: 'approved',
+          mastery_level: 0,
+          next_review_at: today,
+        })
+        .eq('id', raw.id)
+        .select()
+        .single();
+      if (!uErr && upd) {
+        approvedCards.push(upd as VocabCardRecord);
+      }
+    }
+    return { approvedCount: approvedCards.length, cards: approvedCards };
+  },
+
+  async rejectPendingVocabCard(cardId: string): Promise<void> {
+    if (!useLiveSupabase()) {
+      demoRejectPendingVocabCard(cardId);
+      return;
+    }
+    const sb = getSupabaseClient()!;
+    const { error } = await sb
+      .from('vocab_cards')
+      .update({ status: 'rejected' })
+      .eq('id', cardId);
+    if (error) throw new Error(error.message);
+  },
+
+  async upsertVocabLibraryItem(
+    item: {
+      id?: string;
+      word: string;
+      part_of_speech?: string;
+      toeic_meaning: string;
+      common_trap_meaning?: string;
+      example_sentence?: string;
+      media_url?: string | null;
+      media_type?: VocabLibraryRecord['media_type'];
+      tags?: string[];
+    },
+    syncToStudents: boolean
+  ): Promise<VocabLibraryRecord> {
+    if (!useLiveSupabase()) {
+      return demoUpsertVocabLibraryItem(item, syncToStudents);
+    }
+    const sb = getSupabaseClient()!;
+    const cleanWord = item.word.trim();
+    const cleanMeaning = item.toeic_meaning.trim();
+    if (!cleanWord || !cleanMeaning) {
+      throw new Error('Từ vựng và Nghĩa TOEIC không được để trống.');
+    }
+    const norm = cleanWord.toLowerCase();
+    const nowIso = new Date().toISOString();
+
+    let targetId = item.id;
+    if (!targetId || targetId.startsWith('derived-')) {
+      const { data: existing } = await sb
+        .from('vocab_library')
+        .select('id')
+        .eq('word_normalized', norm)
+        .maybeSingle();
+      if (existing) targetId = (existing as { id: string }).id;
+      else targetId = undefined;
+    }
+
+    const payload = {
+      word: cleanWord,
+      part_of_speech: item.part_of_speech?.trim() ?? '',
+      toeic_meaning: cleanMeaning,
+      common_trap_meaning: item.common_trap_meaning?.trim() ?? '',
+      example_sentence: item.example_sentence?.trim() ?? '',
+      media_url: item.media_url ?? null,
+      media_type: item.media_type ?? null,
+      tags: item.tags ?? [],
+      updated_at: nowIso,
+    };
+
+    let saved: VocabLibraryRecord;
+    if (targetId) {
+      const { data, error } = await sb
+        .from('vocab_library')
+        .update(payload)
+        .eq('id', targetId)
+        .select()
+        .single();
+      if (error) {
+        if (isMissingColumnOrTableError(error.message)) {
+          throw new Error(
+            'Bảng vocab_library chưa được tạo trên Supabase. Vui lòng chạy file supabase/schema.sql trong SQL Editor.'
+          );
+        }
+        throw new Error(error.message);
+      }
+      saved = data as VocabLibraryRecord;
+    } else {
+      const { data, error } = await sb
+        .from('vocab_library')
+        .insert(payload)
+        .select()
+        .single();
+      if (error) {
+        if (isMissingColumnOrTableError(error.message)) {
+          throw new Error(
+            'Bảng vocab_library chưa được tạo trên Supabase. Vui lòng chạy file supabase/schema.sql trong SQL Editor.'
+          );
+        }
+        throw new Error(error.message);
+      }
+      saved = data as VocabLibraryRecord;
+    }
+
+    if (syncToStudents) {
+      const cardPatch: Record<string, unknown> = {
+        library_id: saved.id,
+        word: saved.word,
+        part_of_speech: saved.part_of_speech ?? '',
+        toeic_meaning: saved.toeic_meaning,
+        common_trap_meaning: saved.common_trap_meaning ?? '',
+        media_url: saved.media_url ?? null,
+        media_type: saved.media_type ?? null,
+      };
+      if (saved.example_sentence?.trim()) {
+        cardPatch.example_sentence = saved.example_sentence.trim();
+      }
+      await sb.from('vocab_cards').update(cardPatch).eq('library_id', saved.id);
+      await sb.from('vocab_cards').update(cardPatch).ilike('word', saved.word);
+    }
+
+    return saved;
+  },
+
+  async deleteVocabLibraryItem(libraryId: string): Promise<void> {
+    if (!useLiveSupabase()) {
+      demoDeleteVocabLibraryItem(libraryId);
+      return;
+    }
+    if (libraryId.startsWith('derived-')) return;
+    const sb = getSupabaseClient()!;
+    const { error } = await sb.from('vocab_library').delete().eq('id', libraryId);
+    if (error) throw new Error(error.message);
+  },
+
+  async assignLibraryItemsToStudents(
+    teacherId: string,
+    libraryIds: string[],
+    studentIds: string[]
+  ): Promise<{ assigned: number; skipped: number; cards: VocabCardRecord[] }> {
+    if (!useLiveSupabase()) {
+      return demoAssignLibraryItemsToStudents(libraryIds, studentIds);
+    }
+    const sb = getSupabaseClient()!;
+    const { data: libRows, error: libErr } = await sb
+      .from('vocab_library')
+      .select('*')
+      .in('id', libraryIds);
+    if (libErr) throw new Error(libErr.message);
+
+    const { data: existingCards, error: exErr } = await sb
+      .from('vocab_cards')
+      .select('*')
+      .in('student_id', studentIds);
+    if (exErr) throw new Error(exErr.message);
+
+    const existingMap = new Map<string, VocabCardRecord>();
+    for (const c of (existingCards ?? []) as VocabCardRecord[]) {
+      existingMap.set(`${c.student_id}::${c.word.trim().toLowerCase()}`, c);
+    }
+
+    const toInsert: Array<Record<string, unknown>> = [];
+    const toUpgrade: Array<{ id: string; patch: Record<string, unknown> }> = [];
+    let skipped = 0;
+    const today = getTodayDateString();
+
+    for (const stuId of studentIds) {
+      for (const lib of (libRows ?? []) as VocabLibraryRecord[]) {
+        const key = `${stuId}::${lib.word.trim().toLowerCase()}`;
+        const existing = existingMap.get(key);
+        if (existing) {
+          if ((existing.status ?? 'approved') === 'approved') {
+            skipped += 1;
+            continue;
+          }
+          toUpgrade.push({
+            id: existing.id,
+            patch: {
+              library_id: lib.id,
+              word: lib.word,
+              part_of_speech: lib.part_of_speech || existing.part_of_speech || '',
+              toeic_meaning: lib.toeic_meaning,
+              common_trap_meaning:
+                lib.common_trap_meaning || existing.common_trap_meaning || '',
+              example_sentence: existing.example_sentence || lib.example_sentence || '',
+              media_url: lib.media_url ?? existing.media_url ?? null,
+              media_type: lib.media_type ?? existing.media_type ?? null,
+              status: 'approved',
+              mastery_level: 0,
+              next_review_at: today,
+            },
+          });
+        } else {
+          toInsert.push({
+            teacher_id: teacherId,
+            student_id: stuId,
+            library_id: lib.id,
+            word: lib.word,
+            part_of_speech: lib.part_of_speech ?? '',
+            toeic_meaning: lib.toeic_meaning,
+            common_trap_meaning: lib.common_trap_meaning ?? '',
+            example_sentence: lib.example_sentence ?? '',
+            media_url: lib.media_url ?? null,
+            media_type: lib.media_type ?? null,
+            source_label: 'Kho từ vựng chung',
+            cohort: 'recent',
+            next_review_at: today,
+            mastery_level: 0,
+            status: 'approved',
+            requested_by: 'teacher',
+          });
+        }
+      }
+    }
+
+    const resultCards: VocabCardRecord[] = [];
+    if (toInsert.length > 0) {
+      const { data: inserted, error: insErr } = await sb
+        .from('vocab_cards')
+        .insert(toInsert)
+        .select();
+      if (insErr) throw new Error(insErr.message);
+      resultCards.push(...((inserted ?? []) as VocabCardRecord[]));
+    }
+    for (const u of toUpgrade) {
+      const { data: upd, error: uErr } = await sb
+        .from('vocab_cards')
+        .update(u.patch)
+        .eq('id', u.id)
+        .select()
+        .single();
+      if (!uErr && upd) resultCards.push(upd as VocabCardRecord);
+    }
+
+    return {
+      assigned: toInsert.length + toUpgrade.length,
+      skipped,
+      cards: resultCards,
     };
   },
 
@@ -1502,9 +2164,15 @@ export const dataService = {
       .order('next_review_at', { ascending: true });
     if (cErr) throw new Error(cErr.message);
 
+    const allStuCards = ((cards ?? []) as VocabCardRecord[]).map((c) => ({
+      ...c,
+      status: c.status ?? 'approved',
+    }));
+
     return {
       student: { id: stuRow.id, name: stuRow.name },
-      cards: (cards ?? []) as VocabCardRecord[],
+      cards: allStuCards.filter((c) => c.status === 'approved'),
+      pending_cards: allStuCards.filter((c) => c.status === 'pending'),
     };
   },
 
@@ -1551,10 +2219,13 @@ export const dataService = {
       throw new Error(error.message);
     }
     const raw = data as StudentHubPayload;
+    const rawCards = raw.vocab_cards ?? [];
     return {
       ...raw,
       assignments: (raw.assignments ?? []).filter((a) => (a.status ?? 'published') === 'published'),
-      vocab_cards: raw.vocab_cards ?? [],
+      vocab_cards: rawCards.filter((c) => (c.status ?? 'approved') === 'approved'),
+      pending_vocab_cards:
+        raw.pending_vocab_cards ?? rawCards.filter((c) => c.status === 'pending'),
       recent_game_sessions: (raw.recent_game_sessions ?? []).map((g) => ({
         ...g,
         accuracy: g.accuracy !== null && g.accuracy !== undefined ? Number(g.accuracy) : null,
@@ -1575,12 +2246,15 @@ export const dataService = {
     });
     if (!error && data) {
       const raw = data as StudentHubPayload;
+      const rawCards = raw.vocab_cards ?? [];
       return {
         ...raw,
         assignments: (raw.assignments ?? []).filter(
           (a) => (a.status ?? 'published') === 'published'
         ),
-        vocab_cards: raw.vocab_cards ?? [],
+        vocab_cards: rawCards.filter((c) => (c.status ?? 'approved') === 'approved'),
+        pending_vocab_cards:
+          raw.pending_vocab_cards ?? rawCards.filter((c) => c.status === 'pending'),
         recent_game_sessions: (raw.recent_game_sessions ?? []).map((g) => ({
           ...g,
           accuracy: g.accuracy !== null && g.accuracy !== undefined ? Number(g.accuracy) : null,
@@ -1666,10 +2340,16 @@ export const dataService = {
         };
       });
 
+    const allVc = ((vcRes.data ?? []) as VocabCardRecord[]).map((c) => ({
+      ...c,
+      status: c.status ?? 'approved',
+    }));
+
     return {
       student: stuRow,
       assignments,
-      vocab_cards: (vcRes.data ?? []) as VocabCardRecord[],
+      vocab_cards: allVc.filter((c) => c.status === 'approved'),
+      pending_vocab_cards: allVc.filter((c) => c.status === 'pending'),
       recent_game_sessions: gsRes.error
         ? []
         : ((gsRes.data ?? []) as VocabGameSessionRecord[]).map((g) => ({
@@ -1823,6 +2503,11 @@ export const dataService = {
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'reading_submissions' },
+        () => onUpdate()
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'vocab_cards' },
         () => onUpdate()
       )
       .subscribe();

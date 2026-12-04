@@ -121,6 +121,9 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
       );
     }).length ?? 0;
 
+  const pendingVocabRequestsCount =
+    workspace?.vocabCards.filter((c) => c.status === 'pending').length ?? 0;
+
   const handleMarkReviewed = async (subId: string) => {
     await dataService.markSubmissionReviewed(subId);
     setWorkspace((prev) =>
@@ -311,20 +314,11 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
     card: Omit<VocabCardRecord, 'id' | 'created_at'> & { id?: string }
   ) => {
     const saved = await dataService.upsertVocabCard(teacher.id, card);
-    setWorkspace((prev) => {
-      if (!prev) return prev;
-      const exists = prev.vocabCards.some((c) => c.id === saved.id);
-      return {
-        ...prev,
-        vocabCards: exists
-          ? prev.vocabCards.map((c) => (c.id === saved.id ? saved : c))
-          : [saved, ...prev.vocabCards],
-      };
-    });
+    await loadWorkspace();
     onNotify(
       card.id
         ? `Đã cập nhật "${saved.word}" trong bộ từ vựng.`
-        : `Đã thêm "${saved.word}" vào bộ từ vựng`
+        : `Đã thêm "${saved.word}" vào bộ từ vựng & Kho chung.`
     );
   };
 
@@ -537,6 +531,11 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
                       {unreadSubmissions}
                     </span>
                   ) : null}
+                  {item.id === 'vocab' && pendingVocabRequestsCount > 0 ? (
+                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[11px] font-bold bg-rose-600 text-white rounded-full tabular-nums">
+                      {pendingVocabRequestsCount}
+                    </span>
+                  ) : null}
                   {item.id === 'reading' && pendingReadingReviews > 0 ? (
                     <span className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[11px] font-bold bg-orange-100 text-orange-800 rounded-full tabular-nums">
                       <span className="w-1.5 h-1.5 rounded-full bg-orange-500" />
@@ -679,11 +678,14 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
 
             {activeTab === 'vocab' ? (
               <TeacherVocabTab
+                teacherId={teacher.id}
                 vocabCards={workspace.vocabCards}
+                vocabLibrary={workspace.vocabLibrary ?? []}
                 vocabGameSessions={workspace.vocabGameSessions ?? []}
                 students={workspace.students}
                 onUpsertCard={handleSaveVocabCard}
                 onBulkImportCards={handleBulkImportVocab}
+                onReloadWorkspace={loadWorkspace}
                 onNotify={(m, t) => onNotify(m, t)}
                 onDeleteCard={async (id) => {
                   await dataService.deleteVocabCard(id);

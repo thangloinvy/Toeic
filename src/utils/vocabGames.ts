@@ -68,6 +68,7 @@ export function selectVocabPoolForGame(
   // Khử trùng theo word (case-insensitive) để tránh 2 thẻ trùng chữ trong cùng 1 bàn chơi
   const uniqueMap = new Map<string, VocabCardRecord>();
   for (const card of allCards) {
+    if ((card.status ?? 'approved') !== 'approved') continue;
     const key = card.word.trim().toLowerCase();
     if (!key) continue;
     if (!uniqueMap.has(key)) {
@@ -395,4 +396,78 @@ export function aggregateTopMissedWords(
     }))
     .sort((a, b) => b.count - a.count || a.word.localeCompare(b.word))
     .slice(0, limit);
+}
+
+export const GRAVITY_START_Y = 2;
+export const GRAVITY_SHIELD_Y = 85;
+export const GRAVITY_TRAVEL_DIST = GRAVITY_SHIELD_Y - GRAVITY_START_Y; // 83%
+
+export interface GravityDifficultyRuntimeParams {
+  maxConcurrent: number;
+  baseSpeedPerSec: number; // % of arena height per second
+  maxSpeedPerSec: number;
+  spawnIntervalMs: number;
+  postDestroyDelayMs: number;
+}
+
+/**
+ * Chuẩn hóa thông số tốc độ rơi theo thời gian thực (deltaTime giây):
+ * - Dễ (mặc định): 1 thiên thạch duy nhất, rơi 20–22s (~3.95%/s), nghỉ 0.8s sau khi bắn nổ,
+ *   tăng tối đa +5% mỗi 8 từ đúng nhưng không bao giờ nhanh hơn 16s.
+ * - Trung bình: mở đầu 1 thiên thạch, lên tối đa 2 sau >=5 từ đúng (cách nhau >=4.5s), rơi 14–16s.
+ * - Khó: tối đa 2–3 thiên thạch, rơi 9–11s + thiên thạch đỏ bẫy nghĩa x2 điểm.
+ */
+export function computeGravityDifficultyParams(
+  difficulty: GravityDifficulty,
+  destroyedCount: number
+): GravityDifficultyRuntimeParams {
+  if (difficulty === 'easy') {
+    const step = Math.floor(Math.max(0, destroyedCount) / 8);
+    const minFallSecCap = 16;
+    const maxSpeedPerSec = GRAVITY_TRAVEL_DIST / minFallSecCap; // ~5.1875 %/s
+    const rawSpeed = (GRAVITY_TRAVEL_DIST / 21) * Math.pow(1.05, step); // ~3.95 %/s -> ~21s
+    return {
+      maxConcurrent: 1,
+      baseSpeedPerSec: Math.min(maxSpeedPerSec, rawSpeed),
+      maxSpeedPerSec,
+      spawnIntervalMs: 4500,
+      postDestroyDelayMs: 800,
+    };
+  }
+
+  if (difficulty === 'hard') {
+    const step = Math.floor(Math.max(0, destroyedCount) / 6);
+    const maxSpeedPerSec = GRAVITY_TRAVEL_DIST / 8.5; // không nhanh hơn 8.5s
+    const rawSpeed = (GRAVITY_TRAVEL_DIST / 10) * (1 + step * 0.05); // ~8.3 %/s -> ~10s
+    return {
+      maxConcurrent: destroyedCount >= 8 ? 3 : 2,
+      baseSpeedPerSec: Math.min(maxSpeedPerSec, rawSpeed),
+      maxSpeedPerSec,
+      spawnIntervalMs: 3200,
+      postDestroyDelayMs: 350,
+    };
+  }
+
+  // medium
+  const step = Math.floor(Math.max(0, destroyedCount) / 6);
+  const maxSpeedPerSec = GRAVITY_TRAVEL_DIST / 12.5;
+  const rawSpeed = (GRAVITY_TRAVEL_DIST / 15) * (1 + step * 0.05); // ~5.53 %/s -> ~15s
+  return {
+    maxConcurrent: destroyedCount >= 5 ? 2 : 1,
+    baseSpeedPerSec: Math.min(maxSpeedPerSec, rawSpeed),
+    maxSpeedPerSec,
+    spawnIntervalMs: 4500,
+    postDestroyDelayMs: 500,
+  };
+}
+
+export function describeWordCharCountHint(word: string): string {
+  const clean = word.trim();
+  if (!clean) return '';
+  const tokens = clean.split(/\s+/).filter(Boolean);
+  const letterCount = clean.replace(/[^a-zA-Z0-9\u00C0-\u024F]/g, '').length;
+  if (tokens.length > 1) {
+    return `${letterCount} chữ cái · ${tokens.length} từ`;
+  }
+  return `${letterCount} chữ cái`;
 }

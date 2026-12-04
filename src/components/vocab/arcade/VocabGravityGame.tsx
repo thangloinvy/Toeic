@@ -13,11 +13,17 @@ import {
 } from 'lucide-react';
 import { VocabCardRecord } from '../../../types';
 import {
+  GRAVITY_SHIELD_Y,
+  GRAVITY_START_Y,
+  GRAVITY_TRAVEL_DIST,
   GravityDifficulty,
   GravityPromptMode,
+  computeGravityDifficultyParams,
+  describeWordCharCountHint,
   shuffleArray,
 } from '../../../utils/vocabGames';
 import {
+  buildLetterMaskHint,
   checkTypedVocabAnswer,
   maskKeywordInSentence,
   speakEnglishWord,
@@ -59,7 +65,7 @@ interface ExplosionEffect {
   isRedTrap: boolean;
 }
 
-const SHIELD_LINE_Y = 85;
+const SHIELD_LINE_Y = GRAVITY_SHIELD_Y;
 
 export const VocabGravityGame: React.FC<VocabGravityGameProps> = ({
   poolCards,
@@ -73,7 +79,7 @@ export const VocabGravityGame: React.FC<VocabGravityGameProps> = ({
 }) => {
   const [phase, setPhase] = useState<'setup' | 'playing' | 'summary'>('setup');
   const [promptMode, setPromptMode] = useState<GravityPromptMode>('meaning_to_word');
-  const [difficulty, setDifficulty] = useState<GravityDifficulty>('medium');
+  const [difficulty, setDifficulty] = useState<GravityDifficulty>('easy');
   const [instantFire, setInstantFire] = useState(true);
 
   const [paused, setPaused] = useState(false);
@@ -104,12 +110,14 @@ export const VocabGravityGame: React.FC<VocabGravityGameProps> = ({
 
   const cannonInputRef = useRef<HTMLInputElement | null>(null);
   const recoveryInputRef = useRef<HTMLInputElement | null>(null);
+  const lastFrameTimeRef = useRef<number | null>(null);
 
-  // Mutable simulation state for smooth 60fps requestAnimationFrame
+  // Mutable simulation state for smooth real-time deltaTime requestAnimationFrame
   const simRef = useRef<{
     meteors: ActiveMeteor[];
     deckQueue: VocabCardRecord[];
     spawnTimerMs: number;
+    postDestroyCooldownMs: number;
     spawnedTotal: number;
     destroyed: number;
     targetTotal: number;
@@ -125,6 +133,7 @@ export const VocabGravityGame: React.FC<VocabGravityGameProps> = ({
     meteors: [],
     deckQueue: [],
     spawnTimerMs: 0,
+    postDestroyCooldownMs: 0,
     spawnedTotal: 0,
     destroyed: 0,
     targetTotal: 12,
@@ -170,28 +179,6 @@ export const VocabGravityGame: React.FC<VocabGravityGameProps> = ({
     });
   }, [bestScore, onCompleteSession]);
 
-  const getDifficultyParams = useCallback((diff: GravityDifficulty, lvl: number) => {
-    if (diff === 'easy') {
-      return {
-        maxConcurrent: 2,
-        baseSpeed: 6.2 + (lvl - 1) * 0.6,
-        spawnIntervalMs: 2800,
-      };
-    }
-    if (diff === 'hard') {
-      return {
-        maxConcurrent: 4,
-        baseSpeed: 10.8 + (lvl - 1) * 1.4,
-        spawnIntervalMs: 1850,
-      };
-    }
-    return {
-      maxConcurrent: 3,
-      baseSpeed: 8.2 + (lvl - 1) * 1.2,
-      spawnIntervalMs: 2300,
-    };
-  }, []);
-
   const pickNextCardFromQueue = useCallback((): VocabCardRecord => {
     const sim = simRef.current;
     if (sim.deckQueue.length === 0) {
@@ -210,17 +197,17 @@ export const VocabGravityGame: React.FC<VocabGravityGameProps> = ({
   const spawnMeteor = useCallback(() => {
     const sim = simRef.current;
     if (sim.spawnedTotal >= sim.targetTotal) return;
-    const params = getDifficultyParams(difficulty, sim.level);
+    const params = computeGravityDifficultyParams(difficulty, sim.destroyed);
     if (sim.meteors.length >= params.maxConcurrent) return;
 
     const card = pickNextCardFromQueue();
     if (!card) return;
 
     // Chọn vị trí ngang tránh đè lên thiên thạch vừa mới xuất hiện ở đỉnh
-    const candidateSlots = [18, 34, 50, 66, 80];
-    const topOccupied = sim.meteors.filter((m) => m.yPercent < 28).map((m) => m.xPercent);
+    const candidateSlots = [22, 36, 50, 64, 78];
+    const topOccupied = sim.meteors.filter((m) => m.yPercent < 32).map((m) => m.xPercent);
     const freeSlots = candidateSlots.filter((slot) =>
-      topOccupied.every((occ) => Math.abs(occ - slot) >= 14)
+      topOccupied.every((occ) => Math.abs(occ - slot) >= 16)
     );
     const chosenSlot =
       (freeSlots.length > 0 ? freeSlots : candidateSlots)[
@@ -233,26 +220,34 @@ export const VocabGravityGame: React.FC<VocabGravityGameProps> = ({
       Boolean(card.common_trap_meaning?.trim()) &&
       Math.random() < 0.45;
 
+    const jitter = 0.96 + Math.random() * 0.08; // ±4% để giữ đúng khung 20–22s / 14–16s / 9–11s
+    const computedSpeed = Math.min(
+      params.maxSpeedPerSec,
+      params.baseSpeedPerSec * (isRedTrap ? 1.08 : jitter)
+    );
+
     const newMeteor: ActiveMeteor = {
       id: `met-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       card,
-      xPercent: Math.max(14, Math.min(86, chosenSlot)),
-      yPercent: 2,
-      speedPerSec: params.baseSpeed * (isRedTrap ? 1.12 : 0.94 + Math.random() * 0.14),
+      xPercent: Math.max(16, Math.min(84, chosenSlot)),
+      yPercent: GRAVITY_START_Y,
+      speedPerSec: computedSpeed,
       isRedTrap,
     };
 
     sim.meteors = [...sim.meteors, newMeteor];
     sim.spawnedTotal += 1;
     setMeteors(sim.meteors);
-  }, [difficulty, getDifficultyParams, pickNextCardFromQueue]);
+  }, [difficulty, pickNextCardFromQueue]);
 
   const startGame = useCallback(() => {
     const waveSize = Math.min(18, Math.max(10, poolCards.length * 2));
+    lastFrameTimeRef.current = null;
     simRef.current = {
       meteors: [],
       deckQueue: shuffleArray(poolCards),
       spawnTimerMs: 0,
+      postDestroyCooldownMs: 0,
       spawnedTotal: 0,
       destroyed: 0,
       targetTotal: waveSize,
@@ -297,24 +292,49 @@ export const VocabGravityGame: React.FC<VocabGravityGameProps> = ({
     }
   }, [phase, paused, impactCard]);
 
-  // Main requestAnimationFrame loop
+  // Reset lastFrameTimeRef whenever tab hides/returns so meteors never jump downward
   useEffect(() => {
-    if (phase !== 'playing' || paused || Boolean(impactCard)) return;
+    const onVisibilityChange = () => {
+      lastFrameTimeRef.current = null;
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', onVisibilityChange);
+  }, []);
+
+  // Main requestAnimationFrame loop (real-time deltaTime in seconds, independent of 60Hz/120Hz)
+  useEffect(() => {
+    if (phase !== 'playing' || paused || Boolean(impactCard)) {
+      lastFrameTimeRef.current = null;
+      return;
+    }
 
     let rafId = 0;
-    let lastTime = performance.now();
+    lastFrameTimeRef.current = null;
 
     const loop = (now: number) => {
-      const dtMs = Math.min(50, Math.max(0, now - lastTime));
-      lastTime = now;
+      if (lastFrameTimeRef.current === null) {
+        lastFrameTimeRef.current = now;
+      }
+      const deltaTime = Math.min(
+        Math.max(0, (now - lastFrameTimeRef.current) / 1000),
+        0.05
+      );
+      lastFrameTimeRef.current = now;
+      const dtMs = deltaTime * 1000;
 
       const sim = simRef.current;
       sim.activePlayMs += dtMs;
-      sim.spawnTimerMs += dtMs;
 
-      const params = getDifficultyParams(difficulty, sim.level);
+      if (sim.postDestroyCooldownMs > 0) {
+        sim.postDestroyCooldownMs = Math.max(0, sim.postDestroyCooldownMs - dtMs);
+      } else {
+        sim.spawnTimerMs += dtMs;
+      }
+
+      const params = computeGravityDifficultyParams(difficulty, sim.destroyed);
       if (
         sim.spawnedTotal < sim.targetTotal &&
+        sim.postDestroyCooldownMs <= 0 &&
         (sim.meteors.length === 0 || sim.spawnTimerMs >= params.spawnIntervalMs)
       ) {
         if (sim.meteors.length < params.maxConcurrent) {
@@ -323,12 +343,12 @@ export const VocabGravityGame: React.FC<VocabGravityGameProps> = ({
         }
       }
 
-      // Update meteor positions
+      // Update meteor positions strictly by % height / second * deltaTime
       let breachedMeteor: ActiveMeteor | null = null;
       const updatedMeteors: ActiveMeteor[] = [];
 
       for (const m of sim.meteors) {
-        const nextY = m.yPercent + (m.speedPerSec * dtMs) / 1000;
+        const nextY = m.yPercent + m.speedPerSec * deltaTime;
         if (!breachedMeteor && nextY >= SHIELD_LINE_Y) {
           breachedMeteor = m;
         } else {
@@ -340,6 +360,7 @@ export const VocabGravityGame: React.FC<VocabGravityGameProps> = ({
       setMeteors(updatedMeteors);
 
       if (breachedMeteor) {
+        lastFrameTimeRef.current = null;
         const nextLives = Math.max(0, sim.lives - 1);
         sim.lives = nextLives;
         sim.combo = 0;
@@ -374,7 +395,6 @@ export const VocabGravityGame: React.FC<VocabGravityGameProps> = ({
     impactCard,
     difficulty,
     soundEnabled,
-    getDifficultyParams,
     spawnMeteor,
     finishGameSession,
   ]);
@@ -386,10 +406,17 @@ export const VocabGravityGame: React.FC<VocabGravityGameProps> = ({
       sim.destroyed += 1;
       sim.combo += 1;
 
+      const params = computeGravityDifficultyParams(difficulty, sim.destroyed);
+      // Nếu màn hình vừa trống thiên thạch (như ở mức Dễ), cho nghỉ 0.8s trước khi rơi từ tiếp theo
+      if (sim.meteors.length === 0) {
+        sim.postDestroyCooldownMs = params.postDestroyDelayMs;
+        sim.spawnTimerMs = 0;
+      }
+
       const nextLevel =
         difficulty === 'easy'
-          ? 1 + Math.floor(sim.destroyed / 7)
-          : 1 + Math.floor(sim.destroyed / 5);
+          ? 1 + Math.floor(sim.destroyed / 8)
+          : 1 + Math.floor(sim.destroyed / 6);
       sim.level = nextLevel;
 
       const comboMultiplier = Math.min(4, 1 + Math.floor((sim.combo - 1) / 2) * 0.5);
@@ -568,9 +595,9 @@ export const VocabGravityGame: React.FC<VocabGravityGameProps> = ({
             <div className="grid grid-cols-3 gap-2">
               {(
                 [
-                  ['easy', 'Dễ', 'Chậm • Tối đa 2 thiên thạch'],
-                  ['medium', 'Trung bình', 'Tăng tốc mỗi 5 từ đúng'],
-                  ['hard', 'Khó (x2 Bẫy)', 'Nhanh + Thiên thạch đỏ bẫy nghĩa'],
+                  ['easy', 'Dễ (Khuyên dùng)', 'Rơi chậm 20–22s • 1 từ/lượt + Gợi ý chữ'],
+                  ['medium', 'Trung bình', 'Rơi 14–16s • Tối đa 2 thiên thạch'],
+                  ['hard', 'Khó (x2 Bẫy)', 'Rơi 9–11s + Thiên thạch đỏ bẫy nghĩa'],
                 ] as const
               ).map(([id, title, desc]) => (
                 <button
@@ -692,6 +719,10 @@ export const VocabGravityGame: React.FC<VocabGravityGameProps> = ({
             promptMode === 'cloze_to_word' && m.card.example_sentence?.trim()
               ? maskKeywordInSentence(m.card.example_sentence, m.card.word)
               : null;
+          const progressRatio =
+            (m.yPercent - GRAVITY_START_Y) / GRAVITY_TRAVEL_DIST;
+          const showEasyFirstLetterHint =
+            difficulty === 'easy' && progressRatio >= 0.65;
 
           return (
             <div
@@ -701,7 +732,7 @@ export const VocabGravityGame: React.FC<VocabGravityGameProps> = ({
                 top: `${m.yPercent}%`,
                 transform: 'translate(-50%, 0)',
               }}
-              className={`absolute max-w-[230px] sm:max-w-[260px] px-3.5 py-2.5 rounded-2xl border shadow-lg backdrop-blur-xs transition-colors ${
+              className={`absolute max-w-[240px] sm:max-w-[275px] px-3.5 py-2.5 rounded-2xl border shadow-lg backdrop-blur-xs transition-colors ${
                 m.isRedTrap
                   ? 'bg-rose-950/90 border-rose-400 text-rose-50 shadow-rose-500/25'
                   : 'bg-slate-900/90 border-indigo-400/60 text-white shadow-indigo-500/20'
@@ -722,7 +753,7 @@ export const VocabGravityGame: React.FC<VocabGravityGameProps> = ({
                 ) : null}
 
                 <div className="min-w-0 space-y-0.5">
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-1.5 flex-wrap">
                     {m.isRedTrap ? (
                       <span className="px-1.5 py-0.5 rounded bg-rose-500 text-[9px] font-extrabold uppercase text-white">
                         x2 Điểm
@@ -733,11 +764,22 @@ export const VocabGravityGame: React.FC<VocabGravityGameProps> = ({
                         {m.card.part_of_speech}
                       </span>
                     ) : null}
+                    {difficulty === 'easy' ? (
+                      <span className="text-[10px] font-semibold text-emerald-300/90 bg-emerald-500/15 border border-emerald-400/25 px-1.5 py-0.2 rounded">
+                        {describeWordCharCountHint(m.card.word)}
+                      </span>
+                    ) : null}
                   </div>
 
                   <div className="text-xs sm:text-sm font-bold leading-snug line-clamp-2">
                     {clozeText || m.card.toeic_meaning}
                   </div>
+
+                  {showEasyFirstLetterHint ? (
+                    <div className="text-[11px] font-mono font-bold text-amber-300 tracking-wide pt-0.5">
+                      Gợi ý: {buildLetterMaskHint(m.card.word)}
+                    </div>
+                  ) : null}
 
                   {m.isRedTrap && m.card.common_trap_meaning ? (
                     <div className="text-[10px] text-rose-300 flex items-center gap-1">

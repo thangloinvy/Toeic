@@ -1856,7 +1856,532 @@ grant execute on function public.get_reading_book_detail(text, uuid) to anon, au
 grant execute on function public.save_student_reading_section(text, uuid, uuid, jsonb, text, int) to anon, authenticated;
 grant execute on function public.add_student_vocab_by_pin(text, text, text, text, text, text, text) to anon, authenticated;
 
--- Bật Supabase Realtime cho bảng submissions, vocab_game_sessions và reading_submissions
+-- ============================================================================
+-- 11) KHO TỪ VỰNG DÙNG CHUNG (vocab_library) & LUỒNG GIÁO VIÊN DUYỆT TỪ ĐỀ XUẤT
+-- ============================================================================
+
+create table if not exists public.vocab_library (
+  id uuid primary key default gen_random_uuid(),
+  word text not null,
+  word_normalized text generated always as (lower(trim(word))) stored unique,
+  part_of_speech text,
+  toeic_meaning text not null,
+  common_trap_meaning text,
+  example_sentence text,
+  media_url text,
+  media_type text check (media_type in ('image', 'gif', 'video')),
+  tags jsonb default '[]'::jsonb,
+  created_at timestamptz default now(),
+  updated_at timestamptz default now()
+);
+
+create index if not exists idx_vocab_library_word_norm
+  on public.vocab_library(word_normalized);
+
+alter table public.vocab_cards
+  add column if not exists library_id uuid references public.vocab_library(id) on delete set null;
+
+alter table public.vocab_cards
+  add column if not exists status text not null default 'approved'
+  check (status in ('pending', 'approved', 'rejected'));
+
+alter table public.vocab_cards
+  add column if not exists requested_by text not null default 'teacher'
+  check (requested_by in ('teacher', 'student'));
+
+alter table public.vocab_cards
+  add column if not exists student_note text;
+
+create index if not exists idx_vocab_cards_status
+  on public.vocab_cards(student_id, status);
+
+alter table public.vocab_library enable row level security;
+
+grant select, insert, update, delete on public.vocab_library to authenticated;
+
+drop policy if exists "Authenticated teachers manage shared vocab library" on public.vocab_library;
+create policy "Authenticated teachers manage shared vocab library"
+  on public.vocab_library for all
+  to authenticated
+  using (true)
+  with check (true);
+
+-- Migration an toàn: Sao chép toàn bộ từ đã có trong vocab_cards vào vocab_library (chống trùng lặp)
+insert into public.vocab_library (
+  word,
+  part_of_speech,
+  toeic_meaning,
+  common_trap_meaning,
+  example_sentence,
+  media_url,
+  media_type,
+  tags
+)
+select distinct on (lower(trim(c.word)))
+  trim(c.word),
+  nullif(trim(coalesce(c.part_of_speech, '')), ''),
+  coalesce(nullif(trim(c.toeic_meaning), ''), 'Chưa cập nhật nghĩa'),
+  nullif(trim(coalesce(c.common_trap_meaning, '')), ''),
+  nullif(trim(coalesce(c.example_sentence, '')), ''),
+  c.media_url,
+  c.media_type,
+  case
+    when coalesce(trim(c.source_label), '') <> '' then jsonb_build_array(trim(c.source_label))
+    else '[]'::jsonb
+  end
+from public.vocab_cards c
+where trim(coalesce(c.word, '')) <> ''
+  and coalesce(c.status, 'approved') = 'approved'
+order by lower(trim(c.word)), c.created_at desc
+on conflict (word_normalized) do nothing;
+
+-- Gắn library_id và đảm bảo toàn bộ thẻ cũ giữ nguyên status = 'approved'
+update public.vocab_cards vc
+set library_id = vl.id,
+    status = coalesce(vc.status, 'approved'),
+    requested_by = coalesce(vc.requested_by, 'teacher')
+from public.vocab_library vl
+where vc.library_id is null
+  and lower(trim(vc.word)) = vl.word_normalized;
+
+-- RPC Đề xuất thêm từ của Học sinh (CHỈ tạo bản ghi pending, tự động tra cứu Kho chung)
+create or replace function public.student_add_vocab_card(
+  p_pin text,
+  p_word text,
+  p_example_sentence text default '',
+  p_student_note text default '',
+  p_source_label text default 'Học sinh đề xuất'
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_student record;
+  v_clean_word text;
+  v_norm text;
+  v_existing record;
+  v_lib record;
+  v_saved public.vocab_cards;
+begin
+  if p_pin is null or trim(p_pin) = '' then
+    raise exception 'Vui lòng nhập mã PIN học sinh.';
+  end if;
+
+  v_clean_word := trim(coalesce(p_word, ''));
+  v_norm := lower(v_clean_word);
+  if v_clean_word = '' then
+    raise exception 'Vui lòng chọn từ hoặc cụm từ hợp lệ.';
+  end if;
+
+  select * into v_student
+  from public.students
+  where trim(upper(pin_code)) = trim(upper(p_pin))
+  order by created_at asc
+  limit 1;
+
+  if v_student is null then
+    raise exception 'Mã PIN học sinh không chính xác.';
+  end if;
+
+  select * into v_existing
+  from public.vocab_cards
+  where student_id = v_student.id
+    and lower(trim(word)) = v_norm
+  limit 1;
+
+  if v_existing is not null then
+    if coalesce(v_existing.status, 'approved') = 'approved' then
+      return jsonb_build_object(
+        'outcome', 'already_approved',
+        'matched_library', (v_existing.library_id is not null),
+        'message', 'Từ này đã có trong bộ từ vựng của em',
+        'card', to_jsonb(v_existing)
+      );
+    elsif v_existing.status = 'pending' then
+      return jsonb_build_object(
+        'outcome', 'already_pending',
+        'matched_library', (v_existing.library_id is not null),
+        'message', 'Từ này em đã gửi đề xuất, đang chờ giáo viên duyệt',
+        'card', to_jsonb(v_existing)
+      );
+    end if;
+  end if;
+
+  -- Tự động tra cứu trong Kho Từ vựng dùng chung (vocab_library)
+  select * into v_lib
+  from public.vocab_library
+  where word_normalized = v_norm
+  limit 1;
+
+  if v_existing is not null and v_existing.status = 'rejected' then
+    update public.vocab_cards
+    set status = 'pending',
+        requested_by = 'student',
+        library_id = v_lib.id,
+        part_of_speech = coalesce(v_lib.part_of_speech, part_of_speech, ''),
+        toeic_meaning = coalesce(v_lib.toeic_meaning, toeic_meaning, ''),
+        common_trap_meaning = coalesce(v_lib.common_trap_meaning, common_trap_meaning, ''),
+        media_url = coalesce(v_lib.media_url, media_url),
+        media_type = coalesce(v_lib.media_type, media_type),
+        example_sentence = coalesce(
+          nullif(trim(coalesce(p_example_sentence, '')), ''),
+          coalesce(v_lib.example_sentence, example_sentence, '')
+        ),
+        student_note = nullif(trim(coalesce(p_student_note, '')), ''),
+        source_label = coalesce(nullif(trim(coalesce(p_source_label, '')), ''), 'Học sinh đề xuất')
+    where id = v_existing.id
+    returning * into v_saved;
+  else
+    insert into public.vocab_cards (
+      teacher_id,
+      student_id,
+      library_id,
+      word,
+      part_of_speech,
+      common_trap_meaning,
+      toeic_meaning,
+      example_sentence,
+      media_url,
+      media_type,
+      source_label,
+      cohort,
+      status,
+      requested_by,
+      student_note,
+      next_review_at,
+      mastery_level
+    )
+    values (
+      v_student.teacher_id,
+      v_student.id,
+      v_lib.id,
+      coalesce(v_lib.word, v_clean_word),
+      coalesce(v_lib.part_of_speech, ''),
+      coalesce(v_lib.common_trap_meaning, ''),
+      coalesce(v_lib.toeic_meaning, ''),
+      coalesce(
+        nullif(trim(coalesce(p_example_sentence, '')), ''),
+        coalesce(v_lib.example_sentence, '')
+      ),
+      v_lib.media_url,
+      v_lib.media_type,
+      coalesce(nullif(trim(coalesce(p_source_label, '')), ''), 'Học sinh đề xuất'),
+      'recent',
+      'pending',
+      'student',
+      nullif(trim(coalesce(p_student_note, '')), ''),
+      now(),
+      0
+    )
+    returning * into v_saved;
+  end if;
+
+  return jsonb_build_object(
+    'outcome', 'created_pending',
+    'matched_library', (v_lib is not null),
+    'message', format('Đã gửi đề xuất từ "%s" — Từ sẽ xuất hiện trong bộ học sau khi giáo viên duyệt.', v_clean_word),
+    'card', to_jsonb(v_saved)
+  );
+end;
+$$;
+
+-- Giữ tương thích ngược cho add_student_vocab_by_pin nhưng chuyển toàn bộ sang luồng pending an toàn
+create or replace function public.add_student_vocab_by_pin(
+  p_pin text,
+  p_word text,
+  p_toeic_meaning text,
+  p_common_trap_meaning text default '',
+  p_part_of_speech text default '',
+  p_example_sentence text default '',
+  p_source_label text default 'Extensive Reading'
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_res jsonb;
+begin
+  v_res := public.student_add_vocab_card(
+    p_pin,
+    p_word,
+    p_example_sentence,
+    p_toeic_meaning,
+    p_source_label
+  );
+  return v_res -> 'card';
+end;
+$$;
+
+-- Cập nhật get_student_vocab_deck & start_student_vocab_session: CHỈ nạp status = 'approved' vào SRS
+create or replace function public.get_student_vocab_deck(p_pin text, p_student_id uuid default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_student record;
+  v_cards jsonb;
+  v_pending_cards jsonb;
+begin
+  if p_student_id is not null then
+    select * into v_student
+    from public.students
+    where id = p_student_id and trim(upper(pin_code)) = trim(upper(p_pin))
+    limit 1;
+  else
+    select * into v_student
+    from public.students
+    where trim(upper(pin_code)) = trim(upper(p_pin))
+    order by created_at asc
+    limit 1;
+  end if;
+
+  if v_student is null then
+    raise exception 'Mã PIN 4 số không chính xác.';
+  end if;
+
+  select coalesce(jsonb_agg(
+    jsonb_build_object(
+      'id', c.id,
+      'student_id', c.student_id,
+      'library_id', c.library_id,
+      'word', c.word,
+      'part_of_speech', coalesce(c.part_of_speech, ''),
+      'common_trap_meaning', c.common_trap_meaning,
+      'toeic_meaning', c.toeic_meaning,
+      'example_sentence', c.example_sentence,
+      'media_url', c.media_url,
+      'media_type', c.media_type,
+      'source_label', c.source_label,
+      'cohort', c.cohort,
+      'status', coalesce(c.status, 'approved'),
+      'requested_by', coalesce(c.requested_by, 'teacher'),
+      'student_note', c.student_note,
+      'next_review_at', c.next_review_at,
+      'mastery_level', c.mastery_level,
+      'created_at', c.created_at
+    ) order by c.next_review_at asc
+  ), '[]'::jsonb)
+  into v_cards
+  from public.vocab_cards c
+  where c.student_id = v_student.id
+    and coalesce(c.status, 'approved') = 'approved';
+
+  select coalesce(jsonb_agg(
+    jsonb_build_object(
+      'id', c.id,
+      'student_id', c.student_id,
+      'library_id', c.library_id,
+      'word', c.word,
+      'part_of_speech', coalesce(c.part_of_speech, ''),
+      'common_trap_meaning', c.common_trap_meaning,
+      'toeic_meaning', c.toeic_meaning,
+      'example_sentence', c.example_sentence,
+      'media_url', c.media_url,
+      'media_type', c.media_type,
+      'source_label', c.source_label,
+      'cohort', c.cohort,
+      'status', c.status,
+      'requested_by', coalesce(c.requested_by, 'student'),
+      'student_note', c.student_note,
+      'next_review_at', c.next_review_at,
+      'mastery_level', c.mastery_level,
+      'created_at', c.created_at
+    ) order by c.created_at desc
+  ), '[]'::jsonb)
+  into v_pending_cards
+  from public.vocab_cards c
+  where c.student_id = v_student.id
+    and c.status = 'pending';
+
+  return jsonb_build_object(
+    'student', jsonb_build_object(
+      'id', v_student.id,
+      'name', v_student.name
+    ),
+    'cards', v_cards,
+    'pending_cards', v_pending_cards
+  );
+end;
+$$;
+
+create or replace function public.start_student_vocab_session(p_pin text, p_student_id uuid default null)
+returns jsonb
+language sql
+security definer
+set search_path = public
+as $$
+  select public.get_student_vocab_deck(p_pin, p_student_id);
+$$;
+
+-- Cập nhật login_student_hub: CHỈ nạp status = 'approved' vào vocab_cards (Flashcard SRS & Games) + trả riêng pending_vocab_cards
+create or replace function public.login_student_hub(p_pin text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_student record;
+  v_assignments jsonb;
+  v_cards jsonb;
+  v_pending_cards jsonb;
+  v_game_sessions jsonb;
+begin
+  if p_pin is null or trim(p_pin) = '' then
+    raise exception 'Vui lòng nhập mã PIN học sinh.';
+  end if;
+
+  select * into v_student
+  from public.students
+  where trim(upper(pin_code)) = trim(upper(p_pin))
+  order by created_at asc
+  limit 1;
+
+  if v_student is null then
+    raise exception 'Mã PIN không chính xác. Vui lòng kiểm tra lại.';
+  end if;
+
+  select coalesce(jsonb_agg(row_data order by created_at desc), '[]'::jsonb)
+  into v_assignments
+  from (
+    select
+      a.created_at,
+      jsonb_build_object(
+        'id', a.id,
+        'code', a.code,
+        'title', a.title,
+        'type', a.type,
+        'status', coalesce(a.status, 'published'),
+        'time_limit_minutes', a.time_limit_minutes,
+        'show_result_immediately', a.show_result_immediately,
+        'created_at', a.created_at,
+        'question_count', (
+          select count(*)::int from public.questions q where q.assignment_id = a.id
+        ),
+        'latest_submission', (
+          select jsonb_build_object(
+            'id', s.id,
+            'score_correct', s.score_correct,
+            'score_total', s.score_total,
+            'total_seconds', s.total_seconds,
+            'submitted_at', s.submitted_at,
+            'status', s.status
+          )
+          from public.submissions s
+          where s.assignment_id = a.id and s.student_id = v_student.id
+          order by s.submitted_at desc
+          limit 1
+        )
+      ) as row_data
+    from public.assignments a
+    where coalesce(a.status, 'published') = 'published'
+      and (
+        a.student_id = v_student.id
+        or (a.student_id is null and a.teacher_id = v_student.teacher_id)
+      )
+  ) sub_assign;
+
+  select coalesce(jsonb_agg(
+    jsonb_build_object(
+      'id', c.id,
+      'student_id', c.student_id,
+      'library_id', c.library_id,
+      'word', c.word,
+      'part_of_speech', coalesce(c.part_of_speech, ''),
+      'common_trap_meaning', c.common_trap_meaning,
+      'toeic_meaning', c.toeic_meaning,
+      'example_sentence', c.example_sentence,
+      'media_url', c.media_url,
+      'media_type', c.media_type,
+      'source_label', c.source_label,
+      'cohort', c.cohort,
+      'status', coalesce(c.status, 'approved'),
+      'requested_by', coalesce(c.requested_by, 'teacher'),
+      'student_note', c.student_note,
+      'next_review_at', c.next_review_at,
+      'mastery_level', c.mastery_level,
+      'created_at', c.created_at
+    ) order by c.next_review_at asc
+  ), '[]'::jsonb)
+  into v_cards
+  from public.vocab_cards c
+  where c.student_id = v_student.id
+    and coalesce(c.status, 'approved') = 'approved';
+
+  select coalesce(jsonb_agg(
+    jsonb_build_object(
+      'id', c.id,
+      'student_id', c.student_id,
+      'library_id', c.library_id,
+      'word', c.word,
+      'part_of_speech', coalesce(c.part_of_speech, ''),
+      'common_trap_meaning', c.common_trap_meaning,
+      'toeic_meaning', c.toeic_meaning,
+      'example_sentence', c.example_sentence,
+      'media_url', c.media_url,
+      'media_type', c.media_type,
+      'source_label', c.source_label,
+      'cohort', c.cohort,
+      'status', c.status,
+      'requested_by', coalesce(c.requested_by, 'student'),
+      'student_note', c.student_note,
+      'next_review_at', c.next_review_at,
+      'mastery_level', c.mastery_level,
+      'created_at', c.created_at
+    ) order by c.created_at desc
+  ), '[]'::jsonb)
+  into v_pending_cards
+  from public.vocab_cards c
+  where c.student_id = v_student.id
+    and c.status = 'pending';
+
+  select coalesce(jsonb_agg(row_game order by played_at desc), '[]'::jsonb)
+  into v_game_sessions
+  from (
+    select
+      g.played_at,
+      jsonb_build_object(
+        'id', g.id,
+        'student_id', g.student_id,
+        'game_type', g.game_type,
+        'score', g.score,
+        'duration_seconds', g.duration_seconds,
+        'accuracy', g.accuracy,
+        'missed_words', coalesce(g.missed_words, '[]'::jsonb),
+        'played_at', g.played_at
+      ) as row_game
+    from public.vocab_game_sessions g
+    where g.student_id = v_student.id
+    order by g.played_at desc
+    limit 10
+  ) sub_games;
+
+  return jsonb_build_object(
+    'student', jsonb_build_object(
+      'id', v_student.id,
+      'name', v_student.name,
+      'current_listening', v_student.current_listening,
+      'current_reading', v_student.current_reading,
+      'target_score', v_student.target_score
+    ),
+    'assignments', v_assignments,
+    'vocab_cards', v_cards,
+    'pending_vocab_cards', v_pending_cards,
+    'recent_game_sessions', v_game_sessions
+  );
+end;
+$$;
+
+grant execute on function public.student_add_vocab_card(text, text, text, text, text) to anon, authenticated;
+grant execute on function public.start_student_vocab_session(text, uuid) to anon, authenticated;
+
+-- Bật Supabase Realtime cho bảng submissions, vocab_game_sessions, reading_submissions và vocab_cards
 do $$
 begin
   if not exists (
@@ -1884,6 +2409,15 @@ begin
       and tablename = 'reading_submissions'
   ) then
     alter publication supabase_realtime add table public.reading_submissions;
+  end if;
+
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'vocab_cards'
+  ) then
+    alter publication supabase_realtime add table public.vocab_cards;
   end if;
 end $$;
 

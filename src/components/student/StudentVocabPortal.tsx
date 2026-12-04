@@ -3,6 +3,9 @@ import {
   ArrowLeft,
   BookOpen,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Clock,
   Eye,
   KeyRound,
   Layers,
@@ -43,6 +46,7 @@ interface StudentVocabPortalProps {
   embedded?: boolean;
   embeddedStudent?: { id: string; name: string } | null;
   embeddedCards?: VocabCardRecord[];
+  embeddedPendingCards?: VocabCardRecord[];
   embeddedPin?: string;
   focusWords?: string[] | null;
   onClearFocusWords?: () => void;
@@ -58,6 +62,7 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
   embedded = false,
   embeddedStudent = null,
   embeddedCards,
+  embeddedPendingCards,
   embeddedPin = '',
   focusWords = null,
   onClearFocusWords,
@@ -70,7 +75,13 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [student, setStudent] = useState<{ id: string; name: string } | null>(embeddedStudent);
-  const [allCards, setAllCards] = useState<VocabCardRecord[]>(embeddedCards ?? []);
+  const [allCards, setAllCards] = useState<VocabCardRecord[]>(
+    () => (embeddedCards ?? []).filter((c) => (c.status ?? 'approved') === 'approved')
+  );
+  const [pendingCards, setPendingCards] = useState<VocabCardRecord[]>(
+    () => embeddedPendingCards ?? []
+  );
+  const [showPendingSection, setShowPendingSection] = useState(false);
   const [liveClassGrading, setLiveClassGrading] = useState(false);
 
   // Active SRS Study Queue
@@ -145,9 +156,14 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
   useEffect(() => {
     if (!embedded) return;
     if (embeddedStudent) setStudent(embeddedStudent);
-    if (embeddedCards) setAllCards(embeddedCards);
+    if (embeddedCards) {
+      setAllCards(embeddedCards.filter((c) => (c.status ?? 'approved') === 'approved'));
+    }
+    if (embeddedPendingCards) {
+      setPendingCards(embeddedPendingCards);
+    }
     if (embeddedPin) setPin(embeddedPin);
-  }, [embedded, embeddedStudent, embeddedCards, embeddedPin]);
+  }, [embedded, embeddedStudent, embeddedCards, embeddedPendingCards, embeddedPin]);
 
   // Auto-load khi ở chế độ Preview (giáo viên) hoặc đã có session PIN từ bài tập
   useEffect(() => {
@@ -161,7 +177,8 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
         .then((payload) => {
           if (cancelled) return;
           setStudent(payload.student);
-          setAllCards(payload.cards);
+          setAllCards(payload.cards.filter((c) => (c.status ?? 'approved') === 'approved'));
+          setPendingCards(payload.pending_cards ?? []);
           setStudyMode('idle');
         })
         .catch((err) => {
@@ -186,7 +203,8 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
         .then((payload) => {
           if (cancelled) return;
           setStudent(payload.student);
-          setAllCards(payload.cards);
+          setAllCards(payload.cards.filter((c) => (c.status ?? 'approved') === 'approved'));
+          setPendingCards(payload.pending_cards ?? []);
           setStudyMode('idle');
         })
         .catch(() => {
@@ -242,7 +260,8 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
       const payload = await dataService.getStudentVocabDeck(pin.trim(), studentId);
       saveStudentSession(payload.student.id, pin.trim());
       setStudent(payload.student);
-      setAllCards(payload.cards);
+      setAllCards(payload.cards.filter((c) => (c.status ?? 'approved') === 'approved'));
+      setPendingCards(payload.pending_cards ?? []);
       setStudyMode('idle');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Không thể tải bộ từ vựng.');
@@ -648,6 +667,68 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
                 </>
               )}
             </div>
+
+            {pendingCards.length > 0 ? (
+              <div className="bg-white border border-amber-200 rounded-2xl overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => setShowPendingSection((v) => !v)}
+                  className="w-full px-4 py-3.5 bg-amber-50/70 hover:bg-amber-50 flex items-center justify-between gap-3 text-left transition-colors"
+                >
+                  <div className="flex items-center gap-2">
+                    <Clock className="w-4 h-4 text-amber-600 shrink-0" />
+                    <span className="text-xs sm:text-sm font-bold text-amber-950">
+                      Từ đã đề xuất · Chờ giáo viên duyệt ({pendingCards.length})
+                    </span>
+                  </div>
+                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-800">
+                    <span>{showPendingSection ? 'Thu gọn' : 'Xem danh sách'}</span>
+                    {showPendingSection ? (
+                      <ChevronUp className="w-4 h-4" />
+                    ) : (
+                      <ChevronDown className="w-4 h-4" />
+                    )}
+                  </span>
+                </button>
+
+                {showPendingSection ? (
+                  <div className="divide-y divide-slate-100 px-4 py-2">
+                    {pendingCards.map((pc) => (
+                      <div
+                        key={pc.id}
+                        className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                      >
+                        <div className="space-y-0.5 min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-sm font-bold text-slate-900">
+                              {pc.word}
+                            </span>
+                            {pc.source_label ? (
+                              <span className="text-[11px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">
+                                {pc.source_label}
+                              </span>
+                            ) : null}
+                          </div>
+                          {pc.example_sentence ? (
+                            <p className="text-xs text-slate-600 line-clamp-2">
+                              &ldquo;{pc.example_sentence}&rdquo;
+                            </p>
+                          ) : null}
+                          {pc.student_note ? (
+                            <p className="text-[11px] text-indigo-700">
+                              Ghi chú: {pc.student_note}
+                            </p>
+                          ) : null}
+                        </div>
+                        <span className="self-start sm:self-center shrink-0 px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 border border-amber-200 text-[11px] font-semibold">
+                          Chờ giáo viên duyệt
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
           </div>
         ) : studyMode === 'done' ? (
           <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center space-y-4">

@@ -174,10 +174,28 @@ export interface ErrorBankRecord {
 }
 
 export type VocabMediaType = 'image' | 'gif' | 'video';
+export type VocabCardStatus = 'pending' | 'approved' | 'rejected';
+export type VocabRequestedBy = 'teacher' | 'student';
+
+export interface VocabLibraryRecord {
+  id: string;
+  word: string;
+  word_normalized?: string;
+  part_of_speech?: string | null;
+  toeic_meaning: string;
+  common_trap_meaning?: string | null;
+  example_sentence?: string | null;
+  media_url?: string | null;
+  media_type?: VocabMediaType | null;
+  tags: string[];
+  created_at: string;
+  updated_at: string;
+}
 
 export interface VocabCardRecord {
   id: string;
   student_id: string;
+  library_id?: string | null;
   word: string;
   part_of_speech?: string;
   common_trap_meaning: string;
@@ -187,9 +205,19 @@ export interface VocabCardRecord {
   media_type?: VocabMediaType | null;
   source_label: string;
   cohort: 'recent' | 'older';
+  status?: VocabCardStatus;
+  requested_by?: VocabRequestedBy;
+  student_note?: string | null;
   next_review_at: string;
   mastery_level: number;
   created_at: string;
+}
+
+export interface StudentVocabRequestResult {
+  outcome: 'created_pending' | 'already_approved' | 'already_pending';
+  matched_library: boolean;
+  message: string;
+  card: VocabCardRecord;
 }
 
 export type VocabBulkImportMode = 'skip' | 'overwrite';
@@ -209,6 +237,7 @@ export interface VocabBulkImportItem {
 export interface StudentVocabDeckPayload {
   student: { id: string; name: string };
   cards: VocabCardRecord[];
+  pending_cards?: VocabCardRecord[];
 }
 
 export interface VocabBulkImportResult {
@@ -261,6 +290,7 @@ export interface StudentHubPayload {
   };
   assignments: StudentHubAssignmentItem[];
   vocab_cards: VocabCardRecord[];
+  pending_vocab_cards?: VocabCardRecord[];
   recent_game_sessions: VocabGameSessionRecord[];
 }
 
@@ -351,6 +381,7 @@ export interface WorkspaceSnapshot {
   submissionAnswers: SubmissionAnswerRecord[];
   errorBank: ErrorBankRecord[];
   vocabCards: VocabCardRecord[];
+  vocabLibrary?: VocabLibraryRecord[];
   vocabGameSessions?: VocabGameSessionRecord[];
   readingBooks?: ReadingBookRecord[];
   readingSections?: ReadingSectionRecord[];
