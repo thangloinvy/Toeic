@@ -49,6 +49,7 @@ import {
   WorkspaceSnapshot,
 } from '../types';
 import { DraftQuestionInput, EditableQuestionDraft } from '../utils/bulkParser';
+import { ParsedReadingBookDraft } from '../utils/readingBulkParser';
 import { autoTagErrorQuestion } from '../utils/errorAutoTagger';
 import { evaluateReadingSection } from '../utils/readingEngine';
 import { computePartStatsFromWorkspace } from '../utils/recommendationEngine';
@@ -91,6 +92,7 @@ import {
   demoUpdateErrorBankTags,
   demoUpdateReadingActivityAnswerKey,
   demoUpsertReadingBook,
+  demoImportReadingBookBulk,
   demoUpsertReadingSection,
   demoUpsertVocabLibraryItem,
   demoVerifyErrorBankItem,
@@ -3311,6 +3313,127 @@ export const dataService = {
       book: insertedBook as ReadingBookRecord,
       alreadyExisted: false,
     };
+  },
+
+  async importReadingBookBulk(
+    teacherId: string,
+    draft: ParsedReadingBookDraft,
+    targetBookId?: string | null
+  ): Promise<{
+    book: ReadingBookRecord;
+    sectionsAdded: number;
+    activitiesAdded: number;
+  }> {
+    if (!useLiveSupabase()) {
+      return demoImportReadingBookBulk(draft, targetBookId);
+    }
+
+    const sb = getSupabaseClient()!;
+    let createdNewBookId: string | null = null;
+    let book: ReadingBookRecord;
+    let baseSortOrder = 0;
+
+    if (targetBookId) {
+      const { data: existingBook, error: bErr } = await sb
+        .from('reading_books')
+        .select('*')
+        .eq('id', targetBookId)
+        .single();
+      if (bErr || !existingBook) {
+        throw new Error(bErr?.message || 'Không tìm thấy sách đích để nối thêm chương.');
+      }
+      book = existingBook as ReadingBookRecord;
+      const { data: existingSecs, error: sErr } = await sb
+        .from('reading_sections')
+        .select('sort_order')
+        .eq('book_id', book.id);
+      if (sErr) throw new Error(sErr.message);
+      baseSortOrder = ((existingSecs ?? []) as Array<{ sort_order: number }>).reduce(
+        (max, s) => Math.max(max, s.sort_order ?? 0),
+        0
+      );
+    } else {
+      const { data: insertedBook, error: insErr } = await sb
+        .from('reading_books')
+        .insert({
+          teacher_id: teacherId,
+          title: draft.title.trim() || 'Sách Đọc mở rộng mới',
+          level: draft.level.trim() || 'Graded Reader • A2 / B1',
+          description: draft.description.trim() || null,
+          cover_url: null,
+          status: 'draft',
+          show_answers_after_submit: true,
+          assigned_student_ids: [],
+        })
+        .select()
+        .single();
+      if (insErr || !insertedBook) {
+        throw new Error(insErr?.message || 'Không thể tạo bản ghi sách mới.');
+      }
+      book = insertedBook as ReadingBookRecord;
+      createdNewBookId = book.id;
+    }
+
+    try {
+      const sectionRows = draft.sections.map((sec, idx) => ({
+        book_id: book.id,
+        category: sec.category,
+        title: sec.title.trim() || `Section ${baseSortOrder + idx + 1}`,
+        sort_order: baseSortOrder + idx + 1,
+        is_unlocked: sec.is_unlocked !== false,
+      }));
+
+      const { data: insertedSecs, error: secErr } = await sb
+        .from('reading_sections')
+        .insert(sectionRows)
+        .select();
+      if (secErr || !insertedSecs) {
+        throw new Error(secErr?.message || 'Không thể lưu danh sách chương/mục.');
+      }
+
+      const sortedInsertedSecs = (insertedSecs as ReadingSectionRecord[]).sort(
+        (a, b) => a.sort_order - b.sort_order
+      );
+
+      const activityRows: Array<Record<string, unknown>> = [];
+      draft.sections.forEach((secDraft, sIdx) => {
+        const dbSec = sortedInsertedSecs[sIdx];
+        if (!dbSec) return;
+        secDraft.activities.forEach((actDraft, aIdx) => {
+          activityRows.push({
+            section_id: dbSec.id,
+            sort_order: aIdx + 1,
+            title: actDraft.title.trim() || `Exercise ${aIdx + 1}`,
+            instruction: actDraft.instruction.trim(),
+            activity_type: actDraft.activity_type,
+            grading_mode: actDraft.grading_mode,
+            payload: actDraft.payload,
+            answer_key: actDraft.answer_key ?? null,
+          });
+        });
+      });
+
+      if (activityRows.length > 0) {
+        const { error: actErr } = await sb
+          .from('reading_activities')
+          .insert(activityRows);
+        if (actErr) {
+          throw new Error(actErr.message);
+        }
+      }
+
+      return {
+        book,
+        sectionsAdded: sortedInsertedSecs.length,
+        activitiesAdded: activityRows.length,
+      };
+    } catch (err) {
+      // Cleanup rollback nếu tạo sách mới bị lỗi giữa chừng
+      if (createdNewBookId) {
+        await sb.from('reading_books').delete().eq('id', createdNewBookId);
+      }
+      throw err;
+    }
   },
 
   async upsertReadingBook(

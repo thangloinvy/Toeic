@@ -48,6 +48,7 @@ import {
   parseAssignmentBulkText,
 } from '../../utils/bulkParser';
 import { Modal } from '../ui/Modal';
+import { SmartBulkImportModal } from '../SmartBulkImportModal';
 import { AssignmentPreviewPane } from './AssignmentPreviewPane';
 import {
   detectPartFromAudioFilename,
@@ -157,6 +158,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
   const [editingDraft, setEditingDraft] = useState<EditableQuestionDraft | null>(null);
 
   const [sourceMode, setSourceMode] = useState<'error_bank' | 'manual' | 'group3' | 'bulk'>('error_bank');
+  const [smartImportOpen, setSmartImportOpen] = useState(false);
   const [selectedEbIds, setSelectedEbIds] = useState<Record<string, boolean>>({});
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState('');
@@ -1155,9 +1157,19 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
               </button>
             </div>
 
-            <span className="text-xs font-semibold text-blue-700 bg-blue-50 border border-blue-200 px-3 py-1 rounded-full tabular-nums">
-              Đã đưa vào đề: {questions.length} câu
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setSmartImportOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 shadow-2xs"
+              >
+                <FileCode2 className="w-3.5 h-3.5" />
+                <span>+ Nhập hàng loạt (Text / MD / JSON)</span>
+              </button>
+              <span className="text-xs font-semibold text-blue-700 bg-blue-50 border border-blue-200 px-3 py-1 rounded-full tabular-nums">
+                Đã đưa vào đề: {questions.length} câu
+              </span>
+            </div>
           </div>
 
           {sourceMode === 'error_bank' ? (
@@ -2629,6 +2641,20 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
           </div>
         ) : null}
       </Modal>
+      <SmartBulkImportModal
+        open={smartImportOpen}
+        onClose={() => setSmartImportOpen(false)}
+        domain="toeic"
+        defaultAudioBaseUrl={ghReleaseInput.trim() || undefined}
+        onImportedToeic={(importedQuestions, mode) => {
+          setFormError('');
+          setQuestions((prev) =>
+            sortQuestionsByToeicPart(
+              mode === 'replace' ? [...importedQuestions] : [...prev, ...importedQuestions]
+            )
+          );
+        }}
+      />
     </Modal>
   );
 };

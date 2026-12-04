@@ -1,0 +1,1603 @@
+import {
+  FillWordBankPayload,
+  InlineChoicePayload,
+  MatchingPayload,
+  MultiSelectPayload,
+  OrderingPayload,
+  ReadingActivityPayload,
+  ReadingActivityType,
+  ReadingAnswerKey,
+  ReadingGradingMode,
+  ReadingSectionCategory,
+  ShortAnswerPayload,
+  TextHighlightPayload,
+  TrueFalsePayload,
+  WritingProjectPayload,
+} from '../types/reading';
+import {
+  cleanOcrMarkdown,
+  detectInputFormat,
+  safeParseLooseJson,
+} from './bulkInputNormalizer';
+import { tokenizeHighlightPassage } from './readingEngine';
+
+export interface ParsedReadingActivityDraft {
+  tempId: string;
+  sort_order: number;
+  title: string;
+  instruction: string;
+  activity_type: ReadingActivityType;
+  grading_mode: ReadingGradingMode;
+  payload: ReadingActivityPayload;
+  answer_key: ReadingAnswerKey;
+  confidence: number;
+  warnings: string[];
+  rawBlock: string;
+}
+
+export interface ParsedReadingSectionDraft {
+  tempId: string;
+  category: ReadingSectionCategory;
+  title: string;
+  sort_order: number;
+  is_unlocked: boolean;
+  activities: ParsedReadingActivityDraft[];
+}
+
+export interface ParsedReadingBookDraft {
+  title: string;
+  level: string;
+  description: string;
+  sections: ParsedReadingSectionDraft[];
+  globalWarnings: string[];
+}
+
+let tempCounter = 0;
+function nextTempId(prefix: string): string {
+  tempCounter += 1;
+  return `${prefix}-${Date.now().toString(36)}-${tempCounter}`;
+}
+
+const NUMBER_WORD_MAP: Record<string, number> = {
+  one: 1,
+  two: 2,
+  three: 3,
+  four: 4,
+  five: 5,
+  six: 6,
+  seven: 7,
+  eight: 8,
+};
+
+const ACTIVITY_START_VERB_RE =
+  /^(?:\*{0,2}(?:RESEARCH|DECODE|THINK\s+CRITICALLY|COMMUNICATE|CREATE|PROJECT|WRITING|SPEAKING|DISCUSS)\*{0,2}\b[:.\-\s]*|(?:Read|Imagine|Research|Complete|Replace|Match|Look\s+at|Think|Discuss|Communicate|Answer|Create|Write|Check|Put|Choose|Decode|Find|Tick|Circle|Underline|Listen|Work|Rank|Order|Use|Now\s+answer)\b)/i;
+
+const CONTAINER_HEADING_RE =
+  /^(?:activities|chapter\s+check|after\s+reading|before\s+reading|exercises|comprehension\s+check)$/i;
+
+const KNOWN_MULTI_WORD_BANK_PHRASES = [
+  'bunk bed',
+  'in winter',
+  'in summer',
+  'three weeks',
+  'two weeks',
+  'one week',
+  'new york',
+  'ellis island',
+  'first class',
+  'second class',
+  'third class',
+  'look after',
+  'find out',
+  'give up',
+  'turn on',
+  'turn off',
+  'get on',
+  'get off',
+];
+
+function stripMarkdownFormatting(s: string): string {
+  return s
+    .replace(/\*\*(.+?)\*\*/g, '$1')
+    .replace(/\*(.+?)\*/g, '$1')
+    .replace(/__(.+?)__/g, '$1')
+    .trim();
+}
+
+function classifySectionCategory(
+  title: string,
+  fallback?: ReadingSectionCategory
+): ReadingSectionCategory {
+  const lower = title.toLowerCase();
+  if (/think\s+ahead|before.*read|pre[\s-]*reading|warm[\s-]*up/.test(lower)) {
+    return 'pre_reading';
+  }
+  if (/chapter\s*\d+|unit\s*\d+|part\s*\d+|chapter\s+check|story\s+check|comprehension/.test(lower)) {
+    return 'chapter_check';
+  }
+  if (/vocabulary|words|glossary/.test(lower)) {
+    return 'vocabulary';
+  }
+  if (/language|grammar|decode|structures/.test(lower)) {
+    return 'language';
+  }
+  if (/discussion|speak|talk|debate|critical/.test(lower)) {
+    return 'discussion';
+  }
+  if (/project|create|profile|writing|research\s+task/.test(lower)) {
+    return 'project';
+  }
+  return fallback ?? 'chapter_check';
+}
+
+function normalizeSectionTitle(rawHeading: string): {
+  title: string;
+  inlineInstruction: string;
+} {
+  const clean = stripMarkdownFormatting(rawHeading.replace(/^#+\s*/, '').trim());
+
+  // Pattern: "CHAPTER 1 Are the sentences true or false?"
+  const chapMatch = clean.match(/^(chapter|unit|part)\s+(\d+)\s*[:.\-–]?\s*(.*)$/i);
+  if (chapMatch) {
+    const label = chapMatch[1][0].toUpperCase() + chapMatch[1].slice(1).toLowerCase();
+    const num = chapMatch[2];
+    const rest = chapMatch[3].trim();
+    return {
+      title: `${label} ${num}`,
+      inlineInstruction: rest,
+    };
+  }
+
+  // Pattern: "Think Ahead: ..." or "Focus on Vocabulary"
+  const namedMatch = clean.match(
+    /^(Think\s+Ahead|Before\s+You\s+Read|After\s+Reading|Focus\s+on\s+Vocabulary|Vocabulary|Focus\s+on\s+Language|Language\s+Focus|Grammar|Discussion|Project)(?:\s*[:.\-–]\s*(.+))?$/i
+  );
+  if (namedMatch) {
+    return {
+      title: namedMatch[1].trim(),
+      inlineInstruction: (namedMatch[2] ?? '').trim(),
+    };
+  }
+
+  return { title: clean, inlineInstruction: '' };
+}
+
+function isSectionHeaderLine(line: string): {
+  isHeader: boolean;
+  level: number;
+  rawText: string;
+} {
+  const trimmed = line.trim();
+  if (!trimmed) return { isHeader: false, level: 0, rawText: '' };
+
+  const md = trimmed.match(/^(#{1,3})\s+(.+)$/);
+  if (md) {
+    return { isHeader: true, level: md[1].length, rawText: md[2].trim() };
+  }
+
+  const plain = stripMarkdownFormatting(trimmed);
+  if (/^(?:CHAPTER|UNIT|PART)\s+\d+(?:\b|\s|$)/i.test(plain)) {
+    return { isHeader: true, level: 2, rawText: plain };
+  }
+  if (
+    /^(?:ACTIVITIES|Think Ahead|Before You Read|After Reading|Chapter Check|Focus on Vocabulary|Focus on Language|Language Focus|Discussion|Project)$/i.test(
+      plain
+    )
+  ) {
+    return { isHeader: true, level: 2, rawText: plain };
+  }
+
+  return { isHeader: false, level: 0, rawText: '' };
+}
+
+/**
+ * Trích xuất đáp án tự gõ ở cuối khối dạng Answer: / Answers: / Key: / Đáp án:
+ */
+function extractExplicitAnswerBlock(lines: string[]): {
+  bodyLines: string[];
+  answerLines: string[];
+} {
+  const idx = lines.findIndex((l) =>
+    /^(?:answer|answers|key|đáp án)\s*:/i.test(l.trim())
+  );
+  if (idx === -1) return { bodyLines: lines, answerLines: [] };
+  return {
+    bodyLines: lines.slice(0, idx),
+    answerLines: lines.slice(idx),
+  };
+}
+
+function parseExplicitAnswerMap(answerLines: string[]): Record<string, string> {
+  const map: Record<string, string> = {};
+  const joined = answerLines
+    .join(' ')
+    .replace(/^(?:answer|answers|key|đáp án)\s*:\s*/i, '')
+    .trim();
+  if (!joined) return map;
+
+  // Pattern: "1. T, 2. F" or "1-c, 2-d" or "1: pillow; 2: deck"
+  const re = /(\d+|[a-f])\s*[.):\-=]\s*([^,;|\n]+)/gi;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(joined)) !== null) {
+    map[m[1].toLowerCase()] = m[2].trim();
+  }
+  return map;
+}
+
+/**
+ * Tách 1 Section thành nhiều khối Activity con (VD: Exercise 1, 2, 3).
+ */
+interface RawActivityBlock {
+  title: string;
+  instruction: string;
+  bodyLines: string[];
+  rawBlock: string;
+}
+
+function splitSectionIntoActivities(
+  sectionTitle: string,
+  inlineInstruction: string,
+  lines: string[]
+): RawActivityBlock[] {
+  const nonEmpty = lines.map((l) => l.trimEnd());
+  // If section already had inlineInstruction (e.g., "## CHAPTER 1 Are the sentences true or false?"),
+  // check if there are sub-exercises inside; if not, treat entire section as 1 activity.
+  const subStartIndices: number[] = [];
+
+  for (let i = 0; i < nonEmpty.length; i++) {
+    const trimmed = nonEmpty[i].trim();
+    if (!trimmed) continue;
+
+    // Sub-heading inside section (### ...)
+    if (/^#{2,4}\s+/.test(trimmed)) {
+      subStartIndices.push(i);
+      continue;
+    }
+
+    // Outer numbered exercise: "1 Read...", "2 **DECODE** ...", "3. RESEARCH: ..."
+    const exMatch = trimmed.match(/^(\d+)[.)]?\s+(.+)$/);
+    if (exMatch) {
+      const rest = exMatch[2].trim();
+      if (ACTIVITY_START_VERB_RE.test(rest)) {
+        // Avoid splitting inner numbered questions like "1. Find the..." unless it's clearly a new exercise
+        // Heuristic: if previous non-empty line was a question item of same numbering sequence, skip unless it has bold keyword or starts at 1 or follows blank line + long instruction
+        const num = Number(exMatch[1]);
+        const hasKeyword =
+          /\*\*(?:RESEARCH|DECODE|THINK\s+CRITICALLY|COMMUNICATE|CREATE)\*\*/i.test(rest) ||
+          /^(?:RESEARCH|DECODE|THINK\s+CRITICALLY|COMMUNICATE|CREATE)\b/i.test(rest);
+        const prevLine = i > 0 ? nonEmpty[i - 1].trim() : '';
+        const prevIsShortQuestion = /^\d+[.)]\s+/.test(prevLine) && prevLine.length < 130;
+        const looksLikeInstruction =
+          hasKeyword ||
+          /(?:sentences?|questions?|words?|order|match|underline|profile|discussion|conversation|journey|partner|exercise|below|above|following|back cover|imagine|true or false)/i.test(
+            rest
+          );
+
+        if (looksLikeInstruction && (!prevIsShortQuestion || num === 1 || hasKeyword)) {
+          subStartIndices.push(i);
+        }
+      }
+    }
+  }
+
+  if (subStartIndices.length === 0) {
+    const firstNonEmptyIdx = nonEmpty.findIndex((l) => l.trim().length > 0);
+    if (firstNonEmptyIdx === -1 && !inlineInstruction) return [];
+    const instruction =
+      inlineInstruction ||
+      (firstNonEmptyIdx >= 0 ? stripMarkdownFormatting(nonEmpty[firstNonEmptyIdx].trim()) : sectionTitle);
+    const bodyLines = inlineInstruction
+      ? nonEmpty
+      : nonEmpty.slice(firstNonEmptyIdx + 1);
+    return [
+      {
+        title: `${sectionTitle} Check`,
+        instruction,
+        bodyLines,
+        rawBlock: [inlineInstruction, ...nonEmpty].filter(Boolean).join('\n').trim(),
+      },
+    ];
+  }
+
+  const blocks: RawActivityBlock[] = [];
+  // If there was content before first sub-activity and inlineInstruction existed
+  if (inlineInstruction && subStartIndices[0] > 0) {
+    const preLines = nonEmpty.slice(0, subStartIndices[0]).filter((l) => l.trim());
+    if (preLines.length > 0) {
+      blocks.push({
+        title: `${sectionTitle} Check`,
+        instruction: inlineInstruction,
+        bodyLines: preLines,
+        rawBlock: [inlineInstruction, ...preLines].join('\n').trim(),
+      });
+    }
+  }
+
+  for (let k = 0; k < subStartIndices.length; k++) {
+    const start = subStartIndices[k];
+    const end = k + 1 < subStartIndices.length ? subStartIndices[k + 1] : nonEmpty.length;
+    const slice = nonEmpty.slice(start, end);
+    const firstLine = slice[0].trim().replace(/^#{2,4}\s+/, '');
+    const restLines = slice.slice(1);
+    const numMatch = firstLine.match(/^(\d+)[.)]?\s+/);
+    const tagMatch = firstLine.match(/\b(RESEARCH|DECODE|THINK CRITICALLY|COMMUNICATE|CREATE)\b/i);
+    const exNum = numMatch ? numMatch[1] : String(k + 1);
+    const title = tagMatch
+      ? `Exercise ${exNum} (${tagMatch[1].toUpperCase()})`
+      : `Exercise ${exNum}`;
+    blocks.push({
+      title,
+      instruction: stripMarkdownFormatting(firstLine),
+      bodyLines: restLines,
+      rawBlock: slice.join('\n').trim(),
+    });
+  }
+
+  return blocks;
+}
+
+// ============================================================================
+// INLINE CHOICE CONVERTER (*A / B* and unitalicized A / B)
+// ============================================================================
+
+function parseInlineChoiceLine(rawLine: string): {
+  template: string;
+  options: [string, string];
+} | null {
+  const line = rawLine.trim();
+  if (!line.includes('/')) return null;
+
+  // Case 1: Italicized or bold pair: *first-class / steerage* or **A / B**
+  const italicMatch = line.match(/(\*{1,2})([^*]+?)\s*\/\s*([^*]+?)\1/);
+  if (italicMatch) {
+    const optA = italicMatch[2].trim();
+    const optB = italicMatch[3].trim();
+    if (optA && optB) {
+      const template = line.replace(italicMatch[0], `{{${optA}|${optB}}}`);
+      return { template, options: [optA, optB] };
+    }
+  }
+
+  // Case 2: Unitalicized pair: "to Ellis Island / Manhattan Island." or "people's eyes / hands."
+  const slashIdx = line.indexOf('/');
+  const leftPart = line.slice(0, slashIdx).trimEnd();
+  const rightPart = line.slice(slashIdx + 1).trimStart();
+
+  // Check capitalized multi-word proper noun on both sides (e.g., "Ellis Island / Manhattan Island")
+  const rightCapMatch = rightPart.match(/^([A-Z][a-zA-Z'-]+(?:\s+[A-Z][a-zA-Z'-]+)*)/);
+  const leftCapMatch = leftPart.match(/([A-Z][a-zA-Z'-]+(?:\s+[A-Z][a-zA-Z'-]+)*)$/);
+
+  let optA = '';
+  let optB = '';
+  let leftPrefix = leftPart;
+  let rightSuffix = rightPart;
+
+  if (rightCapMatch && leftCapMatch && (rightCapMatch[1].includes(' ') || leftCapMatch[1].includes(' '))) {
+    optA = leftCapMatch[1].trim();
+    optB = rightCapMatch[1].trim();
+    leftPrefix = leftPart.slice(0, leftPart.length - optA.length);
+    rightSuffix = rightPart.slice(optB.length);
+  } else {
+    // 1 word (or hyphenated word) immediately before and after '/'
+    const leftWord = leftPart.match(/([A-Za-z0-9'-]+)$/);
+    const rightWord = rightPart.match(/^([A-Za-z0-9'-]+)/);
+    if (!leftWord || !rightWord) return null;
+    optA = leftWord[1].trim();
+    optB = rightWord[1].trim();
+    leftPrefix = leftPart.slice(0, leftPart.length - optA.length);
+    rightSuffix = rightPart.slice(optB.length);
+  }
+
+  if (!optA || !optB) return null;
+  const template = `${leftPrefix}{{${optA}|${optB}}}${rightSuffix}`.replace(/\s+/g, ' ').trim();
+  return { template, options: [optA, optB] };
+}
+
+// ============================================================================
+// WORD BANK EXTRACTOR
+// ============================================================================
+
+function extractWordBankFromInstruction(instruction: string): string[] {
+  // e.g., "Complete the sentences with looked, sounded, or felt." or "*looked*, *sounded*, or *felt*"
+  const m = instruction.match(/\bwith\s+(.+?)\.?$/i);
+  if (!m) return [];
+  const tail = m[1].trim();
+  // Avoid generic phrases like "the correct words" / "the words below"
+  if (/^(?:the\s+)?(?:correct\s+)?words?\b/i.test(tail)) return [];
+  const parts = tail
+    .split(/\s*,\s*(?:and|or)\s+|\s*,\s*|\s+(?:and|or)\s+/i)
+    .map((p) => stripMarkdownFormatting(p).replace(/[.!?]+$/, '').trim())
+    .filter((p) => p.length > 0 && p.length <= 30);
+  return parts.length >= 2 ? parts : [];
+}
+
+function parseWordBankLine(line: string): string[] | null {
+  const trimmed = line.trim();
+  if (!trimmed) return null;
+  // Don't treat a numbered sentence or sentence ending with period/question mark as a word bank
+  if (/^\d+[.)]\s+/.test(trimmed)) return null;
+  if (/[.!?]$/.test(trimmed) && !/\*[^*]+\*\s+\*[^*]+\*/.test(trimmed)) return null;
+  if (trimmed.includes('___') || trimmed.includes('{{')) return null;
+
+  // 1. Multiple italicized phrases: *1908* *in winter* *November 2* *October 5* *three weeks*
+  const italicItems = Array.from(trimmed.matchAll(/\*([^*]+)\*/g))
+    .map((m) => m[1].trim())
+    .filter(Boolean);
+  if (italicItems.length >= 2) {
+    return italicItems;
+  }
+
+  // 2. Pipe or comma or bullet separated: "bunk bed | cabin | deck" or "bunk bed, cabin, deck"
+  if (/[|,•·]/.test(trimmed)) {
+    const items = trimmed
+      .split(/\s*[|,•·]\s*/)
+      .map((s) => stripMarkdownFormatting(s).trim())
+      .filter(Boolean);
+    if (items.length >= 2 && items.every((w) => w.length <= 35)) {
+      return items;
+    }
+  }
+
+  // 3. Space-separated word bank line (e.g., "Angelina Carolina Matteo Rosalia Vincenzo" or "bunk bed cabin deck flag gangplank pillow")
+  const plain = stripMarkdownFormatting(trimmed);
+  // Protect known multi-word phrases with placeholder before splitting by whitespace
+  let protectedLine = plain;
+  const placeholders: Array<{ key: string; val: string }> = [];
+  KNOWN_MULTI_WORD_BANK_PHRASES.forEach((phrase, idx) => {
+    const re = new RegExp(`\\b${phrase.replace(/\s+/g, '\\s+')}\\b`, 'gi');
+    protectedLine = protectedLine.replace(re, (match) => {
+      const key = `__MWP_${idx}__`;
+      placeholders.push({ key, val: match });
+      return key;
+    });
+  });
+
+  const rawTokens = protectedLine.split(/\s{2,}|\t|\s+/).filter(Boolean);
+  if (rawTokens.length >= 3 && rawTokens.length <= 15 && plain.length <= 140) {
+    return rawTokens.map((t) => {
+      const found = placeholders.find((p) => p.key === t);
+      return found ? found.val : t;
+    });
+  }
+
+  return null;
+}
+
+// ============================================================================
+// MAIN CLASSIFIER FOR A SINGLE ACTIVITY BLOCK
+// ============================================================================
+
+interface ActivityParseContext {
+  sectionCategory: ReadingSectionCategory;
+  previousDecodeMatches?: Array<{ word: string; snippet: string }>;
+  sectionModelProfile?: { title: string; text: string };
+}
+
+function parseSingleActivityBlock(
+  block: RawActivityBlock,
+  sortOrder: number,
+  ctx: ActivityParseContext
+): {
+  draft: ParsedReadingActivityDraft;
+  decodeMatches?: Array<{ word: string; snippet: string }>;
+  extractedModelProfile?: { title: string; text: string };
+} {
+  const { bodyLines, answerLines } = extractExplicitAnswerBlock(block.bodyLines);
+  const explicitAnswers = parseExplicitAnswerMap(answerLines);
+  const nonEmptyLines = bodyLines.map((l) => l.trim()).filter(Boolean);
+  const instrLower = block.instruction.toLowerCase();
+  const warnings: string[] = [];
+
+  const numberedItems = nonEmptyLines
+    .map((l) => {
+      const m = l.match(/^(\d+)[.)]\s+(.+)$/);
+      return m ? { id: m[1], text: m[2].trim(), raw: l } : null;
+    })
+    .filter((x): x is { id: string; text: string; raw: string } => Boolean(x));
+
+  const letterItems = nonEmptyLines
+    .map((l) => {
+      const m = l.match(/^([a-z])[.)]\s+(.+)$/i);
+      return m ? { id: m[1].toLowerCase(), text: m[2].trim(), raw: l } : null;
+    })
+    .filter((x): x is { id: string; text: string; raw: string } => Boolean(x));
+
+  // --------------------------------------------------------------------------
+  // RULE 1: writing_project
+  // --------------------------------------------------------------------------
+  const isWritingProject =
+    (/\b(?:create|write a (?:short )?(?:profile|paragraph|essay|letter|email|story|review|summary))\b/i.test(
+      instrLower
+    ) &&
+      numberedItems.length === 0) ||
+    (ctx.sectionCategory === 'project' &&
+      /\b(?:create|write)\b/i.test(instrLower) &&
+      numberedItems.length === 0);
+
+  if (isWritingProject) {
+    const payload: WritingProjectPayload = {
+      model_profile: ctx.sectionModelProfile
+        ? {
+            title: `Model Profile: ${ctx.sectionModelProfile.title}`,
+            text: ctx.sectionModelProfile.text,
+          }
+        : undefined,
+      prompt_hint:
+        nonEmptyLines.join(' ').trim() ||
+        'Write 4–6 sentences based on the instructions above.',
+      placeholder: 'Start writing your response here...',
+    };
+    return {
+      draft: {
+        tempId: nextTempId('act'),
+        sort_order: sortOrder,
+        title: block.title,
+        instruction: block.instruction,
+        activity_type: 'writing_project',
+        grading_mode: 'teacher_review',
+        payload,
+        answer_key: null,
+        confidence: 0.94,
+        warnings,
+        rawBlock: block.rawBlock,
+      },
+    };
+  }
+
+  // --------------------------------------------------------------------------
+  // RULE 2: text_highlight (DECODE)
+  // --------------------------------------------------------------------------
+  if (
+    /\b(?:decode|underline|circle|highlight)\b.*\bthe words?\b/i.test(instrLower) &&
+    nonEmptyLines.length > 0
+  ) {
+    // Extract target words from instruction: "the words her, his, and him"
+    const afterWords = block.instruction.match(/\bthe words?\s+(.+?)\.?$/i)?.[1] ?? '';
+    const targetWords = afterWords
+      .split(/\s*,\s*(?:and|or)\s+|\s*,\s*|\s+(?:and|or)\s+/i)
+      .map((w) => stripMarkdownFormatting(w).replace(/[.!?"'()]+/g, '').trim().toLowerCase())
+      .filter((w) => w.length > 0 && w.length <= 20);
+
+    const passageText = stripMarkdownFormatting(nonEmptyLines.join(' '));
+    const tokens = tokenizeHighlightPassage(passageText);
+    const targetSet = new Set(targetWords);
+    const matchedIndices: string[] = [];
+    const decodeMatches: Array<{ word: string; snippet: string }> = [];
+
+    tokens.forEach((tok) => {
+      const cleanWord = tok.wordCore.toLowerCase();
+      if (targetSet.has(cleanWord)) {
+        matchedIndices.push(String(tok.index));
+        const prevWord = tokens[tok.index - 1]?.raw ?? '';
+        const nextWord = tokens[tok.index + 1]?.raw ?? '';
+        const snippet = [prevWord, tok.raw, nextWord]
+          .filter(Boolean)
+          .join(' ')
+          .replace(/^[.,;:!?]+|[.,;:!?]+$/g, '');
+        decodeMatches.push({ word: cleanWord, snippet: `${cleanWord} ("${snippet}")` });
+      }
+    });
+
+    if (matchedIndices.length === 0) {
+      warnings.push('Không tìm thấy từ mục tiêu khớp trong đoạn văn — vui lòng kiểm tra lại.');
+    }
+
+    const payload: TextHighlightPayload = {
+      text: passageText,
+      target_hint: targetWords.join(', '),
+    };
+    return {
+      draft: {
+        tempId: nextTempId('act'),
+        sort_order: sortOrder,
+        title: block.title,
+        instruction: block.instruction,
+        activity_type: 'text_highlight',
+        grading_mode: 'auto',
+        payload,
+        answer_key: matchedIndices.length > 0 ? matchedIndices : null,
+        confidence: matchedIndices.length > 0 ? 0.96 : 0.78,
+        warnings,
+        rawBlock: block.rawBlock,
+      },
+      decodeMatches,
+    };
+  }
+
+  // --------------------------------------------------------------------------
+  // RULE 3: true_false
+  // --------------------------------------------------------------------------
+  if (/true or false|t\s*\/\s*f/i.test(instrLower) && numberedItems.length >= 2) {
+    const keyMap: Record<string, boolean> = {};
+    const items = numberedItems.map((it) => {
+      let text = it.text;
+      const inlineTf = text.match(/\s*(?:\((T|F|True|False)\)|\[(T|F|True|False)\])\s*$/i);
+      if (inlineTf) {
+        const val = (inlineTf[1] || inlineTf[2]).toLowerCase();
+        keyMap[it.id] = val === 't' || val === 'true';
+        text = text.slice(0, inlineTf.index).trim();
+      } else if (explicitAnswers[it.id]) {
+        const val = explicitAnswers[it.id].toLowerCase();
+        if (val.startsWith('t')) keyMap[it.id] = true;
+        else if (val.startsWith('f')) keyMap[it.id] = false;
+      }
+      return { id: it.id, text: stripMarkdownFormatting(text) };
+    });
+
+    const hasKey = Object.keys(keyMap).length === items.length;
+    if (!hasKey) {
+      warnings.push('Chưa có đáp án Đúng/Sai (answer_key = null) — có thể tích chọn ngay ở màn hình Xem trước.');
+    }
+
+    const payload: TrueFalsePayload = { items };
+    return {
+      draft: {
+        tempId: nextTempId('act'),
+        sort_order: sortOrder,
+        title: block.title,
+        instruction: block.instruction,
+        activity_type: 'true_false',
+        grading_mode: 'auto',
+        payload,
+        answer_key: hasKey ? keyMap : null,
+        confidence: 0.96,
+        warnings,
+        rawBlock: block.rawBlock,
+      },
+    };
+  }
+
+  // --------------------------------------------------------------------------
+  // RULE 4: multi_select
+  // --------------------------------------------------------------------------
+  const hasCheckboxes = nonEmptyLines.some((l) => /\[[\sx✓]?\]/i.test(l));
+  if (
+    (/check\s*\(?[✓x]?\)?|tick|select.*(?:correct|true)\s+sentences?/i.test(instrLower) ||
+      hasCheckboxes) &&
+    numberedItems.length >= 2
+  ) {
+    // Detect max_select from instruction (e.g. "four correct sentences", "3 true sentences")
+    let maxSelect: number | undefined;
+    const countMatch = instrLower.match(
+      /\b(one|two|three|four|five|six|seven|eight|\d+)\s+(?:correct|true)\b/i
+    );
+    if (countMatch) {
+      const raw = countMatch[1].toLowerCase();
+      maxSelect = NUMBER_WORD_MAP[raw] ?? (Number(raw) || undefined);
+    }
+
+    const checkedIds: string[] = [];
+    const items = numberedItems.map((it) => {
+      const isChecked = /\[(?:x|✓)\]/i.test(it.text);
+      if (isChecked) checkedIds.push(it.id);
+      const cleaned = stripMarkdownFormatting(
+        it.text.replace(/\s*\[[\sx✓]?\]\s*/gi, ' ').replace(/\s+/g, ' ').trim()
+      );
+      return { id: it.id, text: cleaned };
+    });
+
+    if (checkedIds.length === 0 && Object.keys(explicitAnswers).length > 0) {
+      Object.keys(explicitAnswers).forEach((k) => {
+        if (/^\d+$/.test(k)) checkedIds.push(k);
+      });
+    }
+
+    if (checkedIds.length === 0) {
+      warnings.push('Chưa có đáp án chọn (answer_key = null) — có thể tích chọn ngay ở màn hình Xem trước.');
+    }
+
+    const payload: MultiSelectPayload = {
+      ...(maxSelect ? { max_select: maxSelect } : {}),
+      items,
+    };
+    return {
+      draft: {
+        tempId: nextTempId('act'),
+        sort_order: sortOrder,
+        title: block.title,
+        instruction: block.instruction,
+        activity_type: 'multi_select',
+        grading_mode: 'auto',
+        payload,
+        answer_key: checkedIds.length > 0 ? checkedIds : null,
+        confidence: 0.95,
+        warnings,
+        rawBlock: block.rawBlock,
+      },
+    };
+  }
+
+  // --------------------------------------------------------------------------
+  // RULE 5: inline_choice
+  // --------------------------------------------------------------------------
+  const parsedSlashItems = numberedItems
+    .map((it) => {
+      const res = parseInlineChoiceLine(it.text);
+      return res ? { id: it.id, ...res } : null;
+    })
+    .filter((x): x is { id: string; template: string; options: [string, string] } => Boolean(x));
+
+  if (
+    (/choose the correct words?|circle the correct/i.test(instrLower) &&
+      parsedSlashItems.length >= 1) ||
+    parsedSlashItems.length >= 2
+  ) {
+    const keyMap: Record<string, string> = {};
+    parsedSlashItems.forEach((it) => {
+      if (explicitAnswers[it.id]) {
+        keyMap[it.id] = explicitAnswers[it.id];
+      }
+    });
+    const hasKey = Object.keys(keyMap).length === parsedSlashItems.length;
+    if (!hasKey) {
+      warnings.push('Chưa có đáp án chọn từ (answer_key = null) — có thể chọn ngay ở màn hình Xem trước.');
+    }
+
+    const payload: InlineChoicePayload = {
+      items: parsedSlashItems,
+    };
+    return {
+      draft: {
+        tempId: nextTempId('act'),
+        sort_order: sortOrder,
+        title: block.title,
+        instruction: block.instruction,
+        activity_type: 'inline_choice',
+        grading_mode: 'auto',
+        payload,
+        answer_key: hasKey ? keyMap : null,
+        confidence: 0.95,
+        warnings,
+        rawBlock: block.rawBlock,
+      },
+    };
+  }
+
+  // --------------------------------------------------------------------------
+  // RULE 6: matching
+  // --------------------------------------------------------------------------
+  const inheritsDecode =
+    /\bmatch\b/i.test(instrLower) &&
+    /from\s+exercise\s+\d+|underlined\s+words?/i.test(instrLower) &&
+    letterItems.length === 0 &&
+    Boolean(ctx.previousDecodeMatches && ctx.previousDecodeMatches.length > 0);
+
+  if (
+    (numberedItems.length >= 2 && letterItems.length >= 2) ||
+    inheritsDecode
+  ) {
+    const leftItems = numberedItems.map((it) => ({
+      id: it.id,
+      text: stripMarkdownFormatting(it.text),
+    }));
+
+    const rightItems = inheritsDecode
+      ? (ctx.previousDecodeMatches ?? []).map((m, idx) => ({
+          id: String.fromCharCode(97 + idx),
+          text: m.snippet,
+        }))
+      : letterItems.map((it) => ({
+          id: it.id,
+          text: stripMarkdownFormatting(it.text),
+        }));
+
+    if (inheritsDecode) {
+      warnings.push(
+        `Đã tự động kế thừa ${rightItems.length} từ gạch chân từ bài DECODE ngay phía trước làm cột phải.`
+      );
+    }
+
+    const keyMap: Record<string, string> = {};
+    leftItems.forEach((l) => {
+      if (explicitAnswers[l.id]) {
+        keyMap[l.id] = explicitAnswers[l.id].toLowerCase();
+      }
+    });
+    const hasKey = Object.keys(keyMap).length === leftItems.length;
+    if (!hasKey) {
+      warnings.push('Chưa có đáp án nối cặp (answer_key = null).');
+    }
+
+    const payload: MatchingPayload = {
+      left_items: leftItems,
+      right_items: rightItems,
+    };
+    return {
+      draft: {
+        tempId: nextTempId('act'),
+        sort_order: sortOrder,
+        title: block.title,
+        instruction: block.instruction,
+        activity_type: 'matching',
+        grading_mode: 'auto',
+        payload,
+        answer_key: hasKey ? keyMap : null,
+        confidence: 0.95,
+        warnings,
+        rawBlock: block.rawBlock,
+      },
+    };
+  }
+
+  // --------------------------------------------------------------------------
+  // RULE 7: ordering (auto vs opinion_only)
+  // --------------------------------------------------------------------------
+  const isOrderingInstruction =
+    /put.*in\s+(?:the\s+)?(?:correct\s+)?order|\bin\s+order\b|order.*from|\brank\b/i.test(
+      instrLower
+    );
+  if (isOrderingInstruction || (letterItems.length >= 3 && numberedItems.length === 0)) {
+    const isOpinion =
+      /from\s+hardest\s+to\s+easiest|from\s+most\s+.+\s+to\s+least|your\s+opinion|think\s+about/i.test(
+        instrLower
+      );
+
+    let topLabel: string | undefined;
+    let bottomLabel: string | undefined;
+    const scaleMatch = block.instruction.match(/\bfrom\s+([a-z\s]+?)\s+to\s+([a-z\s]+?)(?:[.!?]|$)/i);
+    if (scaleMatch) {
+      const cap = (s: string) => s.trim().charAt(0).toUpperCase() + s.trim().slice(1);
+      topLabel = cap(scaleMatch[1]);
+      bottomLabel = cap(scaleMatch[2]);
+    }
+
+    let items: Array<{ id: string; label?: string; text: string }> = [];
+    if (letterItems.length >= 2) {
+      items = letterItems.map((it) => ({
+        id: it.id,
+        label: it.id,
+        text: stripMarkdownFormatting(it.text),
+      }));
+    } else if (numberedItems.length >= 2) {
+      items = numberedItems.map((it) => ({
+        id: it.id,
+        text: stripMarkdownFormatting(it.text),
+      }));
+    } else {
+      // Split inline italicized items: *saying goodbye to Sicily* *seeing the cabin...*
+      const joined = nonEmptyLines.join(' ');
+      const italicChunks = Array.from(joined.matchAll(/\*([^*]+)\*/g))
+        .map((m) => m[1].trim())
+        .filter(Boolean);
+      if (italicChunks.length >= 2) {
+        items = italicChunks.map((txt, idx) => ({ id: String(idx + 1), text: txt }));
+      } else {
+        items = nonEmptyLines.map((l, idx) => ({
+          id: String(idx + 1),
+          text: stripMarkdownFormatting(l.replace(/^[-•*]\s*/, '')),
+        }));
+      }
+    }
+
+    const gradingMode: ReadingGradingMode = isOpinion ? 'opinion_only' : 'auto';
+    if (!isOpinion) {
+      warnings.push('Chưa có thứ tự đáp án (answer_key = null) — có thể sắp xếp sẵn ở màn hình Xem trước.');
+    }
+
+    const payload: OrderingPayload = {
+      ...(topLabel ? { top_label: topLabel } : {}),
+      ...(bottomLabel ? { bottom_label: bottomLabel } : {}),
+      items,
+    };
+    return {
+      draft: {
+        tempId: nextTempId('act'),
+        sort_order: sortOrder,
+        title: block.title,
+        instruction: block.instruction,
+        activity_type: 'ordering',
+        grading_mode: gradingMode,
+        payload,
+        answer_key: null,
+        confidence: 0.94,
+        warnings,
+        rawBlock: block.rawBlock,
+      },
+    };
+  }
+
+  // --------------------------------------------------------------------------
+  // RULE 8: fill_word_bank (replace_underlined | cloze_passage | sentence_list)
+  // --------------------------------------------------------------------------
+  const hasUnderlined = nonEmptyLines.some((l) => /<u>.+?<\/u>/i.test(l));
+  const hasBlanks = nonEmptyLines.some((l) => /_{3,}|\{\{\d+\}\}/.test(l));
+  const isFillInstruction =
+    /complete the (?:sentences?|text|passage|dialogue|story)|replace the underlined|fill in/i.test(
+      instrLower
+    );
+
+  if (isFillInstruction || hasUnderlined || hasBlanks) {
+    // Extract Word Bank (from instruction or top line of body)
+    let wordBank = extractWordBankFromInstruction(block.instruction);
+    let contentLines = [...nonEmptyLines];
+
+    if (wordBank.length === 0 && contentLines.length > 0) {
+      const topBank = parseWordBankLine(contentLines[0]);
+      if (topBank && topBank.length >= 2) {
+        wordBank = topBank;
+        contentLines = contentLines.slice(1);
+      }
+    }
+
+    // Extract optional example_text between word bank and question 1
+    let exampleText: string | undefined;
+    const firstNumIdx = contentLines.findIndex((l) => /^1[.)]\s+/.test(l));
+    if (firstNumIdx > 0 && !/\{\{\d+\}\}|_{3,}/.test(contentLines[0])) {
+      exampleText = contentLines.slice(0, firstNumIdx).join(' ').trim();
+      contentLines = contentLines.slice(firstNumIdx);
+    }
+
+    const contentNumbered = contentLines
+      .map((l) => {
+        const m = l.match(/^(\d+)[.)]\s+(.+)$/);
+        return m ? { id: m[1], text: m[2].trim() } : null;
+      })
+      .filter((x): x is { id: string; text: string } => Boolean(x));
+
+    // Variant A: replace_underlined
+    if (hasUnderlined || /replace the underlined/i.test(instrLower)) {
+      const items = contentNumbered.map((it) => ({
+        id: it.id,
+        text: it.text, // Keep <u>...</u> intact!
+      }));
+      const reusable = wordBank.length > 0 && items.length > wordBank.length;
+      if (reusable) warnings.push('Tự nhận diện Word Bank dùng lại nhiều lần (reusable = true).');
+      warnings.push('Chưa có đáp án điền từ (answer_key = null).');
+      const payload: FillWordBankPayload = {
+        variant: 'replace_underlined',
+        reusable,
+        word_bank: wordBank,
+        ...(exampleText ? { example_text: exampleText } : {}),
+        items,
+      };
+      return {
+        draft: {
+          tempId: nextTempId('act'),
+          sort_order: sortOrder,
+          title: block.title,
+          instruction: block.instruction,
+          activity_type: 'fill_word_bank',
+          grading_mode: 'auto',
+          payload,
+          answer_key: null,
+          confidence: 0.95,
+          warnings,
+          rawBlock: block.rawBlock,
+        },
+      };
+    }
+
+    // Variant B: cloze_passage (continuous text with {{1}}..{{N}} or multiple ___ and not a numbered list)
+    if (contentNumbered.length === 0) {
+      let passage = contentLines.join('\n').trim();
+      let autoIdx = 0;
+      if (!/\{\{\d+\}\}/.test(passage) && /_{3,}/.test(passage)) {
+        passage = passage.replace(/_{3,}/g, () => {
+          autoIdx += 1;
+          return `{{${autoIdx}}}`;
+        });
+      }
+      const blankIds = Array.from(passage.matchAll(/\{\{(\d+)\}\}/g)).map((m) => m[1]);
+      const reusable = wordBank.length > 0 && blankIds.length > wordBank.length;
+      if (reusable) warnings.push('Tự nhận diện Word Bank dùng lại nhiều lần (reusable = true).');
+      warnings.push('Chưa có đáp án điền đoạn văn (answer_key = null).');
+
+      const payload: FillWordBankPayload = {
+        variant: 'cloze_passage',
+        reusable,
+        word_bank: wordBank,
+        ...(exampleText ? { example_text: exampleText } : {}),
+        passage,
+        blank_ids: blankIds,
+      };
+      return {
+        draft: {
+          tempId: nextTempId('act'),
+          sort_order: sortOrder,
+          title: block.title,
+          instruction: block.instruction,
+          activity_type: 'fill_word_bank',
+          grading_mode: 'auto',
+          payload,
+          answer_key: null,
+          confidence: 0.94,
+          warnings,
+          rawBlock: block.rawBlock,
+        },
+      };
+    }
+
+    // Variant C: sentence_list
+    const items = contentNumbered.map((it) => ({
+      id: it.id,
+      text: stripMarkdownFormatting(it.text),
+    }));
+    const reusable = wordBank.length > 0 && items.length > wordBank.length;
+    if (reusable) warnings.push('Tự nhận diện Word Bank dùng lại nhiều lần (reusable = true).');
+    warnings.push('Chưa có đáp án điền từ (answer_key = null).');
+
+    const payload: FillWordBankPayload = {
+      variant: 'sentence_list',
+      reusable,
+      word_bank: wordBank,
+      ...(exampleText ? { example_text: exampleText } : {}),
+      items,
+    };
+    return {
+      draft: {
+        tempId: nextTempId('act'),
+        sort_order: sortOrder,
+        title: block.title,
+        instruction: block.instruction,
+        activity_type: 'fill_word_bank',
+        grading_mode: 'auto',
+        payload,
+        answer_key: null,
+        confidence: 0.94,
+        warnings,
+        rawBlock: block.rawBlock,
+      },
+    };
+  }
+
+  // --------------------------------------------------------------------------
+  // RULE 9: short_answer (dialogue / communicate / research / model profile / open Qs)
+  // --------------------------------------------------------------------------
+  const dialogueLines = nonEmptyLines
+    .map((l) => {
+      const m = l.match(/^(?:\*{0,2}(?:Speaker\s+)?([AB])\*{0,2})\s*:\s*(.+)$/i);
+      return m ? { speaker: m[1].toUpperCase(), text: stripMarkdownFormatting(m[2]) } : null;
+    })
+    .filter((x): x is { speaker: string; text: string } => Boolean(x));
+
+  if (dialogueLines.length >= 2) {
+    const asksAgree = /agree\s+with\s+most|speaker\s+a\s+or\s+speaker\s+b/i.test(instrLower);
+    const payload: ShortAnswerPayload = {
+      dialogue_lines: dialogueLines,
+      ...(asksAgree
+        ? {
+            choice_prompt: {
+              label: 'Who do you agree with most?',
+              options: ['Speaker A', 'Speaker B'],
+            },
+          }
+        : {}),
+      questions: [
+        {
+          id: 'why',
+          prompt: asksAgree
+            ? 'Why do you agree? (Optional short explanation)'
+            : 'Write your response:',
+          placeholder: 'Write 1–2 sentences explaining your choice...',
+        },
+      ],
+    };
+    return {
+      draft: {
+        tempId: nextTempId('act'),
+        sort_order: sortOrder,
+        title: block.title,
+        instruction: block.instruction,
+        activity_type: 'short_answer',
+        grading_mode: 'opinion_only',
+        payload,
+        answer_key: null,
+        confidence: 0.94,
+        warnings,
+        rawBlock: block.rawBlock,
+      },
+    };
+  }
+
+  const isCommunicate =
+    /\bcommunicate\b|with a partner|discuss.*with/i.test(instrLower);
+  if (isCommunicate) {
+    const payload: ShortAnswerPayload = {
+      questions: [
+        {
+          id: 'notes',
+          prompt: 'Speaking notes (Ghi chú ý chính trước khi thảo luận trên lớp):',
+          placeholder: 'Write key ideas you want to share...',
+        },
+      ],
+      checklist_label: 'Em đã hoàn thành phần thảo luận với giáo viên/bạn học',
+    };
+    return {
+      draft: {
+        tempId: nextTempId('act'),
+        sort_order: sortOrder,
+        title: block.title,
+        instruction: block.instruction,
+        activity_type: 'short_answer',
+        grading_mode: 'opinion_only',
+        payload,
+        answer_key: null,
+        confidence: 0.92,
+        warnings,
+        rawBlock: block.rawBlock,
+      },
+    };
+  }
+
+  // Check if this is a Model Profile reading block inside Project (e.g. "1 Read this short profile of Charlie Chaplin")
+  const isModelProfileBlock =
+    ctx.sectionCategory === 'project' &&
+    /\bread\b.*\bprofile\b/i.test(instrLower) &&
+    numberedItems.length === 0 &&
+    nonEmptyLines.length > 0;
+
+  if (isModelProfileBlock) {
+    const profileTitleMatch = block.instruction.match(/profile\s+of\s+([A-Z][a-zA-Z\s'-]+)/i);
+    const firstIsShortHeading = nonEmptyLines.length >= 2 && nonEmptyLines[0].length <= 45;
+    const profileTitle =
+      profileTitleMatch?.[1]?.trim() ||
+      (firstIsShortHeading ? stripMarkdownFormatting(nonEmptyLines[0]) : 'Model Profile');
+    const profileText = stripMarkdownFormatting(
+      (firstIsShortHeading ? nonEmptyLines.slice(1) : nonEmptyLines).join(' ')
+    );
+
+    const payload: ShortAnswerPayload = {
+      reading_box: { title: profileTitle, text: profileText },
+      questions: [],
+    };
+    return {
+      draft: {
+        tempId: nextTempId('act'),
+        sort_order: sortOrder,
+        title: block.title,
+        instruction: block.instruction,
+        activity_type: 'short_answer',
+        grading_mode: 'teacher_review',
+        payload,
+        answer_key: null,
+        confidence: 0.9,
+        warnings,
+        rawBlock: block.rawBlock,
+      },
+      extractedModelProfile: { title: profileTitle, text: profileText },
+    };
+  }
+
+  // Default short_answer
+  const questions =
+    numberedItems.length > 0
+      ? numberedItems.map((it) => ({
+          id: it.id,
+          prompt: `${it.id}. ${stripMarkdownFormatting(it.text)}`,
+        }))
+      : nonEmptyLines.length > 0
+        ? nonEmptyLines.map((l, idx) => ({
+            id: String(idx + 1),
+            prompt: stripMarkdownFormatting(l),
+          }))
+        : [
+            {
+              id: '1',
+              prompt: 'Your answer:',
+              placeholder: 'Write your answer here...',
+            },
+          ];
+
+  const payload: ShortAnswerPayload = { questions };
+  return {
+    draft: {
+      tempId: nextTempId('act'),
+      sort_order: sortOrder,
+      title: block.title,
+      instruction: block.instruction,
+      activity_type: 'short_answer',
+      grading_mode: 'teacher_review',
+      payload,
+      answer_key: null,
+      confidence: 0.88,
+      warnings,
+      rawBlock: block.rawBlock,
+    },
+  };
+}
+
+// ============================================================================
+// JSON INPUT PARSER FOR EXTENSIVE READING
+// ============================================================================
+
+function parseReadingJsonInput(raw: string): ParsedReadingBookDraft {
+  const parsed = safeParseLooseJson<Record<string, unknown> | unknown[]>(raw);
+  if (!parsed.ok) {
+    throw new Error(parsed.error);
+  }
+
+  const globalWarnings = [...parsed.warnings];
+  const root = parsed.data;
+  const isArr = Array.isArray(root);
+  const rawSections = (
+    isArr ? root : Array.isArray((root as Record<string, unknown>).sections) ? (root as Record<string, unknown>).sections : []
+  ) as Array<Record<string, unknown>>;
+
+  if (rawSections.length === 0) {
+    throw new Error('JSON không có mảng "sections" hợp lệ nào.');
+  }
+
+  const sections: ParsedReadingSectionDraft[] = rawSections.map((s, sIdx) => {
+    const title = String(s.title ?? `Section ${sIdx + 1}`).trim();
+    const category = classifySectionCategory(
+      String(s.category ?? title),
+      'chapter_check'
+    );
+    const rawActs = (Array.isArray(s.activities) ? s.activities : []) as Array<
+      Record<string, unknown>
+    >;
+    const activities: ParsedReadingActivityDraft[] = rawActs.map((a, aIdx) => {
+      const activity_type = (String(a.activity_type ?? 'short_answer') as ReadingActivityType);
+      const grading_mode = (String(
+        a.grading_mode ??
+          (activity_type === 'short_answer' || activity_type === 'writing_project'
+            ? 'teacher_review'
+            : 'auto')
+      ) as ReadingGradingMode);
+      const answer_key = (a.answer_key ?? null) as ReadingAnswerKey;
+      const actWarnings: string[] = [];
+      if (grading_mode === 'auto' && !answer_key) {
+        actWarnings.push('Bài tự chấm chưa có answer_key.');
+      }
+      return {
+        tempId: nextTempId('act'),
+        sort_order: typeof a.sort_order === 'number' ? a.sort_order : aIdx + 1,
+        title: String(a.title ?? `Exercise ${aIdx + 1}`).trim(),
+        instruction: String(a.instruction ?? '').trim(),
+        activity_type,
+        grading_mode,
+        payload: (a.payload ?? {}) as ReadingActivityPayload,
+        answer_key,
+        confidence: 1,
+        warnings: actWarnings,
+        rawBlock: JSON.stringify(a, null, 2),
+      };
+    });
+
+    return {
+      tempId: nextTempId('sec'),
+      category,
+      title,
+      sort_order: typeof s.sort_order === 'number' ? s.sort_order : sIdx + 1,
+      is_unlocked: s.is_unlocked !== false,
+      activities,
+    };
+  });
+
+  const obj = isArr ? {} : (root as Record<string, unknown>);
+  return {
+    title: String(obj.title ?? 'Sách Đọc mở rộng mới').trim(),
+    level: String(obj.level ?? 'Graded Reader • A2 / B1').trim(),
+    description: String(obj.description ?? '').trim(),
+    sections,
+    globalWarnings,
+  };
+}
+
+// ============================================================================
+// MAIN ENTRY POINT: parseReadingBulkInput
+// ============================================================================
+
+export function parseReadingBulkInput(
+  rawInput: string,
+  meta?: { fallbackTitle?: string; fallbackLevel?: string }
+): ParsedReadingBookDraft {
+  const format = detectInputFormat(rawInput);
+  if (format === 'json') {
+    return parseReadingJsonInput(rawInput);
+  }
+
+  const cleaned = cleanOcrMarkdown(rawInput);
+  if (!cleaned) {
+    throw new Error('Vui lòng dán nội dung Text, Markdown hoặc JSON trước khi phân tích.');
+  }
+
+  const lines = cleaned.split('\n');
+  const globalWarnings: string[] = [];
+
+  // 1. Tách thành các raw section candidates
+  interface RawSectionChunk {
+    rawHeading: string;
+    headingLevel: number;
+    lines: string[];
+  }
+
+  const chunks: RawSectionChunk[] = [];
+  let detectedBookTitle = meta?.fallbackTitle?.trim() || '';
+  let current: RawSectionChunk | null = null;
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const header = isSectionHeaderLine(line);
+    if (header.isHeader) {
+      // Check if very first H1 is the book title (e.g. "# Ellis Island")
+      if (
+        chunks.length === 0 &&
+        !current &&
+        header.level === 1 &&
+        !CONTAINER_HEADING_RE.test(stripMarkdownFormatting(header.rawText)) &&
+        !/^(?:chapter|unit|part|think ahead|focus on|discussion|project)/i.test(
+          stripMarkdownFormatting(header.rawText)
+        )
+      ) {
+        detectedBookTitle = stripMarkdownFormatting(header.rawText);
+        continue;
+      }
+
+      if (current) chunks.push(current);
+      current = { rawHeading: header.rawText, headingLevel: header.level, lines: [] };
+    } else {
+      if (!current) {
+        if (line.trim()) {
+          current = { rawHeading: 'Think Ahead', headingLevel: 2, lines: [line] };
+        }
+      } else {
+        current.lines.push(line);
+      }
+    }
+  }
+  if (current) chunks.push(current);
+
+  // 2. Bỏ qua container headings rỗng (# ACTIVITIES, # Chapter Check) và build ParsedReadingSectionDraft[]
+  const sections: ParsedReadingSectionDraft[] = [];
+  let categoryHint: ReadingSectionCategory | undefined;
+
+  for (const ch of chunks) {
+    const plainHeading = stripMarkdownFormatting(ch.rawHeading);
+    const hasBody = ch.lines.some((l) => l.trim().length > 0);
+    const { title, inlineInstruction } = normalizeSectionTitle(ch.rawHeading);
+
+    if (!hasBody && !inlineInstruction && CONTAINER_HEADING_RE.test(plainHeading)) {
+      if (/chapter\s+check/i.test(plainHeading)) categoryHint = 'chapter_check';
+      continue;
+    }
+
+    if (!hasBody && !inlineInstruction) {
+      // Skip any other empty container heading
+      continue;
+    }
+
+    const category = classifySectionCategory(title, categoryHint);
+    const rawBlocks = splitSectionIntoActivities(title, inlineInstruction, ch.lines);
+
+    const activities: ParsedReadingActivityDraft[] = [];
+    const ctx: ActivityParseContext = { sectionCategory: category };
+
+    for (let bIdx = 0; bIdx < rawBlocks.length; bIdx++) {
+      const res = parseSingleActivityBlock(rawBlocks[bIdx], activities.length + 1, ctx);
+      if (res.decodeMatches && res.decodeMatches.length > 0) {
+        ctx.previousDecodeMatches = res.decodeMatches;
+      }
+      if (res.extractedModelProfile) {
+        ctx.sectionModelProfile = res.extractedModelProfile;
+      }
+
+      // Project special merge: If previous activity was "1 Read this short profile..." (reading_box with 0 questions)
+      // and current activity is "2 Answer the questions..." (short_answer with questions), merge them!
+      const prev = activities[activities.length - 1];
+      if (
+        category === 'project' &&
+        prev &&
+        prev.activity_type === 'short_answer' &&
+        (prev.payload as ShortAnswerPayload).reading_box &&
+        ((prev.payload as ShortAnswerPayload).questions?.length ?? 0) === 0 &&
+        res.draft.activity_type === 'short_answer' &&
+        ((res.draft.payload as ShortAnswerPayload).questions?.length ?? 0) > 0
+      ) {
+        const mergedPayload: ShortAnswerPayload = {
+          reading_box: (prev.payload as ShortAnswerPayload).reading_box,
+          questions: (res.draft.payload as ShortAnswerPayload).questions,
+        };
+        prev.title = 'Exercises 1–2 (Model Profile)';
+        prev.instruction = `${prev.instruction} ${res.draft.instruction}`.trim();
+        prev.payload = mergedPayload;
+        prev.rawBlock = `${prev.rawBlock}\n\n${res.draft.rawBlock}`;
+        continue;
+      }
+
+      activities.push(res.draft);
+    }
+
+    if (activities.length > 0) {
+      sections.push({
+        tempId: nextTempId('sec'),
+        category,
+        title,
+        sort_order: sections.length + 1,
+        is_unlocked: true,
+        activities,
+      });
+    }
+  }
+
+  if (sections.length === 0) {
+    throw new Error(
+      'Không nhận diện được chương hoặc bài tập nào từ văn bản đã dán. Vui lòng thêm tiêu đề dạng "## Chapter 1" hoặc xem mẫu chuẩn.'
+    );
+  }
+
+  return {
+    title: detectedBookTitle || 'Sách Đọc mở rộng mới',
+    level: meta?.fallbackLevel?.trim() || 'Graded Reader • A2 / B1',
+    description: `Nhập tự động gồm ${sections.length} mục và ${sections.reduce(
+      (s, sec) => s + sec.activities.length,
+      0
+    )} bài tập.`,
+    sections,
+    globalWarnings,
+  };
+}
+
+/**
+ * Chuyển đổi an toàn 1 Activity sang dạng bài khác ngay trên màn hình Xem trước (Bước 2).
+ */
+export function convertReadingActivityType(
+  draft: ParsedReadingActivityDraft,
+  nextType: ReadingActivityType
+): ParsedReadingActivityDraft {
+  if (draft.activity_type === nextType) return draft;
+
+  // Extract existing items/lines generically so teacher doesn't lose text when switching types
+  const extractedLines: string[] = [];
+  const p = draft.payload as Record<string, unknown>;
+  if (Array.isArray(p.items)) {
+    for (const it of p.items as Array<{ text?: string; template?: string }>) {
+      const txt = (it.text ?? it.template ?? '').trim();
+      if (txt) extractedLines.push(txt);
+    }
+  } else if (Array.isArray(p.questions)) {
+    for (const q of p.questions as Array<{ prompt?: string }>) {
+      if (q.prompt) extractedLines.push(q.prompt.replace(/^\d+[.)]\s*/, '').trim());
+    }
+  } else if (Array.isArray(p.left_items)) {
+    for (const l of p.left_items as Array<{ text?: string }>) {
+      if (l.text) extractedLines.push(l.text.trim());
+    }
+  } else if (typeof p.text === 'string' && p.text.trim()) {
+    extractedLines.push(p.text.trim());
+  } else if (typeof p.passage === 'string' && p.passage.trim()) {
+    extractedLines.push(p.passage.trim());
+  }
+
+  if (extractedLines.length === 0) {
+    extractedLines.push('Sentence 1', 'Sentence 2');
+  }
+
+  let nextPayload: ReadingActivityPayload;
+  let nextGrading: ReadingGradingMode = 'auto';
+
+  switch (nextType) {
+    case 'true_false':
+      nextPayload = {
+        items: extractedLines.map((text, i) => ({ id: String(i + 1), text })),
+      };
+      break;
+    case 'multi_select':
+      nextPayload = {
+        items: extractedLines.map((text, i) => ({ id: String(i + 1), text })),
+      };
+      break;
+    case 'fill_word_bank':
+      nextPayload = {
+        variant: 'sentence_list',
+        reusable: false,
+        word_bank: ['word1', 'word2'],
+        items: extractedLines.map((text, i) => ({ id: String(i + 1), text })),
+      };
+      break;
+    case 'ordering':
+      nextPayload = {
+        items: extractedLines.map((text, i) => ({
+          id: String.fromCharCode(97 + i),
+          label: String.fromCharCode(97 + i),
+          text,
+        })),
+      };
+      break;
+    case 'matching':
+      nextPayload = {
+        left_items: extractedLines.map((text, i) => ({ id: String(i + 1), text })),
+        right_items: extractedLines.map((_, i) => ({
+          id: String.fromCharCode(97 + i),
+          text: `Option ${String.fromCharCode(65 + i)}`,
+        })),
+      };
+      break;
+    case 'inline_choice':
+      nextPayload = {
+        items: extractedLines.map((line, i) => {
+          const parsed = parseInlineChoiceLine(line);
+          if (parsed) return { id: String(i + 1), ...parsed };
+          return {
+            id: String(i + 1),
+            template: `${line} {{option1|option2}}`,
+            options: ['option1', 'option2'] as [string, string],
+          };
+        }),
+      };
+      break;
+    case 'text_highlight':
+      nextPayload = {
+        text: extractedLines.join(' '),
+        target_hint: '',
+      };
+      break;
+    case 'writing_project':
+      nextGrading = 'teacher_review';
+      nextPayload = {
+        prompt_hint: extractedLines.join(' '),
+        placeholder: 'Write your response here...',
+      };
+      break;
+    default:
+      nextGrading = 'teacher_review';
+      nextPayload = {
+        questions: extractedLines.map((prompt, i) => ({
+          id: String(i + 1),
+          prompt: `${i + 1}. ${prompt}`,
+        })),
+      };
+      break;
+  }
+
+  return {
+    ...draft,
+    activity_type: nextType,
+    grading_mode: nextGrading,
+    payload: nextPayload,
+    answer_key: null,
+  };
+}
+
+export const SAMPLE_READING_MARKDOWN = `# Ellis Island
+
+## Think Ahead
+1 Read the back cover and check ($\\checkmark$) the true sentences.
+1. Rosalia moves to America. [✓]
+2. Rosalia was born in 1910. [ ]
+3. Rosalia travels across the Atlantic on a ship. [✓]
+
+## CHAPTER 1 Are the sentences true or false?
+1. Rosalia is looking in the boxes because she moved to a new apartment. (T)
+2. Rosalia often looks at her old red sketchbook. (F)
+
+## CHAPTER 2 Complete the sentences with the correct words.
+*1908* *in winter* *three weeks*
+1. The ship from Sicily to New York took about _________.
+2. People in Sicily were poorer after the earthquake of _________.
+3. Traveling across the Atlantic was more dangerous _________.
+
+## CHAPTER 7 Choose the correct words.
+1. Rosalia's family traveled in *first-class / steerage* cabins.
+2. The ferry took them to Ellis Island / Manhattan Island.`;
+
+export const SAMPLE_READING_JSON = JSON.stringify(
+  {
+    title: 'Sample Graded Reader',
+    level: 'Graded Reader • A2 / B1',
+    description: 'Bộ bài tập đọc hiểu mẫu nhập từ JSON.',
+    sections: [
+      {
+        category: 'chapter_check',
+        title: 'Chapter 1',
+        activities: [
+          {
+            title: 'Chapter 1 Check',
+            instruction: 'Are the sentences true or false?',
+            activity_type: 'true_false',
+            grading_mode: 'auto',
+            payload: {
+              items: [
+                { id: '1', text: 'The main character lives in New York.' },
+                { id: '2', text: 'She traveled by train.' },
+              ],
+            },
+            answer_key: { '1': true, '2': false },
+          },
+        ],
+      },
+    ],
+  },
+  null,
+  2
+);

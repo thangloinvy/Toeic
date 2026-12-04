@@ -39,6 +39,7 @@ import { ConfirmModal } from '../ui/ConfirmModal';
 import { Modal } from '../ui/Modal';
 import { HighlightVocabContainer } from '../vocab/HighlightVocabContainer';
 import { QuickAddVocabDraft, QuickAddVocabModal } from '../vocab/QuickAddVocabModal';
+import { SmartBulkImportModal } from '../SmartBulkImportModal';
 
 interface TeacherReadingTabProps {
   teacherId: string;
@@ -84,6 +85,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
   const [savingKeyId, setSavingKeyId] = useState<string | null>(null);
 
   // Add Book / Add Section Modals
+  const [smartImportOpen, setSmartImportOpen] = useState(false);
   const [bookModalOpen, setBookModalOpen] = useState(false);
   const [newBookTitle, setNewBookTitle] = useState('');
   const [newBookLevel, setNewBookLevel] = useState('Graded Reader • A2 / B1');
@@ -447,6 +449,15 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
               <span>Xem thử (Preview)</span>
             </button>
           ) : null}
+
+          <button
+            type="button"
+            onClick={() => setSmartImportOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-xs sm:text-sm font-semibold text-white shadow-2xs"
+          >
+            <Sparkles className="w-4 h-4" />
+            <span>+ Nhập hàng loạt (Text / MD / JSON)</span>
+          </button>
 
           <button
             type="button"
@@ -1232,6 +1243,27 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
           onNotify('Đã xóa đầu sách.', 'info');
         }}
         onCancel={() => setDeleteBookTarget(null)}
+      />
+
+      <SmartBulkImportModal
+        open={smartImportOpen}
+        onClose={() => setSmartImportOpen(false)}
+        domain="reading"
+        teacherId={teacherId}
+        existingBooks={books}
+        defaultTargetBookId={selectedBook?.id ?? null}
+        onNotify={onNotify}
+        onImportedReading={async (res) => {
+          await onReloadWorkspace();
+          setSelectedBookId(res.book.id);
+          setSubTab('editor');
+          onNotify(
+            res.mode === 'new_book'
+              ? `Đã tạo thành công sách "${res.book.title}" gồm ${res.sectionsAdded} mục và ${res.activitiesAdded} bài tập!`
+              : `Đã thêm ${res.sectionsAdded} mục (${res.activitiesAdded} bài tập) vào sách "${res.book.title}"!`,
+            'success'
+          );
+        }}
       />
 
       <QuickAddVocabModal

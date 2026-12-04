@@ -1,0 +1,1312 @@
+import React, { useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
+  CheckCircle2,
+  Code2,
+  Copy,
+  FileText,
+  Plus,
+  Sparkles,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react';
+import { dataService } from '../services/dataService';
+import {
+  AnswerOption,
+  FillWordBankPayload,
+  InlineChoicePayload,
+  MatchingPayload,
+  MultiSelectPayload,
+  OrderingPayload,
+  READING_ACTIVITY_TYPE_LABELS,
+  READING_CATEGORY_LABELS,
+  ReadingActivityType,
+  ReadingBookRecord,
+  ReadingGradingMode,
+  ReadingSectionCategory,
+  ShortAnswerPayload,
+  TextHighlightPayload,
+  ToeicPart,
+  TrueFalsePayload,
+  getChoicesForPart,
+} from '../types';
+import { detectInputFormat } from '../utils/bulkInputNormalizer';
+import { DraftQuestionInput } from '../utils/bulkParser';
+import {
+  ParsedReadingActivityDraft,
+  ParsedReadingBookDraft,
+  SAMPLE_READING_JSON,
+  SAMPLE_READING_MARKDOWN,
+  convertReadingActivityType,
+  parseReadingBulkInput,
+} from '../utils/readingBulkParser';
+import {
+  SAMPLE_TOEIC_JSON,
+  SAMPLE_TOEIC_MARKDOWN,
+  parseToeicBulkSmart,
+} from '../utils/toeicBulkParser';
+import { Modal } from './ui/Modal';
+
+export interface ReadingBulkImportSuccess {
+  book: ReadingBookRecord;
+  sectionsAdded: number;
+  activitiesAdded: number;
+  mode: 'new_book' | 'append_book';
+}
+
+interface SmartBulkImportModalProps {
+  open: boolean;
+  onClose: () => void;
+  domain: 'reading' | 'toeic';
+  // Reading-specific props
+  teacherId?: string;
+  existingBooks?: ReadingBookRecord[];
+  defaultTargetBookId?: string | null;
+  onImportedReading?: (res: ReadingBulkImportSuccess) => Promise<void> | void;
+  // TOEIC-specific props
+  defaultAudioBaseUrl?: string;
+  onImportedToeic?: (
+    questions: DraftQuestionInput[],
+    mode: 'append' | 'replace'
+  ) => void;
+  onNotify?: (msg: string, type?: 'success' | 'info' | 'error') => void;
+}
+
+const ALL_ACTIVITY_TYPES: ReadingActivityType[] = [
+  'multi_select',
+  'true_false',
+  'fill_word_bank',
+  'ordering',
+  'matching',
+  'inline_choice',
+  'text_highlight',
+  'short_answer',
+  'writing_project',
+];
+
+const ALL_CATEGORIES: ReadingSectionCategory[] = [
+  'pre_reading',
+  'chapter_check',
+  'vocabulary',
+  'language',
+  'discussion',
+  'project',
+];
+
+const GRADING_MODE_LABELS: Record<ReadingGradingMode, string> = {
+  auto: 'Tự chấm (Auto)',
+  teacher_review: 'GV nhận xét',
+  opinion_only: 'Quan điểm (không chấm sai)',
+};
+
+export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
+  open,
+  onClose,
+  domain,
+  teacherId = 'demo-teacher',
+  existingBooks = [],
+  defaultTargetBookId = null,
+  onImportedReading,
+  defaultAudioBaseUrl,
+  onImportedToeic,
+  onNotify,
+}) => {
+  const [step, setStep] = useState<'input' | 'preview'>('input');
+  const [rawText, setRawText] = useState('');
+  const [showSampleBox, setShowSampleBox] = useState(false);
+  const [parseError, setParseError] = useState('');
+  const [isDragging, setIsDragging] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  // Reading target mode
+  const [readingTargetMode, setReadingTargetMode] = useState<'new_book' | 'append_book'>('new_book');
+  const [targetBookId, setTargetBookId] = useState<string>(
+    defaultTargetBookId || existingBooks[0]?.id || ''
+  );
+  const [bookTitleInput, setBookTitleInput] = useState('');
+  const [bookLevelInput, setBookLevelInput] = useState('Graded Reader • A2 / B1');
+  const [bookDescInput, setBookDescInput] = useState('');
+
+  // Reading preview draft
+  const [readingDraft, setReadingDraft] = useState<ParsedReadingBookDraft | null>(null);
+  const [openRawBlocks, setOpenRawBlocks] = useState<Record<string, boolean>>({});
+  const [newChipDrafts, setNewChipDrafts] = useState<Record<string, string>>({});
+
+  // TOEIC preview draft
+  const [toeicQuestions, setToeicQuestions] = useState<DraftQuestionInput[]>([]);
+  const [toeicWarnings, setToeicWarnings] = useState<string[]>([]);
+  const [toeicMergeMode, setToeicMergeMode] = useState<'append' | 'replace'>('append');
+
+  // Live detection pill
+  const liveDetection = useMemo(() => {
+    const trimmed = rawText.trim();
+    if (!trimmed) return null;
+    const fmt = detectInputFormat(trimmed);
+    if (domain === 'reading') {
+      if (fmt === 'json') {
+        const secMatches = (trimmed.match(/"activities"\s*:/g) ?? []).length;
+        return `Nhận diện định dạng: JSON · Ước tính ${secMatches || '?'} mục`;
+      }
+      const headMatches = (
+        trimmed.match(/^(?:#{1,3}\s+|(?:CHAPTER|UNIT|PART)\s+\d+|Think Ahead|Focus on Vocabulary|Focus on Language|Discussion|Project)/gim) ??
+        []
+      ).length;
+      return `Nhận diện định dạng: Markdown / Text · Ước tính ${Math.max(1, headMatches)} tiêu đề mục`;
+    }
+    if (fmt === 'json') {
+      const qMatches = (trimmed.match(/"question_text"|"question"/g) ?? []).length;
+      return `Nhận diện định dạng: JSON · Ước tính ${qMatches || '?'} câu hỏi TOEIC`;
+    }
+    const qLines = (trimmed.match(/^(?:\*\*)?(?:(?:Question|Câu)\s+\d+|Q\d+|\d+)(?:\*\*)?[.):\-]\s+/gim) ?? []).length;
+    return `Nhận diện định dạng: Markdown / Text · Ước tính ${qLines} câu hỏi TOEIC`;
+  }, [rawText, domain]);
+
+  const resetAndClose = () => {
+    setStep('input');
+    setParseError('');
+    setSaving(false);
+    onClose();
+  };
+
+  const handleFileDropOrPick = async (file: File) => {
+    const text = await file.text();
+    setRawText(text);
+    setParseError('');
+    if (domain === 'reading' && !bookTitleInput.trim()) {
+      const baseName = file.name.replace(/\.(md|markdown|txt|json)$/i, '').replace(/[_-]+/g, ' ').trim();
+      if (baseName) setBookTitleInput(baseName);
+    }
+  };
+
+  const handleAnalyze = () => {
+    setParseError('');
+    if (!rawText.trim()) {
+      setParseError('Vui lòng dán nội dung Text, Markdown hoặc JSON trước khi phân tích.');
+      return;
+    }
+
+    if (domain === 'reading') {
+      try {
+        const parsed = parseReadingBulkInput(rawText, {
+          fallbackTitle: bookTitleInput.trim() || undefined,
+          fallbackLevel: bookLevelInput.trim() || undefined,
+        });
+        if (bookTitleInput.trim()) parsed.title = bookTitleInput.trim();
+        else setBookTitleInput(parsed.title);
+        if (bookLevelInput.trim()) parsed.level = bookLevelInput.trim();
+        if (bookDescInput.trim()) parsed.description = bookDescInput.trim();
+        else setBookDescInput(parsed.description);
+        setReadingDraft(parsed);
+        setStep('preview');
+      } catch (err) {
+        setParseError(err instanceof Error ? err.message : 'Không thể phân tích nội dung.');
+      }
+      return;
+    }
+
+    const res = parseToeicBulkSmart(rawText, { defaultAudioBaseUrl });
+    if (res.errors.length > 0 && res.questions.length === 0) {
+      setParseError(res.errors.join(' '));
+      return;
+    }
+    setToeicQuestions(res.questions);
+    setToeicWarnings([...res.warnings, ...res.errors]);
+    setStep('preview');
+  };
+
+  const handleCommitReading = async () => {
+    if (!readingDraft || readingDraft.sections.length === 0) return;
+    if (readingTargetMode === 'append_book' && !targetBookId) {
+      setParseError('Vui lòng chọn cuốn sách đích để nối thêm chương.');
+      return;
+    }
+
+    setSaving(true);
+    setParseError('');
+    try {
+      const finalDraft: ParsedReadingBookDraft = {
+        ...readingDraft,
+        title: bookTitleInput.trim() || readingDraft.title,
+        level: bookLevelInput.trim() || readingDraft.level,
+        description: bookDescInput.trim() || readingDraft.description,
+      };
+      const result = await dataService.importReadingBookBulk(
+        teacherId,
+        finalDraft,
+        readingTargetMode === 'append_book' ? targetBookId : null
+      );
+      await onImportedReading?.({
+        ...result,
+        mode: readingTargetMode,
+      });
+      setRawText('');
+      setReadingDraft(null);
+      setStep('input');
+      onClose();
+    } catch (err) {
+      setParseError(err instanceof Error ? err.message : 'Không thể lưu dữ liệu hàng loạt.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleCommitToeic = () => {
+    if (toeicQuestions.length === 0) return;
+    onImportedToeic?.(toeicQuestions, toeicMergeMode);
+    setRawText('');
+    setToeicQuestions([]);
+    setStep('input');
+    onClose();
+  };
+
+  // Reading preview helpers
+  const updateSection = (
+    secTempId: string,
+    updater: (s: ParsedReadingBookDraft['sections'][number]) => ParsedReadingBookDraft['sections'][number]
+  ) => {
+    setReadingDraft((prev) =>
+      prev
+        ? {
+            ...prev,
+            sections: prev.sections.map((s) => (s.tempId === secTempId ? updater(s) : s)),
+          }
+        : prev
+    );
+  };
+
+  const updateActivity = (
+    secTempId: string,
+    actTempId: string,
+    updater: (a: ParsedReadingActivityDraft) => ParsedReadingActivityDraft
+  ) => {
+    updateSection(secTempId, (s) => ({
+      ...s,
+      activities: s.activities.map((a) => (a.tempId === actTempId ? updater(a) : a)),
+    }));
+  };
+
+  const moveSection = (idx: number, dir: -1 | 1) => {
+    setReadingDraft((prev) => {
+      if (!prev) return prev;
+      const target = idx + dir;
+      if (target < 0 || target >= prev.sections.length) return prev;
+      const next = [...prev.sections];
+      const [moved] = next.splice(idx, 1);
+      next.splice(target, 0, moved);
+      return {
+        ...prev,
+        sections: next.map((s, i) => ({ ...s, sort_order: i + 1 })),
+      };
+    });
+  };
+
+  const readingTotals = useMemo(() => {
+    if (!readingDraft) return { sections: 0, activities: 0, warningActs: 0 };
+    const activities = readingDraft.sections.reduce((s, sec) => s + sec.activities.length, 0);
+    const warningActs = readingDraft.sections.reduce(
+      (s, sec) =>
+        s +
+        sec.activities.filter(
+          (a) => a.warnings.length > 0 || (a.grading_mode === 'auto' && !a.answer_key)
+        ).length,
+      0
+    );
+    return { sections: readingDraft.sections.length, activities, warningActs };
+  }, [readingDraft]);
+
+  const toeicPartSummary = useMemo(() => {
+    const counts = new Map<number, number>();
+    toeicQuestions.forEach((q) => counts.set(q.part, (counts.get(q.part) ?? 0) + 1));
+    return Array.from(counts.entries())
+      .sort((a, b) => a[0] - b[0])
+      .map(([p, c]) => `Part ${p}: ${c} câu`)
+      .join(' · ');
+  }, [toeicQuestions]);
+
+  return (
+    <Modal
+      open={open}
+      onClose={resetAndClose}
+      title={
+        domain === 'reading'
+          ? 'Nhập hàng loạt thông minh — Đọc mở rộng (Text / MD / JSON)'
+          : 'Nhập hàng loạt thông minh — Đề TOEIC (Text / MD / JSON)'
+      }
+      maxWidthClass="max-w-5xl"
+    >
+      <div className="space-y-4">
+        {/* Stepper bar */}
+        <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200 text-xs">
+          <div className="flex items-center gap-2">
+            <span
+              className={`px-2.5 py-1 rounded-full font-bold ${
+                step === 'input'
+                  ? 'bg-indigo-600 text-white'
+                  : 'bg-emerald-100 text-emerald-800'
+              }`}
+            >
+              1. Dán / Tải file
+            </span>
+            <ArrowRight className="w-3.5 h-3.5 text-slate-400" />
+            <span
+              className={`px-2.5 py-1 rounded-full font-bold ${
+                step === 'preview'
+                  ? 'bg-indigo-600 text-white'
+                  : 'bg-slate-100 text-slate-500'
+              }`}
+            >
+              2. Xem trước & Sửa nhanh
+            </span>
+            <ArrowRight className="w-3.5 h-3.5 text-slate-400" />
+            <span className="px-2.5 py-1 rounded-full font-bold bg-slate-100 text-slate-500">
+              3. Lưu hàng loạt
+            </span>
+          </div>
+          {liveDetection && step === 'input' ? (
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200 font-semibold">
+              <Sparkles className="w-3.5 h-3.5" />
+              {liveDetection}
+            </span>
+          ) : null}
+        </div>
+
+        {parseError ? (
+          <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-start gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+            <span>{parseError}</span>
+          </div>
+        ) : null}
+
+        {/* ================================================================ */}
+        {/* BƯỚC 1: INPUT STAGE                                              */}
+        {/* ================================================================ */}
+        {step === 'input' ? (
+          <div className="space-y-4">
+            {/* Reading target selector */}
+            {domain === 'reading' ? (
+              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+                <div className="flex flex-wrap items-center gap-4 text-xs font-semibold text-slate-800">
+                  <label className="inline-flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="radio"
+                      checked={readingTargetMode === 'new_book'}
+                      onChange={() => setReadingTargetMode('new_book')}
+                      className="text-indigo-600"
+                    />
+                    <span>Tạo sách mới (mặc định trạng thái Bản nháp)</span>
+                  </label>
+                  {existingBooks.length > 0 ? (
+                    <label className="inline-flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="radio"
+                        checked={readingTargetMode === 'append_book'}
+                        onChange={() => {
+                          setReadingTargetMode('append_book');
+                          if (!targetBookId && existingBooks[0]) {
+                            setTargetBookId(existingBooks[0].id);
+                          }
+                        }}
+                        className="text-indigo-600"
+                      />
+                      <span>Thêm chương/bài vào sách đang có</span>
+                    </label>
+                  ) : null}
+                </div>
+
+                {readingTargetMode === 'new_book' ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <input
+                      type="text"
+                      value={bookTitleInput}
+                      onChange={(e) => setBookTitleInput(e.target.value)}
+                      placeholder="Tên sách (tự nhận từ # Title nếu để trống)"
+                      className="px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg"
+                    />
+                    <input
+                      type="text"
+                      value={bookLevelInput}
+                      onChange={(e) => setBookLevelInput(e.target.value)}
+                      placeholder="Trình độ (VD: Graded Reader • A2 / B1)"
+                      className="px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg"
+                    />
+                    <input
+                      type="text"
+                      value={bookDescInput}
+                      onChange={(e) => setBookDescInput(e.target.value)}
+                      placeholder="Mô tả ngắn (tùy chọn)"
+                      className="px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg"
+                    />
+                  </div>
+                ) : (
+                  <select
+                    value={targetBookId}
+                    onChange={(e) => setTargetBookId(e.target.value)}
+                    className="w-full sm:w-96 px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg font-medium"
+                  >
+                    {existingBooks.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.title} ({b.status === 'published' ? 'Đã xuất bản' : 'Bản nháp'})
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+            ) : null}
+
+            {/* Toolbar above textarea */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-lg hover:bg-indigo-100 cursor-pointer">
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>Chọn file .md / .txt / .json</span>
+                  <input
+                    type="file"
+                    accept=".md,.markdown,.txt,.json,text/plain,application/json"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) {
+                        void handleFileDropOrPick(f);
+                        e.target.value = '';
+                      }
+                    }}
+                  />
+                </label>
+
+                <button
+                  type="button"
+                  onClick={() => setShowSampleBox((v) => !v)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50"
+                >
+                  <Code2 className="w-3.5 h-3.5" />
+                  <span>Xem mẫu chuẩn (Text / MD / JSON)</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRawText(
+                      domain === 'reading'
+                        ? SAMPLE_READING_MARKDOWN
+                        : SAMPLE_TOEIC_MARKDOWN
+                    );
+                    setParseError('');
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg hover:bg-emerald-100"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>Dán thử dữ liệu mẫu</span>
+                </button>
+              </div>
+            </div>
+
+            {showSampleBox ? (
+              <div className="p-3 rounded-xl bg-slate-900 text-slate-100 text-xs space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-indigo-300">
+                    Mẫu JSON chuẩn ({domain === 'reading' ? 'Extensive Reading' : 'TOEIC'})
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const sample =
+                        domain === 'reading' ? SAMPLE_READING_JSON : SAMPLE_TOEIC_JSON;
+                      void navigator.clipboard.writeText(sample);
+                      onNotify?.('Đã copy mẫu JSON vào clipboard!', 'success');
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold"
+                  >
+                    <Copy className="w-3 h-3" />
+                    <span>Copy mẫu JSON</span>
+                  </button>
+                </div>
+                <pre className="overflow-x-auto max-h-44 text-[11px] leading-relaxed text-slate-200">
+                  {domain === 'reading' ? SAMPLE_READING_JSON : SAMPLE_TOEIC_JSON}
+                </pre>
+              </div>
+            ) : null}
+
+            {/* Drag-and-drop textarea */}
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                setIsDragging(true);
+              }}
+              onDragLeave={() => setIsDragging(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setIsDragging(false);
+                const f = e.dataTransfer.files?.[0];
+                if (f) void handleFileDropOrPick(f);
+              }}
+              className={`rounded-xl border-2 transition-colors ${
+                isDragging
+                  ? 'border-indigo-500 bg-indigo-50/40'
+                  : 'border-slate-200 bg-white'
+              }`}
+            >
+              <textarea
+                rows={13}
+                value={rawText}
+                onChange={(e) => {
+                  setRawText(e.target.value);
+                  setParseError('');
+                }}
+                placeholder={
+                  domain === 'reading'
+                    ? 'Dán trực tiếp Markdown/Text (kể cả từ PDF/OCR), JSON hoặc kéo thả file .md / .txt / .json vào đây...'
+                    : 'Dán trực tiếp Text/Markdown đề TOEIC (Part 1–7, hỗ trợ Questions 147-148 refer to..., Script:, Explanation:) hoặc JSON vào đây...'
+                }
+                className="w-full p-3.5 text-xs font-mono leading-relaxed bg-transparent rounded-xl focus:outline-none resize-y"
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200">
+              <button
+                type="button"
+                onClick={resetAndClose}
+                className="px-4 py-2 text-xs font-semibold text-slate-600 bg-slate-100 rounded-lg hover:bg-slate-200"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                onClick={handleAnalyze}
+                className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-bold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700"
+              >
+                <span>Phân tích & Xem trước</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        ) : null}
+
+        {/* ================================================================ */}
+        {/* BƯỚC 2A: READING STAGING PREVIEW                                 */}
+        {/* ================================================================ */}
+        {step === 'preview' && domain === 'reading' && readingDraft ? (
+          <div className="space-y-4">
+            {/* Summary bar */}
+            <div className="p-3.5 rounded-xl bg-indigo-50/70 border border-indigo-200 flex flex-wrap items-center justify-between gap-3">
+              <div className="space-y-0.5">
+                <div className="text-sm font-bold text-indigo-950">
+                  {readingTargetMode === 'new_book'
+                    ? `Sách mới: ${bookTitleInput || readingDraft.title}`
+                    : `Nối vào sách: ${
+                        existingBooks.find((b) => b.id === targetBookId)?.title ?? ''
+                      }`}
+                </div>
+                <div className="text-xs text-indigo-800 flex flex-wrap items-center gap-2">
+                  <span>
+                    <b>{readingTotals.sections}</b> mục · <b>{readingTotals.activities}</b> bài tập
+                  </span>
+                  {readingTotals.warningActs > 0 ? (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 font-semibold">
+                      <AlertTriangle className="w-3 h-3" />
+                      {readingTotals.warningActs} bài có lưu ý / chưa cài đáp án
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-900 font-semibold">
+                      <CheckCircle2 className="w-3 h-3" />
+                      Sẵn sàng lưu
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setStep('input')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Quay lại sửa text gốc</span>
+              </button>
+            </div>
+
+            {/* Sections list */}
+            <div className="max-h-[54vh] overflow-y-auto pr-1 space-y-3 clean-scroll">
+              {readingDraft.sections.map((sec, sIdx) => (
+                <div
+                  key={sec.tempId}
+                  className="rounded-xl border border-slate-200 bg-white overflow-hidden"
+                >
+                  {/* Section header */}
+                  <div className="px-3.5 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2 flex-1">
+                      <span className="px-2 py-0.5 text-[11px] font-bold bg-slate-900 text-white rounded">
+                        #{sIdx + 1}
+                      </span>
+                      <input
+                        type="text"
+                        value={sec.title}
+                        onChange={(e) =>
+                          updateSection(sec.tempId, (s) => ({ ...s, title: e.target.value }))
+                        }
+                        className="px-2.5 py-1 text-xs font-bold bg-white border border-slate-200 rounded-lg min-w-[180px]"
+                      />
+                      <select
+                        value={sec.category}
+                        onChange={(e) =>
+                          updateSection(sec.tempId, (s) => ({
+                            ...s,
+                            category: e.target.value as ReadingSectionCategory,
+                          }))
+                        }
+                        className="px-2 py-1 text-xs bg-white border border-slate-200 rounded-lg"
+                      >
+                        {ALL_CATEGORIES.map((cat) => (
+                          <option key={cat} value={cat}>
+                            {READING_CATEGORY_LABELS[cat]}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        disabled={sIdx === 0}
+                        onClick={() => moveSection(sIdx, -1)}
+                        className="p-1 text-slate-500 hover:text-slate-900 disabled:opacity-30"
+                        title="Đưa lên"
+                      >
+                        <ArrowUp className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={sIdx === readingDraft.sections.length - 1}
+                        onClick={() => moveSection(sIdx, 1)}
+                        className="p-1 text-slate-500 hover:text-slate-900 disabled:opacity-30"
+                        title="Đưa xuống"
+                      >
+                        <ArrowDown className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setReadingDraft((prev) =>
+                            prev
+                              ? {
+                                  ...prev,
+                                  sections: prev.sections.filter((x) => x.tempId !== sec.tempId),
+                                }
+                              : prev
+                          )
+                        }
+                        className="p-1 text-rose-500 hover:text-rose-700"
+                        title="Xóa mục này"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Activities */}
+                  <div className="p-3 space-y-3">
+                    {sec.activities.map((act) => {
+                      const rawOpen = Boolean(openRawBlocks[act.tempId]);
+                      const wbPayload =
+                        act.activity_type === 'fill_word_bank'
+                          ? (act.payload as FillWordBankPayload)
+                          : null;
+                      const tfPayload =
+                        act.activity_type === 'true_false'
+                          ? (act.payload as TrueFalsePayload)
+                          : null;
+                      const msPayload =
+                        act.activity_type === 'multi_select'
+                          ? (act.payload as MultiSelectPayload)
+                          : null;
+                      const icPayload =
+                        act.activity_type === 'inline_choice'
+                          ? (act.payload as InlineChoicePayload)
+                          : null;
+                      const matchPayload =
+                        act.activity_type === 'matching'
+                          ? (act.payload as MatchingPayload)
+                          : null;
+                      const ordPayload =
+                        act.activity_type === 'ordering'
+                          ? (act.payload as OrderingPayload)
+                          : null;
+                      const hlPayload =
+                        act.activity_type === 'text_highlight'
+                          ? (act.payload as TextHighlightPayload)
+                          : null;
+                      const saPayload =
+                        act.activity_type === 'short_answer'
+                          ? (act.payload as ShortAnswerPayload)
+                          : null;
+
+                      return (
+                        <div
+                          key={act.tempId}
+                          className="p-3 rounded-xl border border-slate-200 bg-slate-50/50 space-y-2.5"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="px-2 py-0.5 text-[11px] font-bold rounded bg-indigo-100 text-indigo-900">
+                                {act.title}
+                              </span>
+                              <select
+                                value={act.activity_type}
+                                onChange={(e) =>
+                                  updateActivity(sec.tempId, act.tempId, (a) =>
+                                    convertReadingActivityType(
+                                      a,
+                                      e.target.value as ReadingActivityType
+                                    )
+                                  )
+                                }
+                                className="px-2 py-1 text-xs font-semibold bg-white border border-indigo-200 text-indigo-900 rounded-lg"
+                              >
+                                {ALL_ACTIVITY_TYPES.map((t) => (
+                                  <option key={t} value={t}>
+                                    {READING_ACTIVITY_TYPE_LABELS[t]}
+                                  </option>
+                                ))}
+                              </select>
+                              <select
+                                value={act.grading_mode}
+                                onChange={(e) =>
+                                  updateActivity(sec.tempId, act.tempId, (a) => ({
+                                    ...a,
+                                    grading_mode: e.target.value as ReadingGradingMode,
+                                  }))
+                                }
+                                className="px-2 py-1 text-xs bg-white border border-slate-200 rounded-lg"
+                              >
+                                {(Object.keys(GRADING_MODE_LABELS) as ReadingGradingMode[]).map(
+                                  (m) => (
+                                    <option key={m} value={m}>
+                                      {GRADING_MODE_LABELS[m]}
+                                    </option>
+                                  )
+                                )}
+                              </select>
+                            </div>
+
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setOpenRawBlocks((prev) => ({
+                                    ...prev,
+                                    [act.tempId]: !prev[act.tempId],
+                                  }))
+                                }
+                                className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600 hover:text-indigo-700"
+                              >
+                                <FileText className="w-3 h-3" />
+                                <span>{rawOpen ? 'Ẩn text gốc' : 'Xem text gốc'}</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  updateSection(sec.tempId, (s) => ({
+                                    ...s,
+                                    activities: s.activities.filter((x) => x.tempId !== act.tempId),
+                                  }))
+                                }
+                                className="p-1 text-rose-500 hover:text-rose-700"
+                                title="Xóa bài tập này"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+
+                          <input
+                            type="text"
+                            value={act.instruction}
+                            onChange={(e) =>
+                              updateActivity(sec.tempId, act.tempId, (a) => ({
+                                ...a,
+                                instruction: e.target.value,
+                              }))
+                            }
+                            className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg font-medium"
+                          />
+
+                          {act.warnings.length > 0 ? (
+                            <div className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-1.5 rounded-lg">
+                              {act.warnings.join(' • ')}
+                            </div>
+                          ) : null}
+
+                          {/* Quick editor: Word Bank */}
+                          {wbPayload ? (
+                            <div className="space-y-2 text-xs">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="font-semibold text-slate-600">Word Bank:</span>
+                                {wbPayload.word_bank.map((w, wIdx) => (
+                                  <span
+                                    key={`${w}-${wIdx}`}
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-900 border border-indigo-200 font-medium"
+                                  >
+                                    {w}
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        updateActivity(sec.tempId, act.tempId, (a) => {
+                                          const p = a.payload as FillWordBankPayload;
+                                          return {
+                                            ...a,
+                                            payload: {
+                                              ...p,
+                                              word_bank: p.word_bank.filter((_, i) => i !== wIdx),
+                                            },
+                                          };
+                                        })
+                                      }
+                                      className="text-indigo-400 hover:text-rose-600"
+                                    >
+                                      <X className="w-3 h-3" />
+                                    </button>
+                                  </span>
+                                ))}
+                                <div className="inline-flex items-center gap-1">
+                                  <input
+                                    type="text"
+                                    value={newChipDrafts[act.tempId] ?? ''}
+                                    onChange={(e) =>
+                                      setNewChipDrafts((p) => ({
+                                        ...p,
+                                        [act.tempId]: e.target.value,
+                                      }))
+                                    }
+                                    placeholder="+ thêm từ"
+                                    className="w-24 px-2 py-0.5 text-[11px] bg-white border border-slate-200 rounded"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const val = (newChipDrafts[act.tempId] ?? '').trim();
+                                      if (!val) return;
+                                      updateActivity(sec.tempId, act.tempId, (a) => {
+                                        const p = a.payload as FillWordBankPayload;
+                                        return {
+                                          ...a,
+                                          payload: {
+                                            ...p,
+                                            word_bank: [...p.word_bank, val],
+                                          },
+                                        };
+                                      });
+                                      setNewChipDrafts((p) => ({ ...p, [act.tempId]: '' }));
+                                    }}
+                                    className="p-0.5 rounded bg-indigo-600 text-white"
+                                  >
+                                    <Plus className="w-3 h-3" />
+                                  </button>
+                                </div>
+                                <label className="ml-2 inline-flex items-center gap-1 text-[11px] text-slate-600 cursor-pointer">
+                                  <input
+                                    type="checkbox"
+                                    checked={wbPayload.reusable}
+                                    onChange={(e) =>
+                                      updateActivity(sec.tempId, act.tempId, (a) => ({
+                                        ...a,
+                                        payload: {
+                                          ...(a.payload as FillWordBankPayload),
+                                          reusable: e.target.checked,
+                                        },
+                                      }))
+                                    }
+                                  />
+                                  <span>Dùng lặp từ</span>
+                                </label>
+                              </div>
+                              <div className="text-[11px] text-slate-600">
+                                Biến thể: <b>{wbPayload.variant}</b> ·{' '}
+                                {wbPayload.variant === 'cloze_passage'
+                                  ? `${wbPayload.blank_ids?.length ?? 0} chỗ trống`
+                                  : `${wbPayload.items?.length ?? 0} câu`}
+                                {wbPayload.example_text ? ` · Có câu ví dụ` : ''}
+                              </div>
+                            </div>
+                          ) : null}
+
+                          {/* Quick answer_key setter for True/False */}
+                          {tfPayload ? (
+                            <div className="space-y-1.5 text-xs">
+                              {tfPayload.items.map((it) => {
+                                const curKey =
+                                  act.answer_key && !Array.isArray(act.answer_key)
+                                    ? (act.answer_key as Record<string, boolean>)[it.id]
+                                    : undefined;
+                                return (
+                                  <div
+                                    key={it.id}
+                                    className="flex items-center justify-between gap-2 bg-white px-2.5 py-1.5 rounded border border-slate-200"
+                                  >
+                                    <span className="text-slate-700">
+                                      <b>{it.id}.</b> {it.text}
+                                    </span>
+                                    <div className="inline-flex items-center gap-1 shrink-0">
+                                      {([true, false] as const).map((val) => (
+                                        <button
+                                          key={String(val)}
+                                          type="button"
+                                          onClick={() =>
+                                            updateActivity(sec.tempId, act.tempId, (a) => {
+                                              const prevMap =
+                                                a.answer_key && !Array.isArray(a.answer_key)
+                                                  ? { ...(a.answer_key as Record<string, boolean>) }
+                                                  : {};
+                                              prevMap[it.id] = val;
+                                              return {
+                                                ...a,
+                                                answer_key: prevMap,
+                                                warnings: [],
+                                              };
+                                            })
+                                          }
+                                          className={`px-2 py-0.5 rounded text-[11px] font-bold border ${
+                                            curKey === val
+                                              ? val
+                                                ? 'bg-emerald-600 text-white border-emerald-600'
+                                                : 'bg-rose-600 text-white border-rose-600'
+                                              : 'bg-slate-50 text-slate-600 border-slate-200'
+                                          }`}
+                                        >
+                                          {val ? 'T' : 'F'}
+                                        </button>
+                                      ))}
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          ) : null}
+
+                          {/* Quick preview for Multi-select */}
+                          {msPayload ? (
+                            <div className="space-y-1 text-xs">
+                              {msPayload.max_select ? (
+                                <div className="text-[11px] font-semibold text-indigo-700">
+                                  Giới hạn chọn: {msPayload.max_select} câu đúng
+                                </div>
+                              ) : null}
+                              {msPayload.items.map((it) => {
+                                const selectedArr = Array.isArray(act.answer_key)
+                                  ? act.answer_key
+                                  : [];
+                                const isChecked = selectedArr.includes(it.id);
+                                return (
+                                  <label
+                                    key={it.id}
+                                    className="flex items-center gap-2 bg-white px-2.5 py-1.5 rounded border border-slate-200 cursor-pointer"
+                                  >
+                                    <input
+                                      type="checkbox"
+                                      checked={isChecked}
+                                      onChange={() =>
+                                        updateActivity(sec.tempId, act.tempId, (a) => {
+                                          const cur = Array.isArray(a.answer_key)
+                                            ? [...a.answer_key]
+                                            : [];
+                                          const next = cur.includes(it.id)
+                                            ? cur.filter((x) => x !== it.id)
+                                            : [...cur, it.id];
+                                          return {
+                                            ...a,
+                                            answer_key: next.length > 0 ? next : null,
+                                            warnings: next.length > 0 ? [] : a.warnings,
+                                          };
+                                        })
+                                      }
+                                    />
+                                    <span className="text-slate-700">
+                                      <b>{it.id}.</b> {it.text}
+                                    </span>
+                                  </label>
+                                );
+                              })}
+                            </div>
+                          ) : null}
+
+                          {/* Compact summary for other types */}
+                          {icPayload ? (
+                            <div className="text-[11px] text-slate-600 space-y-1">
+                              {icPayload.items.map((it) => (
+                                <div key={it.id}>
+                                  <b>{it.id}.</b> {it.template}
+                                </div>
+                              ))}
+                            </div>
+                          ) : null}
+
+                          {matchPayload ? (
+                            <div className="text-[11px] text-slate-600">
+                              Cột trái: <b>{matchPayload.left_items.length}</b> mục ↔ Cột phải:{' '}
+                              <b>{matchPayload.right_items.length}</b> mục
+                            </div>
+                          ) : null}
+
+                          {ordPayload ? (
+                            <div className="text-[11px] text-slate-600">
+                              {ordPayload.items.length} thẻ kéo thả
+                              {ordPayload.top_label
+                                ? ` (${ordPayload.top_label} → ${ordPayload.bottom_label ?? ''})`
+                                : ''}
+                            </div>
+                          ) : null}
+
+                          {hlPayload ? (
+                            <div className="text-[11px] text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-1.5 rounded">
+                              DECODE: mục tiêu <b>{hlPayload.target_hint || '(tùy chọn)'}</b> · Đã tự
+                              tính <b>{Array.isArray(act.answer_key) ? act.answer_key.length : 0}</b>{' '}
+                              vị trí đáp án.
+                            </div>
+                          ) : null}
+
+                          {saPayload ? (
+                            <div className="text-[11px] text-slate-600">
+                              {saPayload.reading_box
+                                ? `Bài đọc mẫu "${saPayload.reading_box.title}" + `
+                                : ''}
+                              {saPayload.dialogue_lines
+                                ? `Hội thoại ${saPayload.dialogue_lines.length} lượt + `
+                                : ''}
+                              {saPayload.questions?.length ?? 0} câu hỏi mở
+                            </div>
+                          ) : null}
+
+                          {rawOpen ? (
+                            <pre className="p-2.5 rounded-lg bg-slate-900 text-slate-200 text-[11px] overflow-x-auto whitespace-pre-wrap">
+                              {act.rawBlock}
+                            </pre>
+                          ) : null}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Commit footer */}
+            <div className="flex items-center justify-between gap-2 pt-3 border-t border-slate-200">
+              <span className="text-xs text-slate-500">
+                Sách mới sẽ được tạo ở trạng thái <b>Bản nháp (Draft)</b> để bạn Preview trước khi xuất bản.
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={resetAndClose}
+                  className="px-4 py-2 text-xs font-semibold text-slate-600 bg-slate-100 rounded-lg hover:bg-slate-200"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="button"
+                  disabled={saving || readingTotals.sections === 0}
+                  onClick={() => void handleCommitReading()}
+                  className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-bold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 disabled:opacity-50"
+                >
+                  <CheckCircle2 className="w-4 h-4" />
+                  <span>
+                    {saving
+                      ? 'Đang lưu...'
+                      : `Lưu toàn bộ vào hệ thống (${readingTotals.sections} mục / ${readingTotals.activities} bài tập)`}
+                  </span>
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : null}
+
+        {/* ================================================================ */}
+        {/* BƯỚC 2B: TOEIC STAGING PREVIEW                                   */}
+        {/* ================================================================ */}
+        {step === 'preview' && domain === 'toeic' ? (
+          <div className="space-y-4">
+            <div className="p-3.5 rounded-xl bg-indigo-50/70 border border-indigo-200 flex flex-wrap items-center justify-between gap-3">
+              <div className="space-y-1">
+                <div className="text-sm font-bold text-indigo-950">
+                  Đã tách được {toeicQuestions.length} câu hỏi TOEIC ({toeicPartSummary})
+                </div>
+                <div className="flex flex-wrap items-center gap-4 text-xs text-slate-700">
+                  <label className="inline-flex items-center gap-1.5 cursor-pointer font-semibold">
+                    <input
+                      type="radio"
+                      checked={toeicMergeMode === 'append'}
+                      onChange={() => setToeicMergeMode('append')}
+                    />
+                    <span>Thêm nối tiếp vào bài này</span>
+                  </label>
+                  <label className="inline-flex items-center gap-1.5 cursor-pointer font-semibold">
+                    <input
+                      type="radio"
+                      checked={toeicMergeMode === 'replace'}
+                      onChange={() => setToeicMergeMode('replace')}
+                    />
+                    <span>Thay thế toàn bộ câu trong bài này</span>
+                  </label>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setStep('input')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Quay lại sửa text gốc</span>
+              </button>
+            </div>
+
+            {toeicWarnings.length > 0 ? (
+              <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-xs space-y-0.5 max-h-24 overflow-y-auto">
+                {toeicWarnings.map((w, i) => (
+                  <div key={i}>• {w}</div>
+                ))}
+              </div>
+            ) : null}
+
+            <div className="max-h-[50vh] overflow-y-auto pr-1 space-y-2.5 clean-scroll">
+              {toeicQuestions.map((q, idx) => (
+                <div
+                  key={`${q.source_label}-${idx}`}
+                  className="p-3 rounded-xl border border-slate-200 bg-white space-y-2 text-xs"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <select
+                        value={q.part}
+                        onChange={(e) =>
+                          setToeicQuestions((prev) =>
+                            prev.map((item, i) =>
+                              i === idx
+                                ? { ...item, part: Number(e.target.value) as ToeicPart }
+                                : item
+                            )
+                          )
+                        }
+                        className="px-2 py-1 text-xs font-bold bg-indigo-50 border border-indigo-200 text-indigo-900 rounded"
+                      >
+                        {([1, 2, 3, 4, 5, 6, 7] as ToeicPart[]).map((p) => (
+                          <option key={p} value={p}>
+                            Part {p}
+                          </option>
+                        ))}
+                      </select>
+                      <input
+                        type="text"
+                        value={q.source_label}
+                        onChange={(e) =>
+                          setToeicQuestions((prev) =>
+                            prev.map((item, i) =>
+                              i === idx ? { ...item, source_label: e.target.value } : item
+                            )
+                          )
+                        }
+                        className="w-32 px-2 py-1 text-xs font-semibold border border-slate-200 rounded"
+                      />
+                      {q.group_id ? (
+                        <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-mono">
+                          Nhóm: {q.group_id}
+                        </span>
+                      ) : null}
+                    </div>
+
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[11px] text-slate-500">Đáp án:</span>
+                      {getChoicesForPart(q.part).map((opt: AnswerOption) => (
+                        <button
+                          key={opt}
+                          type="button"
+                          onClick={() =>
+                            setToeicQuestions((prev) =>
+                              prev.map((item, i) =>
+                                i === idx
+                                  ? {
+                                      ...item,
+                                      correct_option: opt,
+                                      correct_option_missing: false,
+                                    }
+                                  : item
+                              )
+                            )
+                          }
+                          className={`w-6 h-6 rounded text-xs font-bold border ${
+                            !q.correct_option_missing && q.correct_option === opt
+                              ? 'bg-emerald-600 text-white border-emerald-600'
+                              : 'bg-white text-slate-600 border-slate-200'
+                          }`}
+                        >
+                          {opt}
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setToeicQuestions((prev) => prev.filter((_, i) => i !== idx))
+                        }
+                        className="p-1 text-rose-500 hover:text-rose-700 ml-1"
+                        title="Xóa câu này"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <p className="font-medium text-slate-900">{q.question_text}</p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1 text-[11px] text-slate-700">
+                    {getChoicesForPart(q.part).map((opt) => (
+                      <div key={opt} className="truncate">
+                        <b>({opt})</b> {q.options[opt]}
+                      </div>
+                    ))}
+                  </div>
+                  {q.audio_script ? (
+                    <div className="text-[11px] bg-indigo-50/60 border border-indigo-100 px-2 py-1 rounded text-indigo-900 line-clamp-2">
+                      <b>Audio Script:</b> {q.audio_script}
+                    </div>
+                  ) : null}
+                  {q.passage_text ? (
+                    <div className="text-[11px] bg-slate-50 border border-slate-200 px-2 py-1 rounded text-slate-700 line-clamp-2">
+                      <b>Đoạn văn:</b> {q.passage_text}
+                    </div>
+                  ) : null}
+                  {q.explanation ? (
+                    <div className="text-[11px] text-slate-600 line-clamp-2">
+                      <b>Giải thích:</b> {q.explanation}
+                    </div>
+                  ) : null}
+                </div>
+              ))}
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200">
+              <button
+                type="button"
+                onClick={resetAndClose}
+                className="px-4 py-2 text-xs font-semibold text-slate-600 bg-slate-100 rounded-lg hover:bg-slate-200"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                disabled={toeicQuestions.length === 0}
+                onClick={handleCommitToeic}
+                className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-bold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 disabled:opacity-50"
+              >
+                <CheckCircle2 className="w-4 h-4" />
+                <span>
+                  Nạp {toeicQuestions.length} câu vào bài tập (
+                  {toeicMergeMode === 'append' ? 'Thêm nối tiếp' : 'Thay thế'})
+                </span>
+              </button>
+            </div>
+          </div>
+        ) : null}
+      </div>
+    </Modal>
+  );
+};

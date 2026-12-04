@@ -1,5 +1,6 @@
 import { DEMO_TEACHER_ACCOUNT, INITIAL_DEMO_SNAPSHOT } from '../data/demoSeed';
 import { buildEllisIslandSeedBundle } from '../data/ellisIslandSeed';
+import { ParsedReadingBookDraft } from '../utils/readingBulkParser';
 import {
   normalizeErrorTagList,
   normalizeLegacyTag,
@@ -1651,6 +1652,88 @@ export function demoSeedEllisIslandBook(): ReadingBookRecord {
   snap.readingActivities = [...(snap.readingActivities ?? []), ...seed.activities];
   saveDemoSnapshot(snap);
   return seed.book;
+}
+
+export function demoImportReadingBookBulk(
+  draft: ParsedReadingBookDraft,
+  targetBookId?: string | null
+): {
+  book: ReadingBookRecord;
+  sectionsAdded: number;
+  activitiesAdded: number;
+} {
+  const snap = loadDemoSnapshot();
+  const books = snap.readingBooks ?? [];
+  const sections = snap.readingSections ?? [];
+  const activities = snap.readingActivities ?? [];
+
+  let book: ReadingBookRecord;
+  let baseSortOrder = 0;
+
+  if (targetBookId) {
+    const existing = books.find((b) => b.id === targetBookId);
+    if (!existing) {
+      throw new Error('Không tìm thấy cuốn sách đích để thêm chương mới.');
+    }
+    book = existing;
+    const existingBookSecs = sections.filter((s) => s.book_id === existing.id);
+    baseSortOrder = existingBookSecs.reduce(
+      (max, s) => Math.max(max, s.sort_order),
+      0
+    );
+  } else {
+    book = {
+      id: makeId('rb'),
+      title: draft.title.trim() || 'Sách Đọc mở rộng mới',
+      level: draft.level.trim() || 'Graded Reader • A2 / B1',
+      description: draft.description.trim() || null,
+      cover_url: null,
+      status: 'draft',
+      show_answers_after_submit: true,
+      assigned_student_ids: [],
+      created_at: new Date().toISOString(),
+    };
+    snap.readingBooks = [book, ...books];
+  }
+
+  const newSections: ReadingSectionRecord[] = [];
+  const newActivities: ReadingActivityRecord[] = [];
+
+  draft.sections.forEach((secDraft, sIdx) => {
+    const secId = makeId('rs');
+    newSections.push({
+      id: secId,
+      book_id: book.id,
+      category: secDraft.category,
+      title: secDraft.title.trim() || `Section ${baseSortOrder + sIdx + 1}`,
+      sort_order: baseSortOrder + sIdx + 1,
+      is_unlocked: secDraft.is_unlocked !== false,
+    });
+
+    secDraft.activities.forEach((actDraft, aIdx) => {
+      newActivities.push({
+        id: makeId('ra'),
+        section_id: secId,
+        sort_order: aIdx + 1,
+        title: actDraft.title.trim() || `Exercise ${aIdx + 1}`,
+        instruction: actDraft.instruction.trim(),
+        activity_type: actDraft.activity_type,
+        grading_mode: actDraft.grading_mode,
+        payload: actDraft.payload,
+        answer_key: actDraft.answer_key ?? null,
+      });
+    });
+  });
+
+  snap.readingSections = [...sections, ...newSections];
+  snap.readingActivities = [...activities, ...newActivities];
+  saveDemoSnapshot(snap);
+
+  return {
+    book,
+    sectionsAdded: newSections.length,
+    activitiesAdded: newActivities.length,
+  };
 }
 
 export function demoUpsertReadingBook(
