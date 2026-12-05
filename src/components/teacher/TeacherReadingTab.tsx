@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   BookOpen,
@@ -39,7 +39,12 @@ import { ConfirmModal } from '../ui/ConfirmModal';
 import { Modal } from '../ui/Modal';
 import { HighlightVocabContainer } from '../vocab/HighlightVocabContainer';
 import { QuickAddVocabDraft, QuickAddVocabModal } from '../vocab/QuickAddVocabModal';
-import { SmartBulkImportModal } from '../SmartBulkImportModal';
+
+const SmartBulkImportModal = React.lazy(() =>
+  import('../SmartBulkImportModal').then((m) => ({
+    default: m.SmartBulkImportModal,
+  }))
+);
 
 interface TeacherReadingTabProps {
   teacherId: string;
@@ -1245,26 +1250,30 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
         onCancel={() => setDeleteBookTarget(null)}
       />
 
-      <SmartBulkImportModal
-        open={smartImportOpen}
-        onClose={() => setSmartImportOpen(false)}
-        domain="reading"
-        teacherId={teacherId}
-        existingBooks={books}
-        defaultTargetBookId={selectedBook?.id ?? null}
-        onNotify={onNotify}
-        onImportedReading={async (res) => {
-          await onReloadWorkspace();
-          setSelectedBookId(res.book.id);
-          setSubTab('editor');
-          onNotify(
-            res.mode === 'new_book'
-              ? `Đã tạo thành công sách "${res.book.title}" gồm ${res.sectionsAdded} mục và ${res.activitiesAdded} bài tập!`
-              : `Đã thêm ${res.sectionsAdded} mục (${res.activitiesAdded} bài tập) vào sách "${res.book.title}"!`,
-            'success'
-          );
-        }}
-      />
+      {smartImportOpen ? (
+        <Suspense fallback={null}>
+          <SmartBulkImportModal
+            open={smartImportOpen}
+            onClose={() => setSmartImportOpen(false)}
+            domain="reading"
+            teacherId={teacherId}
+            existingBooks={books}
+            defaultTargetBookId={selectedBook?.id ?? null}
+            onNotify={onNotify}
+            onImportedReading={async (res) => {
+              await onReloadWorkspace();
+              setSelectedBookId(res.book.id);
+              setSubTab('editor');
+              onNotify(
+                res.mode === 'new_book'
+                  ? `Đã tạo thành công sách "${res.book.title}" gồm ${res.sectionsAdded} mục và ${res.activitiesAdded} bài tập!`
+                  : `Đã thêm ${res.sectionsAdded} mục (${res.activitiesAdded} bài tập) vào sách "${res.book.title}"!`,
+                'success'
+              );
+            }}
+          />
+        </Suspense>
+      ) : null}
 
       <QuickAddVocabModal
         open={Boolean(quickVocabDraft)}

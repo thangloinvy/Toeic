@@ -1,5 +1,6 @@
 import { ERROR_TAXONOMY, ErrorTagId } from '../constants/errorTaxonomy';
-import { ListeningDiagnosticEvidence } from '../types';
+import { ListeningDiagnosticEvidence, QuestionFormat } from '../types';
+import { validateWordLimitRule } from './examScoringEngine';
 import { analyzeListeningError } from './listeningErrorAnalyzer';
 import { ScriptResolvableQuestion } from './listeningScriptParser';
 
@@ -19,6 +20,11 @@ export interface AutoTagInput {
   groupQuestions?: readonly ScriptResolvableQuestion[];
   // Hành vi làm bài
   selected_option?: string | null;
+  text_answer?: string | null;
+  multi_selected_options?: string[] | null;
+  question_format?: QuestionFormat;
+  word_limit_rule?: string | null;
+  accepted_answers?: string[];
   initial_option?: string | null;
   is_correct: boolean;
   is_lucky_guess?: boolean;
@@ -302,7 +308,7 @@ export function autoTagErrorQuestion(input: AutoTagInput): AutoTagOutput {
     );
   }
 
-  if (!input.selected_option) {
+  if (!input.selected_option && !input.text_answer && !(input.multi_selected_options && input.multi_selected_options.length > 0)) {
     addCandidate('beh_rushed_or_blank', 0.95, 'HS bỏ trống câu hỏi');
   } else if (part === 5 && timeSec > 0 && timeSec < 5 && !input.is_correct) {
     addCandidate(
@@ -310,6 +316,91 @@ export function autoTagErrorQuestion(input: AutoTagInput): AutoTagOutput {
       0.88,
       `Làm câu Part 5 quá nhanh (${timeSec}s)`
     );
+  }
+
+  // =========================================================================
+  // LỚP A2 — GẮN NHÃN CHUYÊN SÂU CHO IELTS & THPT QG
+  // =========================================================================
+  const qFormat = input.question_format;
+  if (qFormat === 'tfng_ynng' && !input.is_correct) {
+    const stuU = (input.selected_option ?? '').toUpperCase();
+    const corU = (input.correct_option ?? '').toUpperCase();
+    const confusedNg =
+      (stuU === 'FALSE' && corU === 'NOT GIVEN') ||
+      (stuU === 'NOT GIVEN' && corU === 'FALSE') ||
+      (stuU === 'NO' && corU === 'NOT GIVEN') ||
+      (stuU === 'NOT GIVEN' && corU === 'NO');
+    addCandidate(
+      'ielts_false_vs_ng',
+      confusedNg ? 0.96 : 0.85,
+      confusedNg
+        ? `Nhầm trực tiếp giữa ${stuU} và ${corU}`
+        : `Sai phân biệt trạng thái ${corU || 'TFNG/YNNG'}`,
+      'TFNG / YNNG'
+    );
+  } else if ((qFormat === 'gap_fill' || qFormat === 'short_answer') && !input.is_correct) {
+    const stuTxt = (input.text_answer ?? input.selected_option ?? '').trim();
+    const limitCheck = validateWordLimitRule(stuTxt, input.word_limit_rule);
+    if (limitCheck.isExceeded) {
+      addCandidate(
+        'ielts_word_limit_exceeded',
+        0.97,
+        limitCheck.message ?? 'Gõ vượt giới hạn số từ cho phép của đề IELTS',
+        'Tuân thủ Word Limit'
+      );
+    } else if (stuTxt) {
+      addCandidate(
+        'ielts_gap_spelling_plural',
+        0.9,
+        `Đáp án tự gõ "${stuTxt}" chưa khớp chính tả/số ít-nhiều chuẩn`,
+        'Chính tả & Ngữ pháp Gap-fill'
+      );
+    }
+  } else if (qFormat === 'matching' && !input.is_correct) {
+    addCandidate(
+      'ielts_matching_paraphrase',
+      0.9,
+      'Chưa khớp câu/đoạn diễn đạt lại (Paraphrase) ở dạng Matching',
+      'Matching Paraphrase'
+    );
+  } else if (qFormat === 'thpt_arrangement' && !input.is_correct) {
+    addCandidate(
+      'thpt_arrangement_flow',
+      0.94,
+      'Sai mạch liên kết trong bài sắp xếp hội thoại/thư/đoạn văn a–e',
+      'Sắp xếp mạch logic'
+    );
+  } else if (qFormat === 'thpt_clause_cloze' && !input.is_correct) {
+    addCandidate(
+      'thpt_clause_participle',
+      0.92,
+      'Sai cấu trúc mệnh đề quan hệ / rút gọn mệnh đề phân từ trong bài đọc điền',
+      'Mệnh đề & Liên kết câu'
+    );
+  } else if (qFormat === 'thpt_leaflet_cloze' && !input.is_correct) {
+    addCandidate(
+      'thpt_collocation_phrasal',
+      0.88,
+      'Sai collocation / cụm động từ / trật tự từ trong tờ rơi-thông báo THPT QG',
+      'Collocation & Cụm từ'
+    );
+  } else if (qFormat === 'thpt_reading_comp' && !input.is_correct) {
+    const qLower = (input.question_text ?? '').toLowerCase();
+    if (/\[i\]|\[ii\]|\[iii\]|\[iv\]|where would the following sentence/i.test(qLower)) {
+      addCandidate(
+        'thpt_sentence_insert_roman',
+        0.95,
+        'Sai vị trí chèn câu [I]–[IV] trong đoạn đọc hiểu THPT QG',
+        'Chèn câu [I]–[IV]'
+      );
+    } else {
+      addCandidate(
+        'thpt_paraphrase_underline',
+        0.9,
+        'Nhầm câu paraphrase / từ quy chiếu / ý chi tiết trong đọc hiểu THPT QG',
+        'Đọc hiểu Paraphrase'
+      );
+    }
   }
 
   if (part === 5 && timeSec > 35) {

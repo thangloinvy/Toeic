@@ -3,7 +3,9 @@ export type ErrorTagCategory =
   | 'listening'
   | 'reading_grammar'
   | 'reading_vocab'
-  | 'reading_comprehension';
+  | 'reading_comprehension'
+  | 'ielts'
+  | 'thptqg';
 
 export type ErrorTagId =
   // 1. Nhóm Hành vi làm bài (Behavioral Telemetry)
@@ -49,7 +51,18 @@ export type ErrorTagId =
   | 'rc_p7_not_question'
   | 'rc_p7_synonym'
   | 'rc_p7_sentence_pos'
-  | 'rc_p7_main_idea';
+  | 'rc_p7_main_idea'
+  // 6. Nhóm IELTS (Reading & Listening)
+  | 'ielts_false_vs_ng'
+  | 'ielts_gap_spelling_plural'
+  | 'ielts_word_limit_exceeded'
+  | 'ielts_matching_paraphrase'
+  // 7. Nhóm THPT Quốc gia 40 câu
+  | 'thpt_arrangement_flow'
+  | 'thpt_clause_participle'
+  | 'thpt_collocation_phrasal'
+  | 'thpt_paraphrase_underline'
+  | 'thpt_sentence_insert_roman';
 
 export interface ErrorTagMeta {
   id: ErrorTagId;
@@ -81,6 +94,16 @@ export const ERROR_CATEGORY_META: Record<
     id: 'reading_comprehension',
     label: 'Đọc hiểu (Part 7)',
     order: 5,
+  },
+  ielts: {
+    id: 'ielts',
+    label: 'IELTS (Reading & Listening)',
+    order: 6,
+  },
+  thptqg: {
+    id: 'thptqg',
+    label: 'THPT Quốc gia (Form mới)',
+    order: 7,
   },
 };
 
@@ -422,6 +445,91 @@ export const ERROR_TAXONOMY: Record<ErrorTagId, ErrorTagMeta> = {
     parts: [7],
     colorToken: 'bg-emerald-50 text-emerald-900 border-emerald-300',
     severityWeight: 1.15,
+  },
+
+  // 6. IELTS Reading & Listening
+  ielts_false_vs_ng: {
+    id: 'ielts_false_vs_ng',
+    label: 'IELTS · Nhầm FALSE/NO với NOT GIVEN',
+    shortLabel: 'IELTS False vs NG',
+    category: 'ielts',
+    parts: [7],
+    colorToken: 'bg-indigo-50 text-indigo-900 border-indigo-300',
+    severityWeight: 1.35,
+  },
+  ielts_gap_spelling_plural: {
+    id: 'ielts_gap_spelling_plural',
+    label: 'IELTS · Sai chính tả / Số ít–nhiều Gap-fill',
+    shortLabel: 'IELTS Chính tả Gap',
+    category: 'ielts',
+    parts: [3, 4, 6, 7],
+    colorToken: 'bg-rose-50 text-rose-900 border-rose-300',
+    severityWeight: 1.3,
+  },
+  ielts_word_limit_exceeded: {
+    id: 'ielts_word_limit_exceeded',
+    label: 'IELTS · Vượt giới hạn số từ (Word Limit)',
+    shortLabel: 'IELTS Vượt số từ',
+    category: 'ielts',
+    parts: [3, 4, 6, 7],
+    colorToken: 'bg-orange-50 text-orange-900 border-orange-300',
+    severityWeight: 1.25,
+  },
+  ielts_matching_paraphrase: {
+    id: 'ielts_matching_paraphrase',
+    label: 'IELTS · Bẫy Paraphrase Matching Headings/Info',
+    shortLabel: 'IELTS Matching',
+    category: 'ielts',
+    parts: [7],
+    colorToken: 'bg-amber-50 text-amber-900 border-amber-300',
+    severityWeight: 1.3,
+  },
+
+  // 7. THPT Quốc gia 40 câu
+  thpt_arrangement_flow: {
+    id: 'thpt_arrangement_flow',
+    label: 'THPT QG · Sắp xếp mạch hội thoại/thư/đoạn văn',
+    shortLabel: 'THPT Sắp xếp a–e',
+    category: 'thptqg',
+    parts: [6],
+    colorToken: 'bg-cyan-50 text-cyan-900 border-cyan-300',
+    severityWeight: 1.25,
+  },
+  thpt_clause_participle: {
+    id: 'thpt_clause_participle',
+    label: 'THPT QG · Rút gọn mệnh đề / Mệnh đề phân từ',
+    shortLabel: 'THPT Mệnh đề',
+    category: 'thptqg',
+    parts: [6],
+    colorToken: 'bg-emerald-50 text-emerald-900 border-emerald-300',
+    severityWeight: 1.3,
+  },
+  thpt_collocation_phrasal: {
+    id: 'thpt_collocation_phrasal',
+    label: 'THPT QG · Collocation / Cụm động từ tờ rơi',
+    shortLabel: 'THPT Collocation',
+    category: 'thptqg',
+    parts: [5, 6],
+    colorToken: 'bg-teal-50 text-teal-900 border-teal-300',
+    severityWeight: 1.2,
+  },
+  thpt_paraphrase_underline: {
+    id: 'thpt_paraphrase_underline',
+    label: 'THPT QG · Paraphrase câu gạch chân',
+    shortLabel: 'THPT Paraphrase',
+    category: 'thptqg',
+    parts: [7],
+    colorToken: 'bg-purple-50 text-purple-900 border-purple-300',
+    severityWeight: 1.3,
+  },
+  thpt_sentence_insert_roman: {
+    id: 'thpt_sentence_insert_roman',
+    label: 'THPT QG · Chèn câu vị trí [I]–[IV]',
+    shortLabel: 'THPT Chèn [I]–[IV]',
+    category: 'thptqg',
+    parts: [7],
+    colorToken: 'bg-blue-50 text-blue-900 border-blue-300',
+    severityWeight: 1.25,
   },
 };
 

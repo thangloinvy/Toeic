@@ -13,9 +13,11 @@ import {
   ErrorBankRecord,
   ErrorTag,
   ScoreCheckpointRecord,
+  TRACK_META,
   VocabCardRecord,
   WorkspaceSnapshot,
 } from '../../types';
+import { formatScaledScoreLabel } from '../../utils/examScoringEngine';
 import { AnalyzedAnswerRow, formatDurationVi } from '../../utils/reporting';
 import { formatDateVi } from '../../utils/srs';
 import { ConfirmModal } from '../ui/ConfirmModal';
@@ -189,6 +191,15 @@ export const SubmissionsInboxTab: React.FC<SubmissionsInboxTabProps> = ({
                           Mới nộp
                         </span>
                       ) : null}
+                      {assign?.track && assign.track !== 'toeic' ? (
+                        <span
+                          className={`px-2 py-0.5 text-[11px] font-semibold rounded-full border ${
+                            TRACK_META[assign.track]?.badgeClass ?? ''
+                          }`}
+                        >
+                          {TRACK_META[assign.track]?.shortLabel}
+                        </span>
+                      ) : null}
                       {assign ? (
                         <span className="px-2 py-0.5 text-[11px] font-semibold bg-blue-50 text-blue-700 rounded-full">
                           {ASSIGNMENT_TYPE_LABELS[assign.type]}
@@ -226,6 +237,20 @@ export const SubmissionsInboxTab: React.FC<SubmissionsInboxTabProps> = ({
                   ) : null}
 
                   <div className="px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-right tabular-nums">
+                    {(() => {
+                      const scaledLbl = formatScaledScoreLabel({
+                        track: assign?.track,
+                        score_scale_type: sub.score_scale_type,
+                        scaled_score: sub.scaled_score,
+                        score_correct: sub.score_correct,
+                        score_total: sub.score_total,
+                      });
+                      return scaledLbl ? (
+                        <span className="px-2 py-0.5 mr-2 rounded-md bg-indigo-600 text-white text-xs font-extrabold">
+                          {scaledLbl}
+                        </span>
+                      ) : null;
+                    })()}
                     <span className="text-sm font-bold text-slate-900">
                       {sub.score_correct}/{sub.score_total}
                     </span>

@@ -32,6 +32,7 @@ import {
   AssignmentRecord,
   ErrorBankRecord,
   ErrorTag,
+  QUESTION_FORMAT_META,
   QuestionChunkHighlight,
   QuestionRecord,
   ScoreCheckpointRecord,
@@ -41,6 +42,7 @@ import {
   VisualChunkSpan,
   VocabCardRecord,
 } from '../../types';
+import { formatScaledScoreLabel } from '../../utils/examScoringEngine';
 import { dataService } from '../../services/dataService';
 import { makeId } from '../../services/demoStore';
 import { ChunkedTextRenderer } from '../vocab/ChunkedTextRenderer';
@@ -297,6 +299,20 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
               {submission.score_correct}/{submission.score_total}
             </span>
             <span className="text-sm font-semibold text-blue-600 tabular-nums">({pct}%)</span>
+            {(() => {
+              const scaledLbl = formatScaledScoreLabel({
+                track: assignment.track,
+                score_scale_type: submission.score_scale_type,
+                scaled_score: submission.scaled_score,
+                score_correct: submission.score_correct,
+                score_total: submission.score_total,
+              });
+              return scaledLbl ? (
+                <span className="ml-auto px-2.5 py-1 rounded-lg bg-indigo-600 text-white text-sm font-extrabold tabular-nums">
+                  {scaledLbl}
+                </span>
+              ) : null;
+            })()}
           </div>
           <div className="text-xs text-slate-500 mt-2">
             Điểm tích lũy: {student.current_listening + student.current_reading} /{' '}
@@ -306,23 +322,53 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
 
         <div className="bg-white border border-slate-200 rounded-xl p-4">
           <div className="text-xs font-medium text-slate-500 uppercase tracking-wider">
-            Tỷ lệ chính xác từng Part
+            {submission.section_breakdown &&
+            Object.keys(submission.section_breakdown).length > 0 &&
+            (assignment.track === 'ielts' || assignment.track === 'thptqg')
+              ? 'Tỷ lệ chính xác từng dạng bài'
+              : 'Tỷ lệ chính xác từng Part'}
           </div>
           <div className="mt-2.5 flex flex-wrap gap-2">
-            {diagnostics.partAccuracy.map((p) => (
-              <div
-                key={p.part}
-                className={`px-2.5 py-1.5 rounded-lg border text-xs tabular-nums ${
-                  p.percent >= 75
-                    ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                    : p.percent >= 50
-                      ? 'bg-amber-50 border-amber-200 text-amber-800'
-                      : 'bg-rose-50 border-rose-200 text-rose-800'
-                }`}
-              >
-                <span className="font-bold">{p.label}:</span> {p.correct}/{p.total} ({p.percent}%)
-              </div>
-            ))}
+            {submission.section_breakdown &&
+            Object.keys(submission.section_breakdown).length > 0 &&
+            (assignment.track === 'ielts' || assignment.track === 'thptqg')
+              ? Object.entries(submission.section_breakdown).map(([fmtKey, stat]) => {
+                  const meta =
+                    QUESTION_FORMAT_META[
+                      fmtKey as keyof typeof QUESTION_FORMAT_META
+                    ];
+                  const fmtPct =
+                    stat.total > 0 ? Math.round((stat.correct / stat.total) * 100) : 0;
+                  return (
+                    <div
+                      key={fmtKey}
+                      className={`px-2.5 py-1.5 rounded-lg border text-xs tabular-nums ${
+                        fmtPct >= 75
+                          ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                          : fmtPct >= 50
+                          ? 'bg-amber-50 border-amber-200 text-amber-800'
+                          : 'bg-rose-50 border-rose-200 text-rose-800'
+                      }`}
+                    >
+                      <span className="font-bold">{meta?.shortLabel ?? fmtKey}:</span>{' '}
+                      {stat.correct}/{stat.total} ({fmtPct}%)
+                    </div>
+                  );
+                })
+              : diagnostics.partAccuracy.map((p) => (
+                  <div
+                    key={p.part}
+                    className={`px-2.5 py-1.5 rounded-lg border text-xs tabular-nums ${
+                      p.percent >= 75
+                        ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                        : p.percent >= 50
+                          ? 'bg-amber-50 border-amber-200 text-amber-800'
+                          : 'bg-rose-50 border-rose-200 text-rose-800'
+                    }`}
+                  >
+                    <span className="font-bold">{p.label}:</span> {p.correct}/{p.total} ({p.percent}%)
+                  </div>
+                ))}
           </div>
         </div>
 
@@ -673,19 +719,31 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
                     </span>
                     <span className="text-xs font-semibold text-slate-700">{q.source_label}</span>
 
-                    {!a.is_correct ? (
-                      <span className="px-2 py-0.5 text-[11px] font-bold bg-rose-100 text-rose-800 rounded-full">
-                        Sai: Chọn {a.selected_option ?? '—'} (Đúng {q.correct_option})
-                      </span>
-                    ) : a.is_lucky_guess ? (
-                      <span className="px-2 py-0.5 text-[11px] font-bold bg-amber-100 text-amber-900 rounded-full inline-flex items-center gap-1">
-                        <Flag className="w-3 h-3" /> Đúng do Khoanh đại ({q.correct_option})
-                      </span>
-                    ) : (
-                      <span className="px-2 py-0.5 text-[11px] font-bold bg-emerald-100 text-emerald-800 rounded-full">
-                        Đúng ({q.correct_option})
-                      </span>
-                    )}
+                    {(() => {
+                      const stuDisplay =
+                        a.text_answer?.trim() ||
+                        (a.multi_selected_options && a.multi_selected_options.length > 0
+                          ? a.multi_selected_options.join(', ')
+                          : a.selected_option) ||
+                        '—';
+                      const corDisplay =
+                        q.accepted_answers && q.accepted_answers.length > 0
+                          ? q.accepted_answers.join(' / ')
+                          : q.correct_option;
+                      return !a.is_correct ? (
+                        <span className="px-2 py-0.5 text-[11px] font-bold bg-rose-100 text-rose-800 rounded-full">
+                          Sai: Trả lời "{stuDisplay}" (Đúng: {corDisplay})
+                        </span>
+                      ) : a.is_lucky_guess ? (
+                        <span className="px-2 py-0.5 text-[11px] font-bold bg-amber-100 text-amber-900 rounded-full inline-flex items-center gap-1">
+                          <Flag className="w-3 h-3" /> Đúng do Khoanh đại ({corDisplay})
+                        </span>
+                      ) : (
+                        <span className="px-2 py-0.5 text-[11px] font-bold bg-emerald-100 text-emerald-800 rounded-full">
+                          Đúng ({stuDisplay})
+                        </span>
+                      );
+                    })()}
 
                     {waitingTag ? (
                       <span className="px-2 py-0.5 text-[11px] font-semibold bg-blue-50 text-blue-700 border border-blue-200 rounded-full">

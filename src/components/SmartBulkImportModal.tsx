@@ -18,11 +18,13 @@ import {
 import { dataService } from '../services/dataService';
 import {
   AnswerOption,
+  AssignmentTrack,
   FillWordBankPayload,
   InlineChoicePayload,
   MatchingPayload,
   MultiSelectPayload,
   OrderingPayload,
+  QUESTION_FORMAT_META,
   READING_ACTIVITY_TYPE_LABELS,
   READING_CATEGORY_LABELS,
   ReadingActivityType,
@@ -38,6 +40,11 @@ import {
 import { detectInputFormat } from '../utils/bulkInputNormalizer';
 import { DraftQuestionInput } from '../utils/bulkParser';
 import {
+  SAMPLE_IELTS_JSON,
+  SAMPLE_IELTS_MARKDOWN,
+  parseIeltsBulkInput,
+} from '../utils/ieltsBulkParser';
+import {
   ParsedReadingActivityDraft,
   ParsedReadingBookDraft,
   SAMPLE_READING_JSON,
@@ -45,6 +52,11 @@ import {
   convertReadingActivityType,
   parseReadingBulkInput,
 } from '../utils/readingBulkParser';
+import {
+  SAMPLE_THPTQG_JSON,
+  SAMPLE_THPTQG_MARKDOWN,
+  parseThptqgBulkInput,
+} from '../utils/thptqgBulkParser';
 import {
   SAMPLE_TOEIC_JSON,
   SAMPLE_TOEIC_MARKDOWN,
@@ -68,8 +80,9 @@ interface SmartBulkImportModalProps {
   existingBooks?: ReadingBookRecord[];
   defaultTargetBookId?: string | null;
   onImportedReading?: (res: ReadingBulkImportSuccess) => Promise<void> | void;
-  // TOEIC-specific props
+  // TOEIC / Exam-specific props
   defaultAudioBaseUrl?: string;
+  defaultTrack?: AssignmentTrack;
   onImportedToeic?: (
     questions: DraftQuestionInput[],
     mode: 'append' | 'replace'
@@ -113,10 +126,14 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
   defaultTargetBookId = null,
   onImportedReading,
   defaultAudioBaseUrl,
+  defaultTrack,
   onImportedToeic,
   onNotify,
 }) => {
   const [step, setStep] = useState<'input' | 'preview'>('input');
+  const [parserTrack, setParserTrack] = useState<'toeic' | 'ielts' | 'thptqg'>(
+    defaultTrack === 'ielts' ? 'ielts' : defaultTrack === 'thptqg' ? 'thptqg' : 'toeic'
+  );
   const [rawText, setRawText] = useState('');
   const [showSampleBox, setShowSampleBox] = useState(false);
   const [parseError, setParseError] = useState('');
@@ -206,6 +223,30 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
       } catch (err) {
         setParseError(err instanceof Error ? err.message : 'Không thể phân tích nội dung.');
       }
+      return;
+    }
+
+    if (parserTrack === 'ielts') {
+      const res = parseIeltsBulkInput(rawText);
+      if (res.errors.length > 0 && res.questions.length === 0) {
+        setParseError(res.errors.join(' '));
+        return;
+      }
+      setToeicQuestions(res.questions);
+      setToeicWarnings([...res.warnings, ...res.errors]);
+      setStep('preview');
+      return;
+    }
+
+    if (parserTrack === 'thptqg') {
+      const res = parseThptqgBulkInput(rawText);
+      if (res.errors.length > 0 && res.questions.length === 0) {
+        setParseError(res.errors.join(' '));
+        return;
+      }
+      setToeicQuestions(res.questions);
+      setToeicWarnings([...res.warnings, ...res.errors]);
+      setStep('preview');
       return;
     }
 
@@ -459,6 +500,37 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
             ) : null}
 
             {/* Toolbar above textarea */}
+            {domain === 'toeic' ? (
+              <div className="flex flex-wrap items-center gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+                <span className="text-xs font-bold text-slate-600 mr-1">
+                  Bộ tách đề thông minh:
+                </span>
+                {(
+                  [
+                    ['toeic', 'TOEIC (Part 1–7)'],
+                    ['ielts', 'IELTS (5 nhóm Reading/Listening)'],
+                    ['thptqg', 'THPT QG (Form mới 40 câu)'],
+                  ] as const
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => {
+                      setParserTrack(id);
+                      setParseError('');
+                    }}
+                    className={`px-3 py-1 rounded-lg text-xs font-bold border transition-colors ${
+                      parserTrack === id
+                        ? 'bg-indigo-600 text-white border-indigo-600'
+                        : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
                 <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-lg hover:bg-indigo-100 cursor-pointer">
@@ -490,11 +562,15 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    setRawText(
+                    const sampleMd =
                       domain === 'reading'
                         ? SAMPLE_READING_MARKDOWN
-                        : SAMPLE_TOEIC_MARKDOWN
-                    );
+                        : parserTrack === 'ielts'
+                        ? SAMPLE_IELTS_MARKDOWN
+                        : parserTrack === 'thptqg'
+                        ? SAMPLE_THPTQG_MARKDOWN
+                        : SAMPLE_TOEIC_MARKDOWN;
+                    setRawText(sampleMd);
                     setParseError('');
                   }}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg hover:bg-emerald-100"
@@ -509,13 +585,23 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
               <div className="p-3 rounded-xl bg-slate-900 text-slate-100 text-xs space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="font-bold text-indigo-300">
-                    Mẫu JSON chuẩn ({domain === 'reading' ? 'Extensive Reading' : 'TOEIC'})
+                    Mẫu JSON chuẩn (
+                    {domain === 'reading'
+                      ? 'Extensive Reading'
+                      : parserTrack.toUpperCase()}
+                    )
                   </span>
                   <button
                     type="button"
                     onClick={() => {
                       const sample =
-                        domain === 'reading' ? SAMPLE_READING_JSON : SAMPLE_TOEIC_JSON;
+                        domain === 'reading'
+                          ? SAMPLE_READING_JSON
+                          : parserTrack === 'ielts'
+                          ? SAMPLE_IELTS_JSON
+                          : parserTrack === 'thptqg'
+                          ? SAMPLE_THPTQG_JSON
+                          : SAMPLE_TOEIC_JSON;
                       void navigator.clipboard.writeText(sample);
                       onNotify?.('Đã copy mẫu JSON vào clipboard!', 'success');
                     }}
@@ -526,7 +612,13 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                   </button>
                 </div>
                 <pre className="overflow-x-auto max-h-44 text-[11px] leading-relaxed text-slate-200">
-                  {domain === 'reading' ? SAMPLE_READING_JSON : SAMPLE_TOEIC_JSON}
+                  {domain === 'reading'
+                    ? SAMPLE_READING_JSON
+                    : parserTrack === 'ielts'
+                    ? SAMPLE_IELTS_JSON
+                    : parserTrack === 'thptqg'
+                    ? SAMPLE_THPTQG_JSON
+                    : SAMPLE_TOEIC_JSON}
                 </pre>
               </div>
             ) : null}
@@ -1208,6 +1300,22 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                         }
                         className="w-32 px-2 py-1 text-xs font-semibold border border-slate-200 rounded"
                       />
+                      {q.question_format ? (
+                        <span
+                          className={`px-2 py-0.5 rounded border text-[10px] font-bold ${
+                            QUESTION_FORMAT_META[q.question_format]?.badgeClass ??
+                            'bg-slate-100 text-slate-700 border-slate-200'
+                          }`}
+                        >
+                          {QUESTION_FORMAT_META[q.question_format]?.shortLabel ??
+                            q.question_format}
+                        </span>
+                      ) : null}
+                      {q.word_limit_rule ? (
+                        <span className="px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-900 text-[10px] font-semibold">
+                          {q.word_limit_rule}
+                        </span>
+                      ) : null}
                       {q.group_id ? (
                         <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-mono">
                           Nhóm: {q.group_id}
@@ -1217,32 +1325,66 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
 
                     <div className="flex items-center gap-1.5">
                       <span className="text-[11px] text-slate-500">Đáp án:</span>
-                      {getChoicesForPart(q.part).map((opt: AnswerOption) => (
-                        <button
-                          key={opt}
-                          type="button"
-                          onClick={() =>
+                      {q.question_format === 'gap_fill' ||
+                      q.question_format === 'short_answer' ||
+                      q.question_format === 'mcq_multi' ||
+                      q.question_format === 'tfng_ynng' ||
+                      q.question_format === 'matching' ? (
+                        <input
+                          type="text"
+                          value={
+                            q.accepted_answers && q.accepted_answers.length > 0
+                              ? q.accepted_answers.join(' / ')
+                              : q.correct_option
+                          }
+                          onChange={(e) => {
+                            const val = e.target.value;
                             setToeicQuestions((prev) =>
                               prev.map((item, i) =>
                                 i === idx
                                   ? {
                                       ...item,
-                                      correct_option: opt,
-                                      correct_option_missing: false,
+                                      correct_option: val,
+                                      accepted_answers: val
+                                        .split(/\s*\/\s*|\s*,\s*/)
+                                        .map((s) => s.trim())
+                                        .filter(Boolean),
+                                      correct_option_missing: !val.trim(),
                                     }
                                   : item
                               )
-                            )
-                          }
-                          className={`w-6 h-6 rounded text-xs font-bold border ${
-                            !q.correct_option_missing && q.correct_option === opt
-                              ? 'bg-emerald-600 text-white border-emerald-600'
-                              : 'bg-white text-slate-600 border-slate-200'
-                          }`}
-                        >
-                          {opt}
-                        </button>
-                      ))}
+                            );
+                          }}
+                          className="w-44 px-2 py-1 text-xs font-semibold border border-emerald-300 bg-emerald-50 rounded"
+                        />
+                      ) : (
+                        getChoicesForPart(q.part).map((opt: AnswerOption) => (
+                          <button
+                            key={opt}
+                            type="button"
+                            onClick={() =>
+                              setToeicQuestions((prev) =>
+                                prev.map((item, i) =>
+                                  i === idx
+                                    ? {
+                                        ...item,
+                                        correct_option: opt,
+                                        correct_option_missing: false,
+                                      }
+                                    : item
+                                )
+                              )
+                            }
+                            className={`w-6 h-6 rounded text-xs font-bold border ${
+                              !q.correct_option_missing && q.correct_option === opt
+                                ? 'bg-emerald-600 text-white border-emerald-600'
+                                : 'bg-white text-slate-600 border-slate-200'
+                            }`}
+                          >
+                            {opt}
+                          </button>
+                        ))
+                      )}
                       <button
                         type="button"
                         onClick={() =>
@@ -1256,13 +1398,15 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                     </div>
                   </div>
 
-                  <p className="font-medium text-slate-900">{q.question_text}</p>
+                  <p className="font-medium text-slate-900 whitespace-pre-line">{q.question_text}</p>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-1 text-[11px] text-slate-700">
-                    {getChoicesForPart(q.part).map((opt) => (
-                      <div key={opt} className="truncate">
-                        <b>({opt})</b> {q.options[opt]}
-                      </div>
-                    ))}
+                    {Object.entries(q.options ?? {})
+                      .filter(([, text]) => Boolean(String(text ?? '').trim()))
+                      .map(([optKey, optText]) => (
+                        <div key={optKey} className="truncate">
+                          <b>({optKey})</b> {optText}
+                        </div>
+                      ))}
                   </div>
                   {q.audio_script ? (
                     <div className="text-[11px] bg-indigo-50/60 border border-indigo-100 px-2 py-1 rounded text-indigo-900 line-clamp-2">

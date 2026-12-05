@@ -34,6 +34,7 @@ import { loadDemoSnapshot } from '../../services/demoStore';
 import {
   AnswerOption,
   ASSIGNMENT_TYPE_LABELS,
+  QUESTION_FORMAT_META,
   getChoicesForPart,
   QuestionChunkHighlight,
   StudentAnswerSubmitItem,
@@ -57,6 +58,15 @@ import { QuickAddVocabDraft, QuickAddVocabModal } from '../vocab/QuickAddVocabMo
 import { StudentProposeVocabModal } from '../vocab/StudentProposeVocabModal';
 import { AudioPlayer } from './AudioPlayer';
 import { PassageSplitReviewBlock } from './PassageSplitReviewBlock';
+import { ExamQuestionFormatRenderer } from '../exam/question-types/ExamQuestionFormatRenderer';
+import { SplitReadingAnnotator } from '../exam/question-types/SplitReadingAnnotator';
+import { ThptRichPassageRenderer } from '../exam/question-types/ThptRichPassageRenderer';
+import {
+  computeSectionBreakdown,
+  computeSubmissionScaledScore,
+  formatScaledScoreLabel,
+  gradeQuestionAnswer,
+} from '../../utils/examScoringEngine';
 import {
   extractQuestionNumber,
   groupQuestionsForDisplay,
@@ -79,8 +89,10 @@ interface ExamDraftState {
   startedAt: string;
   currentIndex: number;
   elapsedTotal: number;
-  answers: Record<string, AnswerOption>;
-  initialOptions: Record<string, AnswerOption>;
+  answers: Record<string, AnswerOption | (string & {})>;
+  textAnswers?: Record<string, string>;
+  multiAnswers?: Record<string, string[]>;
+  initialOptions: Record<string, AnswerOption | (string & {})>;
   luckyGuesses: Record<string, boolean>;
   timeSpentByQ: Record<string, number>;
   answerChanges: Record<string, number>;
@@ -343,6 +355,8 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
       );
       setElapsedTotal(pendingDraftState.elapsedTotal ?? 0);
       setAnswers(pendingDraftState.answers ?? {});
+      setTextAnswers(pendingDraftState.textAnswers ?? {});
+      setMultiAnswers(pendingDraftState.multiAnswers ?? {});
       setInitialOptions(pendingDraftState.initialOptions ?? {});
       setLuckyGuesses(pendingDraftState.luckyGuesses ?? {});
       setTimeSpentByQ(pendingDraftState.timeSpentByQ ?? {});
@@ -370,6 +384,8 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
     setCurrentIndex(0);
     setElapsedTotal(0);
     setAnswers({});
+    setTextAnswers({});
+    setMultiAnswers({});
     setInitialOptions({});
     setLuckyGuesses({});
     setTimeSpentByQ({});
@@ -431,13 +447,18 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
     }
   };
   const [part5Layout, setPart5Layout] = useState<'single' | 'list'>('single');
+  const [splitLeftPct, setSplitLeftPct] = useState<number>(46);
+  const splitContainerRef = useRef<HTMLDivElement | null>(null);
+  const isResizingSplitRef = useRef(false);
 
   // Behavioral Telemetry & Answers
   const [startedAt, setStartedAt] = useState('');
   const [currentIndex, setCurrentIndex] = useState(0);
   const [elapsedTotal, setElapsedTotal] = useState(0);
-  const [answers, setAnswers] = useState<Record<string, AnswerOption>>({});
-  const [initialOptions, setInitialOptions] = useState<Record<string, AnswerOption>>({});
+  const [answers, setAnswers] = useState<Record<string, AnswerOption | (string & {})>>({});
+  const [textAnswers, setTextAnswers] = useState<Record<string, string>>({});
+  const [multiAnswers, setMultiAnswers] = useState<Record<string, string[]>>({});
+  const [initialOptions, setInitialOptions] = useState<Record<string, AnswerOption | (string & {})>>({});
   const [luckyGuesses, setLuckyGuesses] = useState<Record<string, boolean>>({});
   const [timeSpentByQ, setTimeSpentByQ] = useState<Record<string, number>>({});
   const [answerChanges, setAnswerChanges] = useState<Record<string, number>>({});
@@ -456,6 +477,8 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
     setCurrentIndex(0);
     setElapsedTotal(0);
     setAnswers({});
+    setTextAnswers({});
+    setMultiAnswers({});
     setInitialOptions({});
     setLuckyGuesses({});
     setTimeSpentByQ({});
@@ -671,6 +694,8 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
       currentIndex,
       elapsedTotal,
       answers,
+      textAnswers,
+      multiAnswers,
       initialOptions,
       luckyGuesses,
       timeSpentByQ,
@@ -692,6 +717,8 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
     currentIndex,
     elapsedTotal,
     answers,
+    textAnswers,
+    multiAnswers,
     initialOptions,
     luckyGuesses,
     timeSpentByQ,
@@ -745,7 +772,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
     }
   };
 
-  const handleSelectOption = (questionId: string, opt: AnswerOption) => {
+  const handleSelectOption = (questionId: string, opt: AnswerOption | (string & {})) => {
     const prev = answers[questionId];
     if (!prev) {
       setInitialOptions((p) => ({ ...p, [questionId]: opt }));
@@ -753,6 +780,20 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
       setAnswerChanges((p) => ({ ...p, [questionId]: (p[questionId] ?? 0) + 1 }));
     }
     setAnswers((p) => ({ ...p, [questionId]: opt }));
+  };
+
+  const handleChangeTextAnswer = (questionId: string, val: string) => {
+    setTextAnswers((p) => ({ ...p, [questionId]: val }));
+  };
+
+  const handleToggleMultiAnswer = (questionId: string, key: string) => {
+    setMultiAnswers((p) => {
+      const cur = p[questionId] ?? [];
+      const next = cur.includes(key)
+        ? cur.filter((x) => x !== key)
+        : [...cur, key].sort();
+      return { ...p, [questionId]: next };
+    });
   };
 
   const handleConfirmSubmit = async () => {
@@ -765,8 +806,14 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
         // Preview Mode: hoàn toàn in-memory, tuyệt đối không ghi DB hay localStorage
         const reviewItems = examPayload.questions.map((q) => {
           const picked = answers[q.id] ?? null;
+          const txtAns = textAnswers[q.id] ?? null;
+          const multiAns = multiAnswers[q.id] ?? null;
           const correctOpt = q.correct_option ?? 'A';
-          const isCorrect = picked !== null && picked === correctOpt;
+          const isCorrect = gradeQuestionAnswer(q, {
+            selected_option: picked,
+            text_answer: txtAns,
+            multi_selected_options: multiAns,
+          });
           return {
             question_id: q.id,
             order_index: q.order_index,
@@ -777,8 +824,17 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
             passage_text: q.passage_text ?? null,
             question_text: q.question_text,
             options: q.options,
-            selected_option: picked,
+            selected_option:
+              picked ??
+              (txtAns ? txtAns.trim() : null) ??
+              (multiAns && multiAns.length > 0 ? multiAns.join(',') : null),
+            text_answer: txtAns,
+            multi_selected_options: multiAns,
             correct_option: correctOpt,
+            accepted_answers: q.accepted_answers,
+            question_format: q.question_format,
+            word_limit_rule: q.word_limit_rule ?? null,
+            shared_options_pool: q.shared_options_pool ?? null,
             is_correct: isCorrect,
             is_lucky_guess: Boolean(luckyGuesses[q.id]),
             explanation: q.explanation ?? '',
@@ -786,6 +842,23 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
           };
         });
         const scoreCorrect = reviewItems.filter((r) => r.is_correct).length;
+        const listeningCnt = examPayload.questions.filter(
+          (q) => q.skill_section === 'listening'
+        ).length;
+        const readingCnt = examPayload.questions.length - listeningCnt;
+        const primarySkill = listeningCnt > readingCnt ? 'listening' : 'reading';
+        const scaledInfo = computeSubmissionScaledScore(
+          examPayload.assignment.track,
+          scoreCorrect,
+          examPayload.questions.length,
+          primarySkill
+        );
+        const breakdown = computeSectionBreakdown(
+          reviewItems.map((r) => ({
+            question_format: r.question_format,
+            is_correct: r.is_correct,
+          }))
+        );
         resetExplanationVisibility();
         setSubmitResult({
           submission_id: 'preview-in-memory',
@@ -793,6 +866,10 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
           student_name: examPayload.student.name,
           score_correct: scoreCorrect,
           score_total: examPayload.questions.length,
+          scaled_score: scaledInfo.scaled_score,
+          score_scale_type: scaledInfo.score_scale_type,
+          is_estimated_band: scaledInfo.is_estimated_band,
+          section_breakdown: breakdown,
           total_seconds: elapsedTotal,
           show_result_immediately: true,
           review_items: reviewItems,
@@ -801,15 +878,22 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
         return;
       }
 
-      const items: StudentAnswerSubmitItem[] = examPayload.questions.map((q) => ({
-        question_id: q.id,
-        selected_option: answers[q.id] ?? null,
-        initial_option: initialOptions[q.id] ?? answers[q.id] ?? null,
-        is_lucky_guess: Boolean(luckyGuesses[q.id]),
-        time_spent_seconds: timeSpentByQ[q.id] ?? 0,
-        answer_change_count: answerChanges[q.id] ?? 0,
-        audio_replay_count: audioReplays[q.id] ?? 0,
-      }));
+      const items: StudentAnswerSubmitItem[] = examPayload.questions.map((q) => {
+        const txt = textAnswers[q.id]?.trim() || null;
+        const multi = multiAnswers[q.id]?.length ? multiAnswers[q.id] : null;
+        return {
+          question_id: q.id,
+          selected_option:
+            answers[q.id] ?? txt ?? (multi ? multi.join(',') : null),
+          initial_option: initialOptions[q.id] ?? answers[q.id] ?? null,
+          text_answer: txt,
+          multi_selected_options: multi,
+          is_lucky_guess: Boolean(luckyGuesses[q.id]),
+          time_spent_seconds: timeSpentByQ[q.id] ?? 0,
+          answer_change_count: answerChanges[q.id] ?? 0,
+          audio_replay_count: audioReplays[q.id] ?? 0,
+        };
+      });
 
       const autoAnalysis = dataService.isLiveSupabase()
         ? examPayload.questions.map((q) => {
@@ -832,6 +916,11 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
               order_in_group: orderInGroup >= 0 ? orderInGroup : undefined,
               groupQuestions: groupMates,
               selected_option: ans?.selected_option ?? null,
+              text_answer: ans?.text_answer ?? null,
+              multi_selected_options: ans?.multi_selected_options ?? null,
+              question_format: q.question_format,
+              word_limit_rule: q.word_limit_rule ?? null,
+              accepted_answers: q.accepted_answers,
               initial_option: ans?.initial_option ?? null,
               is_correct: false,
               is_lucky_guess: Boolean(ans?.is_lucky_guess),
@@ -923,12 +1012,20 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
     }
   };
 
+  const isQuestionDone = (q: StudentQuestionPayload) => {
+    return (
+      Boolean(answers[q.id]) ||
+      Boolean(textAnswers[q.id]?.trim()) ||
+      Boolean(multiAnswers[q.id]?.length)
+    );
+  };
+
   const answeredCount = useMemo(
     () =>
       examPayload
-        ? examPayload.questions.filter((q) => Boolean(answers[q.id])).length
+        ? examPayload.questions.filter((q) => isQuestionDone(q)).length
         : 0,
-    [examPayload, answers]
+    [examPayload, answers, textAnswers, multiAnswers]
   );
 
   // --------------------------------------------------------------------------
@@ -1655,6 +1752,59 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
               </div>
             </div>
 
+            {(() => {
+              const scaledLbl = formatScaledScoreLabel({
+                track: examPayload?.assignment.track,
+                score_scale_type: submitResult.score_scale_type,
+                scaled_score: submitResult.scaled_score,
+                score_correct: submitResult.score_correct,
+                score_total: submitResult.score_total,
+              });
+              const breakdownEntries = Object.entries(
+                submitResult.section_breakdown ?? {}
+              );
+              if (!scaledLbl && breakdownEntries.length === 0) return null;
+              return (
+                <div className="max-w-lg mx-auto space-y-2 pt-1">
+                  {scaledLbl ? (
+                    <div className="p-3.5 rounded-xl bg-indigo-50 border border-indigo-200">
+                      <div className="text-[11px] font-bold uppercase tracking-wide text-indigo-700">
+                        {submitResult.score_scale_type === 'ielts_band'
+                          ? 'Quy đổi IELTS Band 9.0'
+                          : 'Quy đổi Thang điểm 10 THPT QG'}
+                      </div>
+                      <div className="text-2xl font-extrabold text-indigo-950 mt-0.5">
+                        {scaledLbl}
+                      </div>
+                      {submitResult.is_estimated_band ? (
+                        <div className="text-[11px] text-indigo-700 mt-0.5">
+                          (Band ước lượng quy đổi theo tỷ lệ từ {submitResult.score_total}/40 câu)
+                        </div>
+                      ) : null}
+                    </div>
+                  ) : null}
+                  {breakdownEntries.length > 0 ? (
+                    <div className="flex flex-wrap justify-center gap-1.5">
+                      {breakdownEntries.map(([fmtKey, stat]) => {
+                        const meta =
+                          QUESTION_FORMAT_META[
+                            fmtKey as keyof typeof QUESTION_FORMAT_META
+                          ];
+                        return (
+                          <span
+                            key={fmtKey}
+                            className="px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 text-[11px] font-semibold text-slate-700"
+                          >
+                            {meta?.shortLabel ?? fmtKey}: {stat.correct}/{stat.total}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  ) : null}
+                </div>
+              );
+            })()}
+
             <div className="flex flex-wrap justify-center gap-3 pt-2">
               {!isPreviewMode && onGoToVocabPortal && examPayload?.student.id ? (
                 <button
@@ -2273,6 +2423,29 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
               ) : null}
             </div>
 
+            {q.question_format && q.question_format !== 'mcq_single' ? (
+              <ExamQuestionFormatRenderer
+                question={q}
+                selectedOption={answers[q.id]}
+                textAnswer={textAnswers[q.id]}
+                multiSelectedOptions={multiAnswers[q.id]}
+                isPreviewMode={isPreviewMode}
+                showPreviewAnswers={showPreviewAnswers}
+                compact={Boolean(options?.groupTotal)}
+                onSelectSingle={(val) => {
+                  setCurrentIndex(idx);
+                  handleSelectOption(q.id, val);
+                }}
+                onChangeText={(val) => {
+                  setCurrentIndex(idx);
+                  handleChangeTextAnswer(q.id, val);
+                }}
+                onToggleMulti={(key) => {
+                  setCurrentIndex(idx);
+                  handleToggleMultiAnswer(q.id, key);
+                }}
+              />
+            ) : (
             <div className={`grid grid-cols-1 ${options?.groupTotal ? 'sm:grid-cols-2' : ''} gap-2`}>
               {visibleChoices.map((opt) => {
                 const active = picked === opt;
@@ -2320,6 +2493,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                 );
               })}
             </div>
+            )}
           </div>
         </div>
 
@@ -2614,7 +2788,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                     {unit.questions.map((gq, offset) => {
                       const qIdx = unit.indices[offset];
                       const qNum = extractQuestionNumber(gq, qIdx + 1);
-                      const isDone = Boolean(answers[gq.id]);
+                      const isDone = isQuestionDone(gq);
                       const isFlag = Boolean(luckyGuesses[gq.id]);
                       const isFocused = isUnitActive && qIdx === currentIndex;
                       return (
@@ -2651,7 +2825,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
               const qIdx = unit.indices[0];
               const qNum = extractQuestionNumber(singleQ, qIdx + 1);
               const isCurr = qIdx === currentIndex;
-              const isDone = Boolean(answers[singleQ.id]);
+              const isDone = isQuestionDone(singleQ);
               const isFlag = Boolean(luckyGuesses[singleQ.id]);
               return (
                 <button
@@ -2701,14 +2875,36 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
           <div className="space-y-4">
             {renderGroupInstructionBanner()}
             {renderPreReadTimerBar()}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-              <div className="lg:col-span-5 space-y-3 lg:sticky lg:top-[80px]">
+            <div
+              ref={splitContainerRef}
+              onMouseMove={(e) => {
+                if (!isResizingSplitRef.current || !splitContainerRef.current) return;
+                const rect = splitContainerRef.current.getBoundingClientRect();
+                const pct = ((e.clientX - rect.left) / rect.width) * 100;
+                setSplitLeftPct(Math.max(30, Math.min(65, Math.round(pct))));
+              }}
+              onMouseUp={() => {
+                isResizingSplitRef.current = false;
+              }}
+              onMouseLeave={() => {
+                isResizingSplitRef.current = false;
+              }}
+              className="flex flex-col lg:flex-row gap-3 items-start"
+            >
+              <div
+                style={{ '--split-left': `${splitLeftPct}%` } as React.CSSProperties}
+                className="w-full lg:w-[var(--split-left)] shrink-0 space-y-3 lg:sticky lg:top-[80px]"
+              >
                 {renderStickySharedAudio('')}
                 <div className="bg-white border border-slate-200 rounded-xl p-5 lg:max-h-[calc(100vh-260px)] lg:overflow-y-auto clean-scroll space-y-3">
                   <div className="flex items-center justify-between pb-2.5 border-b border-slate-100">
                     <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
                       {isAudioGroup
                         ? `Bảng biểu / Hình ảnh Part ${activeUnit.part}`
+                        : examPayload.assignment.track === 'ielts'
+                        ? 'IELTS Reading Passage'
+                        : examPayload.assignment.track === 'thptqg'
+                        ? 'Văn bản THPT QG'
                         : `Đoạn văn Part ${activeUnit.part}`}
                     </span>
                     <span className="text-xs text-slate-400">
@@ -2722,6 +2918,27 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                     const rawPassage = isGroupUnit
                       ? activeUnit.sharedPassageText
                       : currentQuestion.passage_text;
+                    const isIeltsOrThpt =
+                      examPayload.assignment.track === 'ielts' ||
+                      examPayload.assignment.track === 'thptqg' ||
+                      Boolean(
+                        anchorQ.question_format && anchorQ.question_format !== 'mcq_single'
+                      );
+
+                    if (isIeltsOrThpt) {
+                      return (
+                        <SplitReadingAnnotator
+                          groupKey={anchorQ.group_id || anchorQ.id}
+                          plainText={rawPassage ?? ''}
+                        >
+                          <ThptRichPassageRenderer
+                            text={rawPassage ?? ''}
+                            format={anchorQ.question_format}
+                          />
+                        </SplitReadingAnnotator>
+                      );
+                    }
+
                     const passages = splitReadingPassages(rawPassage);
                     if (passages.length > 1) {
                       return (
@@ -2759,7 +2976,18 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                 </div>
               </div>
 
-              <div className="lg:col-span-7 space-y-3">
+              {/* Draggable desktop split divider */}
+              <div
+                onMouseDown={() => {
+                  isResizingSplitRef.current = true;
+                }}
+                title="Kéo trái/phải để chỉnh độ rộng màn hình chia đôi"
+                className="hidden lg:flex w-2 self-stretch min-h-[300px] items-center justify-center cursor-col-resize group select-none"
+              >
+                <div className="w-1 h-16 rounded-full bg-slate-200 group-hover:bg-indigo-400 transition-colors" />
+              </div>
+
+              <div className="w-full flex-1 min-w-0 space-y-3">
                 {isGroupUnit
                   ? groupQuestions.map((gq, offset) =>
                       renderQuestionCard(gq, activeUnit.indices[offset], {

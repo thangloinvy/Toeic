@@ -16,6 +16,7 @@ import {
   SubmissionRecord,
   ToeicPart,
 } from '../types';
+import { formatScaledScoreLabel } from './examScoringEngine';
 
 export interface AnalyzedAnswerRow {
   question: QuestionRecord;
@@ -225,13 +226,30 @@ export function buildZaloReportText(params: {
     );
   }
 
+  const scaledScoreStr = formatScaledScoreLabel({
+    track: assignment.track,
+    score_scale_type: submission.score_scale_type,
+    scaled_score: submission.scaled_score,
+    score_correct: submission.score_correct,
+    score_total: submission.score_total,
+  });
+
+  const reportHeader =
+    assignment.track === 'ielts'
+      ? '[BÁO CÁO HỌC TẬP IELTS 1-1]'
+      : assignment.track === 'thptqg'
+      ? '[BÁO CÁO ĐỀ THI THPT QUỐC GIA]'
+      : '[BÁO CÁO HỌC TẬP TOEIC 1-1]';
+
   return [
-    `[BÁO CÁO HỌC TẬP TOEIC 1-1]`,
-    `• Học sinh: ${student.name} (Mục tiêu ${student.target_score})`,
+    reportHeader,
+    `• Học sinh: ${student.name}${assignment.track === 'ielts' || assignment.track === 'thptqg' ? '' : ` (Mục tiêu ${student.target_score})`}`,
     `• Bài luyện tập: ${assignment.title}`,
-    `• Kết quả: ${submission.score_correct}/${submission.score_total} câu đúng (${pct}%)`,
+    `• Kết quả: ${submission.score_correct}/${submission.score_total} câu đúng (${pct}%)${scaledScoreStr ? ` → Quy đổi: ${scaledScoreStr}` : ''}`,
     `• Thời gian hoàn thành: ${formatDurationVi(submission.total_seconds)} (Mục tiêu: ${assignment.time_limit_minutes} phút)`,
-    `• Điểm tiến bộ hiện tại: ${currentTotal}/${student.target_score}${delta > 0 ? ` (+${delta} so với đầu vào ${initialTotal})` : ''}`,
+    assignment.track !== 'ielts' && assignment.track !== 'thptqg'
+      ? `• Điểm tiến bộ hiện tại: ${currentTotal}/${student.target_score}${delta > 0 ? ` (+${delta} so với đầu vào ${initialTotal})` : ''}`
+      : null,
     alerts.length > 0 ? `• Lưu ý hành vi làm bài: ${alerts.join('; ')}.` : null,
     `• Top 3 lỗi trọng tâm cần vá buổi tới:\n${topTagsText}`,
     `→ Hẹn gặp ${student.name} ở buổi kèm 1-1 tới để xử lý triệt để các câu này nhé!`,

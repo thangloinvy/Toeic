@@ -728,9 +728,24 @@ export const dataService = {
       .from('questions')
       .insert(qRows)
       .select();
-    if (qErr && /(group_id|chunk_highlights|audio_script)/i.test(qErr.message)) {
+    if (
+      qErr &&
+      /(group_id|chunk_highlights|audio_script|question_format|accepted_answers|word_limit_rule|shared_options_pool|skill_section)/i.test(
+        qErr.message
+      )
+    ) {
       const fallbackRows = qRows.map(
-        ({ group_id: _g, chunk_highlights: _ch, audio_script: _as, ...r }) => r
+        ({
+          group_id: _g,
+          chunk_highlights: _ch,
+          audio_script: _as,
+          question_format: _qf,
+          accepted_answers: _aa,
+          word_limit_rule: _wl,
+          shared_options_pool: _sp,
+          skill_section: _ss,
+          ...r
+        }) => r
       );
       const retry = await sb.from('questions').insert(fallbackRows).select();
       qData = retry.data;
@@ -883,8 +898,22 @@ export const dataService = {
           .update(payload)
           .eq('id', id)
           .eq('assignment_id', assignmentId);
-        if (upErr && /(group_id|audio_script)/i.test(upErr.message)) {
-          const { group_id: _g, audio_script: _as, ...fallbackPayload } = payload;
+        if (
+          upErr &&
+          /(group_id|audio_script|question_format|accepted_answers|word_limit_rule|shared_options_pool|skill_section)/i.test(
+            upErr.message
+          )
+        ) {
+          const {
+            group_id: _g,
+            audio_script: _as,
+            question_format: _qf,
+            accepted_answers: _aa,
+            word_limit_rule: _wl,
+            shared_options_pool: _sp,
+            skill_section: _ss,
+            ...fallbackPayload
+          } = payload;
           const retry = await sb
             .from('questions')
             .update(fallbackPayload)
@@ -900,8 +929,23 @@ export const dataService = {
 
     if (toInsert.length > 0) {
       let { error: insErr } = await sb.from('questions').insert(toInsert);
-      if (insErr && /group_id/i.test(insErr.message)) {
-        const fallbackIns = toInsert.map(({ group_id: _g, ...r }) => r);
+      if (
+        insErr &&
+        /(group_id|question_format|accepted_answers|word_limit_rule|shared_options_pool|skill_section)/i.test(
+          insErr.message
+        )
+      ) {
+        const fallbackIns = toInsert.map(
+          ({
+            group_id: _g,
+            question_format: _qf,
+            accepted_answers: _aa,
+            word_limit_rule: _wl,
+            shared_options_pool: _sp,
+            skill_section: _ss,
+            ...r
+          }) => r
+        );
         const retry = await sb.from('questions').insert(fallbackIns);
         insErr = retry.error;
       }

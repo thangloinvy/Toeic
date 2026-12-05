@@ -483,6 +483,118 @@ export const PRESCRIPTION_MAP: Record<ErrorTagId, PrescriptionMeta> = {
       'Đọc kỹ dòng Subject/Tiêu đề và 2 câu đầu tiên — mục đích chính của email/thông báo TOEIC luôn nằm ngay đoạn mở đầu.',
     studentActionKind: 'self_practice_drill',
   },
+
+  // 6. IELTS Reading & Listening
+  ielts_false_vs_ng: {
+    weaknessTitle: 'IELTS · Nhầm FALSE/NO với NOT GIVEN',
+    recommendedDrillTitle: 'Drill IELTS: Phân biệt FALSE vs NOT GIVEN',
+    recommendedDrillType:
+      'Luyện 6–8 câu TFNG/YNNG tập trung đối chiếu mệnh đề phủ định trái nghĩa (FALSE) với thông tin hoàn toàn vắng mặt (NOT GIVEN)',
+    suggestedTimeMinutes: 10,
+    teacherActionHint:
+      'Yêu cầu học sinh gạch chân từ khóa hạn định (all, never, only, increase) trước khi kết luận FALSE hay NOT GIVEN.',
+    studentQuickTip:
+      'Nếu bài viết nói điều NGƯỢC LẠI với câu hỏi → FALSE/NO. Nếu bài viết KHÔNG NÓI GÌ về yếu tố so sánh/chi tiết đó → NOT GIVEN.',
+    studentActionKind: 'self_practice_drill',
+  },
+  ielts_gap_spelling_plural: {
+    weaknessTitle: 'IELTS · Sai chính tả / Số ít–nhiều Gap-fill',
+    recommendedDrillTitle: 'Drill IELTS: Gap-fill chính tả & ngữ pháp ô trống',
+    recommendedDrillType:
+      'Luyện điền từ nguyên mẫu đúng chính tả, kiểm tra mạo từ a/an và đuôi số nhiều (-s/-es) trước khi xác nhận',
+    suggestedTimeMinutes: 8,
+    teacherActionHint:
+      'Nhắc học sinh dự đoán loại từ (N/V/Adj/Number) và kiểm tra xem trước chỗ trống đã có a/the/many chưa.',
+    studentQuickTip:
+      'Đọc kỹ câu trước và sau ô trống để chốt danh từ số ít/số nhiều, sau đó rà lại từng chữ cái vì IELTS không châm chước sai chính tả.',
+    studentActionKind: 'self_practice_drill',
+  },
+  ielts_word_limit_exceeded: {
+    weaknessTitle: 'IELTS · Vượt giới hạn số từ (Word Limit)',
+    recommendedDrillTitle: 'Drill IELTS: Rút gọn đáp án đúng chuẩn Word Limit',
+    recommendedDrillType:
+      'Luyện gạch bỏ mạo từ/tính từ thừa để khớp quy tắc ONE WORD ONLY / NO MORE THAN TWO WORDS',
+    suggestedTimeMinutes: 5,
+    teacherActionHint:
+      'Tập cho học sinh thói quen đọc chữ in hoa giới hạn từ trước khi đọc câu hỏi.',
+    studentQuickTip:
+      'Chú ý viền cảnh báo cam: khi đề ghi ONE WORD ONLY, tuyệt đối bỏ mạo từ the/a/an và chỉ giữ danh từ/động từ lõi.',
+    studentActionKind: 'self_practice_drill',
+  },
+  ielts_matching_paraphrase: {
+    weaknessTitle: 'IELTS · Bẫy Paraphrase Matching Headings/Info',
+    recommendedDrillTitle: 'Drill IELTS: Matching Headings & Paraphrase',
+    recommendedDrillType:
+      'Luyện tìm topic sentence của mỗi đoạn văn và đối chiếu danh sách Headings bằng từ đồng nghĩa thay vì khớp từ giống nhau',
+    suggestedTimeMinutes: 10,
+    teacherActionHint:
+      'Hướng dẫn học sinh tóm tắt 1 câu ý chính cho từng đoạn trước khi nhìn sang bảng Headings i–x.',
+    studentQuickTip:
+      'Đáp án Matching đúng thường dùng từ đồng nghĩa (paraphrase), tránh bẫy tiêu đề chỉ lặp lại 1 từ vựng nhỏ trong đoạn.',
+    studentActionKind: 'self_practice_drill',
+  },
+
+  // 7. THPT Quốc gia 40 câu
+  thpt_arrangement_flow: {
+    weaknessTitle: 'THPT QG · Sắp xếp mạch hội thoại/thư/đoạn văn',
+    recommendedDrillTitle: 'Drill THPT QG: Sắp xếp a–b–c–d–e theo mạch liên kết',
+    recommendedDrillType:
+      'Luyện bắt cặp câu mở đầu – câu đáp và các từ nối liên kết (First, In addition, However, Therefore) trong 5 câu sắp xếp',
+    suggestedTimeMinutes: 6,
+    teacherActionHint:
+      'Dạy học sinh kỹ thuật tìm câu mở đầu độc lập và ghép cặp hỏi–đáp trước khi loại đáp án nhiễu A/B/C/D.',
+    studentQuickTip:
+      'Tìm câu chào/giới thiệu chủ đề làm câu #1 và kiểm tra đại từ quy chiếu (this, that, they) để nối cặp câu dính liền.',
+    studentActionKind: 'self_practice_drill',
+  },
+  thpt_clause_participle: {
+    weaknessTitle: 'THPT QG · Rút gọn mệnh đề / Mệnh đề phân từ',
+    recommendedDrillTitle: 'Drill THPT QG: Đọc điền mệnh đề dài & mệnh đề quan hệ',
+    recommendedDrillType:
+      'Luyện 5 câu đục lỗ mệnh đề hoàn chỉnh: phân biệt chủ động (V-ing) vs bị động (V3/ed), đại từ quan hệ và mạch logic',
+    suggestedTimeMinutes: 8,
+    teacherActionHint:
+      'Phân tích cấu trúc S–V của câu gốc trước chỗ trống xem thiếu chủ ngữ, thiếu động từ chia thì hay thiếu mệnh đề bổ nghĩa.',
+    studentQuickTip:
+      'Kiểm tra xem câu chứa chỗ trống đã có Động từ chính chia thì chưa; nếu có rồi thì chỗ trống thường là mệnh đề quan hệ hoặc rút gọn V-ing/V3.',
+    studentActionKind: 'self_practice_drill',
+  },
+  thpt_collocation_phrasal: {
+    weaknessTitle: 'THPT QG · Collocation / Cụm động từ tờ rơi',
+    recommendedDrillTitle: 'Drill THPT QG: Đọc điền Tờ rơi & Thông báo (6 câu)',
+    recommendedDrillType:
+      'Ôn nhanh trật tự cụm danh từ (OSASCOMP), V-ing/to-V, collocation cố định và cụm động từ hay ra trong tờ rơi quảng cáo',
+    suggestedTimeMinutes: 6,
+    teacherActionHint:
+      'Tổng hợp các cặp collocation & phrasal verb xuất hiện trong tờ rơi vào bộ Flashcard SRS cho học sinh ôn cuối ngày.',
+    studentQuickTip:
+      'Với bài đọc điền tờ rơi, xác định nhanh 4 dạng quen: trật tự từ, rút gọn mệnh đề, giới từ cố định và cụm động từ.',
+    studentActionKind: 'open_vocab_srs',
+  },
+  thpt_paraphrase_underline: {
+    weaknessTitle: 'THPT QG · Paraphrase câu gạch chân & đọc hiểu',
+    recommendedDrillTitle: 'Drill THPT QG: Paraphrase câu gạch chân & Từ quy chiếu',
+    recommendedDrillType:
+      'Luyện đối chiếu từng vế câu gạch chân (S + V + điều kiện/tương phản) để chọn câu diễn đạt lại sát nghĩa nhất',
+    suggestedTimeMinutes: 8,
+    teacherActionHint:
+      'Cho học sinh tách câu gạch chân thành 2 vế và loại các đáp án đảo ngược nghĩa hoặc thêm thông tin không có.',
+    studentQuickTip:
+      'Khi làm câu "closest in meaning" cho câu gạch chân, kiểm tra đủ 3 yếu tố: Chủ thể – Hành động – Quan hệ logic (nhưng/vì/nếu).',
+    studentActionKind: 'self_practice_drill',
+  },
+  thpt_sentence_insert_roman: {
+    weaknessTitle: 'THPT QG · Chèn câu vị trí [I]–[IV]',
+    recommendedDrillTitle: 'Drill THPT QG: Xác định vị trí chèn câu [I]–[IV]',
+    recommendedDrillType:
+      'Luyện đọc câu cần chèn để tìm manh mối từ nối/đại từ (This trend, However, In contrast) và khớp mạch giữa câu trước–sau mốc [I]–[IV]',
+    suggestedTimeMinutes: 7,
+    teacherActionHint:
+      'Hướng dẫn học sinh đọc kẹp 2 câu trước và sau từng mốc [I], [II], [III], [IV] để kiểm tra độ trôi chảy.',
+    studentQuickTip:
+      'Gạch chân đại từ/từ nối ngay đầu câu cần chèn (it, they, such, however) rồi ướm vào đúng chỗ mà ý trước vừa nhắc tới đối tượng đó.',
+    studentActionKind: 'self_practice_drill',
+  },
 };
 
 export interface PartHealthScore {

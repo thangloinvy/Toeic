@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowDown,
@@ -57,8 +57,13 @@ import {
   parseAssignmentBulkText,
 } from '../../utils/bulkParser';
 import { Modal } from '../ui/Modal';
-import { SmartBulkImportModal } from '../SmartBulkImportModal';
 import { AssignmentPreviewPane } from './AssignmentPreviewPane';
+
+const SmartBulkImportModal = React.lazy(() =>
+  import('../SmartBulkImportModal').then((m) => ({
+    default: m.SmartBulkImportModal,
+  }))
+);
 import {
   detectPartFromAudioFilename,
   extractAudioRangeNumbers,
@@ -289,6 +294,11 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
           correct_option: q.correct_option,
           explanation: q.explanation,
           evidence_sentence: q.evidence_sentence ?? null,
+          question_format: q.question_format,
+          accepted_answers: q.accepted_answers,
+          word_limit_rule: q.word_limit_rule ?? null,
+          shared_options_pool: q.shared_options_pool ?? null,
+          skill_section: q.skill_section ?? null,
         }))
       );
       setSelectedEbIds({});
@@ -2884,20 +2894,27 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
           </div>
         ) : null}
       </Modal>
-      <SmartBulkImportModal
-        open={smartImportOpen}
-        onClose={() => setSmartImportOpen(false)}
-        domain="toeic"
-        defaultAudioBaseUrl={ghReleaseInput.trim() || undefined}
-        onImportedToeic={(importedQuestions, mode) => {
-          setFormError('');
-          setQuestions((prev) =>
-            sortQuestionsByToeicPart(
-              mode === 'replace' ? [...importedQuestions] : [...prev, ...importedQuestions]
-            )
-          );
-        }}
-      />
+      {smartImportOpen ? (
+        <Suspense fallback={null}>
+          <SmartBulkImportModal
+            open={smartImportOpen}
+            onClose={() => setSmartImportOpen(false)}
+            domain="toeic"
+            defaultTrack={track}
+            defaultAudioBaseUrl={ghReleaseInput.trim() || undefined}
+            onImportedToeic={(importedQuestions, mode) => {
+              setFormError('');
+              setQuestions((prev) => {
+                const combined =
+                  mode === 'replace' ? [...importedQuestions] : [...prev, ...importedQuestions];
+                return track === 'ielts' || track === 'thptqg'
+                  ? combined
+                  : sortQuestionsByToeicPart(combined);
+              });
+            }}
+          />
+        </Suspense>
+      ) : null}
     </Modal>
   );
 };

@@ -11,6 +11,13 @@ import type {
   TrackTargets,
 } from './classTrack';
 export * from './classTrack';
+export * from './examFormats';
+import type {
+  QuestionFormat,
+  QuestionSkillSection,
+  ScoreScaleType,
+  SectionBreakdownItem,
+} from './examFormats';
 
 export type ToeicPart = 1 | 2 | 3 | 4 | 5 | 6 | 7;
 export type AnswerOption = 'A' | 'B' | 'C' | 'D';
@@ -128,19 +135,25 @@ export interface QuestionRecord {
   audio_script?: string | null;
   audio_url?: string | null;
   question_text: string;
-  options: Record<AnswerOption, string>;
-  correct_option: AnswerOption;
+  options: Record<AnswerOption | (string & {}), string>;
+  correct_option: AnswerOption | (string & {});
   explanation: string;
   evidence_sentence?: string | null;
   chunk_highlights?: QuestionChunkHighlight[];
+  question_format?: QuestionFormat;
+  accepted_answers?: string[];
+  word_limit_rule?: string | null;
+  shared_options_pool?: Array<{ key: string; text: string }> | null;
+  skill_section?: QuestionSkillSection | null;
 }
 
 export type StudentQuestionPayload = Omit<
   QuestionRecord,
-  'correct_option' | 'explanation' | 'evidence_sentence' | 'audio_script'
+  'correct_option' | 'accepted_answers' | 'explanation' | 'evidence_sentence' | 'audio_script'
 > & {
   // Chỉ có giá trị trong chế độ Giáo viên Kiểm tra thử (Preview)
-  correct_option?: AnswerOption;
+  correct_option?: AnswerOption | (string & {});
+  accepted_answers?: string[];
   explanation?: string;
   evidence_sentence?: string | null;
   audio_script?: string | null;
@@ -171,14 +184,19 @@ export interface SubmissionRecord {
   time_log_by_part: TimeLogByPartSeconds;
   status: SubmissionStatus;
   redo_note?: string | null;
+  scaled_score?: number | null;
+  score_scale_type?: ScoreScaleType;
+  section_breakdown?: Record<string, SectionBreakdownItem>;
 }
 
 export interface SubmissionAnswerRecord {
   id: string;
   submission_id: string;
   question_id: string;
-  selected_option: AnswerOption | null;
-  initial_option?: AnswerOption | null;
+  selected_option: AnswerOption | (string & {}) | null;
+  initial_option?: AnswerOption | (string & {}) | null;
+  text_answer?: string | null;
+  multi_selected_options?: string[] | null;
   is_correct: boolean;
   is_lucky_guess: boolean;
   time_spent_seconds: number;
@@ -197,9 +215,9 @@ export interface ErrorBankRecord {
   audio_script?: string | null;
   audio_url?: string | null;
   group_id?: string | null;
-  options: Record<AnswerOption, string>;
-  correct_option: AnswerOption;
-  selected_option?: AnswerOption | null;
+  options: Record<AnswerOption | (string & {}), string>;
+  correct_option: AnswerOption | (string & {});
+  selected_option?: AnswerOption | (string & {}) | null;
   explanation: string;
   evidence_sentence?: string | null;
   error_tags: ErrorTag[];
@@ -211,7 +229,7 @@ export interface ErrorBankRecord {
   auto_tag_reason?: string | null;
   diagnostic_evidence?: ListeningDiagnosticEvidence | null;
   sub_skill?: string | null;
-  last_selected_option?: AnswerOption | null;
+  last_selected_option?: AnswerOption | (string & {}) | null;
   last_time_spent_seconds?: number;
   last_is_lucky_guess?: boolean;
   wrong_count?: number;
@@ -444,8 +462,10 @@ export interface StudentExamStartPayload {
 
 export interface StudentAnswerSubmitItem {
   question_id: string;
-  selected_option: AnswerOption | null;
-  initial_option: AnswerOption | null;
+  selected_option: AnswerOption | (string & {}) | null;
+  initial_option: AnswerOption | (string & {}) | null;
+  text_answer?: string | null;
+  multi_selected_options?: string[] | null;
   is_lucky_guess: boolean;
   time_spent_seconds: number;
   answer_change_count: number;
@@ -458,6 +478,10 @@ export interface StudentSubmissionResult {
   student_name: string;
   score_correct: number;
   score_total: number;
+  scaled_score?: number | null;
+  score_scale_type?: ScoreScaleType;
+  is_estimated_band?: boolean;
+  section_breakdown?: Record<string, SectionBreakdownItem>;
   total_seconds: number;
   show_result_immediately: boolean;
   review_items: Array<{
@@ -470,9 +494,15 @@ export interface StudentSubmissionResult {
     audio_script?: string | null;
     passage_text?: string | null;
     question_text: string;
-    options: Record<AnswerOption, string>;
-    selected_option: AnswerOption | null;
-    correct_option: AnswerOption;
+    options: Record<AnswerOption | (string & {}), string>;
+    selected_option: AnswerOption | (string & {}) | null;
+    text_answer?: string | null;
+    multi_selected_options?: string[] | null;
+    correct_option: AnswerOption | (string & {});
+    accepted_answers?: string[];
+    question_format?: QuestionFormat;
+    word_limit_rule?: string | null;
+    shared_options_pool?: Array<{ key: string; text: string }> | null;
     is_correct: boolean;
     is_lucky_guess: boolean;
     explanation: string;
