@@ -25,6 +25,7 @@ import { writingService } from '../../services/modules/writingService';
 import { structureClinicService } from '../../services/modules/structureClinicService';
 import { StudentWritingRoom } from './StudentWritingRoom';
 import { WritingRewriteAndDiffView } from './WritingRewriteAndDiffView';
+import { formatCleanClinicTitle } from '../../utils/studentUnifiedTasks';
 
 const StudentStructureClinicPlayer = lazy(() =>
   import('./clinic/StudentStructureClinicPlayer').then((m) => ({
@@ -305,12 +306,17 @@ export const StudentWritingTab: React.FC<StudentWritingTabProps> = ({
                     </div>
 
                     <div>
-                      <h3 className="text-base font-extrabold text-slate-900">
-                        {clinic.title}
+                      <h3 className="text-base font-extrabold text-[var(--ux-ink)]">
+                        {formatCleanClinicTitle(clinic)}
                       </h3>
-                      <div className="text-xs font-mono font-bold text-indigo-700 mt-0.5">
-                        Cụm trọng tâm: {clinic.target_structure}
-                      </div>
+                      {clinic.target_structure &&
+                      !clinic.title
+                        .toLowerCase()
+                        .includes(clinic.target_structure.trim().toLowerCase()) ? (
+                        <div className="text-xs font-mono font-bold text-indigo-700 mt-0.5">
+                          Cụm trọng tâm: {clinic.target_structure}
+                        </div>
+                      ) : null}
                     </div>
 
                     <p className="text-base text-slate-800 leading-relaxed line-clamp-2">

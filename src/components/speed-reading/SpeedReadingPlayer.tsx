@@ -33,6 +33,7 @@ import {
   splitIntoSentences,
 } from '../../utils/speedReadingEngine';
 import { StudentFontScaleControl } from '../student/StudentFontScaleControl';
+import { LucianStepper, LucianStepItem } from '../ui/lucian';
 
 interface SpeedReadingPlayerProps {
   task: SpeedReadingTaskRecord;
@@ -403,28 +404,23 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
 
         <div className="flex flex-wrap items-center gap-2">
           <StudentFontScaleControl compact />
-          {sequence.map((m, idx) => {
-            const meta = SPEED_READING_MODE_META[m];
-            const isCurrent = !completedAll && idx === stageIdx;
-            const isDone = completedAll || idx < stageIdx;
-            return (
-              <span
-                key={m}
-                className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-sm font-bold border ${
-                  isCurrent
-                    ? 'bg-indigo-600 text-white border-indigo-600'
-                    : isDone
-                    ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                    : 'bg-white text-slate-600 border-slate-200'
-                }`}
-              >
-                {isDone && <CheckCircle2 className="w-3.5 h-3.5" />}
-                <span>
-                  Chặng {idx + 1}: {meta.shortLabel}
-                </span>
-              </span>
-            );
-          })}
+        </div>
+
+        <div className="w-full pt-2 border-t border-[var(--ux-border)]">
+          <LucianStepper
+            steps={sequence.map((m, idx): LucianStepItem => {
+              const meta = SPEED_READING_MODE_META[m];
+              const isDone = completedAll || idx < stageIdx;
+              return {
+                id: m,
+                label: `Chặng ${idx + 1}: ${meta.shortLabel}`,
+                shortLabel: `C${idx + 1}: ${meta.shortLabel}`,
+                unlocked: isDone || idx === stageIdx,
+                completed: isDone,
+              };
+            })}
+            activeIndex={completedAll ? Math.max(0, sequence.length - 1) : stageIdx}
+          />
         </div>
       </div>
 

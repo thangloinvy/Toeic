@@ -1,17 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  CornerDownLeft,
   Database,
   Download,
   Eye,
   Plus,
-  Search,
   Sparkles,
   User,
   UserCheck,
-  X,
 } from 'lucide-react';
 import type { StudentRecord, TeacherTab } from '../../../types';
+import { LucianCommandPalette } from '../../ui/lucian';
 import { SIDEBAR_NAV_GROUPS } from './TeacherSidebar';
 
 interface TeacherCommandPaletteProps {
@@ -217,112 +215,16 @@ export const TeacherCommandPalette: React.FC<TeacherCommandPaletteProps> = ({
     return () => window.removeEventListener('keydown', onKey);
   }, [open, filteredEntries, activeIndex, onClose]);
 
-  if (!open) return null;
-
-  const grouped = new Map<string, Array<{ entry: PaletteEntry; flatIdx: number }>>();
-  filteredEntries.forEach((entry, flatIdx) => {
-    const list = grouped.get(entry.group) ?? [];
-    list.push({ entry, flatIdx });
-    grouped.set(entry.group, list);
-  });
-
   return (
-    <div
-      className="no-print fixed inset-0 z-50 flex items-start justify-center pt-[12vh] px-4"
-      role="dialog"
-      aria-modal="true"
-    >
-      <div
-        className="fixed inset-0 bg-slate-900/35 backdrop-blur-[1px]"
-        onClick={onClose}
-      />
-
-      <div className="relative z-10 w-full max-w-xl bg-white border border-slate-200/90 rounded-2xl shadow-2xl overflow-hidden">
-        {/* Search Input */}
-        <div className="flex items-center gap-2.5 px-4 h-12 border-b border-slate-200/80">
-          <Search className="w-4 h-4 text-slate-400 shrink-0" />
-          <input
-            type="text"
-            autoFocus
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Tìm nhanh học sinh, phòng học liệu (Writing, Speaking...) hoặc thao tác..."
-            className="w-full text-sm text-slate-900 placeholder:text-slate-400 bg-transparent focus:outline-none"
-          />
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100"
-            aria-label="Đóng tìm nhanh"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        {/* Results */}
-        <div className="max-h-[55vh] overflow-y-auto p-2 space-y-3 clean-scroll">
-          {filteredEntries.length === 0 ? (
-            <div className="py-10 text-center text-xs text-slate-500">
-              Không tìm thấy học sinh hay chức năng nào khớp "{query}".
-            </div>
-          ) : (
-            Array.from(grouped.entries()).map(([groupName, rows]) => (
-              <div key={groupName} className="space-y-0.5">
-                <div className="px-2.5 py-1 text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
-                  {groupName}
-                </div>
-                {rows.map(({ entry, flatIdx }) => {
-                  const Icon = entry.icon;
-                  const active = flatIdx === activeIndex;
-                  return (
-                    <button
-                      key={entry.id}
-                      type="button"
-                      onMouseEnter={() => setActiveIndex(flatIdx)}
-                      onClick={() => {
-                        entry.onExecute();
-                        onClose();
-                      }}
-                      className={`w-full flex items-center justify-between gap-3 px-3 py-2 rounded-xl text-left transition-colors ${
-                        active
-                          ? 'bg-indigo-50/90 text-indigo-700'
-                          : 'text-slate-700 hover:bg-slate-50'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <Icon
-                          className={`w-4 h-4 shrink-0 ${
-                            active ? 'text-indigo-600' : 'text-slate-400'
-                          }`}
-                        />
-                        <div className="min-w-0">
-                          <div className="text-[13px] font-medium truncate">
-                            {entry.label}
-                          </div>
-                          {entry.subtitle ? (
-                            <div className="text-[11px] text-slate-400 truncate">
-                              {entry.subtitle}
-                            </div>
-                          ) : null}
-                        </div>
-                      </div>
-                      {active ? (
-                        <CornerDownLeft className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
-                      ) : null}
-                    </button>
-                  );
-                })}
-              </div>
-            ))
-          )}
-        </div>
-
-        {/* Footer Hints */}
-        <div className="px-4 py-2 bg-slate-50/80 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
-          <span>↑↓ di chuyển · Enter chọn · Esc đóng</span>
-          <span className="font-mono">⌘K / Ctrl+K</span>
-        </div>
-      </div>
-    </div>
+    <LucianCommandPalette
+      open={open}
+      onClose={onClose}
+      query={query}
+      onQueryChange={setQuery}
+      entries={filteredEntries}
+      activeIndex={activeIndex}
+      onActiveIndexChange={setActiveIndex}
+      placeholder="Tìm nhanh học sinh, phòng học liệu (Writing, Speaking...) hoặc thao tác..."
+    />
   );
 };

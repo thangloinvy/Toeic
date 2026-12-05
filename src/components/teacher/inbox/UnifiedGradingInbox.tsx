@@ -3,8 +3,6 @@ import {
   AlertTriangle,
   BookOpen,
   CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
   ClipboardCheck,
   Copy,
   FileCheck2,
@@ -51,6 +49,7 @@ import { formatDateVi } from '../../../utils/srs';
 import { ConfirmModal } from '../../ui/ConfirmModal';
 import { SubmissionReportView } from '../SubmissionReportView';
 import { FilteredEmptyBanner } from '../layout/FilteredEmptyBanner';
+import { LucianElasticTabs, LucianPagination } from '../../ui/lucian';
 
 interface UnifiedGradingInboxProps {
   teacherId: string;
@@ -137,6 +136,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
 }) => {
   const [viewMode, setViewMode] = useState<'inbox' | 'matrix'>('inbox');
   const [filterChip, setFilterChip] = useState<InboxFilterChip>('pending');
+  const [inboxPage, setInboxPage] = useState(1);
   const [selectedExamSubmissionId, setSelectedExamSubmissionId] = useState<
     string | null
   >(null);
@@ -880,6 +880,25 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
     matrixTimeScope,
   ]);
 
+  const INBOX_PAGE_SIZE = 15;
+  const totalInboxPages = Math.max(
+    1,
+    Math.ceil(visibleRows.length / INBOX_PAGE_SIZE)
+  );
+  const safeInboxPage = Math.min(inboxPage, totalInboxPages);
+  const pagedInboxRows = useMemo(
+    () =>
+      visibleRows.slice(
+        (safeInboxPage - 1) * INBOX_PAGE_SIZE,
+        safeInboxPage * INBOX_PAGE_SIZE
+      ),
+    [visibleRows, safeInboxPage]
+  );
+
+  useEffect(() => {
+    setInboxPage(1);
+  }, [filterChip, selectedClassId, selectedTrack]);
+
   const MATRIX_PAGE_SIZE = 8;
   const totalMatrixPages = Math.max(
     1,
@@ -994,32 +1013,23 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex bg-slate-100 p-0.5 rounded-lg border border-slate-200/70">
-            <button
-              type="button"
-              onClick={() => setViewMode('inbox')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-all ${
-                viewMode === 'inbox'
-                  ? 'bg-white shadow-xs text-slate-900'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <ClipboardCheck className="w-3.5 h-3.5" />
-              <span>Hộp thư chấm bài</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode('matrix')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-all ${
-                viewMode === 'matrix'
-                  ? 'bg-white shadow-xs text-slate-900'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <LayoutGrid className="w-3.5 h-3.5" />
-              <span>Ma trận Tiến độ Lớp</span>
-            </button>
-          </div>
+          <LucianElasticTabs
+            size="sm"
+            items={[
+              {
+                id: 'inbox' as const,
+                label: 'Hộp thư chấm bài',
+                icon: ClipboardCheck,
+              },
+              {
+                id: 'matrix' as const,
+                label: 'Ma trận Tiến độ Lớp',
+                icon: LayoutGrid,
+              },
+            ]}
+            value={viewMode}
+            onChange={(mode) => setViewMode(mode)}
+          />
 
           <button
             type="button"
@@ -1092,8 +1102,9 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
               </div>
             )
           ) : (
-            <div className="bg-white border border-slate-200/80 rounded-2xl divide-y divide-slate-100 overflow-hidden">
-              {visibleRows.map((row) => {
+            <div className="space-y-3">
+              <div className="bg-[var(--ux-card)] border border-[var(--ux-border)] rounded-2xl divide-y divide-slate-100 overflow-hidden">
+                {pagedInboxRows.map((row) => {
                 const skillMeta = SKILL_BADGE_META[row.skill];
                 const SkillIcon = skillMeta.icon;
                 const statusMeta = PROGRESS_STATUS_META[row.status];
@@ -1205,6 +1216,16 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
                   </div>
                 );
               })}
+              </div>
+              {totalInboxPages > 1 ? (
+                <div className="flex justify-center pt-1">
+                  <LucianPagination
+                    currentPage={safeInboxPage}
+                    totalPages={totalInboxPages}
+                    onPageChange={setInboxPage}
+                  />
+                </div>
+              ) : null}
             </div>
           )}
         </div>
@@ -1308,30 +1329,15 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
               </div>
 
               {filteredMatrixColumns.length > MATRIX_PAGE_SIZE ? (
-                <div className="flex items-center gap-1.5 text-xs">
-                  <button
-                    type="button"
-                    disabled={safeMatrixPage <= 0}
-                    onClick={() => setMatrixPage((p) => Math.max(0, p - 1))}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
-                  >
-                    <ChevronLeft className="w-3.5 h-3.5" />
-                    <span>Trước</span>
-                  </button>
-                  <span className="px-2 font-bold text-slate-700 tabular-nums">
-                    Cột {safeMatrixPage + 1}/{totalMatrixPages}
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-bold text-[var(--ux-muted)] tabular-nums">
+                    Trang cột {safeMatrixPage + 1}/{totalMatrixPages}
                   </span>
-                  <button
-                    type="button"
-                    disabled={safeMatrixPage >= totalMatrixPages - 1}
-                    onClick={() =>
-                      setMatrixPage((p) => Math.min(totalMatrixPages - 1, p + 1))
-                    }
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
-                  >
-                    <span>Sau</span>
-                    <ChevronRight className="w-3.5 h-3.5" />
-                  </button>
+                  <LucianPagination
+                    currentPage={safeMatrixPage + 1}
+                    totalPages={totalMatrixPages}
+                    onPageChange={(page) => setMatrixPage(page - 1)}
+                  />
                 </div>
               ) : null}
             </div>

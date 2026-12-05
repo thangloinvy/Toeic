@@ -41,6 +41,7 @@ import {
   VocabMediaType,
 } from '../../types';
 import { FilteredEmptyBanner } from './layout/FilteredEmptyBanner';
+import { LucianPagination } from '../ui/lucian';
 import { normalizeMediaUrl } from '../../utils/vocabMedia';
 import {
   AUTO_SPEAK_FLIP_STORAGE_KEY,
@@ -397,6 +398,26 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
     });
   }, [vocabLibrary, libSearch, libTagFilter, libOnlyMedia]);
 
+  const VOCAB_PAGE_SIZE = 24;
+  const [libraryPage, setLibraryPage] = useState(1);
+  const totalLibraryPages = Math.max(
+    1,
+    Math.ceil(filteredLibrary.length / VOCAB_PAGE_SIZE)
+  );
+  const safeLibraryPage = Math.min(libraryPage, totalLibraryPages);
+  const pagedLibrary = useMemo(
+    () =>
+      filteredLibrary.slice(
+        (safeLibraryPage - 1) * VOCAB_PAGE_SIZE,
+        safeLibraryPage * VOCAB_PAGE_SIZE
+      ),
+    [filteredLibrary, safeLibraryPage]
+  );
+
+  useEffect(() => {
+    setLibraryPage(1);
+  }, [libSearch, libTagFilter, libOnlyMedia]);
+
   const resetQuizCardInteraction = useCallback(() => {
     setShowLetterHint(false);
     setShowContextHint(false);
@@ -460,6 +481,25 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
       return true;
     });
   }, [approvedCardsForSelectedStudent, search, cohortFilter]);
+
+  const [studentCardPage, setStudentCardPage] = useState(1);
+  const totalStudentCardPages = Math.max(
+    1,
+    Math.ceil(filteredStudentCards.length / VOCAB_PAGE_SIZE)
+  );
+  const safeStudentCardPage = Math.min(studentCardPage, totalStudentCardPages);
+  const pagedStudentCards = useMemo(
+    () =>
+      filteredStudentCards.slice(
+        (safeStudentCardPage - 1) * VOCAB_PAGE_SIZE,
+        safeStudentCardPage * VOCAB_PAGE_SIZE
+      ),
+    [filteredStudentCards, safeStudentCardPage]
+  );
+
+  useEffect(() => {
+    setStudentCardPage(1);
+  }, [selectedStudentId, search, cohortFilter, selectedClassId, selectedTrack]);
 
   const startQuiz = () => {
     const deck = buildOralQuizDeck(approvedCardsForSelectedStudent, 8);
@@ -1352,8 +1392,9 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
               <b>Thêm từ mới</b> hoặc chọn từ có sẵn từ tab <b>Kho Từ vựng chung</b> để giao cho học sinh!
             </div>
           ) : (
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              {filteredStudentCards.map((card) => {
+            <>
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                {pagedStudentCards.map((card) => {
                 const stuObj = studentNameMap.get(card.student_id);
                 return (
                   <div
@@ -1469,7 +1510,17 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
                   </div>
                 );
               })}
-            </div>
+              </div>
+              {totalStudentCardPages > 1 ? (
+                <div className="flex justify-center pt-2">
+                  <LucianPagination
+                    currentPage={safeStudentCardPage}
+                    totalPages={totalStudentCardPages}
+                    onPageChange={setStudentCardPage}
+                  />
+                </div>
+              ) : null}
+            </>
           )}
         </div>
       ) : null}
@@ -1933,8 +1984,9 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
               Không tìm thấy từ vựng nào trong Kho chung khớp với bộ lọc hiện tại.
             </div>
           ) : (
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              {filteredLibrary.map((item) => {
+            <>
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                {pagedLibrary.map((item) => {
                 const checked = selectedLibIds.includes(item.id);
                 const studyingCount =
                   studentCountByLibNorm.get(item.word.trim().toLowerCase()) ?? 0;
@@ -2061,7 +2113,17 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
                   </div>
                 );
               })}
-            </div>
+              </div>
+              {totalLibraryPages > 1 ? (
+                <div className="flex justify-center pt-2">
+                  <LucianPagination
+                    currentPage={safeLibraryPage}
+                    totalPages={totalLibraryPages}
+                    onPageChange={setLibraryPage}
+                  />
+                </div>
+              ) : null}
+            </>
           )}
         </div>
       ) : null}

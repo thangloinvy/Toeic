@@ -3,23 +3,43 @@ import {
   Check,
   ChevronDown,
   Copy,
+  Database,
+  Download,
   Eye,
   GraduationCap,
+  Link2,
+  LogOut,
   Menu,
+  Mic,
+  PenTool,
   Plus,
   RotateCcw,
   Search,
   Sparkles,
+  Stethoscope,
+  Upload,
   UserCheck,
+  Users,
+  Zap,
 } from 'lucide-react';
 import type {
   AssignmentTrack,
   ClassMemberRecord,
   ClassRecord,
   StudentRecord,
+  TeacherProfile,
 } from '../../../types';
+import {
+  LucianAccountMenu,
+  LucianAccountMenuItem,
+  LucianElasticTabs,
+  LucianMorphMenuItem,
+  LucianMorphingMenu,
+} from '../../ui/lucian';
 
 interface TeacherTopbarProps {
+  teacher: TeacherProfile;
+  isLiveSupabase: boolean;
   classes: ClassRecord[];
   classMembers: ClassMemberRecord[];
   students: StudentRecord[];
@@ -28,8 +48,11 @@ interface TeacherTopbarProps {
   selectedTrack: AssignmentTrack | 'all';
   onSelectTrack: (track: AssignmentTrack | 'all') => void;
   onOpenClassManager: () => void;
-  onOpenMobileSidebar: () => void;
+  onOpenMobileSidebar: (origin?: { x: number; y: number }) => void;
   onOpenCommandPalette: () => void;
+  onQuickCreateTab: (
+    target: 'assignments' | 'writing' | 'clinic' | 'speaking' | 'speed-reading'
+  ) => void;
   onCopyStudentPortalLink: () => void;
   onPreviewStudentPortal: () => void;
   demoStudent: StudentRecord | null;
@@ -37,6 +60,11 @@ interface TeacherTopbarProps {
   onQuickOpenDemoStudent: () => void;
   onQuickResetDemoStudent: () => void;
   onOpenAiReport: () => void;
+  onOpenSupabaseSettings: () => void;
+  onExportJson: () => void;
+  onImportJsonClick: () => void;
+  onOpenResetDemo: () => void;
+  onSignOut: () => void;
 }
 
 const TOPBAR_TRACKS: Array<{
@@ -51,6 +79,8 @@ const TOPBAR_TRACKS: Array<{
 ];
 
 export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
+  teacher,
+  isLiveSupabase,
   classes,
   classMembers,
   students,
@@ -61,6 +91,7 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
   onOpenClassManager,
   onOpenMobileSidebar,
   onOpenCommandPalette,
+  onQuickCreateTab,
   onCopyStudentPortalLink,
   onPreviewStudentPortal,
   demoStudent,
@@ -68,6 +99,11 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
   onQuickOpenDemoStudent,
   onQuickResetDemoStudent,
   onOpenAiReport,
+  onOpenSupabaseSettings,
+  onExportJson,
+  onImportJsonClick,
+  onOpenResetDemo,
+  onSignOut,
 }) => {
   const [classMenuOpen, setClassMenuOpen] = useState(false);
   const [portalMenuOpen, setPortalMenuOpen] = useState(false);
@@ -140,15 +176,106 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
   const activeTrackValue =
     selectedTrack === 'speed_reading' ? 'all' : selectedTrack;
 
+  const quickCreateItems: LucianMorphMenuItem[] = [
+    {
+      id: 'new-class',
+      label: 'Tạo Lớp học',
+      subtitle: 'Thêm lớp mới & gán học viên',
+      icon: Users,
+      onSelect: onOpenClassManager,
+    },
+    {
+      id: 'new-assignment',
+      label: 'Tạo Đề / Bài tập',
+      subtitle: 'TOEIC, IELTS hoặc THPT QG',
+      icon: Link2,
+      onSelect: () => onQuickCreateTab('assignments'),
+    },
+    {
+      id: 'new-writing',
+      label: 'Giao bài Writing',
+      subtitle: 'Khóa Paste & AI Anti-Cheat',
+      icon: PenTool,
+      onSelect: () => onQuickCreateTab('writing'),
+    },
+    {
+      id: 'new-clinic',
+      label: 'Tạo Phòng khám Cấu trúc',
+      subtitle: 'Luyện câu 4 chặng có bắt bẫy',
+      icon: Stethoscope,
+      onSelect: () => onQuickCreateTab('clinic'),
+    },
+    {
+      id: 'new-speaking',
+      label: 'Giao bài Speaking',
+      subtitle: 'Shadowing & Chấm mốc giây',
+      icon: Mic,
+      onSelect: () => onQuickCreateTab('speaking'),
+    },
+    {
+      id: 'new-speed-reading',
+      label: 'Giao bài Đọc nhanh',
+      subtitle: 'Pacer WPM & Quét từ khóa',
+      icon: Zap,
+      onSelect: () => onQuickCreateTab('speed-reading'),
+    },
+  ];
+
+  const teacherAccountItems: LucianAccountMenuItem[] = [
+    {
+      id: 'supabase',
+      label: 'Cấu hình Supabase Live',
+      subtitle: isLiveSupabase ? 'Đang kết nối Cloud' : 'Đang dùng Demo Sandbox',
+      icon: Database,
+      onClick: onOpenSupabaseSettings,
+    },
+    {
+      id: 'export-json',
+      label: 'Xuất sao lưu JSON',
+      icon: Download,
+      onClick: onExportJson,
+    },
+    ...(!isLiveSupabase
+      ? [
+          {
+            id: 'import-json',
+            label: 'Nhập dữ liệu JSON',
+            icon: Upload,
+            onClick: onImportJsonClick,
+          },
+          {
+            id: 'reset-demo',
+            label: 'Khôi phục dữ liệu mẫu',
+            icon: RotateCcw,
+            onClick: onOpenResetDemo,
+          },
+        ]
+      : []),
+    {
+      id: 'signout',
+      label: 'Đăng xuất',
+      icon: LogOut,
+      tone: 'danger',
+      dividerBefore: true,
+      onClick: onSignOut,
+    },
+  ];
+
   return (
-    <header className="no-print sticky top-0 z-30 h-14 bg-white/90 backdrop-blur border-b border-slate-200/80">
+    <header className="no-print sticky top-0 z-30 h-14 bg-[var(--ux-surface)]/95 backdrop-blur-md border-b border-[var(--ux-border)]">
       <div className="h-full max-w-[1440px] mx-auto px-4 sm:px-6 flex items-center justify-between gap-3">
-        {/* Left: Mobile drawer trigger + Class switcher + Track Segmented Control */}
+        {/* Left: Mobile radial trigger + Class switcher + Track Elastic Switcher */}
         <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
           <button
             type="button"
-            onClick={onOpenMobileSidebar}
-            className="lg:hidden p-1.5 rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900 shrink-0"
+            onClick={(e) => {
+              const r = e.currentTarget.getBoundingClientRect();
+              onOpenMobileSidebar({
+                x: r.left + r.width / 2,
+                y: r.top + r.height / 2,
+              });
+            }}
+            className="lg:hidden p-1.5 rounded-lg text-[var(--ux-muted)] hover:bg-[var(--ux-hover)] hover:text-[var(--ux-ink)] shrink-0"
             aria-label="Mở menu điều hướng"
           >
             <Menu className="w-4 h-4" />
@@ -162,19 +289,19 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
                 setClassMenuOpen((v) => !v);
                 setPortalMenuOpen(false);
               }}
-              className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg bg-white border border-slate-200/90 text-xs text-slate-700 hover:bg-slate-50/80 hover:border-slate-300 transition-colors max-w-[200px] sm:max-w-[240px]"
+              className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg bg-[var(--ux-card)] border border-[var(--ux-border)] text-xs text-[var(--ux-ink)] hover:bg-[var(--ux-hover)] transition-colors max-w-[190px] sm:max-w-[230px]"
             >
-              <span className="text-slate-400 font-medium hidden sm:inline">
+              <span className="text-[var(--ux-muted)] font-medium hidden sm:inline">
                 Lớp:
               </span>
-              <span className="font-semibold text-slate-900 truncate">
+              <span className="font-semibold text-[var(--ux-ink)] truncate">
                 {classLabel}
               </span>
-              <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+              <ChevronDown className="w-3.5 h-3.5 text-[var(--ux-muted)] shrink-0" />
             </button>
 
             {classMenuOpen ? (
-              <div className="absolute left-0 top-full mt-1.5 z-50 w-64 bg-white border border-slate-200/90 rounded-xl shadow-lg p-1.5 text-xs">
+              <div className="absolute left-0 top-full mt-1.5 z-50 w-64 bg-[var(--ux-card)] border border-[var(--ux-border)] rounded-xl shadow-lg p-1.5 text-xs">
                 <div className="max-h-60 overflow-y-auto space-y-0.5 clean-scroll">
                   <button
                     type="button"
@@ -184,13 +311,13 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
                     }}
                     className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg transition-colors ${
                       selectedClassId === 'all'
-                        ? 'bg-indigo-50/70 text-indigo-700 font-semibold'
-                        : 'text-slate-700 hover:bg-slate-100/80 font-medium'
+                        ? 'bg-[var(--ux-accent-soft)] text-[var(--ux-accent)] font-semibold'
+                        : 'text-[var(--ux-ink)] hover:bg-[var(--ux-hover)] font-medium'
                     }`}
                   >
                     <span>Tất cả lớp ({realStudentsCount} HS)</span>
                     {selectedClassId === 'all' ? (
-                      <Check className="w-3.5 h-3.5 text-indigo-600" />
+                      <Check className="w-3.5 h-3.5 text-[var(--ux-accent)]" />
                     ) : null}
                   </button>
 
@@ -207,18 +334,18 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
                         }}
                         className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg transition-colors ${
                           active
-                            ? 'bg-indigo-50/70 text-indigo-700 font-semibold'
-                            : 'text-slate-700 hover:bg-slate-100/80 font-medium'
+                            ? 'bg-[var(--ux-accent-soft)] text-[var(--ux-accent)] font-semibold'
+                            : 'text-[var(--ux-ink)] hover:bg-[var(--ux-hover)] font-medium'
                         }`}
                       >
                         <span className="truncate flex items-center gap-2">
                           <span className="w-1.5 h-1.5 rounded-full bg-slate-400 shrink-0" />
                           <span className="truncate">{cls.name}</span>
                         </span>
-                        <span className="inline-flex items-center gap-1.5 text-[11px] text-slate-500 shrink-0 tabular-nums">
+                        <span className="inline-flex items-center gap-1.5 text-[11px] text-[var(--ux-muted)] shrink-0 tabular-nums">
                           <span>{count} HS</span>
                           {active ? (
-                            <Check className="w-3.5 h-3.5 text-indigo-600" />
+                            <Check className="w-3.5 h-3.5 text-[var(--ux-accent)]" />
                           ) : null}
                         </span>
                       </button>
@@ -226,14 +353,14 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
                   })}
                 </div>
 
-                <div className="pt-1.5 mt-1.5 border-t border-slate-100">
+                <div className="pt-1.5 mt-1.5 border-t border-[var(--ux-border)]">
                   <button
                     type="button"
                     onClick={() => {
                       setClassMenuOpen(false);
                       onOpenClassManager();
                     }}
-                    className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-indigo-600 hover:bg-indigo-50 font-semibold"
+                    className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-[var(--ux-accent)] hover:bg-[var(--ux-accent-soft)] font-semibold"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     <span>Quản lý / Tạo Lớp học mới</span>
@@ -243,56 +370,43 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
             ) : null}
           </div>
 
-          {/* Direct Quick Create Class Trigger */}
-          <button
-            type="button"
-            onClick={onOpenClassManager}
-            className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg bg-white border border-slate-200/90 text-xs font-semibold text-indigo-600 hover:bg-indigo-50 hover:border-indigo-200 transition-colors shrink-0"
-            title="Mở trình tạo nhanh / quản lý Lớp học"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Tạo Lớp</span>
-          </button>
-
-          {/* Track Segmented Control */}
-          <div className="hidden md:inline-flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200/60">
-            {TOPBAR_TRACKS.map((tr) => {
-              const active = activeTrackValue === tr.id;
-              return (
-                <button
-                  key={tr.id}
-                  type="button"
-                  onClick={() => onSelectTrack(tr.id)}
-                  className={`px-2.5 py-1 rounded-md text-xs transition-all whitespace-nowrap ${
-                    active
-                      ? 'bg-white shadow-xs text-slate-900 font-medium'
-                      : 'text-slate-600 hover:text-slate-900 font-normal'
-                  }`}
-                >
-                  {tr.label}
-                </button>
-              );
-            })}
+          {/* Track Elastic Switcher (#416) */}
+          <div className="hidden md:inline-flex">
+            <LucianElasticTabs
+              size="sm"
+              items={TOPBAR_TRACKS}
+              value={activeTrackValue}
+              onChange={(tr) => onSelectTrack(tr)}
+            />
           </div>
         </div>
 
-        {/* Right: 3 Minimalist Action Clusters */}
+        {/* Right: Command Palette + Morphing Quick Create + Student Portal + AI Report + Account */}
         <div className="flex items-center gap-2 shrink-0">
           {/* 1. Command Palette Trigger */}
           <button
             type="button"
             onClick={onOpenCommandPalette}
-            className="inline-flex items-center gap-2 h-8 px-2.5 rounded-lg bg-slate-50/90 border border-slate-200/90 text-xs text-slate-500 hover:text-slate-800 hover:bg-slate-100/80 transition-colors"
+            className="inline-flex items-center gap-2 h-8 px-2.5 rounded-lg bg-[var(--ux-page)] border border-[var(--ux-border)] text-xs text-[var(--ux-muted)] hover:text-[var(--ux-ink)] hover:bg-[var(--ux-hover)] transition-colors"
             title="Tìm nhanh học sinh, phòng học liệu & lệnh (⌘K / Ctrl+K)"
           >
-            <Search className="w-3.5 h-3.5 text-slate-400" />
-            <span className="hidden sm:inline font-medium">Tìm nhanh</span>
-            <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 text-[10px] font-mono font-medium text-slate-400 bg-white border border-slate-200 rounded">
+            <Search className="w-3.5 h-3.5" />
+            <span className="hidden lg:inline font-medium">Tìm nhanh</span>
+            <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 text-[10px] font-mono font-medium text-[var(--ux-muted)] bg-[var(--ux-card)] border border-[var(--ux-border)] rounded">
               ⌘K
             </kbd>
           </button>
 
-          {/* 2. Consolidated Student Portal Menu */}
+          {/* 2. Lucian Morphing Quick Create Pill (#475) */}
+          <div className="hidden sm:block">
+            <LucianMorphingMenu
+              label="Tạo nhanh"
+              align="right"
+              items={quickCreateItems}
+            />
+          </div>
+
+          {/* 3. Consolidated Student Portal Menu */}
           <div ref={portalMenuRef} className="relative">
             <button
               type="button"
@@ -300,17 +414,17 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
                 setPortalMenuOpen((v) => !v);
                 setClassMenuOpen(false);
               }}
-              className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg bg-white border border-slate-200/90 text-xs font-medium text-slate-700 hover:bg-slate-50 hover:border-slate-300 transition-colors"
+              className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg bg-[var(--ux-card)] border border-[var(--ux-border)] text-xs font-medium text-[var(--ux-ink)] hover:bg-[var(--ux-hover)] transition-colors"
             >
-              <GraduationCap className="w-3.5 h-3.5 text-slate-500" />
-              <span className="hidden sm:inline">Cổng Học sinh</span>
-              <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+              <GraduationCap className="w-3.5 h-3.5 text-[var(--ux-muted)]" />
+              <span className="hidden xl:inline">Cổng Học sinh</span>
+              <ChevronDown className="w-3.5 h-3.5 text-[var(--ux-muted)]" />
             </button>
 
             {portalMenuOpen ? (
-              <div className="absolute right-0 top-full mt-1.5 z-50 w-72 bg-white border border-slate-200/90 rounded-xl shadow-lg p-1.5 text-xs">
-                <div className="px-2.5 py-1.5 text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
-                  Kiểm tra & Gửi học sinh
+              <div className="absolute right-0 top-full mt-1.5 z-50 w-72 bg-[var(--ux-card)] border border-[var(--ux-border)] rounded-xl shadow-lg p-1.5 text-xs">
+                <div className="px-2.5 py-1.5 text-[11px] font-semibold text-[var(--ux-muted)] uppercase tracking-wider">
+                  Kiểm tra &amp; Gửi học sinh
                 </div>
 
                 <button
@@ -320,9 +434,9 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
                     setPortalMenuOpen(false);
                     onCopyStudentPortalLink();
                   }}
-                  className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-slate-700 hover:bg-slate-100/80 font-medium disabled:opacity-40"
+                  className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-[var(--ux-ink)] hover:bg-[var(--ux-hover)] font-medium disabled:opacity-40"
                 >
-                  <Copy className="w-3.5 h-3.5 text-slate-500" />
+                  <Copy className="w-3.5 h-3.5 text-[var(--ux-muted)]" />
                   <span>Copy Link Cổng Học sinh</span>
                 </button>
 
@@ -333,15 +447,15 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
                     setPortalMenuOpen(false);
                     onPreviewStudentPortal();
                   }}
-                  className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-slate-700 hover:bg-slate-100/80 font-medium disabled:opacity-40"
+                  className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-[var(--ux-ink)] hover:bg-[var(--ux-hover)] font-medium disabled:opacity-40"
                 >
-                  <Eye className="w-3.5 h-3.5 text-slate-500" />
+                  <Eye className="w-3.5 h-3.5 text-[var(--ux-muted)]" />
                   <span>Xem thử Cổng Học sinh (Zero-Write)</span>
                 </button>
 
-                <div className="my-1.5 border-t border-slate-100" />
+                <div className="my-1.5 border-t border-[var(--ux-border)]" />
 
-                <div className="px-2.5 py-1 text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
+                <div className="px-2.5 py-1 text-[11px] font-semibold text-[var(--ux-muted)] uppercase tracking-wider">
                   Học sinh Thử nghiệm
                 </div>
 
@@ -352,10 +466,10 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
                     setPortalMenuOpen(false);
                     onQuickOpenDemoStudent();
                   }}
-                  className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-slate-700 hover:bg-slate-100/80 font-medium disabled:opacity-50"
+                  className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-[var(--ux-ink)] hover:bg-[var(--ux-hover)] font-medium disabled:opacity-50"
                 >
                   <span className="inline-flex items-center gap-2.5">
-                    <UserCheck className="w-3.5 h-3.5 text-indigo-600" />
+                    <UserCheck className="w-3.5 h-3.5 text-[var(--ux-accent)]" />
                     <span>
                       {demoBusy
                         ? 'Đang chuẩn bị...'
@@ -365,7 +479,7 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
                     </span>
                   </span>
                   {demoStudent ? (
-                    <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-mono text-[10px] font-semibold">
+                    <span className="px-1.5 py-0.5 rounded bg-[var(--ux-surface-2)] text-[var(--ux-ink)] font-mono text-[10px] font-semibold">
                       PIN {demoStudent.pin_code}
                     </span>
                   ) : null}
@@ -389,16 +503,30 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
             ) : null}
           </div>
 
-          {/* 3. Primary AI Report CTA */}
+          {/* 4. Primary AI Report CTA */}
           <button
             type="button"
             onClick={onOpenAiReport}
-            className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-xs transition-colors"
+            className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-[var(--ux-accent)] hover:bg-[var(--ux-accent-hover)] text-white text-xs font-semibold shadow-xs transition-colors"
             title="Xuất báo cáo tiến độ từng học sinh gửi AI phân tích"
           >
             <Sparkles className="w-3.5 h-3.5" />
-            <span>Báo cáo AI</span>
+            <span className="hidden sm:inline">Báo cáo AI</span>
           </button>
+
+          {/* 5. Lucian Account Menu (#408) */}
+          <LucianAccountMenu
+            name={teacher.name}
+            subtitle={isLiveSupabase ? 'Supabase Live' : 'Demo Sandbox'}
+            online={isLiveSupabase}
+            compactTrigger
+            headerSlot={
+              <div className="text-[11px] text-[var(--ux-muted)] truncate">
+                {teacher.email} · v{__APP_VERSION__}
+              </div>
+            }
+            items={teacherAccountItems}
+          />
         </div>
       </div>
     </header>

@@ -1,0 +1,181 @@
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+
+export interface LucianRailItem<T extends string = string> {
+  id: T;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+  badge?: number;
+  badgeTone?: 'mint' | 'danger' | 'warn';
+}
+
+export interface LucianRailGroup<T extends string = string> {
+  title: string;
+  items: LucianRailItem<T>[];
+}
+
+interface LucianExpandingRailProps<T extends string = string> {
+  groups: readonly LucianRailGroup<T>[];
+  activeId: T;
+  onSelect: (id: T) => void;
+  collapsed: boolean;
+  headerSlot?: React.ReactNode;
+  footerSlot?: React.ReactNode;
+  className?: string;
+}
+
+export function LucianExpandingRail<T extends string = string>({
+  groups,
+  activeId,
+  onSelect,
+  collapsed,
+  headerSlot,
+  footerSlot,
+  className = '',
+}: LucianExpandingRailProps<T>) {
+  const navContainerRef = useRef<HTMLDivElement | null>(null);
+  const itemRefs = useRef<Map<T, HTMLButtonElement>>(new Map());
+  const [hlY, setHlY] = useState<number>(0);
+  const [hlReady, setHlReady] = useState(false);
+
+  const measureHighlight = useCallback(() => {
+    const container = navContainerRef.current;
+    const btn = itemRefs.current.get(activeId);
+    if (!container || !btn) return;
+    const cRect = container.getBoundingClientRect();
+    const bRect = btn.getBoundingClientRect();
+    const y = bRect.top - cRect.top + container.scrollTop;
+    setHlY(y);
+    setHlReady(true);
+  }, [activeId]);
+
+  useLayoutEffect(() => {
+    measureHighlight();
+  }, [measureHighlight, collapsed, groups]);
+
+  useEffect(() => {
+    const container = navContainerRef.current;
+    if (!container || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => measureHighlight());
+    ro.observe(container);
+    return () => ro.disconnect();
+  }, [measureHighlight]);
+
+  let staggerCounter = 0;
+
+  return (
+    <aside
+      style={{ width: collapsed ? '76px' : '260px' }}
+      className={`lucian-rail hidden lg:flex shrink-0 flex-col sticky top-0 h-screen select-none border-r border-white/10 overflow-visible z-30 ${className}`}
+    >
+      {headerSlot}
+
+      <div
+        ref={navContainerRef}
+        className="relative flex-1 overflow-y-auto px-2.5 py-4 space-y-5 clean-scroll"
+      >
+        {/* Sliding highlight bar */}
+        <div
+          aria-hidden="true"
+          className="lucian-rail-hl"
+          style={
+            {
+              '--y': `${hlY}px`,
+              opacity: hlReady ? 1 : 0,
+            } as React.CSSProperties
+          }
+        />
+
+        {groups.map((grp) => (
+          <div key={grp.title} className="space-y-1">
+            {!collapsed ? (
+              <div className="px-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-white/45">
+                {grp.title}
+              </div>
+            ) : (
+              <div className="mx-3 my-2 border-t border-white/10" />
+            )}
+
+            <div className="space-y-1">
+              {grp.items.map((item) => {
+                const active = item.id === activeId;
+                const Icon = item.icon;
+                const idxDelay = staggerCounter++;
+                const count = item.badge ?? 0;
+
+                return (
+                  <button
+                    key={item.id}
+                    ref={(el) => {
+                      if (el) itemRefs.current.set(item.id, el);
+                      else itemRefs.current.delete(item.id);
+                    }}
+                    type="button"
+                    onClick={() => onSelect(item.id)}
+                    title={collapsed ? item.label : undefined}
+                    className={`relative z-10 group w-full h-[46px] flex items-center rounded-[15px] text-sm font-semibold transition-colors ${
+                      collapsed ? 'justify-center px-0' : 'gap-3 px-3.5'
+                    } ${
+                      active
+                        ? 'text-white'
+                        : 'text-white/70 hover:text-white hover:bg-white/5'
+                    }`}
+                  >
+                    <Icon
+                      className={`w-[18px] h-[18px] shrink-0 transition-transform duration-200 ${
+                        active ? 'text-white scale-105' : 'text-white/70 group-hover:text-white'
+                      }`}
+                    />
+
+                    {!collapsed ? (
+                      <span
+                        className="truncate transition-opacity duration-300"
+                        style={{ transitionDelay: `${Math.min(idxDelay * 18, 120)}ms` }}
+                      >
+                        {item.label}
+                      </span>
+                    ) : null}
+
+                    {count > 0 ? (
+                      collapsed ? (
+                        <span
+                          className={`absolute top-1.5 right-2.5 w-2 h-2 rounded-full ${
+                            item.badgeTone === 'mint'
+                              ? 'bg-emerald-400'
+                              : item.badgeTone === 'warn'
+                                ? 'bg-amber-400'
+                                : 'bg-rose-500'
+                          }`}
+                        />
+                      ) : (
+                        <span
+                          className={`ml-auto px-2 py-0.5 rounded-full text-[11px] font-extrabold tabular-nums ${
+                            item.badgeTone === 'mint'
+                              ? 'bg-emerald-500/25 text-emerald-200'
+                              : item.badgeTone === 'warn'
+                                ? 'bg-amber-500/25 text-amber-200'
+                                : 'bg-rose-500 text-white'
+                          }`}
+                        >
+                          {count}
+                        </span>
+                      )
+                    ) : null}
+
+                    {collapsed ? (
+                      <span className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity absolute left-full ml-3 px-3 py-1.5 rounded-xl bg-[var(--ux-ink)] text-white text-xs font-bold whitespace-nowrap shadow-lg border border-white/15 z-50">
+                        {item.label}
+                        {count > 0 ? ` (${count})` : ''}
+                      </span>
+                    ) : null}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {footerSlot}
+    </aside>
+  );
+}

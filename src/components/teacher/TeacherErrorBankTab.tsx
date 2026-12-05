@@ -31,6 +31,7 @@ import {
   VocabCardRecord,
 } from '../../types';
 import { FilteredEmptyBanner } from './layout/FilteredEmptyBanner';
+import { LucianPagination } from '../ui/lucian';
 import { ConfirmModal } from '../ui/ConfirmModal';
 import { Modal } from '../ui/Modal';
 import { HighlightVocabContainer } from '../vocab/HighlightVocabContainer';
@@ -223,6 +224,26 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
         );
       });
   }, [errorBank, scopedStudentIdSet, search, partFilter, statusFilter, verifyFilter, tagFilter]);
+
+  const ERROR_PAGE_SIZE = 20;
+  const [errorPage, setErrorPage] = useState(1);
+  const totalErrorPages = Math.max(
+    1,
+    Math.ceil(filtered.length / ERROR_PAGE_SIZE)
+  );
+  const safeErrorPage = Math.min(errorPage, totalErrorPages);
+  const pagedErrors = useMemo(
+    () =>
+      filtered.slice(
+        (safeErrorPage - 1) * ERROR_PAGE_SIZE,
+        safeErrorPage * ERROR_PAGE_SIZE
+      ),
+    [filtered, safeErrorPage]
+  );
+
+  useEffect(() => {
+    setErrorPage(1);
+  }, [scopedStudentIdSet, search, partFilter, statusFilter, verifyFilter, tagFilter]);
 
   const untaggedCount = errorBank.filter((e) => e.error_tags.length === 0).length;
   const selectedIdList = Object.entries(selectedIds)
@@ -555,7 +576,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
             onResetFilters={onClearFilters}
           />
         ) : null}
-        {filtered.map((item) => {
+        {pagedErrors.map((item) => {
           const st = STATUS_BADGE[item.status];
           const waitingTag = item.error_tags.length === 0;
           const stu = students.find((s) => s.id === item.student_id);
@@ -676,6 +697,16 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
           );
         })}
       </HighlightVocabContainer>
+
+      {totalErrorPages > 1 ? (
+        <div className="flex justify-center pt-2">
+          <LucianPagination
+            currentPage={safeErrorPage}
+            totalPages={totalErrorPages}
+            onPageChange={setErrorPage}
+          />
+        </div>
+      ) : null}
 
       {/* Add Manual Modal */}
       <Modal

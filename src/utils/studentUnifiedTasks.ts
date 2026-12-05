@@ -1,0 +1,324 @@
+import type {
+  AssignmentTrack,
+  ClassroomProgressStatus,
+  SpeedReadingAttemptRecord,
+  SpeedReadingTaskRecord,
+  StudentHubAssignmentItem,
+  StudentReadingBookSummary,
+  StudentSpeakingHubTaskItem,
+  StudentStructureClinicItem,
+  StudentWritingHubTaskItem,
+} from '../types';
+
+export type UnifiedStudentTaskKind =
+  | 'exam'
+  | 'writing'
+  | 'structure_clinic'
+  | 'speaking'
+  | 'speed_reading'
+  | 'reading';
+
+export interface UnifiedStudentTask {
+  id: string;
+  kind: UnifiedStudentTaskKind;
+  title: string;
+  subtitle: string;
+  track: AssignmentTrack;
+  status: ClassroomProgressStatus;
+  dueAt: string | null;
+  isOverdue: boolean;
+  teacherNote: string | null;
+  scoreLabel: string | null;
+  actionLabel: string;
+  examCode?: string;
+  targetId?: string;
+  questionCount?: number;
+  timeLimitMinutes?: number;
+}
+
+export interface UnifiedStudentTasksSummary {
+  tasks: UnifiedStudentTask[];
+  todoCount: number;
+  notStartedCount: number;
+  redoCount: number;
+  submittedPendingCount: number;
+  completedCount: number;
+  totalCount: number;
+  soonDueCount: number;
+}
+
+/**
+ * Deduplicates clinic title so `target_structure` is never repeated twice.
+ */
+export function formatCleanClinicTitle(
+  clinic: Pick<StudentStructureClinicItem, 'title' | 'target_structure'>
+): string {
+  const title = (clinic.title ?? '').trim();
+  const structure = (clinic.target_structure ?? '').trim();
+  if (!structure) return title || 'Phiếu Củng Cố Cấu Trúc';
+  if (!title) return `Phòng khám Cấu trúc · ${structure}`;
+  if (title.toLowerCase().includes(structure.toLowerCase())) {
+    return title;
+  }
+  return `${title} · ${structure}`;
+}
+
+export function getHubAssignmentProgressStatus(
+  item: StudentHubAssignmentItem
+): ClassroomProgressStatus {
+  if (item.progress_status) return item.progress_status;
+  const sub = item.latest_submission;
+  if (!sub) return 'not_started';
+  if (sub.status === 'needs_redo') return 'needs_redo';
+  if (sub.status === 'reviewed') return 'completed';
+  return 'submitted_pending';
+}
+
+export function buildUnifiedStudentTasks(params: {
+  assignments: readonly StudentHubAssignmentItem[];
+  writingTasks: readonly StudentWritingHubTaskItem[];
+  structureClinics: readonly StudentStructureClinicItem[];
+  speakingTasks: readonly StudentSpeakingHubTaskItem[];
+  speedTasks: readonly SpeedReadingTaskRecord[];
+  speedAttempts: readonly SpeedReadingAttemptRecord[];
+  readingBooks: readonly StudentReadingBookSummary[];
+  nowMs?: number;
+}): UnifiedStudentTasksSummary {
+  const nowMs = params.nowMs ?? Date.now();
+  const tasks: UnifiedStudentTask[] = [];
+
+  const isDateOverdue = (dueAt: string | null | undefined, status: ClassroomProgressStatus) => {
+    if (!dueAt) return false;
+    if (status !== 'not_started' && status !== 'needs_redo') return false;
+    const dueMs = new Date(dueAt).getTime();
+    return !Number.isNaN(dueMs) && nowMs > dueMs;
+  };
+
+  // 1. Standard Exams
+  for (const a of params.assignments) {
+    if ((a.status ?? 'published') !== 'published') continue;
+    const status = getHubAssignmentProgressStatus(a);
+    const sub = a.latest_submission;
+    tasks.push({
+      id: `exam-${a.id}`,
+      kind: 'exam',
+      title: a.title,
+      subtitle: `Mã đề ${a.code} · ${a.question_count} câu · ${a.time_limit_minutes} phút`,
+      track: (a.track ?? 'toeic') as AssignmentTrack,
+      status,
+      dueAt: a.due_at ?? null,
+      isOverdue: isDateOverdue(a.due_at, status),
+      teacherNote:
+        status === 'needs_redo' ? a.redo_note || sub?.redo_note || null : null,
+      scoreLabel: sub ? `${sub.score_correct}/${sub.score_total} câu` : null,
+      actionLabel:
+        status === 'needs_redo'
+          ? 'Làm lại theo góp ý GV'
+          : status === 'not_started'
+            ? 'Làm bài ngay'
+            : 'Làm lại / Xem bài',
+      examCode: a.code,
+      targetId: a.id,
+      questionCount: a.question_count,
+      timeLimitMinutes: a.time_limit_minutes,
+    });
+  }
+
+  // 2. Writing Tasks
+  for (const wt of params.writingTasks) {
+    if (wt.status !== 'published') continue;
+    const sub = wt.submission;
+    const status: ClassroomProgressStatus = sub?.workflow_status ?? 'not_started';
+    const band = sub?.criteria_scores?.overall_band;
+    tasks.push({
+      id: `writing-${wt.id}`,
+      kind: 'writing',
+      title: wt.title,
+      subtitle: `IELTS Writing · Tối thiểu ${wt.min_words} từ${
+        wt.time_limit_minutes ? ` · ${wt.time_limit_minutes} phút` : ''
+      }`,
+      track: (wt.track ?? 'ielts') as AssignmentTrack,
+      status,
+      dueAt: wt.due_at ?? null,
+      isOverdue: isDateOverdue(wt.due_at, status),
+      teacherNote:
+        status === 'needs_redo'
+          ? sub?.teacher_overall_feedback ||
+            `Giáo viên đánh dấu ${sub?.annotations?.length ?? 0} lỗi cần sửa Bản 2.`
+          : null,
+      scoreLabel: typeof band === 'number' ? `Band ${band.toFixed(1)}` : null,
+      actionLabel:
+        status === 'needs_redo'
+          ? 'Xem lỗi & Viết lại Bản 2'
+          : status === 'not_started'
+            ? 'Bắt đầu viết bài'
+            : 'Xem bài Writing',
+      targetId: wt.id,
+    });
+  }
+
+  // 3. Structure Clinics (4-Stage)
+  for (const sc of params.structureClinics) {
+    if (sc.status !== 'published') continue;
+    const sub = sc.submission;
+    const status: ClassroomProgressStatus = sub?.workflow_status ?? 'not_started';
+    tasks.push({
+      id: `clinic-${sc.id}`,
+      kind: 'structure_clinic',
+      title: formatCleanClinicTitle(sc),
+      subtitle: `Phòng khám Cấu trúc · ${sc.cefr_or_band} · 4 chặng`,
+      track: (sc.track === 'general' ? 'ielts' : sc.track ?? 'ielts') as AssignmentTrack,
+      status,
+      dueAt: sc.due_at ?? null,
+      isOverdue: isDateOverdue(sc.due_at, status),
+      teacherNote:
+        status === 'needs_redo'
+          ? sub?.teacher_feedback ||
+            sc.teacher_personal_note ||
+            'Giáo viên yêu cầu chỉnh sửa lại câu đặt Chặng 4.'
+          : sc.teacher_personal_note ?? null,
+      scoreLabel: sub
+        ? `Chặng 2-3: ${sub.guided_score_correct}/${sub.guided_score_total} · ${sub.student_sentences?.length ?? 0} câu tự viết`
+        : null,
+      actionLabel:
+        status === 'needs_redo'
+          ? 'Sửa lại câu Chặng 4'
+          : status === 'not_started'
+            ? 'Mở Phòng khám Cấu trúc'
+            : 'Xem lại 4 chặng',
+      targetId: sc.id,
+    });
+  }
+
+  // 4. Speaking & Shadowing
+  for (const sp of params.speakingTasks) {
+    if (sp.status !== 'published') continue;
+    const sub = sp.submission;
+    const status: ClassroomProgressStatus = sub?.workflow_status ?? 'not_started';
+    const band = sub?.rubric_scores?.overall_band;
+    tasks.push({
+      id: `speaking-${sp.id}`,
+      kind: 'speaking',
+      title: sp.title,
+      subtitle: `Speaking & Shadowing`,
+      track: (sp.track === 'general' ? 'communication' : sp.track ?? 'ielts') as AssignmentTrack,
+      status,
+      dueAt: sp.due_at ?? null,
+      isOverdue: isDateOverdue(sp.due_at, status),
+      teacherNote:
+        status === 'needs_redo'
+          ? sub?.teacher_overall_feedback ||
+            `Nghe lại ${sub?.timestamp_notes?.length ?? 0} mốc giây góp ý và thu âm lại.`
+          : null,
+      scoreLabel: typeof band === 'number' ? `Band ${band.toFixed(1)}` : null,
+      actionLabel:
+        status === 'needs_redo'
+          ? 'Nghe nhận xét & Thu âm lại'
+          : status === 'not_started'
+            ? 'Mở phòng Luyện nói'
+            : 'Xem bài thu âm',
+      targetId: sp.id,
+    });
+  }
+
+  // 5. Speed Reading
+  const completedSrIds = new Set(params.speedAttempts.map((a) => a.task_id));
+  for (const sr of params.speedTasks) {
+    if (sr.status !== 'published') continue;
+    const isDone = completedSrIds.has(sr.id);
+    const status: ClassroomProgressStatus = isDone ? 'completed' : 'not_started';
+    const latestAtt = params.speedAttempts
+      .filter((a) => a.task_id === sr.id)
+      .sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
+    tasks.push({
+      id: `sr-${sr.id}`,
+      kind: 'speed_reading',
+      title: sr.title,
+      subtitle: `Đọc nhanh · ${sr.word_count} từ · Mục tiêu ${
+        sr.pacer_config?.target_wpm ?? 220
+      } WPM`,
+      track: (sr.track ?? 'ielts') as AssignmentTrack,
+      status,
+      dueAt: sr.due_at ?? null,
+      isOverdue: isDateOverdue(sr.due_at, status),
+      teacherNote: null,
+      scoreLabel: latestAtt
+        ? `${latestAtt.wpm_score ?? '—'} WPM · ${latestAtt.comprehension_pct}% hiểu`
+        : null,
+      actionLabel: isDone ? 'Luyện lại tốc độ' : 'Bắt đầu Đọc nhanh',
+      targetId: sr.id,
+    });
+  }
+
+  // 6. Extensive Reading Books
+  for (const rb of params.readingBooks) {
+    if (rb.total_sections <= 0) continue;
+    const isDone = rb.completed_sections >= rb.total_sections;
+    const status: ClassroomProgressStatus = isDone ? 'completed' : 'not_started';
+    tasks.push({
+      id: `reading-${rb.book.id}`,
+      kind: 'reading',
+      title: rb.book.title,
+      subtitle: `Đọc mở rộng · Đã xong ${rb.completed_sections}/${rb.total_sections} mục`,
+      track: 'ielts',
+      status,
+      dueAt: null,
+      isOverdue: false,
+      teacherNote: null,
+      scoreLabel:
+        rb.reviewed_sections > 0
+          ? `GV đã nhận xét ${rb.reviewed_sections} mục`
+          : null,
+      actionLabel: isDone
+        ? 'Xem lại sách đã đọc'
+        : rb.completed_sections > 0
+          ? 'Tiếp tục làm bài đọc'
+          : 'Mở sách bắt đầu học',
+      targetId: rb.book.id,
+    });
+  }
+
+  // Sort cleanly: needs_redo -> not_started (dueAt asc) -> submitted_pending -> completed
+  const statusRank: Record<ClassroomProgressStatus, number> = {
+    needs_redo: 0,
+    not_started: 1,
+    submitted_pending: 2,
+    completed: 3,
+  };
+  tasks.sort((a, b) => {
+    const rDiff = statusRank[a.status] - statusRank[b.status];
+    if (rDiff !== 0) return rDiff;
+    if (a.dueAt && b.dueAt) return a.dueAt.localeCompare(b.dueAt);
+    if (a.dueAt) return -1;
+    if (b.dueAt) return 1;
+    return 0;
+  });
+
+  const redoCount = tasks.filter((t) => t.status === 'needs_redo').length;
+  const notStartedCount = tasks.filter((t) => t.status === 'not_started').length;
+  const submittedPendingCount = tasks.filter(
+    (t) => t.status === 'submitted_pending'
+  ).length;
+  const completedCount = tasks.filter(
+    (t) => t.status === 'completed' || t.status === 'submitted_pending'
+  ).length;
+  const todoCount = redoCount + notStartedCount;
+  const soonLimit = nowMs + 48 * 3600 * 1000;
+  const soonDueCount = tasks.filter((t) => {
+    if (!t.dueAt) return false;
+    if (t.status !== 'not_started' && t.status !== 'needs_redo') return false;
+    const ms = new Date(t.dueAt).getTime();
+    return !Number.isNaN(ms) && ms <= soonLimit;
+  }).length;
+
+  return {
+    tasks,
+    todoCount,
+    notStartedCount,
+    redoCount,
+    submittedPendingCount,
+    completedCount,
+    totalCount: tasks.length,
+    soonDueCount,
+  };
+}

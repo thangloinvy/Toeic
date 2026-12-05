@@ -118,6 +118,10 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
     'grading' | 'tasks' | 'tags_bank' | 'clinic' | undefined
   >(undefined);
   const [classManagerOpen, setClassManagerOpen] = useState(false);
+  const [mobileMenuOrigin, setMobileMenuOrigin] = useState<{
+    x: number;
+    y: number;
+  } | null>(null);
   const [demoBusy, setDemoBusy] = useState(false);
   const [confirmResetDemoStudentOpen, setConfirmResetDemoStudentOpen] = useState(false);
 
@@ -534,7 +538,7 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-slate-50/80 flex">
+    <div className="min-h-screen bg-[var(--ux-page)] text-[var(--ux-ink)] flex">
       {/* Hidden Demo JSON Import Input */}
       {!dataService.isLiveSupabase() ? (
         <input
@@ -560,6 +564,7 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
         collapsed={sidebarCollapsed}
         onToggleCollapse={toggleSidebarCollapse}
         mobileOpen={mobileSidebarOpen}
+        mobileOrigin={mobileMenuOrigin}
         onCloseMobile={() => setMobileSidebarOpen(false)}
         badges={{
           unreadSubmissions: sidebarInboxBadge,
@@ -578,6 +583,8 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
       {/* Right Main Column: Slim Topbar + Content */}
       <div className="flex-1 min-w-0 flex flex-col">
         <TeacherTopbar
+          teacher={teacher}
+          isLiveSupabase={dataService.isLiveSupabase()}
           classes={workspace?.classes ?? []}
           classMembers={workspace?.classMembers ?? []}
           students={workspace?.students ?? []}
@@ -586,8 +593,22 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
           selectedTrack={selectedTrack}
           onSelectTrack={setSelectedTrack}
           onOpenClassManager={() => setClassManagerOpen(true)}
-          onOpenMobileSidebar={() => setMobileSidebarOpen(true)}
+          onOpenMobileSidebar={(origin) => {
+            setMobileMenuOrigin(origin ?? null);
+            setMobileSidebarOpen(true);
+          }}
           onOpenCommandPalette={() => setCommandPaletteOpen(true)}
+          onQuickCreateTab={(target) => {
+            if (target === 'clinic') {
+              setWritingInitialSubTab('clinic');
+              setActiveTab('writing');
+            } else if (target === 'writing') {
+              setWritingInitialSubTab('tasks');
+              setActiveTab('writing');
+            } else {
+              setActiveTab(target);
+            }
+          }}
           onCopyStudentPortalLink={handleCopyStudentPortalLink}
           onPreviewStudentPortal={handlePreviewStudentPortal}
           demoStudent={demoStudent}
@@ -595,6 +616,11 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
           onQuickOpenDemoStudent={() => void handleQuickOpenDemoStudent()}
           onQuickResetDemoStudent={() => setConfirmResetDemoStudentOpen(true)}
           onOpenAiReport={() => setAiReportOpen(true)}
+          onOpenSupabaseSettings={() => setSupabaseModalOpen(true)}
+          onExportJson={handleExportJson}
+          onImportJsonClick={() => importInputRef.current?.click()}
+          onOpenResetDemo={() => setResetDemoOpen(true)}
+          onSignOut={onSignOut}
         />
 
         <main className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-5 sm:py-6">

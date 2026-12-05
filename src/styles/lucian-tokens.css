@@ -1,0 +1,396 @@
+/* ============================================================================
+ * Lucian UI System — Warm Paper & Violet-Ink Design Tokens + Spring Motion
+ * Locked strictly to Light Mode (`color-scheme: light`) for universal legibility.
+ * Zero fixed demo dimensions; full-width & auto-height responsive containers.
+ * ============================================================================ */
+
+:root {
+  color-scheme: light;
+
+  --ux-page: #F4F2EE;
+  --ux-surface: #FFFFFF;
+  --ux-surface-2: #F5F3EF;
+  --ux-surface-3: #EAE7E1;
+
+  --ux-ink: #16151B;
+  --ux-ink-2: #57535F;
+  --ux-ink-3: #8E8A97;
+
+  --ux-line: rgba(22, 21, 27, 0.09);
+  --ux-line-2: rgba(22, 21, 27, 0.17);
+
+  --ux-accent: #6A57F2;
+  --ux-accent-2: #2F8FE0;
+  --ux-accent-soft: rgba(106, 87, 242, 0.12);
+  --ux-accent-ink: #FFFFFF;
+
+  --ux-mint: #119C72;
+  --ux-warn: #D6731E;
+  --ux-danger: #D93A55;
+
+  --ux-shadow: rgba(40, 30, 80, 0.12);
+  --ux-shadow-strong: rgba(40, 30, 80, 0.26);
+
+  --ux-grad: linear-gradient(120deg, #7B61FF, #3D8BFF 55%, #1FB89A);
+  --ux-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ux-spring: cubic-bezier(0.34, 1.45, 0.64, 1);
+}
+
+/* Warm Paper elevated surface helpers */
+.lucian-card {
+  background: var(--ux-surface);
+  border: 1px solid var(--ux-line);
+  border-radius: 22px;
+  box-shadow: 0 12px 30px -18px var(--ux-shadow);
+}
+
+/* #042 LucianStepper */
+.lucian-stepper-line {
+  height: 3px;
+  background: var(--ux-surface-3);
+  border-radius: 999px;
+  position: relative;
+  overflow: hidden;
+}
+
+.lucian-stepper-fill {
+  position: absolute;
+  inset: 0;
+  background: var(--ux-grad);
+  transform-origin: 0 50%;
+  transform: scaleX(var(--p, 0));
+  transition: transform 0.6s var(--ux-ease);
+}
+
+.lucian-stepper-dot {
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 0.875rem;
+  transition: transform 0.35s var(--ux-spring), background-color 0.3s var(--ux-ease),
+    box-shadow 0.35s var(--ux-ease), color 0.25s var(--ux-ease);
+}
+
+.lucian-stepper-dot.is-active {
+  transform: scale(1.08);
+  background: var(--ux-surface);
+  color: var(--ux-accent);
+  box-shadow: inset 0 0 0 2px var(--ux-accent), 0 0 0 5px var(--ux-accent-soft);
+}
+
+.lucian-stepper-dot.is-done {
+  background: var(--ux-accent);
+  color: var(--ux-accent-ink);
+}
+
+.lucian-stepper-dot.is-done .lucian-check-path {
+  stroke-dasharray: 16;
+  stroke-dashoffset: 0;
+  transition: stroke-dashoffset 0.45s var(--ux-ease) 0.08s;
+}
+
+.lucian-stepper-dot:not(.is-done) .lucian-check-path {
+  stroke-dasharray: 16;
+  stroke-dashoffset: 16;
+}
+
+.lucian-step-panel {
+  width: 100%;
+  height: auto;
+  animation: lucian-panel-in 0.32s var(--ux-ease);
+}
+
+@keyframes lucian-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* #039 LucianSlidingPillTabs */
+.lucian-pill-track {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  padding: 5px;
+  border-radius: 999px;
+  background: var(--ux-surface);
+  box-shadow: 0 0 0 1px var(--ux-line), 0 10px 24px -16px var(--ux-shadow);
+  max-width: 100%;
+}
+
+.lucian-pill-thumb {
+  position: absolute;
+  top: 5px;
+  bottom: 5px;
+  left: 0;
+  width: var(--w, 0px);
+  border-radius: 999px;
+  background: var(--ux-ink);
+  transform: translateX(var(--x, 0px));
+  transition: transform 0.5s var(--ux-spring), width 0.5s var(--ux-spring);
+  pointer-events: none;
+}
+
+/* #416 LucianElasticTabs */
+.lucian-elastic-track {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  padding: 4px;
+  border-radius: 14px;
+  background: var(--ux-surface-2);
+  border: 1px solid var(--ux-line);
+  max-width: 100%;
+}
+
+.lucian-elastic-thumb {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: var(--l, 4px);
+  right: var(--r, 4px);
+  border-radius: 10px;
+  background: var(--ux-surface);
+  box-shadow: 0 3px 10px -4px var(--ux-shadow), 0 0 0 1px var(--ux-line);
+  transition:
+    left var(--tl, 0.5s) cubic-bezier(0.3, 1.25, 0.45, 1),
+    right var(--tr, 0.5s) cubic-bezier(0.3, 1.25, 0.45, 1);
+  pointer-events: none;
+}
+
+/* #041 LucianNotchedTabBar (Mobile Bottom Bar < 768px) */
+.lucian-notched-bar {
+  height: calc(78px + env(safe-area-inset-bottom, 0px));
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  background: var(--ux-surface);
+  box-shadow: 0 -10px 30px -14px var(--ux-shadow-strong);
+  -webkit-mask: radial-gradient(circle 40px at var(--x, 50%) -4px, transparent 96%, #000 100%);
+  mask: radial-gradient(circle 40px at var(--x, 50%) -4px, transparent 96%, #000 100%);
+}
+
+.lucian-notched-orb {
+  position: absolute;
+  top: -28px;
+  left: 0;
+  width: 58px;
+  height: 58px;
+  border-radius: 999px;
+  background: var(--ux-grad);
+  box-shadow: 0 14px 26px -12px rgba(91, 72, 255, 0.7);
+  transform: translate3d(calc(var(--x, 0px) - 29px), 0, 0);
+  pointer-events: none;
+}
+
+/* #040 LucianExpandingRail (Teacher Desktop Sidebar) */
+.lucian-rail {
+  background: var(--ux-ink);
+  color: var(--ux-page);
+  transition: width 0.6s var(--ux-spring);
+}
+
+.lucian-rail-hl {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  height: 46px;
+  border-radius: 15px;
+  background: rgba(255, 255, 255, 0.12);
+  transform: translateY(var(--y, 0px));
+  transition: transform 0.5s var(--ux-spring), opacity 0.25s var(--ux-ease);
+  pointer-events: none;
+}
+
+.lucian-rail-hl::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 9px;
+  bottom: 9px;
+  width: 4px;
+  border-radius: 999px;
+  background: var(--ux-grad);
+}
+
+/* #475 LucianMorphingMenu */
+.lucian-morph-wrap {
+  border-radius: 21px;
+  background: var(--ux-surface);
+  border: 1px solid var(--ux-line);
+  box-shadow: 0 14px 32px -16px var(--ux-shadow-strong);
+  transition:
+    width 0.45s cubic-bezier(0.32, 1.32, 0.5, 1),
+    height 0.45s cubic-bezier(0.32, 1.32, 0.5, 1),
+    box-shadow 0.35s var(--ux-ease);
+}
+
+.lucian-morph-plus {
+  transition: transform 0.42s var(--ux-spring), background-color 0.25s var(--ux-ease);
+}
+
+.lucian-morph-wrap[data-open="true"] .lucian-morph-plus {
+  transform: rotate(135deg);
+}
+
+/* #408 LucianAccountMenu */
+.lucian-avatar-btn {
+  transition: transform 0.35s var(--ux-spring), box-shadow 0.3s var(--ux-ease);
+}
+.lucian-avatar-btn:hover {
+  transform: scale(1.06);
+}
+.lucian-avatar-btn:active {
+  transform: scale(0.95);
+}
+
+.lucian-account-popover {
+  transform-origin: 90% -35px;
+  animation: lucian-pop-open 0.38s var(--ux-spring) forwards;
+}
+
+@keyframes lucian-pop-open {
+  from {
+    opacity: 0;
+    transform: scale(0.84) translateY(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.lucian-account-item {
+  opacity: 0;
+  transform: translateY(6px);
+  animation: lucian-item-stagger 0.34s var(--ux-ease) forwards;
+  animation-delay: calc(70ms + var(--i, 0) * 35ms);
+}
+
+@keyframes lucian-item-stagger {
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* #046 LucianCommandPalette */
+.lucian-cmd-shutter {
+  animation: lucian-cmd-in 0.32s var(--ux-ease) forwards;
+}
+
+@keyframes lucian-cmd-in {
+  from {
+    opacity: 0;
+    clip-path: inset(0 0 18% 0 round 22px);
+    transform: translateY(-8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    clip-path: inset(0 0 0 0 round 22px);
+    transform: translateY(0) scale(1);
+  }
+}
+
+.lucian-cmd-mark {
+  background: var(--ux-accent-soft);
+  color: var(--ux-accent);
+  font-weight: 700;
+  border-radius: 4px;
+  padding: 0 2px;
+}
+
+.lucian-cmd-active {
+  background: var(--ux-accent-soft);
+  box-shadow: inset 3px 0 0 var(--ux-accent);
+}
+
+/* #449 LucianPagination */
+.lucian-page-pill {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 0;
+  width: var(--w, 36px);
+  border-radius: 10px;
+  background: var(--ux-ink);
+  transform: translateX(var(--x, 0px));
+  transition: transform 0.48s var(--ux-spring), width 0.42s var(--ux-spring);
+  pointer-events: none;
+}
+
+.lucian-page-pill.is-animating {
+  animation: u449-sq 0.46s var(--ux-ease);
+}
+
+@keyframes u449-sq {
+  0% {
+    scale: 1 1;
+  }
+  35% {
+    scale: 1.22 0.9;
+  }
+  100% {
+    scale: 1 1;
+  }
+}
+
+.lucian-page-roll-up {
+  animation: lucian-roll-up 0.28s var(--ux-spring);
+}
+.lucian-page-roll-down {
+  animation: lucian-roll-down 0.28s var(--ux-spring);
+}
+
+@keyframes lucian-roll-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes lucian-roll-down {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* #045 LucianRadialMobileMenu */
+.lucian-radial-overlay {
+  background: radial-gradient(circle at var(--cx, 24px) var(--cy, 24px), #272436, #16151B 75%);
+  clip-path: circle(0px at var(--cx, 24px) var(--cy, 24px));
+  transition: clip-path 0.58s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.lucian-radial-overlay[data-open="true"] {
+  clip-path: circle(150vmax at var(--cx, 24px) var(--cy, 24px));
+  pointer-events: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

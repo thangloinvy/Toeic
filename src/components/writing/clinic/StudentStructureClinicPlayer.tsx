@@ -42,6 +42,8 @@ import {
   validateStudentSentence,
 } from '../../../utils/sentenceTrapValidator';
 import { StudentFontScaleControl } from '../../student/StudentFontScaleControl';
+import { formatCleanClinicTitle } from '../../../utils/studentUnifiedTasks';
+import { LucianStepper, LucianStepItem } from '../../ui/lucian';
 
 interface StudentStructureClinicPlayerProps {
   clinic: StudentStructureClinicItem;
@@ -483,8 +485,8 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                   </span>
                 ) : null}
               </div>
-              <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 mt-1.5 leading-snug">
-                {clinic.title}
+              <h2 className="text-xl sm:text-2xl font-extrabold text-[var(--ux-ink)] mt-1.5 leading-snug">
+                {formatCleanClinicTitle(clinic)}
               </h2>
             </div>
           </div>
@@ -509,34 +511,30 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
           </div>
         </div>
 
-        {/* 4-Stage Stepper */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 pt-1">
-          {stagesMeta.map((st) => {
+        {/* 4-Stage Stepper (Lucian #042) */}
+        <LucianStepper
+          steps={stagesMeta.map((st): LucianStepItem => {
             const unlocked =
               st.num === 1 || st.num <= unlockedMaxStage || allConstructsMastered;
-            const active = stage === st.num;
-            return (
-              <button
-                key={st.num}
-                type="button"
-                disabled={!unlocked}
-                onClick={() => {
-                  if (unlocked) setStage(st.num);
-                }}
-                className={`min-h-[50px] px-4 py-3 rounded-xl text-left border-2 text-sm sm:text-base font-bold transition-all flex items-center justify-between gap-2 ${
-                  active
-                    ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
-                    : unlocked
-                      ? 'bg-slate-50 text-slate-900 border-slate-300 hover:bg-indigo-50'
-                      : 'bg-slate-100 text-slate-500 border-slate-200 cursor-not-allowed'
-                }`}
-              >
-                <span>{st.label}</span>
-                {!unlocked ? <Lock className="w-4 h-4 shrink-0" /> : null}
-              </button>
-            );
+            return {
+              id: `stage-${st.num}`,
+              label: st.label,
+              shortLabel: `Chặng ${st.num}`,
+              unlocked,
+              completed: st.num < stage || (allConstructsMastered && st.num !== stage),
+            };
           })}
-        </div>
+          activeIndex={stage - 1}
+          onStepClick={(idx) => {
+            const target = stagesMeta[idx];
+            if (!target) return;
+            const unlocked =
+              target.num === 1 ||
+              target.num <= unlockedMaxStage ||
+              allConstructsMastered;
+            if (unlocked) setStage(target.num);
+          }}
+        />
       </div>
 
       {/* Teacher Personal Note + Graded Feedback */}

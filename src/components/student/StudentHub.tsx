@@ -31,21 +31,45 @@ import {
   loadStudentSession,
   saveStudentSession,
 } from '../../services/dataService';
+import { writingService } from '../../services/modules/writingService';
+import { structureClinicService } from '../../services/modules/structureClinicService';
+import { speakingService } from '../../services/modules/speakingService';
+import { speedReadingService } from '../../services/modules/speedReadingService';
 import {
   ASSIGNMENT_TYPE_LABELS,
   AssignmentTrack,
-  ClassroomProgressStatus,
   ErrorBankRecord,
   PROGRESS_STATUS_META,
+  SpeedReadingAttemptRecord,
+  SpeedReadingTaskRecord,
   StudentHubAssignmentItem,
   StudentHubPayload,
+  StudentReadingBookSummary,
+  StudentSpeakingHubTaskItem,
+  StudentStructureClinicItem,
   StudentTrackId,
   StudentWeaknessProfilePayload,
+  StudentWritingHubTaskItem,
   TRACK_META,
   VocabCardRecord,
   VocabGameSessionRecord,
   getClassColorOption,
 } from '../../types';
+import {
+  buildUnifiedStudentTasks,
+  UnifiedStudentTask,
+  UnifiedStudentTaskKind,
+} from '../../utils/studentUnifiedTasks';
+import {
+  LucianAccountMenu,
+  LucianAccountMenuItem,
+  LucianElasticTabItem,
+  LucianElasticTabs,
+  LucianNotchedTabBar,
+  LucianNotchedTabItem,
+  LucianPillTabItem,
+  LucianSlidingPillTabs,
+} from '../ui/lucian';
 import {
   computePartHealthScores,
   rankStudentWeaknesses,
@@ -76,15 +100,6 @@ const StudentSpeakingPortal = React.lazy(() =>
 );
 import { StudentTodayMission } from './StudentTodayMission';
 
-function getHubAssignmentStatus(item: StudentHubAssignmentItem): ClassroomProgressStatus {
-  if (item.progress_status) return item.progress_status;
-  const sub = item.latest_submission;
-  if (!sub) return 'not_started';
-  if (sub.status === 'needs_redo') return 'needs_redo';
-  if (sub.status === 'reviewed') return 'completed';
-  return 'submitted_pending';
-}
-
 export type StudentHubTabId =
   | 'assignments'
   | 'insights'
@@ -94,7 +109,38 @@ export type StudentHubTabId =
   | 'speed-reading'
   | 'writing'
   | 'speaking';
+type PrimaryNavTab = 'assignments' | 'vocab' | 'skills' | 'insights';
 type AssignmentFilter = 'todo' | 'completed' | 'all';
+
+const TASK_KIND_BADGE_META: Record<
+  UnifiedStudentTaskKind,
+  { label: string; badgeClass: string }
+> = {
+  exam: {
+    label: 'Bài thi / Đề',
+    badgeClass: 'bg-indigo-50 text-indigo-800 border-indigo-200',
+  },
+  writing: {
+    label: 'IELTS Writing',
+    badgeClass: 'bg-violet-50 text-violet-800 border-violet-200',
+  },
+  structure_clinic: {
+    label: 'Phòng khám Cấu trúc',
+    badgeClass: 'bg-teal-50 text-teal-800 border-teal-200',
+  },
+  speaking: {
+    label: 'Speaking',
+    badgeClass: 'bg-sky-50 text-sky-800 border-sky-200',
+  },
+  speed_reading: {
+    label: 'Đọc nhanh',
+    badgeClass: 'bg-amber-50 text-amber-900 border-amber-200',
+  },
+  reading: {
+    label: 'Đọc mở rộng',
+    badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+  },
+};
 
 interface StudentHubProps {
   studentId?: string | null;
@@ -139,6 +185,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   const [writingInitialClinicId, setWritingInitialClinicId] = useState<string | null>(
     null
   );
+  const [readingFocusBookId, setReadingFocusBookId] = useState<string | null>(bookId);
   const [srsFocusWords, setSrsFocusWords] = useState<string[] | null>(null);
   const [weaknessProfile, setWeaknessProfile] =
     useState<StudentWeaknessProfilePayload | null>(null);
@@ -148,6 +195,51 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     subtitle?: string;
     items: ErrorBankRecord[];
   } | null>(null);
+
+  // Unified 6-module payloads
+  const [writingTasks, setWritingTasks] = useState<StudentWritingHubTaskItem[]>([]);
+  const [structureClinics, setStructureClinics] = useState<StudentStructureClinicItem[]>([]);
+  const [speakingTasks, setSpeakingTasks] = useState<StudentSpeakingHubTaskItem[]>([]);
+  const [speedTasks, setSpeedTasks] = useState<SpeedReadingTaskRecord[]>([]);
+  const [speedAttempts, setSpeedAttempts] = useState<SpeedReadingAttemptRecord[]>([]);
+  const [readingBooks, setReadingBooks] = useState<StudentReadingBookSummary[]>([]);
+
+  const loadUnifiedExtras = useCallback(
+    async (pinToUse: string, stuId?: string | null) => {
+      if (!isPreviewMode && !pinToUse.trim()) return;
+      const [writingRes, clinicRes, speakingRes, speedRes, readingRes] =
+        await Promise.all([
+          writingService
+            .getStudentWritingHub(pinToUse, { isPreview: isPreviewMode, studentId: stuId })
+            .catch(() => null),
+          structureClinicService
+            .getStudentStructureClinics(pinToUse, {
+              isPreview: isPreviewMode,
+              studentId: stuId ?? undefined,
+            })
+            .catch(() => null),
+          speakingService
+            .getStudentSpeakingHub(pinToUse, { isPreview: isPreviewMode, studentId: stuId })
+            .catch(() => null),
+          speedReadingService
+            .getStudentSpeedReadingHub(pinToUse, { isPreview: isPreviewMode, studentId: stuId })
+            .catch(() => null),
+          dataService
+            .getStudentReadingBooks(pinToUse, { isPreview: isPreviewMode, studentId: stuId })
+            .catch(() => [] as StudentReadingBookSummary[]),
+        ]);
+
+      if (writingRes) setWritingTasks(writingRes.tasks ?? []);
+      if (clinicRes) setStructureClinics(clinicRes.clinics ?? []);
+      if (speakingRes) setSpeakingTasks(speakingRes.tasks ?? []);
+      if (speedRes) {
+        setSpeedTasks(speedRes.assigned_tasks ?? []);
+        setSpeedAttempts(speedRes.attempts ?? []);
+      }
+      if (Array.isArray(readingRes)) setReadingBooks(readingRes);
+    },
+    [isPreviewMode]
+  );
 
   const loadWeaknessProfile = useCallback(
     async (pinToUse: string, stuId?: string | null) => {
@@ -175,6 +267,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
       const data = await dataService.getTeacherStudentHubPreview(studentId);
       setHubData(data);
       void loadWeaknessProfile('', data.student.id);
+      void loadUnifiedExtras('', data.student.id);
     } catch (err) {
       setLoginError(
         err instanceof Error ? err.message : 'Không thể mở Xem thử Cổng Học sinh.'
@@ -182,34 +275,38 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     } finally {
       setLoading(false);
     }
-  }, [studentId]);
+  }, [studentId, loadWeaknessProfile, loadUnifiedExtras]);
 
-  const loginWithPin = useCallback(async (rawPin: string, silent = false) => {
-    const clean = rawPin.trim();
-    if (!clean) {
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    if (!silent) setLoginError('');
-    try {
-      const data = await dataService.loginStudentHub(clean);
-      setHubData(data);
-      setActivePin(clean);
-      saveStudentSession(data.student.id, clean);
-      void loadWeaknessProfile(clean, data.student.id);
-    } catch (err) {
-      if (silent) {
-        clearStudentSession();
-      } else {
-        setLoginError(
-          err instanceof Error ? err.message : 'Mã PIN không chính xác.'
-        );
+  const loginWithPin = useCallback(
+    async (rawPin: string, silent = false) => {
+      const clean = rawPin.trim();
+      if (!clean) {
+        setLoading(false);
+        return;
       }
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+      setLoading(true);
+      if (!silent) setLoginError('');
+      try {
+        const data = await dataService.loginStudentHub(clean);
+        setHubData(data);
+        setActivePin(clean);
+        saveStudentSession(data.student.id, clean);
+        void loadWeaknessProfile(clean, data.student.id);
+        void loadUnifiedExtras(clean, data.student.id);
+      } catch (err) {
+        if (silent) {
+          clearStudentSession();
+        } else {
+          setLoginError(
+            err instanceof Error ? err.message : 'Mã PIN không chính xác.'
+          );
+        }
+      } finally {
+        setLoading(false);
+      }
+    },
+    [loadWeaknessProfile, loadUnifiedExtras]
+  );
 
   useEffect(() => {
     if (isPreviewMode) {
@@ -260,6 +357,36 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     return hubData.assignments.filter((a) => (a.status ?? 'published') === 'published');
   }, [hubData]);
 
+  const examById = useMemo(() => {
+    const map = new Map<string, StudentHubAssignmentItem>();
+    for (const a of publishedAssignments) {
+      map.set(a.id, a);
+    }
+    return map;
+  }, [publishedAssignments]);
+
+  const unifiedSummary = useMemo(
+    () =>
+      buildUnifiedStudentTasks({
+        assignments: publishedAssignments,
+        writingTasks,
+        structureClinics,
+        speakingTasks,
+        speedTasks,
+        speedAttempts,
+        readingBooks,
+      }),
+    [
+      publishedAssignments,
+      writingTasks,
+      structureClinics,
+      speakingTasks,
+      speedTasks,
+      speedAttempts,
+      readingBooks,
+    ]
+  );
+
   const activeTracks: StudentTrackId[] = useMemo(() => {
     const raw = hubData?.student.active_tracks;
     return raw && raw.length > 0 ? raw : ['toeic'];
@@ -268,56 +395,80 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   const hasToeicTrack = activeTracks.includes('toeic');
   const enrolledClasses = hubData?.classes ?? [];
 
-  const availableAssignmentTracks = useMemo(() => {
+  const availableTaskTracks = useMemo(() => {
     const set = new Set<AssignmentTrack>();
-    for (const a of publishedAssignments) {
-      set.add((a.track ?? 'toeic') as AssignmentTrack);
+    for (const t of unifiedSummary.tasks) {
+      set.add(t.track);
     }
     return Array.from(set);
-  }, [publishedAssignments]);
+  }, [unifiedSummary.tasks]);
 
-  const todoAssignmentsCount = useMemo(
-    () =>
-      publishedAssignments.filter((a) => {
-        const st = getHubAssignmentStatus(a);
-        return st === 'not_started' || st === 'needs_redo';
-      }).length,
-    [publishedAssignments]
+  const todoTasksCount = unifiedSummary.todoCount;
+
+  const needsRedoTasks = useMemo(
+    () => unifiedSummary.tasks.filter((t) => t.status === 'needs_redo'),
+    [unifiedSummary.tasks]
   );
 
-  const needsRedoAssignments = useMemo(
-    () =>
-      publishedAssignments.filter((a) => getHubAssignmentStatus(a) === 'needs_redo'),
-    [publishedAssignments]
-  );
-
-  const deadlineAssignments = useMemo(() => {
+  const soonDeadlineTasks = useMemo(() => {
     const now = Date.now();
     const soonLimit = now + 48 * 3600 * 1000;
-    return publishedAssignments.filter((a) => {
-      if (!a.due_at) return false;
-      const st = getHubAssignmentStatus(a);
-      if (st !== 'not_started' && st !== 'needs_redo') return false;
-      const dueMs = new Date(a.due_at).getTime();
+    return unifiedSummary.tasks.filter((t) => {
+      if (!t.dueAt) return false;
+      if (t.status !== 'not_started' && t.status !== 'needs_redo') return false;
+      const dueMs = new Date(t.dueAt).getTime();
       return !Number.isNaN(dueMs) && dueMs <= soonLimit;
     });
-  }, [publishedAssignments]);
+  }, [unifiedSummary.tasks]);
 
-  const filteredAssignments = useMemo(() => {
-    return publishedAssignments.filter((a) => {
-      if (trackFilter !== 'all' && (a.track ?? 'toeic') !== trackFilter) {
+  const filteredUnifiedTasks = useMemo(() => {
+    return unifiedSummary.tasks.filter((t) => {
+      if (trackFilter !== 'all' && t.track !== trackFilter) {
         return false;
       }
-      const st = getHubAssignmentStatus(a);
       if (assignFilter === 'todo') {
-        return st === 'not_started' || st === 'needs_redo';
+        return t.status === 'not_started' || t.status === 'needs_redo';
       }
       if (assignFilter === 'completed') {
-        return st === 'completed' || st === 'submitted_pending';
+        return t.status === 'completed' || t.status === 'submitted_pending';
       }
       return true;
     });
-  }, [publishedAssignments, assignFilter, trackFilter]);
+  }, [unifiedSummary.tasks, assignFilter, trackFilter]);
+
+  const handleOpenUnifiedTask = useCallback(
+    (task: UnifiedStudentTask) => {
+      if (task.kind === 'exam' && task.examCode) {
+        onOpenExam(task.examCode, { preview: isPreviewMode });
+        return;
+      }
+      if (task.kind === 'writing') {
+        setWritingInitialSection('essays');
+        setWritingInitialClinicId(null);
+        setActiveTab('writing');
+        return;
+      }
+      if (task.kind === 'structure_clinic') {
+        setWritingInitialSection('clinic');
+        setWritingInitialClinicId(task.targetId ?? null);
+        setActiveTab('writing');
+        return;
+      }
+      if (task.kind === 'speaking') {
+        setActiveTab('speaking');
+        return;
+      }
+      if (task.kind === 'speed_reading') {
+        setActiveTab('speed-reading');
+        return;
+      }
+      if (task.kind === 'reading') {
+        setReadingFocusBookId(task.targetId ?? null);
+        setActiveTab('reading');
+      }
+    },
+    [isPreviewMode, onOpenExam]
+  );
 
   const handleCardsUpdated = useCallback((nextCards: VocabCardRecord[]) => {
     setHubData((prev) => (prev ? { ...prev, vocab_cards: nextCards } : prev));
@@ -357,7 +508,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   // Loading state on initial restore
   if (loading && !hubData) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6 text-sm text-slate-500">
+      <div className="min-h-screen bg-[var(--ux-page)] flex items-center justify-center p-6 text-sm text-[var(--ux-muted)]">
         Đang mở Cổng tự học Học sinh...
       </div>
     );
@@ -366,7 +517,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   // PIN Login Screen (when not logged in)
   if (!hubData) {
     return (
-      <div className="min-h-screen bg-slate-50 flex flex-col justify-between p-4 sm:p-6">
+      <div className="min-h-screen bg-[var(--ux-page)] flex flex-col justify-between p-4 sm:p-6">
         <div className="max-w-md w-full mx-auto mt-10 sm:mt-16 space-y-5">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2.5">
@@ -472,11 +623,240 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     Math.max(8, Math.round((currentTotalScore / targetScore) * 100))
   );
 
+  const primaryNavTab: PrimaryNavTab =
+    activeTab === 'srs' || activeTab === 'arcade'
+      ? 'vocab'
+      : activeTab === 'writing' ||
+          activeTab === 'speaking' ||
+          activeTab === 'reading' ||
+          activeTab === 'speed-reading'
+        ? 'skills'
+        : activeTab === 'insights'
+          ? 'insights'
+          : 'assignments';
+
+  const isFocusedRoom = Boolean(activeSelfPractice);
+
+  const handlePrimaryTabChange = (next: PrimaryNavTab) => {
+    if (next === 'assignments') {
+      setActiveTab('assignments');
+      return;
+    }
+    if (next === 'vocab') {
+      if (activeTab !== 'srs' && activeTab !== 'arcade') {
+        setActiveTab('srs');
+      }
+      return;
+    }
+    if (next === 'skills') {
+      if (
+        activeTab !== 'writing' &&
+        activeTab !== 'speaking' &&
+        activeTab !== 'reading' &&
+        activeTab !== 'speed-reading'
+      ) {
+        setActiveTab('writing');
+      }
+      return;
+    }
+    setActiveSelfPractice(null);
+    setActiveTab('insights');
+  };
+
+  const primaryNavItems: readonly LucianPillTabItem<PrimaryNavTab>[] = [
+    {
+      id: 'assignments',
+      label: 'Bài tập',
+      icon: BookOpenCheck,
+      badge: todoTasksCount > 0 ? todoTasksCount : null,
+    },
+    {
+      id: 'vocab',
+      label: 'Từ vựng',
+      icon: Layers,
+      badge: dueVocabCount > 0 ? dueVocabCount : null,
+    },
+    {
+      id: 'skills',
+      label: 'Kỹ năng',
+      icon: Sparkles,
+    },
+    {
+      id: 'insights',
+      label: 'Phân tích',
+      icon: BarChart3,
+      badge: rankedWeaknesses.length > 0 ? rankedWeaknesses.length : null,
+    },
+  ];
+
+  const mobileNavItems: readonly LucianNotchedTabItem<PrimaryNavTab>[] = [
+    {
+      id: 'assignments',
+      label: 'Bài tập',
+      icon: BookOpenCheck,
+      badge: todoTasksCount,
+    },
+    {
+      id: 'vocab',
+      label: 'Từ vựng',
+      icon: Layers,
+      badge: dueVocabCount,
+    },
+    {
+      id: 'skills',
+      label: 'Kỹ năng',
+      icon: Sparkles,
+    },
+    {
+      id: 'insights',
+      label: 'Phân tích',
+      icon: BarChart3,
+      badge: rankedWeaknesses.length,
+    },
+  ];
+
+  const vocabSubTabItems: readonly LucianElasticTabItem<'srs' | 'arcade'>[] = [
+    {
+      id: 'srs',
+      label: 'Flashcard SRS',
+      icon: Layers,
+      badge: dueVocabCount > 0 ? dueVocabCount : null,
+    },
+    {
+      id: 'arcade',
+      label: 'Trò chơi Từ vựng',
+      icon: Gamepad2,
+    },
+  ];
+
+  const skillSubTabItems: readonly LucianElasticTabItem<
+    'writing' | 'speaking' | 'reading' | 'speed-reading'
+  >[] = [
+    {
+      id: 'writing',
+      label: 'Writing & Clinic',
+      icon: PenTool,
+      badge:
+        writingTasks.filter((w) => w.submission?.workflow_status !== 'completed')
+          .length +
+          structureClinics.filter(
+            (c) => c.submission?.workflow_status !== 'completed'
+          ).length || null,
+    },
+    {
+      id: 'speaking',
+      label: 'Speaking',
+      icon: Mic,
+      badge:
+        speakingTasks.filter((s) => s.submission?.workflow_status !== 'completed')
+          .length || null,
+    },
+    {
+      id: 'reading',
+      label: 'Đọc mở rộng',
+      icon: BookOpen,
+    },
+    {
+      id: 'speed-reading',
+      label: 'Đọc nhanh',
+      icon: Zap,
+    },
+  ];
+
+  const accountMenuItems: LucianAccountMenuItem[] = [
+    {
+      id: 'refresh',
+      label: 'Làm mới dữ liệu',
+      subtitle: 'Đồng bộ bài mới & kết quả chấm',
+      icon: RefreshCw,
+      onClick: handleRefreshHub,
+    },
+    {
+      id: 'assignments',
+      label: 'Bài tập cần làm',
+      subtitle: `${todoTasksCount} nhiệm vụ đang chờ`,
+      icon: BookOpenCheck,
+      onClick: () => setActiveTab('assignments'),
+    },
+    ...(isPreviewMode
+      ? [
+          {
+            id: 'back-teacher',
+            label: 'Về Cổng Giáo viên',
+            subtitle: 'Thoát chế độ Xem thử',
+            icon: ArrowRight,
+            tone: 'accent' as const,
+            dividerBefore: true,
+            onClick: onGoToTeacherPortal,
+          },
+        ]
+      : [
+          {
+            id: 'logout',
+            label: 'Đăng xuất mã PIN',
+            subtitle: 'Đổi tài khoản học sinh khác',
+            icon: LogOut,
+            tone: 'danger' as const,
+            dividerBefore: true,
+            onClick: handleLogout,
+          },
+        ]),
+  ];
+
+  const accountHeaderSlot = (
+    <div className="space-y-2.5">
+      <div className="flex flex-wrap gap-1.5">
+        {activeTracks.map((tr) => {
+          const meta = TRACK_META[tr];
+          return (
+            <span
+              key={tr}
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold border ${meta.badgeClass}`}
+            >
+              {meta.label}
+            </span>
+          );
+        })}
+        {hasToeicTrack && (
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-emerald-800 tabular-nums">
+            <Target className="w-3 h-3 text-emerald-600" />
+            TOEIC {currentTotalScore}/{hubData.student.target_score}
+          </span>
+        )}
+        {activeTracks.includes('ielts') && hubData.student.track_targets?.ielts && (
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-50 border border-rose-200 text-[11px] font-bold text-rose-800 tabular-nums">
+            <Target className="w-3 h-3 text-rose-600" />
+            IELTS {hubData.student.track_targets.ielts.current_overall ?? '—'} →{' '}
+            {hubData.student.track_targets.ielts.target_overall ?? '—'}
+          </span>
+        )}
+        {activeTracks.includes('thptqg') && hubData.student.track_targets?.thptqg && (
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-emerald-800 tabular-nums">
+            <Target className="w-3 h-3 text-emerald-600" />
+            THPT QG {hubData.student.track_targets.thptqg.current_score ?? '—'} →{' '}
+            {hubData.student.track_targets.thptqg.target_score ?? '—'}/10
+          </span>
+        )}
+        {activeTracks.includes('communication') &&
+          hubData.student.track_targets?.communication && (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-[11px] font-bold text-amber-900">
+              <Target className="w-3 h-3 text-amber-600" />
+              {hubData.student.track_targets.communication.current_level} →{' '}
+              {hubData.student.track_targets.communication.target_goal}
+            </span>
+          )}
+      </div>
+      <div className="pt-1 border-t border-[var(--ux-border)]">
+        <StudentFontScaleControl compact />
+      </div>
+    </div>
+  );
+
   return (
-    <div className="student-portal-root min-h-screen bg-slate-50 flex flex-col">
+    <div className="student-portal-root min-h-screen bg-[var(--ux-page)] text-[var(--ux-ink)] flex flex-col">
       {/* Teacher Preview Banner */}
       {isPreviewMode ? (
-        <div className="bg-amber-500 text-slate-950 px-4 sm:px-6 py-2 border-b border-amber-600/30">
+        <div className="bg-amber-400 text-slate-950 px-4 sm:px-6 py-2 border-b border-amber-600/30">
           <div className="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-2 text-xs">
             <span className="font-extrabold inline-flex items-center gap-1.5">
               <Eye className="w-4 h-4 shrink-0" />
@@ -495,17 +875,17 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         </div>
       ) : null}
 
-      {/* Compact Student Hub Header */}
-      <header className="bg-white border-b border-slate-200 sticky top-0 z-20">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 pt-3.5 pb-0 space-y-3">
+      {/* Compact Warm Paper Student Header */}
+      <header className="bg-[var(--ux-surface)]/95 backdrop-blur-md border-b border-[var(--ux-border)] sticky top-0 z-20">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-3 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-2xl bg-indigo-600 text-white flex items-center justify-center font-extrabold text-sm shrink-0">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-2xl bg-[var(--ux-ink)] text-white flex items-center justify-center font-extrabold text-sm shrink-0 shadow-xs">
                 {hubData.student.name.slice(0, 1).toUpperCase()}
               </div>
-              <div>
+              <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <h1 className="text-base font-extrabold text-slate-900">
+                  <h1 className="text-base font-extrabold text-[var(--ux-ink)] truncate">
                     {hubData.student.name}
                   </h1>
                   {enrolledClasses.map((cls) => {
@@ -520,239 +900,82 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                       </span>
                     );
                   })}
-                  {activeTracks.map((tr) => {
-                    const meta = TRACK_META[tr];
-                    return (
-                      <span
-                        key={tr}
-                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold border ${meta.badgeClass}`}
-                      >
-                        {meta.label}
-                      </span>
-                    );
-                  })}
                   {hasToeicTrack && (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-emerald-800 tabular-nums">
+                    <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-emerald-800 tabular-nums">
                       <Target className="w-3 h-3 text-emerald-600" />
                       <span>
                         TOEIC {currentTotalScore} / {hubData.student.target_score} ({progressPercent}%)
                       </span>
                     </span>
                   )}
-                  {activeTracks.includes('ielts') && hubData.student.track_targets?.ielts && (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-50 border border-rose-200 text-[11px] font-bold text-rose-800 tabular-nums">
-                      <Target className="w-3 h-3 text-rose-600" />
-                      IELTS {hubData.student.track_targets.ielts.current_overall ?? '—'} →{' '}
-                      {hubData.student.track_targets.ielts.target_overall ?? '—'}
-                    </span>
-                  )}
-                  {activeTracks.includes('thptqg') && hubData.student.track_targets?.thptqg && (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-emerald-800 tabular-nums">
-                      <Target className="w-3 h-3 text-emerald-600" />
-                      THPT QG {hubData.student.track_targets.thptqg.current_score ?? '—'} →{' '}
-                      {hubData.student.track_targets.thptqg.target_score ?? '—'}/10
-                    </span>
-                  )}
-                  {activeTracks.includes('communication') &&
-                    hubData.student.track_targets?.communication && (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-[11px] font-bold text-amber-900">
-                        <Target className="w-3 h-3 text-amber-600" />
-                        {hubData.student.track_targets.communication.current_level} →{' '}
-                        {hubData.student.track_targets.communication.target_goal}
-                      </span>
-                    )}
                 </div>
-                <div className="flex flex-wrap items-center gap-3 text-sm text-slate-700 mt-1">
-                  {hasToeicTrack && (
-                    <>
-                      <span>
-                        Listening <b>{hubData.student.current_listening}</b> + Reading{' '}
-                        <b>{hubData.student.current_reading}</b>
-                      </span>
-                      <span>•</span>
-                    </>
-                  )}
-                  <span className="text-indigo-800 font-bold">
-                    Cần ôn hôm nay: {dueVocabCount} từ
+                <div className="flex flex-wrap items-center gap-2.5 text-xs sm:text-sm text-[var(--ux-muted)] mt-0.5">
+                  <span className="text-[var(--ux-accent)] font-bold">
+                    Ôn hôm nay: {dueVocabCount} từ
                   </span>
                   <span>•</span>
                   <span className="text-amber-800 font-bold">
-                    Cần làm / Redo: {todoAssignmentsCount} bài
+                    Cần làm / Redo: {todoTasksCount} bài
                   </span>
                 </div>
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <StudentFontScaleControl compact />
+            <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={handleRefreshHub}
                 disabled={loading}
-                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center p-2.5 rounded-xl text-slate-700 hover:text-slate-900 hover:bg-slate-100 border border-slate-200"
+                className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center p-2 rounded-xl text-[var(--ux-muted)] hover:text-[var(--ux-ink)] hover:bg-[var(--ux-hover)] border border-[var(--ux-border)] transition-colors"
                 title="Làm mới dữ liệu"
               >
                 <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
               </button>
 
-              {!isPreviewMode ? (
-                <button
-                  type="button"
-                  onClick={handleLogout}
-                  className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-sm font-bold text-slate-700 hover:text-rose-700 hover:bg-rose-50 border border-slate-200"
-                >
-                  <LogOut className="w-4 h-4" />
-                  <span>Đăng xuất</span>
-                </button>
-              ) : null}
+              <LucianAccountMenu
+                name={hubData.student.name}
+                subtitle={
+                  enrolledClasses.map((c) => c.name).join(', ') || 'Cổng tự học 1-1'
+                }
+                online={true}
+                headerSlot={accountHeaderSlot}
+                items={accountMenuItems}
+                compactTrigger
+              />
             </div>
           </div>
 
-          {/* Main Hub Tabs (Mobile-First min 48px touch targets) */}
-          <nav className="flex items-center gap-1 overflow-x-auto clean-scroll -mb-px pb-0.5">
-            <button
-              type="button"
-              onClick={() => setActiveTab('assignments')}
-              className={`min-h-[48px] inline-flex items-center gap-2 px-4 py-3 text-sm sm:text-base font-bold border-b-2 whitespace-nowrap transition-colors ${
-                activeTab === 'assignments'
-                  ? 'border-indigo-600 text-indigo-700 bg-indigo-50/40'
-                  : 'border-transparent text-slate-700 hover:text-slate-900 hover:bg-slate-50'
-              }`}
-            >
-              <BookOpenCheck className="w-4 h-4" />
-              <span>Bài tập được giao</span>
-              {todoAssignmentsCount > 0 ? (
-                <span className="px-2 py-0.5 rounded-full text-xs font-extrabold bg-amber-100 text-amber-900 tabular-nums">
-                  {todoAssignmentsCount}
-                </span>
-              ) : null}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setActiveSelfPractice(null);
-                setActiveTab('insights');
-              }}
-              className={`min-h-[48px] inline-flex items-center gap-2 px-4 py-3 text-sm sm:text-base font-bold border-b-2 whitespace-nowrap transition-colors ${
-                activeTab === 'insights'
-                  ? 'border-indigo-600 text-indigo-700 bg-indigo-50/40'
-                  : 'border-transparent text-slate-700 hover:text-slate-900 hover:bg-slate-50'
-              }`}
-            >
-              <BarChart3 className="w-4 h-4" />
-              <span>Phân tích &amp; Gợi ý</span>
-              {rankedWeaknesses.length > 0 ? (
-                <span className="px-2 py-0.5 rounded-full text-xs font-extrabold bg-rose-100 text-rose-900 tabular-nums">
-                  {rankedWeaknesses.length}
-                </span>
-              ) : null}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab('srs')}
-              className={`min-h-[48px] inline-flex items-center gap-2 px-4 py-3 text-sm sm:text-base font-bold border-b-2 whitespace-nowrap transition-colors ${
-                activeTab === 'srs'
-                  ? 'border-indigo-600 text-indigo-700 bg-indigo-50/40'
-                  : 'border-transparent text-slate-700 hover:text-slate-900 hover:bg-slate-50'
-              }`}
-            >
-              <Layers className="w-4 h-4" />
-              <span>Học Từ vựng (SRS)</span>
-              {dueVocabCount > 0 ? (
-                <span className="px-2 py-0.5 rounded-full text-xs font-extrabold bg-indigo-100 text-indigo-900 tabular-nums">
-                  {dueVocabCount}
-                </span>
-              ) : null}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab('arcade')}
-              className={`min-h-[48px] inline-flex items-center gap-2 px-4 py-3 text-sm sm:text-base font-bold border-b-2 whitespace-nowrap transition-colors ${
-                activeTab === 'arcade'
-                  ? 'border-indigo-600 text-indigo-700 bg-indigo-50/40'
-                  : 'border-transparent text-slate-700 hover:text-slate-900 hover:bg-slate-50'
-              }`}
-            >
-              <Gamepad2 className="w-4 h-4" />
-              <span>Trò chơi Từ vựng</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab('reading')}
-              className={`min-h-[48px] inline-flex items-center gap-2 px-4 py-3 text-sm sm:text-base font-bold border-b-2 whitespace-nowrap transition-colors ${
-                activeTab === 'reading'
-                  ? 'border-indigo-600 text-indigo-700 bg-indigo-50/40'
-                  : 'border-transparent text-slate-700 hover:text-slate-900 hover:bg-slate-50'
-              }`}
-            >
-              <BookOpen className="w-4 h-4" />
-              <span>Đọc mở rộng</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab('speed-reading')}
-              className={`min-h-[48px] inline-flex items-center gap-2 px-4 py-3 text-sm sm:text-base font-bold border-b-2 whitespace-nowrap transition-colors ${
-                activeTab === 'speed-reading'
-                  ? 'border-indigo-600 text-indigo-700 bg-indigo-50/40'
-                  : 'border-transparent text-slate-700 hover:text-slate-900 hover:bg-slate-50'
-              }`}
-            >
-              <Zap className="w-4 h-4" />
-              <span>Đọc nhanh</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab('writing')}
-              className={`min-h-[48px] inline-flex items-center gap-2 px-4 py-3 text-sm sm:text-base font-bold border-b-2 whitespace-nowrap transition-colors ${
-                activeTab === 'writing'
-                  ? 'border-indigo-600 text-indigo-700 bg-indigo-50/40'
-                  : 'border-transparent text-slate-700 hover:text-slate-900 hover:bg-slate-50'
-              }`}
-            >
-              <PenTool className="w-4 h-4" />
-              <span>Luyện viết (Writing)</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab('speaking')}
-              className={`min-h-[48px] inline-flex items-center gap-2 px-4 py-3 text-sm sm:text-base font-bold border-b-2 whitespace-nowrap transition-colors ${
-                activeTab === 'speaking'
-                  ? 'border-indigo-600 text-indigo-700 bg-indigo-50/40'
-                  : 'border-transparent text-slate-700 hover:text-slate-900 hover:bg-slate-50'
-              }`}
-            >
-              <Mic className="w-4 h-4" />
-              <span>Luyện nói (Speaking)</span>
-            </button>
-          </nav>
+          {/* Desktop 4-Tab Sliding Pill Switcher (>= md, hidden inside focused drills) */}
+          {!isFocusedRoom && (
+            <div className="hidden md:flex items-center justify-between gap-3">
+              <LucianSlidingPillTabs
+                items={primaryNavItems}
+                value={primaryNavTab}
+                onChange={handlePrimaryTabChange}
+              />
+            </div>
+          )}
         </div>
       </header>
 
       {/* Main Content */}
       <main
         className={`flex-1 w-full mx-auto px-4 sm:px-6 py-6 space-y-5 ${
-          activeSelfPractice ? 'max-w-[1360px]' : 'max-w-5xl'
-        }`}
+          isFocusedRoom ? 'pb-8' : 'pb-24 md:pb-8'
+        } ${activeSelfPractice ? 'max-w-[1360px]' : 'max-w-5xl'}`}
       >
         {/* Quick Priority Weakness Banner */}
         {!activeSelfPractice && hasToeicTrack && topWeakness && activeTab !== 'insights' ? (
-          <div className="bg-gradient-to-r from-indigo-50 via-white to-amber-50 border border-indigo-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 shadow-2xs">
+          <div className="lucian-card p-4 flex flex-wrap items-center justify-between gap-3 bg-gradient-to-r from-[var(--ux-accent-soft)] via-[var(--ux-card)] to-amber-50/70">
             <div className="flex items-start gap-3">
-              <div className="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0">
+              <div className="w-9 h-9 rounded-xl bg-[var(--ux-accent)] text-white flex items-center justify-center shrink-0">
                 <Sparkles className="w-4 h-4" />
               </div>
               <div>
-                <div className="text-[11px] font-extrabold uppercase tracking-wider text-indigo-700">
+                <div className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--ux-accent)]">
                   Kỹ năng cần ưu tiên nhất tuần này
                 </div>
-                <div className="text-sm font-extrabold text-slate-900 mt-0.5">
+                <div className="text-sm font-extrabold text-[var(--ux-ink)] mt-0.5">
                   {topWeakness.prescription.weaknessTitle}{' '}
                   <span className="text-xs font-semibold text-rose-700">
                     (Còn {topWeakness.activeErrorCount} câu yếu)
@@ -763,7 +986,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
             <button
               type="button"
               onClick={() => setActiveTab('insights')}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shrink-0"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[var(--ux-accent)] hover:bg-[var(--ux-accent-hover)] text-white text-xs font-bold shrink-0 transition-colors"
             >
               <span>Xem gợi ý &amp; Tự luyện ngay</span>
               <ArrowRight className="w-3.5 h-3.5" />
@@ -1093,154 +1316,128 @@ export const StudentHub: React.FC<StudentHubProps> = ({
               onSelectTab={(tab) => setActiveTab(tab)}
             />
 
-            {/* Redo Required Alert Banner */}
-            {needsRedoAssignments.length > 0 && (
+            {/* Redo Required Alert Banner (All 6 Modules) */}
+            {needsRedoTasks.length > 0 && (
               <div className="bg-rose-50 border border-rose-300 rounded-2xl p-4 space-y-2">
                 <div className="flex items-center gap-2 text-xs sm:text-sm font-extrabold text-rose-900">
                   <RotateCcw className="w-4 h-4 text-rose-600 shrink-0" />
                   <span>
-                    Giáo viên yêu cầu em sửa / làm lại ({needsRedoAssignments.length} bài Redo)
+                    Giáo viên yêu cầu em sửa / làm lại ({needsRedoTasks.length} bài Redo)
                   </span>
                 </div>
                 <div className="space-y-2">
-                  {needsRedoAssignments.map((item) => {
-                    const note = item.redo_note || item.latest_submission?.redo_note;
-                    return (
-                      <div
-                        key={item.id}
-                        className="bg-white border border-rose-200 rounded-xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
-                      >
-                        <div className="space-y-0.5">
-                          <div className="font-bold text-slate-900">{item.title}</div>
-                          {note ? (
-                            <div className="text-rose-800">Lời nhắn GV: {note}</div>
-                          ) : null}
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => onOpenExam(item.code, { preview: isPreviewMode })}
-                          className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold"
-                        >
-                          Làm lại ngay
-                        </button>
+                  {needsRedoTasks.map((task) => (
+                    <div
+                      key={task.id}
+                      className="bg-white border border-rose-200 rounded-xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
+                    >
+                      <div className="space-y-0.5 min-w-0">
+                        <div className="font-bold text-slate-900">{task.title}</div>
+                        {task.teacherNote ? (
+                          <div className="text-rose-800">
+                            Lời nhắn GV: {task.teacherNote}
+                          </div>
+                        ) : null}
                       </div>
-                    );
-                  })}
+                      <button
+                        type="button"
+                        onClick={() => handleOpenUnifiedTask(task)}
+                        className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold shrink-0"
+                      >
+                        {task.actionLabel}
+                      </button>
+                    </div>
+                  ))}
                 </div>
               </div>
             )}
 
-            {/* Upcoming / Overdue Deadline Alert Banner */}
-            {deadlineAssignments.length > 0 && (
+            {/* Upcoming / Overdue Deadline Alert Banner (All 6 Modules) */}
+            {soonDeadlineTasks.length > 0 && (
               <div className="bg-amber-50 border border-amber-300 rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-2 text-xs">
                 <div className="flex items-center gap-2 text-amber-950 font-semibold">
                   <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
                   <span>
-                    Có <b>{deadlineAssignments.length} bài tập</b> sắp đến hạn hoặc đã quá hạn:{' '}
-                    {deadlineAssignments.map((a) => a.title).join(', ')}
+                    Có <b>{soonDeadlineTasks.length} bài tập</b> sắp đến hạn hoặc đã quá hạn:{' '}
+                    {soonDeadlineTasks.map((t) => t.title).join(', ')}
                   </span>
                 </div>
               </div>
             )}
 
-            {/* Quick Filter Bar */}
+            {/* Quick Filter Bar (LucianElasticTabs) */}
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="inline-flex bg-white p-1 rounded-xl border border-slate-200 shadow-2xs">
-                {(
-                  [
-                    ['todo', `Cần làm (${todoAssignmentsCount})`],
-                    [
-                      'completed',
-                      `Đã hoàn thành (${publishedAssignments.length - todoAssignmentsCount})`,
-                    ],
-                    ['all', `Tất cả (${publishedAssignments.length})`],
-                  ] as const
-                ).map(([id, label]) => (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => setAssignFilter(id)}
-                    className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                      assignFilter === id
-                        ? 'bg-indigo-600 text-white shadow-xs'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
+              <LucianElasticTabs
+                items={[
+                  {
+                    id: 'todo' as const,
+                    label: 'Cần làm',
+                    badge: unifiedSummary.todoCount,
+                  },
+                  {
+                    id: 'completed' as const,
+                    label: 'Đã nộp / Xong',
+                    badge: unifiedSummary.completedCount,
+                  },
+                  {
+                    id: 'all' as const,
+                    label: 'Tất cả',
+                    badge: unifiedSummary.totalCount,
+                  },
+                ]}
+                value={assignFilter}
+                onChange={(id) => setAssignFilter(id)}
+              />
 
-              {(availableAssignmentTracks.length > 1 || activeTracks.length > 1) && (
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setTrackFilter('all')}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-semibold border ${
-                      trackFilter === 'all'
-                        ? 'bg-slate-800 text-white border-slate-800'
-                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-                    }`}
-                  >
-                    Tất cả mục tiêu
-                  </button>
-                  {availableAssignmentTracks.map((tr) => {
-                    const meta = TRACK_META[tr];
-                    const active = trackFilter === tr;
-                    return (
-                      <button
-                        key={tr}
-                        type="button"
-                        onClick={() => setTrackFilter(tr)}
-                        className={`px-2.5 py-1 rounded-lg text-xs font-semibold border ${
-                          active
-                            ? 'bg-slate-800 text-white border-slate-800'
-                            : meta.badgeClass
-                        }`}
-                      >
-                        {meta.label}
-                      </button>
-                    );
-                  })}
-                </div>
+              {(availableTaskTracks.length > 1 || activeTracks.length > 1) && (
+                <LucianElasticTabs
+                  size="sm"
+                  items={[
+                    { id: 'all' as const, label: 'Tất cả mục tiêu' },
+                    ...availableTaskTracks.map((tr) => ({
+                      id: tr,
+                      label: TRACK_META[tr].shortLabel,
+                    })),
+                  ]}
+                  value={trackFilter}
+                  onChange={(tr) => setTrackFilter(tr)}
+                />
               )}
             </div>
 
-            {filteredAssignments.length === 0 ? (
-              <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center space-y-2">
+            {filteredUnifiedTasks.length === 0 ? (
+              <div className="lucian-card p-10 text-center space-y-2">
                 <CheckCircle2 className="w-8 h-8 text-emerald-500 mx-auto" />
-                <div className="text-sm font-bold text-slate-900">
+                <div className="text-sm font-bold text-[var(--ux-ink)]">
                   {assignFilter === 'todo'
                     ? 'Tuyệt vời! Bạn đã hoàn thành hết các bài tập hiện có.'
                     : 'Chưa có bài tập nào trong mục này.'}
                 </div>
-                <p className="text-xs text-slate-500">
-                  Trong lúc chờ bài tập mới, bạn có thể sang tab Flashcard SRS hoặc Trò chơi Từ vựng để luyện phản xạ nhé!
+                <p className="text-xs text-[var(--ux-muted)]">
+                  Trong lúc chờ bài tập mới, bạn có thể sang tab Từ vựng (Flashcard SRS / Trò chơi) hoặc Kỹ năng để luyện phản xạ nhé!
                 </p>
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {filteredAssignments.map((item: StudentHubAssignmentItem) => {
-                  const hasDraft = !isPreviewMode && hasBrowserDraftForCode(item.code);
-                  const sub = item.latest_submission;
-                  const effectiveStatus = getHubAssignmentStatus(item);
-                  const statusMeta = PROGRESS_STATUS_META[effectiveStatus];
-                  const trackMeta = TRACK_META[item.track ?? 'toeic'];
-                  const redoNote = item.redo_note || sub?.redo_note;
-                  const dueMs = item.due_at ? new Date(item.due_at).getTime() : NaN;
-                  const isOverdue =
-                    !Number.isNaN(dueMs) &&
-                    Date.now() > dueMs &&
-                    (effectiveStatus === 'not_started' ||
-                      effectiveStatus === 'needs_redo');
+                {filteredUnifiedTasks.map((task) => {
+                  const examItem =
+                    task.kind === 'exam' && task.targetId
+                      ? examById.get(task.targetId)
+                      : undefined;
+                  const hasDraft =
+                    !isPreviewMode &&
+                    Boolean(task.examCode && hasBrowserDraftForCode(task.examCode));
+                  const statusMeta = PROGRESS_STATUS_META[task.status];
+                  const trackMeta = TRACK_META[task.track ?? 'toeic'];
+                  const kindMeta = TASK_KIND_BADGE_META[task.kind];
 
                   return (
                     <div
-                      key={item.id}
-                      className={`bg-white border rounded-2xl p-5 flex flex-col justify-between gap-4 shadow-xs transition-all ${
-                        effectiveStatus === 'needs_redo'
+                      key={task.id}
+                      className={`lucian-card p-5 flex flex-col justify-between gap-4 transition-all ${
+                        task.status === 'needs_redo'
                           ? 'border-rose-300 ring-1 ring-rose-100'
-                          : 'border-slate-200 hover:border-indigo-300'
+                          : ''
                       }`}
                     >
                       <div className="space-y-2.5">
@@ -1251,13 +1448,17 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                             >
                               {trackMeta.shortLabel}
                             </span>
-                            <span className="px-2.5 py-0.5 rounded-md bg-slate-100 text-[11px] font-bold text-slate-700">
-                              {ASSIGNMENT_TYPE_LABELS[item.type] ?? item.type}
+                            <span
+                              className={`px-2 py-0.5 rounded-md text-[11px] font-bold border ${kindMeta.badgeClass}`}
+                            >
+                              {examItem
+                                ? ASSIGNMENT_TYPE_LABELS[examItem.type] ?? kindMeta.label
+                                : kindMeta.label}
                             </span>
                           </div>
 
                           <div className="flex flex-wrap items-center gap-1.5">
-                            {hasDraft && effectiveStatus === 'not_started' ? (
+                            {hasDraft && task.status === 'not_started' ? (
                               <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-[11px] font-bold text-amber-900">
                                 <span>Đang làm dở</span>
                               </span>
@@ -1265,16 +1466,16 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                               <span
                                 className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-[11px] font-bold tabular-nums ${statusMeta.badgeClass}`}
                               >
-                                {effectiveStatus === 'completed' && (
+                                {task.status === 'completed' && (
                                   <CheckCircle2 className="w-3 h-3" />
                                 )}
                                 <span>
                                   {statusMeta.shortLabel}
-                                  {sub ? ` · ${sub.score_correct}/${sub.score_total} câu` : ''}
+                                  {task.scoreLabel ? ` · ${task.scoreLabel}` : ''}
                                 </span>
                               </span>
                             )}
-                            {isOverdue && (
+                            {task.isOverdue && (
                               <span className="px-2 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-bold">
                                 Quá hạn
                               </span>
@@ -1283,31 +1484,31 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                         </div>
 
                         <div>
-                          <h3 className="text-base sm:text-lg font-extrabold text-slate-900 leading-snug">
-                            {item.title}
+                          <h3 className="text-base sm:text-lg font-extrabold text-[var(--ux-ink)] leading-snug">
+                            {task.title}
                           </h3>
-                          <div className="flex flex-wrap items-center gap-3 text-sm text-slate-700 mt-1.5 tabular-nums">
-                            <span className="font-mono font-semibold text-slate-800">
-                              Mã: {item.code}
-                            </span>
-                            <span>•</span>
-                            <span className="inline-flex items-center gap-1">
-                              <Clock className="w-4 h-4" />
-                              {item.time_limit_minutes} phút
-                            </span>
-                            <span>•</span>
-                            <span>{item.question_count} câu hỏi</span>
+                          <div className="flex flex-wrap items-center gap-2 text-sm text-[var(--ux-muted)] mt-1.5 tabular-nums">
+                            {task.kind === 'exam' && task.timeLimitMinutes ? (
+                              <>
+                                <Clock className="w-4 h-4 shrink-0" />
+                                <span>{task.subtitle}</span>
+                              </>
+                            ) : (
+                              <span>{task.subtitle}</span>
+                            )}
                           </div>
                         </div>
 
-                        {item.due_at && (
+                        {task.dueAt && (
                           <div
                             className={`text-sm font-medium ${
-                              isOverdue ? 'text-rose-800 font-bold' : 'text-slate-700'
+                              task.isOverdue
+                                ? 'text-rose-800 font-bold'
+                                : 'text-[var(--ux-muted)]'
                             }`}
                           >
                             Hạn nộp:{' '}
-                            {new Date(item.due_at).toLocaleString('vi-VN', {
+                            {new Date(task.dueAt).toLocaleString('vi-VN', {
                               day: '2-digit',
                               month: '2-digit',
                               year: 'numeric',
@@ -1317,16 +1518,24 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                           </div>
                         )}
 
-                        {effectiveStatus === 'needs_redo' && redoNote ? (
-                          <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-sm text-rose-950 leading-relaxed">
-                            <b>Ghi chú từ Giáo viên:</b> {redoNote}
+                        {task.teacherNote ? (
+                          <div
+                            className={`p-3 rounded-xl border text-sm leading-relaxed ${
+                              task.status === 'needs_redo'
+                                ? 'bg-rose-50 border-rose-200 text-rose-950'
+                                : 'bg-amber-50/80 border-amber-200 text-amber-950'
+                            }`}
+                          >
+                            <b>Lời nhắn GV:</b> {task.teacherNote}
                           </div>
                         ) : null}
 
-                        {sub ? (
-                          <div className="text-sm text-slate-700 pt-0.5">
+                        {examItem?.latest_submission ? (
+                          <div className="text-xs text-[var(--ux-muted)] pt-0.5">
                             Nộp gần nhất:{' '}
-                            {new Date(sub.submitted_at).toLocaleString('vi-VN', {
+                            {new Date(
+                              examItem.latest_submission.submitted_at
+                            ).toLocaleString('vi-VN', {
                               day: '2-digit',
                               month: '2-digit',
                               year: 'numeric',
@@ -1339,28 +1548,23 @@ export const StudentHub: React.FC<StudentHubProps> = ({
 
                       <button
                         type="button"
-                        onClick={() =>
-                          onOpenExam(item.code, { preview: isPreviewMode })
-                        }
+                        onClick={() => handleOpenUnifiedTask(task)}
                         className={`w-full min-h-[48px] py-3 px-4 rounded-xl text-base font-bold inline-flex items-center justify-center gap-2 transition-colors ${
-                          effectiveStatus === 'needs_redo'
+                          task.status === 'needs_redo'
                             ? 'bg-rose-600 hover:bg-rose-700 text-white'
                             : hasDraft
-                            ? 'bg-amber-500 hover:bg-amber-600 text-slate-950'
-                            : sub
-                            ? 'bg-slate-100 hover:bg-slate-200 text-slate-900 border-2 border-slate-300'
-                            : 'bg-indigo-600 hover:bg-indigo-700 text-white'
+                              ? 'bg-amber-500 hover:bg-amber-600 text-slate-950'
+                              : task.status === 'completed' ||
+                                  task.status === 'submitted_pending'
+                                ? 'bg-[var(--ux-surface)] hover:bg-[var(--ux-hover)] text-[var(--ux-ink)] border border-[var(--ux-border)]'
+                                : 'bg-[var(--ux-accent)] hover:bg-[var(--ux-accent-hover)] text-white'
                         }`}
                       >
                         <PlayCircle className="w-4 h-4" />
                         <span>
-                          {effectiveStatus === 'needs_redo'
-                            ? 'Làm lại theo góp ý GV'
-                            : hasDraft
+                          {hasDraft && task.status === 'not_started'
                             ? 'Tiếp tục làm bài'
-                            : sub
-                            ? 'Làm lại bài tập'
-                            : 'Làm bài ngay'}
+                            : task.actionLabel}
                         </span>
                       </button>
                     </div>
@@ -1369,141 +1573,182 @@ export const StudentHub: React.FC<StudentHubProps> = ({
               </div>
             )}
           </div>
-        ) : activeTab === 'srs' ? (
-          <div className="max-w-3xl mx-auto">
-            <Suspense
-              fallback={
-                <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center text-sm text-slate-500">
-                  Đang tải Flashcard SRS...
-                </div>
-              }
-            >
-              <StudentVocabPortal
-                embedded
-                studentId={hubData.student.id}
+        ) : activeTab === 'srs' || activeTab === 'arcade' ? (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <LucianElasticTabs
+                items={vocabSubTabItems}
+                value={activeTab}
+                onChange={(sub) => setActiveTab(sub)}
+              />
+            </div>
+
+            {activeTab === 'srs' ? (
+              <div className="max-w-3xl mx-auto">
+                <Suspense
+                  fallback={
+                    <div className="lucian-card p-8 text-center text-sm text-[var(--ux-muted)]">
+                      Đang tải Flashcard SRS...
+                    </div>
+                  }
+                >
+                  <StudentVocabPortal
+                    embedded
+                    studentId={hubData.student.id}
+                    isPreviewMode={isPreviewMode}
+                    embeddedStudent={{
+                      id: hubData.student.id,
+                      name: hubData.student.name,
+                    }}
+                    embeddedCards={hubData.vocab_cards}
+                    embeddedPendingCards={hubData.pending_vocab_cards ?? []}
+                    embeddedPin={activePin}
+                    focusWords={srsFocusWords}
+                    onClearFocusWords={() => setSrsFocusWords(null)}
+                    onCardsChange={handleCardsUpdated}
+                    onGoToExamPortal={() => setActiveTab('assignments')}
+                    onGoToTeacherPortal={onGoToTeacherPortal}
+                    onNotify={onNotify}
+                  />
+                </Suspense>
+              </div>
+            ) : (
+              <VocabArcadeTab
+                cards={hubData.vocab_cards}
+                pin={activePin}
                 isPreviewMode={isPreviewMode}
-                embeddedStudent={{
+                gameSessions={hubData.recent_game_sessions}
+                onSessionSaved={handleSessionSaved}
+                onReviewMissedInFlashcard={handleReviewMissedInFlashcard}
+                onNotify={onNotify}
+              />
+            )}
+          </div>
+        ) : (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <LucianElasticTabs
+                items={skillSubTabItems}
+                value={
+                  activeTab === 'speaking' ||
+                  activeTab === 'reading' ||
+                  activeTab === 'speed-reading'
+                    ? activeTab
+                    : 'writing'
+                }
+                onChange={(sub) => setActiveTab(sub)}
+              />
+            </div>
+
+            {activeTab === 'reading' ? (
+              <StudentReadingTab
+                student={{
                   id: hubData.student.id,
                   name: hubData.student.name,
                 }}
-                embeddedCards={hubData.vocab_cards}
-                embeddedPendingCards={hubData.pending_vocab_cards ?? []}
-                embeddedPin={activePin}
-                focusWords={srsFocusWords}
-                onClearFocusWords={() => setSrsFocusWords(null)}
-                onCardsChange={handleCardsUpdated}
-                onGoToExamPortal={() => setActiveTab('assignments')}
-                onGoToTeacherPortal={onGoToTeacherPortal}
+                pin={activePin}
+                isPreviewMode={isPreviewMode}
+                initialBookId={readingFocusBookId}
+                vocabCards={hubData.vocab_cards}
+                onVocabCardSaved={(savedCard) =>
+                  setHubData((prev) => {
+                    if (!prev) return prev;
+                    if (savedCard.status === 'pending') {
+                      const list = prev.pending_vocab_cards ?? [];
+                      const existsPending = list.some((c) => c.id === savedCard.id);
+                      return {
+                        ...prev,
+                        pending_vocab_cards: existsPending
+                          ? list.map((c) => (c.id === savedCard.id ? savedCard : c))
+                          : [savedCard, ...list],
+                      };
+                    }
+                    const exists = prev.vocab_cards.some((c) => c.id === savedCard.id);
+                    return {
+                      ...prev,
+                      vocab_cards: exists
+                        ? prev.vocab_cards.map((c) => (c.id === savedCard.id ? savedCard : c))
+                        : [savedCard, ...prev.vocab_cards],
+                    };
+                  })
+                }
                 onNotify={onNotify}
               />
-            </Suspense>
-          </div>
-        ) : activeTab === 'arcade' ? (
-          <VocabArcadeTab
-            cards={hubData.vocab_cards}
-            pin={activePin}
-            isPreviewMode={isPreviewMode}
-            gameSessions={hubData.recent_game_sessions}
-            onSessionSaved={handleSessionSaved}
-            onReviewMissedInFlashcard={handleReviewMissedInFlashcard}
-            onNotify={onNotify}
-          />
-        ) : activeTab === 'reading' ? (
-          <StudentReadingTab
-            student={{
-              id: hubData.student.id,
-              name: hubData.student.name,
-            }}
-            pin={activePin}
-            isPreviewMode={isPreviewMode}
-            initialBookId={bookId}
-            vocabCards={hubData.vocab_cards}
-            onVocabCardSaved={(savedCard) =>
-              setHubData((prev) => {
-                if (!prev) return prev;
-                if (savedCard.status === 'pending') {
-                  const list = prev.pending_vocab_cards ?? [];
-                  const existsPending = list.some((c) => c.id === savedCard.id);
-                  return {
-                    ...prev,
-                    pending_vocab_cards: existsPending
-                      ? list.map((c) => (c.id === savedCard.id ? savedCard : c))
-                      : [savedCard, ...list],
-                  };
+            ) : activeTab === 'speed-reading' ? (
+              <Suspense
+                fallback={
+                  <div className="lucian-card p-10 text-center text-sm text-[var(--ux-muted)]">
+                    Đang mở Trạm Luyện Đọc Nhanh...
+                  </div>
                 }
-                const exists = prev.vocab_cards.some((c) => c.id === savedCard.id);
-                return {
-                  ...prev,
-                  vocab_cards: exists
-                    ? prev.vocab_cards.map((c) => (c.id === savedCard.id ? savedCard : c))
-                    : [savedCard, ...prev.vocab_cards],
-                };
-              })
-            }
-            onNotify={onNotify}
-          />
-        ) : activeTab === 'speed-reading' ? (
-          <Suspense
-            fallback={
-              <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center text-sm text-slate-500">
-                Đang mở Trạm Luyện Đọc Nhanh...
-              </div>
-            }
-          >
-            <StudentSpeedReadingTab
-              student={{
-                id: hubData.student.id,
-                name: hubData.student.name,
-              }}
-              pin={activePin}
-              isPreviewMode={isPreviewMode}
-              onNotify={onNotify}
-            />
-          </Suspense>
-        ) : activeTab === 'writing' ? (
-          <Suspense
-            fallback={
-              <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center text-sm text-slate-500">
-                Đang mở Phòng Luyện Viết IELTS Writing...
-              </div>
-            }
-          >
-            <StudentWritingTab
-              student={{
-                id: hubData.student.id,
-                name: hubData.student.name,
-              }}
-              pin={activePin}
-              isPreviewMode={isPreviewMode}
-              initialSection={writingInitialSection}
-              initialClinicId={writingInitialClinicId}
-              onInitialClinicConsumed={() => {
-                setWritingInitialSection(undefined);
-                setWritingInitialClinicId(null);
-              }}
-              onNotify={onNotify}
-            />
-          </Suspense>
-        ) : (
-          <Suspense
-            fallback={
-              <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center text-sm text-slate-500">
-                Đang mở Trung tâm Luyện Nói & Shadowing...
-              </div>
-            }
-          >
-            <StudentSpeakingPortal
-              student={{
-                id: hubData.student.id,
-                name: hubData.student.name,
-              }}
-              pin={activePin}
-              isPreviewMode={isPreviewMode}
-              onNotify={onNotify}
-            />
-          </Suspense>
+              >
+                <StudentSpeedReadingTab
+                  student={{
+                    id: hubData.student.id,
+                    name: hubData.student.name,
+                  }}
+                  pin={activePin}
+                  isPreviewMode={isPreviewMode}
+                  onNotify={onNotify}
+                />
+              </Suspense>
+            ) : activeTab === 'writing' ? (
+              <Suspense
+                fallback={
+                  <div className="lucian-card p-10 text-center text-sm text-[var(--ux-muted)]">
+                    Đang mở Phòng Luyện Viết IELTS Writing...
+                  </div>
+                }
+              >
+                <StudentWritingTab
+                  student={{
+                    id: hubData.student.id,
+                    name: hubData.student.name,
+                  }}
+                  pin={activePin}
+                  isPreviewMode={isPreviewMode}
+                  initialSection={writingInitialSection}
+                  initialClinicId={writingInitialClinicId}
+                  onInitialClinicConsumed={() => {
+                    setWritingInitialSection(undefined);
+                    setWritingInitialClinicId(null);
+                  }}
+                  onNotify={onNotify}
+                />
+              </Suspense>
+            ) : (
+              <Suspense
+                fallback={
+                  <div className="lucian-card p-10 text-center text-sm text-[var(--ux-muted)]">
+                    Đang mở Trung tâm Luyện Nói &amp; Shadowing...
+                  </div>
+                }
+              >
+                <StudentSpeakingPortal
+                  student={{
+                    id: hubData.student.id,
+                    name: hubData.student.name,
+                  }}
+                  pin={activePin}
+                  isPreviewMode={isPreviewMode}
+                  onNotify={onNotify}
+                />
+              </Suspense>
+            )}
+          </div>
         )}
       </main>
+
+      {/* Mobile Bottom Cutout Dock (< md, hidden inside focused drills) */}
+      {!isFocusedRoom && (
+        <div className="md:hidden fixed bottom-0 inset-x-0 z-30">
+          <LucianNotchedTabBar
+            items={mobileNavItems}
+            value={primaryNavTab}
+            onChange={handlePrimaryTabChange}
+          />
+        </div>
+      )}
     </div>
   );
 };

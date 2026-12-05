@@ -26,6 +26,7 @@ import { writingService } from '../../services/modules/writingService';
 import { speakingService } from '../../services/modules/speakingService';
 import { speedReadingService } from '../../services/modules/speedReadingService';
 import { structureClinicService } from '../../services/modules/structureClinicService';
+import { formatCleanClinicTitle } from '../../utils/studentUnifiedTasks';
 
 interface StudentTodayMissionProps {
   studentId: string;
@@ -199,7 +200,7 @@ export const StudentTodayMission: React.FC<StudentTodayMissionProps> = ({
         redos.push({
           id: `sc-${sc.id}`,
           kind: 'structure_clinic',
-          title: `${sc.target_structure} · ${sc.title}`,
+          title: formatCleanClinicTitle(sc),
           dueAt: sc.due_at ?? null,
           note:
             sc.submission?.teacher_feedback ||
@@ -215,7 +216,7 @@ export const StudentTodayMission: React.FC<StudentTodayMissionProps> = ({
         todos.push({
           id: `sc-${sc.id}`,
           kind: 'structure_clinic',
-          title: `${sc.target_structure} · ${sc.title}`,
+          title: formatCleanClinicTitle(sc),
           dueAt: sc.due_at ?? null,
           note: sc.teacher_personal_note ?? null,
           isRedo: false,

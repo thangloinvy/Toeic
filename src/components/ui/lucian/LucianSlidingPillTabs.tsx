@@ -1,0 +1,117 @@
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+
+export interface LucianPillTabItem<T extends string = string> {
+  id: T;
+  label: string;
+  icon?: React.ComponentType<{ className?: string }>;
+  badge?: number | string | null;
+}
+
+interface LucianSlidingPillTabsProps<T extends string = string> {
+  items: readonly LucianPillTabItem<T>[];
+  value: T;
+  onChange: (id: T) => void;
+  className?: string;
+}
+
+export function LucianSlidingPillTabs<T extends string = string>({
+  items,
+  value,
+  onChange,
+  className = '',
+}: LucianSlidingPillTabsProps<T>) {
+  const trackRef = useRef<HTMLDivElement | null>(null);
+  const btnRefs = useRef<Map<T, HTMLButtonElement>>(new Map());
+  const [thumbStyle, setThumbStyle] = useState<{ x: number; w: number }>({
+    x: 0,
+    w: 0,
+  });
+
+  const measure = useCallback(() => {
+    const track = trackRef.current;
+    const activeBtn = btnRefs.current.get(value);
+    if (!track || !activeBtn) return;
+    setThumbStyle({
+      x: activeBtn.offsetLeft,
+      w: activeBtn.offsetWidth,
+    });
+  }, [value]);
+
+  useLayoutEffect(() => {
+    measure();
+  }, [measure, items]);
+
+  useEffect(() => {
+    const track = trackRef.current;
+    if (!track || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => measure());
+    ro.observe(track);
+    for (const el of btnRefs.current.values()) {
+      ro.observe(el);
+    }
+    return () => ro.disconnect();
+  }, [measure, items]);
+
+  return (
+    <div
+      ref={trackRef}
+      role="tablist"
+      className={`lucian-pill-track flex-wrap sm:flex-nowrap ${className}`}
+    >
+      <span
+        aria-hidden="true"
+        className="lucian-pill-thumb"
+        style={
+          {
+            '--x': `${thumbStyle.x}px`,
+            '--w': `${thumbStyle.w}px`,
+            opacity: thumbStyle.w > 0 ? 1 : 0,
+          } as React.CSSProperties
+        }
+      />
+
+      {items.map((item) => {
+        const active = item.id === value;
+        const Icon = item.icon;
+        const hasBadge =
+          item.badge !== undefined &&
+          item.badge !== null &&
+          item.badge !== 0 &&
+          item.badge !== '';
+
+        return (
+          <button
+            key={item.id}
+            ref={(el) => {
+              if (el) btnRefs.current.set(item.id, el);
+              else btnRefs.current.delete(item.id);
+            }}
+            type="button"
+            role="tab"
+            aria-selected={active}
+            onClick={() => onChange(item.id)}
+            className={`relative z-10 min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-full text-sm sm:text-base font-bold whitespace-nowrap transition-colors duration-300 ${
+              active
+                ? 'text-[var(--ux-accent-ink)]'
+                : 'text-[var(--ux-ink-2)] hover:text-[var(--ux-ink)]'
+            }`}
+          >
+            {Icon ? <Icon className="w-4 h-4 shrink-0" /> : null}
+            <span>{item.label}</span>
+            {hasBadge ? (
+              <span
+                className={`px-2 py-0.5 rounded-full text-xs font-extrabold tabular-nums ${
+                  active
+                    ? 'bg-white/20 text-white'
+                    : 'bg-[var(--ux-accent-soft)] text-[var(--ux-accent)]'
+                }`}
+              >
+                {item.badge}
+              </span>
+            ) : null}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
