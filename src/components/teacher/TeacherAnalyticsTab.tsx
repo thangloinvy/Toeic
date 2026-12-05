@@ -62,6 +62,7 @@ interface TeacherAnalyticsTabProps {
   teacherId?: string;
   selectedClassId?: string | 'all';
   selectedTrack?: AssignmentTrack | 'all';
+  focusedStudentId?: string | null;
   onReloadWorkspace?: () => Promise<void>;
   onUpsertStudent: (
     student: Omit<StudentRecord, 'id' | 'created_at'> & { id?: string }
@@ -77,6 +78,7 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
   teacherId,
   selectedClassId = 'all',
   selectedTrack = 'all',
+  focusedStudentId = null,
   onReloadWorkspace,
   onUpsertStudent,
   onAddCheckpoint,
@@ -114,8 +116,14 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
   const visibleDefaultPool = realStudents.length > 0 ? realStudents : workspace.students;
 
   const [selectedStudentId, setSelectedStudentId] = useState(
-    visibleDefaultPool[0]?.id ?? ''
+    focusedStudentId || (visibleDefaultPool[0]?.id ?? '')
   );
+
+  useEffect(() => {
+    if (focusedStudentId) {
+      setSelectedStudentId(focusedStudentId);
+    }
+  }, [focusedStudentId]);
   const [studentModalOpen, setStudentModalOpen] = useState(false);
   const [trackProfileModal, setTrackProfileModal] = useState<{
     open: boolean;

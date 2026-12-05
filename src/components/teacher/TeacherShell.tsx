@@ -1,8 +1,12 @@
 import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { ClassTrackFilterBar } from './classes/ClassTrackFilterBar';
 import { ClassManagerModal } from './classes/ClassManagerModal';
+import { TeacherSidebar } from './layout/TeacherSidebar';
+import { TeacherTopbar } from './layout/TeacherTopbar';
+import { TeacherCommandPalette } from './layout/TeacherCommandPalette';
 import { classTrackService } from '../../services/modules/classTrackService';
 import type { AssignmentTrack } from '../../types';
+
+const SIDEBAR_COLLAPSED_KEY = 'teacher_sidebar_collapsed_v1';
 
 const TeacherSpeedReadingTab = React.lazy(() =>
   import('../speed-reading/TeacherSpeedReadingTab').then((m) => ({
@@ -19,25 +23,6 @@ const TeacherSpeakingHubTab = React.lazy(() =>
     default: m.TeacherSpeakingHubTab,
   }))
 );
-import {
-  BarChart3,
-  BookOpen,
-  Copy,
-  Database,
-  Download,
-  Eye,
-  FolderKanban,
-  Inbox,
-  Layers,
-  Link2,
-  LogOut,
-  Mic,
-  PenTool,
-  RotateCcw,
-  Sparkles,
-  Upload,
-  Zap,
-} from 'lucide-react';
 import { StudentAiReportModal } from './StudentAiReportModal';
 import { dataService } from '../../services/dataService';
 import {
@@ -83,23 +68,6 @@ interface TeacherShellProps {
   onNotify: (msg: string, type?: 'success' | 'error' | 'info') => void;
 }
 
-const NAV_ITEMS: Array<{
-  id: TeacherTab;
-  label: string;
-  shortLabel: string;
-  icon: React.ComponentType<{ className?: string }>;
-}> = [
-  { id: 'submissions', label: 'Bài đã nộp', shortLabel: 'Bài nộp', icon: Inbox },
-  { id: 'assignments', label: 'Giao bài & Link', shortLabel: 'Giao bài', icon: Link2 },
-  { id: 'error-bank', label: 'Kho Câu yếu', shortLabel: 'Câu yếu', icon: FolderKanban },
-  { id: 'analytics', label: 'Phân tích dài hạn', shortLabel: 'Phân tích', icon: BarChart3 },
-  { id: 'vocab', label: 'Từ đa nghĩa SRS', shortLabel: 'Từ vựng', icon: Layers },
-  { id: 'reading', label: 'Đọc mở rộng', shortLabel: 'Đọc sách', icon: BookOpen },
-  { id: 'speed-reading', label: 'Đọc nhanh (Speed Lab)', shortLabel: 'Đọc nhanh', icon: Zap },
-  { id: 'writing', label: 'IELTS Writing Studio', shortLabel: 'Writing', icon: PenTool },
-  { id: 'speaking', label: 'Speaking & Shadowing', shortLabel: 'Speaking', icon: Mic },
-];
-
 export const TeacherShell: React.FC<TeacherShellProps> = ({
   teacher,
   onSignOut,
@@ -107,6 +75,18 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
   onNotify,
 }) => {
   const [activeTab, setActiveTab] = useState<TeacherTab>('submissions');
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+  const [focusedAnalyticsStudentId, setFocusedAnalyticsStudentId] = useState<
+    string | null
+  >(null);
   const [workspace, setWorkspace] = useState<WorkspaceSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -197,6 +177,71 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
     });
     return unsub;
   }, [teacher.id]);
+
+  const toggleSidebarCollapse = () => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(SIDEBAR_COLLAPSED_KEY, String(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
+
+  useEffect(() => {
+    const onGlobalKeyDown = (e: KeyboardEvent) => {
+      const mod = e.metaKey || e.ctrlKey;
+      if (!mod) return;
+      const key = e.key.toLowerCase();
+      if (key === 'k') {
+        e.preventDefault();
+        setCommandPaletteOpen((v) => !v);
+        return;
+      }
+      if (key === 'b') {
+        const target = e.target as HTMLElement | null;
+        const isTyping =
+          target &&
+          (target.tagName === 'INPUT' ||
+            target.tagName === 'TEXTAREA' ||
+            target.isContentEditable);
+        if (isTyping) return;
+        e.preventDefault();
+        toggleSidebarCollapse();
+      }
+    };
+    window.addEventListener('keydown', onGlobalKeyDown);
+    return () => window.removeEventListener('keydown', onGlobalKeyDown);
+  }, []);
+
+  const handleCopyStudentPortalLink = () => {
+    const stu =
+      workspace?.students.find((s) => !s.is_demo_account) ??
+      workspace?.students[0];
+    if (!stu) return;
+    const link = buildStudentHubLink();
+    const msg = `Chào ${stu.name}, đây là Cổng tự học của em (xem bài tập, học Flashcard SRS & luyện kỹ năng):\n• Link Cổng Học sinh: ${link}\n• Mã PIN đăng nhập của em: ${stu.pin_code}`;
+    navigator.clipboard
+      ?.writeText(msg)
+      .then(() =>
+        onNotify('Đã copy Link Cổng Học sinh + Mã PIN để gửi qua Zalo!')
+      )
+      .catch(() => onNotify(`Link Cổng Học sinh: ${link}`, 'info'));
+  };
+
+  const handlePreviewStudentPortal = () => {
+    const stu =
+      workspace?.students.find((s) => !s.is_demo_account) ??
+      workspace?.students[0];
+    if (!stu) return;
+    const previewUrl = buildStudentHubLink({
+      preview: true,
+      studentId: stu.id,
+    });
+    window.open(previewUrl, '_blank', 'noopener');
+  };
 
   const unreadSubmissions =
     workspace?.submissions.filter((s) => s.status === 'submitted').length ?? 0;
@@ -458,224 +503,70 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col">
-      {/* Top Navbar (hidden when printing A4) */}
-      <header className="no-print sticky top-0 z-30 bg-white border-b border-slate-200">
-        <div className="max-w-[1400px] mx-auto px-4 sm:px-6">
-          <div className="flex items-center justify-between h-14 gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="w-8 h-8 rounded-lg bg-blue-600 text-white flex items-center justify-center font-bold text-sm shrink-0">
-                T1
-              </div>
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <span className="font-semibold text-slate-900 text-sm truncate">
-                    TOEIC 1-1 Coach
-                  </span>
-                  <span
-                    className="px-1.5 py-0.5 text-[10px] font-mono font-semibold bg-slate-100 text-slate-600 border border-slate-200 rounded"
-                    title={`Phiên bản ${__APP_VERSION__} (Build ${__BUILD_DATE__})`}
-                  >
-                    v{__APP_VERSION__}
-                  </span>
-                  <span className="hidden md:inline-block text-xs text-slate-500">
-                    • {teacher.name}
-                  </span>
-                </div>
-              </div>
-            </div>
+    <div className="min-h-screen bg-slate-50/80 flex">
+      {/* Hidden Demo JSON Import Input */}
+      {!dataService.isLiveSupabase() ? (
+        <input
+          ref={importInputRef}
+          type="file"
+          accept="application/json,.json"
+          className="hidden"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) {
+              handleImportFile(f);
+              e.target.value = '';
+            }
+          }}
+        />
+      ) : null}
 
-            <div className="flex items-center gap-2 shrink-0">
-              {workspace?.students[0] ? (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const stu = workspace.students[0];
-                      const link = buildStudentHubLink();
-                      const msg = `Chào ${stu.name}, đây là Cổng tự học TOEIC 1-1 của em (xem bài tập, học Flashcard SRS & chơi game từ vựng):\n• Link Cổng Học sinh: ${link}\n• Mã PIN đăng nhập của em: ${stu.pin_code}`;
-                      navigator.clipboard
-                        ?.writeText(msg)
-                        .then(() =>
-                          onNotify('Đã copy Link Cổng Học sinh + Mã PIN để gửi qua Zalo!')
-                        )
-                        .catch(() => onNotify(`Link Cổng Học sinh: ${link}`, 'info'));
-                    }}
-                    className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 hover:bg-indigo-100"
-                    title="Copy link /student kèm tin nhắn mẫu và mã PIN gửi học sinh"
-                  >
-                    <Copy className="w-3.5 h-3.5" />
-                    <span>Copy Link Cổng Học sinh</span>
-                  </button>
+      {/* Left Collapsible Navigation Sidebar */}
+      <TeacherSidebar
+        teacher={teacher}
+        activeTab={activeTab}
+        onSelectTab={setActiveTab}
+        collapsed={sidebarCollapsed}
+        onToggleCollapse={toggleSidebarCollapse}
+        mobileOpen={mobileSidebarOpen}
+        onCloseMobile={() => setMobileSidebarOpen(false)}
+        badges={{
+          unreadSubmissions,
+          pendingErrorTagReviewCount,
+          pendingVocabRequestsCount,
+          pendingReadingReviews,
+        }}
+        isLiveSupabase={dataService.isLiveSupabase()}
+        onOpenSupabaseSettings={() => setSupabaseModalOpen(true)}
+        onExportJson={handleExportJson}
+        onImportJsonClick={() => importInputRef.current?.click()}
+        onOpenResetDemo={() => setResetDemoOpen(true)}
+        onSignOut={onSignOut}
+      />
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const stu = workspace.students[0];
-                      const previewUrl = buildStudentHubLink({
-                        preview: true,
-                        studentId: stu.id,
-                      });
-                      window.open(previewUrl, '_blank', 'noopener');
-                    }}
-                    className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-amber-900 bg-amber-50 border border-amber-300 hover:bg-amber-100"
-                    title="Mở Cổng Học sinh ở chế độ Xem thử (bỏ qua PIN, không lưu dữ liệu thử)"
-                  >
-                    <Eye className="w-3.5 h-3.5" />
-                    <span>Xem thử Cổng Học sinh</span>
-                  </button>
-                </>
-              ) : null}
-
-              <button
-                type="button"
-                onClick={() => setSupabaseModalOpen(true)}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border ${
-                  dataService.isLiveSupabase()
-                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                    : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
-                }`}
-              >
-                <Database className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">
-                  {dataService.isLiveSupabase() ? 'Supabase Live' : 'Demo Sandbox'}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setAiReportOpen(true)}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-white bg-indigo-600 border border-indigo-600 rounded-lg hover:bg-indigo-700"
-                title="Xuất báo cáo tiến độ từng học sinh để gửi AI phân tích"
-              >
-                <Sparkles className="w-3.5 h-3.5" />
-                <span className="hidden lg:inline">Báo cáo AI</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={handleExportJson}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50"
-                title="Xuất dữ liệu JSON"
-              >
-                <Download className="w-3.5 h-3.5 text-blue-600" />
-                <span className="hidden lg:inline">Xuất JSON</span>
-              </button>
-
-              {!dataService.isLiveSupabase() ? (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => importInputRef.current?.click()}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50"
-                    title="Nhập dữ liệu JSON"
-                  >
-                    <Upload className="w-3.5 h-3.5 text-emerald-600" />
-                    <span className="hidden lg:inline">Nhập JSON</span>
-                  </button>
-                  <input
-                    ref={importInputRef}
-                    type="file"
-                    accept="application/json,.json"
-                    className="hidden"
-                    onChange={(e) => {
-                      const f = e.target.files?.[0];
-                      if (f) {
-                        handleImportFile(f);
-                        e.target.value = '';
-                      }
-                    }}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setResetDemoOpen(true)}
-                    className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg"
-                    title="Khôi phục dữ liệu mẫu"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                  </button>
-                </>
-              ) : null}
-
-              <button
-                type="button"
-                onClick={onSignOut}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:text-rose-700 hover:bg-rose-50 rounded-lg"
-                title="Đăng xuất"
-              >
-                <LogOut className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Đăng xuất</span>
-              </button>
-            </div>
-          </div>
-
-          <nav className="flex items-center gap-0.5 sm:gap-1 overflow-x-auto -mb-px">
-            {NAV_ITEMS.map((item) => {
-              const Icon = item.icon;
-              const active = activeTab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setActiveTab(item.id)}
-                  className={`inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 py-2.5 text-xs sm:text-sm font-medium border-b-2 whitespace-nowrap transition-colors ${
-                    active
-                      ? 'border-blue-600 text-blue-700 bg-blue-50/40'
-                      : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                  }`}
-                >
-                  <Icon className={`w-4 h-4 ${active ? 'text-blue-600' : 'text-slate-400'}`} />
-                  <span className="hidden md:inline">{item.label}</span>
-                  <span className="md:hidden">{item.shortLabel}</span>
-                  {item.id === 'submissions' && unreadSubmissions > 0 ? (
-                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[11px] font-bold bg-emerald-100 text-emerald-800 rounded-full tabular-nums">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                      {unreadSubmissions}
-                    </span>
-                  ) : null}
-                  {item.id === 'error-bank' && pendingErrorTagReviewCount > 0 ? (
-                    <span
-                      className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[11px] font-bold bg-amber-100 text-amber-900 rounded-full tabular-nums"
-                      title="Số câu lỗi tự động gắn nhãn đang chờ GV kiểm tra"
-                    >
-                      {pendingErrorTagReviewCount}
-                    </span>
-                  ) : null}
-                  {item.id === 'vocab' && pendingVocabRequestsCount > 0 ? (
-                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[11px] font-bold bg-rose-600 text-white rounded-full tabular-nums">
-                      {pendingVocabRequestsCount}
-                    </span>
-                  ) : null}
-                  {item.id === 'reading' && pendingReadingReviews > 0 ? (
-                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[11px] font-bold bg-orange-100 text-orange-800 rounded-full tabular-nums">
-                      <span className="w-1.5 h-1.5 rounded-full bg-orange-500" />
-                      {pendingReadingReviews}
-                    </span>
-                  ) : null}
-                </button>
-              );
-            })}
-          </nav>
-        </div>
-      </header>
-
-      {workspace && (
-        <ClassTrackFilterBar
-          classes={workspace.classes ?? []}
-          classMembers={workspace.classMembers ?? []}
-          students={workspace.students}
+      {/* Right Main Column: Slim Topbar + Content */}
+      <div className="flex-1 min-w-0 flex flex-col">
+        <TeacherTopbar
+          classes={workspace?.classes ?? []}
+          classMembers={workspace?.classMembers ?? []}
+          students={workspace?.students ?? []}
           selectedClassId={selectedClassId}
           onSelectClass={setSelectedClassId}
           selectedTrack={selectedTrack}
           onSelectTrack={setSelectedTrack}
           onOpenClassManager={() => setClassManagerOpen(true)}
-          onQuickOpenDemoStudent={handleQuickOpenDemoStudent}
-          onQuickResetDemoStudent={() => setConfirmResetDemoStudentOpen(true)}
+          onOpenMobileSidebar={() => setMobileSidebarOpen(true)}
+          onOpenCommandPalette={() => setCommandPaletteOpen(true)}
+          onCopyStudentPortalLink={handleCopyStudentPortalLink}
+          onPreviewStudentPortal={handlePreviewStudentPortal}
+          demoStudent={demoStudent}
           demoBusy={demoBusy}
+          onQuickOpenDemoStudent={() => void handleQuickOpenDemoStudent()}
+          onQuickResetDemoStudent={() => setConfirmResetDemoStudentOpen(true)}
+          onOpenAiReport={() => setAiReportOpen(true)}
         />
-      )}
 
-      <main className="flex-1 max-w-[1400px] w-full mx-auto px-4 sm:px-6 py-6">
+        <main className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-5 sm:py-6">
         {loading ? (
           <div className="bg-white border border-slate-200 rounded-xl p-12 text-center text-sm text-slate-500">
             Đang tải dữ liệu Cổng Giáo viên...
@@ -799,6 +690,7 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
                 teacherId={teacher.id}
                 selectedClassId={selectedClassId}
                 selectedTrack={selectedTrack}
+                focusedStudentId={focusedAnalyticsStudentId}
                 onReloadWorkspace={loadWorkspace}
                 onUpsertStudent={async (stu) => {
                   await dataService.upsertStudent(teacher.id, stu);
@@ -916,7 +808,26 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
             ) : null}
           </>
         ) : null}
-      </main>
+        </main>
+      </div>
+
+      {/* Global Command Palette (⌘K / Ctrl+K) */}
+      <TeacherCommandPalette
+        open={commandPaletteOpen}
+        onClose={() => setCommandPaletteOpen(false)}
+        students={workspace?.students ?? []}
+        onSelectTab={(tab) => setActiveTab(tab)}
+        onSelectStudent={(stuId) => {
+          setFocusedAnalyticsStudentId(stuId);
+          setActiveTab('analytics');
+        }}
+        onOpenAiReport={() => setAiReportOpen(true)}
+        onQuickOpenDemoStudent={() => void handleQuickOpenDemoStudent()}
+        onPreviewStudentPortal={handlePreviewStudentPortal}
+        onOpenClassManager={() => setClassManagerOpen(true)}
+        onOpenSupabaseSettings={() => setSupabaseModalOpen(true)}
+        onExportJson={handleExportJson}
+      />
 
       <SupabaseSettingsModal
         open={supabaseModalOpen}
