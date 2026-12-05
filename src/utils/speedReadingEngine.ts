@@ -1,0 +1,689 @@
+import type {
+  CefrLevel,
+  SpeedReadingComprehensionQuestion,
+  SpeedReadingEnabledModes,
+  SpeedReadingModeId,
+  SpeedReadingScanItem,
+  SpeedReadingTrack,
+} from '../types';
+
+export interface SpeedReadingSentence {
+  index: number;
+  paragraphIndex: number;
+  text: string;
+  wordCount: number;
+}
+
+export interface SpeedReadingChunk {
+  index: number;
+  paragraphIndex: number;
+  text: string;
+  wordCount: number;
+  endsSentence: boolean;
+}
+
+export interface FluencyEvaluation {
+  zone: 'suspicious' | 'slow_down' | 'green' | 'speed_up' | 'keep_practicing';
+  title: string;
+  feedback: string;
+  badgeClass: string;
+}
+
+export interface ParsedSpeedReadingDraft {
+  title: string;
+  topic: string;
+  cefr_level: CefrLevel;
+  track: SpeedReadingTrack;
+  passage_text: string;
+  word_count: number;
+  comprehension_questions: SpeedReadingComprehensionQuestion[];
+  scan_items: SpeedReadingScanItem[];
+  warnings: string[];
+}
+
+const ABBREVIATIONS = new Set([
+  'mr.',
+  'mrs.',
+  'ms.',
+  'dr.',
+  'prof.',
+  'sr.',
+  'jr.',
+  'st.',
+  'vs.',
+  'etc.',
+  'e.g.',
+  'i.e.',
+  'u.s.',
+  'u.k.',
+  'a.m.',
+  'p.m.',
+  'no.',
+  'vol.',
+  'fig.',
+]);
+
+const BOUNDARY_SPLIT_WORDS = new Set([
+  'in',
+  'on',
+  'at',
+  'by',
+  'for',
+  'from',
+  'to',
+  'with',
+  'without',
+  'through',
+  'during',
+  'before',
+  'after',
+  'because',
+  'although',
+  'though',
+  'while',
+  'when',
+  'where',
+  'which',
+  'that',
+  'who',
+  'and',
+  'but',
+  'or',
+  'so',
+  'yet',
+  'however',
+  'therefore',
+]);
+
+/**
+ * Counts standard English words in a passage cleanly.
+ */
+export function countEnglishWords(text: string): number {
+  const cleaned = text.trim();
+  if (!cleaned) return 0;
+  const tokens = cleaned.match(/[A-Za-z0-9]+(?:(?:['’\-]|[.](?=[A-Za-z0-9]))[A-Za-z0-9]+)*/g);
+  return tokens ? tokens.length : 0;
+}
+
+/**
+ * Splits multi-paragraph text into numbered sentences while protecting common
+ * English abbreviations (Mr., Dr., U.S., e.g., i.e.) and decimal numbers.
+ */
+export function splitIntoSentences(text: string): SpeedReadingSentence[] {
+  const paragraphs = text
+    .split(/\n\s*\n+|\r?\n/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+
+  const sentences: SpeedReadingSentence[] = [];
+  let globalIdx = 0;
+
+  paragraphs.forEach((paragraph, pIdx) => {
+    const words = paragraph.split(/\s+/).filter(Boolean);
+    let currentWords: string[] = [];
+
+    for (let i = 0; i < words.length; i++) {
+      const w = words[i];
+      currentWords.push(w);
+
+      const lowerClean = w.replace(/["'”’)\]]+$/g, '').toLowerCase();
+      const endsWithPunct = /[.!?]["'”’)\]]*$/.test(w);
+      const isDecimal = /^\d+\.\d+[,.]?$/.test(w);
+      const isAbbrev = ABBREVIATIONS.has(lowerClean);
+      const isLastWord = i === words.length - 1;
+
+      if ((endsWithPunct && !isAbbrev && !isDecimal) || isLastWord) {
+        const sentenceText = currentWords.join(' ').trim();
+        if (sentenceText) {
+          sentences.push({
+            index: globalIdx++,
+            paragraphIndex: pIdx,
+            text: sentenceText,
+            wordCount: countEnglishWords(sentenceText),
+          });
+        }
+        currentWords = [];
+      }
+    }
+  });
+
+  return sentences;
+}
+
+/**
+ * Segments passage into natural 3-5 word semantic chunks for Guided Pacer eye training.
+ * Uses punctuation, prepositions, and conjunctions as natural phrase breaks.
+ */
+export function segmentIntoSemanticChunks(
+  text: string,
+  customChunks?: string[] | null
+): SpeedReadingChunk[] {
+  if (customChunks && customChunks.length > 0) {
+    return customChunks
+      .map((chunk, idx) => {
+        const clean = chunk.trim();
+        return {
+          index: idx,
+          paragraphIndex: 0,
+          text: clean,
+          wordCount: Math.max(1, countEnglishWords(clean)),
+          endsSentence: /[.!?]["'”’)\]]*$/.test(clean),
+        };
+      })
+      .filter((c) => Boolean(c.text));
+  }
+
+  const paragraphs = text
+    .split(/\n\s*\n+|\r?\n/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+
+  const chunks: SpeedReadingChunk[] = [];
+  let chunkIdx = 0;
+
+  paragraphs.forEach((paragraph, pIdx) => {
+    const tokens = paragraph.split(/\s+/).filter(Boolean);
+    let buffer: string[] = [];
+
+    const flush = (endsSentence: boolean) => {
+      if (buffer.length === 0) return;
+      const chunkText = buffer.join(' ');
+      chunks.push({
+        index: chunkIdx++,
+        paragraphIndex: pIdx,
+        text: chunkText,
+        wordCount: Math.max(1, countEnglishWords(chunkText)),
+        endsSentence,
+      });
+      buffer = [];
+    };
+
+    for (let i = 0; i < tokens.length; i++) {
+      const token = tokens[i];
+      const normalized = token.replace(/^["'“(]+|[,.;:!?)"'”]+$/g, '').toLowerCase();
+
+      // Start new chunk before preposition/conjunction if buffer already has >= 3 words
+      if (buffer.length >= 3 && BOUNDARY_SPLIT_WORDS.has(normalized)) {
+        flush(false);
+      }
+
+      buffer.push(token);
+
+      const lowerForAbbrev = token.replace(/["'”’)\]]+$/g, '').toLowerCase();
+      const hasSentenceStop =
+        /[.!?]["'”’)\]]*$/.test(token) && !ABBREVIATIONS.has(lowerForAbbrev);
+      const hasClausePunct = /[,;:—–]["'”’)\]]*$/.test(token);
+
+      if (hasSentenceStop) {
+        flush(true);
+      } else if (hasClausePunct && buffer.length >= 2) {
+        flush(false);
+      } else if (buffer.length >= 5) {
+        flush(false);
+      }
+    }
+
+    flush(true);
+  });
+
+  return chunks;
+}
+
+/**
+ * Segments passage into ~10-word lines per paragraph for Line Pacer mode.
+ */
+export function segmentIntoLines(
+  text: string,
+  wordsPerLine: number = 10
+): SpeedReadingChunk[] {
+  const paragraphs = text
+    .split(/\n\s*\n+|\r?\n/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+
+  const lines: SpeedReadingChunk[] = [];
+  let idx = 0;
+
+  paragraphs.forEach((paragraph, pIdx) => {
+    const tokens = paragraph.split(/\s+/).filter(Boolean);
+    for (let i = 0; i < tokens.length; i += wordsPerLine) {
+      const slice = tokens.slice(i, i + wordsPerLine);
+      const lineText = slice.join(' ');
+      lines.push({
+        index: idx++,
+        paragraphIndex: pIdx,
+        text: lineText,
+        wordCount: Math.max(1, countEnglishWords(lineText)),
+        endsSentence: /[.!?]["'”’)\]]*$/.test(lineText),
+      });
+    }
+  });
+
+  return lines;
+}
+
+/**
+ * Calculates how many milliseconds a chunk should remain illuminated at a target WPM.
+ * Adds a gentle micro-pause at sentence boundaries so comprehension remains natural.
+ */
+export function computeChunkDurationMs(
+  wordCount: number,
+  wpm: number,
+  endsSentence: boolean = false
+): number {
+  const safeWpm = Math.max(60, Math.min(600, wpm));
+  const safeWords = Math.max(1, wordCount);
+  const baseMs = (safeWords / safeWpm) * 60_000;
+  const pauseMs = endsSentence ? Math.min(240, baseMs * 0.15) : 0;
+  return Math.max(180, Math.round(baseMs + pauseMs));
+}
+
+/**
+ * Calculates WPM = (wordCount / readingSeconds) * 60 and detects > 600 WPM skimming flags.
+ */
+export function calculateWpm(
+  wordCount: number,
+  readingSeconds: number
+): { wpm: number; isSuspicious: boolean } {
+  if (wordCount <= 0 || readingSeconds <= 0) {
+    return { wpm: 0, isSuspicious: false };
+  }
+  const wpm = Math.max(1, Math.round((wordCount / readingSeconds) * 60));
+  return {
+    wpm,
+    isSuspicious: wpm > 600,
+  };
+}
+
+/**
+ * Evaluates Speed Reading fluency combining speed (WPM) and closed-book comprehension (%).
+ */
+export function evaluateReadingFluency(params: {
+  wpm: number;
+  targetWpm: number;
+  comprehensionPct: number;
+  isSuspicious?: boolean;
+}): FluencyEvaluation {
+  const { wpm, targetWpm, comprehensionPct, isSuspicious } = params;
+
+  if (isSuspicious || wpm > 600) {
+    return {
+      zone: 'suspicious',
+      title: 'Tốc độ bất thường (> 600 WPM)',
+      feedback:
+        'Hệ thống phát hiện thời gian đọc quá nhanh so với độ dài bài. Hãy đọc nghiêm túc từng ý để đo WPM thực chất nhé.',
+      badgeClass: 'bg-rose-100 text-rose-900 border-rose-300',
+    };
+  }
+
+  if (comprehensionPct < 60) {
+    return {
+      zone: 'slow_down',
+      title: 'Hiểu bài < 60% — Cần giảm nhẹ tốc độ',
+      feedback: `Em đang đọc ở ${wpm} WPM nhưng độ hiểu mới đạt ${comprehensionPct}%. Hãy giảm khoảng 20–30 WPM ở bài tới để nắm chắc ý chính hơn.`,
+      badgeClass: 'bg-amber-100 text-amber-900 border-amber-300',
+    };
+  }
+
+  if (wpm >= targetWpm && comprehensionPct >= 70) {
+    return {
+      zone: 'green',
+      title: 'Đạt chuẩn Vùng Xanh (Nhanh & Chắc ý)',
+      feedback: `Xuất sắc! Em đạt ${wpm} WPM (vượt mục tiêu ${targetWpm} WPM) với ${comprehensionPct}% hiểu bài. Có thể nâng target thêm +20 WPM ở buổi sau.`,
+      badgeClass: 'bg-emerald-100 text-emerald-900 border-emerald-300',
+    };
+  }
+
+  if (comprehensionPct >= 95 && wpm < targetWpm) {
+    return {
+      zone: 'speed_up',
+      title: 'Hiểu rất chắc — Hãy đẩy tốc độ cao hơn!',
+      feedback: `Em hiểu ${comprehensionPct}% rất vững nhưng tốc độ ${wpm} WPM vẫn dưới mốc ${targetWpm} WPM. Hãy dùng Guided Pacer để ép mắt lướt nhanh hơn nhé!`,
+      badgeClass: 'bg-indigo-100 text-indigo-900 border-indigo-300',
+    };
+  }
+
+  return {
+    zone: 'keep_practicing',
+    title: 'Đang tiến bộ ổn định',
+    feedback: `Tốc độ hiện tại ${wpm} WPM với ${comprehensionPct}% hiểu bài. Hãy giữ độ hiểu >= 70% và tăng dần nhịp mắt thêm +15 WPM mỗi lượt.`,
+    badgeClass: 'bg-blue-100 text-blue-900 border-blue-300',
+  };
+}
+
+/**
+ * Returns the ordered active stages for a Speed Reading task.
+ */
+export function getActiveSequence(
+  enabledModes: SpeedReadingEnabledModes
+): SpeedReadingModeId[] {
+  const defaultOrder: SpeedReadingModeId[] = ['guided_pacer', 'timed_wpm', 'skim_scan'];
+  const order =
+    enabledModes.sequence_order && enabledModes.sequence_order.length > 0
+      ? enabledModes.sequence_order
+      : defaultOrder;
+
+  const active = order.filter((m) => enabledModes[m]);
+  // Append any enabled mode accidentally missing from sequence_order
+  for (const fallback of defaultOrder) {
+    if (enabledModes[fallback] && !active.includes(fallback)) {
+      active.push(fallback);
+    }
+  }
+  return active;
+}
+
+function makeLocalId(prefix: string, idx: number): string {
+  return `${prefix}-${idx + 1}`;
+}
+
+/**
+ * Parses either raw JSON or simple Markdown/Text template into a Speed Reading task draft.
+ * Markdown/Text template format:
+ *   Title: ...
+ *   Topic: ...
+ *   Level: B2
+ *   Track: ielts
+ *   === PASSAGE ===
+ *   ...
+ *   === QUIZ ===
+ *   1. Question?
+ *   A. ...
+ *   B. ...
+ *   C. ...
+ *   D. ...
+ *   Answer: B
+ *   Explanation: ...
+ *   === SCAN ===
+ *   1. Prompt [20s] -> Sentence 3 | Explanation...
+ *   (or -> "exact phrase in sentence")
+ */
+export function parseSpeedReadingQuickImport(rawInput: string): ParsedSpeedReadingDraft {
+  const trimmed = rawInput.trim();
+  const warnings: string[] = [];
+
+  if (!trimmed) {
+    return {
+      title: '',
+      topic: '',
+      cefr_level: 'B1',
+      track: 'general',
+      passage_text: '',
+      word_count: 0,
+      comprehension_questions: [],
+      scan_items: [],
+      warnings: ['Nội dung trống. Vui lòng dán Text/Markdown hoặc JSON.'],
+    };
+  }
+
+  // Try JSON first if starts with {
+  if (trimmed.startsWith('{')) {
+    try {
+      const obj = JSON.parse(trimmed) as Record<string, unknown>;
+      const passage = String(obj.passage_text ?? obj.passage ?? '').trim();
+      const sentences = splitIntoSentences(passage);
+      const rawQuiz = Array.isArray(obj.comprehension_questions ?? obj.quiz)
+        ? ((obj.comprehension_questions ?? obj.quiz) as Array<Record<string, unknown>>)
+        : [];
+      const quiz: SpeedReadingComprehensionQuestion[] = rawQuiz.map((q, idx) => {
+        const opts = (q.options ?? {}) as Record<string, unknown>;
+        const ans = String(q.correct_option ?? q.answer ?? 'A').trim().toUpperCase();
+        const validAns: 'A' | 'B' | 'C' | 'D' =
+          ans === 'B' || ans === 'C' || ans === 'D' ? ans : 'A';
+        return {
+          id: String(q.id ?? makeLocalId('q', idx)),
+          question: String(q.question ?? '').trim(),
+          options: {
+            A: String(opts.A ?? opts.a ?? '').trim(),
+            B: String(opts.B ?? opts.b ?? '').trim(),
+            C: String(opts.C ?? opts.c ?? '').trim(),
+            D: String(opts.D ?? opts.d ?? '').trim(),
+          },
+          correct_option: validAns,
+          explanation: q.explanation ? String(q.explanation).trim() : undefined,
+        };
+      });
+
+      const rawScan = Array.isArray(obj.scan_items ?? obj.scan)
+        ? ((obj.scan_items ?? obj.scan) as Array<Record<string, unknown>>)
+        : [];
+      const scan: SpeedReadingScanItem[] = rawScan.map((s, idx) => {
+        let targetIdx = Number(s.target_sentence_index ?? 0);
+        if (Number.isNaN(targetIdx) || targetIdx < 0) targetIdx = 0;
+        if (sentences.length > 0 && targetIdx >= sentences.length) {
+          targetIdx = sentences.length - 1;
+        }
+        return {
+          id: String(s.id ?? makeLocalId('scan', idx)),
+          prompt: String(s.prompt ?? '').trim(),
+          target_sentence_index: targetIdx,
+          time_limit_seconds: Math.max(5, Number(s.time_limit_seconds ?? 20) || 20),
+          explanation: s.explanation ? String(s.explanation).trim() : undefined,
+        };
+      });
+
+      const levelRaw = String(obj.cefr_level ?? obj.level ?? 'B1').toUpperCase();
+      const cefr: CefrLevel = (['A1', 'A2', 'B1', 'B2', 'C1', 'C2'].includes(levelRaw)
+        ? levelRaw
+        : 'B1') as CefrLevel;
+      const trackRaw = String(obj.track ?? 'general').toLowerCase();
+      const track: SpeedReadingTrack = (
+        ['ielts', 'thptqg', 'toeic', 'communication', 'general'].includes(trackRaw)
+          ? trackRaw
+          : 'general'
+      ) as SpeedReadingTrack;
+
+      return {
+        title: String(obj.title ?? 'Bài Đọc nhanh mới').trim(),
+        topic: String(obj.topic ?? '').trim(),
+        cefr_level: cefr,
+        track,
+        passage_text: passage,
+        word_count: countEnglishWords(passage),
+        comprehension_questions: quiz,
+        scan_items: scan,
+        warnings,
+      };
+    } catch {
+      warnings.push('Không parse được JSON hợp lệ — đã chuyển sang phân tích dạng Text/Markdown.');
+    }
+  }
+
+  // Markdown / Structured Text parser
+  let title = '';
+  let topic = '';
+  let cefr: CefrLevel = 'B1';
+  let track: SpeedReadingTrack = 'general';
+
+  const lines = trimmed.split(/\r?\n/);
+  const sectionLines: Record<'header' | 'passage' | 'quiz' | 'scan', string[]> = {
+    header: [],
+    passage: [],
+    quiz: [],
+    scan: [],
+  };
+
+  let currentSection: 'header' | 'passage' | 'quiz' | 'scan' = 'header';
+
+  for (const line of lines) {
+    const clean = line.trim();
+    if (/^={2,}\s*(PASSAGE|ĐOẠN VĂN|TEXT)\s*={2,}$/i.test(clean) || /^#+\s*(PASSAGE|ĐOẠN VĂN)/i.test(clean)) {
+      currentSection = 'passage';
+      continue;
+    }
+    if (/^={2,}\s*(QUIZ|COMPREHENSION|CÂU HỎI)\s*={2,}$/i.test(clean) || /^#+\s*(QUIZ|COMPREHENSION|CÂU HỎI)/i.test(clean)) {
+      currentSection = 'quiz';
+      continue;
+    }
+    if (/^={2,}\s*(SCAN|SKIM\s*\/?\s*SCAN)\s*={2,}$/i.test(clean) || /^#+\s*(SCAN|SKIM)/i.test(clean)) {
+      currentSection = 'scan';
+      continue;
+    }
+
+    if (currentSection === 'header') {
+      const mTitle = clean.match(/^(?:Title|Tiêu đề)\s*:\s*(.+)$/i);
+      if (mTitle) {
+        title = mTitle[1].trim();
+        continue;
+      }
+      const mTopic = clean.match(/^(?:Topic|Chủ đề)\s*:\s*(.+)$/i);
+      if (mTopic) {
+        topic = mTopic[1].trim();
+        continue;
+      }
+      const mLevel = clean.match(/^(?:Level|CEFR)\s*:\s*(A1|A2|B1|B2|C1|C2)/i);
+      if (mLevel) {
+        cefr = mLevel[1].toUpperCase() as CefrLevel;
+        continue;
+      }
+      const mTrack = clean.match(/^(?:Track|Mục tiêu)\s*:\s*(ielts|thptqg|toeic|communication|general)/i);
+      if (mTrack) {
+        track = mTrack[1].toLowerCase() as SpeedReadingTrack;
+        continue;
+      }
+      // If teacher pasted raw passage without === PASSAGE === delimiter
+      if (clean) {
+        sectionLines.passage.push(line);
+      }
+    } else {
+      sectionLines[currentSection].push(line);
+    }
+  }
+
+  const passageText = sectionLines.passage.join('\n').trim();
+  const sentences = splitIntoSentences(passageText);
+
+  // Parse Quiz blocks
+  const quizItems: SpeedReadingComprehensionQuestion[] = [];
+  let activeQ: {
+    question: string;
+    options: Record<'A' | 'B' | 'C' | 'D', string>;
+    correct_option: 'A' | 'B' | 'C' | 'D';
+    explanation?: string;
+  } | null = null;
+
+  const flushQ = () => {
+    if (activeQ && activeQ.question) {
+      quizItems.push({
+        id: makeLocalId('q', quizItems.length),
+        question: activeQ.question,
+        options: activeQ.options,
+        correct_option: activeQ.correct_option,
+        explanation: activeQ.explanation,
+      });
+    }
+    activeQ = null;
+  };
+
+  for (const rawLine of sectionLines.quiz) {
+    const line = rawLine.trim();
+    if (!line) continue;
+
+    const optMatch = line.match(/^([A-D])[.)]\s*(.+)$/i);
+    if (optMatch && activeQ) {
+      const key = optMatch[1].toUpperCase() as 'A' | 'B' | 'C' | 'D';
+      activeQ.options[key] = optMatch[2].trim();
+      continue;
+    }
+
+    const ansMatch = line.match(/^(?:Answer|Ans|Đáp án)\s*:\s*([A-D])/i);
+    if (ansMatch && activeQ) {
+      activeQ.correct_option = ansMatch[1].toUpperCase() as 'A' | 'B' | 'C' | 'D';
+      continue;
+    }
+
+    const expMatch = line.match(/^(?:Explanation|Explain|Giải thích)\s*:\s*(.+)$/i);
+    if (expMatch && activeQ) {
+      activeQ.explanation = expMatch[1].trim();
+      continue;
+    }
+
+    // New question line (e.g., "1. What is...?" or "Q1: ...")
+    const qLine = line.replace(/^(?:Q?\d+[.)]\s*|Question\s*\d+\s*:\s*)/i, '').trim();
+    if (qLine) {
+      flushQ();
+      activeQ = {
+        question: qLine,
+        options: { A: '', B: '', C: '', D: '' },
+        correct_option: 'A',
+      };
+    }
+  }
+  flushQ();
+
+  // Parse Scan items
+  const scanItems: SpeedReadingScanItem[] = [];
+  for (const rawLine of sectionLines.scan) {
+    const line = rawLine.trim();
+    if (!line) continue;
+
+    // Strip leading numbering "1. "
+    const body = line.replace(/^\d+[.)]\s*/, '').trim();
+    const parts = body.split('->');
+    const left = (parts[0] ?? '').trim();
+    const right = (parts.slice(1).join('->') ?? '').trim();
+
+    let timeLimit = 20;
+    const timeMatch = left.match(/\[(\d+)\s*s\]/i);
+    if (timeMatch) {
+      timeLimit = Math.max(5, Number(timeMatch[1]) || 20);
+    }
+    const prompt = left.replace(/\[\d+\s*s\]/gi, '').trim();
+
+    let targetIdx = 0;
+    let explanation: string | undefined;
+    if (right) {
+      const rightParts = right.split('|');
+      const refPart = (rightParts[0] ?? '').trim();
+      if (rightParts.length > 1) {
+        explanation = rightParts.slice(1).join('|').trim() || undefined;
+      }
+
+      const numMatch = refPart.match(/(?:Sentence|Câu|S)\s*#?\s*(\d+)/i);
+      if (numMatch) {
+        // 1-based human numbering -> 0-based index
+        targetIdx = Math.max(0, Number(numMatch[1]) - 1);
+      } else {
+        const quoteClean = refPart.replace(/^["'“]|["'”]$/g, '').toLowerCase();
+        const foundIdx = sentences.findIndex((s) =>
+          s.text.toLowerCase().includes(quoteClean)
+        );
+        if (foundIdx >= 0) {
+          targetIdx = foundIdx;
+        } else if (sentences.length > 0) {
+          warnings.push(`Không khớp tự động câu chứa "${refPart}" cho mục Scan "${prompt}" — tạm gán Câu 1.`);
+        }
+      }
+    }
+
+    if (sentences.length > 0 && targetIdx >= sentences.length) {
+      targetIdx = sentences.length - 1;
+    }
+
+    if (prompt) {
+      scanItems.push({
+        id: makeLocalId('scan', scanItems.length),
+        prompt,
+        target_sentence_index: targetIdx,
+        time_limit_seconds: timeLimit,
+        explanation,
+      });
+    }
+  }
+
+  if (!passageText) {
+    warnings.push('Chưa nhận diện được đoạn văn (dán dưới dòng === PASSAGE ===).');
+  }
+
+  return {
+    title: title || 'Bài Đọc nhanh mới',
+    topic,
+    cefr_level: cefr,
+    track,
+    passage_text: passageText,
+    word_count: countEnglishWords(passageText),
+    comprehension_questions: quizItems,
+    scan_items: scanItems,
+    warnings,
+  };
+}

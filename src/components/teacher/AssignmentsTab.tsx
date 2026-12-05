@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
+  ClipboardCheck,
   Clock,
   Copy,
   Eye,
@@ -28,21 +29,32 @@ import {
   AssignmentFolderRecord,
   AssignmentRecord,
   AssignmentStatus,
+  AssignmentTrack,
   DrillPresetConfig,
   ErrorBankRecord,
   ResetAssignmentResult,
   StudentRecord,
+  TRACK_META,
   WorkspaceSnapshot,
+  getClassColorOption,
 } from '../../types';
+import {
+  computeAssignmentStudentProgress,
+  resolveTargetStudentsForAssignment,
+} from '../../services/modules/classTrackService';
 import { DraftQuestionInput, EditableQuestionDraft } from '../../utils/bulkParser';
 import { buildStudentExamLink } from '../../utils/routing';
 import { formatDateVi } from '../../utils/srs';
 import { ConfirmModal } from '../ui/ConfirmModal';
 import { Modal } from '../ui/Modal';
 import { AssignmentBuilderModal } from './AssignmentBuilderModal';
+import { ClassroomProgressMatrix } from './classes/ClassroomProgressMatrix';
 
 interface AssignmentsTabProps {
   workspace: WorkspaceSnapshot;
+  selectedClassId?: string | 'all';
+  selectedTrack?: AssignmentTrack | 'all';
+  onReloadWorkspace?: () => Promise<void>;
   preselectedErrorIds?: string[];
   drillPreset?: DrillPresetConfig | null;
   builderOpenExternal?: boolean;
@@ -79,6 +91,9 @@ interface AssignmentsTabProps {
 
 export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
   workspace,
+  selectedClassId = 'all',
+  selectedTrack = 'all',
+  onReloadWorkspace,
   preselectedErrorIds,
   drillPreset = null,
   builderOpenExternal,
@@ -117,6 +132,10 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
   const [deleteTarget, setDeleteTarget] = useState<AssignmentRecord | null>(null);
   const [resetTarget, setResetTarget] = useState<AssignmentRecord | null>(null);
   const [resetting, setResetting] = useState(false);
+  const [matrixState, setMatrixState] = useState<{
+    open: boolean;
+    assignmentId: string | null;
+  }>({ open: false, assignmentId: null });
 
   const [publishModalTarget, setPublishModalTarget] = useState<{
     assignment: AssignmentRecord;
@@ -155,9 +174,37 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
     return set;
   }, [folders, selectedFolderKey]);
 
+  const selectedClassMemberIds = useMemo(() => {
+    if (selectedClassId === 'all') return null;
+    return new Set(
+      (workspace.classMembers ?? [])
+        .filter((m) => m.class_id === selectedClassId)
+        .map((m) => m.student_id)
+    );
+  }, [workspace.classMembers, selectedClassId]);
+
   const filteredAssignments = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return workspace.assignments.filter((a) => {
+      if (selectedTrack !== 'all' && (a.track ?? 'toeic') !== selectedTrack) {
+        return false;
+      }
+      if (selectedClassId !== 'all' && selectedClassMemberIds) {
+        const matchesClass = Boolean(a.target_class_ids?.includes(selectedClassId));
+        const matchesSingleStudent = Boolean(
+          a.student_id && selectedClassMemberIds.has(a.student_id)
+        );
+        const matchesDirectStudents = Boolean(
+          a.assigned_student_ids?.some((id) => selectedClassMemberIds.has(id))
+        );
+        const isUntargeted =
+          !a.student_id &&
+          (!a.target_class_ids || a.target_class_ids.length === 0) &&
+          (!a.assigned_student_ids || a.assigned_student_ids.length === 0);
+        if (!matchesClass && !matchesSingleStudent && !matchesDirectStudents && !isUntargeted) {
+          return false;
+        }
+      }
       if (selectedFolderKey === 'unassigned' && a.folder_id) return false;
       if (folderMatchingIds && (!a.folder_id || !folderMatchingIds.has(a.folder_id))) {
         return false;
@@ -170,7 +217,16 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
       }
       return true;
     });
-  }, [workspace.assignments, selectedFolderKey, folderMatchingIds, statusFilter, searchQuery]);
+  }, [
+    workspace.assignments,
+    selectedTrack,
+    selectedClassId,
+    selectedClassMemberIds,
+    selectedFolderKey,
+    folderMatchingIds,
+    statusFilter,
+    searchQuery,
+  ]);
 
   const countInFolder = (folderId: string) => {
     const ids = new Set<string>([folderId]);
@@ -300,17 +356,33 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            setEditingTarget(null);
-            setLocalBuilderOpen(true);
-          }}
-          className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Tạo bài tập mới</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() =>
+              setMatrixState({
+                open: true,
+                assignmentId: filteredAssignments[0]?.id ?? null,
+              })
+            }
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-lg hover:bg-indigo-100"
+          >
+            <ClipboardCheck className="w-4 h-4" />
+            <span>Tiến độ Classroom</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setEditingTarget(null);
+              setLocalBuilderOpen(true);
+            }}
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Tạo bài tập mới</span>
+          </button>
+        </div>
       </div>
 
       {/* Newly Created Link Banner */}
@@ -678,6 +750,13 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
                         </>
                       )}
                     </span>
+                    <span
+                      className={`px-2 py-0.5 text-[11px] font-semibold rounded-full border ${
+                        TRACK_META[assign.track ?? 'toeic'].badgeClass
+                      }`}
+                    >
+                      {TRACK_META[assign.track ?? 'toeic'].shortLabel}
+                    </span>
                     <span className="px-2.5 py-0.5 text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200 rounded-full">
                       {ASSIGNMENT_TYPE_LABELS[assign.type]}
                     </span>
@@ -747,20 +826,89 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
                   </span>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500 pt-1">
-                  <span>
-                    Giao cho: <b className="text-slate-800">{stu?.name ?? 'Tất cả'}</b>
-                  </span>
-                  {stu ? (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-900 font-semibold">
-                      <KeyRound className="w-3 h-3" /> PIN: {stu.pin_code}
-                    </span>
-                  ) : null}
-                  <span>•</span>
-                  <span>
-                    Đã nộp: <b>{subCount}</b> lượt • {formatDateVi(assign.created_at)}
-                  </span>
-                </div>
+                {(() => {
+                  const targetClasses = (workspace.classes ?? []).filter((c) =>
+                    assign.target_class_ids?.includes(c.id)
+                  );
+                  const realTargets = resolveTargetStudentsForAssignment(
+                    assign,
+                    workspace.students,
+                    workspace.classMembers ?? [],
+                    { includeDemoAccounts: false }
+                  );
+                  const progressList = realTargets.map((s) =>
+                    computeAssignmentStudentProgress(assign, s.id, workspace.submissions)
+                  );
+                  const redoCount = progressList.filter((p) => p.status === 'needs_redo').length;
+                  const overdueCount = progressList.filter((p) => p.isOverdue).length;
+                  return (
+                    <div className="space-y-1.5 pt-1">
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                        <span>
+                          Giao cho:{' '}
+                          <b className="text-slate-800">
+                            {targetClasses.length > 0
+                              ? `${targetClasses.map((c) => c.name).join(', ')} (${realTargets.length} HS)`
+                              : stu?.name ?? `Tất cả (${realTargets.length} HS)`}
+                          </b>
+                        </span>
+                        {targetClasses.map((cls) => {
+                          const opt = getClassColorOption(cls.color);
+                          return (
+                            <span
+                              key={cls.id}
+                              className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium border ${opt.pillClass}`}
+                            >
+                              <span className={`w-1.5 h-1.5 rounded-full ${opt.dotClass}`} />
+                              {cls.name}
+                            </span>
+                          );
+                        })}
+                        {stu ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-900 font-semibold">
+                            <KeyRound className="w-3 h-3" /> PIN: {stu.pin_code}
+                          </span>
+                        ) : null}
+                        <span>•</span>
+                        <span>
+                          Đã nộp: <b>{subCount}</b> lượt • {formatDateVi(assign.created_at)}
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                        {assign.due_at && (
+                          <span
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded font-medium border ${
+                              overdueCount > 0
+                                ? 'bg-rose-50 text-rose-800 border-rose-200'
+                                : 'bg-slate-50 text-slate-700 border-slate-200'
+                            }`}
+                          >
+                            <Clock className="w-3 h-3" />
+                            Hạn: {new Date(assign.due_at).toLocaleString('vi-VN')}
+                            {overdueCount > 0 ? ` (${overdueCount} HS quá hạn)` : ''}
+                          </span>
+                        )}
+                        {redoCount > 0 && (
+                          <span className="px-2 py-0.5 rounded font-semibold bg-rose-100 text-rose-900 border border-rose-200">
+                            {redoCount} HS cần sửa (Redo)
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setMatrixState({ open: true, assignmentId: assign.id })
+                          }
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100"
+                        >
+                          <ClipboardCheck className="w-3 h-3" />
+                          Theo dõi lớp ({progressList.filter((p) => p.status === 'completed').length}/
+                          {realTargets.length})
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
 
               <div className="pt-3 border-t border-slate-100 space-y-2.5">
@@ -871,12 +1019,16 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
         open={isBuilderOpen}
         onClose={closeBuilder}
         students={workspace.students}
+        classes={workspace.classes ?? []}
+        classMembers={workspace.classMembers ?? []}
         folders={folders}
         defaultFolderId={
           selectedFolderKey !== 'all' && selectedFolderKey !== 'unassigned'
             ? selectedFolderKey
             : null
         }
+        defaultClassId={selectedClassId && selectedClassId !== 'all' ? selectedClassId : null}
+        defaultTrack={selectedTrack && selectedTrack !== 'all' ? selectedTrack : null}
         errorBank={workspace.errorBank as ErrorBankRecord[]}
         allQuestions={workspace.questions}
         preselectedErrorIds={editingTarget ? undefined : preselectedErrorIds}
@@ -1210,6 +1362,20 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
           </div>
         ) : null}
       </Modal>
+
+      <ClassroomProgressMatrix
+        open={matrixState.open}
+        onClose={() => setMatrixState({ open: false, assignmentId: null })}
+        assignments={filteredAssignments.length > 0 ? filteredAssignments : workspace.assignments}
+        students={workspace.students}
+        classes={workspace.classes ?? []}
+        classMembers={workspace.classMembers ?? []}
+        submissions={workspace.submissions}
+        selectedClassId={selectedClassId}
+        initialAssignmentId={matrixState.assignmentId}
+        onReloadWorkspace={onReloadWorkspace ?? (async () => {})}
+        onNotify={onNotify}
+      />
     </div>
   );
 };

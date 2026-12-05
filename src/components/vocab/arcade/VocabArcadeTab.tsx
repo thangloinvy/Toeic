@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { Suspense, lazy, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   Award,
@@ -24,9 +24,22 @@ import {
   isDueOrWeakCard,
   selectVocabPoolForGame,
 } from '../../../utils/vocabGames';
-import { VocabGravityGame } from './VocabGravityGame';
-import { VocabMatchGame } from './VocabMatchGame';
-import { WordSearchGame } from './WordSearchGame';
+const WordSearchGame = lazy(() =>
+  import('./WordSearchGame').then((m) => ({ default: m.WordSearchGame }))
+);
+const VocabMatchGame = lazy(() =>
+  import('./VocabMatchGame').then((m) => ({ default: m.VocabMatchGame }))
+);
+const VocabGravityGame = lazy(() =>
+  import('./VocabGravityGame').then((m) => ({ default: m.VocabGravityGame }))
+);
+
+const GameLoadingFallback = () => (
+  <div className="bg-white border border-slate-200 rounded-2xl p-10 flex flex-col items-center justify-center gap-2.5 text-xs text-slate-600">
+    <div className="w-7 h-7 rounded-full border-2 border-indigo-200 border-t-indigo-600 animate-spin" />
+    <span>Đang khởi chạy trò chơi từ vựng...</span>
+  </div>
+);
 
 interface VocabArcadeTabProps {
   cards: VocabCardRecord[];
@@ -214,39 +227,45 @@ export const VocabArcadeTab: React.FC<VocabArcadeTabProps> = ({
           </p>
         </div>
       ) : activeGame === 'word_search' ? (
-        <WordSearchGame
-          poolCards={poolCards}
-          allCards={cards}
-          soundEnabled={soundEnabled}
-          bestScore={personalBests.word_search?.bestScore ?? null}
-          isPreviewMode={isPreviewMode}
-          onCompleteSession={(res) => void handleCompleteGame('word_search', res)}
-          onReviewMissedInFlashcard={onReviewMissedInFlashcard}
-          onBackToArcade={() => setActiveGame(null)}
-        />
+        <Suspense fallback={<GameLoadingFallback />}>
+          <WordSearchGame
+            poolCards={poolCards}
+            allCards={cards}
+            soundEnabled={soundEnabled}
+            bestScore={personalBests.word_search?.bestScore ?? null}
+            isPreviewMode={isPreviewMode}
+            onCompleteSession={(res) => void handleCompleteGame('word_search', res)}
+            onReviewMissedInFlashcard={onReviewMissedInFlashcard}
+            onBackToArcade={() => setActiveGame(null)}
+          />
+        </Suspense>
       ) : activeGame === 'match' ? (
-        <VocabMatchGame
-          poolCards={poolCards}
-          allCards={cards}
-          soundEnabled={soundEnabled}
-          fastestSeconds={personalBests.match?.fastestSeconds ?? null}
-          bestScore={personalBests.match?.bestScore ?? null}
-          isPreviewMode={isPreviewMode}
-          onCompleteSession={(res) => void handleCompleteGame('match', res)}
-          onReviewMissedInFlashcard={onReviewMissedInFlashcard}
-          onBackToArcade={() => setActiveGame(null)}
-        />
+        <Suspense fallback={<GameLoadingFallback />}>
+          <VocabMatchGame
+            poolCards={poolCards}
+            allCards={cards}
+            soundEnabled={soundEnabled}
+            fastestSeconds={personalBests.match?.fastestSeconds ?? null}
+            bestScore={personalBests.match?.bestScore ?? null}
+            isPreviewMode={isPreviewMode}
+            onCompleteSession={(res) => void handleCompleteGame('match', res)}
+            onReviewMissedInFlashcard={onReviewMissedInFlashcard}
+            onBackToArcade={() => setActiveGame(null)}
+          />
+        </Suspense>
       ) : activeGame === 'gravity' ? (
-        <VocabGravityGame
-          poolCards={poolCards}
-          allCards={cards}
-          soundEnabled={soundEnabled}
-          bestScore={personalBests.gravity?.bestScore ?? null}
-          isPreviewMode={isPreviewMode}
-          onCompleteSession={(res) => void handleCompleteGame('gravity', res)}
-          onReviewMissedInFlashcard={onReviewMissedInFlashcard}
-          onBackToArcade={() => setActiveGame(null)}
-        />
+        <Suspense fallback={<GameLoadingFallback />}>
+          <VocabGravityGame
+            poolCards={poolCards}
+            allCards={cards}
+            soundEnabled={soundEnabled}
+            bestScore={personalBests.gravity?.bestScore ?? null}
+            isPreviewMode={isPreviewMode}
+            onCompleteSession={(res) => void handleCompleteGame('gravity', res)}
+            onReviewMissedInFlashcard={onReviewMissedInFlashcard}
+            onBackToArcade={() => setActiveGame(null)}
+          />
+        </Suspense>
       ) : (
         <div className="space-y-5">
           {/* 3 Visual Game Cards */}

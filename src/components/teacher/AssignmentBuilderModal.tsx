@@ -21,24 +21,33 @@ import {
   Volume2,
 } from 'lucide-react';
 import {
+  BASE64_MEDIA_BLOCK_MESSAGE,
   GitHubReleaseAsset,
+  GitHubReleaseSummary,
   fetchGitHubReleaseAudioAssets,
+  fetchGitHubReleasesList,
   getSavedAudioBaseUrl,
-  readAudioFileAsDataUrl,
+  isBlockedBase64MediaUrl,
   resolveAudioUrl,
   saveAudioBaseUrl,
 } from '../../services/audioUrlService';
 import {
   AnswerOption,
   AssignmentFolderRecord,
+  AssignmentModuleType,
   AssignmentRecord,
+  AssignmentTrack,
   AssignmentType,
+  ClassMemberRecord,
+  ClassRecord,
   DrillPresetConfig,
   ErrorBankRecord,
-  getChoicesForPart,
+  MODULE_TYPE_LABELS,
   QuestionRecord,
   StudentRecord,
+  TRACK_META,
   ToeicPart,
+  getChoicesForPart,
 } from '../../types';
 import {
   DraftQuestionInput,
@@ -64,8 +73,12 @@ interface AssignmentBuilderModalProps {
   open: boolean;
   onClose: () => void;
   students: StudentRecord[];
+  classes?: ClassRecord[];
+  classMembers?: ClassMemberRecord[];
   folders?: AssignmentFolderRecord[];
   defaultFolderId?: string | null;
+  defaultClassId?: string | null;
+  defaultTrack?: AssignmentTrack | null;
   errorBank: ErrorBankRecord[];
   allQuestions?: QuestionRecord[];
   preselectedErrorIds?: string[];
@@ -129,8 +142,12 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
   open,
   onClose,
   students,
+  classes = [],
+  classMembers = [],
   folders = [],
   defaultFolderId = null,
+  defaultClassId = null,
+  defaultTrack = null,
   errorBank,
   allQuestions = [],
   preselectedErrorIds,
@@ -146,6 +163,11 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
   const [code, setCode] = useState('');
   const [type, setType] = useState<AssignmentType>('micro_homework');
   const [studentId, setStudentId] = useState<string>(students[0]?.id ?? '');
+  const [targetClassIds, setTargetClassIds] = useState<string[]>([]);
+  const [assignedStudentIds, setAssignedStudentIds] = useState<string[]>([]);
+  const [track, setTrack] = useState<AssignmentTrack>('toeic');
+  const [moduleType, setModuleType] = useState<AssignmentModuleType>('standard_exam');
+  const [dueAtLocal, setDueAtLocal] = useState<string>('');
   const [folderId, setFolderId] = useState<string>(defaultFolderId ?? '');
   const [timeLimit, setTimeLimit] = useState(15);
   const [showResultImmediately, setShowResultImmediately] = useState(true);
@@ -194,6 +216,9 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
   // GitHub Releases Audio Importer state
   const [ghReleaseInput, setGhReleaseInput] = useState(() => getSavedAudioBaseUrl());
   const [ghFetching, setGhFetching] = useState(false);
+  const [ghReleasesList, setGhReleasesList] = useState<GitHubReleaseSummary[]>([]);
+  const [ghSelectedTag, setGhSelectedTag] = useState<string>('');
+  const [ghAssetFilter, setGhAssetFilter] = useState<string>('');
   const [ghAssets, setGhAssets] = useState<GitHubReleaseAsset[]>([]);
   const [ghStatusMsg, setGhStatusMsg] = useState('');
   const [ghTargetPart, setGhTargetPart] = useState<'auto' | 1 | 2 | 3 | 4>('auto');
@@ -226,6 +251,22 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
       setCode(editingAssignment.code);
       setType(editingAssignment.type);
       setStudentId(editingAssignment.student_id ?? '');
+      setTargetClassIds(editingAssignment.target_class_ids ?? []);
+      setAssignedStudentIds(
+        editingAssignment.assigned_student_ids &&
+          editingAssignment.assigned_student_ids.length > 0
+          ? editingAssignment.assigned_student_ids
+          : editingAssignment.student_id
+            ? [editingAssignment.student_id]
+            : []
+      );
+      setTrack(editingAssignment.track ?? 'toeic');
+      setModuleType(editingAssignment.module_type ?? 'standard_exam');
+      setDueAtLocal(
+        editingAssignment.due_at
+          ? new Date(editingAssignment.due_at).toISOString().slice(0, 16)
+          : ''
+      );
       setFolderId(editingAssignment.folder_id ?? '');
       setTimeLimit(editingAssignment.time_limit_minutes);
       setShowResultImmediately(editingAssignment.show_result_immediately);
@@ -256,6 +297,18 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
     }
 
     setStudentId(drillPreset?.studentId || students[0]?.id || '');
+    setTargetClassIds(defaultClassId ? [defaultClassId] : []);
+    setAssignedStudentIds(
+      drillPreset?.studentId
+        ? [drillPreset.studentId]
+        : !defaultClassId && students[0]?.id
+          ? [students[0].id]
+          : []
+    );
+    setTrack(defaultTrack ?? 'toeic');
+    setModuleType('standard_exam');
+    setDueAtLocal('');
+    setGhAssetFilter('');
     const effectivePreIds =
       drillPreset && drillPreset.errorBankIds.length > 0
         ? drillPreset.errorBankIds
@@ -318,6 +371,9 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
     initialViewMode,
     preselectedErrorIds,
     drillPreset,
+    defaultFolderId,
+    defaultClassId,
+    defaultTrack,
     students,
     errorBank,
   ]);
@@ -499,6 +555,54 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
       });
     }
   };
+
+  const handleFetchGitHubReleasesList = async () => {
+    if (!ghReleaseInput.trim()) {
+      setFormError('Hãy nhập link GitHub Repo hoặc Release (VD: https://github.com/user/repo).');
+      return;
+    }
+    setFormError('');
+    setGhStatusMsg('');
+    setGhFetching(true);
+    try {
+      const releases = await fetchGitHubReleasesList(ghReleaseInput);
+      setGhReleasesList(releases);
+      if (releases.length === 0) {
+        setGhStatusMsg('Không tìm thấy Release public nào trên Repo này.');
+      } else {
+        const first = releases[0];
+        setGhSelectedTag(first.tagName);
+        setGhAssets(first.assets);
+        const savedBase = saveAudioBaseUrl(first.downloadBaseUrl);
+        setGhReleaseInput(savedBase);
+        setGhStatusMsg(
+          `Đã tải ${releases.length} Release tags (đang chọn "${first.tagName}" · ${first.assets.length} file audio).`
+        );
+      }
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Lỗi đọc danh sách Release từ GitHub.');
+    } finally {
+      setGhFetching(false);
+    }
+  };
+
+  const handleSelectGitHubReleaseTag = (tagName: string) => {
+    setGhSelectedTag(tagName);
+    const rel = ghReleasesList.find((r) => r.tagName === tagName);
+    if (!rel) return;
+    const savedBase = saveAudioBaseUrl(rel.downloadBaseUrl);
+    setGhReleaseInput(savedBase);
+    setGhAssets(rel.assets);
+    setGhStatusMsg(
+      `Đã chuyển sang tag "${rel.tagName}" (${rel.assets.length} file audio).`
+    );
+  };
+
+  const filteredGhAssets = useMemo(() => {
+    const q = ghAssetFilter.trim().toLowerCase();
+    if (!q) return ghAssets;
+    return ghAssets.filter((a) => a.name.toLowerCase().includes(q));
+  }, [ghAssets, ghAssetFilter]);
 
   const handleFetchGitHubRelease = async () => {
     if (!ghReleaseInput.trim()) {
@@ -753,27 +857,15 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
     });
   };
 
-  const handleUploadGroupAudioFile = async (indices: number[], file: File) => {
-    try {
-      setFormError('');
-      const dataUrl = await readAudioFileAsDataUrl(file);
-      handleUpdateGroupAudioUrl(indices, dataUrl);
-    } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'Không thể đọc file audio.');
-    }
+  const handleUploadGroupAudioFile = async (_indices: number[], _file: File) => {
+    setFormError(BASE64_MEDIA_BLOCK_MESSAGE);
   };
 
   const handleUploadSingleQuestionAudio = async (
-    file: File,
-    setter: (url: string) => void
+    _file: File,
+    _setter: (url: string) => void
   ) => {
-    try {
-      setFormError('');
-      const dataUrl = await readAudioFileAsDataUrl(file);
-      setter(dataUrl);
-    } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'Không thể đọc file audio.');
-    }
+    setFormError(BASE64_MEDIA_BLOCK_MESSAGE);
   };
 
   const handleQuickPickCorrectOption = (idx: number, opt: AnswerOption) => {
@@ -813,11 +905,11 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
       if (q.part < 1 || q.part > 4) return false;
       const url = q.audio_url?.trim() ?? '';
       if (!url) return true;
+      if (isBlockedBase64MediaUrl(url)) return true;
       return !(
         url.startsWith('http://') ||
         url.startsWith('https://') ||
-        url.startsWith('tts://') ||
-        url.startsWith('data:audio/')
+        url.startsWith('tts://')
       );
     }).length;
     return {
@@ -845,9 +937,21 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
       );
       return;
     }
+    const hasBase64Media = questions.some((q) => isBlockedBase64MediaUrl(q.audio_url));
+    if (hasBase64Media) {
+      setViewMode('edit');
+      setFormError(BASE64_MEDIA_BLOCK_MESSAGE);
+      return;
+    }
     setSaving(true);
     setFormError('');
     const normalizedCode = code.trim().toUpperCase();
+    const effectiveStudentId =
+      targetClassIds.length === 0 && assignedStudentIds.length === 1
+        ? assignedStudentIds[0]
+        : targetClassIds.length === 0 && assignedStudentIds.length === 0
+          ? studentId || null
+          : null;
     const payload = {
       code: normalizedCode,
       title: title.trim(),
@@ -856,11 +960,16 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
         ? ('draft' as const)
         : editingAssignment?.status ?? ('draft' as const),
       folder_id: folderId || null,
+      track,
+      module_type: moduleType,
+      target_class_ids: targetClassIds,
+      assigned_student_ids: assignedStudentIds,
+      due_at: dueAtLocal ? new Date(dueAtLocal).toISOString() : null,
       time_limit_minutes: Math.max(1, Number(timeLimit) || 15),
       show_result_immediately: showResultImmediately,
       max_audio_replays: maxAudioReplays,
       pre_read_seconds: preReadSeconds,
-      student_id: studentId || null,
+      student_id: effectiveStudentId,
     };
     try {
       if (editingAssignment && onUpdate) {
@@ -1006,18 +1115,47 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
           </div>
 
           <div className="sm:col-span-4">
-            <label className="block text-xs font-medium text-slate-700 mb-1">Giao cho học sinh</label>
-            <select
-              value={studentId}
-              onChange={(e) => setStudentId(e.target.value)}
-              className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg"
-            >
-              {students.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name} (PIN: {s.pin_code})
-                </option>
-              ))}
-            </select>
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              Hệ đào tạo &amp; Phân hệ bài tập
+            </label>
+            <div className="grid grid-cols-2 gap-1.5">
+              <select
+                value={track}
+                onChange={(e) => setTrack(e.target.value as AssignmentTrack)}
+                className="w-full px-2 py-2 text-xs font-semibold bg-white border border-slate-200 rounded-lg"
+              >
+                {(['toeic', 'ielts', 'thptqg', 'communication', 'speed_reading'] as AssignmentTrack[]).map(
+                  (tr) => (
+                    <option key={tr} value={tr}>
+                      {TRACK_META[tr].label}
+                    </option>
+                  )
+                )}
+              </select>
+              <select
+                value={moduleType}
+                onChange={(e) => setModuleType(e.target.value as AssignmentModuleType)}
+                className="w-full px-2 py-2 text-xs bg-white border border-slate-200 rounded-lg"
+              >
+                {(Object.keys(MODULE_TYPE_LABELS) as AssignmentModuleType[]).map((mt) => (
+                  <option key={mt} value={mt}>
+                    {MODULE_TYPE_LABELS[mt]}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="sm:col-span-4">
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              Hạn nộp (Due Date)
+            </label>
+            <input
+              type="datetime-local"
+              value={dueAtLocal}
+              onChange={(e) => setDueAtLocal(e.target.value)}
+              className="w-full px-2.5 py-2 text-xs bg-white border border-slate-200 rounded-lg"
+            />
           </div>
 
           <div className="sm:col-span-4">
@@ -1040,7 +1178,79 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
             </select>
           </div>
 
-          <div className="sm:col-span-4 flex items-end pb-1">
+          {/* Multi-Class & Multi-Student Targeting */}
+          <div className="sm:col-span-12 p-3 bg-white border border-slate-200 rounded-lg space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-bold text-slate-800">
+                Đối tượng nhận bài (Giao 1-click theo Lớp và/hoặc từng Học sinh)
+              </span>
+              <span className="text-[11px] text-slate-500">
+                Để trống tất cả nếu muốn giao chung cho mọi học sinh
+              </span>
+            </div>
+
+            {classes.filter((c) => !c.is_archived).length > 0 ? (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] font-semibold text-slate-600 mr-1">Lớp học:</span>
+                {classes
+                  .filter((c) => !c.is_archived)
+                  .map((cls) => {
+                    const checked = targetClassIds.includes(cls.id);
+                    const memberCount = classMembers.filter((m) => m.class_id === cls.id).length;
+                    return (
+                      <button
+                        key={cls.id}
+                        type="button"
+                        onClick={() =>
+                          setTargetClassIds((prev) =>
+                            checked ? prev.filter((id) => id !== cls.id) : [...prev, cls.id]
+                          )
+                        }
+                        className={`px-2.5 py-1 rounded-full text-xs font-semibold border transition-colors ${
+                          checked
+                            ? 'bg-indigo-600 text-white border-indigo-600'
+                            : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                        }`}
+                      >
+                        {checked ? '✓ ' : '+ '}
+                        {cls.name} ({memberCount})
+                      </button>
+                    );
+                  })}
+              </div>
+            ) : null}
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] font-semibold text-slate-600 mr-1">Học sinh lẻ:</span>
+              {students.map((s) => {
+                const checked = assignedStudentIds.includes(s.id);
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => {
+                      const next = checked
+                        ? assignedStudentIds.filter((id) => id !== s.id)
+                        : [...assignedStudentIds, s.id];
+                      setAssignedStudentIds(next);
+                      setStudentId(next[0] ?? '');
+                    }}
+                    className={`px-2.5 py-1 rounded-full text-xs font-medium border transition-colors ${
+                      checked
+                        ? 'bg-blue-600 text-white border-blue-600'
+                        : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                    }`}
+                  >
+                    {checked ? '✓ ' : ''}
+                    {s.name}
+                    {s.is_demo_account ? ' (Demo)' : ''}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="sm:col-span-12 flex items-center">
             <label className="inline-flex items-center gap-2 cursor-pointer select-none">
               <input
                 type="checkbox"
@@ -1049,7 +1259,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                 className="w-4 h-4 rounded border-slate-300 text-blue-600"
               />
               <span className="text-xs font-medium text-slate-700">
-                Hiện đáp án & giải thích ngay sau nộp
+                Hiện đáp án &amp; giải thích ngay sau nộp
               </span>
             </label>
           </div>
@@ -1852,13 +2062,46 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
             <button
               type="button"
               disabled={ghFetching}
+              onClick={() => void handleFetchGitHubReleasesList()}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-indigo-900 bg-white border border-indigo-300 rounded-lg hover:bg-indigo-50 disabled:opacity-50"
+              title="Tải tất cả các Release tag để chọn kho audio TOEIC / IELTS / Speaking"
+            >
+              <Layers className="w-3.5 h-3.5" />
+              <span>Tải tất cả Release tags</span>
+            </button>
+            <button
+              type="button"
+              disabled={ghFetching}
               onClick={() => void handleFetchGitHubRelease()}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-emerald-900 bg-white border border-emerald-300 rounded-lg hover:bg-emerald-100 disabled:opacity-50"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${ghFetching ? 'animate-spin' : ''}`} />
-              <span>{ghFetching ? 'Đang lấy file...' : 'Lấy danh sách MP3'}</span>
+              <span>{ghFetching ? 'Đang lấy file...' : 'Lấy MP3 từ link này'}</span>
             </button>
           </div>
+
+          {ghReleasesList.length > 0 ? (
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <select
+                value={ghSelectedTag}
+                onChange={(e) => handleSelectGitHubReleaseTag(e.target.value)}
+                className="px-2.5 py-1.5 text-xs font-semibold bg-white border border-emerald-300 rounded-lg text-emerald-950"
+              >
+                {ghReleasesList.map((rel) => (
+                  <option key={rel.tagName} value={rel.tagName}>
+                    Tag: {rel.tagName} ({rel.assets.length} file audio)
+                  </option>
+                ))}
+              </select>
+              <input
+                type="text"
+                value={ghAssetFilter}
+                onChange={(e) => setGhAssetFilter(e.target.value)}
+                placeholder="Lọc tên file (VD: part2, ielts, speaking)..."
+                className="px-2.5 py-1.5 text-xs bg-white border border-emerald-200 rounded-lg w-56"
+              />
+            </div>
+          ) : null}
 
           {ghStatusMsg ? (
             <div className="text-xs text-emerald-900 font-medium">{ghStatusMsg}</div>
@@ -1867,7 +2110,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
           {ghAssets.length > 0 ? (
             <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-emerald-200/70">
               <div className="flex flex-wrap items-center gap-1 max-w-xl">
-                {ghAssets.slice(0, 6).map((a) => (
+                {filteredGhAssets.slice(0, 6).map((a) => (
                   <span
                     key={a.downloadUrl}
                     className="px-2 py-0.5 text-[11px] bg-white border border-emerald-200 rounded text-emerald-800 font-mono"
@@ -1875,9 +2118,9 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                     {a.name}
                   </span>
                 ))}
-                {ghAssets.length > 6 ? (
+                {filteredGhAssets.length > 6 ? (
                   <span className="text-[11px] text-emerald-700 font-medium">
-                    +{ghAssets.length - 6} file nữa
+                    +{filteredGhAssets.length - 6} file nữa
                   </span>
                 ) : null}
               </div>

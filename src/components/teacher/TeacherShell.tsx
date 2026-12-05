@@ -1,4 +1,14 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { ClassTrackFilterBar } from './classes/ClassTrackFilterBar';
+import { ClassManagerModal } from './classes/ClassManagerModal';
+import { classTrackService } from '../../services/modules/classTrackService';
+import type { AssignmentTrack } from '../../types';
+
+const TeacherSpeedReadingTab = React.lazy(() =>
+  import('../speed-reading/TeacherSpeedReadingTab').then((m) => ({
+    default: m.TeacherSpeedReadingTab,
+  }))
+);
 import {
   BarChart3,
   BookOpen,
@@ -14,6 +24,7 @@ import {
   RotateCcw,
   Sparkles,
   Upload,
+  Zap,
 } from 'lucide-react';
 import { StudentAiReportModal } from './StudentAiReportModal';
 import { dataService } from '../../services/dataService';
@@ -72,6 +83,7 @@ const NAV_ITEMS: Array<{
   { id: 'analytics', label: 'Phân tích dài hạn', shortLabel: 'Phân tích', icon: BarChart3 },
   { id: 'vocab', label: 'Từ đa nghĩa SRS', shortLabel: 'Từ vựng', icon: Layers },
   { id: 'reading', label: 'Đọc mở rộng', shortLabel: 'Đọc sách', icon: BookOpen },
+  { id: 'speed-reading', label: 'Đọc nhanh (Speed Lab)', shortLabel: 'Đọc nhanh', icon: Zap },
 ];
 
 export const TeacherShell: React.FC<TeacherShellProps> = ({
@@ -93,6 +105,61 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
   const [supabaseModalOpen, setSupabaseModalOpen] = useState(false);
   const [aiReportOpen, setAiReportOpen] = useState(false);
   const [resetDemoOpen, setResetDemoOpen] = useState(false);
+  const [selectedClassId, setSelectedClassId] = useState<string | 'all'>('all');
+  const [selectedTrack, setSelectedTrack] = useState<AssignmentTrack | 'all'>('all');
+  const [classManagerOpen, setClassManagerOpen] = useState(false);
+  const [demoBusy, setDemoBusy] = useState(false);
+  const [confirmResetDemoStudentOpen, setConfirmResetDemoStudentOpen] = useState(false);
+
+  const demoStudent = useMemo(
+    () => workspace?.students.find((s) => s.is_demo_account) ?? null,
+    [workspace?.students]
+  );
+
+  const handleQuickOpenDemoStudent = async () => {
+    setDemoBusy(true);
+    try {
+      const stu = await classTrackService.createOrGetDemoStudent(teacher.id);
+      await loadWorkspace();
+      const hubUrl = buildStudentHubLink();
+      window.open(hubUrl, '_blank', 'noopener,noreferrer');
+      onNotify(
+        `Đã mở Cổng Học sinh — đăng nhập bằng PIN Thử nghiệm: ${stu.pin_code}`,
+        'success'
+      );
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : 'Không thể tạo/mở HS Thử nghiệm.',
+        'error'
+      );
+    } finally {
+      setDemoBusy(false);
+    }
+  };
+
+  const handleConfirmResetDemoStudent = async () => {
+    if (!demoStudent) {
+      setConfirmResetDemoStudentOpen(false);
+      return;
+    }
+    setDemoBusy(true);
+    try {
+      const res = await classTrackService.resetDemoStudentHistory(demoStudent.id);
+      await loadWorkspace();
+      setConfirmResetDemoStudentOpen(false);
+      onNotify(
+        `Đã reset HS Thử nghiệm: ${res.deleted_submissions} bài nộp, ${res.deleted_error_bank} lỗi, ${res.deleted_games} game.`,
+        'success'
+      );
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : 'Không thể reset HS Thử nghiệm.',
+        'error'
+      );
+    } finally {
+      setDemoBusy(false);
+    }
+  };
   const [seedingCloud, setSeedingCloud] = useState(false);
   const importInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -578,6 +645,22 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
         </div>
       </header>
 
+      {workspace && (
+        <ClassTrackFilterBar
+          classes={workspace.classes ?? []}
+          classMembers={workspace.classMembers ?? []}
+          students={workspace.students}
+          selectedClassId={selectedClassId}
+          onSelectClass={setSelectedClassId}
+          selectedTrack={selectedTrack}
+          onSelectTrack={setSelectedTrack}
+          onOpenClassManager={() => setClassManagerOpen(true)}
+          onQuickOpenDemoStudent={handleQuickOpenDemoStudent}
+          onQuickResetDemoStudent={() => setConfirmResetDemoStudentOpen(true)}
+          demoBusy={demoBusy}
+        />
+      )}
+
       <main className="flex-1 max-w-[1400px] w-full mx-auto px-4 sm:px-6 py-6">
         {loading ? (
           <div className="bg-white border border-slate-200 rounded-xl p-12 text-center text-sm text-slate-500">
@@ -640,6 +723,9 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
             {activeTab === 'assignments' ? (
               <AssignmentsTab
                 workspace={workspace}
+                selectedClassId={selectedClassId}
+                selectedTrack={selectedTrack}
+                onReloadWorkspace={loadWorkspace}
                 preselectedErrorIds={preselectedErrorIds}
                 drillPreset={drillPreset}
                 builderOpenExternal={builderOpenFromErrorBank}
@@ -696,6 +782,10 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
             {activeTab === 'analytics' ? (
               <TeacherAnalyticsTab
                 workspace={workspace}
+                teacherId={teacher.id}
+                selectedClassId={selectedClassId}
+                selectedTrack={selectedTrack}
+                onReloadWorkspace={loadWorkspace}
                 onUpsertStudent={async (stu) => {
                   await dataService.upsertStudent(teacher.id, stu);
                   await loadWorkspace();
@@ -750,6 +840,26 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
                 onNotify={(m, t) => onNotify(m, t)}
               />
             ) : null}
+
+            {activeTab === 'speed-reading' ? (
+              <Suspense
+                fallback={
+                  <div className="bg-white border border-slate-200 rounded-xl p-10 text-center text-sm text-slate-500">
+                    Đang tải Trạm Luyện Đọc Nhanh...
+                  </div>
+                }
+              >
+                <TeacherSpeedReadingTab
+                  teacherId={teacher.id}
+                  classes={workspace.classes ?? []}
+                  classMembers={workspace.classMembers ?? []}
+                  students={workspace.students}
+                  selectedClassId={selectedClassId}
+                  selectedTrack={selectedTrack}
+                  onNotify={(m, t) => onNotify(m, t)}
+                />
+              </Suspense>
+            ) : null}
           </>
         ) : null}
       </main>
@@ -784,6 +894,28 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
           onNotify('Đã khôi phục dữ liệu Demo ban đầu.', 'info');
         }}
         onCancel={() => setResetDemoOpen(false)}
+      />
+
+      {workspace && (
+        <ClassManagerModal
+          open={classManagerOpen}
+          onClose={() => setClassManagerOpen(false)}
+          teacherId={teacher.id}
+          classes={workspace.classes ?? []}
+          classMembers={workspace.classMembers ?? []}
+          students={workspace.students}
+          onReloadWorkspace={loadWorkspace}
+          onNotify={onNotify}
+        />
+      )}
+
+      <ConfirmModal
+        open={confirmResetDemoStudentOpen}
+        title="Reset toàn bộ dữ liệu Học sinh Thử nghiệm?"
+        message="Thao tác này chỉ xóa bài nộp, lỗi Error Bank, điểm game từ vựng và bài đọc của tài khoản Thử nghiệm (Demo). Dữ liệu học sinh thật được giữ nguyên."
+        confirmLabel={demoBusy ? 'Đang xóa...' : 'Xóa sạch dữ liệu Demo'}
+        onConfirm={handleConfirmResetDemoStudent}
+        onCancel={() => setConfirmResetDemoStudentOpen(false)}
       />
     </div>
   );

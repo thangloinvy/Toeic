@@ -1,0 +1,456 @@
+import React, { useMemo, useState } from 'react';
+import {
+  AlertCircle,
+  CheckCircle2,
+  Clock,
+  Copy,
+  RotateCcw,
+} from 'lucide-react';
+import {
+  AssignmentRecord,
+  ClassMemberRecord,
+  ClassRecord,
+  PROGRESS_STATUS_META,
+  StudentRecord,
+  SubmissionRecord,
+  TRACK_META,
+} from '../../../types';
+import {
+  buildZaloClassReminderText,
+  classTrackService,
+  computeAssignmentStudentProgress,
+  resolveTargetStudentsForAssignment,
+} from '../../../services/modules/classTrackService';
+import { Modal } from '../../ui/Modal';
+
+interface ClassroomProgressMatrixProps {
+  open: boolean;
+  onClose: () => void;
+  assignments: AssignmentRecord[];
+  students: StudentRecord[];
+  classes: ClassRecord[];
+  classMembers: ClassMemberRecord[];
+  submissions: SubmissionRecord[];
+  selectedClassId: string | 'all';
+  initialAssignmentId?: string | null;
+  onReloadWorkspace: () => Promise<void>;
+  onNotify: (msg: string, type?: 'success' | 'error' | 'info') => void;
+}
+
+export const ClassroomProgressMatrix: React.FC<ClassroomProgressMatrixProps> = ({
+  open,
+  onClose,
+  assignments,
+  students,
+  classes,
+  classMembers,
+  submissions,
+  selectedClassId,
+  initialAssignmentId,
+  onReloadWorkspace,
+  onNotify,
+}) => {
+  const [focusedAssignmentId, setFocusedAssignmentId] = useState<string>(
+    initialAssignmentId || assignments[0]?.id || ''
+  );
+  const [includeDemo, setIncludeDemo] = useState(false);
+
+  // Inline redo-note editor modal state
+  const [redoModalSubmission, setRedoModalSubmission] = useState<{
+    submission: SubmissionRecord;
+    studentName: string;
+    assignmentTitle: string;
+  } | null>(null);
+  const [redoNoteInput, setRedoNoteInput] = useState('');
+  const [updatingId, setUpdatingId] = useState<string | null>(null);
+
+  const selectedAssignment = useMemo(() => {
+    if (initialAssignmentId) {
+      const hit = assignments.find((a) => a.id === initialAssignmentId);
+      if (hit && !focusedAssignmentId) return hit;
+    }
+    return (
+      assignments.find((a) => a.id === focusedAssignmentId) ??
+      assignments[0] ??
+      null
+    );
+  }, [assignments, focusedAssignmentId, initialAssignmentId]);
+
+  const activeClass =
+    selectedClassId !== 'all'
+      ? classes.find((c) => c.id === selectedClassId) ?? null
+      : null;
+
+  const targetStudents = useMemo(() => {
+    if (!selectedAssignment) return [];
+    let list = resolveTargetStudentsForAssignment(
+      selectedAssignment,
+      students,
+      classMembers,
+      { includeDemoAccounts: includeDemo }
+    );
+    if (selectedClassId !== 'all') {
+      const classMemberIds = new Set(
+        classMembers
+          .filter((m) => m.class_id === selectedClassId)
+          .map((m) => m.student_id)
+      );
+      list = list.filter((s) => classMemberIds.has(s.id));
+    }
+    return list;
+  }, [selectedAssignment, students, classMembers, includeDemo, selectedClassId]);
+
+  const rows = useMemo(() => {
+    if (!selectedAssignment) return [];
+    return targetStudents.map((stu) => ({
+      student: stu,
+      ...computeAssignmentStudentProgress(selectedAssignment, stu.id, submissions),
+    }));
+  }, [selectedAssignment, targetStudents, submissions]);
+
+  const counts = useMemo(() => {
+    return {
+      not_started: rows.filter((r) => r.status === 'not_started').length,
+      submitted_pending: rows.filter((r) => r.status === 'submitted_pending').length,
+      needs_redo: rows.filter((r) => r.status === 'needs_redo').length,
+      completed: rows.filter((r) => r.status === 'completed').length,
+      overdue: rows.filter((r) => r.isOverdue).length,
+    };
+  }, [rows]);
+
+  const handleMarkCompleted = async (submission: SubmissionRecord) => {
+    setUpdatingId(submission.id);
+    try {
+      await classTrackService.updateSubmissionProgressStatus(
+        submission.id,
+        'reviewed',
+        null
+      );
+      await onReloadWorkspace();
+      onNotify('Đã đánh dấu Hoàn thành bài tập.', 'success');
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : 'Không thể cập nhật trạng thái.',
+        'error'
+      );
+    } finally {
+      setUpdatingId(null);
+    }
+  };
+
+  const handleConfirmNeedsRedo = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!redoModalSubmission) return;
+    setUpdatingId(redoModalSubmission.submission.id);
+    try {
+      await classTrackService.updateSubmissionProgressStatus(
+        redoModalSubmission.submission.id,
+        'needs_redo',
+        redoNoteInput
+      );
+      await onReloadWorkspace();
+      onNotify(
+        `Đã yêu cầu ${redoModalSubmission.studentName} làm lại (Redo).`,
+        'success'
+      );
+      setRedoModalSubmission(null);
+      setRedoNoteInput('');
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : 'Không thể chuyển sang Redo.',
+        'error'
+      );
+    } finally {
+      setUpdatingId(null);
+    }
+  };
+
+  const handleCopyZaloReminder = async () => {
+    if (!selectedAssignment) return;
+    const text = buildZaloClassReminderText({
+      className: activeClass?.name ?? null,
+      assignment: selectedAssignment,
+      students,
+      classMembers,
+      submissions,
+    });
+    try {
+      await navigator.clipboard.writeText(text);
+      onNotify('Đã copy tin nhắn nhắc bài chuẩn Zalo (những bạn Chưa nộp / Cần sửa).', 'success');
+    } catch {
+      onNotify('Trình duyệt chặn Clipboard, vui lòng copy thủ công.', 'error');
+    }
+  };
+
+  return (
+    <>
+      <Modal
+        open={open}
+        onClose={onClose}
+        title="Bảng Tiến độ Bài tập kiểu Google Classroom"
+        subtitle="Theo dõi 4 trạng thái (Chưa làm · Chờ chấm · Cần sửa/Redo · Hoàn thành) & nhắc bài Zalo."
+        maxWidthClass="max-w-5xl"
+      >
+        <div className="space-y-4">
+          {/* Assignment selector + Zalo copy */}
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 bg-slate-50 border border-slate-200 rounded-xl p-3.5">
+            <div className="flex-1 min-w-0">
+              <label className="block text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-1">
+                Chọn bài tập cần theo dõi
+              </label>
+              <select
+                value={selectedAssignment?.id ?? ''}
+                onChange={(e) => setFocusedAssignmentId(e.target.value)}
+                className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              >
+                {assignments.map((a) => {
+                  const meta = TRACK_META[a.track ?? 'toeic'];
+                  return (
+                    <option key={a.id} value={a.id}>
+                      [{meta?.shortLabel ?? 'TOEIC'}] {a.title} ({a.code})
+                    </option>
+                  );
+                })}
+              </select>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <label className="inline-flex items-center gap-1.5 text-xs text-slate-600 px-2 py-1.5 bg-white border border-slate-200 rounded-lg cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={includeDemo}
+                  onChange={(e) => setIncludeDemo(e.target.checked)}
+                />
+                Hiện HS Thử nghiệm
+              </label>
+
+              {selectedAssignment && (
+                <button
+                  type="button"
+                  onClick={handleCopyZaloReminder}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-emerald-600 text-white hover:bg-emerald-700"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                  Copy nhắc bài Zalo
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Summary KPI chips */}
+          {selectedAssignment && (
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+              <div className="p-2.5 rounded-xl border border-slate-200 bg-slate-50">
+                <div className="text-[11px] text-slate-500">Chưa làm</div>
+                <div className="text-lg font-bold text-slate-800">{counts.not_started}</div>
+              </div>
+              <div className="p-2.5 rounded-xl border border-amber-200 bg-amber-50">
+                <div className="text-[11px] text-amber-800">Chờ chấm</div>
+                <div className="text-lg font-bold text-amber-900">
+                  {counts.submitted_pending}
+                </div>
+              </div>
+              <div className="p-2.5 rounded-xl border border-rose-200 bg-rose-50">
+                <div className="text-[11px] text-rose-800">Cần sửa (Redo)</div>
+                <div className="text-lg font-bold text-rose-900">{counts.needs_redo}</div>
+              </div>
+              <div className="p-2.5 rounded-xl border border-emerald-200 bg-emerald-50">
+                <div className="text-[11px] text-emerald-800">Hoàn thành</div>
+                <div className="text-lg font-bold text-emerald-900">{counts.completed}</div>
+              </div>
+              <div className="p-2.5 rounded-xl border border-rose-300 bg-white">
+                <div className="text-[11px] text-rose-700 font-medium">Quá hạn</div>
+                <div className="text-lg font-bold text-rose-700">{counts.overdue}</div>
+              </div>
+            </div>
+          )}
+
+          {/* Table */}
+          {!selectedAssignment ? (
+            <div className="p-8 text-center text-sm text-slate-500 border border-dashed border-slate-200 rounded-xl">
+              Chưa có bài tập nào để hiển thị tiến độ.
+            </div>
+          ) : rows.length === 0 ? (
+            <div className="p-8 text-center text-sm text-slate-500 border border-dashed border-slate-200 rounded-xl">
+              Không có học sinh mục tiêu nào khớp bộ lọc lớp hiện tại.
+            </div>
+          ) : (
+            <div className="border border-slate-200 rounded-xl overflow-hidden">
+              <table className="w-full text-left border-collapse">
+                <thead className="bg-slate-50 text-[11px] font-semibold uppercase tracking-wide text-slate-500 border-b border-slate-200">
+                  <tr>
+                    <th className="px-4 py-2.5">Học sinh</th>
+                    <th className="px-4 py-2.5">Trạng thái</th>
+                    <th className="px-4 py-2.5">Kết quả gần nhất</th>
+                    <th className="px-4 py-2.5">Ghi chú Redo</th>
+                    <th className="px-4 py-2.5 text-right">Thao tác nhanh</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 text-xs">
+                  {rows.map(({ student, status, latestSubmission, isOverdue }) => {
+                    const meta = PROGRESS_STATUS_META[status];
+                    const busy = latestSubmission
+                      ? updatingId === latestSubmission.id
+                      : false;
+                    return (
+                      <tr key={student.id} className="hover:bg-slate-50/70">
+                        <td className="px-4 py-3">
+                          <div className="font-semibold text-slate-900 flex items-center gap-1.5">
+                            {student.name}
+                            {student.is_demo_account && (
+                              <span className="px-1.5 py-0.5 text-[10px] rounded bg-violet-100 text-violet-800">
+                                Demo
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[11px] font-mono text-slate-400">
+                            PIN: {student.pin_code}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span
+                              className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium border ${meta.badgeClass}`}
+                            >
+                              {meta.shortLabel}
+                            </span>
+                            {isOverdue && (
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-600 text-white text-[10px] font-semibold">
+                                <Clock className="w-3 h-3" />
+                                Quá hạn
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3">
+                          {latestSubmission ? (
+                            <div>
+                              <span className="font-semibold text-slate-900">
+                                {latestSubmission.score_correct}/{latestSubmission.score_total}
+                              </span>
+                              <span className="text-slate-500 ml-1">
+                                (
+                                {latestSubmission.score_total > 0
+                                  ? Math.round(
+                                      (latestSubmission.score_correct /
+                                        latestSubmission.score_total) *
+                                        100
+                                    )
+                                  : 0}
+                                %)
+                              </span>
+                              <div className="text-[11px] text-slate-400">
+                                {new Date(latestSubmission.submitted_at).toLocaleString(
+                                  'vi-VN'
+                                )}
+                              </div>
+                            </div>
+                          ) : (
+                            <span className="text-slate-400">—</span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 max-w-[220px]">
+                          {latestSubmission?.redo_note ? (
+                            <div className="flex items-start gap-1 text-rose-700">
+                              <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                              <span className="line-clamp-2">{latestSubmission.redo_note}</span>
+                            </div>
+                          ) : (
+                            <span className="text-slate-400">—</span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          {latestSubmission ? (
+                            <div className="inline-flex items-center gap-1.5">
+                              {status !== 'completed' && (
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() => handleMarkCompleted(latestSubmission)}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 disabled:opacity-50"
+                                >
+                                  <CheckCircle2 className="w-3.5 h-3.5" />
+                                  Hoàn thành
+                                </button>
+                              )}
+                              {status !== 'needs_redo' && (
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() => {
+                                    setRedoModalSubmission({
+                                      submission: latestSubmission,
+                                      studentName: student.name,
+                                      assignmentTitle: selectedAssignment.title,
+                                    });
+                                    setRedoNoteInput(latestSubmission.redo_note ?? '');
+                                  }}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium bg-rose-50 text-rose-800 border border-rose-200 hover:bg-rose-100 disabled:opacity-50"
+                                >
+                                  <RotateCcw className="w-3.5 h-3.5" />
+                                  Cần sửa (Redo)
+                                </button>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="text-[11px] text-slate-400 italic">
+                              Đợi học sinh nộp
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </Modal>
+
+      {/* Redo feedback note modal */}
+      <Modal
+        open={Boolean(redoModalSubmission)}
+        onClose={() => setRedoModalSubmission(null)}
+        title="Yêu cầu Học sinh làm lại / sửa bài (Redo)"
+        subtitle={
+          redoModalSubmission
+            ? `${redoModalSubmission.studentName} · ${redoModalSubmission.assignmentTitle}`
+            : undefined
+        }
+        maxWidthClass="max-w-md"
+      >
+        <form onSubmit={handleConfirmNeedsRedo} className="space-y-3">
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              Lời nhắn gửi học sinh (hiển thị ngay ở Cổng Học sinh)
+            </label>
+            <textarea
+              rows={3}
+              value={redoNoteInput}
+              onChange={(e) => setRedoNoteInput(e.target.value)}
+              placeholder="VD: Em xem lại các câu Part 5 thì quá khứ đơn (Q104, Q109) và làm lại lượt 2 nhé!"
+              className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-rose-500"
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setRedoModalSubmission(null)}
+              className="px-3.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50"
+            >
+              Hủy
+            </button>
+            <button
+              type="submit"
+              disabled={Boolean(updatingId)}
+              className="px-4 py-1.5 text-xs font-semibold text-white bg-rose-600 rounded-lg hover:bg-rose-700 disabled:opacity-50"
+            >
+              Xác nhận Cần sửa (Redo)
+            </button>
+          </div>
+        </form>
+      </Modal>
+    </>
+  );
+};

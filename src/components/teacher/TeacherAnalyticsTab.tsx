@@ -1,8 +1,9 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   Award,
   Copy,
+  Edit3,
   FileSpreadsheet,
   MessageSquareShare,
   Plus,
@@ -26,12 +27,18 @@ import {
   YAxis,
 } from 'recharts';
 import {
+  AssignmentTrack,
   DrillPresetConfig,
   ScoreCheckpointRecord,
+  SpeedReadingAttemptRecord,
   StudentRecord,
+  TRACK_META,
   ToeicPart,
   WorkspaceSnapshot,
+  getClassColorOption,
 } from '../../types';
+import { speedReadingService } from '../../services/modules/speedReadingService';
+import { SpeedReadingProgressChart } from '../speed-reading/SpeedReadingProgressChart';
 import {
   buildStudentOverallZaloReport,
   computeGlobalErrorTagStats,
@@ -39,9 +46,14 @@ import {
 import { formatDateVi, getTodayDateString } from '../../utils/srs';
 import { Modal } from '../ui/Modal';
 import { WeaknessPrescriptionSection } from './WeaknessPrescriptionSection';
+import { StudentTrackProfileModal } from './classes/StudentTrackProfileModal';
 
 interface TeacherAnalyticsTabProps {
   workspace: WorkspaceSnapshot;
+  teacherId?: string;
+  selectedClassId?: string | 'all';
+  selectedTrack?: AssignmentTrack | 'all';
+  onReloadWorkspace?: () => Promise<void>;
   onUpsertStudent: (
     student: Omit<StudentRecord, 'id' | 'created_at'> & { id?: string }
   ) => Promise<void>;
@@ -53,21 +65,80 @@ interface TeacherAnalyticsTabProps {
 
 export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
   workspace,
+  teacherId,
+  selectedClassId = 'all',
+  selectedTrack = 'all',
+  onReloadWorkspace,
   onUpsertStudent,
   onAddCheckpoint,
   onCreateDrillFromPreset,
   onInspectPartErrors,
   onNotify,
 }) => {
+  const realStudents = useMemo(() => {
+    const base = workspace.students.filter((s) => !s.is_demo_account);
+    return base.filter((s) => {
+      if (selectedClassId !== 'all') {
+        const inClass = (workspace.classMembers ?? []).some(
+          (m) => m.class_id === selectedClassId && m.student_id === s.id
+        );
+        if (!inClass) return false;
+      }
+      if (
+        selectedTrack !== 'all' &&
+        selectedTrack !== 'speed_reading' &&
+        s.active_tracks &&
+        s.active_tracks.length > 0 &&
+        !s.active_tracks.includes(selectedTrack)
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [workspace.students, workspace.classMembers, selectedClassId, selectedTrack]);
+
+  const demoStudents = useMemo(
+    () => workspace.students.filter((s) => s.is_demo_account),
+    [workspace.students]
+  );
+
+  const visibleDefaultPool = realStudents.length > 0 ? realStudents : workspace.students;
+
   const [selectedStudentId, setSelectedStudentId] = useState(
-    workspace.students[0]?.id ?? ''
+    visibleDefaultPool[0]?.id ?? ''
   );
   const [studentModalOpen, setStudentModalOpen] = useState(false);
+  const [trackProfileModal, setTrackProfileModal] = useState<{
+    open: boolean;
+    student: StudentRecord | null;
+  }>({ open: false, student: null });
   const [cpModalOpen, setCpModalOpen] = useState(false);
   const [zaloModalOpen, setZaloModalOpen] = useState(false);
+  const [speedReadingAttempts, setSpeedReadingAttempts] = useState<
+    SpeedReadingAttemptRecord[]
+  >([]);
 
   const student =
-    workspace.students.find((s) => s.id === selectedStudentId) ?? workspace.students[0];
+    workspace.students.find((s) => s.id === selectedStudentId) ?? visibleDefaultPool[0];
+
+  useEffect(() => {
+    if (!student?.id) {
+      setSpeedReadingAttempts([]);
+      return;
+    }
+    let active = true;
+    speedReadingService
+      .fetchTeacherAttempts(student.id)
+      .then((list) => {
+        if (active) setSpeedReadingAttempts(list);
+      })
+      .catch(() => {
+        if (active) setSpeedReadingAttempts([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [student?.id]);
 
   // Student form state
   const [sName, setSName] = useState('');
@@ -225,11 +296,31 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
               onChange={(e) => setSelectedStudentId(e.target.value)}
               className="no-print px-3 py-1.5 text-sm font-semibold bg-white border border-slate-200 rounded-lg"
             >
-              {workspace.students.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name} (PIN: {s.pin_code})
-                </option>
-              ))}
+              {realStudents.length > 0 && (
+                <optgroup label={`Học sinh (${realStudents.length})`}>
+                  {realStudents.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name} (PIN: {s.pin_code})
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              {demoStudents.length > 0 && (
+                <optgroup label="Tài khoản Thử nghiệm (Demo)">
+                  {demoStudents.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      [Demo] {s.name} (PIN: {s.pin_code})
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              {realStudents.length === 0 && demoStudents.length === 0
+                ? workspace.students.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name} (PIN: {s.pin_code})
+                    </option>
+                  ))
+                : null}
             </select>
           ) : null}
         </div>
@@ -267,12 +358,26 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
             <Plus className="w-3.5 h-3.5" />
             <span>Ghi mốc điểm</span>
           </button>
+          {teacherId && onReloadWorkspace && student ? (
+            <button
+              type="button"
+              onClick={() => setTrackProfileModal({ open: true, student })}
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-lg hover:bg-indigo-100"
+            >
+              <Edit3 className="w-3.5 h-3.5" />
+              <span>Sửa hồ sơ / Đa mục tiêu</span>
+            </button>
+          ) : null}
           <button
             type="button"
             onClick={() => {
-              setSName('');
-              setSPin(String(Math.floor(1000 + Math.random() * 9000)));
-              setStudentModalOpen(true);
+              if (teacherId && onReloadWorkspace) {
+                setTrackProfileModal({ open: true, student: null });
+              } else {
+                setSName('');
+                setSPin(String(Math.floor(1000 + Math.random() * 9000)));
+                setStudentModalOpen(true);
+              }
             }}
             className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50"
           >
@@ -281,6 +386,101 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Multi-class & Multi-track summary strip */}
+      {student ? (
+        <div className="bg-white border border-slate-200 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-slate-500 font-medium">Lộ trình:</span>
+            {(student.active_tracks && student.active_tracks.length > 0
+              ? student.active_tracks
+              : (['toeic'] as const)
+            ).map((tr) => {
+              const meta = TRACK_META[tr];
+              return (
+                <span
+                  key={tr}
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-semibold border ${meta.badgeClass}`}
+                >
+                  <span className={`w-1.5 h-1.5 rounded-full ${meta.dotClass}`} />
+                  {meta.label}
+                </span>
+              );
+            })}
+
+            {(() => {
+              const memberClassIds = new Set(
+                (workspace.classMembers ?? [])
+                  .filter((m) => m.student_id === student.id)
+                  .map((m) => m.class_id)
+              );
+              const stuClasses = (workspace.classes ?? []).filter((c) =>
+                memberClassIds.has(c.id)
+              );
+              if (stuClasses.length === 0) return null;
+              return (
+                <>
+                  <span className="text-slate-300">|</span>
+                  <span className="text-slate-500 font-medium">Lớp:</span>
+                  {stuClasses.map((cls) => {
+                    const opt = getClassColorOption(cls.color);
+                    return (
+                      <span
+                        key={cls.id}
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-medium border ${opt.pillClass}`}
+                      >
+                        <span className={`w-1.5 h-1.5 rounded-full ${opt.dotClass}`} />
+                        {cls.name}
+                      </span>
+                    );
+                  })}
+                </>
+              );
+            })()}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3 text-slate-600">
+            {student.track_targets?.ielts && (
+              <span>
+                IELTS: <b>{student.track_targets.ielts.current_overall ?? '—'}</b> →{' '}
+                <b className="text-rose-700">
+                  {student.track_targets.ielts.target_overall ?? '—'}
+                </b>
+              </span>
+            )}
+            {student.track_targets?.thptqg && (
+              <span>
+                THPT QG: <b>{student.track_targets.thptqg.current_score ?? '—'}</b> →{' '}
+                <b className="text-emerald-700">
+                  {student.track_targets.thptqg.target_score ?? '—'}
+                </b>
+              </span>
+            )}
+            {student.track_targets?.communication && (
+              <span>
+                Giao tiếp: <b>{student.track_targets.communication.current_level}</b> →{' '}
+                <b>{student.track_targets.communication.target_goal}</b>
+              </span>
+            )}
+          </div>
+        </div>
+      ) : null}
+
+      {teacherId && onReloadWorkspace && (
+        <StudentTrackProfileModal
+          open={trackProfileModal.open}
+          onClose={() => setTrackProfileModal({ open: false, student: null })}
+          teacherId={teacherId}
+          student={trackProfileModal.student}
+          classes={workspace.classes ?? []}
+          classMembers={workspace.classMembers ?? []}
+          onSaved={async (saved) => {
+            await onReloadWorkspace();
+            setSelectedStudentId(saved.id);
+          }}
+          onNotify={onNotify}
+        />
+      )}
 
       {/* 4 KPI Cards */}
       {student ? (
@@ -463,6 +663,16 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Speed Reading Dual-Axis Chart (WPM & Comprehension %) */}
+      {student ? (
+        <div className="print-break-inside-avoid">
+          <SpeedReadingProgressChart
+            attempts={speedReadingAttempts}
+            title={`Tiến độ Đọc nhanh (WPM & % Hiểu bài) — ${student.name}`}
+          />
+        </div>
+      ) : null}
 
       {/* Add Student Modal */}
       <Modal

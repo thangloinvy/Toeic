@@ -1232,7 +1232,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
     <div
       className={`bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-2xs space-y-4 ${
         mode === 'review' || isReview
-          ? 'text-base [&_.text-sm]:!text-base [&_.text-xs]:!text-[15px] [&_.sm\\:text-sm]:!text-base [&_.sm\\:text-base]:!text-lg leading-relaxed'
+          ? 'reading-review-enlarged text-base leading-relaxed'
           : ''
       }`}
     >

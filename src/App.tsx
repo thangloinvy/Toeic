@@ -1,14 +1,38 @@
-import { useEffect, useState } from 'react';
-import { StudentExamPortal } from './components/student/StudentExamPortal';
-import { StudentHub } from './components/student/StudentHub';
-import { StudentVocabPortal } from './components/student/StudentVocabPortal';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { TeacherLogin } from './components/teacher/TeacherLogin';
-import { TeacherShell } from './components/teacher/TeacherShell';
 import { ToastContainer, ToastItem } from './components/ui/Toast';
 import { dataService } from './services/dataService';
 import { makeId } from './services/demoStore';
 import { TeacherProfile } from './types';
 import { navigateToPath, parseCurrentRoute } from './utils/routing';
+
+const TeacherShell = lazy(() =>
+  import('./components/teacher/TeacherShell').then((m) => ({
+    default: m.TeacherShell,
+  }))
+);
+const StudentHub = lazy(() =>
+  import('./components/student/StudentHub').then((m) => ({
+    default: m.StudentHub,
+  }))
+);
+const StudentExamPortal = lazy(() =>
+  import('./components/student/StudentExamPortal').then((m) => ({
+    default: m.StudentExamPortal,
+  }))
+);
+const StudentVocabPortal = lazy(() =>
+  import('./components/student/StudentVocabPortal').then((m) => ({
+    default: m.StudentVocabPortal,
+  }))
+);
+
+const PortalLoadingFallback = () => (
+  <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center gap-3 text-sm text-slate-600">
+    <div className="w-8 h-8 rounded-full border-3 border-indigo-200 border-t-indigo-600 animate-spin" />
+    <span>Đang tải giao diện học tập...</span>
+  </div>
+);
 
 export function App() {
   const [route, setRoute] = useState(() => parseCurrentRoute());
@@ -74,60 +98,62 @@ export function App() {
 
   return (
     <>
-      {route.portal === 'student_hub' ? (
-        <StudentHub
-          studentId={route.studentId}
-          bookId={route.bookId}
-          isPreviewMode={route.isPreview}
-          onOpenExam={handleOpenStudentPortal}
-          onGoToTeacherPortal={handleGoTeacherPortal}
-          onNotify={notify}
-        />
-      ) : route.portal === 'student_vocab' ? (
-        <StudentVocabPortal
-          studentId={route.studentId}
-          isPreviewMode={route.isPreview}
-          onGoToExamPortal={() => handleOpenStudentPortal('')}
-          onGoToTeacherPortal={handleGoTeacherPortal}
-          onNotify={notify}
-        />
-      ) : route.portal === 'student' ? (
-        <StudentExamPortal
-          assignmentCode={route.assignmentCode}
-          isPreviewMode={route.isPreview}
-          onGoToTeacherPortal={handleGoTeacherPortal}
-          onGoToStudentHub={handleOpenStudentHub}
-          onGoToVocabPortal={handleOpenStudentVocab}
-          onSelectAssignmentCode={(code) => handleOpenStudentPortal(code)}
-          onNotify={notify}
-        />
-      ) : checkingAuth ? (
-        <div className="min-h-screen bg-slate-50 flex items-center justify-center text-sm text-slate-500">
-          Đang khởi tạo hệ thống TOEIC 1-1 Coach...
-        </div>
-      ) : teacher ? (
-        <TeacherShell
-          teacher={teacher}
-          onSignOut={() => {
-            void dataService.signOutTeacher().then(() => {
-              setTeacher(null);
-              notify('Đã đăng xuất khỏi Cổng Giáo viên.', 'info');
-            });
-          }}
-          onOpenStudentLink={handleOpenStudentPortal}
-          onNotify={notify}
-        />
-      ) : (
-        <TeacherLogin
-          onLoginSuccess={(profile) => {
-            setTeacher(profile);
-            notify(`Xin chào ${profile.name}!`);
-          }}
-          onOpenStudentHub={handleOpenStudentHub}
-          onOpenStudentDemo={handleOpenStudentPortal}
-          onNotify={(m) => notify(m, 'info')}
-        />
-      )}
+      <Suspense fallback={<PortalLoadingFallback />}>
+        {route.portal === 'student_hub' ? (
+          <StudentHub
+            studentId={route.studentId}
+            bookId={route.bookId}
+            isPreviewMode={route.isPreview}
+            onOpenExam={handleOpenStudentPortal}
+            onGoToTeacherPortal={handleGoTeacherPortal}
+            onNotify={notify}
+          />
+        ) : route.portal === 'student_vocab' ? (
+          <StudentVocabPortal
+            studentId={route.studentId}
+            isPreviewMode={route.isPreview}
+            onGoToExamPortal={() => handleOpenStudentPortal('')}
+            onGoToTeacherPortal={handleGoTeacherPortal}
+            onNotify={notify}
+          />
+        ) : route.portal === 'student' ? (
+          <StudentExamPortal
+            assignmentCode={route.assignmentCode}
+            isPreviewMode={route.isPreview}
+            onGoToTeacherPortal={handleGoTeacherPortal}
+            onGoToStudentHub={handleOpenStudentHub}
+            onGoToVocabPortal={handleOpenStudentVocab}
+            onSelectAssignmentCode={(code) => handleOpenStudentPortal(code)}
+            onNotify={notify}
+          />
+        ) : checkingAuth ? (
+          <div className="min-h-screen bg-slate-50 flex items-center justify-center text-sm text-slate-500">
+            Đang khởi tạo hệ thống TOEIC 1-1 Coach...
+          </div>
+        ) : teacher ? (
+          <TeacherShell
+            teacher={teacher}
+            onSignOut={() => {
+              void dataService.signOutTeacher().then(() => {
+                setTeacher(null);
+                notify('Đã đăng xuất khỏi Cổng Giáo viên.', 'info');
+              });
+            }}
+            onOpenStudentLink={handleOpenStudentPortal}
+            onNotify={notify}
+          />
+        ) : (
+          <TeacherLogin
+            onLoginSuccess={(profile) => {
+              setTeacher(profile);
+              notify(`Xin chào ${profile.name}!`);
+            }}
+            onOpenStudentHub={handleOpenStudentHub}
+            onOpenStudentDemo={handleOpenStudentPortal}
+            onNotify={(m) => notify(m, 'info')}
+          />
+        )}
+      </Suspense>
 
       <ToastContainer
         toasts={toasts}

@@ -7,6 +7,28 @@ export interface GitHubReleaseAsset {
   sizeBytes: number;
 }
 
+export interface GitHubReleaseSummary {
+  tagName: string;
+  name: string;
+  publishedAt: string | null;
+  downloadBaseUrl: string;
+  assets: GitHubReleaseAsset[];
+}
+
+export const BASE64_MEDIA_BLOCK_MESSAGE =
+  'Để bảo vệ dung lượng Database (Supabase Free Tier), hệ thống không lưu trực tiếp file MP3/Video dạng Base64. Vui lòng upload audio lên GitHub Releases (chọn tag TOEIC / IELTS / Speaking) hoặc dán đường dẫn URL ngoài (https://...).';
+
+export function isBlockedBase64MediaUrl(url?: string | null): boolean {
+  const val = String(url ?? '').trim();
+  return /^data:(?:audio|video)\//i.test(val);
+}
+
+export function assertNoBase64MediaUrl(url?: string | null): void {
+  if (isBlockedBase64MediaUrl(url)) {
+    throw new Error(BASE64_MEDIA_BLOCK_MESSAGE);
+  }
+}
+
 export interface ParsedGitHubReleaseInput {
   owner: string;
   repo: string;
@@ -193,35 +215,79 @@ export async function fetchGitHubReleaseAudioAssets(
 }
 
 /**
- * Đọc file audio từ máy tính thành Data URL để phát trực tiếp ở cả Demo Sandbox & Supabase
- * mà không cần dịch vụ lưu trữ phụ. Giới hạn an toàn 8MB/file.
+ * Lấy danh sách tất cả các Release tags của repo GitHub để giáo viên phân loại & lọc
+ * theo từng kho audio (TOEIC, IELTS, Speaking Zalo...).
  */
-export function readAudioFileAsDataUrl(file: File): Promise<string> {
-  const MAX_BYTES = 8 * 1024 * 1024;
-  if (!file.type.startsWith('audio/') && !AUDIO_EXT_RE.test(file.name)) {
-    return Promise.reject(
-      new Error('Định dạng không hợp lệ. Vui lòng chọn file .mp3, .wav, .m4a, .ogg hoặc .aac.')
+export async function fetchGitHubReleasesList(
+  repoInput: string
+): Promise<GitHubReleaseSummary[]> {
+  const parsed = parseGitHubReleaseInput(repoInput);
+  if (!parsed) {
+    throw new Error(
+      'Địa chỉ GitHub chưa hợp lệ (VD: https://github.com/user/repo hoặc user/repo).'
     );
   }
-  if (file.size > MAX_BYTES) {
-    return Promise.reject(
-      new Error(
-        `File "${file.name}" lớn hơn 8MB (${(file.size / (1024 * 1024)).toFixed(
-          1
-        )}MB). Với file nặng, hãy tải lên GitHub Releases rồi dán link vào ô Audio.`
-      )
-    );
-  }
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string' && reader.result.startsWith('data:')) {
-        resolve(reader.result);
-      } else {
-        reject(new Error('Không thể đọc dữ liệu audio từ file.'));
-      }
-    };
-    reader.onerror = () => reject(new Error('Lỗi đọc file audio từ máy tính.'));
-    reader.readAsDataURL(file);
+
+  const endpoint = `https://api.github.com/repos/${parsed.owner}/${parsed.repo}/releases?per_page=30`;
+  const res = await fetch(endpoint, {
+    headers: { Accept: 'application/vnd.github+json' },
   });
+
+  if (res.status === 404) {
+    throw new Error(
+      'Không tìm thấy Repo hoặc chưa có GitHub Release nào được Public.'
+    );
+  }
+  if (!res.ok) {
+    throw new Error(`Không thể tải danh sách Release từ GitHub (HTTP ${res.status}).`);
+  }
+
+  const rawList = (await res.json()) as Array<{
+    tag_name?: string;
+    name?: string;
+    published_at?: string | null;
+    draft?: boolean;
+    assets?: Array<{
+      name?: string;
+      browser_download_url?: string;
+      size?: number;
+    }>;
+  }>;
+
+  if (!Array.isArray(rawList)) return [];
+
+  return rawList
+    .filter((rel) => !rel.draft && Boolean(rel.tag_name))
+    .map((rel) => {
+      const tagName = rel.tag_name!;
+      const assets: GitHubReleaseAsset[] = (rel.assets ?? [])
+        .filter((a) => a.name && a.browser_download_url && AUDIO_EXT_RE.test(a.name))
+        .map((a) => ({
+          name: a.name!,
+          downloadUrl: a.browser_download_url!,
+          sizeBytes: Number(a.size ?? 0),
+        }))
+        .sort((a, b) =>
+          a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' })
+        );
+
+      return {
+        tagName,
+        name: rel.name?.trim() || tagName,
+        publishedAt: rel.published_at ?? null,
+        downloadBaseUrl: buildGitHubReleaseDownloadBase(
+          parsed.owner,
+          parsed.repo,
+          tagName
+        ),
+        assets,
+      };
+    });
+}
+
+/**
+ * Đã vô hiệu hóa đọc file MP3 cục bộ sang Base64 để bảo vệ dung lượng Free Tier.
+ */
+export function readAudioFileAsDataUrl(_file: File): Promise<string> {
+  return Promise.reject(new Error(BASE64_MEDIA_BLOCK_MESSAGE));
 }

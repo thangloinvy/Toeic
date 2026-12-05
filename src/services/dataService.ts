@@ -104,6 +104,8 @@ import {
   saveDemoSnapshot,
   upsertDemoLibraryEntryInSnap,
 } from './demoStore';
+import { assertNoBase64MediaUrl } from './audioUrlService';
+import { classTrackService } from './modules/classTrackService';
 import { getSupabaseClient, isSupabaseConfigured } from './supabaseClient';
 
 export function getExamDraftStorageKey(code: string): string {
@@ -367,6 +369,7 @@ export const dataService = {
       rSectionsRes,
       rActivitiesRes,
       rSubsRes,
+      classData,
     ] = await Promise.all([
       sb.from('students').select('*').order('created_at', { ascending: true }),
       sb.from('score_checkpoints').select('*').order('recorded_at', { ascending: true }),
@@ -383,6 +386,7 @@ export const dataService = {
       sb.from('reading_sections').select('*').order('sort_order', { ascending: true }),
       sb.from('reading_activities').select('*').order('sort_order', { ascending: true }),
       sb.from('reading_submissions').select('*').order('updated_at', { ascending: false }),
+      classTrackService.fetchClassesAndMembers(),
     ]);
 
     const firstErr =
@@ -506,6 +510,8 @@ export const dataService = {
       readingSubmissions: rSubsRes.error
         ? []
         : ((rSubsRes.data ?? []) as ReadingSubmissionRecord[]),
+      classes: classData.classes,
+      classMembers: classData.classMembers,
     };
   },
 
@@ -670,6 +676,7 @@ export const dataService = {
       return { assignment: createdAssign, questions: createdQs };
     }
 
+    questions.forEach((q) => assertNoBase64MediaUrl(q.audio_url));
     const sb = getSupabaseClient()!;
     const assignPayload = {
       ...assignment,
@@ -682,12 +689,22 @@ export const dataService = {
       .insert(assignPayload)
       .select()
       .single();
-    if (assignErr && /(max_audio_replays|status|folder_id|pre_read_seconds)/i.test(assignErr.message)) {
+    if (
+      assignErr &&
+      /(max_audio_replays|status|folder_id|pre_read_seconds|track|module_type|target_class_ids|assigned_student_ids|due_at)/i.test(
+        assignErr.message
+      )
+    ) {
       const {
         max_audio_replays: _m,
         status: _s,
         folder_id: _f,
         pre_read_seconds: _p,
+        track: _tr,
+        module_type: _mt,
+        target_class_ids: _tc,
+        assigned_student_ids: _as,
+        due_at: _da,
         ...fallbackAssign
       } = assignPayload;
       const retry = await sb.from('assignments').insert(fallbackAssign).select().single();
@@ -772,6 +789,7 @@ export const dataService = {
       return { assignment: updatedAssign, questions: updatedQs };
     }
 
+    questions.forEach((q) => assertNoBase64MediaUrl(q.audio_url));
     const sb = getSupabaseClient()!;
     const updateAssignPayload = {
       code: normalizedCode,
@@ -779,6 +797,11 @@ export const dataService = {
       type: assignment.type,
       status: assignment.status ?? 'published',
       folder_id: assignment.folder_id ?? null,
+      track: assignment.track ?? 'toeic',
+      module_type: assignment.module_type ?? 'standard_exam',
+      target_class_ids: assignment.target_class_ids ?? [],
+      assigned_student_ids: assignment.assigned_student_ids ?? [],
+      due_at: assignment.due_at ?? null,
       time_limit_minutes: assignment.time_limit_minutes,
       show_result_immediately: assignment.show_result_immediately,
       max_audio_replays: assignment.max_audio_replays ?? null,
@@ -792,12 +815,22 @@ export const dataService = {
       .eq('teacher_id', teacherId)
       .select()
       .single();
-    if (assignErr && /(max_audio_replays|status|folder_id|pre_read_seconds)/i.test(assignErr.message)) {
+    if (
+      assignErr &&
+      /(max_audio_replays|status|folder_id|pre_read_seconds|track|module_type|target_class_ids|assigned_student_ids|due_at)/i.test(
+        assignErr.message
+      )
+    ) {
       const {
         max_audio_replays: _m,
         status: _s,
         folder_id: _f,
         pre_read_seconds: _p,
+        track: _tr,
+        module_type: _mt,
+        target_class_ids: _tc,
+        assigned_student_ids: _as,
+        due_at: _da,
         ...fallbackAssign
       } = updateAssignPayload;
       const retry = await sb

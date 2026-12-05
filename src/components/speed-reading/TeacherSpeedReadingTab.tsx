@@ -1,0 +1,1195 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  ArrowDown,
+  ArrowUp,
+  BookOpen,
+  CheckSquare,
+  Edit3,
+  Eye,
+  FileText,
+  Maximize2,
+  Plus,
+  Save,
+  Search,
+  Sparkles,
+  Square,
+  Target,
+  Trash2,
+  Zap,
+} from 'lucide-react';
+import {
+  AssignmentTrack,
+  CEFR_LEVELS,
+  CefrLevel,
+  ClassMemberRecord,
+  ClassRecord,
+  DEFAULT_ENABLED_MODES,
+  DEFAULT_PACER_CONFIG,
+  SPEED_READING_MODE_META,
+  SpeedReadingComprehensionQuestion,
+  SpeedReadingEnabledModes,
+  SpeedReadingModeId,
+  SpeedReadingPacerConfig,
+  SpeedReadingScanItem,
+  SpeedReadingTaskRecord,
+  SpeedReadingTaskStatus,
+  SpeedReadingTrack,
+  StudentRecord,
+  TRACK_META,
+  getClassColorOption,
+} from '../../types';
+import { speedReadingService } from '../../services/modules/speedReadingService';
+import {
+  countEnglishWords,
+  getActiveSequence,
+  parseSpeedReadingQuickImport,
+  splitIntoSentences,
+} from '../../utils/speedReadingEngine';
+import { ConfirmModal } from '../ui/ConfirmModal';
+import { Modal } from '../ui/Modal';
+import { ClassroomProjectorModal } from './ClassroomProjectorModal';
+import { SpeedReadingPlayer } from './SpeedReadingPlayer';
+
+interface TeacherSpeedReadingTabProps {
+  teacherId: string;
+  classes: ClassRecord[];
+  classMembers: ClassMemberRecord[];
+  students: StudentRecord[];
+  selectedClassId?: string | 'all';
+  selectedTrack?: AssignmentTrack | 'all';
+  onNotify: (msg: string, type?: 'success' | 'info' | 'error') => void;
+}
+
+const QUICK_IMPORT_TEMPLATE = `Title: The Rise of Remote Collaboration
+Topic: Workplace Technology
+Level: B2
+Track: ielts
+
+=== PASSAGE ===
+Remote collaboration tools have transformed how global teams communicate across time zones. Instead of waiting days for email replies, engineers can now resolve design conflicts within minutes using shared whiteboards.
+
+However, researchers warn that constant notifications reduce deep focus time by nearly thirty percent. Forward-thinking companies therefore schedule quiet morning blocks during which non-urgent messages are paused.
+
+=== QUIZ ===
+1. What is the main benefit of shared whiteboards mentioned in paragraph 1?
+A. They replace all meetings permanently.
+B. They help global teams solve design conflicts much faster.
+C. They eliminate time zone differences.
+D. They automatically write engineering reports.
+Answer: B
+Explanation: Đoạn 1 nêu kỹ sư giải quyết xung đột thiết kế chỉ trong vài phút nhờ bảng trắng dùng chung.
+
+2. Why do some companies introduce quiet morning blocks?
+A. To save internet bandwidth.
+B. To protect employees' deep focus time from frequent notifications.
+C. To shorten total working hours.
+D. To encourage employees to answer more emails.
+Answer: B
+Explanation: Đoạn 2 chỉ ra thông báo liên tục làm giảm 30% sự tập trung sâu.
+
+=== SCAN ===
+1. Tìm câu nêu tỷ lệ phần trăm thời gian tập trung sâu bị sụt giảm vì thông báo. [20s] -> "nearly thirty percent" | Câu 3 đề cập nearly thirty percent.
+2. Tìm câu giải thích cách các công ty tiên phong giữ sự yên tĩnh buổi sáng. [20s] -> Sentence 4 | Câu cuối nêu quiet morning blocks.`;
+
+export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
+  teacherId,
+  classes,
+  classMembers,
+  students,
+  selectedClassId = 'all',
+  selectedTrack = 'all',
+  onNotify,
+}) => {
+  const [tasks, setTasks] = useState<SpeedReadingTaskRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [searchQuery, setSearchQuery] = useState('');
+
+  // Active Projector / Preview Player / Delete state
+  const [projectorTask, setProjectorTask] = useState<SpeedReadingTaskRecord | null>(null);
+  const [previewTask, setPreviewTask] = useState<SpeedReadingTaskRecord | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<SpeedReadingTaskRecord | null>(null);
+
+  // Composer Modal state
+  const [composerOpen, setComposerOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [title, setTitle] = useState('');
+  const [topic, setTopic] = useState('');
+  const [cefrLevel, setCefrLevel] = useState<CefrLevel>('B1');
+  const [track, setTrack] = useState<SpeedReadingTrack>('general');
+  const [status, setStatus] = useState<SpeedReadingTaskStatus>('published');
+  const [passageText, setPassageText] = useState('');
+  const [enabledModes, setEnabledModes] = useState<SpeedReadingEnabledModes>({
+    ...DEFAULT_ENABLED_MODES,
+  });
+  const [pacerConfig, setPacerConfig] = useState<SpeedReadingPacerConfig>({
+    ...DEFAULT_PACER_CONFIG,
+  });
+  const [quizList, setQuizList] = useState<SpeedReadingComprehensionQuestion[]>([]);
+  const [scanList, setScanList] = useState<SpeedReadingScanItem[]>([]);
+  const [targetClassIds, setTargetClassIds] = useState<string[]>([]);
+  const [assignedStudentIds, setAssignedStudentIds] = useState<string[]>([]);
+  const [allowSelfPractice, setAllowSelfPractice] = useState(true);
+  const [dueAt, setDueAt] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  // Quick Import panel state
+  const [quickImportOpen, setQuickImportOpen] = useState(false);
+  const [quickImportRaw, setQuickImportRaw] = useState('');
+  const [activeScanPickerIdx, setActiveScanPickerIdx] = useState<number>(0);
+
+  const loadTasks = async () => {
+    setLoading(true);
+    try {
+      const list = await speedReadingService.fetchTeacherTasks(teacherId);
+      setTasks(list);
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : 'Không thể tải danh sách bài Đọc nhanh.',
+        'error'
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadTasks();
+  }, [teacherId]);
+
+  const realStudents = useMemo(
+    () => students.filter((s) => !s.is_demo_account),
+    [students]
+  );
+
+  const selectedClassMemberIds = useMemo(() => {
+    if (selectedClassId === 'all') return null;
+    return new Set(
+      classMembers
+        .filter((m) => m.class_id === selectedClassId)
+        .map((m) => m.student_id)
+    );
+  }, [classMembers, selectedClassId]);
+
+  const filteredTasks = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return tasks.filter((t) => {
+      if (
+        selectedTrack !== 'all' &&
+        selectedTrack !== 'speed_reading' &&
+        t.track !== selectedTrack
+      ) {
+        return false;
+      }
+      if (selectedClassId !== 'all' && selectedClassMemberIds) {
+        const hitClass = t.target_class_ids.includes(selectedClassId);
+        const hitStu = t.assigned_student_ids.some((sid) =>
+          selectedClassMemberIds.has(sid)
+        );
+        const isGlobal =
+          t.target_class_ids.length === 0 && t.assigned_student_ids.length === 0;
+        if (!hitClass && !hitStu && !isGlobal) return false;
+      }
+      if (q) {
+        const hay = `${t.title} ${t.topic} ${t.cefr_level}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [tasks, selectedTrack, selectedClassId, selectedClassMemberIds, searchQuery]);
+
+  const openCreateComposer = () => {
+    setEditingId(null);
+    setTitle('');
+    setTopic('');
+    setCefrLevel('B1');
+    setTrack(
+      selectedTrack !== 'all' && selectedTrack !== 'speed_reading'
+        ? selectedTrack
+        : 'general'
+    );
+    setStatus('published');
+    setPassageText('');
+    setEnabledModes({ ...DEFAULT_ENABLED_MODES });
+    setPacerConfig({ ...DEFAULT_PACER_CONFIG });
+    setQuizList([]);
+    setScanList([]);
+    setTargetClassIds(selectedClassId !== 'all' ? [selectedClassId] : []);
+    setAssignedStudentIds([]);
+    setAllowSelfPractice(true);
+    setDueAt('');
+    setQuickImportOpen(false);
+    setComposerOpen(true);
+  };
+
+  const openEditComposer = (task: SpeedReadingTaskRecord) => {
+    setEditingId(task.id);
+    setTitle(task.title);
+    setTopic(task.topic);
+    setCefrLevel(task.cefr_level);
+    setTrack(task.track);
+    setStatus(task.status);
+    setPassageText(task.passage_text);
+    setEnabledModes({ ...task.enabled_modes });
+    setPacerConfig({ ...task.pacer_config });
+    setQuizList([...task.comprehension_questions]);
+    setScanList([...task.scan_items]);
+    setTargetClassIds([...task.target_class_ids]);
+    setAssignedStudentIds([...task.assigned_student_ids]);
+    setAllowSelfPractice(task.allow_self_practice);
+    setDueAt(task.due_at ? task.due_at.slice(0, 16) : '');
+    setQuickImportOpen(false);
+    setComposerOpen(true);
+  };
+
+  const toggleMode = (mode: SpeedReadingModeId) => {
+    setEnabledModes((prev) => {
+      const nextVal = !prev[mode];
+      const next = { ...prev, [mode]: nextVal };
+      if (nextVal && !next.sequence_order.includes(mode)) {
+        next.sequence_order = [...next.sequence_order, mode];
+      }
+      return next;
+    });
+  };
+
+  const moveModeOrder = (mode: SpeedReadingModeId, direction: -1 | 1) => {
+    setEnabledModes((prev) => {
+      const order = [...prev.sequence_order];
+      const idx = order.indexOf(mode);
+      if (idx < 0) return prev;
+      const targetIdx = idx + direction;
+      if (targetIdx < 0 || targetIdx >= order.length) return prev;
+      [order[idx], order[targetIdx]] = [order[targetIdx], order[idx]];
+      return { ...prev, sequence_order: order };
+    });
+  };
+
+  const sentences = useMemo(() => splitIntoSentences(passageText), [passageText]);
+  const liveWordCount = useMemo(() => countEnglishWords(passageText), [passageText]);
+
+  const handleRunQuickImport = () => {
+    const parsed = parseSpeedReadingQuickImport(quickImportRaw);
+    setTitle(parsed.title);
+    setTopic(parsed.topic);
+    setCefrLevel(parsed.cefr_level);
+    setTrack(parsed.track);
+    setPassageText(parsed.passage_text);
+    if (parsed.comprehension_questions.length > 0) {
+      setQuizList(parsed.comprehension_questions);
+    }
+    if (parsed.scan_items.length > 0) {
+      setScanList(parsed.scan_items);
+    }
+    if (parsed.warnings.length > 0) {
+      onNotify(parsed.warnings[0], 'info');
+    } else {
+      onNotify(
+        `Đã nhận diện ${parsed.word_count} từ, ${parsed.comprehension_questions.length} câu Quiz, ${parsed.scan_items.length} câu Scan!`,
+        'success'
+      );
+    }
+    setQuickImportOpen(false);
+  };
+
+  const handleSaveTask = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!title.trim() || !passageText.trim()) {
+      onNotify('Vui lòng nhập Tiêu đề và Đoạn văn tiếng Anh.', 'error');
+      return;
+    }
+    const activeModes = getActiveSequence(enabledModes);
+    if (activeModes.length === 0) {
+      onNotify('Vui lòng bật ít nhất 1 trong 3 chế độ luyện tập.', 'error');
+      return;
+    }
+
+    setSaving(true);
+    try {
+      await speedReadingService.upsertTask(teacherId, {
+        id: editingId ?? undefined,
+        title,
+        topic,
+        cefr_level: cefrLevel,
+        track,
+        status,
+        passage_text: passageText,
+        enabled_modes: enabledModes,
+        pacer_config: pacerConfig,
+        comprehension_questions: quizList.filter((q) => q.question.trim()),
+        scan_items: scanList.filter((s) => s.prompt.trim()),
+        target_class_ids: targetClassIds,
+        assigned_student_ids: assignedStudentIds,
+        allow_self_practice: allowSelfPractice,
+        due_at: dueAt ? new Date(dueAt).toISOString() : null,
+      });
+      await loadTasks();
+      setComposerOpen(false);
+      onNotify(
+        editingId ? 'Đã cập nhật bài Đọc nhanh.' : 'Đã tạo bài Đọc nhanh mới!',
+        'success'
+      );
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : 'Không thể lưu bài Đọc nhanh.',
+        'error'
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    try {
+      await speedReadingService.deleteTask(deleteTarget.id);
+      await loadTasks();
+      onNotify(`Đã xóa bài "${deleteTarget.title}".`, 'info');
+      setDeleteTarget(null);
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : 'Không thể xóa bài Đọc nhanh.',
+        'error'
+      );
+    }
+  };
+
+  const activeClasses = classes.filter((c) => !c.is_archived);
+
+  if (previewTask) {
+    return (
+      <div className="space-y-4">
+        <div className="px-4 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-xs font-semibold text-amber-900 flex items-center justify-between">
+          <span>
+            Đang xem thử bài Đọc nhanh với tư cách Học sinh (Preview Zero-Write — không lưu vào DB)
+          </span>
+          <button
+            type="button"
+            onClick={() => setPreviewTask(null)}
+            className="underline font-bold"
+          >
+            Đóng xem thử
+          </button>
+        </div>
+        <SpeedReadingPlayer
+          task={previewTask}
+          studentId="preview-teacher"
+          pinCode=""
+          isPreviewMode={true}
+          onExit={() => setPreviewTask(null)}
+          onNotify={onNotify}
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-5">
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold text-slate-900 tracking-tight flex items-center gap-2">
+            <Zap className="w-5 h-5 text-indigo-600" />
+            <span>Trạm Luyện Đọc Nhanh 3-trong-1 (Speed Reading Lab)</span>
+          </h1>
+          <p className="text-sm text-slate-500 mt-0.5">
+            Trình chiếu nhịp mắt trực tiếp trên lớp hoặc giao bài tập về nhà đo WPM thực tế + Skim/Scan
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={openCreateComposer}
+          className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700"
+        >
+          <Plus className="w-4 h-4" />
+          <span>Soạn bài Đọc nhanh mới</span>
+        </button>
+      </div>
+
+      {/* Search bar */}
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="relative flex-1 min-w-[240px] max-w-md">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Tìm theo tiêu đề, chủ đề, trình độ CEFR..."
+            className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          />
+        </div>
+      </div>
+
+      {/* Tasks grid */}
+      {loading ? (
+        <div className="bg-white border border-slate-200 rounded-xl p-10 text-center text-sm text-slate-500">
+          Đang tải danh sách bài Đọc nhanh...
+        </div>
+      ) : filteredTasks.length === 0 ? (
+        <div className="bg-white border border-dashed border-slate-300 rounded-2xl p-10 text-center space-y-3">
+          <BookOpen className="w-8 h-8 text-indigo-500 mx-auto" />
+          <div className="text-sm font-bold text-slate-900">
+            Chưa có bài Đọc nhanh nào khớp bộ lọc hiện tại
+          </div>
+          <p className="text-xs text-slate-500 max-w-md mx-auto">
+            Bấm "Soạn bài Đọc nhanh mới" để tạo hoặc dán nhanh bài từ Text/Markdown/JSON trong vài giây.
+          </p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          {filteredTasks.map((t) => {
+            const seq = getActiveSequence(t.enabled_modes);
+            const trackMeta = TRACK_META[t.track] ?? TRACK_META.general;
+            return (
+              <div
+                key={t.id}
+                className="bg-white border border-slate-200 rounded-2xl p-5 flex flex-col justify-between gap-4 shadow-2xs"
+              >
+                <div className="space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[11px] font-bold border ${trackMeta.badgeClass}`}
+                      >
+                        {trackMeta.label}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[11px] font-bold">
+                        {t.cefr_level}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-800 text-[11px] font-bold tabular-nums">
+                        {t.word_count} từ · Mục tiêu {t.pacer_config?.target_wpm ?? 220} WPM
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => openEditComposer(t)}
+                        className="p-1.5 rounded-lg text-slate-500 hover:text-indigo-700 hover:bg-indigo-50"
+                        title="Chỉnh sửa bài"
+                      >
+                        <Edit3 className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDeleteTarget(t)}
+                        className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                        title="Xóa bài"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <h3 className="text-base font-extrabold text-slate-900">{t.title}</h3>
+                    {t.topic && (
+                      <div className="text-xs text-slate-500 mt-0.5">Chủ đề: {t.topic}</div>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {seq.map((m, idx) => (
+                      <span
+                        key={m}
+                        className={`px-2 py-0.5 rounded-md text-[11px] font-semibold border ${SPEED_READING_MODE_META[m].badgeClass}`}
+                      >
+                        {idx + 1}. {SPEED_READING_MODE_META[m].shortLabel}
+                      </span>
+                    ))}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
+                    <span>Quiz: <b>{t.comprehension_questions.length}</b> câu</span>
+                    <span>•</span>
+                    <span>Skim/Scan: <b>{t.scan_items.length}</b> thử thách</span>
+                    {t.allow_self_practice && (
+                      <>
+                        <span>•</span>
+                        <span className="text-emerald-700 font-semibold">Mở Tự luyện</span>
+                      </>
+                    )}
+                    {t.due_at && (
+                      <>
+                        <span>•</span>
+                        <span>Hạn: {new Date(t.due_at).toLocaleString('vi-VN')}</span>
+                      </>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-slate-100">
+                  <button
+                    type="button"
+                    onClick={() => setProjectorTask(t)}
+                    className="flex-1 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white"
+                  >
+                    <Maximize2 className="w-3.5 h-3.5" />
+                    <span>Trình chiếu trên lớp</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewTask(t)}
+                    className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-amber-50 text-amber-900 border border-amber-200 hover:bg-amber-100"
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    <span>Xem thử</span>
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Full Composer Modal */}
+      <Modal
+        open={composerOpen}
+        onClose={() => setComposerOpen(false)}
+        title={editingId ? 'Chỉnh sửa bài Đọc nhanh 3-trong-1' : 'Soạn bài Đọc nhanh mới'}
+        subtitle="Bật 1, 2 hoặc cả 3 chế độ thành chuỗi liên hoàn · Click trực tiếp vào câu để tạo đáp án Skim/Scan."
+        maxWidthClass="max-w-5xl"
+      >
+        <form onSubmit={handleSaveTask} className="space-y-5">
+          {/* Smart Quick Import Panel */}
+          <div className="rounded-xl border border-indigo-200 bg-indigo-50/50 p-3.5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-bold text-indigo-900">
+                <Sparkles className="w-4 h-4 text-indigo-600" />
+                <span>Nhập nhanh thông minh (Text / Markdown / JSON)</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setQuickImportOpen((o) => !o)}
+                className="px-3 py-1 rounded-lg text-xs font-semibold bg-white border border-indigo-200 text-indigo-700 hover:bg-indigo-100"
+              >
+                {quickImportOpen ? 'Thu gọn khung nhập nhanh' : 'Mở khung dán nhanh'}
+              </button>
+            </div>
+
+            {quickImportOpen && (
+              <div className="space-y-2.5">
+                <textarea
+                  rows={8}
+                  value={quickImportRaw}
+                  onChange={(e) => setQuickImportRaw(e.target.value)}
+                  placeholder="Dán JSON hoặc Text có === PASSAGE ===, === QUIZ ===, === SCAN ===..."
+                  className="w-full px-3 py-2 text-xs font-mono bg-white border border-indigo-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setQuickImportRaw(QUICK_IMPORT_TEMPLATE)}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium bg-white border border-slate-200 text-slate-700 hover:bg-slate-50"
+                  >
+                    <FileText className="w-3.5 h-3.5" />
+                    <span>Dán mẫu nhanh để thử</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleRunQuickImport}
+                    className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 text-white hover:bg-indigo-700"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>Phân tích &amp; Điền vào form</span>
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Basic Metadata */}
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+            <div className="sm:col-span-5">
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Tiêu đề bài đọc *
+              </label>
+              <input
+                type="text"
+                required
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="VD: Urban Vertical Farming"
+                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+              />
+            </div>
+            <div className="sm:col-span-3">
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Chủ đề (Topic)
+              </label>
+              <input
+                type="text"
+                value={topic}
+                onChange={(e) => setTopic(e.target.value)}
+                placeholder="VD: Environment"
+                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-medium text-slate-700 mb-1">CEFR</label>
+              <select
+                value={cefrLevel}
+                onChange={(e) => setCefrLevel(e.target.value as CefrLevel)}
+                className="w-full px-2.5 py-2 text-sm border border-slate-200 rounded-lg bg-white"
+              >
+                {CEFR_LEVELS.map((lv) => (
+                  <option key={lv} value={lv}>
+                    {lv}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Mục tiêu
+              </label>
+              <select
+                value={track}
+                onChange={(e) => setTrack(e.target.value as SpeedReadingTrack)}
+                className="w-full px-2.5 py-2 text-sm border border-slate-200 rounded-lg bg-white"
+              >
+                <option value="ielts">IELTS</option>
+                <option value="thptqg">THPT QG</option>
+                <option value="toeic">TOEIC</option>
+                <option value="communication">Giao tiếp</option>
+                <option value="general">Tổng hợp</option>
+              </select>
+            </div>
+          </div>
+
+          {/* 3 Modes Toggle & Sequence */}
+          <div className="p-4 rounded-xl border border-slate-200 bg-slate-50 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-bold text-slate-800">
+                Bật/tắt &amp; Sắp xếp thứ tự chuỗi chế độ
+              </span>
+              <div className="flex flex-wrap items-center gap-3 text-xs">
+                <label className="flex items-center gap-1.5">
+                  <span>Initial WPM:</span>
+                  <input
+                    type="number"
+                    min={80}
+                    max={400}
+                    step={10}
+                    value={pacerConfig.initial_wpm}
+                    onChange={(e) =>
+                      setPacerConfig((p) => ({
+                        ...p,
+                        initial_wpm: Number(e.target.value) || 150,
+                      }))
+                    }
+                    className="w-16 px-2 py-1 border border-slate-200 rounded bg-white"
+                  />
+                </label>
+                <label className="flex items-center gap-1.5">
+                  <span>Target WPM:</span>
+                  <input
+                    type="number"
+                    min={100}
+                    max={450}
+                    step={10}
+                    value={pacerConfig.target_wpm}
+                    onChange={(e) =>
+                      setPacerConfig((p) => ({
+                        ...p,
+                        target_wpm: Number(e.target.value) || 220,
+                      }))
+                    }
+                    className="w-16 px-2 py-1 border border-slate-200 rounded bg-white"
+                  />
+                </label>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              {enabledModes.sequence_order.map((mode, idx) => {
+                const enabled = enabledModes[mode];
+                const meta = SPEED_READING_MODE_META[mode];
+                return (
+                  <div
+                    key={mode}
+                    className={`flex items-center justify-between gap-3 p-2.5 rounded-xl border ${
+                      enabled
+                        ? 'bg-white border-indigo-200'
+                        : 'bg-slate-100/70 border-slate-200 opacity-65'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => toggleMode(mode)}
+                      className="flex items-center gap-2 text-left flex-1"
+                    >
+                      {enabled ? (
+                        <CheckSquare className="w-4 h-4 text-indigo-600 shrink-0" />
+                      ) : (
+                        <Square className="w-4 h-4 text-slate-400 shrink-0" />
+                      )}
+                      <div>
+                        <div className="text-xs font-bold text-slate-900">{meta.title}</div>
+                        <div className="text-[11px] text-slate-500">{meta.description}</div>
+                      </div>
+                    </button>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        disabled={idx === 0}
+                        onClick={() => moveModeOrder(mode, -1)}
+                        className="p-1 rounded hover:bg-slate-100 disabled:opacity-30"
+                        title="Đưa lên trước"
+                      >
+                        <ArrowUp className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={idx === enabledModes.sequence_order.length - 1}
+                        onClick={() => moveModeOrder(mode, 1)}
+                        className="p-1 rounded hover:bg-slate-100 disabled:opacity-30"
+                        title="Đưa xuống sau"
+                      >
+                        <ArrowDown className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Passage Text */}
+          <div>
+            <div className="flex items-center justify-between mb-1">
+              <label className="text-xs font-medium text-slate-700">
+                Đoạn văn tiếng Anh *
+              </label>
+              <span className="text-xs font-semibold text-indigo-700 tabular-nums">
+                {liveWordCount} từ · {sentences.length} câu
+              </span>
+            </div>
+            <textarea
+              rows={6}
+              required
+              value={passageText}
+              onChange={(e) => setPassageText(e.target.value)}
+              placeholder="Dán đoạn văn tiếng Anh vào đây (có thể chia nhiều đoạn bằng xuống dòng)..."
+              className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg leading-relaxed"
+            />
+          </div>
+
+          {/* Comprehension Quiz Builder */}
+          {enabledModes.timed_wpm && (
+            <div className="p-4 rounded-xl border border-emerald-200 bg-emerald-50/40 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-emerald-900">
+                  Câu hỏi trắc nghiệm ý chính (Đóng văn bản - {quizList.length} câu)
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setQuizList((prev) => [
+                      ...prev,
+                      {
+                        id: `q-${Date.now()}-${prev.length}`,
+                        question: '',
+                        options: { A: '', B: '', C: '', D: '' },
+                        correct_option: 'A',
+                        explanation: '',
+                      },
+                    ])
+                  }
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-600 text-white hover:bg-emerald-700"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  Thêm câu Quiz
+                </button>
+              </div>
+
+              {quizList.map((q, qIdx) => (
+                <div
+                  key={q.id}
+                  className="p-3 rounded-xl bg-white border border-emerald-200 space-y-2"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-slate-700">
+                      Câu {qIdx + 1}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setQuizList((prev) => prev.filter((_, idx) => idx !== qIdx))
+                      }
+                      className="text-xs text-rose-600 hover:underline"
+                    >
+                      Xóa
+                    </button>
+                  </div>
+                  <input
+                    type="text"
+                    value={q.question}
+                    onChange={(e) =>
+                      setQuizList((prev) =>
+                        prev.map((item, idx) =>
+                          idx === qIdx ? { ...item, question: e.target.value } : item
+                        )
+                      )
+                    }
+                    placeholder="Nhập câu hỏi nắm ý chính..."
+                    className="w-full px-3 py-1.5 text-xs border border-slate-200 rounded-lg"
+                  />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {(['A', 'B', 'C', 'D'] as const).map((opt) => (
+                      <div key={opt} className="flex items-center gap-1.5">
+                        <input
+                          type="radio"
+                          name={`quiz-ans-${q.id}`}
+                          checked={q.correct_option === opt}
+                          onChange={() =>
+                            setQuizList((prev) =>
+                              prev.map((item, idx) =>
+                                idx === qIdx ? { ...item, correct_option: opt } : item
+                              )
+                            )
+                          }
+                        />
+                        <span className="text-xs font-bold">{opt}.</span>
+                        <input
+                          type="text"
+                          value={q.options[opt]}
+                          onChange={(e) =>
+                            setQuizList((prev) =>
+                              prev.map((item, idx) =>
+                                idx === qIdx
+                                  ? {
+                                      ...item,
+                                      options: { ...item.options, [opt]: e.target.value },
+                                    }
+                                  : item
+                              )
+                            )
+                          }
+                          placeholder={`Đáp án ${opt}`}
+                          className="flex-1 px-2.5 py-1 text-xs border border-slate-200 rounded"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                  <input
+                    type="text"
+                    value={q.explanation ?? ''}
+                    onChange={(e) =>
+                      setQuizList((prev) =>
+                        prev.map((item, idx) =>
+                          idx === qIdx ? { ...item, explanation: e.target.value } : item
+                        )
+                      )
+                    }
+                    placeholder="Giải thích ngắn (tùy chọn)..."
+                    className="w-full px-2.5 py-1 text-xs border border-slate-200 rounded"
+                  />
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Skim & Scan Builder with Click-to-Select Sentence Picker */}
+          {enabledModes.skim_scan && (
+            <div className="p-4 rounded-xl border border-amber-200 bg-amber-50/40 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-amber-950">
+                  Thử thách Skim &amp; Scan ({scanList.length} câu — Click chọn câu trực tiếp ở dưới)
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nextIdx = scanList.length;
+                    setScanList((prev) => [
+                      ...prev,
+                      {
+                        id: `scan-${Date.now()}-${prev.length}`,
+                        prompt: '',
+                        target_sentence_index: 0,
+                        time_limit_seconds: 20,
+                        explanation: '',
+                      },
+                    ]);
+                    setActiveScanPickerIdx(nextIdx);
+                  }}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-amber-600 text-white hover:bg-amber-700"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  Thêm câu Scan
+                </button>
+              </div>
+
+              {scanList.map((sc, sIdx) => (
+                <div
+                  key={sc.id}
+                  onClick={() => setActiveScanPickerIdx(sIdx)}
+                  className={`p-3 rounded-xl bg-white border space-y-2 cursor-pointer ${
+                    activeScanPickerIdx === sIdx
+                      ? 'border-amber-500 ring-1 ring-amber-300'
+                      : 'border-amber-200'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-amber-900 flex items-center gap-1.5">
+                      <Target className="w-3.5 h-3.5" />
+                      Câu Scan {sIdx + 1} → Đang chọn: Câu [{sc.target_sentence_index + 1}]
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <label className="text-[11px] flex items-center gap-1">
+                        Giây:
+                        <input
+                          type="number"
+                          min={5}
+                          max={90}
+                          value={sc.time_limit_seconds}
+                          onChange={(e) =>
+                            setScanList((prev) =>
+                              prev.map((item, idx) =>
+                                idx === sIdx
+                                  ? {
+                                      ...item,
+                                      time_limit_seconds:
+                                        Math.max(5, Number(e.target.value) || 20),
+                                    }
+                                  : item
+                              )
+                            )
+                          }
+                          className="w-14 px-1.5 py-0.5 border border-slate-200 rounded"
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        onClick={(ev) => {
+                          ev.stopPropagation();
+                          setScanList((prev) => prev.filter((_, idx) => idx !== sIdx));
+                        }}
+                        className="text-xs text-rose-600 hover:underline"
+                      >
+                        Xóa
+                      </button>
+                    </div>
+                  </div>
+
+                  <input
+                    type="text"
+                    value={sc.prompt}
+                    onChange={(e) =>
+                      setScanList((prev) =>
+                        prev.map((item, idx) =>
+                          idx === sIdx ? { ...item, prompt: e.target.value } : item
+                        )
+                      )
+                    }
+                    placeholder="VD: Tìm câu nhắc tới số liệu tiết kiệm 95% nước..."
+                    className="w-full px-3 py-1.5 text-xs border border-slate-200 rounded-lg"
+                  />
+                  <input
+                    type="text"
+                    value={sc.explanation ?? ''}
+                    onChange={(e) =>
+                      setScanList((prev) =>
+                        prev.map((item, idx) =>
+                          idx === sIdx ? { ...item, explanation: e.target.value } : item
+                        )
+                      )
+                    }
+                    placeholder="Giải thích ngắn khi chấm..."
+                    className="w-full px-3 py-1 text-xs border border-slate-200 rounded-lg"
+                  />
+                </div>
+              ))}
+
+              {/* Interactive Sentence Picker */}
+              {scanList.length > 0 && sentences.length > 0 && (
+                <div className="p-3 rounded-xl bg-white border border-amber-200 space-y-2">
+                  <div className="text-[11px] font-bold text-amber-900">
+                    Click vào câu trong đoạn văn để gán đáp án cho Câu Scan{' '}
+                    {Math.min(activeScanPickerIdx + 1, scanList.length)}:
+                  </div>
+                  <div className="flex flex-col gap-1 max-h-[180px] overflow-y-auto clean-scroll text-xs">
+                    {sentences.map((s) => {
+                      const activeScan =
+                        scanList[Math.min(activeScanPickerIdx, scanList.length - 1)];
+                      const picked = activeScan?.target_sentence_index === s.index;
+                      return (
+                        <button
+                          key={s.index}
+                          type="button"
+                          onClick={() => {
+                            const idxToUpdate = Math.min(
+                              activeScanPickerIdx,
+                              scanList.length - 1
+                            );
+                            setScanList((prev) =>
+                              prev.map((item, idx) =>
+                                idx === idxToUpdate
+                                  ? { ...item, target_sentence_index: s.index }
+                                  : item
+                              )
+                            );
+                          }}
+                          className={`text-left px-2.5 py-1.5 rounded-lg border transition-colors ${
+                            picked
+                              ? 'bg-emerald-50 border-emerald-400 text-emerald-950 font-semibold'
+                              : 'bg-slate-50 border-transparent text-slate-700 hover:bg-amber-50'
+                          }`}
+                        >
+                          <span className="font-mono font-bold text-indigo-700 mr-1.5">
+                            [Câu {s.index + 1}]
+                          </span>
+                          {s.text}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Assignment Targeting & Schedule */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 rounded-xl border border-slate-200 bg-slate-50">
+            <div className="space-y-2">
+              <div className="text-xs font-bold text-slate-800">Giao cho Lớp học</div>
+              <div className="flex flex-wrap gap-1.5">
+                {activeClasses.length === 0 ? (
+                  <span className="text-xs text-slate-400 italic">Chưa có lớp học.</span>
+                ) : (
+                  activeClasses.map((cls) => {
+                    const checked = targetClassIds.includes(cls.id);
+                    const opt = getClassColorOption(cls.color);
+                    return (
+                      <button
+                        key={cls.id}
+                        type="button"
+                        onClick={() =>
+                          setTargetClassIds((prev) =>
+                            prev.includes(cls.id)
+                              ? prev.filter((id) => id !== cls.id)
+                              : [...prev, cls.id]
+                          )
+                        }
+                        className={`px-2.5 py-1 rounded-lg text-xs font-medium border ${
+                          checked
+                            ? `${opt.pillClass} ring-1 ring-indigo-400`
+                            : 'bg-white text-slate-600 border-slate-200'
+                        }`}
+                      >
+                        {checked ? '✓ ' : ''}
+                        {cls.name}
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+
+              <div className="text-xs font-bold text-slate-800 pt-1">
+                Hoặc giao riêng cho Học sinh ({assignedStudentIds.length})
+              </div>
+              <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto clean-scroll">
+                {realStudents.map((stu) => {
+                  const checked = assignedStudentIds.includes(stu.id);
+                  return (
+                    <button
+                      key={stu.id}
+                      type="button"
+                      onClick={() =>
+                        setAssignedStudentIds((prev) =>
+                          prev.includes(stu.id)
+                            ? prev.filter((id) => id !== stu.id)
+                            : [...prev, stu.id]
+                        )
+                      }
+                      className={`px-2 py-0.5 rounded text-[11px] font-medium border ${
+                        checked
+                          ? 'bg-indigo-600 text-white border-indigo-600'
+                          : 'bg-white text-slate-700 border-slate-200'
+                      }`}
+                    >
+                      {stu.name}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Trạng thái xuất bản
+                </label>
+                <select
+                  value={status}
+                  onChange={(e) => setStatus(e.target.value as SpeedReadingTaskStatus)}
+                  className="w-full px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg"
+                >
+                  <option value="published">Xuất bản ngay (Học sinh nhìn thấy)</option>
+                  <option value="draft">Bản nháp (Chỉ Giáo viên xem)</option>
+                  <option value="archived">Lưu trữ</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Hạn nộp (tùy chọn)
+                </label>
+                <input
+                  type="datetime-local"
+                  value={dueAt}
+                  onChange={(e) => setDueAt(e.target.value)}
+                  className="w-full px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg"
+                />
+              </div>
+
+              <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer pt-1">
+                <input
+                  type="checkbox"
+                  checked={allowSelfPractice}
+                  onChange={(e) => setAllowSelfPractice(e.target.checked)}
+                />
+                <span>Cho phép xuất hiện trong Khu Tự luyện của Học sinh</span>
+              </label>
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+            <button
+              type="button"
+              onClick={() => setComposerOpen(false)}
+              className="px-4 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50"
+            >
+              Hủy
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-bold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 disabled:opacity-50"
+            >
+              <Save className="w-4 h-4" />
+              <span>{saving ? 'Đang lưu...' : 'Lưu bài Đọc nhanh'}</span>
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Classroom Projector Modal */}
+      <ClassroomProjectorModal
+        open={Boolean(projectorTask)}
+        task={projectorTask}
+        onClose={() => setProjectorTask(null)}
+      />
+
+      {/* Confirm Delete */}
+      <ConfirmModal
+        open={Boolean(deleteTarget)}
+        title="Xóa bài Đọc nhanh?"
+        message={`Xóa "${deleteTarget?.title}" sẽ xóa luôn lịch sử các lần luyện gắn với bài này.`}
+        confirmLabel="Xóa bài"
+        onConfirm={handleConfirmDelete}
+        onCancel={() => setDeleteTarget(null)}
+      />
+    </div>
+  );
+};

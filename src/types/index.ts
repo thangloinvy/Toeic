@@ -1,5 +1,16 @@
 import type { ErrorTagCategory, ErrorTagId } from '../constants/errorTaxonomy';
 export type { ErrorTagCategory, ErrorTagId };
+import type {
+  AssignmentModuleType,
+  AssignmentTrack,
+  ClassMemberRecord,
+  ClassRecord,
+  ClassroomProgressStatus,
+  StudentClassSummary,
+  StudentTrackId,
+  TrackTargets,
+} from './classTrack';
+export * from './classTrack';
 
 export type ToeicPart = 1 | 2 | 3 | 4 | 5 | 6 | 7;
 export type AnswerOption = 'A' | 'B' | 'C' | 'D';
@@ -12,7 +23,7 @@ export type ErrorTag = ErrorTagId | (string & {});
 export type ErrorTagSource = 'auto' | 'teacher' | 'hybrid';
 export type AssignmentType = 'micro_homework' | 'mini_test' | 'full_test' | 'weakness_drill';
 export type ErrorStatus = 'new' | 'reviewing' | 'mastered';
-export type SubmissionStatus = 'submitted' | 'reviewed';
+export type SubmissionStatus = 'submitted' | 'reviewed' | 'needs_redo';
 export type ChunkType = 'subject' | 'verb' | 'distractor' | 'evidence';
 
 export interface VisualChunkSpan {
@@ -30,6 +41,9 @@ export interface StudentRecord {
   current_listening: number;
   current_reading: number;
   target_score: number;
+  active_tracks?: StudentTrackId[];
+  track_targets?: TrackTargets;
+  is_demo_account?: boolean;
   created_at: string;
 }
 
@@ -61,6 +75,11 @@ export interface AssignmentRecord {
   type: AssignmentType;
   status?: AssignmentStatus;
   folder_id?: string | null;
+  track?: AssignmentTrack;
+  module_type?: AssignmentModuleType;
+  target_class_ids?: string[];
+  assigned_student_ids?: string[];
+  due_at?: string | null;
   time_limit_minutes: number;
   show_result_immediately: boolean;
   max_audio_replays?: number | null;
@@ -151,6 +170,7 @@ export interface SubmissionRecord {
   tab_switch_count: number;
   time_log_by_part: TimeLogByPartSeconds;
   status: SubmissionStatus;
+  redo_note?: string | null;
 }
 
 export interface SubmissionAnswerRecord {
@@ -353,10 +373,15 @@ export interface StudentHubAssignmentItem {
   title: string;
   type: AssignmentType;
   status: AssignmentStatus;
+  track?: AssignmentTrack;
+  module_type?: AssignmentModuleType;
+  due_at?: string | null;
   time_limit_minutes: number;
   show_result_immediately: boolean;
   question_count: number;
   created_at: string;
+  progress_status?: ClassroomProgressStatus;
+  redo_note?: string | null;
   latest_submission: {
     id: string;
     score_correct: number;
@@ -364,6 +389,7 @@ export interface StudentHubAssignmentItem {
     total_seconds: number;
     submitted_at: string;
     status: SubmissionStatus;
+    redo_note?: string | null;
   } | null;
 }
 
@@ -374,7 +400,11 @@ export interface StudentHubPayload {
     current_listening: number;
     current_reading: number;
     target_score: number;
+    active_tracks?: StudentTrackId[];
+    track_targets?: TrackTargets;
+    is_demo_account?: boolean;
   };
+  classes?: StudentClassSummary[];
   assignments: StudentHubAssignmentItem[];
   vocab_cards: VocabCardRecord[];
   pending_vocab_cards?: VocabCardRecord[];
@@ -461,6 +491,7 @@ import type {
 } from './reading';
 
 export * from './reading';
+export * from './speedReading';
 
 export interface WorkspaceSnapshot {
   students: StudentRecord[];
@@ -478,6 +509,8 @@ export interface WorkspaceSnapshot {
   readingSections?: ReadingSectionRecord[];
   readingActivities?: ReadingActivityRecord[];
   readingSubmissions?: ReadingSubmissionRecord[];
+  classes?: ClassRecord[];
+  classMembers?: ClassMemberRecord[];
 }
 
 export type TeacherTab =
@@ -486,7 +519,8 @@ export type TeacherTab =
   | 'error-bank'
   | 'analytics'
   | 'vocab'
-  | 'reading';
+  | 'reading'
+  | 'speed-reading';
 
 export const ASSIGNMENT_TYPE_LABELS: Record<AssignmentType, string> = {
   micro_homework: 'Micro-Homework 15p',

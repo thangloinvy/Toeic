@@ -1,5 +1,6 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowRight,
   BarChart3,
   BookOpen,
@@ -15,9 +16,11 @@ import {
   LogOut,
   PlayCircle,
   RefreshCw,
+  RotateCcw,
   Sparkles,
   Target,
   TrendingUp,
+  Zap,
 } from 'lucide-react';
 import {
   clearStudentSession,
@@ -28,12 +31,18 @@ import {
 } from '../../services/dataService';
 import {
   ASSIGNMENT_TYPE_LABELS,
+  AssignmentTrack,
+  ClassroomProgressStatus,
   ErrorBankRecord,
+  PROGRESS_STATUS_META,
   StudentHubAssignmentItem,
   StudentHubPayload,
+  StudentTrackId,
   StudentWeaknessProfilePayload,
+  TRACK_META,
   VocabCardRecord,
   VocabGameSessionRecord,
+  getClassColorOption,
 } from '../../types';
 import {
   computePartHealthScores,
@@ -41,10 +50,34 @@ import {
 } from '../../utils/recommendationEngine';
 import { SelfPracticeDrill } from '../SelfPracticeDrill';
 import { StudentReadingTab } from '../reading/StudentReadingTab';
-import { StudentVocabPortal } from './StudentVocabPortal';
 import { VocabArcadeTab } from '../vocab/arcade/VocabArcadeTab';
 
-export type StudentHubTabId = 'assignments' | 'insights' | 'srs' | 'arcade' | 'reading';
+const StudentVocabPortal = React.lazy(() =>
+  import('./StudentVocabPortal').then((m) => ({ default: m.StudentVocabPortal }))
+);
+
+const StudentSpeedReadingTab = React.lazy(() =>
+  import('../speed-reading/StudentSpeedReadingTab').then((m) => ({
+    default: m.StudentSpeedReadingTab,
+  }))
+);
+
+function getHubAssignmentStatus(item: StudentHubAssignmentItem): ClassroomProgressStatus {
+  if (item.progress_status) return item.progress_status;
+  const sub = item.latest_submission;
+  if (!sub) return 'not_started';
+  if (sub.status === 'needs_redo') return 'needs_redo';
+  if (sub.status === 'reviewed') return 'completed';
+  return 'submitted_pending';
+}
+
+export type StudentHubTabId =
+  | 'assignments'
+  | 'insights'
+  | 'srs'
+  | 'arcade'
+  | 'reading'
+  | 'speed-reading';
 type AssignmentFilter = 'todo' | 'completed' | 'all';
 
 interface StudentHubProps {
@@ -83,6 +116,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     bookId ? 'reading' : 'assignments'
   );
   const [assignFilter, setAssignFilter] = useState<AssignmentFilter>('todo');
+  const [trackFilter, setTrackFilter] = useState<AssignmentTrack | 'all'>('all');
   const [srsFocusWords, setSrsFocusWords] = useState<string[] | null>(null);
   const [weaknessProfile, setWeaknessProfile] =
     useState<StudentWeaknessProfilePayload | null>(null);
@@ -204,20 +238,64 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     return hubData.assignments.filter((a) => (a.status ?? 'published') === 'published');
   }, [hubData]);
 
+  const activeTracks: StudentTrackId[] = useMemo(() => {
+    const raw = hubData?.student.active_tracks;
+    return raw && raw.length > 0 ? raw : ['toeic'];
+  }, [hubData?.student.active_tracks]);
+
+  const hasToeicTrack = activeTracks.includes('toeic');
+  const enrolledClasses = hubData?.classes ?? [];
+
+  const availableAssignmentTracks = useMemo(() => {
+    const set = new Set<AssignmentTrack>();
+    for (const a of publishedAssignments) {
+      set.add((a.track ?? 'toeic') as AssignmentTrack);
+    }
+    return Array.from(set);
+  }, [publishedAssignments]);
+
   const todoAssignmentsCount = useMemo(
-    () => publishedAssignments.filter((a) => !a.latest_submission).length,
+    () =>
+      publishedAssignments.filter((a) => {
+        const st = getHubAssignmentStatus(a);
+        return st === 'not_started' || st === 'needs_redo';
+      }).length,
     [publishedAssignments]
   );
 
+  const needsRedoAssignments = useMemo(
+    () =>
+      publishedAssignments.filter((a) => getHubAssignmentStatus(a) === 'needs_redo'),
+    [publishedAssignments]
+  );
+
+  const deadlineAssignments = useMemo(() => {
+    const now = Date.now();
+    const soonLimit = now + 48 * 3600 * 1000;
+    return publishedAssignments.filter((a) => {
+      if (!a.due_at) return false;
+      const st = getHubAssignmentStatus(a);
+      if (st !== 'not_started' && st !== 'needs_redo') return false;
+      const dueMs = new Date(a.due_at).getTime();
+      return !Number.isNaN(dueMs) && dueMs <= soonLimit;
+    });
+  }, [publishedAssignments]);
+
   const filteredAssignments = useMemo(() => {
-    if (assignFilter === 'todo') {
-      return publishedAssignments.filter((a) => !a.latest_submission);
-    }
-    if (assignFilter === 'completed') {
-      return publishedAssignments.filter((a) => Boolean(a.latest_submission));
-    }
-    return publishedAssignments;
-  }, [publishedAssignments, assignFilter]);
+    return publishedAssignments.filter((a) => {
+      if (trackFilter !== 'all' && (a.track ?? 'toeic') !== trackFilter) {
+        return false;
+      }
+      const st = getHubAssignmentStatus(a);
+      if (assignFilter === 'todo') {
+        return st === 'not_started' || st === 'needs_redo';
+      }
+      if (assignFilter === 'completed') {
+        return st === 'completed' || st === 'submitted_pending';
+      }
+      return true;
+    });
+  }, [publishedAssignments, assignFilter, trackFilter]);
 
   const handleCardsUpdated = useCallback((nextCards: VocabCardRecord[]) => {
     setHubData((prev) => (prev ? { ...prev, vocab_cards: nextCards } : prev));
@@ -408,25 +486,76 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                   <h1 className="text-base font-extrabold text-slate-900">
                     {hubData.student.name}
                   </h1>
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-emerald-800 tabular-nums">
-                    <Target className="w-3 h-3 text-emerald-600" />
-                    <span>
-                      {currentTotalScore} / {hubData.student.target_score} điểm ({progressPercent}%)
+                  {enrolledClasses.map((cls) => {
+                    const opt = getClassColorOption(cls.color);
+                    return (
+                      <span
+                        key={cls.id}
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border ${opt.pillClass}`}
+                      >
+                        <span className={`w-1.5 h-1.5 rounded-full ${opt.dotClass}`} />
+                        {cls.name}
+                      </span>
+                    );
+                  })}
+                  {activeTracks.map((tr) => {
+                    const meta = TRACK_META[tr];
+                    return (
+                      <span
+                        key={tr}
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold border ${meta.badgeClass}`}
+                      >
+                        {meta.label}
+                      </span>
+                    );
+                  })}
+                  {hasToeicTrack && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-emerald-800 tabular-nums">
+                      <Target className="w-3 h-3 text-emerald-600" />
+                      <span>
+                        TOEIC {currentTotalScore} / {hubData.student.target_score} ({progressPercent}%)
+                      </span>
                     </span>
-                  </span>
+                  )}
+                  {activeTracks.includes('ielts') && hubData.student.track_targets?.ielts && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-50 border border-rose-200 text-[11px] font-bold text-rose-800 tabular-nums">
+                      <Target className="w-3 h-3 text-rose-600" />
+                      IELTS {hubData.student.track_targets.ielts.current_overall ?? '—'} →{' '}
+                      {hubData.student.track_targets.ielts.target_overall ?? '—'}
+                    </span>
+                  )}
+                  {activeTracks.includes('thptqg') && hubData.student.track_targets?.thptqg && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-emerald-800 tabular-nums">
+                      <Target className="w-3 h-3 text-emerald-600" />
+                      THPT QG {hubData.student.track_targets.thptqg.current_score ?? '—'} →{' '}
+                      {hubData.student.track_targets.thptqg.target_score ?? '—'}/10
+                    </span>
+                  )}
+                  {activeTracks.includes('communication') &&
+                    hubData.student.track_targets?.communication && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-[11px] font-bold text-amber-900">
+                        <Target className="w-3 h-3 text-amber-600" />
+                        {hubData.student.track_targets.communication.current_level} →{' '}
+                        {hubData.student.track_targets.communication.target_goal}
+                      </span>
+                    )}
                 </div>
                 <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500 mt-0.5">
-                  <span>
-                    Listening <b>{hubData.student.current_listening}</b> + Reading{' '}
-                    <b>{hubData.student.current_reading}</b>
-                  </span>
-                  <span>•</span>
+                  {hasToeicTrack && (
+                    <>
+                      <span>
+                        Listening <b>{hubData.student.current_listening}</b> + Reading{' '}
+                        <b>{hubData.student.current_reading}</b>
+                      </span>
+                      <span>•</span>
+                    </>
+                  )}
                   <span className="text-indigo-700 font-semibold">
                     Cần ôn hôm nay: {dueVocabCount} từ
                   </span>
                   <span>•</span>
                   <span className="text-amber-700 font-semibold">
-                    Bài tập chưa làm: {todoAssignmentsCount} bài
+                    Cần làm / Redo: {todoAssignmentsCount} bài
                   </span>
                 </div>
               </div>
@@ -540,6 +669,19 @@ export const StudentHub: React.FC<StudentHubProps> = ({
               <BookOpen className="w-4 h-4" />
               <span>Đọc mở rộng (Reading)</span>
             </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('speed-reading')}
+              className={`inline-flex items-center gap-2 px-3.5 py-2.5 text-xs sm:text-sm font-bold border-b-2 whitespace-nowrap transition-colors ${
+                activeTab === 'speed-reading'
+                  ? 'border-indigo-600 text-indigo-700 bg-indigo-50/40'
+                  : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+              }`}
+            >
+              <Zap className="w-4 h-4" />
+              <span>Đọc nhanh (Speed Lab)</span>
+            </button>
           </nav>
         </div>
       </header>
@@ -551,7 +693,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         }`}
       >
         {/* Quick Priority Weakness Banner */}
-        {!activeSelfPractice && topWeakness && activeTab !== 'insights' ? (
+        {!activeSelfPractice && hasToeicTrack && topWeakness && activeTab !== 'insights' ? (
           <div className="bg-gradient-to-r from-indigo-50 via-white to-amber-50 border border-indigo-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 shadow-2xs">
             <div className="flex items-start gap-3">
               <div className="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0">
@@ -650,53 +792,91 @@ export const StudentHub: React.FC<StudentHubProps> = ({
 
                 return (
                   <>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      <div className="bg-white border border-emerald-200 rounded-2xl p-5 space-y-3">
-                        <div className="flex items-center gap-2 text-sm font-extrabold text-emerald-900">
-                          <TrendingUp className="w-4 h-4 text-emerald-600" />
-                          <span>Điểm mạnh đang giữ phong độ</span>
-                        </div>
-                        {strongParts.length === 0 ? (
-                          <p className="text-xs text-slate-500">
-                            Cố gắng lên! Khi em đạt từ 75% trở lên ở một Part, Part đó sẽ sáng xanh ở đây.
-                          </p>
-                        ) : (
-                          <div className="flex flex-wrap gap-2">
-                            {strongParts.map((p) => (
-                              <span
-                                key={p.part}
-                                className="px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-900 tabular-nums"
-                              >
-                                Part {p.part} · {p.effectiveAccuracy}% chính xác
-                              </span>
-                            ))}
+                    {hasToeicTrack ? (
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div className="bg-white border border-emerald-200 rounded-2xl p-5 space-y-3">
+                          <div className="flex items-center gap-2 text-sm font-extrabold text-emerald-900">
+                            <TrendingUp className="w-4 h-4 text-emerald-600" />
+                            <span>Điểm mạnh đang giữ phong độ</span>
                           </div>
-                        )}
-                      </div>
+                          {strongParts.length === 0 ? (
+                            <p className="text-xs text-slate-500">
+                              Cố gắng lên! Khi em đạt từ 75% trở lên ở một Part, Part đó sẽ sáng xanh ở đây.
+                            </p>
+                          ) : (
+                            <div className="flex flex-wrap gap-2">
+                              {strongParts.map((p) => (
+                                <span
+                                  key={p.part}
+                                  className="px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-900 tabular-nums"
+                                >
+                                  Part {p.part} · {p.effectiveAccuracy}% chính xác
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </div>
 
-                      <div className="bg-white border border-amber-200 rounded-2xl p-5 space-y-3">
-                        <div className="flex items-center gap-2 text-sm font-extrabold text-amber-950">
-                          <Flame className="w-4 h-4 text-rose-600" />
-                          <span>Phần cần ưu tiên cải thiện</span>
-                        </div>
-                        {weakParts.length === 0 ? (
-                          <p className="text-xs text-emerald-700 font-semibold">
-                            Tuyệt vời! Hiện không có Part nào dưới ngưỡng 70%.
-                          </p>
-                        ) : (
-                          <div className="flex flex-wrap gap-2">
-                            {weakParts.map((p) => (
-                              <span
-                                key={p.part}
-                                className="px-3 py-1.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-900 tabular-nums"
-                              >
-                                Part {p.part} · {p.effectiveAccuracy}% ({p.activeErrorCount} câu yếu)
-                              </span>
-                            ))}
+                        <div className="bg-white border border-amber-200 rounded-2xl p-5 space-y-3">
+                          <div className="flex items-center gap-2 text-sm font-extrabold text-amber-950">
+                            <Flame className="w-4 h-4 text-rose-600" />
+                            <span>Phần cần ưu tiên cải thiện</span>
                           </div>
-                        )}
+                          {weakParts.length === 0 ? (
+                            <p className="text-xs text-emerald-700 font-semibold">
+                              Tuyệt vời! Hiện không có Part nào dưới ngưỡng 70%.
+                            </p>
+                          ) : (
+                            <div className="flex flex-wrap gap-2">
+                              {weakParts.map((p) => (
+                                <span
+                                  key={p.part}
+                                  className="px-3 py-1.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-900 tabular-nums"
+                                >
+                                  Part {p.part} · {p.effectiveAccuracy}% ({p.activeErrorCount} câu yếu)
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </div>
                       </div>
-                    </div>
+                    ) : (
+                      <div className="bg-white border border-indigo-200 rounded-2xl p-5 space-y-3">
+                        <div className="flex items-center gap-2 text-sm font-extrabold text-slate-900">
+                          <Target className="w-4 h-4 text-indigo-600" />
+                          <span>Lộ trình &amp; Mục tiêu cá nhân của Em</span>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
+                          {activeTracks.includes('ielts') && (
+                            <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 space-y-1">
+                              <div className="font-bold text-rose-900">IELTS Academic / General</div>
+                              <div className="text-rose-800">
+                                Hiện tại: <b>{hubData.student.track_targets?.ielts?.current_overall ?? '—'}</b> → Mục tiêu:{' '}
+                                <b>{hubData.student.track_targets?.ielts?.target_overall ?? '—'}</b>
+                              </div>
+                            </div>
+                          )}
+                          {activeTracks.includes('thptqg') && (
+                            <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 space-y-1">
+                              <div className="font-bold text-emerald-900">Tiếng Anh THPT Quốc gia</div>
+                              <div className="text-emerald-800">
+                                Hiện tại: <b>{hubData.student.track_targets?.thptqg?.current_score ?? '—'}</b> → Mục tiêu:{' '}
+                                <b>{hubData.student.track_targets?.thptqg?.target_score ?? '—'}/10</b>
+                              </div>
+                            </div>
+                          )}
+                          {activeTracks.includes('communication') && (
+                            <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 space-y-1">
+                              <div className="font-bold text-amber-950">Giao tiếp &amp; Phản xạ</div>
+                              <div className="text-amber-900">
+                                {hubData.student.track_targets?.communication?.current_level ?? 'Cơ bản'} →{' '}
+                                <b>{hubData.student.track_targets?.communication?.target_goal ?? 'Giao tiếp tự tin'}</b>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
 
                     {/* Khối 2: Top 3 Dạng bài Em nên luyện thêm ngay */}
                     <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-4">
@@ -848,6 +1028,56 @@ export const StudentHub: React.FC<StudentHubProps> = ({
           )
         ) : activeTab === 'assignments' ? (
           <div className="space-y-4">
+            {/* Redo Required Alert Banner */}
+            {needsRedoAssignments.length > 0 && (
+              <div className="bg-rose-50 border border-rose-300 rounded-2xl p-4 space-y-2">
+                <div className="flex items-center gap-2 text-xs sm:text-sm font-extrabold text-rose-900">
+                  <RotateCcw className="w-4 h-4 text-rose-600 shrink-0" />
+                  <span>
+                    Giáo viên yêu cầu em sửa / làm lại ({needsRedoAssignments.length} bài Redo)
+                  </span>
+                </div>
+                <div className="space-y-2">
+                  {needsRedoAssignments.map((item) => {
+                    const note = item.redo_note || item.latest_submission?.redo_note;
+                    return (
+                      <div
+                        key={item.id}
+                        className="bg-white border border-rose-200 rounded-xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
+                      >
+                        <div className="space-y-0.5">
+                          <div className="font-bold text-slate-900">{item.title}</div>
+                          {note ? (
+                            <div className="text-rose-800">Lời nhắn GV: {note}</div>
+                          ) : null}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => onOpenExam(item.code, { preview: isPreviewMode })}
+                          className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold"
+                        >
+                          Làm lại ngay
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Upcoming / Overdue Deadline Alert Banner */}
+            {deadlineAssignments.length > 0 && (
+              <div className="bg-amber-50 border border-amber-300 rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex items-center gap-2 text-amber-950 font-semibold">
+                  <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                  <span>
+                    Có <b>{deadlineAssignments.length} bài tập</b> sắp đến hạn hoặc đã quá hạn:{' '}
+                    {deadlineAssignments.map((a) => a.title).join(', ')}
+                  </span>
+                </div>
+              </div>
+            )}
+
             {/* Quick Filter Bar */}
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="inline-flex bg-white p-1 rounded-xl border border-slate-200 shadow-2xs">
@@ -875,6 +1105,40 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                   </button>
                 ))}
               </div>
+
+              {(availableAssignmentTracks.length > 1 || activeTracks.length > 1) && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setTrackFilter('all')}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-semibold border ${
+                      trackFilter === 'all'
+                        ? 'bg-slate-800 text-white border-slate-800'
+                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                    }`}
+                  >
+                    Tất cả mục tiêu
+                  </button>
+                  {availableAssignmentTracks.map((tr) => {
+                    const meta = TRACK_META[tr];
+                    const active = trackFilter === tr;
+                    return (
+                      <button
+                        key={tr}
+                        type="button"
+                        onClick={() => setTrackFilter(tr)}
+                        className={`px-2.5 py-1 rounded-lg text-xs font-semibold border ${
+                          active
+                            ? 'bg-slate-800 text-white border-slate-800'
+                            : meta.badgeClass
+                        }`}
+                      >
+                        {meta.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
             {filteredAssignments.length === 0 ? (
@@ -894,34 +1158,63 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                 {filteredAssignments.map((item: StudentHubAssignmentItem) => {
                   const hasDraft = !isPreviewMode && hasBrowserDraftForCode(item.code);
                   const sub = item.latest_submission;
+                  const effectiveStatus = getHubAssignmentStatus(item);
+                  const statusMeta = PROGRESS_STATUS_META[effectiveStatus];
+                  const trackMeta = TRACK_META[item.track ?? 'toeic'];
+                  const redoNote = item.redo_note || sub?.redo_note;
+                  const dueMs = item.due_at ? new Date(item.due_at).getTime() : NaN;
+                  const isOverdue =
+                    !Number.isNaN(dueMs) &&
+                    Date.now() > dueMs &&
+                    (effectiveStatus === 'not_started' ||
+                      effectiveStatus === 'needs_redo');
 
                   return (
                     <div
                       key={item.id}
-                      className="bg-white border border-slate-200 hover:border-indigo-300 rounded-2xl p-5 flex flex-col justify-between gap-4 shadow-xs transition-all"
+                      className={`bg-white border rounded-2xl p-5 flex flex-col justify-between gap-4 shadow-xs transition-all ${
+                        effectiveStatus === 'needs_redo'
+                          ? 'border-rose-300 ring-1 ring-rose-100'
+                          : 'border-slate-200 hover:border-indigo-300'
+                      }`}
                     >
                       <div className="space-y-2.5">
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="px-2.5 py-0.5 rounded-md bg-slate-100 text-[11px] font-bold text-slate-700">
-                            {ASSIGNMENT_TYPE_LABELS[item.type] ?? item.type}
-                          </span>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span
+                              className={`px-2 py-0.5 rounded-md text-[11px] font-bold border ${trackMeta.badgeClass}`}
+                            >
+                              {trackMeta.shortLabel}
+                            </span>
+                            <span className="px-2.5 py-0.5 rounded-md bg-slate-100 text-[11px] font-bold text-slate-700">
+                              {ASSIGNMENT_TYPE_LABELS[item.type] ?? item.type}
+                            </span>
+                          </div>
 
-                          {hasDraft ? (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-[11px] font-bold text-amber-900">
-                              <span>Đang làm dở</span>
-                            </span>
-                          ) : sub ? (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-100 border border-emerald-300 text-[11px] font-bold text-emerald-900 tabular-nums">
-                              <CheckCircle2 className="w-3 h-3 text-emerald-700" />
-                              <span>
-                                Đã nộp · {sub.score_correct}/{sub.score_total} câu
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {hasDraft && effectiveStatus === 'not_started' ? (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-[11px] font-bold text-amber-900">
+                                <span>Đang làm dở</span>
                               </span>
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-indigo-50 border border-indigo-200 text-[11px] font-bold text-indigo-700">
-                              <span>Chưa làm</span>
-                            </span>
-                          )}
+                            ) : (
+                              <span
+                                className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-[11px] font-bold tabular-nums ${statusMeta.badgeClass}`}
+                              >
+                                {effectiveStatus === 'completed' && (
+                                  <CheckCircle2 className="w-3 h-3" />
+                                )}
+                                <span>
+                                  {statusMeta.shortLabel}
+                                  {sub ? ` · ${sub.score_correct}/${sub.score_total} câu` : ''}
+                                </span>
+                              </span>
+                            )}
+                            {isOverdue && (
+                              <span className="px-2 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-bold">
+                                Quá hạn
+                              </span>
+                            )}
+                          </div>
                         </div>
 
                         <div>
@@ -942,8 +1235,31 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                           </div>
                         </div>
 
+                        {item.due_at && (
+                          <div
+                            className={`text-[11px] font-medium ${
+                              isOverdue ? 'text-rose-700 font-semibold' : 'text-slate-500'
+                            }`}
+                          >
+                            Hạn nộp:{' '}
+                            {new Date(item.due_at).toLocaleString('vi-VN', {
+                              day: '2-digit',
+                              month: '2-digit',
+                              year: 'numeric',
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            })}
+                          </div>
+                        )}
+
+                        {effectiveStatus === 'needs_redo' && redoNote ? (
+                          <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-900">
+                            <b>Ghi chú từ Giáo viên:</b> {redoNote}
+                          </div>
+                        ) : null}
+
                         {sub ? (
-                          <div className="text-[11px] text-slate-500 pt-1">
+                          <div className="text-[11px] text-slate-500 pt-0.5">
                             Nộp gần nhất:{' '}
                             {new Date(sub.submitted_at).toLocaleString('vi-VN', {
                               day: '2-digit',
@@ -962,20 +1278,24 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                           onOpenExam(item.code, { preview: isPreviewMode })
                         }
                         className={`w-full py-2.5 rounded-xl text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-colors ${
-                          hasDraft
+                          effectiveStatus === 'needs_redo'
+                            ? 'bg-rose-600 hover:bg-rose-700 text-white'
+                            : hasDraft
                             ? 'bg-amber-500 hover:bg-amber-600 text-slate-950'
                             : sub
-                              ? 'bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200'
-                              : 'bg-indigo-600 hover:bg-indigo-700 text-white'
+                            ? 'bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200'
+                            : 'bg-indigo-600 hover:bg-indigo-700 text-white'
                         }`}
                       >
                         <PlayCircle className="w-4 h-4" />
                         <span>
-                          {hasDraft
+                          {effectiveStatus === 'needs_redo'
+                            ? 'Làm lại theo góp ý GV'
+                            : hasDraft
                             ? 'Tiếp tục làm bài'
                             : sub
-                              ? 'Làm lại bài tập'
-                              : 'Làm bài ngay'}
+                            ? 'Làm lại bài tập'
+                            : 'Làm bài ngay'}
                         </span>
                       </button>
                     </div>
@@ -986,24 +1306,32 @@ export const StudentHub: React.FC<StudentHubProps> = ({
           </div>
         ) : activeTab === 'srs' ? (
           <div className="max-w-3xl mx-auto">
-            <StudentVocabPortal
-              embedded
-              studentId={hubData.student.id}
-              isPreviewMode={isPreviewMode}
-              embeddedStudent={{
-                id: hubData.student.id,
-                name: hubData.student.name,
-              }}
-               embeddedCards={hubData.vocab_cards}
-              embeddedPendingCards={hubData.pending_vocab_cards ?? []}
-              embeddedPin={activePin}
-              focusWords={srsFocusWords}
-              onClearFocusWords={() => setSrsFocusWords(null)}
-              onCardsChange={handleCardsUpdated}
-              onGoToExamPortal={() => setActiveTab('assignments')}
-              onGoToTeacherPortal={onGoToTeacherPortal}
-              onNotify={onNotify}
-            />
+            <Suspense
+              fallback={
+                <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center text-sm text-slate-500">
+                  Đang tải Flashcard SRS...
+                </div>
+              }
+            >
+              <StudentVocabPortal
+                embedded
+                studentId={hubData.student.id}
+                isPreviewMode={isPreviewMode}
+                embeddedStudent={{
+                  id: hubData.student.id,
+                  name: hubData.student.name,
+                }}
+                embeddedCards={hubData.vocab_cards}
+                embeddedPendingCards={hubData.pending_vocab_cards ?? []}
+                embeddedPin={activePin}
+                focusWords={srsFocusWords}
+                onClearFocusWords={() => setSrsFocusWords(null)}
+                onCardsChange={handleCardsUpdated}
+                onGoToExamPortal={() => setActiveTab('assignments')}
+                onGoToTeacherPortal={onGoToTeacherPortal}
+                onNotify={onNotify}
+              />
+            </Suspense>
           </div>
         ) : activeTab === 'arcade' ? (
           <VocabArcadeTab
@@ -1015,7 +1343,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
             onReviewMissedInFlashcard={handleReviewMissedInFlashcard}
             onNotify={onNotify}
           />
-        ) : (
+        ) : activeTab === 'reading' ? (
           <StudentReadingTab
             student={{
               id: hubData.student.id,
@@ -1049,6 +1377,24 @@ export const StudentHub: React.FC<StudentHubProps> = ({
             }
             onNotify={onNotify}
           />
+        ) : (
+          <Suspense
+            fallback={
+              <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center text-sm text-slate-500">
+                Đang mở Trạm Luyện Đọc Nhanh...
+              </div>
+            }
+          >
+            <StudentSpeedReadingTab
+              student={{
+                id: hubData.student.id,
+                name: hubData.student.name,
+              }}
+              pin={activePin}
+              isPreviewMode={isPreviewMode}
+              onNotify={onNotify}
+            />
+          </Suspense>
         )}
       </main>
     </div>
