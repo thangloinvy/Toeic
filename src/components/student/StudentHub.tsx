@@ -73,6 +73,7 @@ const StudentSpeakingPortal = React.lazy(() =>
     default: m.StudentSpeakingPortal,
   }))
 );
+import { StudentTodayMission } from './StudentTodayMission';
 
 function getHubAssignmentStatus(item: StudentHubAssignmentItem): ClassroomProgressStatus {
   if (item.progress_status) return item.progress_status;
@@ -599,12 +600,12 @@ export const StudentHub: React.FC<StudentHubProps> = ({
             </div>
           </div>
 
-          {/* 3 Main Hub Tabs */}
-          <nav className="flex items-center gap-1 overflow-x-auto -mb-px">
+          {/* Main Hub Tabs (Mobile-First min 42px touch targets) */}
+          <nav className="flex items-center gap-1 overflow-x-auto clean-scroll -mb-px pb-0.5">
             <button
               type="button"
               onClick={() => setActiveTab('assignments')}
-              className={`inline-flex items-center gap-2 px-3.5 py-2.5 text-xs sm:text-sm font-bold border-b-2 whitespace-nowrap transition-colors ${
+              className={`min-h-[42px] inline-flex items-center gap-2 px-3.5 py-2.5 text-xs sm:text-sm font-bold border-b-2 whitespace-nowrap transition-colors ${
                 activeTab === 'assignments'
                   ? 'border-indigo-600 text-indigo-700 bg-indigo-50/40'
                   : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-50'
@@ -1067,7 +1068,18 @@ export const StudentHub: React.FC<StudentHubProps> = ({
             </div>
           )
         ) : activeTab === 'assignments' ? (
-          <div className="space-y-4">
+          <div className="space-y-5">
+            <StudentTodayMission
+              studentId={hubData.student.id}
+              pin={activePin}
+              isPreviewMode={isPreviewMode}
+              assignments={publishedAssignments}
+              dueVocabCount={dueVocabCount}
+              activeErrorCount={weaknessProfile?.error_items.length ?? 0}
+              onOpenExam={onOpenExam}
+              onSelectTab={(tab) => setActiveTab(tab)}
+            />
+
             {/* Redo Required Alert Banner */}
             {needsRedoAssignments.length > 0 && (
               <div className="bg-rose-50 border border-rose-300 rounded-2xl p-4 space-y-2">

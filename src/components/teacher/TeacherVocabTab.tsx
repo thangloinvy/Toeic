@@ -27,7 +27,11 @@ import {
 } from 'lucide-react';
 import { dataService } from '../../services/dataService';
 import {
+  AssignmentTrack,
+  ClassMemberRecord,
+  ClassRecord,
   StudentRecord,
+  StudentTrackId,
   VocabBulkImportItem,
   VocabBulkImportMode,
   VocabBulkImportResult,
@@ -36,6 +40,7 @@ import {
   VocabLibraryRecord,
   VocabMediaType,
 } from '../../types';
+import { FilteredEmptyBanner } from './layout/FilteredEmptyBanner';
 import { normalizeMediaUrl } from '../../utils/vocabMedia';
 import {
   AUTO_SPEAK_FLIP_STORAGE_KEY,
@@ -91,6 +96,11 @@ interface TeacherVocabTabProps {
   vocabLibrary?: VocabLibraryRecord[];
   vocabGameSessions?: VocabGameSessionRecord[];
   students: StudentRecord[];
+  classes?: ClassRecord[];
+  classMembers?: ClassMemberRecord[];
+  selectedClassId?: string | 'all';
+  selectedTrack?: AssignmentTrack | 'all';
+  onClearFilters?: () => void;
   onUpsertCard: (
     card: Omit<VocabCardRecord, 'id' | 'created_at'> & { id?: string }
   ) => Promise<void>;
@@ -114,13 +124,44 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
   vocabCards,
   vocabLibrary = [],
   vocabGameSessions = [],
-  students,
+  students: rawStudents,
+  classes = [],
+  classMembers = [],
+  selectedClassId = 'all',
+  selectedTrack = 'all',
+  onClearFilters,
   onUpsertCard,
   onBulkImportCards,
   onDeleteCard,
   onReloadWorkspace,
   onNotify,
 }) => {
+  const students = useMemo(() => {
+    return rawStudents.filter((s) => {
+      if (selectedClassId !== 'all') {
+        const inClass = classMembers.some(
+          (m) => m.class_id === selectedClassId && m.student_id === s.id
+        );
+        if (!inClass) return false;
+      }
+      if (
+        selectedTrack !== 'all' &&
+        selectedTrack !== 'speed_reading' &&
+        !(s.active_tracks ?? ['toeic']).includes(
+          selectedTrack as StudentTrackId
+        )
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [rawStudents, classMembers, selectedClassId, selectedTrack]);
+
+  const scopedStudentIdSet = useMemo(
+    () => new Set(students.map((s) => s.id)),
+    [students]
+  );
+
   const [subTab, setSubTab] = useState<VocabSubTab>('student_cards');
   const [selectedStudentId, setSelectedStudentId] = useState<string>(
     students[0]?.id ?? 'all'
@@ -242,8 +283,15 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
 
   // Approved cards vs Pending cards
   const approvedCardsAll = useMemo(
-    () => vocabCards.filter((c) => (c.status ?? 'approved') === 'approved'),
-    [vocabCards]
+    () =>
+      vocabCards.filter(
+        (c) =>
+          (c.status ?? 'approved') === 'approved' &&
+          (selectedClassId === 'all' && selectedTrack === 'all'
+            ? true
+            : scopedStudentIdSet.has(c.student_id))
+      ),
+    [vocabCards, selectedClassId, selectedTrack, scopedStudentIdSet]
   );
 
   const approvedCardsForSelectedStudent = useMemo(() => {
@@ -258,9 +306,15 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
   const pendingCards = useMemo(
     () =>
       vocabCards
-        .filter((c) => c.status === 'pending')
+        .filter(
+          (c) =>
+            c.status === 'pending' &&
+            (selectedClassId === 'all' && selectedTrack === 'all'
+              ? true
+              : scopedStudentIdSet.has(c.student_id))
+        )
         .sort((a, b) => (b.created_at || '').localeCompare(a.created_at || '')),
-    [vocabCards]
+    [vocabCards, selectedClassId, selectedTrack, scopedStudentIdSet]
   );
 
   const getLibraryMatchForCard = useCallback(
@@ -1077,6 +1131,16 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
           ) : null}
         </div>
       </div>
+
+      {students.length === 0 && (selectedClassId !== 'all' || selectedTrack !== 'all') ? (
+        <FilteredEmptyBanner
+          selectedClassId={selectedClassId}
+          selectedTrack={selectedTrack}
+          classes={classes}
+          entityLabel="học viên / thẻ từ vựng"
+          onResetFilters={onClearFilters}
+        />
+      ) : null}
 
       {/* 3 Sub-tabs Navigation */}
       <div className="bg-white border border-slate-200 rounded-2xl p-1.5 flex flex-wrap items-center justify-between gap-2">

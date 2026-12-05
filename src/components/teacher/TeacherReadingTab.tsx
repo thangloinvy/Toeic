@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { dataService } from '../../services/dataService';
 import {
+  AssignmentTrack,
   READING_CATEGORY_LABELS,
   ReadingActivityRecord,
   ReadingAnswerKey,
@@ -30,9 +31,11 @@ import {
   ReadingSectionRecord,
   ReadingStudentActivityAnswer,
   ReadingSubmissionRecord,
+  StudentTrackId,
   VocabCardRecord,
   WorkspaceSnapshot,
 } from '../../types';
+import { FilteredEmptyBanner } from './layout/FilteredEmptyBanner';
 import { buildStudentHubLink } from '../../utils/routing';
 import { ReadingActivityRenderer } from '../reading/ReadingActivityRenderer';
 import { ConfirmModal } from '../ui/ConfirmModal';
@@ -49,6 +52,9 @@ const SmartBulkImportModal = React.lazy(() =>
 interface TeacherReadingTabProps {
   teacherId: string;
   workspace: WorkspaceSnapshot;
+  selectedClassId?: string | 'all';
+  selectedTrack?: AssignmentTrack | 'all';
+  onClearFilters?: () => void;
   onReloadWorkspace: () => Promise<void>;
   onSaveVocabCard: (
     card: Omit<VocabCardRecord, 'id' | 'created_at'> & { id?: string }
@@ -70,6 +76,9 @@ function shortSectionBadgeTitle(title: string): string {
 export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
   teacherId,
   workspace,
+  selectedClassId = 'all',
+  selectedTrack = 'all',
+  onClearFilters,
   onReloadWorkspace,
   onSaveVocabCard,
   onNotify,
@@ -78,7 +87,31 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
   const sections = workspace.readingSections ?? [];
   const activities = workspace.readingActivities ?? [];
   const submissions = workspace.readingSubmissions ?? [];
-  const students = workspace.students;
+  const students = useMemo(() => {
+    return workspace.students.filter((s) => {
+      if (selectedClassId !== 'all') {
+        const inClass = (workspace.classMembers ?? []).some(
+          (m) => m.class_id === selectedClassId && m.student_id === s.id
+        );
+        if (!inClass) return false;
+      }
+      if (
+        selectedTrack !== 'all' &&
+        selectedTrack !== 'speed_reading' &&
+        !(s.active_tracks ?? ['toeic']).includes(
+          selectedTrack as StudentTrackId
+        )
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [
+    workspace.students,
+    workspace.classMembers,
+    selectedClassId,
+    selectedTrack,
+  ]);
 
   const [selectedBookId, setSelectedBookId] = useState<string>(books[0]?.id ?? '');
   const [subTab, setSubTab] = useState<'tracker' | 'editor'>('tracker');
@@ -592,9 +625,19 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
               </div>
 
               {students.length === 0 ? (
-                <div className="p-8 text-center text-sm text-slate-500">
-                  Chưa có hồ sơ học sinh nào.
-                </div>
+                selectedClassId !== 'all' || selectedTrack !== 'all' ? (
+                  <FilteredEmptyBanner
+                    selectedClassId={selectedClassId}
+                    selectedTrack={selectedTrack}
+                    classes={workspace.classes}
+                    entityLabel="học viên đọc sách"
+                    onResetFilters={onClearFilters}
+                  />
+                ) : (
+                  <div className="p-8 text-center text-sm text-slate-500">
+                    Chưa có hồ sơ học sinh nào.
+                  </div>
+                )
               ) : (
                 <div className="space-y-4">
                   {students.map((stu) => {

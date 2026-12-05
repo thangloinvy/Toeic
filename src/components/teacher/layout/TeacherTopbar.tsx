@@ -243,6 +243,17 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
             ) : null}
           </div>
 
+          {/* Direct Quick Create Class Trigger */}
+          <button
+            type="button"
+            onClick={onOpenClassManager}
+            className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg bg-white border border-slate-200/90 text-xs font-semibold text-indigo-600 hover:bg-indigo-50 hover:border-indigo-200 transition-colors shrink-0"
+            title="Mở trình tạo nhanh / quản lý Lớp học"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Tạo Lớp</span>
+          </button>
+
           {/* Track Segmented Control */}
           <div className="hidden md:inline-flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200/60">
             {TOPBAR_TRACKS.map((tr) => {

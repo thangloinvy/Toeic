@@ -61,6 +61,8 @@ export interface ClassRecord {
   supported_tracks: StudentTrackId[];
   color: string;
   is_archived: boolean;
+  schedule_note?: string | null;
+  default_target_label?: string | null;
   created_at: string;
 }
 

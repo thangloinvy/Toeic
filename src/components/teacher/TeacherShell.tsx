@@ -23,6 +23,16 @@ const TeacherSpeakingHubTab = React.lazy(() =>
     default: m.TeacherSpeakingHubTab,
   }))
 );
+const TeacherClassesWorkspace = React.lazy(() =>
+  import('./classes/TeacherClassesWorkspace').then((m) => ({
+    default: m.TeacherClassesWorkspace,
+  }))
+);
+const UnifiedGradingInbox = React.lazy(() =>
+  import('./inbox/UnifiedGradingInbox').then((m) => ({
+    default: m.UnifiedGradingInbox,
+  }))
+);
 import { StudentAiReportModal } from './StudentAiReportModal';
 import { dataService } from '../../services/dataService';
 import {
@@ -54,7 +64,6 @@ import { buildStudentHubLink } from '../../utils/routing';
 import { getTodayDateString } from '../../utils/srs';
 import { ConfirmModal } from '../ui/ConfirmModal';
 import { AssignmentsTab } from './AssignmentsTab';
-import { SubmissionsInboxTab } from './SubmissionsInboxTab';
 import { SupabaseSettingsModal } from './SupabaseSettingsModal';
 import { TeacherAnalyticsTab } from './TeacherAnalyticsTab';
 import { TeacherErrorBankTab } from './TeacherErrorBankTab';
@@ -87,6 +96,9 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
   const [focusedAnalyticsStudentId, setFocusedAnalyticsStudentId] = useState<
     string | null
   >(null);
+  const [unifiedPendingCount, setUnifiedPendingCount] = useState<number | null>(
+    null
+  );
   const [workspace, setWorkspace] = useState<WorkspaceSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -243,6 +255,17 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
     window.open(previewUrl, '_blank', 'noopener');
   };
 
+  const handleClearGlobalFilters = () => {
+    setSelectedClassId('all');
+    setSelectedTrack('all');
+  };
+
+  const handlePatchWorkspace = (
+    updater: (prev: WorkspaceSnapshot) => WorkspaceSnapshot
+  ) => {
+    setWorkspace((prev) => (prev ? updater(prev) : prev));
+  };
+
   const unreadSubmissions =
     workspace?.submissions.filter((s) => s.status === 'submitted').length ?? 0;
 
@@ -253,6 +276,9 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
         (a) => a.section_id === sub.section_id && a.grading_mode === 'teacher_review'
       );
     }).length ?? 0;
+
+  const sidebarInboxBadge =
+    unifiedPendingCount ?? unreadSubmissions + pendingReadingReviews;
 
   const pendingVocabRequestsCount =
     workspace?.vocabCards.filter((c) => c.status === 'pending').length ?? 0;
@@ -531,7 +557,7 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
         mobileOpen={mobileSidebarOpen}
         onCloseMobile={() => setMobileSidebarOpen(false)}
         badges={{
-          unreadSubmissions,
+          unreadSubmissions: sidebarInboxBadge,
           pendingErrorTagReviewCount,
           pendingVocabRequestsCount,
           pendingReadingReviews,
@@ -612,17 +638,59 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
               </div>
             ) : null}
 
+            {activeTab === 'classes' ? (
+              <Suspense
+                fallback={
+                  <div className="bg-white border border-slate-200 rounded-xl p-10 text-center text-sm text-slate-500">
+                    Đang tải Không gian Lớp học &amp; Học viên...
+                  </div>
+                }
+              >
+                <TeacherClassesWorkspace
+                  teacherId={teacher.id}
+                  classes={workspace.classes ?? []}
+                  classMembers={workspace.classMembers ?? []}
+                  students={workspace.students}
+                  selectedClassId={selectedClassId}
+                  selectedTrack={selectedTrack}
+                  onSelectClass={setSelectedClassId}
+                  onClearFilters={handleClearGlobalFilters}
+                  onWorkspacePatch={handlePatchWorkspace}
+                  onReloadWorkspace={loadWorkspace}
+                  onJumpToStudentAnalytics={(stuId) => {
+                    setFocusedAnalyticsStudentId(stuId);
+                    setActiveTab('analytics');
+                  }}
+                  onNotify={(m, t) => onNotify(m, t)}
+                />
+              </Suspense>
+            ) : null}
+
             {activeTab === 'submissions' ? (
-              <SubmissionsInboxTab
-                workspace={workspace}
-                onRefresh={() => void loadWorkspace()}
-                onMarkReviewed={handleMarkReviewed}
-                onDeleteSubmission={handleDeleteSingleSubmission}
-                onUpdateErrorItem={handleUpdateErrorItem}
-                onCreateErrorItemFromRow={handleCreateErrorItemFromRow}
-                onSaveVocabCard={handleSaveVocabCard}
-                onNotify={(m) => onNotify(m)}
-              />
+              <Suspense
+                fallback={
+                  <div className="bg-white border border-slate-200 rounded-xl p-10 text-center text-sm text-slate-500">
+                    Đang tải Hộp thư Chấm bài Hợp nhất...
+                  </div>
+                }
+              >
+                <UnifiedGradingInbox
+                  teacherId={teacher.id}
+                  workspace={workspace}
+                  selectedClassId={selectedClassId}
+                  selectedTrack={selectedTrack}
+                  onClearFilters={handleClearGlobalFilters}
+                  onNavigateTab={(tab) => setActiveTab(tab)}
+                  onRefresh={() => void loadWorkspace()}
+                  onMarkReviewed={handleMarkReviewed}
+                  onDeleteSubmission={handleDeleteSingleSubmission}
+                  onUpdateErrorItem={handleUpdateErrorItem}
+                  onCreateErrorItemFromRow={handleCreateErrorItemFromRow}
+                  onSaveVocabCard={handleSaveVocabCard}
+                  onPendingTotalChange={setUnifiedPendingCount}
+                  onNotify={(m, t) => onNotify(m, t)}
+                />
+              </Suspense>
             ) : null}
 
             {activeTab === 'assignments' ? (
@@ -630,6 +698,7 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
                 workspace={workspace}
                 selectedClassId={selectedClassId}
                 selectedTrack={selectedTrack}
+                onClearFilters={handleClearGlobalFilters}
                 onReloadWorkspace={loadWorkspace}
                 preselectedErrorIds={preselectedErrorIds}
                 drillPreset={drillPreset}
@@ -656,6 +725,11 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
               <TeacherErrorBankTab
                 errorBank={workspace.errorBank}
                 students={workspace.students}
+                classes={workspace.classes ?? []}
+                classMembers={workspace.classMembers ?? []}
+                selectedClassId={selectedClassId}
+                selectedTrack={selectedTrack}
+                onClearFilters={handleClearGlobalFilters}
                 vocabCards={workspace.vocabCards}
                 initialPartFilter={errorBankPartFilter}
                 onReloadWorkspace={loadWorkspace}
@@ -723,6 +797,11 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
                 vocabLibrary={workspace.vocabLibrary ?? []}
                 vocabGameSessions={workspace.vocabGameSessions ?? []}
                 students={workspace.students}
+                classes={workspace.classes ?? []}
+                classMembers={workspace.classMembers ?? []}
+                selectedClassId={selectedClassId}
+                selectedTrack={selectedTrack}
+                onClearFilters={handleClearGlobalFilters}
                 onUpsertCard={handleSaveVocabCard}
                 onBulkImportCards={handleBulkImportVocab}
                 onReloadWorkspace={loadWorkspace}
@@ -741,6 +820,9 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
               <TeacherReadingTab
                 teacherId={teacher.id}
                 workspace={workspace}
+                selectedClassId={selectedClassId}
+                selectedTrack={selectedTrack}
+                onClearFilters={handleClearGlobalFilters}
                 onReloadWorkspace={loadWorkspace}
                 onSaveVocabCard={handleSaveVocabCard}
                 onNotify={(m, t) => onNotify(m, t)}

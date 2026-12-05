@@ -73,6 +73,11 @@ import {
   buildAudioMappingProposals,
 } from '../../utils/audioMapping';
 import { groupQuestionsForDisplay } from '../../utils/questionGrouping';
+import {
+  DUE_DATE_PRESETS,
+  computeDueDateLocalValue,
+} from '../../utils/dueDatePresets';
+import { resolveTargetStudentsForAssignment } from '../../services/modules/classTrackService';
 
 interface AssignmentBuilderModalProps {
   open: boolean;
@@ -315,7 +320,11 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
           ? [students[0].id]
           : []
     );
-    setTrack(defaultTrack ?? 'toeic');
+    setTrack(
+      defaultTrack && defaultTrack !== 'speed_reading'
+        ? defaultTrack
+        : 'toeic'
+    );
     setModuleType('standard_exam');
     setDueAtLocal('');
     setGhAssetFilter('');
@@ -1166,6 +1175,18 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
               onChange={(e) => setDueAtLocal(e.target.value)}
               className="w-full px-2.5 py-2 text-xs bg-white border border-slate-200 rounded-lg"
             />
+            <div className="flex flex-wrap gap-1 mt-1.5">
+              {DUE_DATE_PRESETS.map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => setDueAtLocal(computeDueDateLocalValue(preset.id))}
+                  className="px-2 py-0.5 rounded-md bg-slate-100 hover:bg-indigo-50 text-[10px] font-semibold text-slate-600 hover:text-indigo-700 border border-slate-200/80 transition-colors"
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
           </div>
 
           <div className="sm:col-span-4">
@@ -1191,9 +1212,33 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
           {/* Multi-Class & Multi-Student Targeting */}
           <div className="sm:col-span-12 p-3 bg-white border border-slate-200 rounded-lg space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-bold text-slate-800">
-                Đối tượng nhận bài (Giao 1-click theo Lớp và/hoặc từng Học sinh)
-              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-bold text-slate-800">
+                  Đối tượng nhận bài (Giao 1-click theo Lớp và/hoặc từng Học sinh)
+                </span>
+                <span className="px-2 py-0.5 rounded-full bg-indigo-50 border border-indigo-200 text-[11px] font-semibold text-indigo-700 tabular-nums">
+                  Sẽ giao cho{' '}
+                  {
+                    resolveTargetStudentsForAssignment(
+                      {
+                        student_id:
+                          assignedStudentIds.length === 1
+                            ? assignedStudentIds[0]
+                            : targetClassIds.length === 0 &&
+                                assignedStudentIds.length === 0
+                              ? studentId || null
+                              : null,
+                        target_class_ids: targetClassIds,
+                        assigned_student_ids: assignedStudentIds,
+                      },
+                      students,
+                      classMembers,
+                      { includeDemoAccounts: false }
+                    ).length
+                  }{' '}
+                  học sinh
+                </span>
+              </div>
               <span className="text-[11px] text-slate-500">
                 Để trống tất cả nếu muốn giao chung cho mọi học sinh
               </span>

@@ -18,14 +18,19 @@ import {
 import { dataService } from '../../services/dataService';
 import {
   AnswerOption,
+  AssignmentTrack,
+  ClassMemberRecord,
+  ClassRecord,
   ErrorBankRecord,
   ErrorStatus,
   ErrorTag,
   getChoicesForPart,
   StudentRecord,
+  StudentTrackId,
   ToeicPart,
   VocabCardRecord,
 } from '../../types';
+import { FilteredEmptyBanner } from './layout/FilteredEmptyBanner';
 import { ConfirmModal } from '../ui/ConfirmModal';
 import { Modal } from '../ui/Modal';
 import { HighlightVocabContainer } from '../vocab/HighlightVocabContainer';
@@ -37,6 +42,11 @@ import { resolveListeningScript } from '../../utils/listeningScriptParser';
 interface TeacherErrorBankTabProps {
   errorBank: ErrorBankRecord[];
   students: StudentRecord[];
+  classes?: ClassRecord[];
+  classMembers?: ClassMemberRecord[];
+  selectedClassId?: string | 'all';
+  selectedTrack?: AssignmentTrack | 'all';
+  onClearFilters?: () => void;
   vocabCards?: VocabCardRecord[];
   initialPartFilter?: ToeicPart | 'all';
   onSaveVocabCard?: (
@@ -59,6 +69,11 @@ const STATUS_BADGE: Record<ErrorStatus, { label: string; cls: string }> = {
 export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
   errorBank,
   students,
+  classes = [],
+  classMembers = [],
+  selectedClassId = 'all',
+  selectedTrack = 'all',
+  onClearFilters,
   vocabCards = [],
   initialPartFilter = 'all',
   onSaveVocabCard,
@@ -131,10 +146,42 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
     [errorBank]
   );
 
+  const scopedStudentIdSet = useMemo(() => {
+    if (selectedClassId === 'all' && selectedTrack === 'all') return null;
+    const classSet =
+      selectedClassId !== 'all'
+        ? new Set(
+            classMembers
+              .filter((m) => m.class_id === selectedClassId)
+              .map((m) => m.student_id)
+          )
+        : null;
+    return new Set(
+      students
+        .filter((s) => {
+          if (classSet && !classSet.has(s.id)) return false;
+          if (
+            selectedTrack !== 'all' &&
+            selectedTrack !== 'speed_reading' &&
+            !(s.active_tracks ?? ['toeic']).includes(
+              selectedTrack as StudentTrackId
+            )
+          ) {
+            return false;
+          }
+          return true;
+        })
+        .map((s) => s.id)
+    );
+  }, [students, classMembers, selectedClassId, selectedTrack]);
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return errorBank
       .filter((item) => {
+        if (scopedStudentIdSet && !scopedStudentIdSet.has(item.student_id)) {
+          return false;
+        }
         if (partFilter !== 'all' && item.part !== partFilter) return false;
         if (statusFilter === 'untagged' && item.error_tags.length > 0) return false;
         if (
@@ -175,7 +222,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
           a.updated_at || a.created_at
         );
       });
-  }, [errorBank, search, partFilter, statusFilter, verifyFilter, tagFilter]);
+  }, [errorBank, scopedStudentIdSet, search, partFilter, statusFilter, verifyFilter, tagFilter]);
 
   const untaggedCount = errorBank.filter((e) => e.error_tags.length === 0).length;
   const selectedIdList = Object.entries(selectedIds)
@@ -499,6 +546,15 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
         onRequestQuickAdd={(draft) => setQuickVocabDraft(draft)}
         className="space-y-3"
       >
+        {filtered.length === 0 && (selectedClassId !== 'all' || selectedTrack !== 'all') ? (
+          <FilteredEmptyBanner
+            selectedClassId={selectedClassId}
+            selectedTrack={selectedTrack}
+            classes={classes}
+            entityLabel="câu lỗi"
+            onResetFilters={onClearFilters}
+          />
+        ) : null}
         {filtered.map((item) => {
           const st = STATUS_BADGE[item.status];
           const waitingTag = item.error_tags.length === 0;

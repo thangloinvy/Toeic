@@ -17,6 +17,7 @@ import {
   PenTool,
   RotateCcw,
   Upload,
+  Users,
   X,
   Zap,
 } from 'lucide-react';
@@ -45,6 +46,11 @@ export const SIDEBAR_NAV_GROUPS: SidebarNavGroup[] = [
   {
     title: 'LỚP HỌC & VẬN HÀNH',
     items: [
+      {
+        id: 'classes',
+        label: 'Lớp học & Học viên',
+        icon: Users,
+      },
       {
         id: 'submissions',
         label: 'Hộp thư & Chấm bài',

@@ -546,6 +546,7 @@ export interface WorkspaceSnapshot {
 }
 
 export type TeacherTab =
+  | 'classes'
   | 'submissions'
   | 'assignments'
   | 'error-bank'

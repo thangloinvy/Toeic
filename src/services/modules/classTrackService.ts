@@ -29,6 +29,8 @@ export interface UpsertClassInput {
   supported_tracks: StudentTrackId[];
   color: string;
   is_archived?: boolean;
+  schedule_note?: string | null;
+  default_target_label?: string | null;
 }
 
 export interface UpdateStudentProfileInput {
@@ -85,7 +87,7 @@ export const classTrackService = {
     }
     const sb = getSupabaseClient()!;
     const authTeacherId = await resolveAuthenticatedTeacherId(sb, teacherId);
-    const payload = {
+    const fullPayload = {
       teacher_id: authTeacherId,
       name: input.name.trim(),
       description: input.description?.trim() || null,
@@ -94,27 +96,172 @@ export const classTrackService = {
         input.supported_tracks.length > 0 ? input.supported_tracks : (['toeic'] as StudentTrackId[]),
       color: input.color || 'indigo',
       is_archived: Boolean(input.is_archived),
+      schedule_note: input.schedule_note?.trim() || null,
+      default_target_label: input.default_target_label?.trim() || null,
     };
 
-    if (input.id) {
-      const { data, error } = await sb
-        .from('classes')
-        .update(payload)
-        .eq('id', input.id)
-        .eq('teacher_id', authTeacherId)
-        .select()
-        .single();
-      if (error || !data) {
-        throw new Error(formatPermissionError(error?.message, 'Không thể cập nhật lớp học.'));
+    const runSave = async (payload: Record<string, unknown>) => {
+      if (input.id) {
+        return sb
+          .from('classes')
+          .update(payload)
+          .eq('id', input.id)
+          .eq('teacher_id', authTeacherId)
+          .select()
+          .single();
       }
-      return data as ClassRecord;
+      return sb.from('classes').insert(payload).select().single();
+    };
+
+    let { data, error } = await runSave(fullPayload);
+    if (error && /(schedule_note|default_target_label)/i.test(error.message)) {
+      const {
+        schedule_note: _sn,
+        default_target_label: _dt,
+        ...legacyPayload
+      } = fullPayload;
+      const retry = await runSave(legacyPayload);
+      data = retry.data;
+      error = retry.error;
     }
 
-    const { data, error } = await sb.from('classes').insert(payload).select().single();
     if (error || !data) {
-      throw new Error(formatPermissionError(error?.message, 'Không thể tạo lớp học.'));
+      throw new Error(
+        formatPermissionError(
+          error?.message,
+          input.id ? 'Không thể cập nhật lớp học.' : 'Không thể tạo lớp học.'
+        )
+      );
     }
     return data as ClassRecord;
+  },
+
+  async deleteClass(classId: string): Promise<void> {
+    if (!isLiveSupabase()) return;
+    const sb = getSupabaseClient()!;
+    const authTeacherId = await resolveAuthenticatedTeacherId(sb);
+    const { error } = await sb
+      .from('classes')
+      .delete()
+      .eq('id', classId)
+      .eq('teacher_id', authTeacherId);
+    if (error) {
+      throw new Error(formatPermissionError(error.message, 'Không thể xóa lớp học.'));
+    }
+  },
+
+  async bulkCreateStudentsForClass(
+    teacherId: string,
+    params: {
+      classRecord: ClassRecord;
+      rawNames: string[];
+      existingPinCodes: string[];
+    }
+  ): Promise<{
+    createdStudents: StudentRecord[];
+    createdMembers: ClassMemberRecord[];
+  }> {
+    if (!isLiveSupabase()) {
+      throw new Error('Nhập hàng loạt học sinh yêu cầu kết nối Supabase Live.');
+    }
+    const cleanNames = params.rawNames
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (cleanNames.length === 0) {
+      return { createdStudents: [], createdMembers: [] };
+    }
+
+    const sb = getSupabaseClient()!;
+    const authTeacherId = await resolveAuthenticatedTeacherId(sb, teacherId);
+
+    const usedPins = new Set(
+      params.existingPinCodes.map((p) => p.trim().toUpperCase()).filter(Boolean)
+    );
+    const defaultTracks: StudentTrackId[] =
+      params.classRecord.supported_tracks.length > 0
+        ? params.classRecord.supported_tracks
+        : params.classRecord.primary_track === 'general'
+          ? ['toeic']
+          : [params.classRecord.primary_track as StudentTrackId];
+
+    const primary = params.classRecord.primary_track;
+    const trackTargets: TrackTargets = {};
+    if (defaultTracks.includes('toeic')) {
+      trackTargets.toeic = { current_l: 250, current_r: 200, target: 600 };
+    }
+    if (defaultTracks.includes('ielts')) {
+      trackTargets.ielts = { current_overall: 5.0, target_overall: 6.5 };
+    }
+    if (defaultTracks.includes('thptqg')) {
+      trackTargets.thptqg = { current_score: 6.5, target_score: 8.5 };
+    }
+    if (defaultTracks.includes('communication')) {
+      trackTargets.communication = {
+        current_level: 'B1',
+        target_goal: 'Phản xạ giao tiếp tự tin',
+      };
+    }
+
+    const fullRows = cleanNames.map((name) => {
+      const pin = generateUniquePin(usedPins);
+      usedPins.add(pin);
+      return {
+        teacher_id: authTeacherId,
+        name,
+        pin_code: pin,
+        current_listening: primary === 'ielts' ? 0 : 250,
+        current_reading: primary === 'ielts' ? 0 : 200,
+        target_score: 600,
+        active_tracks: defaultTracks,
+        track_targets: trackTargets,
+        is_demo_account: false,
+      };
+    });
+
+    let { data: insertedStu, error: stuErr } = await sb
+      .from('students')
+      .insert(fullRows)
+      .select();
+
+    if (stuErr && /(active_tracks|track_targets|is_demo_account)/i.test(stuErr.message)) {
+      const legacyRows = fullRows.map(
+        ({ active_tracks: _at, track_targets: _tt, is_demo_account: _id, ...rest }) => rest
+      );
+      const retry = await sb.from('students').insert(legacyRows).select();
+      insertedStu = retry.data;
+      stuErr = retry.error;
+    }
+
+    if (stuErr || !insertedStu) {
+      throw new Error(
+        formatPermissionError(stuErr?.message, 'Không thể tạo danh sách học sinh mới.')
+      );
+    }
+
+    const createdStudents = insertedStu as StudentRecord[];
+    const memberRows = createdStudents.map((stu) => ({
+      class_id: params.classRecord.id,
+      student_id: stu.id,
+    }));
+
+    const { data: insertedMem, error: memErr } = await sb
+      .from('class_members')
+      .insert(memberRows)
+      .select();
+
+    if (memErr) {
+      throw new Error(
+        formatPermissionError(
+          memErr.message,
+          'Đã tạo học sinh nhưng chưa xếp được vào lớp.'
+        )
+      );
+    }
+
+    return {
+      createdStudents,
+      createdMembers: (insertedMem ?? []) as ClassMemberRecord[],
+    };
   },
 
   async archiveClass(classId: string, archived: boolean): Promise<void> {
@@ -374,6 +521,39 @@ export const classTrackService = {
 // ============================================================================
 // Pure Domain Helpers (Testable, Zero Side-Effects)
 // ============================================================================
+
+export function generateUniquePin(existingPins: ReadonlySet<string>): string {
+  for (let i = 0; i < 400; i++) {
+    const candidate = String(Math.floor(1000 + Math.random() * 9000));
+    if (!existingPins.has(candidate)) {
+      return candidate;
+    }
+  }
+  return String(Math.floor(100000 + Math.random() * 900000));
+}
+
+export function buildClassRosterZaloMessage(params: {
+  className: string;
+  scheduleNote?: string | null;
+  students: readonly StudentRecord[];
+}): string {
+  const hubUrl = buildStudentHubLink();
+  const lines: string[] = [
+    `🎓 DANH SÁCH LỚP ${params.className.toUpperCase()} & MÃ PIN ĐĂNG NHẬP`,
+  ];
+  if (params.scheduleNote?.trim()) {
+    lines.push(`🗓️ Lịch học: ${params.scheduleNote.trim()}`);
+  }
+  lines.push(`🔗 Link Cổng Học sinh: ${hubUrl}`);
+  lines.push('');
+  lines.push('Danh sách mã PIN riêng của từng bạn:');
+  params.students.forEach((stu, idx) => {
+    lines.push(`${idx + 1}. ${stu.name} — PIN: ${stu.pin_code}`);
+  });
+  lines.push('');
+  lines.push('👉 Các bạn bấm Link trên và nhập đúng Mã PIN của mình để vào làm bài nhé!');
+  return lines.join('\n');
+}
 
 export function resolveTargetStudentsForAssignment(
   assignment: Pick<AssignmentRecord, 'student_id' | 'target_class_ids' | 'assigned_student_ids'>,

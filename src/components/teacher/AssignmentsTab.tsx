@@ -49,11 +49,13 @@ import { ConfirmModal } from '../ui/ConfirmModal';
 import { Modal } from '../ui/Modal';
 import { AssignmentBuilderModal } from './AssignmentBuilderModal';
 import { ClassroomProgressMatrix } from './classes/ClassroomProgressMatrix';
+import { FilteredEmptyBanner } from './layout/FilteredEmptyBanner';
 
 interface AssignmentsTabProps {
   workspace: WorkspaceSnapshot;
   selectedClassId?: string | 'all';
   selectedTrack?: AssignmentTrack | 'all';
+  onClearFilters?: () => void;
   onReloadWorkspace?: () => Promise<void>;
   preselectedErrorIds?: string[];
   drillPreset?: DrillPresetConfig | null;
@@ -93,6 +95,7 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
   workspace,
   selectedClassId = 'all',
   selectedTrack = 'all',
+  onClearFilters,
   onReloadWorkspace,
   preselectedErrorIds,
   drillPreset = null,
@@ -697,9 +700,19 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
           </div>
 
           {filteredAssignments.length === 0 ? (
-            <div className="bg-white border border-slate-200 rounded-xl p-8 text-center text-xs text-slate-500">
-              Không có bài tập nào khớp bộ lọc trong thư mục này.
-            </div>
+            selectedClassId !== 'all' || selectedTrack !== 'all' ? (
+              <FilteredEmptyBanner
+                selectedClassId={selectedClassId}
+                selectedTrack={selectedTrack}
+                classes={workspace.classes}
+                entityLabel="bài tập"
+                onResetFilters={onClearFilters}
+              />
+            ) : (
+              <div className="bg-white border border-slate-200 rounded-xl p-8 text-center text-xs text-slate-500">
+                Không có bài tập nào khớp bộ lọc trong thư mục này.
+              </div>
+            )
           ) : (
             <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
               {filteredAssignments.map((assign) => {

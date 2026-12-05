@@ -1,0 +1,1342 @@
+import React, { useMemo, useState } from 'react';
+import {
+  Archive,
+  BarChart3,
+  CheckSquare,
+  Copy,
+  Edit3,
+  KeyRound,
+  Plus,
+  RotateCcw,
+  Save,
+  Search,
+  Square,
+  Trash2,
+  UserPlus,
+  Users,
+} from 'lucide-react';
+import {
+  ALL_STUDENT_TRACKS,
+  AssignmentTrack,
+  CLASS_COLOR_OPTIONS,
+  ClassMemberRecord,
+  ClassRecord,
+  StudentRecord,
+  StudentTrackId,
+  TRACK_META,
+  WorkspaceSnapshot,
+  getClassColorOption,
+} from '../../../types';
+import {
+  buildClassRosterZaloMessage,
+  classTrackService,
+  generateUniquePin,
+} from '../../../services/modules/classTrackService';
+import { ConfirmModal } from '../../ui/ConfirmModal';
+import { Modal } from '../../ui/Modal';
+import { FilteredEmptyBanner } from '../layout/FilteredEmptyBanner';
+import { StudentTrackProfileModal } from './StudentTrackProfileModal';
+
+interface TeacherClassesWorkspaceProps {
+  teacherId: string;
+  classes: ClassRecord[];
+  classMembers: ClassMemberRecord[];
+  students: StudentRecord[];
+  selectedClassId: string | 'all';
+  selectedTrack: AssignmentTrack | 'all';
+  onSelectClass: (id: string | 'all') => void;
+  onClearFilters: () => void;
+  onWorkspacePatch: (updater: (prev: WorkspaceSnapshot) => WorkspaceSnapshot) => void;
+  onReloadWorkspace: () => Promise<void>;
+  onJumpToStudentAnalytics: (studentId: string) => void;
+  onNotify: (msg: string, type?: 'success' | 'error' | 'info') => void;
+}
+
+const PRIMARY_TRACK_OPTIONS: Array<{
+  id: ClassRecord['primary_track'];
+  label: string;
+}> = [
+  { id: 'ielts', label: 'IELTS' },
+  { id: 'thptqg', label: 'THPT Quốc gia' },
+  { id: 'toeic', label: 'TOEIC' },
+  { id: 'communication', label: 'Giao tiếp' },
+  { id: 'general', label: 'Tổng quát' },
+];
+
+export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = ({
+  teacherId,
+  classes,
+  classMembers,
+  students,
+  selectedClassId,
+  selectedTrack,
+  onSelectClass,
+  onClearFilters,
+  onWorkspacePatch,
+  onReloadWorkspace,
+  onJumpToStudentAnalytics,
+  onNotify,
+}) => {
+  const [showArchived, setShowArchived] = useState(false);
+  const [rosterSearch, setRosterSearch] = useState('');
+
+  // Create / Edit Class Modal
+  const [classModalOpen, setClassModalOpen] = useState(false);
+  const [editingClassId, setEditingClassId] = useState<string | null>(null);
+  const [cName, setCName] = useState('');
+  const [cPrimaryTrack, setCPrimaryTrack] =
+    useState<ClassRecord['primary_track']>('ielts');
+  const [cSupportedTracks, setCSupportedTracks] = useState<StudentTrackId[]>([
+    'ielts',
+  ]);
+  const [cColor, setCColor] = useState('indigo');
+  const [cScheduleNote, setCScheduleNote] = useState('');
+  const [cDefaultTarget, setCDefaultTarget] = useState('');
+  const [cMemberIds, setCMemberIds] = useState<string[]>([]);
+  const [savingClass, setSavingClass] = useState(false);
+
+  // Confirm delete class
+  const [deleteClassTarget, setDeleteClassTarget] =
+    useState<ClassRecord | null>(null);
+
+  // Add Single Student Modal (with Class picker right inside form)
+  const [singleStudentModalOpen, setSingleStudentModalOpen] = useState(false);
+  const [sName, setSName] = useState('');
+  const [sPin, setSPin] = useState('');
+  const [sClassIds, setSClassIds] = useState<string[]>([]);
+  const [sActiveTracks, setSActiveTracks] = useState<StudentTrackId[]>(['toeic']);
+  const [sTargetScore, setSTargetScore] = useState(600);
+  const [savingSingleStudent, setSavingSingleStudent] = useState(false);
+
+  // 10-Second Bulk Add Students
+  const [bulkNamesText, setBulkNamesText] = useState('');
+  const [bulkAdding, setBulkAdding] = useState(false);
+
+  // Assign Existing Students Modal
+  const [assignExistingOpen, setAssignExistingOpen] = useState(false);
+  const [assignMemberIds, setAssignMemberIds] = useState<string[]>([]);
+  const [savingAssign, setSavingAssign] = useState(false);
+
+  // Edit Student Multi-Track & PIN modal
+  const [trackProfileStudent, setTrackProfileStudent] =
+    useState<StudentRecord | null>(null);
+
+  const realStudents = useMemo(
+    () => students.filter((s) => !s.is_demo_account),
+    [students]
+  );
+
+  const visibleClasses = useMemo(() => {
+    return classes.filter((c) => {
+      if (!showArchived && c.is_archived) return false;
+      if (
+        selectedTrack !== 'all' &&
+        selectedTrack !== 'speed_reading' &&
+        c.primary_track !== 'general' &&
+        c.primary_track !== selectedTrack &&
+        !c.supported_tracks.includes(selectedTrack as StudentTrackId)
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [classes, showArchived, selectedTrack]);
+
+  const focusedClass = useMemo(() => {
+    if (selectedClassId !== 'all') {
+      return classes.find((c) => c.id === selectedClassId) ?? null;
+    }
+    return visibleClasses.find((c) => !c.is_archived) ?? visibleClasses[0] ?? null;
+  }, [classes, selectedClassId, visibleClasses]);
+
+  const membersByClass = useMemo(() => {
+    const map = new Map<string, string[]>();
+    for (const m of classMembers) {
+      const list = map.get(m.class_id) ?? [];
+      list.push(m.student_id);
+      map.set(m.class_id, list);
+    }
+    return map;
+  }, [classMembers]);
+
+  const classMap = useMemo(
+    () => new Map(classes.map((c) => [c.id, c])),
+    [classes]
+  );
+
+  const rosterStudents = useMemo(() => {
+    const q = rosterSearch.trim().toLowerCase();
+    const basePool =
+      selectedClassId !== 'all'
+        ? realStudents.filter((s) =>
+            (membersByClass.get(selectedClassId) ?? []).includes(s.id)
+          )
+        : realStudents;
+
+    return basePool.filter((s) => {
+      if (selectedTrack !== 'all' && selectedTrack !== 'speed_reading') {
+        const sTracks = s.active_tracks ?? ['toeic'];
+        if (!sTracks.includes(selectedTrack as StudentTrackId)) return false;
+      }
+      if (q) {
+        return (
+          s.name.toLowerCase().includes(q) ||
+          s.pin_code.toLowerCase().includes(q)
+        );
+      }
+      return true;
+    });
+  }, [realStudents, selectedClassId, selectedTrack, membersByClass, rosterSearch]);
+
+  const parsedBulkNames = useMemo(
+    () =>
+      bulkNamesText
+        .split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean),
+    [bulkNamesText]
+  );
+
+  // ---------------- Class Modal Handlers ----------------
+  const openCreateClass = () => {
+    setEditingClassId(null);
+    setCName('');
+    const initTrack: ClassRecord['primary_track'] =
+      selectedTrack !== 'all' && selectedTrack !== 'speed_reading'
+        ? selectedTrack
+        : 'ielts';
+    setCPrimaryTrack(initTrack);
+    setCSupportedTracks(
+      initTrack === 'toeic' ||
+        initTrack === 'ielts' ||
+        initTrack === 'thptqg' ||
+        initTrack === 'communication'
+        ? [initTrack]
+        : ['ielts', 'toeic']
+    );
+    setCColor('indigo');
+    setCScheduleNote('');
+    setCDefaultTarget('');
+    setCMemberIds([]);
+    setClassModalOpen(true);
+  };
+
+  const openEditClass = (cls: ClassRecord) => {
+    setEditingClassId(cls.id);
+    setCName(cls.name);
+    setCPrimaryTrack(cls.primary_track);
+    setCSupportedTracks(
+      cls.supported_tracks.length > 0 ? cls.supported_tracks : ['toeic']
+    );
+    setCColor(cls.color || 'indigo');
+    setCScheduleNote(cls.schedule_note ?? '');
+    setCDefaultTarget(cls.default_target_label ?? '');
+    setCMemberIds(membersByClass.get(cls.id) ?? []);
+    setClassModalOpen(true);
+  };
+
+  const handleSaveClass = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!cName.trim()) {
+      onNotify('Vui lòng nhập Tên lớp học.', 'error');
+      return;
+    }
+    setSavingClass(true);
+    try {
+      const saved = await classTrackService.upsertClass(teacherId, {
+        id: editingClassId ?? undefined,
+        name: cName.trim(),
+        description: null,
+        primary_track: cPrimaryTrack,
+        supported_tracks:
+          cSupportedTracks.length > 0 ? cSupportedTracks : ['toeic'],
+        color: cColor,
+        schedule_note: cScheduleNote.trim() || null,
+        default_target_label: cDefaultTarget.trim() || null,
+      });
+
+      await classTrackService.setClassMembers(saved.id, cMemberIds);
+
+      // Instant local state patch (Zero F5 needed!)
+      onWorkspacePatch((prev) => {
+        const prevClasses = prev.classes ?? [];
+        const exists = prevClasses.some((c) => c.id === saved.id);
+        const nextClasses = exists
+          ? prevClasses.map((c) => (c.id === saved.id ? saved : c))
+          : [...prevClasses, saved];
+        const remainingMembers = (prev.classMembers ?? []).filter(
+          (m) => m.class_id !== saved.id
+        );
+        const nowIso = new Date().toISOString();
+        const addedMembers: ClassMemberRecord[] = cMemberIds.map((sid) => ({
+          id: `cm-${saved.id}-${sid}`,
+          class_id: saved.id,
+          student_id: sid,
+          joined_at: nowIso,
+        }));
+        return {
+          ...prev,
+          classes: nextClasses,
+          classMembers: [...remainingMembers, ...addedMembers],
+        };
+      });
+
+      if (!editingClassId) {
+        onSelectClass(saved.id);
+      }
+      setClassModalOpen(false);
+      onNotify(
+        editingClassId
+          ? `Đã cập nhật lớp "${saved.name}".`
+          : `Đã tạo lớp "${saved.name}" và đồng bộ thanh Lớp học!`,
+        'success'
+      );
+      void onReloadWorkspace();
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : 'Không thể lưu lớp học.',
+        'error'
+      );
+    } finally {
+      setSavingClass(false);
+    }
+  };
+
+  const handleToggleArchive = async (cls: ClassRecord) => {
+    const nextArchived = !cls.is_archived;
+    try {
+      await classTrackService.archiveClass(cls.id, nextArchived);
+      onWorkspacePatch((prev) => ({
+        ...prev,
+        classes: (prev.classes ?? []).map((c) =>
+          c.id === cls.id ? { ...c, is_archived: nextArchived } : c
+        ),
+      }));
+      onNotify(
+        nextArchived
+          ? `Đã lưu trữ lớp "${cls.name}".`
+          : `Đã mở lại lớp "${cls.name}".`,
+        'info'
+      );
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : 'Không thể đổi trạng thái lớp.',
+        'error'
+      );
+    }
+  };
+
+  const handleConfirmDeleteClass = async () => {
+    if (!deleteClassTarget) return;
+    try {
+      await classTrackService.deleteClass(deleteClassTarget.id);
+      const removedId = deleteClassTarget.id;
+      onWorkspacePatch((prev) => ({
+        ...prev,
+        classes: (prev.classes ?? []).filter((c) => c.id !== removedId),
+        classMembers: (prev.classMembers ?? []).filter(
+          (m) => m.class_id !== removedId
+        ),
+      }));
+      if (selectedClassId === removedId) {
+        onSelectClass('all');
+      }
+      onNotify(`Đã xóa lớp "${deleteClassTarget.name}".`, 'info');
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : 'Không thể xóa lớp học.',
+        'error'
+      );
+    } finally {
+      setDeleteClassTarget(null);
+    }
+  };
+
+  // ---------------- Single Student Modal ----------------
+  const openAddSingleStudent = () => {
+    const existingSet = new Set(
+      students.map((s) => s.pin_code.trim().toUpperCase())
+    );
+    setSName('');
+    setSPin(generateUniquePin(existingSet));
+    const defaultClsIds =
+      selectedClassId !== 'all'
+        ? [selectedClassId]
+        : focusedClass
+          ? [focusedClass.id]
+          : [];
+    setSClassIds(defaultClsIds);
+    const defaultTracks: StudentTrackId[] =
+      focusedClass && focusedClass.supported_tracks.length > 0
+        ? focusedClass.supported_tracks
+        : ['toeic'];
+    setSActiveTracks(defaultTracks);
+    setSTargetScore(600);
+    setSingleStudentModalOpen(true);
+  };
+
+  const handleSaveSingleStudent = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!sName.trim() || !sPin.trim()) {
+      onNotify('Vui lòng nhập Tên học sinh và Mã PIN.', 'error');
+      return;
+    }
+    setSavingSingleStudent(true);
+    try {
+      const savedStu = await classTrackService.updateStudentTracksAndProfile(
+        teacherId,
+        {
+          name: sName.trim(),
+          pin_code: sPin.trim().toUpperCase(),
+          current_listening: 250,
+          current_reading: 200,
+          target_score: Number(sTargetScore) || 600,
+          active_tracks: sActiveTracks.length > 0 ? sActiveTracks : ['toeic'],
+          is_demo_account: false,
+        }
+      );
+
+      if (sClassIds.length > 0) {
+        await classTrackService.setStudentClasses(savedStu.id, sClassIds);
+      }
+
+      const nowIso = new Date().toISOString();
+      onWorkspacePatch((prev) => ({
+        ...prev,
+        students: [...prev.students, savedStu],
+        classMembers: [
+          ...(prev.classMembers ?? []),
+          ...sClassIds.map((cid) => ({
+            id: `cm-${cid}-${savedStu.id}`,
+            class_id: cid,
+            student_id: savedStu.id,
+            joined_at: nowIso,
+          })),
+        ],
+      }));
+
+      setSingleStudentModalOpen(false);
+      onNotify(
+        `Đã thêm học sinh "${savedStu.name}" (PIN: ${savedStu.pin_code})!`,
+        'success'
+      );
+      void onReloadWorkspace();
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : 'Không thể thêm học sinh.',
+        'error'
+      );
+    } finally {
+      setSavingSingleStudent(false);
+    }
+  };
+
+  // ---------------- Bulk Add Students in 10s ----------------
+  const handleBulkAddToFocusedClass = async () => {
+    if (!focusedClass) {
+      onNotify('Hãy tạo hoặc chọn 1 Lớp học trước khi nhập danh sách.', 'error');
+      return;
+    }
+    if (parsedBulkNames.length === 0) {
+      onNotify('Hãy dán danh sách tên học sinh (mỗi dòng 1 tên).', 'error');
+      return;
+    }
+    setBulkAdding(true);
+    try {
+      const { createdStudents, createdMembers } =
+        await classTrackService.bulkCreateStudentsForClass(teacherId, {
+          classRecord: focusedClass,
+          rawNames: parsedBulkNames,
+          existingPinCodes: students.map((s) => s.pin_code),
+        });
+
+      onWorkspacePatch((prev) => ({
+        ...prev,
+        students: [...prev.students, ...createdStudents],
+        classMembers: [...(prev.classMembers ?? []), ...createdMembers],
+      }));
+
+      setBulkNamesText('');
+      onNotify(
+        `Đã tạo ${createdStudents.length} học sinh mới, cấp PIN riêng và xếp vào lớp "${focusedClass.name}"!`,
+        'success'
+      );
+      void onReloadWorkspace();
+    } catch (err) {
+      onNotify(
+        err instanceof Error
+          ? err.message
+          : 'Không thể nhập hàng loạt học sinh.',
+        'error'
+      );
+    } finally {
+      setBulkAdding(false);
+    }
+  };
+
+  // ---------------- Copy Zalo Roster ----------------
+  const handleCopyClassRosterZalo = async () => {
+    if (!focusedClass) return;
+    const memberIds = new Set(membersByClass.get(focusedClass.id) ?? []);
+    const classStudents = realStudents.filter((s) => memberIds.has(s.id));
+    if (classStudents.length === 0) {
+      onNotify('Lớp này chưa có học sinh để xuất danh sách PIN.', 'info');
+      return;
+    }
+    const text = buildClassRosterZaloMessage({
+      className: focusedClass.name,
+      scheduleNote: focusedClass.schedule_note,
+      students: classStudents,
+    });
+    try {
+      await navigator.clipboard.writeText(text);
+      onNotify(
+        `Đã copy Danh sách ${classStudents.length} học sinh + PIN + Link Cổng HS chuẩn Zalo!`,
+        'success'
+      );
+    } catch {
+      onNotify('Không copy được, hãy kiểm tra quyền clipboard.', 'error');
+    }
+  };
+
+  // ---------------- Assign Existing Students ----------------
+  const openAssignExisting = () => {
+    if (!focusedClass) return;
+    setAssignMemberIds(membersByClass.get(focusedClass.id) ?? []);
+    setAssignExistingOpen(true);
+  };
+
+  const handleSaveAssignExisting = async () => {
+    if (!focusedClass) return;
+    setSavingAssign(true);
+    try {
+      await classTrackService.setClassMembers(focusedClass.id, assignMemberIds);
+      const nowIso = new Date().toISOString();
+      onWorkspacePatch((prev) => ({
+        ...prev,
+        classMembers: [
+          ...(prev.classMembers ?? []).filter(
+            (m) => m.class_id !== focusedClass.id
+          ),
+          ...assignMemberIds.map((sid) => ({
+            id: `cm-${focusedClass.id}-${sid}`,
+            class_id: focusedClass.id,
+            student_id: sid,
+            joined_at: nowIso,
+          })),
+        ],
+      }));
+      setAssignExistingOpen(false);
+      onNotify(`Đã cập nhật thành viên lớp "${focusedClass.name}".`, 'success');
+      void onReloadWorkspace();
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : 'Không thể gán học sinh vào lớp.',
+        'error'
+      );
+    } finally {
+      setSavingAssign(false);
+    }
+  };
+
+  return (
+    <div className="space-y-5">
+      {/* Header */}
+      <div className="bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0">
+            <Users className="w-5 h-5" />
+          </div>
+          <div>
+            <h1 className="text-base sm:text-lg font-bold text-slate-900">
+              Không gian Lớp học &amp; Học viên
+            </h1>
+            <p className="text-xs text-slate-500">
+              Tạo lớp đa hệ, nhập học sinh hàng loạt trong 10 giây, cấp mã PIN tự động và copy danh sách gửi nhóm Zalo.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowArchived((v) => !v)}
+            className={`px-3 py-2 rounded-lg text-xs font-medium border transition-colors ${
+              showArchived
+                ? 'bg-slate-800 text-white border-slate-800'
+                : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+            }`}
+          >
+            {showArchived ? 'Đang hiện lớp lưu trữ' : 'Hiện lớp lưu trữ'}
+          </button>
+          <button
+            type="button"
+            onClick={openAddSingleStudent}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            <UserPlus className="w-3.5 h-3.5 text-indigo-600" />
+            <span>+ Thêm lẻ Học sinh</span>
+          </button>
+          <button
+            type="button"
+            onClick={openCreateClass}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>+ Tạo Lớp mới</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Classes Cards Grid */}
+      {visibleClasses.length === 0 ? (
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-8 text-center space-y-3">
+          <Users className="w-8 h-8 text-slate-300 mx-auto" />
+          <div className="text-sm font-semibold text-slate-800">
+            {selectedTrack !== 'all'
+              ? 'Chưa có lớp học thuộc hệ đào tạo đang chọn'
+              : 'Chưa có lớp học nào'}
+          </div>
+          <p className="text-xs text-slate-500 max-w-md mx-auto">
+            Bấm "+ Tạo Lớp mới" để phân nhóm học sinh theo lớp (VD: IELTS 6.5 Tối 2-4-6, THPT QG 12A) và mở tính năng nhập học sinh hàng loạt.
+          </p>
+          <button
+            type="button"
+            onClick={openCreateClass}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Tạo Lớp học đầu tiên</span>
+          </button>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+          {visibleClasses.map((cls) => {
+            const colorOpt = getClassColorOption(cls.color);
+            const memberCount = (membersByClass.get(cls.id) ?? []).filter((sid) =>
+              realStudents.some((rs) => rs.id === sid)
+            ).length;
+            const isSelected = selectedClassId === cls.id;
+
+            return (
+              <div
+                key={cls.id}
+                className={`bg-white border rounded-2xl p-4 flex flex-col justify-between gap-3 transition-all ${
+                  isSelected
+                    ? 'border-indigo-500 ring-2 ring-indigo-100'
+                    : 'border-slate-200/80 hover:border-slate-300'
+                }`}
+              >
+                <div className="space-y-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span
+                        className={`w-2.5 h-2.5 rounded-full shrink-0 ${colorOpt.dotClass}`}
+                      />
+                      <h3 className="text-sm font-bold text-slate-900 truncate">
+                        {cls.name}
+                      </h3>
+                    </div>
+                    <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700 shrink-0 tabular-nums">
+                      {memberCount} HS
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                    <span className="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 font-semibold">
+                      {cls.primary_track === 'general'
+                        ? 'Tổng quát'
+                        : TRACK_META[cls.primary_track]?.shortLabel}
+                    </span>
+                    {cls.default_target_label ? (
+                      <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-medium">
+                        Mục tiêu: {cls.default_target_label}
+                      </span>
+                    ) : null}
+                    {cls.is_archived ? (
+                      <span className="px-2 py-0.5 rounded bg-amber-50 text-amber-800 font-medium">
+                        Lưu trữ
+                      </span>
+                    ) : null}
+                  </div>
+
+                  {cls.schedule_note ? (
+                    <div className="text-xs text-slate-500">
+                      Lịch: {cls.schedule_note}
+                    </div>
+                  ) : null}
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-slate-100">
+                  <button
+                    type="button"
+                    onClick={() => onSelectClass(isSelected ? 'all' : cls.id)}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors ${
+                      isSelected
+                        ? 'bg-indigo-600 text-white'
+                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                    }`}
+                  >
+                    {isSelected ? 'Đang lọc lớp này ✓' : 'Chọn xem lớp'}
+                  </button>
+
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => openEditClass(cls)}
+                      className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+                      title="Sửa thông tin & thành viên lớp"
+                    >
+                      <Edit3 className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleToggleArchive(cls)}
+                      className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+                      title={cls.is_archived ? 'Mở lại lớp' : 'Lưu trữ lớp'}
+                    >
+                      <Archive className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDeleteClassTarget(cls)}
+                      className="p-1.5 rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                      title="Xóa lớp học"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Focused Class Quick Tools: 10-Second Bulk Add + Copy Roster Zalo */}
+      {focusedClass ? (
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+            <div>
+              <h2 className="text-sm font-bold text-slate-900">
+                Thao tác nhanh cho lớp: {focusedClass.name}
+              </h2>
+              <p className="text-xs text-slate-500">
+                Dán danh sách tên học sinh để tạo tài khoản + mã PIN tự động, hoặc chọn học sinh sẵn có để xếp vào lớp.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={openAssignExisting}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                <Users className="w-3.5 h-3.5 text-indigo-600" />
+                <span>Xếp học sinh sẵn có vào lớp</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleCopyClassRosterZalo()}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-50 border border-indigo-200 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
+              >
+                <Copy className="w-3.5 h-3.5" />
+                <span>Copy Danh sách Lớp + PIN gửi Zalo</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+            <div className="lg:col-span-8">
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                Nhập Học sinh Hàng loạt trong 10 giây (mỗi dòng 1 họ tên)
+              </label>
+              <textarea
+                rows={4}
+                value={bulkNamesText}
+                onChange={(e) => setBulkNamesText(e.target.value)}
+                placeholder={'Nguyễn Minh Anh\nTrần Quốc Bảo\nLê Gia Hân'}
+                className="w-full px-3 py-2 text-xs bg-slate-50/70 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              />
+            </div>
+            <div className="lg:col-span-4 flex flex-col justify-between gap-2.5 bg-slate-50/80 border border-slate-200/80 rounded-xl p-3.5">
+              <div className="text-xs text-slate-600 space-y-1">
+                <div>
+                  • Số học sinh nhận diện:{' '}
+                  <strong className="text-slate-900 tabular-nums">
+                    {parsedBulkNames.length}
+                  </strong>
+                </div>
+                <div>• Mã PIN 4 số: tự sinh không trùng</div>
+                <div>
+                  • Hệ đào tạo gắn tự động:{' '}
+                  <strong className="text-indigo-700">
+                    {focusedClass.primary_track.toUpperCase()}
+                  </strong>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={bulkAdding || parsedBulkNames.length === 0}
+                onClick={() => void handleBulkAddToFocusedClass()}
+                className="w-full inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 disabled:opacity-50"
+              >
+                <UserPlus className="w-3.5 h-3.5" />
+                <span>
+                  {bulkAdding
+                    ? 'Đang tạo hàng loạt...'
+                    : `Tạo ${parsedBulkNames.length} HS & Xếp vào lớp`}
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Roster Table */}
+      <div className="bg-white border border-slate-200/80 rounded-2xl overflow-hidden">
+        <div className="p-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-bold text-slate-900">
+              Danh sách Học viên ({rosterStudents.length})
+            </h2>
+            <p className="text-xs text-slate-500">
+              {selectedClassId !== 'all'
+                ? `Đang lọc theo lớp "${classMap.get(selectedClassId)?.name ?? ''}"`
+                : 'Hiển thị toàn bộ học viên chính thức'}
+            </p>
+          </div>
+          <div className="relative w-full sm:w-64">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={rosterSearch}
+              onChange={(e) => setRosterSearch(e.target.value)}
+              placeholder="Tìm tên hoặc mã PIN..."
+              className="w-full pl-8 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:outline-none"
+            />
+          </div>
+        </div>
+
+        {rosterStudents.length === 0 ? (
+          <div className="p-5">
+            <FilteredEmptyBanner
+              selectedClassId={selectedClassId}
+              selectedTrack={selectedTrack}
+              classes={classes}
+              entityLabel="học viên"
+              onResetFilters={onClearFilters}
+            />
+            {selectedClassId === 'all' && selectedTrack === 'all' ? (
+              <div className="py-8 text-center text-xs text-slate-500">
+                Chưa có học viên nào. Bấm "+ Thêm lẻ Học sinh" hoặc dán danh sách ở khung nhập nhanh phía trên.
+              </div>
+            ) : null}
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs border-collapse">
+              <thead>
+                <tr className="bg-slate-50/80 border-b border-slate-200/80 text-slate-500 text-left">
+                  <th className="py-2.5 px-4 font-semibold">Học viên</th>
+                  <th className="py-2.5 px-3 font-semibold">Mã PIN</th>
+                  <th className="py-2.5 px-3 font-semibold">Lớp tham gia</th>
+                  <th className="py-2.5 px-3 font-semibold">Hệ &amp; Mục tiêu</th>
+                  <th className="py-2.5 px-4 font-semibold text-right">Thao tác</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {rosterStudents.map((stu) => {
+                  const stuClasses = classMembers
+                    .filter((m) => m.student_id === stu.id)
+                    .map((m) => classMap.get(m.class_id))
+                    .filter((c): c is ClassRecord => Boolean(c && !c.is_archived));
+                  const tracks = stu.active_tracks ?? ['toeic'];
+
+                  return (
+                    <tr key={stu.id} className="hover:bg-slate-50/60">
+                      <td className="py-3 px-4 font-semibold text-slate-900">
+                        {stu.name}
+                      </td>
+                      <td className="py-3 px-3">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigator.clipboard?.writeText(stu.pin_code);
+                            onNotify(`Đã copy PIN ${stu.pin_code} của ${stu.name}`, 'info');
+                          }}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 font-mono font-bold text-slate-800"
+                          title="Bấm để copy PIN"
+                        >
+                          <KeyRound className="w-3 h-3 text-slate-500" />
+                          <span>{stu.pin_code}</span>
+                        </button>
+                      </td>
+                      <td className="py-3 px-3">
+                        {stuClasses.length === 0 ? (
+                          <span className="text-slate-400">Chưa xếp lớp</span>
+                        ) : (
+                          <div className="flex flex-wrap gap-1">
+                            {stuClasses.map((c) => {
+                              const opt = getClassColorOption(c.color);
+                              return (
+                                <span
+                                  key={c.id}
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[11px] font-medium"
+                                >
+                                  <span
+                                    className={`w-1.5 h-1.5 rounded-full ${opt.dotClass}`}
+                                  />
+                                  <span>{c.name}</span>
+                                </span>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-3 px-3">
+                        <div className="flex flex-wrap gap-1">
+                          {tracks.map((tr) => (
+                            <span
+                              key={tr}
+                              className="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[11px] font-semibold"
+                            >
+                              {TRACK_META[tr]?.shortLabel ?? tr}
+                            </span>
+                          ))}
+                        </div>
+                      </td>
+                      <td className="py-3 px-4 text-right space-x-1.5 whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => setTrackProfileStudent(stu)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-slate-700 font-semibold hover:bg-slate-50"
+                        >
+                          <Edit3 className="w-3 h-3" />
+                          <span>Sửa / Đổi lớp</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onJumpToStudentAnalytics(stu.id)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 font-semibold hover:bg-indigo-100"
+                        >
+                          <BarChart3 className="w-3 h-3" />
+                          <span>Hồ sơ</span>
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* Create / Edit Class Modal */}
+      <Modal
+        open={classModalOpen}
+        onClose={() => setClassModalOpen(false)}
+        title={editingClassId ? 'Chỉnh sửa Lớp học' : 'Tạo Lớp học mới'}
+        subtitle="Thiết lập hệ đào tạo, lịch học và chọn danh sách học sinh thuộc lớp."
+        maxWidthClass="max-w-2xl"
+      >
+        <form onSubmit={handleSaveClass} className="space-y-3.5 max-h-[75vh] overflow-y-auto pr-1 clean-scroll">
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              Tên lớp học *
+            </label>
+            <input
+              type="text"
+              required
+              value={cName}
+              onChange={(e) => setCName(e.target.value)}
+              placeholder="VD: IELTS 6.5 Tối 2-4-6"
+              className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Hệ đào tạo chính
+              </label>
+              <select
+                value={cPrimaryTrack}
+                onChange={(e) => {
+                  const val = e.target.value as ClassRecord['primary_track'];
+                  setCPrimaryTrack(val);
+                  if (val !== 'general' && !cSupportedTracks.includes(val as StudentTrackId)) {
+                    setCSupportedTracks((prev) => [...prev, val as StudentTrackId]);
+                  }
+                }}
+                className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl font-semibold"
+              >
+                {PRIMARY_TRACK_OPTIONS.map((opt) => (
+                  <option key={opt.id} value={opt.id}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Mục tiêu đầu ra mặc định
+              </label>
+              <input
+                type="text"
+                value={cDefaultTarget}
+                onChange={(e) => setCDefaultTarget(e.target.value)}
+                placeholder="VD: IELTS 6.5+ / TOEIC 650+"
+                className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Lịch học / Ghi chú lớp
+              </label>
+              <input
+                type="text"
+                value={cScheduleNote}
+                onChange={(e) => setCScheduleNote(e.target.value)}
+                placeholder="VD: Thứ 2-4-6 · 19:30–21:00"
+                className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Màu chấm nhận diện
+              </label>
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {CLASS_COLOR_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setCColor(opt.id)}
+                    className={`w-7 h-7 rounded-lg border flex items-center justify-center ${
+                      cColor === opt.id
+                        ? 'border-indigo-600 ring-2 ring-indigo-200'
+                        : 'border-slate-200'
+                    }`}
+                    title={opt.label}
+                  >
+                    <span className={`w-3.5 h-3.5 rounded-full ${opt.dotClass}`} />
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              Học viên trong lớp ({cMemberIds.length} đã chọn)
+            </label>
+            <div className="max-h-40 overflow-y-auto border border-slate-200 rounded-xl p-2 grid grid-cols-1 sm:grid-cols-2 gap-1.5 clean-scroll">
+              {realStudents.length === 0 ? (
+                <div className="text-xs text-slate-400 p-2 col-span-2">
+                  Chưa có học viên nào. Sau khi tạo lớp bạn có thể dùng khung "Nhập Học sinh Hàng loạt" ngay bên dưới.
+                </div>
+              ) : (
+                realStudents.map((stu) => {
+                  const checked = cMemberIds.includes(stu.id);
+                  return (
+                    <button
+                      key={stu.id}
+                      type="button"
+                      onClick={() =>
+                        setCMemberIds((prev) =>
+                          checked
+                            ? prev.filter((id) => id !== stu.id)
+                            : [...prev, stu.id]
+                        )
+                      }
+                      className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs text-left border ${
+                        checked
+                          ? 'bg-indigo-50 border-indigo-200 text-indigo-900 font-semibold'
+                          : 'bg-white border-slate-200 text-slate-700'
+                      }`}
+                    >
+                      {checked ? (
+                        <CheckSquare className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                      ) : (
+                        <Square className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      )}
+                      <span className="truncate">{stu.name}</span>
+                      <span className="ml-auto text-[10px] font-mono text-slate-400">
+                        {stu.pin_code}
+                      </span>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </div>
+
+          <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+            <button
+              type="button"
+              onClick={() => setClassModalOpen(false)}
+              className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600"
+            >
+              Hủy
+            </button>
+            <button
+              type="submit"
+              disabled={savingClass}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 disabled:opacity-50"
+            >
+              <Save className="w-3.5 h-3.5" />
+              <span>{savingClass ? 'Đang lưu...' : 'Lưu Lớp học'}</span>
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Add Single Student Modal (with inline Class selector) */}
+      <Modal
+        open={singleStudentModalOpen}
+        onClose={() => setSingleStudentModalOpen(false)}
+        title="Thêm mới Học viên"
+        subtitle="Tự động cấp mã PIN và xếp thẳng vào lớp đã chọn."
+      >
+        <form onSubmit={handleSaveSingleStudent} className="space-y-3.5">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Họ và tên học sinh *
+              </label>
+              <input
+                type="text"
+                required
+                value={sName}
+                onChange={(e) => setSName(e.target.value)}
+                placeholder="VD: Nguyễn Bảo Ngọc"
+                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Mã PIN *
+              </label>
+              <div className="flex items-center gap-1">
+                <input
+                  type="text"
+                  required
+                  maxLength={8}
+                  value={sPin}
+                  onChange={(e) => setSPin(e.target.value)}
+                  className="w-full px-2.5 py-2 text-sm font-mono font-bold border border-slate-200 rounded-xl"
+                />
+                <button
+                  type="button"
+                  onClick={() =>
+                    setSPin(
+                      generateUniquePin(
+                        new Set(students.map((s) => s.pin_code.toUpperCase()))
+                      )
+                    )
+                  }
+                  className="p-2 rounded-xl border border-slate-200 text-slate-500 hover:bg-slate-50"
+                  title="Sinh PIN mới"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {classes.filter((c) => !c.is_archived).length > 0 ? (
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Xếp vào Lớp học
+              </label>
+              <div className="flex flex-wrap gap-1.5">
+                {classes
+                  .filter((c) => !c.is_archived)
+                  .map((c) => {
+                    const checked = sClassIds.includes(c.id);
+                    return (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() =>
+                          setSClassIds((prev) =>
+                            checked
+                              ? prev.filter((id) => id !== c.id)
+                              : [...prev, c.id]
+                          )
+                        }
+                        className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border ${
+                          checked
+                            ? 'bg-indigo-600 text-white border-indigo-600'
+                            : 'bg-white text-slate-700 border-slate-200'
+                        }`}
+                      >
+                        {c.name}
+                      </button>
+                    );
+                  })}
+              </div>
+            </div>
+          ) : null}
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Hệ đào tạo đang học
+              </label>
+              <div className="flex flex-wrap gap-1.5">
+                {ALL_STUDENT_TRACKS.map((tr) => {
+                  const active = sActiveTracks.includes(tr);
+                  return (
+                    <button
+                      key={tr}
+                      type="button"
+                      onClick={() =>
+                        setSActiveTracks((prev) =>
+                          active ? prev.filter((x) => x !== tr) : [...prev, tr]
+                        )
+                      }
+                      className={`px-2.5 py-1 rounded-lg text-xs font-semibold border ${
+                        active
+                          ? 'bg-indigo-50 text-indigo-700 border-indigo-300'
+                          : 'bg-white text-slate-600 border-slate-200'
+                      }`}
+                    >
+                      {TRACK_META[tr].shortLabel}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Mục tiêu (TOEIC)
+              </label>
+              <input
+                type="number"
+                step={5}
+                value={sTargetScore}
+                onChange={(e) => setSTargetScore(Number(e.target.value))}
+                className="w-full px-3 py-1.5 text-sm border border-slate-200 rounded-xl tabular-nums"
+              />
+            </div>
+          </div>
+
+          <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+            <button
+              type="button"
+              onClick={() => setSingleStudentModalOpen(false)}
+              className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600"
+            >
+              Hủy
+            </button>
+            <button
+              type="submit"
+              disabled={savingSingleStudent}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 disabled:opacity-50"
+            >
+              <Save className="w-3.5 h-3.5" />
+              <span>{savingSingleStudent ? 'Đang tạo...' : 'Lưu Học viên'}</span>
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Assign Existing Students Modal */}
+      <Modal
+        open={assignExistingOpen}
+        onClose={() => setAssignExistingOpen(false)}
+        title={`Xếp học sinh sẵn có vào lớp "${focusedClass?.name ?? ''}"`}
+        subtitle="Tích chọn hoặc bỏ chọn học sinh để cập nhật danh sách lớp chỉ với 1 click."
+      >
+        <div className="space-y-3">
+          <div className="max-h-72 overflow-y-auto space-y-1.5 clean-scroll">
+            {realStudents.map((stu) => {
+              const checked = assignMemberIds.includes(stu.id);
+              return (
+                <button
+                  key={stu.id}
+                  type="button"
+                  onClick={() =>
+                    setAssignMemberIds((prev) =>
+                      checked
+                        ? prev.filter((id) => id !== stu.id)
+                        : [...prev, stu.id]
+                    )
+                  }
+                  className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs border ${
+                    checked
+                      ? 'bg-indigo-50 border-indigo-200 text-indigo-900 font-semibold'
+                      : 'bg-white border-slate-200 text-slate-700'
+                  }`}
+                >
+                  <span className="inline-flex items-center gap-2">
+                    {checked ? (
+                      <CheckSquare className="w-4 h-4 text-indigo-600" />
+                    ) : (
+                      <Square className="w-4 h-4 text-slate-400" />
+                    )}
+                    <span>{stu.name}</span>
+                  </span>
+                  <span className="font-mono text-slate-500">
+                    PIN {stu.pin_code}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+            <button
+              type="button"
+              onClick={() => setAssignExistingOpen(false)}
+              className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600"
+            >
+              Hủy
+            </button>
+            <button
+              type="button"
+              disabled={savingAssign}
+              onClick={() => void handleSaveAssignExisting()}
+              className="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 disabled:opacity-50"
+            >
+              {savingAssign ? 'Đang lưu...' : 'Cập nhật danh sách lớp'}
+            </button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Edit Student Multi-Track & Class Profile */}
+      <StudentTrackProfileModal
+        open={Boolean(trackProfileStudent)}
+        onClose={() => setTrackProfileStudent(null)}
+        teacherId={teacherId}
+        student={trackProfileStudent}
+        classes={classes}
+        classMembers={classMembers}
+        onSaved={async (updatedStu) => {
+          onWorkspacePatch((prev) => ({
+            ...prev,
+            students: prev.students.map((s) =>
+              s.id === updatedStu.id ? updatedStu : s
+            ),
+          }));
+          await onReloadWorkspace();
+        }}
+        onNotify={onNotify}
+      />
+
+      <ConfirmModal
+        open={Boolean(deleteClassTarget)}
+        onCancel={() => setDeleteClassTarget(null)}
+        onConfirm={() => void handleConfirmDeleteClass()}
+        title="Xóa lớp học này?"
+        message={`Xóa lớp "${deleteClassTarget?.name ?? ''}"? Hồ sơ học sinh bên trong vẫn được giữ nguyên (chỉ gỡ liên kết khỏi lớp này).`}
+        confirmLabel="Xóa lớp"
+        variant="danger"
+      />
+    </div>
+  );
+};
