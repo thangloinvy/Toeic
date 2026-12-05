@@ -24,6 +24,7 @@ import {
 } from '../../utils/writingAntiCheat';
 import { ConfirmModal } from '../ui/ConfirmModal';
 import { Modal } from '../ui/Modal';
+import { StudentFontScaleControl } from '../student/StudentFontScaleControl';
 
 interface StudentWritingRoomProps {
   task: WritingTaskRecord;
@@ -259,44 +260,45 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
   const wordTargetReached = wordCount >= task.min_words;
 
   return (
-    <div className="space-y-4">
+    <div className="student-portal-root space-y-5">
       {/* Top Bar */}
-      <div className="bg-white border border-slate-200 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div className="bg-white border-2 border-slate-200 rounded-2xl px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <button
             type="button"
             onClick={onExit}
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200"
+            className="min-h-[48px] inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-sm sm:text-base font-bold bg-slate-100 text-slate-800 hover:bg-slate-200 border border-slate-300"
           >
-            <ArrowLeft className="w-3.5 h-3.5" />
+            <ArrowLeft className="w-4 h-4" />
             <span>Thoát</span>
           </button>
           <div>
-            <h2 className="text-sm sm:text-base font-extrabold text-slate-900">
+            <h2 className="text-base sm:text-lg font-extrabold text-slate-900">
               {task.title}
             </h2>
-            <div className="text-[11px] text-slate-500">
+            <div className="text-sm text-slate-700 font-medium">
               {WRITING_TASK_TYPE_LABELS[task.task_type]} • Yêu cầu tối thiểu {task.min_words} từ
             </div>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          <StudentFontScaleControl compact />
           {task.strict_no_paste && (
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-50 border border-rose-200 text-[11px] font-bold text-rose-800">
-              <Lock className="w-3 h-3" />
+            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-rose-50 border border-rose-200 text-sm font-bold text-rose-900">
+              <Lock className="w-3.5 h-3.5" />
               Khóa Paste {blockedPasteCountUI > 0 ? `(Đã chặn ${blockedPasteCountUI}x)` : '100%'}
             </span>
           )}
 
           <span
-            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold border tabular-nums ${
+            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-sm sm:text-base font-extrabold border tabular-nums ${
               remainingSec !== null && remainingSec <= 180
-                ? 'bg-rose-50 border-rose-300 text-rose-800'
-                : 'bg-slate-100 border-slate-200 text-slate-800'
+                ? 'bg-rose-50 border-rose-300 text-rose-900'
+                : 'bg-slate-100 border-slate-300 text-slate-900'
             }`}
           >
-            <Clock className="w-3.5 h-3.5" />
+            <Clock className="w-4 h-4" />
             {remainingSec !== null
               ? `Còn ${formatClock(remainingSec)}`
               : formatClock(elapsedSec)}
@@ -306,9 +308,9 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
             type="button"
             disabled={submitting || wordCount === 0}
             onClick={() => setConfirmSubmitOpen(true)}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs sm:text-sm font-bold"
+            className="min-h-[48px] inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-base font-bold"
           >
-            <Send className="w-3.5 h-3.5" />
+            <Send className="w-4 h-4" />
             <span>Nộp bài viết</span>
           </button>
         </div>
@@ -335,15 +337,15 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
         {/* Left: Prompt + Chart Image + Live Vocabulary Checklist */}
         <div className="lg:col-span-5 space-y-4 lg:sticky lg:top-[80px]">
           <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-4 max-h-[calc(100vh-140px)] overflow-y-auto clean-scroll">
-            <div className="space-y-2">
-              <div className="text-[11px] font-bold uppercase tracking-wide text-indigo-700">
+            <div className="space-y-2.5">
+              <div className="text-sm font-extrabold uppercase tracking-wide text-indigo-800">
                 Đề bài (Prompt)
               </div>
-              <div className="text-sm text-slate-900 leading-relaxed whitespace-pre-line font-medium">
+              <div className="text-base md:text-[17px] text-slate-900 leading-relaxed whitespace-pre-line font-medium">
                 {task.prompt_text}
               </div>
               {task.rubric_notes && (
-                <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
+                <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-300 text-sm sm:text-base text-amber-950 leading-relaxed">
                   <b>Lưu ý từ Giáo viên:</b> {task.rubric_notes}
                 </div>
               )}
@@ -483,7 +485,7 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
               setEssayText(nextVal);
             }}
             placeholder="Bắt đầu viết bài của em tại đây (tuyệt đối không Paste từ nguồn khác)..."
-            className="w-full px-4 py-3 text-sm sm:text-[15px] leading-7 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 text-slate-900"
+            className="w-full px-4 py-3.5 text-base md:text-[17px] leading-relaxed border-2 border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 text-slate-900"
           />
         </div>
       </div>

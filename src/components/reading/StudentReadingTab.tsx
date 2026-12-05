@@ -512,7 +512,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                     {item.book.title}
                   </h3>
                   {item.book.description ? (
-                    <p className="text-xs text-slate-600 leading-relaxed line-clamp-3">
+                    <p className="text-sm sm:text-base text-slate-700 leading-relaxed line-clamp-3">
                       {item.book.description}
                     </p>
                   ) : null}
@@ -521,22 +521,22 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
 
               <div className="space-y-3 pt-3 border-t border-slate-100">
                 <div className="space-y-1.5">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-bold text-slate-700">
+                  <div className="flex items-center justify-between text-sm">
+                    <span className="font-bold text-slate-800">
                       Đã hoàn thành {item.completed_sections}/{item.total_sections} mục
                     </span>
                     <span className="font-extrabold text-indigo-700 tabular-nums">
                       {pct}%
                     </span>
                   </div>
-                  <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
+                  <div className="h-2.5 rounded-full bg-slate-100 overflow-hidden">
                     <div
                       style={{ width: `${pct}%` }}
                       className="h-full rounded-full bg-indigo-600 transition-all"
                     />
                   </div>
                   {item.reviewed_sections > 0 ? (
-                    <div className="text-[11px] font-semibold text-emerald-700">
+                    <div className="text-sm font-semibold text-emerald-700">
                       ✓ Giáo viên đã nhận xét {item.reviewed_sections} mục
                     </div>
                   ) : null}
@@ -545,7 +545,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                 <button
                   type="button"
                   onClick={() => setActiveBookId(item.book.id)}
-                  className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
+                  className="min-h-[48px] w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-base font-bold inline-flex items-center justify-center gap-2 transition-colors"
                 >
                   <BookOpen className="w-4 h-4" />
                   <span>
@@ -646,12 +646,12 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                     type="button"
                     disabled={locked}
                     onClick={() => setActiveSectionId(sec.id)}
-                    className={`w-full px-3 py-2 rounded-xl text-left flex items-center justify-between gap-2 text-xs transition-all ${
+                    className={`min-h-[44px] w-full px-3.5 py-2.5 rounded-xl text-left flex items-center justify-between gap-2 text-sm transition-all ${
                       locked
                         ? 'opacity-45 cursor-not-allowed text-slate-400'
                         : active
                           ? 'bg-indigo-600 text-white font-bold shadow-2xs'
-                          : 'hover:bg-slate-50 text-slate-700 font-medium'
+                          : 'hover:bg-slate-50 text-slate-800 font-semibold'
                     }`}
                   >
                     <div className="flex items-center gap-2 min-w-0">

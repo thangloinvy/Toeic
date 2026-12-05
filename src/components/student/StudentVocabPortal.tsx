@@ -39,6 +39,7 @@ import {
 import { StudyDirectionSelector } from '../vocab/StudyDirectionSelector';
 import { VocabMediaPreloader } from '../vocab/VocabMediaPreloader';
 import { VocabMediaPreview } from '../vocab/VocabMediaPreview';
+import { StudentFontScaleControl } from './StudentFontScaleControl';
 
 interface StudentVocabPortalProps {
   studentId?: string | null;
@@ -527,7 +528,13 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
   }
 
   return (
-    <div className={embedded ? 'space-y-4' : 'min-h-screen bg-slate-50 flex flex-col'}>
+    <div
+      className={
+        embedded
+          ? 'student-portal-root space-y-5'
+          : 'student-portal-root min-h-screen bg-slate-50 flex flex-col'
+      }
+    >
       {isPreviewMode ? (
         <div
           className={
@@ -571,23 +578,26 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
                 <Layers className="w-4 h-4" />
               </div>
               <div>
-                <div className="text-sm font-bold text-slate-900">
+                <div className="text-base font-extrabold text-slate-900">
                   Học Từ Vựng SRS • {student.name}
                 </div>
-                <div className="text-[11px] text-slate-500">
+                <div className="text-sm text-slate-700">
                   Tổng {allCards.length} thẻ • Space lật thẻ • Phím 1–4 đánh giá nhanh
                 </div>
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={onGoToExamPortal}
-              className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 hover:text-slate-900"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Cổng Làm Bài</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <StudentFontScaleControl compact />
+              <button
+                type="button"
+                onClick={onGoToExamPortal}
+                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-semibold text-slate-700 hover:text-slate-900 hover:bg-slate-100 border border-slate-200"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                <span>Cổng Làm Bài</span>
+              </button>
+            </div>
           </div>
         </header>
       ) : null}
@@ -602,35 +612,35 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
         {studyMode === 'idle' ? (
           <div className="space-y-5">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div className="bg-white border border-indigo-200 rounded-2xl p-4">
-                <div className="text-xs font-semibold text-indigo-700">Cần ôn hôm nay</div>
-                <div className="text-2xl font-bold text-indigo-950 mt-1 tabular-nums">
+              <div className="bg-white border-2 border-indigo-200 rounded-2xl p-4">
+                <div className="text-sm font-bold text-indigo-800">Cần ôn hôm nay</div>
+                <div className="text-2xl font-extrabold text-indigo-950 mt-1 tabular-nums">
                   {dueCards.length} từ
                 </div>
               </div>
-              <div className="bg-white border border-amber-200 rounded-2xl p-4">
-                <div className="text-xs font-semibold text-amber-700">Từ mới chưa học</div>
-                <div className="text-2xl font-bold text-amber-950 mt-1 tabular-nums">
+              <div className="bg-white border-2 border-amber-200 rounded-2xl p-4">
+                <div className="text-sm font-bold text-amber-800">Từ mới chưa học</div>
+                <div className="text-2xl font-extrabold text-amber-950 mt-1 tabular-nums">
                   {newCards.length} từ
                 </div>
               </div>
-              <div className="bg-white border border-emerald-200 rounded-2xl p-4">
-                <div className="text-xs font-semibold text-emerald-700">Tổng bộ từ vựng</div>
-                <div className="text-2xl font-bold text-emerald-950 mt-1 tabular-nums">
+              <div className="bg-white border-2 border-emerald-200 rounded-2xl p-4">
+                <div className="text-sm font-bold text-emerald-800">Tổng bộ từ vựng</div>
+                <div className="text-2xl font-extrabold text-emerald-950 mt-1 tabular-nums">
                   {allCards.length} từ
                 </div>
               </div>
             </div>
 
-            <div className="bg-white border border-slate-200 rounded-2xl p-6 text-center space-y-5">
+            <div className="bg-white border-2 border-slate-200 rounded-2xl p-6 text-center space-y-5">
               {allCards.length === 0 ? (
-                <p className="text-sm text-slate-500">
+                <p className="text-base text-slate-700">
                   Giáo viên chưa thêm thẻ từ vựng nào cho bạn.
                 </p>
               ) : (
                 <>
                   <div className="space-y-2">
-                    <div className="text-xs font-bold uppercase tracking-wide text-slate-500">
+                    <div className="text-sm font-bold uppercase tracking-wide text-slate-700">
                       Chế độ học (Chiều lật thẻ)
                     </div>
                     <div className="flex justify-center">
@@ -648,9 +658,9 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
                       <button
                         type="button"
                         onClick={() => startSession(dueCards)}
-                        className="inline-flex items-center gap-2 px-5 py-3 text-sm font-semibold text-white bg-indigo-600 rounded-xl hover:bg-indigo-700"
+                        className="min-h-[50px] inline-flex items-center gap-2 px-6 py-3 text-base font-bold text-white bg-indigo-600 rounded-xl hover:bg-indigo-700"
                       >
-                        <Sparkles className="w-4 h-4" />
+                        <Sparkles className="w-5 h-5" />
                         <span>Ôn tập ngay ({dueCards.length} từ đến hạn)</span>
                       </button>
                     ) : null}
@@ -658,9 +668,9 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
                     <button
                       type="button"
                       onClick={() => startSession(allCards)}
-                      className="inline-flex items-center gap-2 px-5 py-3 text-sm font-semibold text-slate-800 bg-slate-100 border border-slate-200 rounded-xl hover:bg-slate-200"
+                      className="min-h-[50px] inline-flex items-center gap-2 px-6 py-3 text-base font-bold text-slate-900 bg-slate-100 border-2 border-slate-300 rounded-xl hover:bg-slate-200"
                     >
-                      <RotateCcw className="w-4 h-4" />
+                      <RotateCcw className="w-5 h-5" />
                       <span>Ôn tập toàn bộ bộ từ ({allCards.length} từ)</span>
                     </button>
                   </div>

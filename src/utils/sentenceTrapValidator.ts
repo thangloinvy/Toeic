@@ -388,6 +388,9 @@ export function parseQuickClinicInput(
           concept_check_questions: Array.isArray(rawTheory.concept_check_questions)
             ? rawTheory.concept_check_questions
             : [],
+          concept_check_pool: Array.isArray(rawTheory.concept_check_pool)
+            ? rawTheory.concept_check_pool
+            : undefined,
         },
         practice_steps: {
           inline_choices: Array.isArray(rawPractice.inline_choices)

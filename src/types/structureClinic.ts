@@ -45,12 +45,41 @@ export interface ClinicConceptCheckQuestion {
   explanation_vi: string;
 }
 
+export interface ClinicConceptPoolQuestion {
+  id: string;
+  construct_id: string;
+  construct_label_vi: string;
+  prompt_vi: string;
+  scenario_en?: string;
+  options: string[];
+  correct_index: number;
+  option_feedback_vi: string[];
+  theory_section_hint?: 'core_meaning' | 'formulas' | 'xray_mistakes';
+}
+
+export interface ConceptGateMistakeLogItem {
+  question_id: string;
+  construct_id: string;
+  chosen_option_text: string;
+  diagnostic_vi: string;
+  timestamp: string;
+}
+
+export interface ConceptGateTelemetry {
+  total_attempts: number;
+  total_mistakes: number;
+  failed_constructs: string[];
+  mastered_constructs: string[];
+  mistakes_log: ConceptGateMistakeLogItem[];
+}
+
 export interface ClinicTheoryGuide {
   core_meaning_vi: string;
   core_register_note_vi?: string;
   formulas: ClinicFormulaCard[];
   xray_mistakes: ClinicXrayMistake[];
   concept_check_questions: ClinicConceptCheckQuestion[];
+  concept_check_pool?: ClinicConceptPoolQuestion[];
 }
 
 export interface ClinicInlineChoiceItem {

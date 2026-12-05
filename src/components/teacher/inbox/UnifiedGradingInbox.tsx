@@ -3,6 +3,8 @@ import {
   AlertTriangle,
   BookOpen,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   ClipboardCheck,
   Copy,
   FileCheck2,
@@ -11,6 +13,7 @@ import {
   Mic,
   PenTool,
   RefreshCw,
+  Search,
   ShieldAlert,
   Stethoscope,
   Trash2,
@@ -40,6 +43,7 @@ import { speedReadingService } from '../../../services/modules/speedReadingServi
 import { writingService } from '../../../services/modules/writingService';
 import { speakingService } from '../../../services/modules/speakingService';
 import { structureClinicService } from '../../../services/modules/structureClinicService';
+import { evaluateTaskForClassMatrix } from '../../../services/modules/classTrackService';
 import { buildStudentHubLink } from '../../../utils/routing';
 import { formatScaledScoreLabel } from '../../../utils/examScoringEngine';
 import { AnalyzedAnswerRow } from '../../../utils/reporting';
@@ -153,12 +157,21 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
   const [clinicSubs, setClinicSubs] = useState<StructureClinicSubmissionRecord[]>([]);
   const [loadingModules, setLoadingModules] = useState(false);
 
-  // Class Matrix selector
+  // Class Matrix selector & anti-overload controls
   const activeClasses = useMemo(
     () => (workspace.classes ?? []).filter((c) => !c.is_archived),
     [workspace.classes]
   );
   const [matrixClassId, setMatrixClassId] = useState<string>('');
+  const [includeIndividualTasks, setIncludeIndividualTasks] = useState(true);
+  const [matrixTimeScope, setMatrixTimeScope] = useState<
+    'active' | 'last_14d' | 'last_30d' | 'overdue_or_missing' | 'all'
+  >('active');
+  const [matrixSkillFilter, setMatrixSkillFilter] = useState<
+    'all' | 'writing_clinic' | 'speaking' | 'speed_reading' | 'exam' | 'reading'
+  >('all');
+  const [matrixSearch, setMatrixSearch] = useState('');
+  const [matrixPage, setMatrixPage] = useState(0);
 
   useEffect(() => {
     if (selectedClassId !== 'all') {
@@ -167,6 +180,16 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
       setMatrixClassId(activeClasses[0].id);
     }
   }, [selectedClassId, activeClasses, matrixClassId]);
+
+  useEffect(() => {
+    setMatrixPage(0);
+  }, [
+    matrixClassId,
+    includeIndividualTasks,
+    matrixTimeScope,
+    matrixSkillFilter,
+    matrixSearch,
+  ]);
 
   const loadModuleSubmissions = useCallback(async () => {
     setLoadingModules(true);
@@ -479,44 +502,53 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
     );
   }, [matrixClass, workspace.classMembers, workspace.students]);
 
+  type MatrixCellStatus = ClassroomProgressStatus | 'not_assigned';
+
   interface MatrixTaskColumn {
     key: string;
-    skill: 'exam' | 'writing' | 'structure_clinic' | 'speaking' | 'speed_reading';
+    skill: InboxSkillType;
     title: string;
     dueAt?: string | null;
+    createdAt?: string | null;
     getCell: (studentId: string) => {
-      status: ClassroomProgressStatus;
+      status: MatrixCellStatus;
       label: string;
       overdue: boolean;
     };
   }
 
-  const matrixColumns = useMemo<MatrixTaskColumn[]>(() => {
+  const allMatrixColumns = useMemo<MatrixTaskColumn[]>(() => {
     if (!matrixClass) return [];
     const cols: MatrixTaskColumn[] = [];
     const nowMs = Date.now();
-    const isTaskForClass = (
-      targetClassIds?: string[],
-      assignedIds?: string[]
-    ) => {
-      const tc = targetClassIds ?? [];
-      const as = assignedIds ?? [];
-      if (tc.includes(matrixClass.id)) return true;
-      if (tc.length === 0 && as.length === 0) return true;
-      return false;
-    };
 
-    // Exams
+    // 1. Exams (Strictly scoped: legacy open links with empty class/student are excluded)
     for (const a of workspace.assignments) {
       if ((a.status ?? 'published') !== 'published') continue;
-      if (!isTaskForClass(a.target_class_ids, a.assigned_student_ids)) continue;
+      const scope = evaluateTaskForClassMatrix({
+        matrixClass,
+        classMembers: matrixStudents,
+        task: {
+          targetClassIds: a.target_class_ids,
+          assignedStudentIds: a.assigned_student_ids,
+          legacyStudentId: a.student_id,
+          track: a.track,
+        },
+        includeIndividualTasks,
+      });
+      if (!scope.includeInMatrix) continue;
+
       const dueMs = a.due_at ? new Date(a.due_at).getTime() : NaN;
       cols.push({
         key: `ex-${a.id}`,
         skill: 'exam',
         title: a.title,
         dueAt: a.due_at,
+        createdAt: a.created_at,
         getCell: (studentId) => {
+          if (!scope.assignedToWholeClass && !scope.assignedStudentIds.has(studentId)) {
+            return { status: 'not_assigned', label: '', overdue: false };
+          }
           const latest = workspace.submissions
             .filter((s) => s.assignment_id === a.id && s.student_id === studentId)
             .sort((x, y) => y.submitted_at.localeCompare(x.submitted_at))[0];
@@ -540,17 +572,32 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
       });
     }
 
-    // Writing
+    // 2. Writing
     for (const wt of writingTasks) {
       if (wt.status !== 'published') continue;
-      if (!isTaskForClass(wt.target_class_ids, wt.assigned_student_ids)) continue;
+      const scope = evaluateTaskForClassMatrix({
+        matrixClass,
+        classMembers: matrixStudents,
+        task: {
+          targetClassIds: wt.target_class_ids,
+          assignedStudentIds: wt.assigned_student_ids,
+          track: wt.track,
+        },
+        includeIndividualTasks,
+      });
+      if (!scope.includeInMatrix) continue;
+
       const dueMs = wt.due_at ? new Date(wt.due_at).getTime() : NaN;
       cols.push({
         key: `wr-${wt.id}`,
         skill: 'writing',
         title: wt.title,
         dueAt: wt.due_at,
+        createdAt: wt.created_at,
         getCell: (studentId) => {
+          if (!scope.assignedToWholeClass && !scope.assignedStudentIds.has(studentId)) {
+            return { status: 'not_assigned', label: '', overdue: false };
+          }
           const sub = writingSubs.find(
             (s) => s.task_id === wt.id && s.student_id === studentId
           );
@@ -571,17 +618,32 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
       });
     }
 
-    // Structure Clinics
+    // 3. Structure Clinics
     for (const sc of clinics) {
       if (sc.status !== 'published') continue;
-      if (!isTaskForClass(sc.target_class_ids, sc.assigned_student_ids)) continue;
+      const scope = evaluateTaskForClassMatrix({
+        matrixClass,
+        classMembers: matrixStudents,
+        task: {
+          targetClassIds: sc.target_class_ids,
+          assignedStudentIds: sc.assigned_student_ids,
+          track: sc.track,
+        },
+        includeIndividualTasks,
+      });
+      if (!scope.includeInMatrix) continue;
+
       const dueMs = sc.due_at ? new Date(sc.due_at).getTime() : NaN;
       cols.push({
         key: `sc-${sc.id}`,
         skill: 'structure_clinic',
         title: `Cấu trúc: ${sc.target_structure}`,
         dueAt: sc.due_at,
+        createdAt: sc.created_at,
         getCell: (studentId) => {
+          if (!scope.assignedToWholeClass && !scope.assignedStudentIds.has(studentId)) {
+            return { status: 'not_assigned', label: '', overdue: false };
+          }
           const sub = clinicSubs.find(
             (s) => s.clinic_id === sc.id && s.student_id === studentId
           );
@@ -601,17 +663,32 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
       });
     }
 
-    // Speaking
+    // 4. Speaking
     for (const spk of speakingTasks) {
       if (spk.status !== 'published') continue;
-      if (!isTaskForClass(spk.target_class_ids, spk.assigned_student_ids)) continue;
+      const scope = evaluateTaskForClassMatrix({
+        matrixClass,
+        classMembers: matrixStudents,
+        task: {
+          targetClassIds: spk.target_class_ids,
+          assignedStudentIds: spk.assigned_student_ids,
+          track: spk.track,
+        },
+        includeIndividualTasks,
+      });
+      if (!scope.includeInMatrix) continue;
+
       const dueMs = spk.due_at ? new Date(spk.due_at).getTime() : NaN;
       cols.push({
         key: `sp-${spk.id}`,
         skill: 'speaking',
         title: spk.title,
         dueAt: spk.due_at,
+        createdAt: spk.created_at,
         getCell: (studentId) => {
+          if (!scope.assignedToWholeClass && !scope.assignedStudentIds.has(studentId)) {
+            return { status: 'not_assigned', label: '', overdue: false };
+          }
           const sub = speakingSubs.find(
             (s) => s.task_id === spk.id && s.student_id === studentId
           );
@@ -632,17 +709,32 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
       });
     }
 
-    // Speed Reading
+    // 5. Speed Reading
     for (const sr of speedTasks) {
       if (sr.status !== 'published') continue;
-      if (!isTaskForClass(sr.target_class_ids, sr.assigned_student_ids)) continue;
+      const scope = evaluateTaskForClassMatrix({
+        matrixClass,
+        classMembers: matrixStudents,
+        task: {
+          targetClassIds: sr.target_class_ids,
+          assignedStudentIds: sr.assigned_student_ids,
+          track: sr.track,
+        },
+        includeIndividualTasks,
+      });
+      if (!scope.includeInMatrix) continue;
+
       const dueMs = sr.due_at ? new Date(sr.due_at).getTime() : NaN;
       cols.push({
         key: `sr-${sr.id}`,
         skill: 'speed_reading',
         title: sr.title,
         dueAt: sr.due_at,
+        createdAt: sr.created_at,
         getCell: (studentId) => {
+          if (!scope.assignedToWholeClass && !scope.assignedStudentIds.has(studentId)) {
+            return { status: 'not_assigned', label: '', overdue: false };
+          }
           const latest = speedAttempts
             .filter((a) => a.task_id === sr.id && a.student_id === studentId)
             .sort((x, y) => y.created_at.localeCompare(x.created_at))[0];
@@ -659,11 +751,72 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
       });
     }
 
-    return cols.slice(0, 12);
+    // 6. Extensive Reading (scoped via parent book's assigned_student_ids)
+    const rBooksMap = new Map(
+      (workspace.readingBooks ?? []).map((b) => [b.id, b])
+    );
+    const rActs = workspace.readingActivities ?? [];
+    for (const sec of workspace.readingSections ?? []) {
+      const book = rBooksMap.get(sec.book_id);
+      if (!book || book.status !== 'published') continue;
+      const scope = evaluateTaskForClassMatrix({
+        matrixClass,
+        classMembers: matrixStudents,
+        task: {
+          assignedStudentIds: book.assigned_student_ids,
+          track: 'general',
+        },
+        includeIndividualTasks,
+      });
+      if (!scope.includeInMatrix) continue;
+
+      const needsTeacher = rActs.some(
+        (a) => a.section_id === sec.id && a.grading_mode === 'teacher_review'
+      );
+      cols.push({
+        key: `rd-${sec.id}`,
+        skill: 'reading',
+        title: `${book.title} · ${sec.title}`,
+        dueAt: null,
+        createdAt: book.created_at,
+        getCell: (studentId) => {
+          if (!scope.assignedToWholeClass && !scope.assignedStudentIds.has(studentId)) {
+            return { status: 'not_assigned', label: '', overdue: false };
+          }
+          const sub = (workspace.readingSubmissions ?? []).find(
+            (s) => s.section_id === sec.id && s.student_id === studentId
+          );
+          const status: ClassroomProgressStatus = !sub
+            ? 'not_started'
+            : sub.status === 'submitted' && needsTeacher
+              ? 'submitted_pending'
+              : sub.status === 'submitted' || sub.status === 'reviewed'
+                ? 'completed'
+                : 'not_started';
+          return {
+            status,
+            label: sub ? `${sub.auto_score ?? 0}/${sub.auto_total ?? 0}` : '',
+            overdue: false,
+          };
+        },
+      });
+    }
+
+    return cols.sort((a, b) => {
+      const ta = new Date(a.dueAt || a.createdAt || 0).getTime();
+      const tb = new Date(b.dueAt || b.createdAt || 0).getTime();
+      return tb - ta;
+    });
   }, [
     matrixClass,
+    matrixStudents,
+    includeIndividualTasks,
     workspace.assignments,
     workspace.submissions,
+    workspace.readingBooks,
+    workspace.readingSections,
+    workspace.readingActivities,
+    workspace.readingSubmissions,
     writingTasks,
     writingSubs,
     speakingTasks,
@@ -674,6 +827,74 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
     clinicSubs,
   ]);
 
+  const filteredMatrixColumns = useMemo(() => {
+    const nowMs = Date.now();
+    const q = matrixSearch.trim().toLowerCase();
+
+    return allMatrixColumns.filter((col) => {
+      if (matrixSkillFilter !== 'all') {
+        if (matrixSkillFilter === 'writing_clinic') {
+          if (col.skill !== 'writing' && col.skill !== 'structure_clinic') {
+            return false;
+          }
+        } else if (col.skill !== matrixSkillFilter) {
+          return false;
+        }
+      }
+
+      if (q && !col.title.toLowerCase().includes(q)) {
+        return false;
+      }
+
+      if (matrixTimeScope === 'all') return true;
+
+      if (matrixTimeScope === 'last_14d' || matrixTimeScope === 'last_30d') {
+        const refMs = new Date(col.createdAt || col.dueAt || 0).getTime();
+        if (Number.isNaN(refMs) || refMs === 0) return true;
+        const limitDays = matrixTimeScope === 'last_14d' ? 14 : 30;
+        return nowMs - refMs <= limitDays * 86400_000;
+      }
+
+      const assignedCells = matrixStudents
+        .map((stu) => col.getCell(stu.id))
+        .filter((cell) => cell.status !== 'not_assigned');
+
+      if (matrixTimeScope === 'overdue_or_missing') {
+        return assignedCells.some(
+          (c) => c.overdue || c.status === 'not_started' || c.status === 'needs_redo'
+        );
+      }
+
+      // Default: 'active' (Đang mở / Cần hoàn thành)
+      if (assignedCells.length === 0) {
+        const dueMs = col.dueAt ? new Date(col.dueAt).getTime() : NaN;
+        return Number.isNaN(dueMs) || dueMs >= nowMs;
+      }
+      return assignedCells.some((c) => c.status !== 'completed');
+    });
+  }, [
+    allMatrixColumns,
+    matrixStudents,
+    matrixSkillFilter,
+    matrixSearch,
+    matrixTimeScope,
+  ]);
+
+  const MATRIX_PAGE_SIZE = 8;
+  const totalMatrixPages = Math.max(
+    1,
+    Math.ceil(filteredMatrixColumns.length / MATRIX_PAGE_SIZE)
+  );
+  const safeMatrixPage = Math.min(matrixPage, totalMatrixPages - 1);
+  const matrixColumns = useMemo(
+    () =>
+      filteredMatrixColumns.slice(
+        safeMatrixPage * MATRIX_PAGE_SIZE,
+        (safeMatrixPage + 1) * MATRIX_PAGE_SIZE
+      ),
+    [filteredMatrixColumns, safeMatrixPage]
+  );
+
   const handleCopyMatrixZaloReminder = async () => {
     if (!matrixClass) return;
     const lines: string[] = [
@@ -682,11 +903,12 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
       '',
     ];
     let hasMissing = false;
-    for (const col of matrixColumns) {
+    for (const col of filteredMatrixColumns) {
       const notDone: string[] = [];
       const redo: string[] = [];
       for (const stu of matrixStudents) {
         const cell = col.getCell(stu.id);
+        if (cell.status === 'not_assigned') continue;
         if (cell.status === 'not_started') notDone.push(stu.name);
         else if (cell.status === 'needs_redo') redo.push(stu.name);
       }
@@ -1013,7 +1235,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
               )}
               {matrixClass ? (
                 <span className="text-xs text-slate-500">
-                  ({matrixStudents.length} HS · {matrixColumns.length} đầu bài)
+                  ({matrixStudents.length} HS · {filteredMatrixColumns.length} đầu bài phù hợp)
                 </span>
               ) : null}
             </div>
@@ -1030,6 +1252,91 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
             ) : null}
           </div>
 
+          {/* Anti-Overload Matrix Filters + Individual Toggle + Column Pagination */}
+          {matrixClass ? (
+            <div className="bg-slate-50/80 border border-slate-200/80 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={matrixTimeScope}
+                  onChange={(e) =>
+                    setMatrixTimeScope(e.target.value as typeof matrixTimeScope)
+                  }
+                  className="px-2.5 py-1.5 text-xs font-semibold bg-white border border-slate-200 rounded-lg text-slate-800"
+                >
+                  <option value="active">Đang mở / Cần hoàn thành</option>
+                  <option value="last_14d">14 ngày gần đây</option>
+                  <option value="last_30d">30 ngày gần đây</option>
+                  <option value="overdue_or_missing">Bài còn nợ / Quá hạn</option>
+                  <option value="all">Tất cả bài của lớp</option>
+                </select>
+
+                <select
+                  value={matrixSkillFilter}
+                  onChange={(e) =>
+                    setMatrixSkillFilter(e.target.value as typeof matrixSkillFilter)
+                  }
+                  className="px-2.5 py-1.5 text-xs font-semibold bg-white border border-slate-200 rounded-lg text-slate-800"
+                >
+                  <option value="all">Tất cả kỹ năng</option>
+                  <option value="writing_clinic">Writing &amp; Cấu trúc</option>
+                  <option value="speaking">Speaking</option>
+                  <option value="speed_reading">Đọc nhanh</option>
+                  <option value="exam">Đề thi</option>
+                  <option value="reading">Đọc mở rộng</option>
+                </select>
+
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={matrixSearch}
+                    onChange={(e) => setMatrixSearch(e.target.value)}
+                    placeholder="Tìm nhanh tên bài..."
+                    className="pl-8 pr-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg w-44 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                  />
+                </div>
+
+                <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 cursor-pointer px-2 py-1 rounded-lg bg-white border border-slate-200">
+                  <input
+                    type="checkbox"
+                    checked={includeIndividualTasks}
+                    onChange={(e) => setIncludeIndividualTasks(e.target.checked)}
+                    className="rounded border-slate-300 text-indigo-600"
+                  />
+                  <span>Hiện cả bài giao riêng lẻ cho HS trong lớp</span>
+                </label>
+              </div>
+
+              {filteredMatrixColumns.length > MATRIX_PAGE_SIZE ? (
+                <div className="flex items-center gap-1.5 text-xs">
+                  <button
+                    type="button"
+                    disabled={safeMatrixPage <= 0}
+                    onClick={() => setMatrixPage((p) => Math.max(0, p - 1))}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+                  >
+                    <ChevronLeft className="w-3.5 h-3.5" />
+                    <span>Trước</span>
+                  </button>
+                  <span className="px-2 font-bold text-slate-700 tabular-nums">
+                    Cột {safeMatrixPage + 1}/{totalMatrixPages}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={safeMatrixPage >= totalMatrixPages - 1}
+                    onClick={() =>
+                      setMatrixPage((p) => Math.min(totalMatrixPages - 1, p + 1))
+                    }
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+                  >
+                    <span>Sau</span>
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+
           {!matrixClass ? (
             <div className="py-10 text-center space-y-2 text-xs text-slate-500">
               <div>Bạn chưa tạo lớp học nào.</div>
@@ -1041,18 +1348,33 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
                 Mở không gian Lớp học để tạo lớp
               </button>
             </div>
-          ) : matrixStudents.length === 0 || matrixColumns.length === 0 ? (
-            <div className="py-10 text-center text-xs text-slate-500">
-              {matrixStudents.length === 0
-                ? `Lớp "${matrixClass.name}" chưa có học viên.`
-                : `Chưa có bài tập nào giao cho lớp "${matrixClass.name}".`}
+          ) : matrixStudents.length === 0 || filteredMatrixColumns.length === 0 ? (
+            <div className="py-10 text-center space-y-2 text-xs text-slate-500">
+              <div>
+                {matrixStudents.length === 0
+                  ? `Lớp "${matrixClass.name}" chưa có học viên.`
+                  : `Không có đầu bài nào giao riêng cho lớp "${matrixClass.name}" trong bộ lọc hiện tại (đề link tự do không gắn lớp đã được ẩn).`}
+              </div>
+              {matrixStudents.length > 0 && allMatrixColumns.length > 0 && matrixTimeScope !== 'all' ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMatrixTimeScope('all');
+                    setMatrixSkillFilter('all');
+                    setMatrixSearch('');
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 font-semibold text-indigo-600 hover:bg-indigo-50"
+                >
+                  Xem tất cả {allMatrixColumns.length} bài của lớp
+                </button>
+              ) : null}
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-xs border-collapse">
                 <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50/80">
-                    <th className="py-2.5 px-3 text-left font-bold text-slate-700 sticky left-0 bg-slate-50 min-w-[150px]">
+                  <tr className="border-b border-slate-200 bg-slate-50/90">
+                    <th className="py-2.5 px-3 text-left font-bold text-slate-700 sticky left-0 z-20 bg-slate-50 min-w-[160px] shadow-[1px_0_0_0_#e2e8f0]">
                       Học viên
                     </th>
                     {matrixColumns.map((col) => {
@@ -1060,12 +1382,12 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
                       return (
                         <th
                           key={col.key}
-                          className="py-2 px-2.5 text-left font-semibold text-slate-700 min-w-[130px]"
+                          className="py-2 px-2.5 text-left font-semibold text-slate-700 min-w-[140px]"
                         >
                           <div className="text-[10px] font-bold text-indigo-600">
                             {sk.label}
                           </div>
-                          <div className="truncate max-w-[140px]" title={col.title}>
+                          <div className="truncate max-w-[150px]" title={col.title}>
                             {col.title}
                           </div>
                         </th>
@@ -1076,11 +1398,23 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
                 <tbody className="divide-y divide-slate-100">
                   {matrixStudents.map((stu) => (
                     <tr key={stu.id} className="hover:bg-slate-50/60">
-                      <td className="py-2.5 px-3 font-semibold text-slate-900 sticky left-0 bg-white">
+                      <td className="py-2.5 px-3 font-semibold text-slate-900 sticky left-0 z-10 bg-white shadow-[1px_0_0_0_#f1f5f9]">
                         {stu.name}
                       </td>
                       {matrixColumns.map((col) => {
                         const cell = col.getCell(stu.id);
+                        if (cell.status === 'not_assigned') {
+                          return (
+                            <td key={col.key} className="py-2 px-2.5">
+                              <span
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-slate-50 text-slate-400 border border-slate-200/70"
+                                title="Bài giao riêng cho học viên khác trong lớp"
+                              >
+                                — Không giao
+                              </span>
+                            </td>
+                          );
+                        }
                         const meta = PROGRESS_STATUS_META[cell.status];
                         return (
                           <td key={col.key} className="py-2 px-2.5">

@@ -681,3 +681,106 @@ export function buildZaloClassReminderText(params: {
   lines.push(`👉 Vào Cổng Học sinh để làm/nộp bài bằng mã PIN: ${hubUrl}`);
   return lines.join('\n');
 }
+
+export interface ClassMatrixTaskScopeResult {
+  includeInMatrix: boolean;
+  assignedToWholeClass: boolean;
+  assignedStudentIds: Set<string>;
+}
+
+/**
+ * Strictly determines whether a task (exam, writing, structure clinic, speaking,
+ * speed reading, or reading) belongs in a specific class's Progress Matrix and
+ * which students in that class were actually assigned the task.
+ *
+ * Legacy/open-link items (no target_class_ids, no assigned_student_ids, no student_id)
+ * are NEVER included in class matrices.
+ */
+export function evaluateTaskForClassMatrix(params: {
+  matrixClass: Pick<ClassRecord, 'id' | 'primary_track'> & {
+    supported_tracks?: readonly StudentTrackId[];
+  };
+  classMembers: readonly Pick<StudentRecord, 'id' | 'active_tracks'>[];
+  task: {
+    targetClassIds?: readonly string[] | null;
+    assignedStudentIds?: readonly string[] | null;
+    legacyStudentId?: string | null;
+    track?: string | null;
+  };
+  includeIndividualTasks: boolean;
+}): ClassMatrixTaskScopeResult {
+  const targetClasses = params.task.targetClassIds ?? [];
+  const directIds = new Set<string>(params.task.assignedStudentIds ?? []);
+  if (params.task.legacyStudentId) {
+    directIds.add(params.task.legacyStudentId);
+  }
+
+  // Legacy/open link (no class AND no specific student) -> never belongs in a class matrix
+  if (targetClasses.length === 0 && directIds.size === 0) {
+    return {
+      includeInMatrix: false,
+      assignedToWholeClass: false,
+      assignedStudentIds: new Set(),
+    };
+  }
+
+  // Explicitly assigned to this class -> applies to all class members
+  if (targetClasses.includes(params.matrixClass.id)) {
+    return {
+      includeInMatrix: true,
+      assignedToWholeClass: true,
+      assignedStudentIds: new Set(params.classMembers.map((m) => m.id)),
+    };
+  }
+
+  // Otherwise check individual student targeting inside this class
+  if (!params.includeIndividualTasks || directIds.size === 0) {
+    return {
+      includeInMatrix: false,
+      assignedToWholeClass: false,
+      assignedStudentIds: new Set(),
+    };
+  }
+
+  const overlapping = params.classMembers.filter((m) => directIds.has(m.id));
+  if (overlapping.length === 0) {
+    return {
+      includeInMatrix: false,
+      assignedToWholeClass: false,
+      assignedStudentIds: new Set(),
+    };
+  }
+
+  const taskTrack = params.task.track ?? null;
+  const classSupportedTracks = new Set<string>([
+    params.matrixClass.primary_track,
+    ...(params.matrixClass.supported_tracks ?? []),
+  ]);
+  const trackCompatible =
+    !taskTrack ||
+    taskTrack === 'general' ||
+    taskTrack === 'speed_reading' ||
+    params.matrixClass.primary_track === 'general' ||
+    classSupportedTracks.has(taskTrack) ||
+    overlapping.some((stu) => {
+      const tracks =
+        stu.active_tracks && stu.active_tracks.length > 0
+          ? stu.active_tracks
+          : (['toeic'] as StudentTrackId[]);
+      return tracks.includes(taskTrack as StudentTrackId);
+    });
+
+  if (!trackCompatible) {
+    return {
+      includeInMatrix: false,
+      assignedToWholeClass: false,
+      assignedStudentIds: new Set(),
+    };
+  }
+
+  return {
+    includeInMatrix: true,
+    assignedToWholeClass: false,
+    assignedStudentIds: new Set(overlapping.map((s) => s.id)),
+  };
+}

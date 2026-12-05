@@ -79,3 +79,35 @@
     page-break-inside: avoid;
   }
 }
+
+/* Global Student Font Scale System (scales rem typography cleanly without altering Teacher Portal) */
+html.student-scale-sm {
+  font-size: 95%;
+}
+html.student-scale-md {
+  font-size: 100%;
+}
+html.student-scale-lg {
+  font-size: 112%;
+}
+html.student-scale-xl {
+  font-size: 125%;
+}
+
+/* High-contrast, spacious readability defaults for Student Portal workspaces */
+.student-portal-root {
+  color: #0f172a;
+  line-height: 1.65;
+}
+
+.student-portal-root .student-readable-text {
+  font-size: 1rem;
+  line-height: 1.7;
+  color: #0f172a;
+}
+
+@media (min-width: 768px) {
+  .student-portal-root .student-readable-text {
+    font-size: 1.0625rem;
+  }
+}

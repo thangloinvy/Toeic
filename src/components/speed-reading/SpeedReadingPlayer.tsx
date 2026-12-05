@@ -32,6 +32,7 @@ import {
   segmentIntoSemanticChunks,
   splitIntoSentences,
 } from '../../utils/speedReadingEngine';
+import { StudentFontScaleControl } from '../student/StudentFontScaleControl';
 
 interface SpeedReadingPlayerProps {
   task: SpeedReadingTaskRecord;
@@ -377,30 +378,31 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
   );
 
   return (
-    <div className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
+    <div className="student-portal-root bg-white border-2 border-slate-200 rounded-2xl shadow-xs overflow-hidden">
       {/* Player Header & Sequence Stepper */}
       <div className="px-5 py-4 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <button
             type="button"
             onClick={onExit}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-100"
+            className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-sm font-bold bg-white border border-slate-300 text-slate-800 hover:bg-slate-100"
           >
-            <ArrowLeft className="w-3.5 h-3.5" />
+            <ArrowLeft className="w-4 h-4" />
             <span>Quay lại</span>
           </button>
           <div>
-            <h2 className="text-sm sm:text-base font-extrabold text-slate-900">
+            <h2 className="text-base sm:text-lg font-extrabold text-slate-900">
               {task.title}
             </h2>
-            <div className="text-[11px] text-slate-500">
+            <div className="text-sm text-slate-700">
               {task.word_count} từ • Mục tiêu {task.pacer_config?.target_wpm ?? 220} WPM •{' '}
               {task.cefr_level}
             </div>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <StudentFontScaleControl compact />
           {sequence.map((m, idx) => {
             const meta = SPEED_READING_MODE_META[m];
             const isCurrent = !completedAll && idx === stageIdx;
@@ -408,15 +410,15 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
             return (
               <span
                 key={m}
-                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold border ${
+                className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-sm font-bold border ${
                   isCurrent
                     ? 'bg-indigo-600 text-white border-indigo-600'
                     : isDone
                     ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                    : 'bg-white text-slate-500 border-slate-200'
+                    : 'bg-white text-slate-600 border-slate-200'
                 }`}
               >
-                {isDone && <CheckCircle2 className="w-3 h-3" />}
+                {isDone && <CheckCircle2 className="w-3.5 h-3.5" />}
                 <span>
                   Chặng {idx + 1}: {meta.shortLabel}
                 </span>
@@ -655,7 +657,7 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-              <span className="text-xs text-slate-500">
+              <span className="text-sm text-slate-700">
                 Đã luyện <b>{pacerRoundsDone}</b> lượt · Tốc độ tối đa phiên này:{' '}
                 <b>{pacerMaxWpm} WPM</b>
               </span>
@@ -665,7 +667,7 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
                   setPacerPlaying(false);
                   advanceToNextStage();
                 }}
-                className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold"
+                className="min-h-[48px] inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-base font-bold"
               >
                 <span>
                   {stageIdx + 1 < sequence.length
@@ -683,19 +685,19 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
                 <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-700 flex items-center justify-center mx-auto">
                   <Gauge className="w-6 h-6" />
                 </div>
-                <h3 className="text-lg font-extrabold text-slate-900">
+                <h3 className="text-xl font-extrabold text-slate-900">
                   Sẵn sàng đo tốc độ WPM &amp; Trả lời câu hỏi (Đóng văn bản)
                 </h3>
-                <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                <p className="text-base text-slate-700 leading-relaxed">
                   Đoạn văn có tổng cộng <b>{task.word_count} từ</b>. Khi em bấm{' '}
                   <b>Hoàn thành đọc</b>, văn bản sẽ <b>khóa và ẩn ngay lập tức</b> để kiểm tra trí nhớ ý chính!
                 </p>
                 <button
                   type="button"
                   onClick={handleStartTimedReading}
-                  className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold"
+                  className="min-h-[50px] inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-base font-bold"
                 >
-                  <Play className="w-4 h-4" />
+                  <Play className="w-5 h-5" />
                   <span>Bắt đầu đọc</span>
                 </button>
               </div>

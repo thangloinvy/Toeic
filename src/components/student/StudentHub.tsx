@@ -53,6 +53,7 @@ import {
 import { SelfPracticeDrill } from '../SelfPracticeDrill';
 import { StudentReadingTab } from '../reading/StudentReadingTab';
 import { VocabArcadeTab } from '../vocab/arcade/VocabArcadeTab';
+import { StudentFontScaleControl } from './StudentFontScaleControl';
 
 const StudentVocabPortal = React.lazy(() =>
   import('./StudentVocabPortal').then((m) => ({ default: m.StudentVocabPortal }))
@@ -472,7 +473,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   );
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col">
+    <div className="student-portal-root min-h-screen bg-slate-50 flex flex-col">
       {/* Teacher Preview Banner */}
       {isPreviewMode ? (
         <div className="bg-amber-500 text-slate-950 px-4 sm:px-6 py-2 border-b border-amber-600/30">
@@ -561,7 +562,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                       </span>
                     )}
                 </div>
-                <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500 mt-0.5">
+                <div className="flex flex-wrap items-center gap-3 text-sm text-slate-700 mt-1">
                   {hasToeicTrack && (
                     <>
                       <span>
@@ -571,23 +572,24 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                       <span>•</span>
                     </>
                   )}
-                  <span className="text-indigo-700 font-semibold">
+                  <span className="text-indigo-800 font-bold">
                     Cần ôn hôm nay: {dueVocabCount} từ
                   </span>
                   <span>•</span>
-                  <span className="text-amber-700 font-semibold">
+                  <span className="text-amber-800 font-bold">
                     Cần làm / Redo: {todoAssignmentsCount} bài
                   </span>
                 </div>
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <StudentFontScaleControl compact />
               <button
                 type="button"
                 onClick={handleRefreshHub}
                 disabled={loading}
-                className="p-2 rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100"
+                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center p-2.5 rounded-xl text-slate-700 hover:text-slate-900 hover:bg-slate-100 border border-slate-200"
                 title="Làm mới dữ liệu"
               >
                 <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
@@ -597,30 +599,30 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                 <button
                   type="button"
                   onClick={handleLogout}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-600 hover:text-rose-700 hover:bg-rose-50 border border-slate-200"
+                  className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-sm font-bold text-slate-700 hover:text-rose-700 hover:bg-rose-50 border border-slate-200"
                 >
-                  <LogOut className="w-3.5 h-3.5" />
+                  <LogOut className="w-4 h-4" />
                   <span>Đăng xuất</span>
                 </button>
               ) : null}
             </div>
           </div>
 
-          {/* Main Hub Tabs (Mobile-First min 42px touch targets) */}
+          {/* Main Hub Tabs (Mobile-First min 48px touch targets) */}
           <nav className="flex items-center gap-1 overflow-x-auto clean-scroll -mb-px pb-0.5">
             <button
               type="button"
               onClick={() => setActiveTab('assignments')}
-              className={`min-h-[42px] inline-flex items-center gap-2 px-3.5 py-2.5 text-xs sm:text-sm font-bold border-b-2 whitespace-nowrap transition-colors ${
+              className={`min-h-[48px] inline-flex items-center gap-2 px-4 py-3 text-sm sm:text-base font-bold border-b-2 whitespace-nowrap transition-colors ${
                 activeTab === 'assignments'
                   ? 'border-indigo-600 text-indigo-700 bg-indigo-50/40'
-                  : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                  : 'border-transparent text-slate-700 hover:text-slate-900 hover:bg-slate-50'
               }`}
             >
               <BookOpenCheck className="w-4 h-4" />
               <span>Bài tập được giao</span>
               {todoAssignmentsCount > 0 ? (
-                <span className="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-800 tabular-nums">
+                <span className="px-2 py-0.5 rounded-full text-xs font-extrabold bg-amber-100 text-amber-900 tabular-nums">
                   {todoAssignmentsCount}
                 </span>
               ) : null}
@@ -632,16 +634,16 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                 setActiveSelfPractice(null);
                 setActiveTab('insights');
               }}
-              className={`inline-flex items-center gap-2 px-3.5 py-2.5 text-xs sm:text-sm font-bold border-b-2 whitespace-nowrap transition-colors ${
+              className={`min-h-[48px] inline-flex items-center gap-2 px-4 py-3 text-sm sm:text-base font-bold border-b-2 whitespace-nowrap transition-colors ${
                 activeTab === 'insights'
                   ? 'border-indigo-600 text-indigo-700 bg-indigo-50/40'
-                  : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                  : 'border-transparent text-slate-700 hover:text-slate-900 hover:bg-slate-50'
               }`}
             >
               <BarChart3 className="w-4 h-4" />
               <span>Phân tích &amp; Gợi ý</span>
               {rankedWeaknesses.length > 0 ? (
-                <span className="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-800 tabular-nums">
+                <span className="px-2 py-0.5 rounded-full text-xs font-extrabold bg-rose-100 text-rose-900 tabular-nums">
                   {rankedWeaknesses.length}
                 </span>
               ) : null}
@@ -650,16 +652,16 @@ export const StudentHub: React.FC<StudentHubProps> = ({
             <button
               type="button"
               onClick={() => setActiveTab('srs')}
-              className={`inline-flex items-center gap-2 px-3.5 py-2.5 text-xs sm:text-sm font-bold border-b-2 whitespace-nowrap transition-colors ${
+              className={`min-h-[48px] inline-flex items-center gap-2 px-4 py-3 text-sm sm:text-base font-bold border-b-2 whitespace-nowrap transition-colors ${
                 activeTab === 'srs'
                   ? 'border-indigo-600 text-indigo-700 bg-indigo-50/40'
-                  : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                  : 'border-transparent text-slate-700 hover:text-slate-900 hover:bg-slate-50'
               }`}
             >
               <Layers className="w-4 h-4" />
-              <span>Học Từ vựng (Flashcard SRS)</span>
+              <span>Học Từ vựng (SRS)</span>
               {dueVocabCount > 0 ? (
-                <span className="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-indigo-100 text-indigo-800 tabular-nums">
+                <span className="px-2 py-0.5 rounded-full text-xs font-extrabold bg-indigo-100 text-indigo-900 tabular-nums">
                   {dueVocabCount}
                 </span>
               ) : null}
@@ -668,49 +670,49 @@ export const StudentHub: React.FC<StudentHubProps> = ({
             <button
               type="button"
               onClick={() => setActiveTab('arcade')}
-              className={`inline-flex items-center gap-2 px-3.5 py-2.5 text-xs sm:text-sm font-bold border-b-2 whitespace-nowrap transition-colors ${
+              className={`min-h-[48px] inline-flex items-center gap-2 px-4 py-3 text-sm sm:text-base font-bold border-b-2 whitespace-nowrap transition-colors ${
                 activeTab === 'arcade'
                   ? 'border-indigo-600 text-indigo-700 bg-indigo-50/40'
-                  : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                  : 'border-transparent text-slate-700 hover:text-slate-900 hover:bg-slate-50'
               }`}
             >
               <Gamepad2 className="w-4 h-4" />
-              <span>Trò chơi Từ vựng (Vocab Arcade)</span>
+              <span>Trò chơi Từ vựng</span>
             </button>
 
             <button
               type="button"
               onClick={() => setActiveTab('reading')}
-              className={`inline-flex items-center gap-2 px-3.5 py-2.5 text-xs sm:text-sm font-bold border-b-2 whitespace-nowrap transition-colors ${
+              className={`min-h-[48px] inline-flex items-center gap-2 px-4 py-3 text-sm sm:text-base font-bold border-b-2 whitespace-nowrap transition-colors ${
                 activeTab === 'reading'
                   ? 'border-indigo-600 text-indigo-700 bg-indigo-50/40'
-                  : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                  : 'border-transparent text-slate-700 hover:text-slate-900 hover:bg-slate-50'
               }`}
             >
               <BookOpen className="w-4 h-4" />
-              <span>Đọc mở rộng (Reading)</span>
+              <span>Đọc mở rộng</span>
             </button>
 
             <button
               type="button"
               onClick={() => setActiveTab('speed-reading')}
-              className={`inline-flex items-center gap-2 px-3.5 py-2.5 text-xs sm:text-sm font-bold border-b-2 whitespace-nowrap transition-colors ${
+              className={`min-h-[48px] inline-flex items-center gap-2 px-4 py-3 text-sm sm:text-base font-bold border-b-2 whitespace-nowrap transition-colors ${
                 activeTab === 'speed-reading'
                   ? 'border-indigo-600 text-indigo-700 bg-indigo-50/40'
-                  : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                  : 'border-transparent text-slate-700 hover:text-slate-900 hover:bg-slate-50'
               }`}
             >
               <Zap className="w-4 h-4" />
-              <span>Đọc nhanh (Speed Lab)</span>
+              <span>Đọc nhanh</span>
             </button>
 
             <button
               type="button"
               onClick={() => setActiveTab('writing')}
-              className={`inline-flex items-center gap-2 px-3.5 py-2.5 text-xs sm:text-sm font-bold border-b-2 whitespace-nowrap transition-colors ${
+              className={`min-h-[48px] inline-flex items-center gap-2 px-4 py-3 text-sm sm:text-base font-bold border-b-2 whitespace-nowrap transition-colors ${
                 activeTab === 'writing'
                   ? 'border-indigo-600 text-indigo-700 bg-indigo-50/40'
-                  : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                  : 'border-transparent text-slate-700 hover:text-slate-900 hover:bg-slate-50'
               }`}
             >
               <PenTool className="w-4 h-4" />
@@ -720,10 +722,10 @@ export const StudentHub: React.FC<StudentHubProps> = ({
             <button
               type="button"
               onClick={() => setActiveTab('speaking')}
-              className={`inline-flex items-center gap-2 px-3.5 py-2.5 text-xs sm:text-sm font-bold border-b-2 whitespace-nowrap transition-colors ${
+              className={`min-h-[48px] inline-flex items-center gap-2 px-4 py-3 text-sm sm:text-base font-bold border-b-2 whitespace-nowrap transition-colors ${
                 activeTab === 'speaking'
                   ? 'border-indigo-600 text-indigo-700 bg-indigo-50/40'
-                  : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                  : 'border-transparent text-slate-700 hover:text-slate-900 hover:bg-slate-50'
               }`}
             >
               <Mic className="w-4 h-4" />
@@ -1281,16 +1283,16 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                         </div>
 
                         <div>
-                          <h3 className="text-base font-extrabold text-slate-900 leading-snug">
+                          <h3 className="text-base sm:text-lg font-extrabold text-slate-900 leading-snug">
                             {item.title}
                           </h3>
-                          <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500 mt-1.5 tabular-nums">
-                            <span className="font-mono font-semibold text-slate-600">
+                          <div className="flex flex-wrap items-center gap-3 text-sm text-slate-700 mt-1.5 tabular-nums">
+                            <span className="font-mono font-semibold text-slate-800">
                               Mã: {item.code}
                             </span>
                             <span>•</span>
                             <span className="inline-flex items-center gap-1">
-                              <Clock className="w-3.5 h-3.5" />
+                              <Clock className="w-4 h-4" />
                               {item.time_limit_minutes} phút
                             </span>
                             <span>•</span>
@@ -1300,8 +1302,8 @@ export const StudentHub: React.FC<StudentHubProps> = ({
 
                         {item.due_at && (
                           <div
-                            className={`text-[11px] font-medium ${
-                              isOverdue ? 'text-rose-700 font-semibold' : 'text-slate-500'
+                            className={`text-sm font-medium ${
+                              isOverdue ? 'text-rose-800 font-bold' : 'text-slate-700'
                             }`}
                           >
                             Hạn nộp:{' '}
@@ -1316,13 +1318,13 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                         )}
 
                         {effectiveStatus === 'needs_redo' && redoNote ? (
-                          <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-900">
+                          <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-sm text-rose-950 leading-relaxed">
                             <b>Ghi chú từ Giáo viên:</b> {redoNote}
                           </div>
                         ) : null}
 
                         {sub ? (
-                          <div className="text-[11px] text-slate-500 pt-0.5">
+                          <div className="text-sm text-slate-700 pt-0.5">
                             Nộp gần nhất:{' '}
                             {new Date(sub.submitted_at).toLocaleString('vi-VN', {
                               day: '2-digit',
@@ -1340,13 +1342,13 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                         onClick={() =>
                           onOpenExam(item.code, { preview: isPreviewMode })
                         }
-                        className={`w-full py-2.5 rounded-xl text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-colors ${
+                        className={`w-full min-h-[48px] py-3 px-4 rounded-xl text-base font-bold inline-flex items-center justify-center gap-2 transition-colors ${
                           effectiveStatus === 'needs_redo'
                             ? 'bg-rose-600 hover:bg-rose-700 text-white'
                             : hasDraft
                             ? 'bg-amber-500 hover:bg-amber-600 text-slate-950'
                             : sub
-                            ? 'bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200'
+                            ? 'bg-slate-100 hover:bg-slate-200 text-slate-900 border-2 border-slate-300'
                             : 'bg-indigo-600 hover:bg-indigo-700 text-white'
                         }`}
                       >

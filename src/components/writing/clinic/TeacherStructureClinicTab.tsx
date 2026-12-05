@@ -10,6 +10,7 @@ import {
   ClinicSentenceReviewVerdict,
   ClinicSubmissionWorkflowStatus,
   ClinicXrayMistake,
+  ConceptGateTelemetry,
   PROGRESS_STATUS_META,
   StructureClinicRecord,
   StructureClinicSubmissionRecord,
@@ -27,6 +28,7 @@ import {
   FileJson,
   MessageSquareHeart,
   Plus,
+  RefreshCw,
   RotateCcw,
   ShieldAlert,
   Sparkles,
@@ -37,6 +39,7 @@ import {
 import {
   CLINIC_AI_PROMPT_TEMPLATE,
   SEED_IN_THE_BEST_INTERESTS_OF,
+  findMatchingSeedForClinic,
 } from '../../../data/structureClinicSeeds';
 import {
   buildClinicZaloInviteMessage,
@@ -171,6 +174,7 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
   const [clinics, setClinics] = useState<StructureClinicRecord[]>([]);
   const [submissions, setSubmissions] = useState<StructureClinicSubmissionRecord[]>([]);
   const [seeding, setSeeding] = useState(false);
+  const [syncingClinicId, setSyncingClinicId] = useState<string | null>(null);
 
   // Builder Modal State
   const [editorOpen, setEditorOpen] = useState(false);
@@ -359,6 +363,41 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
       );
     } finally {
       setSeeding(false);
+    }
+  };
+
+  const handleSyncLatestSeed = async (clinic: StructureClinicRecord) => {
+    const seed = findMatchingSeedForClinic(clinic.target_structure);
+    if (!seed) return;
+    setSyncingClinicId(clinic.id);
+    try {
+      const updated = await structureClinicService.upsertClinic(teacherId, {
+        id: clinic.id,
+        title: clinic.title,
+        target_structure: clinic.target_structure,
+        track: clinic.track,
+        cefr_or_band: seed.cefr_or_band,
+        status: clinic.status,
+        theory_guide: seed.theory_guide,
+        practice_steps: seed.practice_steps,
+        trap_rules: seed.trap_rules,
+        target_class_ids: clinic.target_class_ids,
+        assigned_student_ids: clinic.assigned_student_ids,
+        teacher_personal_note: clinic.teacher_personal_note,
+        due_at: clinic.due_at,
+      });
+      setClinics((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+      onNotify(
+        `Đã đồng bộ "${clinic.target_structure}" lên bản chuẩn mới nhất (gồm Ngân hàng 12 câu Kiểm định Validity)!`,
+        'success'
+      );
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : 'Không thể đồng bộ bản chuẩn mới nhất.',
+        'error'
+      );
+    } finally {
+      setSyncingClinicId(null);
     }
   };
 
@@ -702,7 +741,23 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
                       <span>Copy link &amp; lời dặn gửi Zalo</span>
                     </button>
 
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {findMatchingSeedForClinic(clinic.target_structure) ? (
+                        <button
+                          type="button"
+                          disabled={syncingClinicId === clinic.id}
+                          onClick={() => void handleSyncLatestSeed(clinic)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 text-xs font-bold disabled:opacity-50"
+                          title="Cập nhật bộ 12 câu Kiểm định Validity & quy tắc bắt bẫy mới nhất lên Supabase"
+                        >
+                          <RefreshCw
+                            className={`w-3.5 h-3.5 ${
+                              syncingClinicId === clinic.id ? 'animate-spin' : ''
+                            }`}
+                          />
+                          <span>Đồng bộ Bản chuẩn mới nhất</span>
+                        </button>
+                      ) : null}
                       <button
                         type="button"
                         onClick={() => openEditorWithInput(clinic, clinic.id)}
@@ -809,6 +864,48 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
                     </span>
                   </div>
                 </div>
+
+                {/* Adaptive Concept Gate Telemetry (Stage 1) */}
+                {(() => {
+                  const gateStats = (
+                    activeSub.guided_answers as Record<string, unknown> | undefined
+                  )?.concept_gate_telemetry as ConceptGateTelemetry | undefined;
+                  if (!gateStats) return null;
+                  return (
+                    <div className="rounded-xl bg-indigo-50/70 border border-indigo-200 p-3 text-xs space-y-1.5">
+                      <div className="font-bold text-indigo-900 flex flex-wrap items-center justify-between gap-2">
+                        <span>
+                          Chẩn đoán Cổng Kiểm định Chặng 1: {gateStats.total_attempts} lượt trả lời ·{' '}
+                          {gateStats.total_mistakes} lỗi
+                        </span>
+                        {gateStats.failed_constructs.length > 0 ? (
+                          <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 text-[11px]">
+                            Vướng: {gateStats.failed_constructs.join(', ')}
+                          </span>
+                        ) : (
+                          <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[11px]">
+                            Pass 100% ngay lần đầu
+                          </span>
+                        )}
+                      </div>
+                      {gateStats.mistakes_log.length > 0 ? (
+                        <details className="text-[11px] text-slate-700">
+                          <summary className="cursor-pointer font-semibold text-indigo-700">
+                            Xem {gateStats.mistakes_log.length} phương án sai học sinh đã chọn
+                          </summary>
+                          <ul className="mt-1.5 space-y-1 pl-4 list-disc">
+                            {gateStats.mistakes_log.map((m, mIdx) => (
+                              <li key={`${m.question_id}-${mIdx}`}>
+                                <b>[{m.construct_id}]</b> &quot;{m.chosen_option_text}&quot; —{' '}
+                                {m.diagnostic_vi}
+                              </li>
+                            ))}
+                          </ul>
+                        </details>
+                      ) : null}
+                    </div>
+                  );
+                })()}
 
                 {/* Student Production Sentences */}
                 <div className="space-y-3">

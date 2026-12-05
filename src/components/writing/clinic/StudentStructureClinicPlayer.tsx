@@ -6,14 +6,15 @@ import {
   BookOpen,
   CheckCircle2,
   Eye,
-  HelpCircle,
   Lock,
   MessageSquareHeart,
   RotateCcw,
   Send,
   ShieldAlert,
+  ShieldCheck,
   Sparkles,
   Stethoscope,
+  Timer,
   X,
 } from 'lucide-react';
 import type {
@@ -24,13 +25,23 @@ import type {
   StructureClinicSubmissionRecord,
 } from '../../../types';
 import { PROGRESS_STATUS_META } from '../../../types';
+import { resolveConceptCheckPoolForClinic } from '../../../data/structureClinicSeeds';
 import { structureClinicService } from '../../../services/modules/structureClinicService';
+import {
+  MasteryGateState,
+  advanceMasteryGateQuestion,
+  initMasteryGateState,
+  isMasteryGateComplete,
+  submitMasteryGateAnswer,
+  toConceptGateTelemetry,
+} from '../../../utils/adaptiveMasteryGate';
 import {
   TrapValidationResult,
   evaluateErrorFixAttempt,
   shuffleChunksDeterministically,
   validateStudentSentence,
 } from '../../../utils/sentenceTrapValidator';
+import { StudentFontScaleControl } from '../../student/StudentFontScaleControl';
 
 interface StudentStructureClinicPlayerProps {
   clinic: StudentStructureClinicItem;
@@ -44,18 +55,20 @@ interface StudentStructureClinicPlayerProps {
 
 type ClinicStage = 1 | 2 | 3 | 4;
 
+const OPTION_LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
+
 const TOKEN_STYLE: Record<ClinicFormulaToken['role'], string> = {
-  anchor: 'bg-indigo-100 text-indigo-900 border-indigo-300',
-  subject: 'bg-sky-100 text-sky-900 border-sky-300',
-  verb: 'bg-emerald-100 text-emerald-900 border-emerald-300',
-  beneficiary: 'bg-amber-100 text-amber-900 border-amber-300',
-  modifier: 'bg-violet-100 text-violet-900 border-violet-300',
-  punctuation: 'bg-slate-200 text-slate-800 border-slate-300 font-mono',
+  anchor: 'bg-indigo-100 text-indigo-950 border-indigo-300',
+  subject: 'bg-sky-100 text-sky-950 border-sky-300',
+  verb: 'bg-emerald-100 text-emerald-950 border-emerald-300',
+  beneficiary: 'bg-amber-100 text-amber-950 border-amber-300',
+  modifier: 'bg-violet-100 text-violet-950 border-violet-300',
+  punctuation: 'bg-slate-200 text-slate-900 border-slate-300 font-mono',
 };
 
 function renderWrongSentenceWithStrike(sentence: string, highlightTrap: string): React.ReactNode {
   const trap = highlightTrap.trim();
-  if (!trap) return <span className="line-through decoration-rose-500">{sentence}</span>;
+  if (!trap) return <span className="line-through decoration-rose-600 decoration-2">{sentence}</span>;
   const idx = sentence.toLowerCase().indexOf(trap.toLowerCase());
   if (idx < 0) {
     return <span>{sentence}</span>;
@@ -66,7 +79,7 @@ function renderWrongSentenceWithStrike(sentence: string, highlightTrap: string):
   return (
     <span>
       {before}
-      <mark className="bg-rose-200/80 text-rose-950 px-1 rounded line-through decoration-2 decoration-rose-600 font-semibold">
+      <mark className="bg-rose-200/90 text-rose-950 px-1.5 py-0.5 rounded line-through decoration-2 decoration-rose-600 font-bold">
         {match}
       </mark>
       {after}
@@ -90,25 +103,93 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
   );
   const [drawerOpen, setDrawerOpen] = useState(false);
 
-  // Stage 1: Concept check state
-  const conceptQuestions = clinic.theory_guide.concept_check_questions ?? [];
-  const [conceptAnswers, setConceptAnswers] = useState<Record<string, number>>(() => {
-    if (!existingSub?.concept_check_passed) return {};
-    const pre: Record<string, number> = {};
-    for (const q of conceptQuestions) pre[q.id] = q.correct_index;
-    return pre;
+  // Stage 1: Adaptive Concept Mastery Gate Pool (auto-upgrades legacy seeds)
+  const gatePool = useMemo(
+    () =>
+      resolveConceptCheckPoolForClinic({
+        target_structure: clinic.target_structure,
+        theory_guide: clinic.theory_guide,
+      }),
+    [clinic.target_structure, clinic.theory_guide]
+  );
+
+  const [gateState, setGateState] = useState<MasteryGateState>(() => {
+    const initial = initMasteryGateState(gatePool, `${clinic.id}:${student.id}`);
+    if (existingSub?.concept_check_passed && initial.constructOrder.length > 0) {
+      const preMastered = { ...initial.constructStatus };
+      for (const cid of initial.constructOrder) {
+        preMastered[cid] = {
+          ...preMastered[cid],
+          currentStreak: preMastered[cid].requiredStreak,
+          mastered: true,
+        };
+      }
+      return {
+        ...initial,
+        constructStatus: preMastered,
+        phase: 'all_mastered',
+      };
+    }
+    return initial;
   });
 
-  const allConceptCorrect = useMemo(() => {
-    if (conceptQuestions.length === 0) return true;
-    return conceptQuestions.every((q) => conceptAnswers[q.id] === q.correct_index);
-  }, [conceptQuestions, conceptAnswers]);
+  // Countdown timers for 8s Reflection Lock & 15s Theory Review Lock
+  const [reflectionLeft, setReflectionLeft] = useState(0);
+  const [theoryLockOpen, setTheoryLockOpen] = useState(false);
+  const [theoryLockLeft, setTheoryLockLeft] = useState(0);
 
   useEffect(() => {
-    if (allConceptCorrect && unlockedMaxStage < 2) {
+    if (reflectionLeft <= 0) return;
+    const timer = window.setInterval(() => {
+      setReflectionLeft((s) => Math.max(0, s - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [reflectionLeft]);
+
+  useEffect(() => {
+    if (!theoryLockOpen || theoryLockLeft <= 0) return;
+    const timer = window.setInterval(() => {
+      setTheoryLockLeft((s) => Math.max(0, s - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [theoryLockOpen, theoryLockLeft]);
+
+  const allConstructsMastered = useMemo(
+    () => gatePool.length === 0 || isMasteryGateComplete(gateState),
+    [gatePool.length, gateState]
+  );
+
+  useEffect(() => {
+    if (allConstructsMastered && unlockedMaxStage < 2) {
       setUnlockedMaxStage(2);
     }
-  }, [allConceptCorrect, unlockedMaxStage]);
+  }, [allConstructsMastered, unlockedMaxStage]);
+
+  const currentGateQuestion = useMemo(
+    () => gatePool.find((q) => q.id === gateState.currentQuestionId) ?? null,
+    [gatePool, gateState.currentQuestionId]
+  );
+
+  const handleSelectGateOption = (chosenOriginalIndex: number) => {
+    if (gateState.phase !== 'answering') return;
+    const next = submitMasteryGateAnswer(gateState, gatePool, chosenOriginalIndex);
+    setGateState(next);
+
+    if (next.phase === 'wrong_locked') {
+      setReflectionLeft(next.reflectionLockSeconds);
+      if (next.requiresTheoryReview) {
+        setTheoryLockLeft(next.theoryReviewLockSeconds || 15);
+        setTheoryLockOpen(true);
+      }
+    }
+  };
+
+  const handleAdvanceGate = () => {
+    if (gateState.phase === 'wrong_locked' && reflectionLeft > 0) return;
+    setGateState((prev) =>
+      advanceMasteryGateQuestion(prev, gatePool, `${clinic.id}:${student.id}`)
+    );
+  };
 
   // Stage 2: Inline choices & Chunk orderings
   const inlineChoices = clinic.practice_steps.inline_choices ?? [];
@@ -120,7 +201,6 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
     return saved && typeof saved === 'object' ? (saved as Record<string, string>) : {};
   });
 
-  // For chunk ordering, track picked indices from the shuffled pool
   const shuffledPools = useMemo(() => {
     const map: Record<string, string[]> = {};
     for (const item of chunkOrderings) {
@@ -181,7 +261,6 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
   const lastKeystrokeAtRef = useRef<number>(0);
   const [submitting, setSubmitting] = useState(false);
 
-  // Track tab switches in stages 3-4
   useEffect(() => {
     if (stage < 3) return;
     const handleVisibility = () => {
@@ -193,7 +272,6 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
     return () => document.removeEventListener('visibilitychange', handleVisibility);
   }, [stage]);
 
-  // Typing seconds ticker while student actively types in stages 3-4
   useEffect(() => {
     if (stage < 3) return;
     const timer = window.setInterval(() => {
@@ -204,9 +282,7 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
     return () => window.clearInterval(timer);
   }, [stage]);
 
-  const handleBlockedPasteOrDrop = (
-    e: React.ClipboardEvent | React.DragEvent
-  ) => {
+  const handleBlockedPasteOrDrop = (e: React.ClipboardEvent | React.DragEvent) => {
     e.preventDefault();
     setBlockedPasteCount((c) => c + 1);
     onNotify?.(
@@ -215,7 +291,6 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
     );
   };
 
-  // Compute Guided Score (Stage 2 + Stage 3)
   const guidedScoreSummary = useMemo(() => {
     let total = 0;
     let correct = 0;
@@ -265,7 +340,6 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
         [promptId]: (prev[promptId] ?? 0) + 1,
       }));
     } else if (prevResult && !prevResult.isValid) {
-      // Student just self-fixed after a prior trap warning!
       setSelfFixedCounts((prev) => ({
         ...prev,
         [promptId]: (prev[promptId] ?? 0) + 1,
@@ -275,13 +349,15 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
   };
 
   const handleSubmitClinic = async () => {
-    if (!allConceptCorrect) {
-      onNotify?.('Em cần trả lời đúng phần Kiểm tra nhanh ở Chặng 1 trước.', 'error');
+    if (!allConstructsMastered) {
+      onNotify?.(
+        'Em cần làm chủ đủ các khía cạnh ở Cổng Kiểm định Hiểu sâu Chặng 1 trước khi nộp bài.',
+        'error'
+      );
       setStage(1);
       return;
     }
 
-    // Run local validator across all production prompts before allowing submit
     const sentenceEntries: StudentClinicSentenceEntry[] = [];
     let hasInvalidPrompt = false;
 
@@ -334,11 +410,12 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
         pinCode,
         clinic.id,
         {
-          conceptCheckPassed: allConceptCorrect,
+          conceptCheckPassed: allConstructsMastered,
           guidedAnswers: {
             inlineSelected,
             errorFixTexts,
             chunkPickedIndices,
+            concept_gate_telemetry: toConceptGateTelemetry(gateState),
           },
           guidedScoreCorrect: guidedScoreSummary.correct,
           guidedScoreTotal: guidedScoreSummary.total,
@@ -350,7 +427,7 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
       onNotify?.(
         isPreviewMode
           ? 'Đã mô phỏng nộp Phiếu Cấu trúc (Chế độ Xem thử Zero-Write).'
-          : 'Tuyệt vời! Em đã hoàn thành 4 chặng và gửi bài cho Giáo viên!',
+          : 'Tuyệt vời! Em đã vượt qua 4 chặng và gửi bài cho Giáo viên!',
         'success'
       );
       onSubmitted(saved);
@@ -364,11 +441,11 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
     }
   };
 
-  const stagesMeta: Array<{ num: ClinicStage; label: string; short: string }> = [
-    { num: 1, label: 'Chặng 1 · Giải mã & X-Ray', short: '1. Giải mã' },
-    { num: 2, label: 'Chặng 2 · Lắp khung câu', short: '2. Lắp khung' },
-    { num: 3, label: 'Chặng 3 · Bác sĩ Bắt bệnh', short: '3. Sửa lỗi' },
-    { num: 4, label: 'Chặng 4 · Tự đặt câu', short: '4. Thực chiến' },
+  const stagesMeta: Array<{ num: ClinicStage; label: string }> = [
+    { num: 1, label: 'Chặng 1 · Giải mã & Kiểm định' },
+    { num: 2, label: 'Chặng 2 · Lắp khung câu' },
+    { num: 3, label: 'Chặng 3 · Bác sĩ Bắt bệnh' },
+    { num: 4, label: 'Chặng 4 · Tự đặt câu' },
   ];
 
   const subStatusMeta = existingSub
@@ -376,65 +453,67 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
     : null;
 
   return (
-    <div className="space-y-4 relative">
+    <div className="student-portal-root max-w-4xl mx-auto px-4 sm:px-6 py-6 space-y-6 relative pb-24 sm:pb-8">
       {/* Top Bar */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5 min-w-0">
+      <div className="bg-white border-2 border-slate-200 rounded-2xl p-4 sm:p-6 shadow-sm space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={onBack}
-              className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold"
+              className="min-h-[48px] inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-900 text-sm sm:text-base font-bold border border-slate-300"
             >
-              <ArrowLeft className="w-3.5 h-3.5" />
+              <ArrowLeft className="w-4 h-4" />
               <span>Quay lại</span>
             </button>
             <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-teal-50 text-teal-800 border border-teal-200 text-[11px] font-bold">
-                  <Stethoscope className="w-3 h-3" />
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-teal-50 text-teal-900 border border-teal-200 text-sm font-bold">
+                  <Stethoscope className="w-4 h-4" />
                   <span>Phòng khám Cấu trúc</span>
                 </span>
-                <span className="text-[11px] font-semibold text-slate-500">
+                <span className="text-sm font-bold text-slate-700">
                   {clinic.cefr_or_band}
                 </span>
                 {subStatusMeta ? (
                   <span
-                    className={`px-2 py-0.5 rounded-full border text-[10px] font-bold ${subStatusMeta.badgeClass}`}
+                    className={`px-3 py-1 rounded-full border text-sm font-bold ${subStatusMeta.badgeClass}`}
                   >
                     {subStatusMeta.label}
                   </span>
                 ) : null}
               </div>
-              <h2 className="text-base sm:text-lg font-extrabold text-slate-900 truncate mt-0.5">
+              <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 mt-1.5 leading-snug">
                 {clinic.title}
               </h2>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <StudentFontScaleControl />
             {stage >= 2 ? (
               <button
                 type="button"
                 onClick={() => setDrawerOpen(true)}
-                className="min-h-[38px] inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-700 hover:bg-indigo-100 text-xs font-bold shadow-xs"
+                className="min-h-[48px] inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-50 border-2 border-indigo-300 text-indigo-900 hover:bg-indigo-100 text-sm sm:text-base font-bold shadow-xs"
               >
-                <BookOpen className="w-3.5 h-3.5" />
+                <BookOpen className="w-4 h-4" />
                 <span>Xem lại Công thức &amp; Ví dụ</span>
               </button>
             ) : null}
             {isPreviewMode ? (
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 text-[11px] font-bold">
-                <Eye className="w-3.5 h-3.5" /> Xem thử
+              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-100 text-amber-950 text-sm font-bold">
+                <Eye className="w-4 h-4" /> Xem thử
               </span>
             ) : null}
           </div>
         </div>
 
         {/* 4-Stage Stepper */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 pt-1">
           {stagesMeta.map((st) => {
-            const unlocked = st.num === 1 || st.num <= unlockedMaxStage || allConceptCorrect;
+            const unlocked =
+              st.num === 1 || st.num <= unlockedMaxStage || allConstructsMastered;
             const active = stage === st.num;
             return (
               <button
@@ -444,16 +523,16 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                 onClick={() => {
                   if (unlocked) setStage(st.num);
                 }}
-                className={`min-h-[40px] px-3 py-2 rounded-xl text-left border text-xs font-bold transition-all flex items-center justify-between gap-1.5 ${
+                className={`min-h-[50px] px-4 py-3 rounded-xl text-left border-2 text-sm sm:text-base font-bold transition-all flex items-center justify-between gap-2 ${
                   active
-                    ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                    ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
                     : unlocked
-                      ? 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-indigo-50/50'
-                      : 'bg-slate-100/80 text-slate-400 border-slate-200 cursor-not-allowed'
+                      ? 'bg-slate-50 text-slate-900 border-slate-300 hover:bg-indigo-50'
+                      : 'bg-slate-100 text-slate-500 border-slate-200 cursor-not-allowed'
                 }`}
               >
-                <span className="truncate">{st.label}</span>
-                {!unlocked ? <Lock className="w-3 h-3 shrink-0" /> : null}
+                <span>{st.label}</span>
+                {!unlocked ? <Lock className="w-4 h-4 shrink-0" /> : null}
               </button>
             );
           })}
@@ -462,10 +541,10 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
 
       {/* Teacher Personal Note + Graded Feedback */}
       {clinic.teacher_personal_note ? (
-        <div className="bg-amber-50/90 border border-amber-200 rounded-2xl p-3.5 flex items-start gap-2.5 text-xs text-amber-950">
-          <MessageSquareHeart className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+        <div className="bg-amber-50 border-2 border-amber-300 rounded-2xl p-5 flex items-start gap-3 text-base md:text-[17px] leading-relaxed text-slate-900">
+          <MessageSquareHeart className="w-5 h-5 text-amber-700 shrink-0 mt-1" />
           <div>
-            <span className="font-bold">Lời nhắn từ Giáo viên: </span>
+            <span className="font-extrabold text-amber-950">Lời nhắn từ Giáo viên: </span>
             <span>{clinic.teacher_personal_note}</span>
           </div>
         </div>
@@ -477,35 +556,37 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
       (existingSub.teacher_feedback ||
         (existingSub.sentence_corrections?.length ?? 0) > 0) ? (
         <div
-          className={`rounded-2xl p-4 border space-y-2.5 ${
+          className={`rounded-2xl p-5 md:p-6 border-2 space-y-3 ${
             existingSub.workflow_status === 'needs_redo'
-              ? 'bg-rose-50 border-rose-300 text-rose-950'
-              : 'bg-emerald-50 border-emerald-200 text-emerald-950'
+              ? 'bg-rose-50 border-rose-300 text-slate-900'
+              : 'bg-emerald-50 border-emerald-300 text-slate-900'
           }`}
         >
-          <div className="flex items-center gap-2 text-xs font-extrabold">
+          <div className="flex items-center gap-2 text-base md:text-lg font-extrabold">
             {existingSub.workflow_status === 'needs_redo' ? (
               <>
-                <RotateCcw className="w-4 h-4 text-rose-600" />
+                <RotateCcw className="w-5 h-5 text-rose-600" />
                 <span>Giáo viên yêu cầu chỉnh sửa lại Chặng 4 (Cần sửa Redo)</span>
               </>
             ) : (
               <>
-                <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                <CheckCircle2 className="w-5 h-5 text-emerald-600" />
                 <span>Nhận xét của Giáo viên cho bài nộp này</span>
               </>
             )}
           </div>
           {existingSub.teacher_feedback ? (
-            <p className="text-xs leading-relaxed">{existingSub.teacher_feedback}</p>
+            <p className="text-base md:text-[17px] leading-relaxed">
+              {existingSub.teacher_feedback}
+            </p>
           ) : null}
           {existingSub.sentence_corrections &&
           existingSub.sentence_corrections.length > 0 ? (
-            <div className="space-y-1.5 pt-1">
+            <div className="space-y-2.5 pt-1">
               {existingSub.sentence_corrections.map((corr, i) => (
                 <div
                   key={`${corr.prompt_id}-${i}`}
-                  className="bg-white/90 border border-slate-200 rounded-xl p-2.5 text-xs space-y-1 text-slate-800"
+                  className="bg-white border-2 border-slate-200 rounded-xl p-4 text-base space-y-1.5 text-slate-900 leading-relaxed"
                 >
                   <div className="font-bold">
                     Câu {i + 1}:{' '}
@@ -527,7 +608,7 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                   </div>
                   {corr.comment_vi ? <div>{corr.comment_vi}</div> : null}
                   {corr.upgraded_sentence ? (
-                    <div className="text-emerald-800 font-semibold">
+                    <div className="text-emerald-900 font-bold">
                       Câu gợi ý nâng cấp: {corr.upgraded_sentence}
                     </div>
                   ) : null}
@@ -538,43 +619,45 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
         </div>
       ) : null}
 
-      {/* ===================== STAGE 1: THEORY + X-RAY + CONCEPT CHECK ===================== */}
+      {/* ===================== STAGE 1: THEORY + X-RAY + ADAPTIVE MASTERY GATE ===================== */}
       {stage === 1 ? (
-        <div className="space-y-4">
+        <div className="space-y-6">
           {/* Core Equation Box */}
-          <div className="bg-linear-to-br from-indigo-50 via-white to-teal-50 border border-indigo-200 rounded-2xl p-4 sm:p-5 space-y-2 shadow-xs">
-            <div className="text-[11px] font-extrabold uppercase tracking-wide text-indigo-700">
+          <div className="bg-linear-to-br from-indigo-50 via-white to-teal-50 border-2 border-indigo-200 rounded-2xl p-5 md:p-7 space-y-3.5 shadow-sm">
+            <div className="text-sm font-extrabold uppercase tracking-wide text-indigo-800">
               Phương trình Nghĩa Cốt Lõi
             </div>
-            <div className="text-sm sm:text-base font-extrabold text-slate-900 leading-relaxed">
+            <div className="text-lg md:text-xl font-bold text-slate-900 leading-relaxed">
               {clinic.theory_guide.core_meaning_vi}
             </div>
             {clinic.theory_guide.core_register_note_vi ? (
-              <div className="text-xs text-slate-700 bg-white/80 border border-indigo-100 rounded-xl p-3">
+              <div className="text-base md:text-[17px] leading-relaxed text-slate-800 bg-white border border-indigo-200 rounded-xl p-4">
                 💡 <b>Ghi nhớ bản chất:</b> {clinic.theory_guide.core_register_note_vi}
               </div>
             ) : null}
           </div>
 
           {/* Formulas */}
-          <div className="space-y-3">
-            <h3 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-indigo-600" />
+          <div className="space-y-4">
+            <h3 className="text-lg md:text-xl font-extrabold text-slate-900 flex items-center gap-2">
+              <Sparkles className="w-5 h-5 text-indigo-600 shrink-0" />
               <span>Công thức tách mảnh trực quan (Đừng dịch từng chữ!)</span>
             </h3>
-            <div className="grid grid-cols-1 gap-3">
+            <div className="grid grid-cols-1 gap-4">
               {clinic.theory_guide.formulas.map((f) => (
                 <div
                   key={f.id}
-                  className="bg-white border border-slate-200 rounded-2xl p-4 space-y-2.5 shadow-2xs"
+                  className="bg-white border-2 border-slate-200 rounded-2xl p-5 md:p-7 space-y-3.5 shadow-xs"
                 >
-                  <div className="text-xs font-extrabold text-indigo-700">{f.label}</div>
+                  <div className="text-base md:text-lg font-extrabold text-indigo-800">
+                    {f.label}
+                  </div>
                   {f.tokens && f.tokens.length > 0 ? (
-                    <div className="flex flex-wrap items-center gap-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
                       {f.tokens.map((tok, idx) => (
                         <span
                           key={`${f.id}-tok-${idx}`}
-                          className={`px-2.5 py-1 rounded-lg border text-xs font-bold ${
+                          className={`px-3.5 py-2 rounded-xl border-2 text-base md:text-lg font-bold ${
                             TOKEN_STYLE[tok.role] ?? TOKEN_STYLE.anchor
                           }`}
                         >
@@ -583,16 +666,20 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                       ))}
                     </div>
                   ) : (
-                    <div className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 font-mono text-xs font-bold text-slate-800">
+                    <div className="px-4 py-3 rounded-xl bg-slate-50 border-2 border-slate-200 font-mono text-lg md:text-xl font-semibold text-slate-900">
                       {f.formula_pattern}
                     </div>
                   )}
-                  <p className="text-xs text-slate-600">{f.usage_note_vi}</p>
-                  <div className="rounded-xl bg-emerald-50/70 border border-emerald-200 p-3 space-y-0.5">
-                    <div className="text-xs font-bold text-emerald-950">
+                  <p className="text-base md:text-[17px] leading-relaxed text-slate-800">
+                    {f.usage_note_vi}
+                  </p>
+                  <div className="rounded-xl bg-emerald-50 border-2 border-emerald-200 p-4 space-y-1.5">
+                    <div className="text-lg md:text-xl font-semibold text-emerald-950 leading-relaxed">
                       ✅ {f.good_example_en}
                     </div>
-                    <div className="text-[11px] text-emerald-800">→ {f.good_example_vi}</div>
+                    <div className="text-base leading-relaxed text-emerald-900">
+                      → {f.good_example_vi}
+                    </div>
                   </div>
                 </div>
               ))}
@@ -601,44 +688,44 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
 
           {/* X-Ray Mistakes */}
           {clinic.theory_guide.xray_mistakes.length > 0 ? (
-            <div className="space-y-3">
-              <h3 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
-                <Stethoscope className="w-4 h-4 text-rose-600" />
+            <div className="space-y-4">
+              <h3 className="text-lg md:text-xl font-extrabold text-slate-900 flex items-center gap-2">
+                <Stethoscope className="w-5 h-5 text-rose-600 shrink-0" />
                 <span>Soi lỗi X-Ray: Vì sao viết sai &amp; Cách chữa dứt điểm</span>
               </h3>
-              <div className="space-y-3">
+              <div className="space-y-4">
                 {clinic.theory_guide.xray_mistakes.map((x) => (
                   <div
                     key={x.id}
-                    className="bg-white border border-slate-200 rounded-2xl p-4 space-y-2.5 shadow-2xs"
+                    className="bg-white border-2 border-slate-200 rounded-2xl p-5 md:p-7 space-y-4 shadow-xs"
                   >
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                      <div className="rounded-xl bg-rose-50/80 border border-rose-200 p-3 space-y-1">
-                        <div className="text-[11px] font-extrabold text-rose-700">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div className="rounded-xl bg-rose-50/90 border-2 border-rose-200 p-4 md:p-5 space-y-2">
+                        <div className="text-sm font-extrabold text-rose-800">
                           ❌ Câu dễ mắc bẫy
                         </div>
-                        <div className="text-xs sm:text-sm text-rose-950 font-medium">
+                        <div className="text-[17px] md:text-lg leading-relaxed text-rose-950 font-medium">
                           {renderWrongSentenceWithStrike(
                             x.wrong_sentence,
                             x.highlight_trap
                           )}
                         </div>
                       </div>
-                      <div className="rounded-xl bg-emerald-50/80 border border-emerald-200 p-3 space-y-1">
-                        <div className="text-[11px] font-extrabold text-emerald-700">
+                      <div className="rounded-xl bg-emerald-50/90 border-2 border-emerald-200 p-4 md:p-5 space-y-2">
+                        <div className="text-sm font-extrabold text-emerald-800">
                           ✅ Sửa chuẩn tự nhiên
                         </div>
-                        <div className="text-xs sm:text-sm text-emerald-950 font-bold">
+                        <div className="text-[17px] md:text-lg leading-relaxed text-emerald-950 font-bold">
                           {x.fixed_sentence}
                         </div>
                         {x.alternative_fixed_sentence ? (
-                          <div className="text-[11px] text-emerald-800 pt-1 border-t border-emerald-200/70">
+                          <div className="text-base leading-relaxed text-emerald-900 pt-2 border-t border-emerald-200">
                             <b>Cách 2:</b> {x.alternative_fixed_sentence}
                           </div>
                         ) : null}
                       </div>
                     </div>
-                    <div className="text-xs text-slate-700 bg-slate-50 border border-slate-200 rounded-xl p-2.5">
+                    <div className="text-base leading-relaxed text-slate-900 bg-slate-50 border border-slate-200 rounded-xl p-4">
                       <b>Giải phẫu lỗi:</b> {x.why_wrong_vi}
                     </div>
                   </div>
@@ -647,126 +734,259 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
             </div>
           ) : null}
 
-          {/* Concept Check Gate */}
-          <div className="bg-white border-2 border-indigo-200 rounded-2xl p-4 sm:p-5 space-y-4 shadow-xs">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <HelpCircle className="w-4 h-4 text-indigo-600" />
-                <h3 className="text-sm font-extrabold text-slate-900">
-                  Kiểm tra nhanh 15 giây trước khi luyện tập (Bắt buộc đúng để mở khóa)
-                </h3>
+          {/* ADAPTIVE CONCEPT MASTERY GATE (Zero-Guessing Construct Validity Gate) */}
+          <div className="bg-white border-2 border-indigo-300 rounded-2xl p-5 md:p-7 space-y-5 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2 text-lg md:text-xl font-extrabold text-slate-900">
+                  <ShieldCheck className="w-5 h-5 text-indigo-600 shrink-0" />
+                  <span>Cổng Kiểm định Hiểu sâu (Chống khoanh đại)</span>
+                </div>
+                <p className="text-base text-slate-700 leading-relaxed">
+                  Vượt qua đủ cả {gateState.constructOrder.length || 1} khía cạnh bản chất để mở khóa luyện tập. Nếu chọn sai câu nào, câu đó sẽ khóa ngay và yêu cầu đúng 2 câu mới liên tiếp!
+                </p>
               </div>
-              {allConceptCorrect ? (
-                <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-bold">
-                  Đã hiểu bài!
-                </span>
+              {allConstructsMastered ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setGateState(
+                      initMasteryGateState(
+                        gatePool,
+                        `${clinic.id}:${student.id}:${Date.now()}`
+                      )
+                    )
+                  }
+                  className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-sm font-bold"
+                >
+                  <RotateCcw className="w-4 h-4" />
+                  <span>Kiểm định lại từ đầu</span>
+                </button>
               ) : null}
             </div>
 
-            <div className="space-y-4">
-              {conceptQuestions.map((q, qIdx) => {
-                const picked = conceptAnswers[q.id];
-                const isCorrect = picked === q.correct_index;
-                return (
-                  <div
-                    key={q.id}
-                    className="rounded-xl border border-slate-200 p-3.5 space-y-2.5 bg-slate-50/40"
-                  >
-                    <div className="text-xs sm:text-sm font-bold text-slate-900">
-                      Câu {qIdx + 1}: {q.question_vi}
+            {/* Construct Mastery Progress Cards */}
+            {gateState.constructOrder.length > 0 ? (
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                {gateState.constructOrder.map((cid) => {
+                  const cs = gateState.constructStatus[cid];
+                  const isCurrent =
+                    currentGateQuestion?.construct_id === cid && !allConstructsMastered;
+                  return (
+                    <div
+                      key={cid}
+                      className={`p-3.5 rounded-xl border-2 space-y-1 transition-all ${
+                        cs.mastered
+                          ? 'bg-emerald-50 border-emerald-400 text-emerald-950'
+                          : isCurrent
+                            ? 'bg-indigo-50 border-indigo-400 text-indigo-950'
+                            : 'bg-slate-50 border-slate-200 text-slate-800'
+                      }`}
+                    >
+                      <div className="text-sm font-extrabold">{cs.construct_label_vi}</div>
+                      <div className="text-sm font-semibold">
+                        {cs.mastered ? (
+                          <span className="text-emerald-800">✅ Đã làm chủ</span>
+                        ) : cs.requiredStreak === 2 ? (
+                          <span className="text-amber-800">
+                            🔁 Đang thử thách lại: Đúng {cs.currentStreak}/2 câu liên tiếp
+                          </span>
+                        ) : isCurrent ? (
+                          <span className="text-indigo-700">⏳ Đang kiểm định...</span>
+                        ) : (
+                          <span className="text-slate-600">Chờ kiểm định</span>
+                        )}
+                      </div>
                     </div>
-                    <div className="space-y-1.5">
-                      {q.options.map((opt, oIdx) => {
-                        const chosen = picked === oIdx;
-                        const optCorrect = chosen && isCorrect;
-                        const optWrong = chosen && !isCorrect;
-                        return (
-                          <button
-                            key={`${q.id}-opt-${oIdx}`}
-                            type="button"
-                            onClick={() =>
-                              setConceptAnswers((prev) => ({ ...prev, [q.id]: oIdx }))
-                            }
-                            className={`w-full text-left px-3 py-2.5 rounded-xl border text-xs font-medium transition-all min-h-[40px] ${
-                              optCorrect
-                                ? 'bg-emerald-50 border-emerald-400 text-emerald-950 font-bold'
-                                : optWrong
-                                  ? 'bg-rose-50 border-rose-300 text-rose-900'
-                                  : 'bg-white border-slate-200 text-slate-700 hover:border-indigo-300'
-                            }`}
-                          >
-                            {opt}
-                          </button>
-                        );
-                      })}
-                    </div>
-                    {picked !== undefined ? (
-                      <div
-                        className={`text-xs rounded-lg p-2.5 border ${
-                          isCorrect
-                            ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                            : 'bg-amber-50 border-amber-200 text-amber-900'
+                  );
+                })}
+              </div>
+            ) : null}
+
+            {/* Active Question or Mastery Summary */}
+            {allConstructsMastered ? (
+              <div className="rounded-2xl bg-emerald-50 border-2 border-emerald-300 p-5 md:p-6 space-y-3">
+                <div className="flex items-center gap-2 text-lg font-extrabold text-emerald-950">
+                  <CheckCircle2 className="w-6 h-6 text-emerald-600 shrink-0" />
+                  <span>Xuất sắc! Em đã làm chủ đầy đủ bản chất cấu trúc.</span>
+                </div>
+                <p className="text-base text-emerald-900 leading-relaxed">
+                  {gateState.totalMistakes === 0
+                    ? 'Em đã chinh phục sạch sẽ các khía cạnh mà không mắc lỗi nào!'
+                    : `Em đã hoàn tất sau ${gateState.totalAttempts} lượt trả lời (${gateState.totalMistakes} lần rút kinh nghiệm và sửa thành công).`}
+                </p>
+              </div>
+            ) : currentGateQuestion ? (
+              <div className="rounded-2xl border-2 border-slate-200 p-5 md:p-6 space-y-4 bg-slate-50/60">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="px-3 py-1 rounded-lg bg-indigo-100 text-indigo-900 text-sm font-bold">
+                    {currentGateQuestion.construct_label_vi}
+                  </span>
+                  {currentGateQuestion.scenario_en ? (
+                    <span className="text-sm font-mono font-semibold text-slate-700 bg-white px-3 py-1 rounded-lg border border-slate-200">
+                      Tình huống: {currentGateQuestion.scenario_en}
+                    </span>
+                  ) : null}
+                </div>
+
+                <div className="text-base md:text-lg font-bold text-slate-900 leading-relaxed">
+                  {currentGateQuestion.prompt_vi}
+                </div>
+
+                {/* Shuffled Options A/B/C/D */}
+                <div className="space-y-3">
+                  {gateState.displayOptions.map((opt, visIdx) => {
+                    const isPicked =
+                      gateState.lastChosenOriginalIndex === opt.originalIndex;
+                    const locked = gateState.phase !== 'answering';
+                    const isCorrectVisual =
+                      gateState.phase === 'correct_feedback' && isPicked;
+                    const isWrongVisual =
+                      gateState.phase === 'wrong_locked' && isPicked;
+
+                    return (
+                      <button
+                        key={`${currentGateQuestion.id}-vis-${visIdx}`}
+                        type="button"
+                        disabled={locked}
+                        onClick={() => handleSelectGateOption(opt.originalIndex)}
+                        className={`w-full text-left min-h-[54px] px-4 py-3.5 sm:px-5 sm:py-4 rounded-xl border-2 text-base md:text-[17px] leading-relaxed transition-all flex items-start gap-3 ${
+                          isCorrectVisual
+                            ? 'bg-emerald-50 border-emerald-500 text-emerald-950 font-bold'
+                            : isWrongVisual
+                              ? 'bg-rose-50 border-rose-500 text-rose-950 font-semibold'
+                              : locked
+                                ? 'bg-slate-100 border-slate-200 text-slate-500 cursor-not-allowed'
+                                : 'bg-white border-slate-300 text-slate-900 font-medium hover:border-indigo-500 hover:bg-indigo-50/30'
                         }`}
                       >
-                        {isCorrect
-                          ? `✅ ${q.explanation_vi}`
-                          : '💡 Chưa chính xác rồi — em đọc kỹ lại phần Soi lỗi X-Ray ngay phía trên và chọn lại nhé!'}
-                      </div>
-                    ) : null}
-                  </div>
-                );
-              })}
-            </div>
+                        <span
+                          className={`w-7 h-7 rounded-lg flex items-center justify-center text-sm font-extrabold shrink-0 mt-0.5 ${
+                            isCorrectVisual
+                              ? 'bg-emerald-600 text-white'
+                              : isWrongVisual
+                                ? 'bg-rose-600 text-white'
+                                : 'bg-slate-200 text-slate-900'
+                          }`}
+                        >
+                          {OPTION_LETTERS[visIdx] ?? visIdx + 1}
+                        </span>
+                        <span className="flex-1">{opt.text}</span>
+                      </button>
+                    );
+                  })}
+                </div>
 
-            <div className="flex justify-end pt-1">
-              <button
-                type="button"
-                disabled={!allConceptCorrect}
-                onClick={() => {
-                  setUnlockedMaxStage((prev) => (prev < 2 ? 2 : prev));
-                  setStage(2);
-                }}
-                className={`min-h-[44px] inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all ${
-                  allConceptCorrect
-                    ? 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm'
-                    : 'bg-slate-200 text-slate-500 cursor-not-allowed'
-                }`}
-              >
-                <span>Đã hiểu bài — Bắt đầu luyện tập</span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
-            </div>
+                {/* Diagnostic Feedback Panels */}
+                {gateState.phase === 'correct_feedback' ? (
+                  <div className="rounded-xl bg-emerald-50 border-2 border-emerald-300 p-4 space-y-3">
+                    <div className="text-base md:text-[17px] leading-relaxed text-emerald-950 font-medium">
+                      ✅ {gateState.lastDiagnosticFeedbackVi}
+                    </div>
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        onClick={handleAdvanceGate}
+                        className="min-h-[48px] inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-base font-bold"
+                      >
+                        <span>Tiếp tục câu kiểm định tiếp theo</span>
+                        <ArrowRight className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
+
+                {gateState.phase === 'wrong_locked' ? (
+                  <div className="rounded-xl bg-amber-50 border-2 border-amber-400 p-4 md:p-5 space-y-3.5">
+                    <div className="flex items-start gap-2.5 text-amber-950">
+                      <AlertTriangle className="w-5 h-5 text-amber-700 shrink-0 mt-1" />
+                      <div className="space-y-1.5">
+                        <div className="text-base font-extrabold">
+                          Chẩn đoán lỗi trên phương án em vừa chọn (Câu này đã khóa để chống đoán mò):
+                        </div>
+                        <p className="text-base md:text-[17px] leading-relaxed text-slate-900">
+                          {gateState.lastDiagnosticFeedbackVi}
+                        </p>
+                        <p className="text-sm font-bold text-amber-900">
+                          📌 Lưu ý: Khía cạnh này sẽ nâng lên yêu cầu trả lời đúng <b>2 câu mới liên tiếp</b> để chứng minh em thực sự hiểu bài.
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-end gap-3 pt-1">
+                      <button
+                        type="button"
+                        disabled={reflectionLeft > 0}
+                        onClick={handleAdvanceGate}
+                        className={`min-h-[50px] inline-flex items-center gap-2 px-5 py-3 rounded-xl text-base font-bold transition-all ${
+                          reflectionLeft > 0
+                            ? 'bg-slate-200 text-slate-600 cursor-not-allowed'
+                            : 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm'
+                        }`}
+                      >
+                        <Timer className="w-4 h-4" />
+                        <span>
+                          {reflectionLeft > 0
+                            ? `Đọc kỹ giải thích... (mở sau ${reflectionLeft}s)`
+                            : 'Tôi đã hiểu lỗi — Làm câu kiểm tra khác →'}
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+
+          {/* Sticky Mobile Primary CTA */}
+          <div className="sticky bottom-0 z-20 bg-white/95 backdrop-blur-sm border-t border-slate-200 -mx-4 px-4 py-3 sm:mx-0 sm:rounded-2xl sm:border-2 sm:p-4 flex justify-end">
+            <button
+              type="button"
+              disabled={!allConstructsMastered}
+              onClick={() => {
+                setUnlockedMaxStage((prev) => (prev < 2 ? 2 : prev));
+                setStage(2);
+              }}
+              className={`w-full sm:w-auto min-h-[52px] inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl text-base font-bold transition-all ${
+                allConstructsMastered
+                  ? 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm'
+                  : 'bg-slate-200 text-slate-600 cursor-not-allowed'
+              }`}
+            >
+              <span>Đã làm chủ bài học — Bắt đầu luyện tập Chặng 2</span>
+              <ArrowRight className="w-5 h-5" />
+            </button>
           </div>
         </div>
       ) : null}
 
       {/* ===================== STAGE 2: INLINE CHOICES & CHUNK ORDERING ===================== */}
       {stage === 2 ? (
-        <div className="space-y-4">
+        <div className="space-y-6">
           {inlineChoices.length > 0 ? (
-            <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-4 shadow-xs">
-              <h3 className="text-sm font-extrabold text-slate-900">
+            <div className="bg-white border-2 border-slate-200 rounded-2xl p-5 md:p-7 space-y-5 shadow-xs">
+              <h3 className="text-lg md:text-xl font-extrabold text-slate-900">
                 Phần A · Chọn mảnh ghép đúng cho câu ({inlineChoices.length} câu)
               </h3>
-              <div className="space-y-3">
+              <div className="space-y-4">
                 {inlineChoices.map((item, idx) => {
                   const chosen = inlineSelected[item.id];
                   const isCorrect = chosen === item.correct_option;
                   return (
                     <div
                       key={item.id}
-                      className="rounded-xl border border-slate-200 p-3.5 space-y-2.5 bg-slate-50/40"
+                      className="rounded-2xl border-2 border-slate-200 p-4 md:p-5 space-y-3.5 bg-slate-50/50"
                     >
-                      <div className="text-xs sm:text-sm font-semibold text-slate-900 leading-relaxed">
-                        <span className="font-bold text-indigo-700 mr-1.5">#{idx + 1}</span>
+                      <div className="text-base md:text-lg font-semibold text-slate-900 leading-relaxed">
+                        <span className="font-extrabold text-indigo-700 mr-2">#{idx + 1}</span>
                         {item.prompt_before ? <span>{item.prompt_before} </span> : null}
-                        <span className="inline-block min-w-[90px] px-2 py-0.5 rounded-md border border-dashed border-indigo-400 bg-white text-indigo-700 font-bold text-center">
+                        <span className="inline-block min-w-[110px] px-3 py-1 rounded-lg border-2 border-dashed border-indigo-400 bg-white text-indigo-800 font-bold text-center">
                           {chosen || '_______'}
                         </span>
                         {item.prompt_after ? <span> {item.prompt_after}</span> : null}
                       </div>
 
-                      <div className="flex flex-wrap gap-2">
+                      <div className="flex flex-wrap gap-2.5">
                         {item.options.map((opt) => {
                           const active = chosen === opt;
                           const right = active && opt === item.correct_option;
@@ -778,12 +998,12 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                               onClick={() =>
                                 setInlineSelected((prev) => ({ ...prev, [item.id]: opt }))
                               }
-                              className={`min-h-[38px] px-3 py-1.5 rounded-xl border text-xs font-semibold transition-all ${
+                              className={`min-h-[48px] px-4 py-3 rounded-xl border-2 text-base font-semibold transition-all text-left ${
                                 right
                                   ? 'bg-emerald-600 text-white border-emerald-600'
                                   : wrong
                                     ? 'bg-rose-600 text-white border-rose-600'
-                                    : 'bg-white text-slate-700 border-slate-200 hover:border-indigo-300'
+                                    : 'bg-white text-slate-900 border-slate-300 hover:border-indigo-400'
                               }`}
                             >
                               {opt}
@@ -794,10 +1014,10 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
 
                       {chosen ? (
                         <div
-                          className={`text-xs rounded-lg p-2.5 border ${
+                          className={`text-base leading-relaxed rounded-xl p-4 border-2 ${
                             isCorrect
-                              ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                              : 'bg-amber-50 border-amber-200 text-amber-900'
+                              ? 'bg-emerald-50 border-emerald-200 text-emerald-950'
+                              : 'bg-amber-50 border-amber-300 text-amber-950'
                           }`}
                         >
                           {isCorrect ? '✅ Chính xác! ' : '💡 Chưa khớp công thức — '}
@@ -812,11 +1032,11 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
           ) : null}
 
           {chunkOrderings.length > 0 ? (
-            <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-4 shadow-xs">
-              <h3 className="text-sm font-extrabold text-slate-900">
+            <div className="bg-white border-2 border-slate-200 rounded-2xl p-5 md:p-7 space-y-5 shadow-xs">
+              <h3 className="text-lg md:text-xl font-extrabold text-slate-900">
                 Phần B · Bấm sắp xếp cụm từ thành câu hoàn chỉnh ({chunkOrderings.length} câu)
               </h3>
-              <div className="space-y-4">
+              <div className="space-y-5">
                 {chunkOrderings.map((item, idx) => {
                   const pool = shuffledPools[item.id] ?? item.chunks;
                   const picked = chunkPickedIndices[item.id] ?? [];
@@ -829,16 +1049,16 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                   return (
                     <div
                       key={item.id}
-                      className="rounded-xl border border-slate-200 p-3.5 space-y-3 bg-slate-50/40"
+                      className="rounded-2xl border-2 border-slate-200 p-4 md:p-5 space-y-4 bg-slate-50/50"
                     >
-                      <div className="text-xs font-bold text-slate-800">
+                      <div className="text-base md:text-[17px] font-bold text-slate-900 leading-relaxed">
                         #{idx + 1} · {item.instruction_vi}
                       </div>
 
                       {/* Target sentence tray */}
-                      <div className="min-h-[52px] p-2.5 rounded-xl bg-white border-2 border-dashed border-slate-300 flex flex-wrap gap-1.5 items-center">
+                      <div className="min-h-[64px] p-3.5 rounded-xl bg-white border-2 border-dashed border-slate-300 flex flex-wrap gap-2 items-center">
                         {picked.length === 0 ? (
-                          <span className="text-xs text-slate-400">
+                          <span className="text-base text-slate-500">
                             Bấm các mảnh bên dưới theo đúng thứ tự câu...
                           </span>
                         ) : (
@@ -853,7 +1073,7 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                                   [item.id]: (prev[item.id] ?? []).filter((_, i) => i !== pos),
                                 }));
                               }}
-                              className="px-2.5 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700"
+                              className="min-h-[48px] px-4 py-2.5 rounded-xl bg-indigo-600 text-white text-base font-semibold hover:bg-indigo-700"
                             >
                               {pool[poolIdx]}
                             </button>
@@ -862,7 +1082,7 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                       </div>
 
                       {/* Available chips pool */}
-                      <div className="flex flex-wrap gap-1.5">
+                      <div className="flex flex-wrap gap-2">
                         {pool.map((chunkText, poolIdx) => {
                           const used = picked.includes(poolIdx);
                           return (
@@ -877,10 +1097,10 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                                   [item.id]: [...(prev[item.id] ?? []), poolIdx],
                                 }));
                               }}
-                              className={`min-h-[36px] px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-all ${
+                              className={`min-h-[48px] px-4 py-2.5 rounded-xl border-2 text-base font-semibold transition-all ${
                                 used
-                                  ? 'bg-slate-100 text-slate-300 border-slate-200 cursor-default'
-                                  : 'bg-white text-slate-800 border-slate-300 hover:border-indigo-400 hover:bg-indigo-50'
+                                  ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-default'
+                                  : 'bg-white text-slate-900 border-slate-300 hover:border-indigo-500 hover:bg-indigo-50'
                               }`}
                             >
                               {chunkText}
@@ -889,14 +1109,14 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                         })}
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2.5">
                         <button
                           type="button"
                           onClick={() =>
                             setChunkChecked((prev) => ({ ...prev, [item.id]: true }))
                           }
                           disabled={picked.length === 0}
-                          className="min-h-[36px] px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 disabled:opacity-40"
+                          className="min-h-[48px] px-5 py-2.5 rounded-xl bg-slate-900 text-white text-base font-bold hover:bg-slate-800 disabled:opacity-40"
                         >
                           Kiểm tra thứ tự
                         </button>
@@ -906,7 +1126,7 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                             setChunkPickedIndices((prev) => ({ ...prev, [item.id]: [] }));
                             setChunkChecked((prev) => ({ ...prev, [item.id]: false }));
                           }}
-                          className="min-h-[36px] px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-100"
+                          className="min-h-[48px] px-4 py-2.5 rounded-xl bg-white border-2 border-slate-300 text-base font-bold text-slate-800 hover:bg-slate-100"
                         >
                           Xếp lại
                         </button>
@@ -914,10 +1134,10 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
 
                       {checked ? (
                         <div
-                          className={`text-xs rounded-lg p-2.5 border ${
+                          className={`text-base leading-relaxed rounded-xl p-4 border-2 ${
                             isExact
-                              ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                              : 'bg-amber-50 border-amber-200 text-amber-900'
+                              ? 'bg-emerald-50 border-emerald-200 text-emerald-950'
+                              : 'bg-amber-50 border-amber-300 text-amber-950'
                           }`}
                         >
                           {isExact
@@ -932,11 +1152,11 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
             </div>
           ) : null}
 
-          <div className="flex items-center justify-between gap-2">
+          <div className="sticky bottom-0 z-20 bg-white/95 backdrop-blur-sm border-t border-slate-200 -mx-4 px-4 py-3 sm:mx-0 sm:rounded-2xl sm:border-2 sm:p-4 flex flex-wrap items-center justify-between gap-3">
             <button
               type="button"
               onClick={() => setStage(1)}
-              className="min-h-[42px] px-4 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50"
+              className="min-h-[48px] px-5 py-3 rounded-xl bg-white border-2 border-slate-300 text-base font-bold text-slate-800 hover:bg-slate-50"
             >
               ← Xem lại Chặng 1
             </button>
@@ -946,10 +1166,10 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                 setUnlockedMaxStage((prev) => (prev < 3 ? 3 : prev));
                 setStage(3);
               }}
-              className="min-h-[42px] inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-bold"
+              className="min-h-[50px] inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-base font-bold"
             >
               <span>Sang Chặng 3 · Bác sĩ Bắt bệnh câu sai</span>
-              <ArrowRight className="w-4 h-4" />
+              <ArrowRight className="w-5 h-5" />
             </button>
           </div>
         </div>
@@ -957,51 +1177,51 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
 
       {/* ===================== STAGE 3: ERROR DOCTOR ===================== */}
       {stage === 3 ? (
-        <div className="space-y-4">
-          <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-4 shadow-xs">
+        <div className="space-y-6">
+          <div className="bg-white border-2 border-slate-200 rounded-2xl p-5 md:p-7 space-y-5 shadow-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
-                  <Stethoscope className="w-4 h-4 text-rose-600" />
+                <h3 className="text-lg md:text-xl font-extrabold text-slate-900 flex items-center gap-2">
+                  <Stethoscope className="w-5 h-5 text-rose-600" />
                   <span>Chặng 3 · Bác sĩ Bắt bệnh câu sai (Khóa Paste)</span>
                 </h3>
-                <p className="text-xs text-slate-500 mt-0.5">
+                <p className="text-base text-slate-700 mt-1 leading-relaxed">
                   Đọc câu mắc lỗi, đọc gợi ý bẫy và tự gõ lại một câu tiếng Anh đúng ngữ pháp.
                 </p>
               </div>
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-50 text-rose-700 text-[11px] font-bold border border-rose-200">
-                <Lock className="w-3 h-3" /> Chống Paste
+              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-rose-50 text-rose-800 text-sm font-bold border border-rose-200">
+                <Lock className="w-4 h-4" /> Chống Paste
               </span>
             </div>
 
             {errorFixes.length === 0 ? (
-              <div className="p-6 text-center text-xs text-slate-500 bg-slate-50 rounded-xl">
+              <div className="p-6 text-center text-base text-slate-700 bg-slate-50 rounded-xl">
                 Phiếu này không có câu sửa lỗi riêng — em chuyển thẳng sang Chặng 4 nhé!
               </div>
             ) : (
-              <div className="space-y-4">
+              <div className="space-y-5">
                 {errorFixes.map((item, idx) => {
                   const text = errorFixTexts[item.id] ?? '';
                   const res = errorFixResults[item.id];
                   return (
                     <div
                       key={item.id}
-                      className="rounded-xl border border-slate-200 p-4 space-y-2.5 bg-slate-50/40"
+                      className="rounded-2xl border-2 border-slate-200 p-4 md:p-5 space-y-3.5 bg-slate-50/50"
                     >
-                      <div className="rounded-xl bg-rose-50 border border-rose-200 p-3 space-y-1">
-                        <div className="text-[11px] font-bold text-rose-700">
+                      <div className="rounded-xl bg-rose-50 border-2 border-rose-200 p-4 space-y-2">
+                        <div className="text-sm font-extrabold text-rose-800">
                           ❌ Câu bệnh #{idx + 1}:
                         </div>
-                        <div className="text-xs sm:text-sm font-semibold text-rose-950">
+                        <div className="text-[17px] md:text-lg font-semibold text-rose-950 leading-relaxed">
                           {item.wrong_sentence}
                         </div>
-                        <div className="text-[11px] text-rose-800">
+                        <div className="text-base text-rose-900 leading-relaxed">
                           💡 Gợi ý bắt bệnh: {item.trap_hint_vi}
                         </div>
                       </div>
 
                       <textarea
-                        rows={2}
+                        rows={3}
                         value={text}
                         onPaste={handleBlockedPasteOrDrop}
                         onDrop={handleBlockedPasteOrDrop}
@@ -1013,10 +1233,10 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                           }));
                         }}
                         placeholder="Tự gõ lại câu hoàn chỉnh đã sửa vào đây..."
-                        className="w-full px-3 py-2.5 text-xs sm:text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                        className="w-full px-4 py-3 text-base md:text-[17px] leading-relaxed bg-white border-2 border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30 text-slate-900"
                       />
 
-                      <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2.5">
                         <button
                           type="button"
                           onClick={() => {
@@ -1034,23 +1254,23 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                               },
                             }));
                           }}
-                          className="min-h-[38px] px-4 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800"
+                          className="min-h-[48px] px-5 py-2.5 rounded-xl bg-slate-900 text-white text-base font-bold hover:bg-slate-800"
                         >
                           Chẩn đoán câu sửa
                         </button>
                         {res && !res.passed && res.tries >= 2 && item.reference_answers[0] ? (
-                          <span className="text-[11px] text-indigo-700 font-semibold">
-                            Tham khảo mẫu: "{item.reference_answers[0]}"
+                          <span className="text-sm md:text-base text-indigo-800 font-bold">
+                            Tham khảo mẫu: &quot;{item.reference_answers[0]}&quot;
                           </span>
                         ) : null}
                       </div>
 
                       {res ? (
                         <div
-                          className={`text-xs rounded-xl p-2.5 border ${
+                          className={`text-base leading-relaxed rounded-xl p-4 border-2 ${
                             res.passed
-                              ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                              : 'bg-amber-50 border-amber-200 text-amber-900'
+                              ? 'bg-emerald-50 border-emerald-200 text-emerald-950'
+                              : 'bg-amber-50 border-amber-300 text-amber-950'
                           }`}
                         >
                           {res.passed ? '✅ ' : '⚠️ '}
@@ -1064,11 +1284,11 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
             )}
           </div>
 
-          <div className="flex items-center justify-between gap-2">
+          <div className="sticky bottom-0 z-20 bg-white/95 backdrop-blur-sm border-t border-slate-200 -mx-4 px-4 py-3 sm:mx-0 sm:rounded-2xl sm:border-2 sm:p-4 flex flex-wrap items-center justify-between gap-3">
             <button
               type="button"
               onClick={() => setStage(2)}
-              className="min-h-[42px] px-4 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50"
+              className="min-h-[48px] px-5 py-3 rounded-xl bg-white border-2 border-slate-300 text-base font-bold text-slate-800 hover:bg-slate-50"
             >
               ← Quay lại Chặng 2
             </button>
@@ -1078,10 +1298,10 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                 setUnlockedMaxStage(4);
                 setStage(4);
               }}
-              className="min-h-[42px] inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-bold"
+              className="min-h-[50px] inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-base font-bold"
             >
               <span>Sang Chặng 4 · Tự đặt câu thực chiến</span>
-              <ArrowRight className="w-4 h-4" />
+              <ArrowRight className="w-5 h-5" />
             </button>
           </div>
         </div>
@@ -1089,29 +1309,29 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
 
       {/* ===================== STAGE 4: PRODUCTION WITH INSTANT TRAP COACH ===================== */}
       {stage === 4 ? (
-        <div className="space-y-4">
-          <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-4 shadow-xs">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="space-y-6">
+          <div className="bg-white border-2 border-slate-200 rounded-2xl p-5 md:p-7 space-y-5 shadow-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
               <div>
-                <h3 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
-                  <ShieldAlert className="w-4 h-4 text-indigo-600" />
-                  <span>Chặng 4 · Tự đặt câu thực chiến + Trợ giảng Bắt bẫy Tức thì</span>
+                <h3 className="text-lg md:text-xl font-extrabold text-slate-900 flex items-center gap-2">
+                  <ShieldAlert className="w-5 h-5 text-indigo-600" />
+                  <span>Chặng 4 · Tự đặt câu thực chiến + Trợ giảng Bắt bẫy</span>
                 </h3>
-                <p className="text-xs text-slate-500 mt-0.5">
+                <p className="text-base text-slate-700 mt-1 leading-relaxed">
                   Khóa cứng Paste từ bên ngoài. Hệ thống sẽ tự rà bẫy câu (lặp nghĩa, 2 động từ, bị động gượng) trước khi nộp cho Giáo viên.
                 </p>
               </div>
-              <div className="flex items-center gap-2 text-[11px] font-bold text-slate-600">
-                <span className="px-2.5 py-1 rounded-full bg-rose-50 text-rose-700 border border-rose-200 inline-flex items-center gap-1">
-                  <Lock className="w-3 h-3" /> Khóa Paste
+              <div className="flex items-center gap-2 text-sm font-bold text-slate-800">
+                <span className="px-3 py-1.5 rounded-full bg-rose-50 text-rose-800 border border-rose-200 inline-flex items-center gap-1.5">
+                  <Lock className="w-4 h-4" /> Khóa Paste
                 </span>
-                <span className="px-2.5 py-1 rounded-full bg-slate-100 tabular-nums">
+                <span className="px-3 py-1.5 rounded-full bg-slate-100 border border-slate-200 tabular-nums">
                   {typingSeconds}s gõ thực
                 </span>
               </div>
             </div>
 
-            <div className="space-y-4">
+            <div className="space-y-5">
               {productionPrompts.map((promptObj, idx) => {
                 const text = sentences[promptObj.id] ?? '';
                 const trapRes = trapResults[promptObj.id];
@@ -1121,17 +1341,17 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                 return (
                   <div
                     key={promptObj.id}
-                    className="rounded-2xl border border-slate-200 p-4 space-y-3 bg-slate-50/40"
+                    className="rounded-2xl border-2 border-slate-200 p-4 md:p-6 space-y-3.5 bg-slate-50/50"
                   >
-                    <div className="space-y-1">
-                      <div className="text-xs font-extrabold text-indigo-700">
+                    <div className="space-y-1.5">
+                      <div className="text-sm font-extrabold text-indigo-800">
                         Đề đặt câu #{idx + 1} · {promptObj.topic_label}
                       </div>
-                      <p className="text-xs sm:text-sm font-semibold text-slate-900">
+                      <p className="text-base md:text-[17px] font-bold text-slate-900 leading-relaxed">
                         {promptObj.context_vi}
                       </p>
                       {promptObj.required_hint_en ? (
-                        <p className="text-[11px] text-slate-600">
+                        <p className="text-base text-slate-700 leading-relaxed">
                           💡 {promptObj.required_hint_en}
                         </p>
                       ) : null}
@@ -1156,27 +1376,27 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                         }));
                       }}
                       placeholder={`Tự gõ 1 câu hoàn chỉnh có chứa "${clinic.target_structure}"...`}
-                      className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                      className="w-full px-4 py-3 text-base md:text-[17px] leading-relaxed bg-white border-2 border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30 text-slate-900"
                     />
 
-                    <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2.5">
                       <button
                         type="button"
                         onClick={() => handleCheckProductionPrompt(promptObj.id)}
-                        className="min-h-[38px] inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold"
+                        className="min-h-[48px] inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-base font-bold"
                       >
-                        <Stethoscope className="w-3.5 h-3.5" />
+                        <Stethoscope className="w-4 h-4" />
                         <span>Kiểm tra khung câu</span>
                       </button>
 
-                      <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
+                      <div className="flex flex-wrap items-center gap-2 text-sm text-slate-700 font-semibold">
                         {warnCount > 0 ? (
-                          <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-800 font-semibold">
+                          <span className="px-3 py-1 rounded-lg bg-amber-100 text-amber-900">
                             Nhắc bẫy: {warnCount} lần
                           </span>
                         ) : null}
                         {fixedCount > 0 ? (
-                          <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-semibold">
+                          <span className="px-3 py-1 rounded-lg bg-emerald-100 text-emerald-900">
                             Đã tự sửa: {fixedCount} lần
                           </span>
                         ) : null}
@@ -1185,8 +1405,8 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
 
                     {trapRes ? (
                       trapRes.isValid ? (
-                        <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-3 text-xs text-emerald-950 flex items-start gap-2">
-                          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                        <div className="rounded-xl bg-emerald-50 border-2 border-emerald-300 p-4 text-base leading-relaxed text-emerald-950 flex items-start gap-2.5">
+                          <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-1" />
                           <div>
                             <span className="font-bold">
                               Khung câu sạch bẫy ({trapRes.wordCount} từ)!{' '}
@@ -1197,16 +1417,16 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                           </div>
                         </div>
                       ) : (
-                        <div className="rounded-xl bg-amber-50 border-2 border-amber-300 p-3 space-y-1.5 text-xs text-amber-950">
-                          <div className="font-extrabold flex items-center gap-1.5 text-amber-900">
-                            <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
-                            <span>Trợ giảng Bắt bẫy phát hiện {trapRes.issues.length} điểm cần chỉnh:</span>
+                        <div className="rounded-xl bg-amber-50 border-2 border-amber-400 p-4 space-y-2 text-base leading-relaxed text-amber-950">
+                          <div className="font-extrabold flex items-center gap-2 text-amber-950">
+                            <AlertTriangle className="w-5 h-5 text-amber-700 shrink-0" />
+                            <span>
+                              Trợ giảng Bắt bẫy phát hiện {trapRes.issues.length} điểm cần chỉnh:
+                            </span>
                           </div>
-                          <ul className="space-y-1 pl-5 list-disc">
+                          <ul className="space-y-1.5 pl-6 list-disc">
                             {trapRes.issues.map((issue, iIdx) => (
-                              <li key={`${promptObj.id}-iss-${iIdx}`}>
-                                {issue.message_vi}
-                              </li>
+                              <li key={`${promptObj.id}-iss-${iIdx}`}>{issue.message_vi}</li>
                             ))}
                           </ul>
                         </div>
@@ -1218,11 +1438,11 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="sticky bottom-0 z-20 bg-white/95 backdrop-blur-sm border-t border-slate-200 -mx-4 px-4 py-3 sm:mx-0 sm:rounded-2xl sm:border-2 sm:p-4 flex flex-wrap items-center justify-between gap-3">
             <button
               type="button"
               onClick={() => setStage(3)}
-              className="min-h-[42px] px-4 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50"
+              className="min-h-[48px] px-5 py-3 rounded-xl bg-white border-2 border-slate-300 text-base font-bold text-slate-800 hover:bg-slate-50"
             >
               ← Quay lại Chặng 3
             </button>
@@ -1230,9 +1450,9 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
               type="button"
               disabled={submitting}
               onClick={() => void handleSubmitClinic()}
-              className="min-h-[44px] inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shadow-sm disabled:opacity-50"
+              className="min-h-[52px] inline-flex items-center gap-2 px-6 py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-base font-bold shadow-sm disabled:opacity-50"
             >
-              <Send className="w-4 h-4" />
+              <Send className="w-5 h-5" />
               <span>
                 {submitting
                   ? 'Đang gửi bài...'
@@ -1243,28 +1463,29 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
         </div>
       ) : null}
 
-      {/* ===================== SLIDE-OVER FORMULA & EXAMPLES DRAWER ===================== */}
+      {/* ===================== SLIDE-OVER / MOBILE BOTTOM-SHEET: FORMULA DRAWER ===================== */}
       {drawerOpen ? (
-        <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/40 backdrop-blur-[1px]">
-          <div className="w-full max-w-lg bg-white h-full shadow-2xl border-l border-slate-200 flex flex-col">
-            <div className="p-4 border-b border-slate-200 flex items-center justify-between gap-2 bg-indigo-50/70">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-stretch sm:justify-end bg-slate-900/50 backdrop-blur-[1px]">
+          <div className="w-full max-h-[85vh] sm:max-h-none sm:h-full sm:max-w-xl bg-white rounded-t-3xl sm:rounded-none shadow-2xl border-t sm:border-t-0 sm:border-l border-slate-200 flex flex-col">
+            <div className="p-4 sm:p-5 border-b border-slate-200 flex items-center justify-between gap-2 bg-indigo-50 rounded-t-3xl sm:rounded-none">
               <div className="flex items-center gap-2">
-                <BookOpen className="w-4 h-4 text-indigo-700" />
-                <span className="text-sm font-extrabold text-slate-900">
+                <BookOpen className="w-5 h-5 text-indigo-700" />
+                <span className="text-base sm:text-lg font-extrabold text-slate-900">
                   Sổ tay Công thức &amp; Soi lỗi X-Ray
                 </span>
               </div>
               <button
                 type="button"
                 onClick={() => setDrawerOpen(false)}
-                className="p-1.5 rounded-lg hover:bg-white text-slate-600"
+                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl hover:bg-white text-slate-700"
+                aria-label="Đóng sổ tay"
               >
-                <X className="w-4 h-4" />
+                <X className="w-5 h-5" />
               </button>
             </div>
-            <div className="flex-1 overflow-y-auto p-4 space-y-4 clean-scroll">
-              <div className="rounded-xl bg-indigo-50 border border-indigo-200 p-3 text-xs text-slate-900">
-                <div className="font-extrabold text-indigo-700 mb-1">
+            <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5 clean-scroll">
+              <div className="rounded-2xl bg-indigo-50 border-2 border-indigo-200 p-4 text-base md:text-[17px] leading-relaxed text-slate-900">
+                <div className="font-extrabold text-indigo-800 mb-1">
                   Phương trình Nghĩa
                 </div>
                 <div className="font-bold">{clinic.theory_guide.core_meaning_vi}</div>
@@ -1273,29 +1494,95 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
               {clinic.theory_guide.formulas.map((f) => (
                 <div
                   key={`drawer-${f.id}`}
-                  className="rounded-xl border border-slate-200 p-3 space-y-2 text-xs"
+                  className="rounded-2xl border-2 border-slate-200 p-4 space-y-2.5 text-base leading-relaxed"
                 >
-                  <div className="font-bold text-indigo-700">{f.label}</div>
-                  <div className="font-mono text-[11px] bg-slate-50 p-2 rounded-lg border border-slate-200">
+                  <div className="font-extrabold text-indigo-800">{f.label}</div>
+                  <div className="font-mono text-base font-semibold bg-slate-50 p-3 rounded-xl border border-slate-200 text-slate-900">
                     {f.formula_pattern}
                   </div>
-                  <div className="text-emerald-800 font-semibold">
-                    ✅ {f.good_example_en}
-                  </div>
-                  <div className="text-slate-600">{f.good_example_vi}</div>
+                  <div className="text-emerald-950 font-bold">✅ {f.good_example_en}</div>
+                  <div className="text-slate-700">{f.good_example_vi}</div>
                 </div>
               ))}
 
               {clinic.theory_guide.xray_mistakes.map((x) => (
                 <div
                   key={`drawer-x-${x.id}`}
-                  className="rounded-xl border border-rose-200 bg-rose-50/40 p-3 space-y-1.5 text-xs"
+                  className="rounded-2xl border-2 border-rose-200 bg-rose-50/50 p-4 space-y-2 text-base leading-relaxed"
                 >
-                  <div className="text-rose-800 line-through">❌ {x.wrong_sentence}</div>
-                  <div className="text-emerald-900 font-semibold">✅ {x.fixed_sentence}</div>
-                  <div className="text-slate-600">{x.why_wrong_vi}</div>
+                  <div className="text-rose-900 line-through">❌ {x.wrong_sentence}</div>
+                  <div className="text-emerald-950 font-bold">✅ {x.fixed_sentence}</div>
+                  <div className="text-slate-800">{x.why_wrong_vi}</div>
                 </div>
               ))}
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {/* ===================== 15s THEORY REVIEW LOCK MODAL (TRIGGERED EVERY 3rd ERROR) ===================== */}
+      {theoryLockOpen ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-[2px]">
+          <div className="w-full max-w-2xl bg-white border-2 border-amber-300 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+            <div className="p-5 bg-amber-50 border-b border-amber-200 flex items-center gap-3">
+              <AlertTriangle className="w-6 h-6 text-amber-700 shrink-0" />
+              <div>
+                <h3 className="text-lg font-extrabold text-slate-900">
+                  Dừng lại 15 giây ôn lại Lý thuyết trọng tâm!
+                </h3>
+                <p className="text-sm text-amber-950 font-medium">
+                  Em vừa mắc lỗi 3 lần ở Cổng Kiểm định. Hãy đọc kỹ lại công thức và ví dụ bên dưới trước khi thử câu mới nhé.
+                </p>
+              </div>
+            </div>
+
+            <div className="p-5 sm:p-6 overflow-y-auto space-y-4 clean-scroll text-base leading-relaxed">
+              <div className="rounded-xl bg-indigo-50 border border-indigo-200 p-4 text-slate-900 font-semibold">
+                {clinic.theory_guide.core_meaning_vi}
+              </div>
+
+              {clinic.theory_guide.formulas.slice(0, 3).map((f) => (
+                <div
+                  key={`lock-f-${f.id}`}
+                  className="rounded-xl border border-slate-200 p-4 space-y-1.5"
+                >
+                  <div className="font-extrabold text-indigo-800">{f.label}</div>
+                  <div className="font-mono text-sm sm:text-base font-bold text-slate-900 bg-slate-50 p-2.5 rounded-lg">
+                    {f.formula_pattern}
+                  </div>
+                  <div className="text-emerald-900 font-semibold">
+                    ✅ {f.good_example_en}
+                  </div>
+                </div>
+              ))}
+
+              {clinic.theory_guide.xray_mistakes.slice(0, 2).map((x) => (
+                <div
+                  key={`lock-x-${x.id}`}
+                  className="rounded-xl border border-rose-200 bg-rose-50/50 p-4 space-y-1.5"
+                >
+                  <div className="text-rose-900 line-through">❌ {x.wrong_sentence}</div>
+                  <div className="text-emerald-950 font-bold">✅ {x.fixed_sentence}</div>
+                  <div className="text-slate-800">{x.why_wrong_vi}</div>
+                </div>
+              ))}
+            </div>
+
+            <div className="p-4 sm:p-5 border-t border-slate-200 bg-slate-50 flex justify-end">
+              <button
+                type="button"
+                disabled={theoryLockLeft > 0}
+                onClick={() => setTheoryLockOpen(false)}
+                className={`min-h-[50px] px-6 py-3 rounded-xl text-base font-bold transition-all ${
+                  theoryLockLeft > 0
+                    ? 'bg-slate-200 text-slate-600 cursor-not-allowed'
+                    : 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm'
+                }`}
+              >
+                {theoryLockLeft > 0
+                  ? `Vui lòng đọc kỹ lý thuyết... (còn ${theoryLockLeft}s)`
+                  : 'Tôi đã đọc kỹ — Quay lại trả lời tiếp →'}
+              </button>
             </div>
           </div>
         </div>

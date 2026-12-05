@@ -4,6 +4,7 @@ import { TeacherSidebar } from './layout/TeacherSidebar';
 import { TeacherTopbar } from './layout/TeacherTopbar';
 import { TeacherCommandPalette } from './layout/TeacherCommandPalette';
 import { classTrackService } from '../../services/modules/classTrackService';
+import { clearStudentFontScaleFromDocument } from '../student/StudentFontScaleControl';
 import type { AssignmentTrack } from '../../types';
 
 const SIDEBAR_COLLAPSED_KEY = 'teacher_sidebar_collapsed_v1';
@@ -185,6 +186,7 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
   };
 
   useEffect(() => {
+    clearStudentFontScaleFromDocument();
     void loadWorkspace();
     const unsub = dataService.subscribeToSubmissions(() => {
       void loadWorkspace();

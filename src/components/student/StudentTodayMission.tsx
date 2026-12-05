@@ -293,49 +293,49 @@ export const StudentTodayMission: React.FC<StudentTodayMissionProps> = ({
   const nowMs = Date.now();
 
   return (
-    <section className="space-y-3.5">
+    <section className="space-y-4">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <Sparkles className="w-4 h-4 text-indigo-600" />
-          <h2 className="text-sm sm:text-base font-bold text-slate-900">
+          <Sparkles className="w-5 h-5 text-indigo-600" />
+          <h2 className="text-lg sm:text-xl font-extrabold text-slate-900">
             Nhiệm vụ của em hôm nay
           </h2>
         </div>
-        <span className="text-xs font-medium text-slate-500">
+        <span className="text-sm font-bold text-slate-700">
           {redoItems.length + todoItems.length} bài chờ hoàn thành
         </span>
       </div>
 
       {/* Khối 1: Cần làm lại (Redo) */}
       {redoItems.length > 0 ? (
-        <div className="bg-rose-50/90 border border-rose-300 rounded-2xl p-4 space-y-2.5">
-          <div className="flex items-center gap-2 text-xs sm:text-sm font-extrabold text-rose-900">
-            <RotateCcw className="w-4 h-4 text-rose-600 shrink-0" />
+        <div className="bg-rose-50/90 border-2 border-rose-300 rounded-2xl p-4 sm:p-5 space-y-3">
+          <div className="flex items-center gap-2 text-base font-extrabold text-rose-950">
+            <RotateCcw className="w-5 h-5 text-rose-600 shrink-0" />
             <span>
               Giáo viên yêu cầu sửa lại ({redoItems.length} bài Redo)
             </span>
           </div>
-          <div className="space-y-2">
+          <div className="space-y-2.5">
             {redoItems.map((item) => {
               const badge = KIND_BADGE[item.kind];
               return (
                 <div
                   key={item.id}
-                  className="bg-white border border-rose-200 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                  className="bg-white border-2 border-rose-200 rounded-xl p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                 >
-                  <div className="space-y-1 min-w-0">
-                    <div className="flex flex-wrap items-center gap-1.5">
+                  <div className="space-y-1.5 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span
-                        className={`px-2 py-0.5 rounded text-[11px] font-bold ${badge.cls}`}
+                        className={`px-2.5 py-1 rounded-lg text-sm font-bold ${badge.cls}`}
                       >
                         {badge.label}
                       </span>
-                      <span className="text-sm font-bold text-slate-900 truncate">
+                      <span className="text-base font-bold text-slate-900">
                         {item.title}
                       </span>
                     </div>
                     {item.note ? (
-                      <p className="text-xs text-rose-800 line-clamp-2">
+                      <p className="text-sm sm:text-base text-rose-900 leading-relaxed line-clamp-2">
                         Lời nhắn GV: {item.note}
                       </p>
                     ) : null}
@@ -343,10 +343,10 @@ export const StudentTodayMission: React.FC<StudentTodayMissionProps> = ({
                   <button
                     type="button"
                     onClick={item.onStart}
-                    className="min-h-[40px] px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shrink-0 inline-flex items-center justify-center gap-1.5"
+                    className="min-h-[48px] px-5 py-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-base font-bold shrink-0 inline-flex items-center justify-center gap-2"
                   >
                     <span>Sửa ngay</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
+                    <ArrowRight className="w-4 h-4" />
                   </button>
                 </div>
               );
@@ -356,23 +356,23 @@ export const StudentTodayMission: React.FC<StudentTodayMissionProps> = ({
       ) : null}
 
       {/* Khối 2: Bài tập được giao cần hoàn thành */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3 shadow-2xs">
+      <div className="bg-white border-2 border-slate-200 rounded-2xl p-4 sm:p-5 space-y-3.5 shadow-2xs">
         <div className="flex items-center justify-between gap-2">
-          <div className="text-xs sm:text-sm font-bold text-slate-900 flex items-center gap-2">
-            <Clock className="w-4 h-4 text-indigo-600" />
+          <div className="text-base font-extrabold text-slate-900 flex items-center gap-2">
+            <Clock className="w-5 h-5 text-indigo-600" />
             <span>Bài tập được giao cần hoàn thành ({todoItems.length})</span>
           </div>
         </div>
 
         {todoItems.length === 0 ? (
-          <div className="py-4 px-3 rounded-xl bg-emerald-50/70 border border-emerald-200 text-xs text-emerald-900 flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+          <div className="py-4 px-4 rounded-xl bg-emerald-50 border border-emerald-200 text-base text-emerald-950 flex items-center gap-2.5">
+            <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
             <span>
               Tuyệt vời! Em đã hoàn thành tất cả bài tập được giao ở mọi kỹ năng.
             </span>
           </div>
         ) : (
-          <div className="space-y-2">
+          <div className="space-y-2.5">
             {todoItems.slice(0, 6).map((item) => {
               const badge = KIND_BADGE[item.kind];
               const Icon = badge.icon;
@@ -382,31 +382,31 @@ export const StudentTodayMission: React.FC<StudentTodayMissionProps> = ({
               return (
                 <div
                   key={item.id}
-                  className="p-3 rounded-xl border border-slate-200/90 hover:border-indigo-200 bg-slate-50/40 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                  className="p-3.5 sm:p-4 rounded-xl border-2 border-slate-200 hover:border-indigo-300 bg-slate-50/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                 >
-                  <div className="space-y-1 min-w-0">
-                    <div className="flex flex-wrap items-center gap-1.5">
+                  <div className="space-y-1.5 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span
-                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold ${badge.cls}`}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-sm font-bold ${badge.cls}`}
                       >
-                        <Icon className="w-3 h-3" />
+                        <Icon className="w-3.5 h-3.5" />
                         <span>{badge.label}</span>
                       </span>
                       {isOverdue ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-rose-600 text-white text-[10px] font-bold">
-                          <AlertTriangle className="w-2.5 h-2.5" /> Quá hạn
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-600 text-white text-sm font-bold">
+                          <AlertTriangle className="w-3.5 h-3.5" /> Quá hạn
                         </span>
                       ) : null}
-                      <span className="text-sm font-bold text-slate-900">
+                      <span className="text-base font-bold text-slate-900">
                         {item.title}
                       </span>
                     </div>
                     {item.dueAt ? (
                       <div
-                        className={`text-xs ${
+                        className={`text-sm ${
                           isOverdue
-                            ? 'text-rose-700 font-semibold'
-                            : 'text-slate-500'
+                            ? 'text-rose-800 font-bold'
+                            : 'text-slate-700'
                         }`}
                       >
                         Hạn nộp:{' '}
@@ -422,10 +422,10 @@ export const StudentTodayMission: React.FC<StudentTodayMissionProps> = ({
                   <button
                     type="button"
                     onClick={item.onStart}
-                    className="min-h-[40px] px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shrink-0 inline-flex items-center justify-center gap-1.5"
+                    className="min-h-[48px] px-5 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-base font-bold shrink-0 inline-flex items-center justify-center gap-2"
                   >
                     <span>Làm ngay</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
+                    <ArrowRight className="w-4 h-4" />
                   </button>
                 </div>
               );
@@ -435,51 +435,51 @@ export const StudentTodayMission: React.FC<StudentTodayMissionProps> = ({
       </div>
 
       {/* Khối 3: Luyện tập mỗi ngày */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
         <button
           type="button"
           onClick={() => onSelectTab('srs')}
-          className="min-h-[52px] text-left bg-white border border-slate-200 hover:border-indigo-300 rounded-2xl p-4 flex items-center justify-between gap-3 transition-colors"
+          className="min-h-[64px] text-left bg-white border-2 border-slate-200 hover:border-indigo-400 rounded-2xl p-4 sm:p-5 flex items-center justify-between gap-3 transition-colors"
         >
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
-              <Layers className="w-4 h-4" />
+          <div className="flex items-center gap-3.5">
+            <div className="w-11 h-11 rounded-xl bg-indigo-50 text-indigo-700 flex items-center justify-center shrink-0">
+              <Layers className="w-5 h-5" />
             </div>
             <div>
-              <div className="text-sm font-bold text-slate-900">
+              <div className="text-base font-extrabold text-slate-900">
                 Ôn Từ vựng SRS
               </div>
-              <div className="text-xs text-slate-500">
+              <div className="text-sm text-slate-700">
                 {dueVocabCount > 0
                   ? `${dueVocabCount} thẻ đến hạn ôn hôm nay`
                   : 'Đã ôn hết thẻ đến hạn hôm nay'}
               </div>
             </div>
           </div>
-          <ArrowRight className="w-4 h-4 text-slate-400 shrink-0" />
+          <ArrowRight className="w-5 h-5 text-slate-500 shrink-0" />
         </button>
 
         <button
           type="button"
           onClick={() => onSelectTab('insights')}
-          className="min-h-[52px] text-left bg-white border border-slate-200 hover:border-indigo-300 rounded-2xl p-4 flex items-center justify-between gap-3 transition-colors"
+          className="min-h-[64px] text-left bg-white border-2 border-slate-200 hover:border-indigo-400 rounded-2xl p-4 sm:p-5 flex items-center justify-between gap-3 transition-colors"
         >
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
-              <Flame className="w-4 h-4" />
+          <div className="flex items-center gap-3.5">
+            <div className="w-11 h-11 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
+              <Flame className="w-5 h-5" />
             </div>
             <div>
-              <div className="text-sm font-bold text-slate-900">
+              <div className="text-base font-extrabold text-slate-900">
                 Luyện câu hay sai
               </div>
-              <div className="text-xs text-slate-500">
+              <div className="text-sm text-slate-700">
                 {activeErrorCount > 0
                   ? `${activeErrorCount} câu yếu cần củng cố`
                   : 'Chưa còn câu yếu tồn đọng'}
               </div>
             </div>
           </div>
-          <ArrowRight className="w-4 h-4 text-slate-400 shrink-0" />
+          <ArrowRight className="w-5 h-5 text-slate-500 shrink-0" />
         </button>
       </div>
     </section>
