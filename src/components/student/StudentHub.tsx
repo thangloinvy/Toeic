@@ -132,6 +132,12 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   );
   const [assignFilter, setAssignFilter] = useState<AssignmentFilter>('todo');
   const [trackFilter, setTrackFilter] = useState<AssignmentTrack | 'all'>('all');
+  const [writingInitialSection, setWritingInitialSection] = useState<
+    'essays' | 'clinic' | undefined
+  >(undefined);
+  const [writingInitialClinicId, setWritingInitialClinicId] = useState<string | null>(
+    null
+  );
   const [srsFocusWords, setSrsFocusWords] = useState<string[] | null>(null);
   const [weaknessProfile, setWeaknessProfile] =
     useState<StudentWeaknessProfilePayload | null>(null);
@@ -1077,6 +1083,11 @@ export const StudentHub: React.FC<StudentHubProps> = ({
               dueVocabCount={dueVocabCount}
               activeErrorCount={weaknessProfile?.error_items.length ?? 0}
               onOpenExam={onOpenExam}
+              onOpenStructureClinic={(clinicId) => {
+                setWritingInitialSection('clinic');
+                setWritingInitialClinicId(clinicId);
+                setActiveTab('writing');
+              }}
               onSelectTab={(tab) => setActiveTab(tab)}
             />
 
@@ -1462,6 +1473,12 @@ export const StudentHub: React.FC<StudentHubProps> = ({
               }}
               pin={activePin}
               isPreviewMode={isPreviewMode}
+              initialSection={writingInitialSection}
+              initialClinicId={writingInitialClinicId}
+              onInitialClinicConsumed={() => {
+                setWritingInitialSection(undefined);
+                setWritingInitialClinicId(null);
+              }}
               onNotify={onNotify}
             />
           </Suspense>

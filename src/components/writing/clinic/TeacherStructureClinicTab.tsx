@@ -1,0 +1,1469 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  AssignmentTrack,
+  ClassMemberRecord,
+  ClassRecord,
+  ClinicFormulaCard,
+  ClinicPrefillDraft,
+  ClinicProductionPrompt,
+  ClinicSentenceCorrection,
+  ClinicSentenceReviewVerdict,
+  ClinicSubmissionWorkflowStatus,
+  ClinicXrayMistake,
+  PROGRESS_STATUS_META,
+  StructureClinicRecord,
+  StructureClinicSubmissionRecord,
+  StructureClinicTrack,
+  StudentRecord,
+  TRACK_META,
+  UpsertStructureClinicInput,
+} from '../../../types';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  ClipboardCheck,
+  Copy,
+  Edit3,
+  FileJson,
+  MessageSquareHeart,
+  Plus,
+  RotateCcw,
+  ShieldAlert,
+  Sparkles,
+  Stethoscope,
+  Trash2,
+  Users,
+} from 'lucide-react';
+import {
+  CLINIC_AI_PROMPT_TEMPLATE,
+  SEED_IN_THE_BEST_INTERESTS_OF,
+} from '../../../data/structureClinicSeeds';
+import {
+  buildClinicZaloInviteMessage,
+  structureClinicService,
+} from '../../../services/modules/structureClinicService';
+import {
+  DUE_DATE_PRESETS,
+  computeDueDateLocalValue,
+  isoToDateTimeLocalInput,
+  toIsoFromLocalInput,
+} from '../../../utils/dueDatePresets';
+import { parseQuickClinicInput } from '../../../utils/sentenceTrapValidator';
+import { formatDateVi } from '../../../utils/srs';
+import { ConfirmModal } from '../../ui/ConfirmModal';
+import { Modal } from '../../ui/Modal';
+
+interface TeacherStructureClinicTabProps {
+  teacherId: string;
+  classes: ClassRecord[];
+  classMembers: ClassMemberRecord[];
+  students: StudentRecord[];
+  selectedClassId?: string | 'all';
+  selectedTrack?: AssignmentTrack | 'all';
+  prefillDraft?: ClinicPrefillDraft | null;
+  onPrefillConsumed?: () => void;
+  onPendingCountChange?: (count: number) => void;
+  onNotify: (msg: string, type?: 'success' | 'info' | 'error') => void;
+}
+
+type ClinicSubView = 'library' | 'grading';
+
+function createEmptyClinicDraft(prefill?: ClinicPrefillDraft | null): UpsertStructureClinicInput {
+  const target =
+    prefill?.suggestedStructure?.trim() ||
+    (prefill?.wrongExcerpt ? prefill.wrongExcerpt.slice(0, 60) : '');
+  return {
+    title: target
+      ? `Phòng khám Cấu trúc · ${target}`
+      : 'Phòng khám Cấu trúc mới',
+    target_structure: target,
+    track: 'ielts',
+    cefr_or_band: 'IELTS Band 6.0 - 7.5+',
+    status: 'published',
+    target_class_ids: [],
+    assigned_student_ids: prefill?.studentId ? [prefill.studentId] : [],
+    teacher_personal_note: prefill?.studentName
+      ? `Thầy gửi riêng cho ${prefill.studentName}: Em luyện kỹ 4 chặng để sửa dứt điểm lỗi "${
+          prefill.wrongExcerpt ?? ''
+        }" hôm trước nhé!`
+      : '',
+    due_at: null,
+    theory_guide: {
+      core_meaning_vi: prefill?.teacherComment || '',
+      core_register_note_vi: '',
+      formulas: [
+        {
+          id: `f-${Date.now()}`,
+          label: 'Mẫu 1 · Công thức chuẩn',
+          formula_pattern: target || 'S + V + ...',
+          usage_note_vi: 'Giải thích ngắn gọn cách dùng & đối tượng đi kèm.',
+          good_example_en: prefill?.betterSuggestion || '',
+          good_example_vi: '',
+        },
+      ],
+      xray_mistakes: prefill?.wrongExcerpt
+        ? [
+            {
+              id: `x-${Date.now()}`,
+              wrong_sentence: prefill.wrongExcerpt,
+              highlight_trap: prefill.wrongExcerpt,
+              why_wrong_vi:
+                prefill.teacherComment ||
+                'Câu mắc lỗi diễn đạt/cấu trúc do dịch word-by-word.',
+              fixed_sentence: prefill.betterSuggestion || '',
+            },
+          ]
+        : [],
+      concept_check_questions: [
+        {
+          id: `cc-${Date.now()}-1`,
+          question_vi: `Cấu trúc "${target || 'này'}" cần lưu ý tránh lỗi nào nhất?`,
+          options: [
+            'Tránh lặp nghĩa và giữ đúng trật tự động từ theo công thức',
+            'Ghép thẳng 2 động từ to be cạnh nhau',
+          ],
+          correct_index: 0,
+          explanation_vi: 'Luôn kiểm tra động từ chính duy nhất trong mệnh đề.',
+        },
+      ],
+    },
+    practice_steps: {
+      inline_choices: [],
+      chunk_orderings: [],
+      error_fixes: [],
+      production_prompts: [
+        {
+          id: `prod-${Date.now()}`,
+          topic_label: 'Tự đặt câu áp dụng vào IELTS/Bài viết',
+          context_vi: `Em tự viết 1 câu tiếng Anh hoàn chỉnh có sử dụng "${target || 'cấu trúc vừa học'}".`,
+          required_hint_en: prefill?.betterSuggestion
+            ? `Tham khảo hướng sửa: ${prefill.betterSuggestion}`
+            : '',
+          must_include_any: target ? [target] : [],
+          sample_answer_en: prefill?.betterSuggestion || '',
+        },
+      ],
+    },
+    trap_rules: {
+      must_include_any: target ? [target] : [],
+      forbidden_words_or_phrases: [],
+      forbid_double_be_verb: true,
+      forbid_passive_infinitive: false,
+      min_words: 8,
+    },
+  };
+}
+
+export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps> = ({
+  teacherId,
+  classes,
+  classMembers,
+  students,
+  selectedClassId = 'all',
+  selectedTrack = 'all',
+  prefillDraft,
+  onPrefillConsumed,
+  onPendingCountChange,
+  onNotify,
+}) => {
+  const [subView, setSubView] = useState<ClinicSubView>('library');
+  const [loading, setLoading] = useState(true);
+  const [clinics, setClinics] = useState<StructureClinicRecord[]>([]);
+  const [submissions, setSubmissions] = useState<StructureClinicSubmissionRecord[]>([]);
+  const [seeding, setSeeding] = useState(false);
+
+  // Builder Modal State
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [draft, setDraft] = useState<UpsertStructureClinicInput>(() =>
+    createEmptyClinicDraft()
+  );
+  const [dueLocalInput, setDueLocalInput] = useState('');
+  const [forbiddenWordsText, setForbiddenWordsText] = useState('');
+  const [savingDraft, setSavingDraft] = useState(false);
+
+  // Quick Import Markdown/JSON Modal
+  const [quickImportOpen, setQuickImportOpen] = useState(false);
+  const [quickImportRaw, setQuickImportRaw] = useState('');
+  const [quickImportError, setQuickImportError] = useState<string | null>(null);
+
+  // Delete Confirm Modal
+  const [deleteTarget, setDeleteTarget] = useState<StructureClinicRecord | null>(null);
+
+  // Grading State
+  const [selectedSubId, setSelectedSubId] = useState<string | null>(null);
+  const [teacherFeedback, setTeacherFeedback] = useState('');
+  const [sentenceCorrections, setSentenceCorrections] = useState<
+    ClinicSentenceCorrection[]
+  >([]);
+  const [savingGrade, setSavingGrade] = useState(false);
+
+  const realStudents = useMemo(
+    () => students.filter((s) => !s.is_demo_account),
+    [students]
+  );
+  const studentMap = useMemo(
+    () => new Map(students.map((s) => [s.id, s])),
+    [students]
+  );
+  const clinicMap = useMemo(
+    () => new Map(clinics.map((c) => [c.id, c])),
+    [clinics]
+  );
+  const activeClasses = useMemo(
+    () => classes.filter((c) => !c.is_archived),
+    [classes]
+  );
+
+  const loadClinics = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await structureClinicService.fetchTeacherClinicsWorkspace(teacherId);
+      setClinics(res.clinics);
+      setSubmissions(res.submissions);
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : 'Không tải được Phòng khám Cấu trúc.',
+        'error'
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [teacherId, onNotify]);
+
+  useEffect(() => {
+    void loadClinics();
+  }, [loadClinics]);
+
+  const pendingSubmissions = useMemo(
+    () => submissions.filter((s) => s.workflow_status === 'submitted_pending'),
+    [submissions]
+  );
+
+  useEffect(() => {
+    onPendingCountChange?.(pendingSubmissions.length);
+  }, [pendingSubmissions.length, onPendingCountChange]);
+
+  // Open prefill editor automatically when triggered from Writing Grading Popover
+  useEffect(() => {
+    if (!prefillDraft) return;
+    const pre = createEmptyClinicDraft(prefillDraft);
+    setDraft(pre);
+    setDueLocalInput('');
+    setForbiddenWordsText('');
+    setEditorOpen(true);
+    onPrefillConsumed?.();
+  }, [prefillDraft, onPrefillConsumed]);
+
+  const filteredClinics = useMemo(() => {
+    const classStudentIds =
+      selectedClassId === 'all'
+        ? null
+        : new Set(
+            classMembers
+              .filter((m) => m.class_id === selectedClassId)
+              .map((m) => m.student_id)
+          );
+
+    return clinics.filter((c) => {
+      if (
+        selectedTrack !== 'all' &&
+        selectedTrack !== 'speed_reading' &&
+        c.track !== 'general' &&
+        c.track !== selectedTrack
+      ) {
+        return false;
+      }
+      if (selectedClassId !== 'all') {
+        const tc = c.target_class_ids ?? [];
+        const as = c.assigned_student_ids ?? [];
+        if (tc.length === 0 && as.length === 0) return true;
+        if (tc.includes(selectedClassId)) return true;
+        if (classStudentIds && as.some((sid) => classStudentIds.has(sid))) {
+          return true;
+        }
+        return false;
+      }
+      return true;
+    });
+  }, [clinics, selectedTrack, selectedClassId, classMembers]);
+
+  const activeSub = useMemo(
+    () => submissions.find((s) => s.id === selectedSubId) ?? submissions[0] ?? null,
+    [submissions, selectedSubId]
+  );
+
+  useEffect(() => {
+    if (!activeSub) {
+      setTeacherFeedback('');
+      setSentenceCorrections([]);
+      return;
+    }
+    setTeacherFeedback(activeSub.teacher_feedback ?? '');
+    if (
+      activeSub.sentence_corrections &&
+      activeSub.sentence_corrections.length > 0
+    ) {
+      setSentenceCorrections(activeSub.sentence_corrections);
+    } else {
+      setSentenceCorrections(
+        (activeSub.student_sentences ?? []).map((st) => ({
+          prompt_id: st.prompt_id,
+          verdict: st.passed_local_validator ? 'great' : 'needs_polish',
+          comment_vi: '',
+          upgraded_sentence: '',
+        }))
+      );
+    }
+  }, [activeSub]);
+
+  const openEditorWithInput = (
+    input: UpsertStructureClinicInput,
+    existingId?: string
+  ) => {
+    setDraft({
+      ...input,
+      id: existingId,
+      target_class_ids:
+        input.target_class_ids.length === 0 &&
+        input.assigned_student_ids.length === 0 &&
+        selectedClassId !== 'all'
+          ? [selectedClassId]
+          : input.target_class_ids,
+    });
+    setDueLocalInput(isoToDateTimeLocalInput(input.due_at));
+    setForbiddenWordsText(
+      (input.trap_rules.forbidden_words_or_phrases ?? [])
+        .map((r) => `${r.pattern} :: ${r.reason_vi}`)
+        .join('\n')
+    );
+    setEditorOpen(true);
+  };
+
+  const handleSeedOneClick = async () => {
+    setSeeding(true);
+    try {
+      const payload: UpsertStructureClinicInput = {
+        ...SEED_IN_THE_BEST_INTERESTS_OF,
+        target_class_ids: selectedClassId !== 'all' ? [selectedClassId] : [],
+      };
+      const saved = await structureClinicService.upsertClinic(teacherId, payload);
+      setClinics((prev) => [saved, ...prev]);
+      onNotify(
+        'Đã nạp sẵn Phiếu mẫu "be in the (best) interests of" đủ 4 chặng & bộ bắt bẫy!',
+        'success'
+      );
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : 'Không thể nạp bài mẫu.',
+        'error'
+      );
+    } finally {
+      setSeeding(false);
+    }
+  };
+
+  const handleSaveDraft = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!draft.title.trim() || !draft.target_structure.trim()) {
+      onNotify('Vui lòng nhập Tiêu đề và Cụm cấu trúc mục tiêu.', 'error');
+      return;
+    }
+
+    const parsedForbidden = forbiddenWordsText
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .map((line) => {
+        const [pattern, ...rest] = line.split('::');
+        return {
+          pattern: (pattern ?? '').trim(),
+          reason_vi:
+            rest.join('::').trim() ||
+            `Không dùng "${(pattern ?? '').trim()}" để tránh lặp nghĩa với cấu trúc mục tiêu.`,
+        };
+      })
+      .filter((x) => x.pattern.length > 0);
+
+    setSavingDraft(true);
+    try {
+      const saved = await structureClinicService.upsertClinic(teacherId, {
+        ...draft,
+        due_at: toIsoFromLocalInput(dueLocalInput),
+        trap_rules: {
+          ...draft.trap_rules,
+          must_include_any:
+            draft.trap_rules.must_include_any.length > 0
+              ? draft.trap_rules.must_include_any
+              : [draft.target_structure.trim()],
+          forbidden_words_or_phrases: parsedForbidden,
+        },
+      });
+      setClinics((prev) => {
+        const exists = prev.some((c) => c.id === saved.id);
+        return exists
+          ? prev.map((c) => (c.id === saved.id ? saved : c))
+          : [saved, ...prev];
+      });
+      setEditorOpen(false);
+      onNotify('Đã lưu Phiếu Củng Cố Cấu Trúc!', 'success');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Lỗi lưu phiếu.', 'error');
+    } finally {
+      setSavingDraft(false);
+    }
+  };
+
+  const handleQuickImportParseAndSave = async () => {
+    const parsed = parseQuickClinicInput(quickImportRaw);
+    if (!parsed.ok) {
+      setQuickImportError(parsed.error);
+      return;
+    }
+    setQuickImportError(null);
+    setSavingDraft(true);
+    try {
+      const saved = await structureClinicService.upsertClinic(teacherId, {
+        ...parsed.draft,
+        target_class_ids: selectedClassId !== 'all' ? [selectedClassId] : [],
+      });
+      setClinics((prev) => [saved, ...prev]);
+      setQuickImportOpen(false);
+      setQuickImportRaw('');
+      onNotify('Đã nhập nhanh và xuất bản Phiếu Cấu trúc mới!', 'success');
+    } catch (err) {
+      setQuickImportError(
+        err instanceof Error ? err.message : 'Không thể lưu phiếu vừa nhập.'
+      );
+    } finally {
+      setSavingDraft(false);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    try {
+      await structureClinicService.deleteClinic(deleteTarget.id);
+      setClinics((prev) => prev.filter((c) => c.id !== deleteTarget.id));
+      onNotify('Đã xóa Phiếu Cấu trúc.', 'info');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Lỗi khi xóa.', 'error');
+    } finally {
+      setDeleteTarget(null);
+    }
+  };
+
+  const handleCopyZaloInvite = async (clinic: StructureClinicRecord) => {
+    const recipientParts: string[] = [];
+    for (const cid of clinic.target_class_ids ?? []) {
+      const cls = activeClasses.find((c) => c.id === cid);
+      if (cls) recipientParts.push(`Lớp ${cls.name}`);
+    }
+    for (const sid of clinic.assigned_student_ids ?? []) {
+      const stu = studentMap.get(sid);
+      if (stu) recipientParts.push(stu.name);
+    }
+    const text = buildClinicZaloInviteMessage({
+      clinicTitle: clinic.title,
+      targetStructure: clinic.target_structure,
+      recipientLabel:
+        recipientParts.length > 0 ? recipientParts.join(', ') : 'Tất cả học viên',
+      personalNote: clinic.teacher_personal_note,
+      dueAt: clinic.due_at,
+    });
+    try {
+      await navigator.clipboard.writeText(text);
+      onNotify('Đã copy Link & Lời dặn gửi Zalo!', 'success');
+    } catch {
+      onNotify('Trình duyệt không cho phép copy tự động.', 'error');
+    }
+  };
+
+  const handleGradeSubmit = async (status: ClinicSubmissionWorkflowStatus) => {
+    if (!activeSub) return;
+    setSavingGrade(true);
+    try {
+      const updated = await structureClinicService.gradeSubmission(activeSub.id, {
+        workflowStatus: status,
+        teacherFeedback,
+        sentenceCorrections,
+      });
+      setSubmissions((prev) =>
+        prev.map((s) => (s.id === updated.id ? updated : s))
+      );
+      onNotify(
+        status === 'needs_redo'
+          ? 'Đã gửi yêu cầu sửa lại câu Chặng 4 cho học sinh.'
+          : 'Đã duyệt hoàn thành Phiếu Cấu trúc!',
+        'success'
+      );
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : 'Không lưu được nhận xét.',
+        'error'
+      );
+    } finally {
+      setSavingGrade(false);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      {/* Top Banner & Actions */}
+      <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-teal-600 text-white flex items-center justify-center shadow-xs">
+            <Stethoscope className="w-5 h-5" />
+          </div>
+          <div>
+            <h2 className="text-base font-extrabold text-slate-900">
+              Phòng khám Cấu trúc &amp; Đặt câu (Sentence &amp; Structure Clinic)
+            </h2>
+            <p className="text-xs text-slate-500">
+              Giải thích trực quan X-Ray → Lắp khung câu → Sửa câu bẫy → Tự đặt câu thực chiến 0đ AI.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={seeding}
+            onClick={() => void handleSeedOneClick()}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold shadow-xs disabled:opacity-50"
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>
+              {seeding ? 'Đang nạp...' : 'Nạp bài mẫu: be in the (best) interests of'}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setQuickImportError(null);
+              setQuickImportOpen(true);
+            }}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold"
+          >
+            <FileJson className="w-3.5 h-3.5" />
+            <span>Nhập nhanh Markdown/JSON</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => openEditorWithInput(createEmptyClinicDraft())}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>+ Tạo Phiếu mới</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Sub-view switcher */}
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setSubView('library')}
+          className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border transition-colors ${
+            subView === 'library'
+              ? 'bg-indigo-600 text-white border-indigo-600'
+              : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+          }`}
+        >
+          <Stethoscope className="w-3.5 h-3.5" />
+          <span>Thư viện Phiếu &amp; Giao bài ({filteredClinics.length})</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setSubView('grading')}
+          className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border transition-colors ${
+            subView === 'grading'
+              ? 'bg-indigo-600 text-white border-indigo-600'
+              : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+          }`}
+        >
+          <ClipboardCheck className="w-3.5 h-3.5" />
+          <span>Chấm bài Học sinh nộp ({submissions.length})</span>
+          {pendingSubmissions.length > 0 ? (
+            <span className="px-1.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-extrabold">
+              {pendingSubmissions.length}
+            </span>
+          ) : null}
+        </button>
+      </div>
+
+      {loading ? (
+        <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center text-xs text-slate-500">
+          Đang tải danh sách Phiếu Cấu trúc...
+        </div>
+      ) : subView === 'library' ? (
+        filteredClinics.length === 0 ? (
+          <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center space-y-3">
+            <Stethoscope className="w-9 h-9 text-teal-500 mx-auto" />
+            <div className="text-sm font-bold text-slate-800">
+              Chưa có Phiếu Củng Cố Cấu Trúc nào
+            </div>
+            <p className="text-xs text-slate-500 max-w-md mx-auto">
+              Bấm nút <b>&quot;Nạp bài mẫu: be in the (best) interests of&quot;</b> ngay phía trên để có sẵn trọn bộ giáo án 4 chặng chất lượng cao chỉ với 1 click!
+            </p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {filteredClinics.map((clinic) => {
+              const subsForClinic = submissions.filter((s) => s.clinic_id === clinic.id);
+              const pendingForClinic = subsForClinic.filter(
+                (s) => s.workflow_status === 'submitted_pending'
+              ).length;
+              const targetNames: string[] = [];
+              for (const cid of clinic.target_class_ids ?? []) {
+                const cls = activeClasses.find((c) => c.id === cid);
+                if (cls) targetNames.push(`Lớp ${cls.name}`);
+              }
+              for (const sid of clinic.assigned_student_ids ?? []) {
+                const stu = studentMap.get(sid);
+                if (stu) targetNames.push(stu.name);
+              }
+              const trackMeta = TRACK_META[clinic.track] ?? TRACK_META.general;
+
+              return (
+                <div
+                  key={clinic.id}
+                  className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-4 shadow-2xs"
+                >
+                  <div className="space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span
+                          className={`px-2 py-0.5 rounded-md text-[11px] font-bold border ${trackMeta.badgeClass}`}
+                        >
+                          {trackMeta.shortLabel}
+                        </span>
+                        <span className="px-2 py-0.5 rounded-md bg-teal-50 text-teal-800 border border-teal-200 text-[11px] font-bold">
+                          {clinic.cefr_or_band}
+                        </span>
+                      </div>
+                      {pendingForClinic > 0 ? (
+                        <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[11px] font-bold">
+                          {pendingForClinic} bài chờ duyệt
+                        </span>
+                      ) : null}
+                    </div>
+
+                    <div>
+                      <h3 className="text-sm sm:text-base font-extrabold text-slate-900">
+                        {clinic.title}
+                      </h3>
+                      <div className="text-xs font-mono font-bold text-indigo-700 mt-0.5">
+                        Cụm trọng tâm: {clinic.target_structure}
+                      </div>
+                    </div>
+
+                    <p className="text-xs text-slate-600 line-clamp-2">
+                      {clinic.theory_guide.core_meaning_vi}
+                    </p>
+
+                    <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-600">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-100 font-semibold">
+                        <Users className="w-3 h-3" />
+                        {targetNames.length > 0
+                          ? targetNames.join(', ')
+                          : 'Tất cả học viên'}
+                      </span>
+                      <span className="px-2 py-0.5 rounded bg-slate-100">
+                        {clinic.theory_guide.formulas.length} công thức ·{' '}
+                        {clinic.practice_steps.production_prompts.length} câu tự viết
+                      </span>
+                      {clinic.due_at ? (
+                        <span className="px-2 py-0.5 rounded bg-slate-100">
+                          Hạn: {formatDateVi(clinic.due_at)}
+                        </span>
+                      ) : null}
+                    </div>
+
+                    {clinic.teacher_personal_note ? (
+                      <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900 flex items-start gap-1.5">
+                        <MessageSquareHeart className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
+                        <span className="line-clamp-2">
+                          {clinic.teacher_personal_note}
+                        </span>
+                      </div>
+                    ) : null}
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100">
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyZaloInvite(clinic)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-bold"
+                    >
+                      <Copy className="w-3.5 h-3.5" />
+                      <span>Copy link &amp; lời dặn gửi Zalo</span>
+                    </button>
+
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => openEditorWithInput(clinic, clinic.id)}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                        <span>Sửa &amp; Giao HS</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDeleteTarget(clinic)}
+                        className="p-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600"
+                        title="Xóa phiếu"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )
+      ) : (
+        /* ===================== GRADING SUBVIEW ===================== */
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+          <div className="lg:col-span-4 bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-2xs">
+            <div className="p-3 bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-700">
+              Danh sách bài nộp ({submissions.length})
+            </div>
+            <div className="divide-y divide-slate-100 max-h-[68vh] overflow-y-auto clean-scroll">
+              {submissions.length === 0 ? (
+                <div className="p-6 text-center text-xs text-slate-500">
+                  Chưa có học sinh nào nộp Phiếu Cấu trúc.
+                </div>
+              ) : (
+                submissions.map((sub) => {
+                  const stu = studentMap.get(sub.student_id);
+                  const cl = clinicMap.get(sub.clinic_id);
+                  const stMeta = PROGRESS_STATUS_META[sub.workflow_status];
+                  const active = activeSub?.id === sub.id;
+                  return (
+                    <button
+                      key={sub.id}
+                      type="button"
+                      onClick={() => setSelectedSubId(sub.id)}
+                      className={`w-full text-left p-3.5 transition-colors ${
+                        active ? 'bg-indigo-50/70' : 'hover:bg-slate-50'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold text-slate-900 truncate">
+                            {stu?.name ?? 'Học sinh'}
+                          </div>
+                          <div className="text-[11px] text-slate-500 truncate">
+                            {cl?.target_structure ?? 'Phiếu Cấu trúc'}
+                          </div>
+                        </div>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold border shrink-0 ${stMeta.badgeClass}`}
+                        >
+                          {stMeta.label}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5 mt-1.5 text-[10px] text-slate-600">
+                        <span>
+                          Bài tập: {sub.guided_score_correct}/{sub.guided_score_total}
+                        </span>
+                        <span>•</span>
+                        <span>{sub.student_sentences?.length ?? 0} câu tự viết</span>
+                      </div>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </div>
+
+          <div className="lg:col-span-8">
+            {!activeSub ? (
+              <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center text-xs text-slate-500">
+                Chọn 1 bài nộp ở cột bên trái để duyệt các câu học sinh tự đặt.
+              </div>
+            ) : (
+              <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-4 shadow-2xs">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                  <div>
+                    <div className="text-sm font-extrabold text-slate-900">
+                      {studentMap.get(activeSub.student_id)?.name ?? 'Học sinh'} ·{' '}
+                      {clinicMap.get(activeSub.clinic_id)?.target_structure ?? ''}
+                    </div>
+                    <div className="text-xs text-slate-500 mt-0.5">
+                      Concept Check: {activeSub.concept_check_passed ? 'Đạt' : 'Chưa'} · Bài tập Chặng 2-3:{' '}
+                      {activeSub.guided_score_correct}/{activeSub.guided_score_total}
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
+                    <span className="px-2 py-1 rounded-lg bg-slate-100 text-slate-700 inline-flex items-center gap-1">
+                      <ShieldAlert className="w-3.5 h-3.5" />
+                      Chặn Paste: {activeSub.anti_cheat_telemetry?.blocked_paste_count ?? 0} · Rời tab:{' '}
+                      {activeSub.anti_cheat_telemetry?.tab_switch_count ?? 0} · Gõ:{' '}
+                      {activeSub.anti_cheat_telemetry?.typing_seconds ?? 0}s
+                    </span>
+                  </div>
+                </div>
+
+                {/* Student Production Sentences */}
+                <div className="space-y-3">
+                  {(activeSub.student_sentences ?? []).map((entry, idx) => {
+                    const corr = sentenceCorrections[idx] ?? {
+                      prompt_id: entry.prompt_id,
+                      verdict: 'great' as ClinicSentenceReviewVerdict,
+                      comment_vi: '',
+                      upgraded_sentence: '',
+                    };
+                    return (
+                      <div
+                        key={entry.prompt_id}
+                        className="rounded-xl border border-slate-200 p-3.5 space-y-2.5 bg-slate-50/40"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-xs font-extrabold text-indigo-700">
+                            Câu #{idx + 1} · {entry.prompt_label || entry.prompt_id}
+                          </span>
+                          <div className="flex items-center gap-1.5 text-[10px] font-bold">
+                            {entry.trap_warnings_triggered > 0 ? (
+                              <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-800">
+                                Máy nhắc bẫy {entry.trap_warnings_triggered} lần · Tự sửa:{' '}
+                                {entry.self_fixed_traps}
+                              </span>
+                            ) : (
+                              <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">
+                                Sạch bẫy từ lần đầu
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="p-3 rounded-xl bg-white border border-slate-200 text-sm font-semibold text-slate-900">
+                          {entry.sentence}
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                          <div>
+                            <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                              Đánh giá ý &amp; độ tự nhiên
+                            </label>
+                            <select
+                              value={corr.verdict}
+                              onChange={(e) => {
+                                const nextVerdict = e.target
+                                  .value as ClinicSentenceReviewVerdict;
+                                setSentenceCorrections((prev) =>
+                                  prev.map((c, i) =>
+                                    i === idx ? { ...c, verdict: nextVerdict } : c
+                                  )
+                                );
+                              }}
+                              className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs bg-white font-semibold"
+                            >
+                              <option value="great">✅ Chuẩn &amp; tự nhiên</option>
+                              <option value="needs_polish">💡 Cần chỉnh tự nhiên hơn</option>
+                              <option value="wrong">❌ Lỗi nghĩa / Sai logic</option>
+                            </select>
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                              Góp ý riêng cho câu này
+                            </label>
+                            <input
+                              type="text"
+                              value={corr.comment_vi}
+                              onChange={(e) => {
+                                const v = e.target.value;
+                                setSentenceCorrections((prev) =>
+                                  prev.map((c, i) =>
+                                    i === idx ? { ...c, comment_vi: v } : c
+                                  )
+                                );
+                              }}
+                              placeholder="VD: Ý hay, đổi chữ staff thành employees..."
+                              className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs bg-white"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                              Câu gợi ý Band cao hơn
+                            </label>
+                            <input
+                              type="text"
+                              value={corr.upgraded_sentence ?? ''}
+                              onChange={(e) => {
+                                const v = e.target.value;
+                                setSentenceCorrections((prev) =>
+                                  prev.map((c, i) =>
+                                    i === idx ? { ...c, upgraded_sentence: v } : c
+                                  )
+                                );
+                              }}
+                              placeholder="Tùy chọn..."
+                              className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs bg-white"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Nhận xét tổng kết cho học sinh
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={teacherFeedback}
+                    onChange={(e) => setTeacherFeedback(e.target.value)}
+                    placeholder="Khen ngợi sự tiến bộ hoặc dặn dò thêm..."
+                    className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl"
+                  />
+                </div>
+
+                <div className="flex flex-wrap justify-end gap-2 pt-2 border-t border-slate-100">
+                  <button
+                    type="button"
+                    disabled={savingGrade}
+                    onClick={() => void handleGradeSubmit('needs_redo')}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs font-bold disabled:opacity-50"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Yêu cầu sửa lại (Redo)</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={savingGrade}
+                    onClick={() => void handleGradeSubmit('completed')}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold disabled:opacity-50"
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <span>Duyệt hoàn thành</span>
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ===================== MODAL: VISUAL EDITOR & ASSIGN ===================== */}
+      <Modal
+        open={editorOpen}
+        onClose={() => setEditorOpen(false)}
+        title={draft.id ? 'Chỉnh sửa & Giao Phiếu Cấu trúc' : 'Tạo Phiếu Củng Cố Cấu Trúc mới'}
+        maxWidthClass="max-w-3xl"
+      >
+        <form onSubmit={(e) => void handleSaveDraft(e)} className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Tiêu đề Phiếu *
+              </label>
+              <input
+                type="text"
+                required
+                value={draft.title}
+                onChange={(e) => setDraft({ ...draft, title: e.target.value })}
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Cấu trúc / Cụm từ trọng tâm *
+              </label>
+              <input
+                type="text"
+                required
+                value={draft.target_structure}
+                onChange={(e) =>
+                  setDraft({ ...draft, target_structure: e.target.value })
+                }
+                placeholder="VD: be in the (best) interests of"
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-mono"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Hệ đào tạo
+              </label>
+              <select
+                value={draft.track}
+                onChange={(e) =>
+                  setDraft({
+                    ...draft,
+                    track: e.target.value as StructureClinicTrack,
+                  })
+                }
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white"
+              >
+                <option value="ielts">IELTS</option>
+                <option value="toeic">TOEIC</option>
+                <option value="thptqg">THPT Quốc gia</option>
+                <option value="communication">Giao tiếp</option>
+                <option value="general">Tổng quát</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Trình độ / Band
+              </label>
+              <input
+                type="text"
+                value={draft.cefr_or_band}
+                onChange={(e) =>
+                  setDraft({ ...draft, cefr_or_band: e.target.value })
+                }
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Trạng thái
+              </label>
+              <select
+                value={draft.status}
+                onChange={(e) =>
+                  setDraft({
+                    ...draft,
+                    status: e.target.value as UpsertStructureClinicInput['status'],
+                  })
+                }
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white"
+              >
+                <option value="published">Công bố giao ngay</option>
+                <option value="draft">Bản nháp</option>
+                <option value="archived">Lưu trữ</option>
+              </select>
+            </div>
+          </div>
+
+          {/* Theory Core */}
+          <div className="rounded-2xl bg-indigo-50/50 border border-indigo-200 p-3.5 space-y-2.5">
+            <div className="text-xs font-extrabold text-indigo-800">
+              Chặng 1 · Phương trình Nghĩa &amp; Công thức
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                Phương trình Nghĩa cốt lõi (Tiếng Việt)
+              </label>
+              <input
+                type="text"
+                value={draft.theory_guide.core_meaning_vi}
+                onChange={(e) =>
+                  setDraft({
+                    ...draft,
+                    theory_guide: {
+                      ...draft.theory_guide,
+                      core_meaning_vi: e.target.value,
+                    },
+                  })
+                }
+                placeholder="VD: be in the (best) interests of [Ai đó] = mang lại lợi ích tốt nhất cho ai..."
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white"
+              />
+            </div>
+
+            {draft.theory_guide.formulas[0] ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                    Công thức chính
+                  </label>
+                  <input
+                    type="text"
+                    value={draft.theory_guide.formulas[0].formula_pattern}
+                    onChange={(e) => {
+                      const nextFormulas: ClinicFormulaCard[] =
+                        draft.theory_guide.formulas.map((f, i) =>
+                          i === 0 ? { ...f, formula_pattern: e.target.value } : f
+                        );
+                      setDraft({
+                        ...draft,
+                        theory_guide: {
+                          ...draft.theory_guide,
+                          formulas: nextFormulas,
+                        },
+                      });
+                    }}
+                    className="w-full px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-mono bg-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                    Ví dụ tiếng Anh chuẩn
+                  </label>
+                  <input
+                    type="text"
+                    value={draft.theory_guide.formulas[0].good_example_en}
+                    onChange={(e) => {
+                      const nextFormulas: ClinicFormulaCard[] =
+                        draft.theory_guide.formulas.map((f, i) =>
+                          i === 0 ? { ...f, good_example_en: e.target.value } : f
+                        );
+                      setDraft({
+                        ...draft,
+                        theory_guide: {
+                          ...draft.theory_guide,
+                          formulas: nextFormulas,
+                        },
+                      });
+                    }}
+                    className="w-full px-3 py-1.5 rounded-lg border border-slate-200 text-xs bg-white"
+                  />
+                </div>
+              </div>
+            ) : null}
+
+            {/* First X-ray mistake editable */}
+            {draft.theory_guide.xray_mistakes[0] ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 border-t border-indigo-200/70">
+                <div>
+                  <label className="block text-[11px] font-bold text-rose-700 mb-1">
+                    Câu mắc lỗi X-Ray (Sai ❌)
+                  </label>
+                  <input
+                    type="text"
+                    value={draft.theory_guide.xray_mistakes[0].wrong_sentence}
+                    onChange={(e) => {
+                      const nextX: ClinicXrayMistake[] =
+                        draft.theory_guide.xray_mistakes.map((x, i) =>
+                          i === 0 ? { ...x, wrong_sentence: e.target.value } : x
+                        );
+                      setDraft({
+                        ...draft,
+                        theory_guide: {
+                          ...draft.theory_guide,
+                          xray_mistakes: nextX,
+                        },
+                      });
+                    }}
+                    className="w-full px-3 py-1.5 rounded-lg border border-rose-200 text-xs bg-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-emerald-700 mb-1">
+                    Câu sửa chuẩn (Đúng ✅)
+                  </label>
+                  <input
+                    type="text"
+                    value={draft.theory_guide.xray_mistakes[0].fixed_sentence}
+                    onChange={(e) => {
+                      const nextX: ClinicXrayMistake[] =
+                        draft.theory_guide.xray_mistakes.map((x, i) =>
+                          i === 0 ? { ...x, fixed_sentence: e.target.value } : x
+                        );
+                      setDraft({
+                        ...draft,
+                        theory_guide: {
+                          ...draft.theory_guide,
+                          xray_mistakes: nextX,
+                        },
+                      });
+                    }}
+                    className="w-full px-3 py-1.5 rounded-lg border border-emerald-200 text-xs bg-white"
+                  />
+                </div>
+              </div>
+            ) : null}
+          </div>
+
+          {/* Stage 4 first production prompt + Trap rules */}
+          <div className="rounded-2xl bg-amber-50/50 border border-amber-200 p-3.5 space-y-2.5">
+            <div className="text-xs font-extrabold text-amber-900">
+              Chặng 4 · Đề Tự đặt câu &amp; Quy tắc bắt bẫy tự động (0đ AI)
+            </div>
+            {draft.practice_steps.production_prompts[0] ? (
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  Đề bài tự đặt câu #1 (Tiếng Việt)
+                </label>
+                <input
+                  type="text"
+                  value={draft.practice_steps.production_prompts[0].context_vi}
+                  onChange={(e) => {
+                    const nextP: ClinicProductionPrompt[] =
+                      draft.practice_steps.production_prompts.map((p, i) =>
+                        i === 0 ? { ...p, context_vi: e.target.value } : p
+                      );
+                    setDraft({
+                      ...draft,
+                      practice_steps: {
+                        ...draft.practice_steps,
+                        production_prompts: nextP,
+                      },
+                    });
+                  }}
+                  className="w-full px-3 py-1.5 rounded-lg border border-slate-200 text-xs bg-white"
+                />
+              </div>
+            ) : null}
+
+            <div className="flex flex-wrap gap-4 text-xs">
+              <label className="inline-flex items-center gap-1.5 font-semibold text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={draft.trap_rules.forbid_double_be_verb}
+                  onChange={(e) =>
+                    setDraft({
+                      ...draft,
+                      trap_rules: {
+                        ...draft.trap_rules,
+                        forbid_double_be_verb: e.target.checked,
+                      },
+                    })
+                  }
+                />
+                <span>Chặn lỗi thừa 2 động từ to be (is ... is)</span>
+              </label>
+
+              <label className="inline-flex items-center gap-1.5 font-semibold text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={draft.trap_rules.forbid_passive_infinitive}
+                  onChange={(e) =>
+                    setDraft({
+                      ...draft,
+                      trap_rules: {
+                        ...draft.trap_rules,
+                        forbid_passive_infinitive: e.target.checked,
+                      },
+                    })
+                  }
+                />
+                <span>Nhắc tránh bị động gượng (to be + V3/ed)</span>
+              </label>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                Từ/Cụm cấm lặp nghĩa (mỗi dòng 1 mục dạng: <code>cụm từ :: lời nhắc</code>)
+              </label>
+              <textarea
+                rows={2}
+                value={forbiddenWordsText}
+                onChange={(e) => setForbiddenWordsText(e.target.value)}
+                placeholder="beneficial :: Cụm này đã có nghĩa có lợi rồi, bỏ 'beneficial' đi nhé!"
+                className="w-full px-3 py-1.5 rounded-lg border border-slate-200 text-xs bg-white font-mono"
+              />
+            </div>
+          </div>
+
+          {/* Target Classes & Individual Students + Personal Note + Due Date */}
+          <div className="rounded-2xl bg-slate-50 border border-slate-200 p-3.5 space-y-3">
+            <div className="text-xs font-extrabold text-slate-800">
+              Giao bài &amp; Lời nhắn động viên cá nhân hóa
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                Lời nhắn riêng của Giáo viên hiển thị đầu bài (VD gửi riêng Phúc)
+              </label>
+              <textarea
+                rows={2}
+                value={draft.teacher_personal_note ?? ''}
+                onChange={(e) =>
+                  setDraft({ ...draft, teacher_personal_note: e.target.value })
+                }
+                placeholder="VD: Thầy gửi riêng cho em sửa lỗi câu Writing hôm qua nhé..."
+                className="w-full px-3 py-1.5 rounded-xl border border-slate-200 text-xs bg-white"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <div className="text-[11px] font-bold text-slate-700 mb-1">
+                  Giao theo Lớp (bỏ trống cả 2 bên = Tất cả HS)
+                </div>
+                <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto">
+                  {activeClasses.map((cls) => {
+                    const checked = draft.target_class_ids.includes(cls.id);
+                    return (
+                      <button
+                        key={cls.id}
+                        type="button"
+                        onClick={() =>
+                          setDraft((prev) => ({
+                            ...prev,
+                            target_class_ids: checked
+                              ? prev.target_class_ids.filter((id) => id !== cls.id)
+                              : [...prev.target_class_ids, cls.id],
+                          }))
+                        }
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border ${
+                          checked
+                            ? 'bg-indigo-600 text-white border-indigo-600'
+                            : 'bg-white text-slate-700 border-slate-200'
+                        }`}
+                      >
+                        {cls.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div>
+                <div className="text-[11px] font-bold text-slate-700 mb-1">
+                  Giao đích danh 1 hoặc nhiều Học viên
+                </div>
+                <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto">
+                  {realStudents.map((stu) => {
+                    const checked = draft.assigned_student_ids.includes(stu.id);
+                    return (
+                      <button
+                        key={stu.id}
+                        type="button"
+                        onClick={() =>
+                          setDraft((prev) => ({
+                            ...prev,
+                            assigned_student_ids: checked
+                              ? prev.assigned_student_ids.filter((id) => id !== stu.id)
+                              : [...prev.assigned_student_ids, stu.id],
+                          }))
+                        }
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border ${
+                          checked
+                            ? 'bg-teal-600 text-white border-teal-600'
+                            : 'bg-white text-slate-700 border-slate-200'
+                        }`}
+                      >
+                        {stu.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <div className="text-[11px] font-bold text-slate-700 mb-1">
+                Hạn hoàn thành
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5 mb-2">
+                {DUE_DATE_PRESETS.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => setDueLocalInput(computeDueDateLocalValue(p.id))}
+                    className="px-2 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-semibold text-slate-700 hover:border-indigo-300"
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+              <input
+                type="datetime-local"
+                value={dueLocalInput}
+                onChange={(e) => setDueLocalInput(e.target.value)}
+                className="px-3 py-1.5 rounded-xl border border-slate-200 text-xs bg-white"
+              />
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+            <button
+              type="button"
+              onClick={() => setEditorOpen(false)}
+              className="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold"
+            >
+              Đóng
+            </button>
+            <button
+              type="submit"
+              disabled={savingDraft}
+              className="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold disabled:opacity-50"
+            >
+              {savingDraft ? 'Đang lưu...' : 'Lưu Phiếu Cấu trúc'}
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* ===================== MODAL: QUICK IMPORT MARKDOWN/JSON ===================== */}
+      <Modal
+        open={quickImportOpen}
+        onClose={() => setQuickImportOpen(false)}
+        title="Nhập nhanh Phiếu Cấu trúc bằng Markdown / JSON (10 giây)"
+        maxWidthClass="max-w-2xl"
+      >
+        <div className="space-y-3">
+          <div className="rounded-xl bg-indigo-50 border border-indigo-200 p-3 flex flex-wrap items-center justify-between gap-2 text-xs text-indigo-950">
+            <span>
+              Dán Prompt chuẩn gửi ChatGPT/Gemini để tạo giáo án 4 chặng cho bất kỳ cấu trúc nào, rồi dán JSON kết quả vào ô dưới:
+            </span>
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(CLINIC_AI_PROMPT_TEMPLATE);
+                  onNotify('Đã copy Prompt mẫu tạo bài Phòng khám Cấu trúc!', 'success');
+                } catch {
+                  onNotify('Không copy được tự động.', 'error');
+                }
+              }}
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-600 text-white font-bold hover:bg-indigo-700"
+            >
+              <Copy className="w-3.5 h-3.5" />
+              <span>Copy Prompt AI mẫu</span>
+            </button>
+          </div>
+
+          <textarea
+            rows={10}
+            value={quickImportRaw}
+            onChange={(e) => {
+              setQuickImportRaw(e.target.value);
+              setQuickImportError(null);
+            }}
+            placeholder={`Dán JSON (hoặc Markdown ngắn gồm # Tiêu đề, Cấu trúc: ..., Nghĩa: ..., Công thức: ..., Ví dụ: ...) vào đây...`}
+            className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+          />
+
+          {quickImportError ? (
+            <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 flex items-center gap-1.5">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              <span>{quickImportError}</span>
+            </div>
+          ) : null}
+
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setQuickImportOpen(false)}
+              className="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold"
+            >
+              Hủy
+            </button>
+            <button
+              type="button"
+              disabled={savingDraft}
+              onClick={() => void handleQuickImportParseAndSave()}
+              className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold disabled:opacity-50"
+            >
+              {savingDraft ? 'Đang nhập...' : 'Phân tích & Xuất bản Phiếu'}
+            </button>
+          </div>
+        </div>
+      </Modal>
+
+      <ConfirmModal
+        open={Boolean(deleteTarget)}
+        title="Xóa Phiếu Cấu trúc?"
+        message={`Bạn có chắc muốn xóa "${deleteTarget?.title ?? ''}"? Mọi bài tập và lịch sử nộp liên quan sẽ bị xóa theo.`}
+        confirmLabel="Xóa phiếu"
+        variant="danger"
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={() => void handleConfirmDelete()}
+      />
+    </div>
+  );
+};

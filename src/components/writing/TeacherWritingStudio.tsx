@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   BookmarkPlus,
@@ -18,6 +18,7 @@ import {
   Search,
   ShieldAlert,
   Sparkles,
+  Stethoscope,
   Tag,
   Trash2,
   X,
@@ -26,7 +27,9 @@ import {
   AssignmentTrack,
   ClassMemberRecord,
   ClassRecord,
+  ClinicPrefillDraft,
   PROGRESS_STATUS_META,
+  StructureClinicRecord,
   StudentRecord,
   WRITING_TASK_TYPE_LABELS,
   WritingAnnotation,
@@ -46,6 +49,8 @@ import {
   UpsertWritingTaskInput,
   writingService,
 } from '../../services/modules/writingService';
+import { structureClinicService } from '../../services/modules/structureClinicService';
+import { SEED_IN_THE_BEST_INTERESTS_OF } from '../../data/structureClinicSeeds';
 import {
   BASE64_IMAGE_BLOCK_MESSAGE,
   computeErrorSummaryCounts,
@@ -58,6 +63,12 @@ import { WritingRewriteAndDiffView } from './WritingRewriteAndDiffView';
 import { ConfirmModal } from '../ui/ConfirmModal';
 import { Modal } from '../ui/Modal';
 
+const TeacherStructureClinicTab = lazy(() =>
+  import('./clinic/TeacherStructureClinicTab').then((m) => ({
+    default: m.TeacherStructureClinicTab,
+  }))
+);
+
 interface TeacherWritingStudioProps {
   teacherId: string;
   classes: ClassRecord[];
@@ -65,10 +76,12 @@ interface TeacherWritingStudioProps {
   students: StudentRecord[];
   selectedClassId?: string | 'all';
   selectedTrack?: AssignmentTrack | 'all';
+  initialSubTab?: StudioSubTab;
+  onSubTabConsumed?: () => void;
   onNotify: (msg: string, type?: 'success' | 'info' | 'error') => void;
 }
 
-type StudioSubTab = 'grading' | 'tasks' | 'tags_bank';
+export type StudioSubTab = 'grading' | 'tasks' | 'tags_bank' | 'clinic';
 
 interface SelectionPopoverState {
   paragraphIdx: number;
@@ -169,9 +182,27 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
   students,
   selectedClassId = 'all',
   selectedTrack = 'all',
+  initialSubTab,
+  onSubTabConsumed,
   onNotify,
 }) => {
-  const [subTab, setSubTab] = useState<StudioSubTab>('grading');
+  const [subTab, setSubTab] = useState<StudioSubTab>(initialSubTab ?? 'grading');
+  const [clinicPendingCount, setClinicPendingCount] = useState(0);
+  const [clinicPrefillDraft, setClinicPrefillDraft] =
+    useState<ClinicPrefillDraft | null>(null);
+  const [clinicQuickAssignState, setClinicQuickAssignState] = useState<{
+    open: boolean;
+    studentId: string;
+    studentName: string;
+    tagCode: string;
+    selectedText: string;
+    comment: string;
+    betterSuggestion: string;
+    personalNote: string;
+    clinics: StructureClinicRecord[];
+    loadingClinics: boolean;
+    assigningId: string | null;
+  } | null>(null);
   const [loading, setLoading] = useState(true);
   const [tasks, setTasks] = useState<WritingTaskRecord[]>([]);
   const [submissions, setSubmissions] = useState<WritingSubmissionRecord[]>([]);
@@ -271,6 +302,119 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
   useEffect(() => {
     void loadWorkspace();
   }, [loadWorkspace]);
+
+  useEffect(() => {
+    if (!initialSubTab) return;
+    setSubTab(initialSubTab);
+    onSubTabConsumed?.();
+  }, [initialSubTab, onSubTabConsumed]);
+
+  useEffect(() => {
+    structureClinicService
+      .fetchTeacherClinicsWorkspace(teacherId)
+      .then((res) => {
+        setClinicPendingCount(
+          res.submissions.filter((s) => s.workflow_status === 'submitted_pending')
+            .length
+        );
+      })
+      .catch(() => undefined);
+  }, [teacherId]);
+
+  const handleOpenQuickAssignClinicFromPopover = async () => {
+    if (!selectionPopover || !activeSub) return;
+    const stuId = activeSub.student_id;
+    const stuName = studentMap.get(stuId)?.name ?? 'Học sinh';
+    const defaultNote = `Thầy/cô trích lỗi [${selectionPopover.tagCode}] trong bài viết "${
+      activeTask?.title ?? ''
+    }": "${selectionPopover.selectedText}". Em luyện kỹ 4 chặng để sửa dứt điểm lỗi này nhé!`;
+
+    setClinicQuickAssignState({
+      open: true,
+      studentId: stuId,
+      studentName: stuName,
+      tagCode: selectionPopover.tagCode,
+      selectedText: selectionPopover.selectedText,
+      comment: selectionPopover.comment,
+      betterSuggestion: selectionPopover.betterSuggestion,
+      personalNote: defaultNote,
+      clinics: [],
+      loadingClinics: true,
+      assigningId: null,
+    });
+
+    try {
+      const res = await structureClinicService.fetchTeacherClinicsWorkspace(teacherId);
+      setClinicQuickAssignState((prev) =>
+        prev ? { ...prev, clinics: res.clinics, loadingClinics: false } : prev
+      );
+    } catch {
+      setClinicQuickAssignState((prev) =>
+        prev ? { ...prev, loadingClinics: false } : prev
+      );
+    }
+  };
+
+  const handleConfirmQuickAssignClinic = async (clinic: StructureClinicRecord) => {
+    if (!clinicQuickAssignState) return;
+    setClinicQuickAssignState((prev) =>
+      prev ? { ...prev, assigningId: clinic.id } : prev
+    );
+    try {
+      const mergedStudentIds = Array.from(
+        new Set([...(clinic.assigned_student_ids ?? []), clinicQuickAssignState.studentId])
+      );
+      await structureClinicService.upsertClinic(teacherId, {
+        ...clinic,
+        status: 'published',
+        assigned_student_ids: mergedStudentIds,
+        teacher_personal_note:
+          clinicQuickAssignState.personalNote.trim() || clinic.teacher_personal_note,
+      });
+      onNotify(
+        `Đã giao Phiếu "${clinic.target_structure}" cho riêng ${clinicQuickAssignState.studentName}!`,
+        'success'
+      );
+      setClinicQuickAssignState(null);
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : 'Không giao được Phiếu Cấu trúc.',
+        'error'
+      );
+      setClinicQuickAssignState((prev) =>
+        prev ? { ...prev, assigningId: null } : prev
+      );
+    }
+  };
+
+  const handleSeedAndAssignFromPopover = async () => {
+    if (!clinicQuickAssignState) return;
+    setClinicQuickAssignState((prev) =>
+      prev ? { ...prev, assigningId: '__seed__' } : prev
+    );
+    try {
+      const created = await structureClinicService.upsertClinic(teacherId, {
+        ...SEED_IN_THE_BEST_INTERESTS_OF,
+        assigned_student_ids: [clinicQuickAssignState.studentId],
+        teacher_personal_note:
+          clinicQuickAssignState.personalNote.trim() ||
+          SEED_IN_THE_BEST_INTERESTS_OF.teacher_personal_note,
+      });
+      onNotify(
+        `Đã nạp & giao mẫu "${created.target_structure}" cho ${clinicQuickAssignState.studentName}!`,
+        'success'
+      );
+      setClinicQuickAssignState(null);
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : 'Không nạp được phiếu mẫu.',
+        'error'
+      );
+      setClinicQuickAssignState((prev) =>
+        prev ? { ...prev, assigningId: null } : prev
+      );
+    }
+  };
 
   const studentMap = useMemo(
     () => new Map(students.map((s) => [s.id, s])),
@@ -834,6 +978,24 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
 
           <button
             type="button"
+            onClick={() => setSubTab('clinic')}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-colors ${
+              subTab === 'clinic'
+                ? 'bg-teal-600 text-white'
+                : 'bg-teal-50 text-teal-800 border border-teal-200 hover:bg-teal-100'
+            }`}
+          >
+            <Stethoscope className="w-3.5 h-3.5" />
+            <span>Phòng khám Cấu trúc</span>
+            {clinicPendingCount > 0 ? (
+              <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-amber-400 text-slate-950 font-extrabold">
+                {clinicPendingCount}
+              </span>
+            ) : null}
+          </button>
+
+          <button
+            type="button"
             onClick={openCreateTaskModal}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-600 text-white hover:bg-emerald-700"
           >
@@ -1152,7 +1314,21 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
                           />
                           <span>Bắt buộc sửa (Must-Fix khi học sinh viết lại)</span>
                         </label>
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          {['SEN', 'GRM', 'COL', 'VOC'].includes(
+                            selectionPopover.tagCode
+                          ) ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void handleOpenQuickAssignClinicFromPopover()
+                              }
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-teal-50 border border-teal-200 text-xs font-bold text-teal-800 hover:bg-teal-100"
+                            >
+                              <Stethoscope className="w-3.5 h-3.5" />
+                              <span>Giao Phiếu Củng Cố Cấu Trúc</span>
+                            </button>
+                          ) : null}
                           <button
                             type="button"
                             onClick={() => void handleSavePopoverToCommentBank()}
@@ -1768,6 +1944,147 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
           </div>
         </div>
       ) : null}
+
+      {/* ===================== SUBTAB 4: STRUCTURE CLINIC ===================== */}
+      {!loading && subTab === 'clinic' ? (
+        <Suspense
+          fallback={
+            <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center text-xs text-slate-500">
+              Đang tải Phòng khám Cấu trúc &amp; Đặt câu...
+            </div>
+          }
+        >
+          <TeacherStructureClinicTab
+            teacherId={teacherId}
+            classes={classes}
+            classMembers={classMembers}
+            students={students}
+            selectedClassId={selectedClassId}
+            selectedTrack={selectedTrack}
+            prefillDraft={clinicPrefillDraft}
+            onPrefillConsumed={() => setClinicPrefillDraft(null)}
+            onPendingCountChange={setClinicPendingCount}
+            onNotify={onNotify}
+          />
+        </Suspense>
+      ) : null}
+
+      {/* ===================== QUICK ASSIGN CLINIC FROM POPOVER MODAL ===================== */}
+      <Modal
+        open={Boolean(clinicQuickAssignState?.open)}
+        onClose={() => setClinicQuickAssignState(null)}
+        title={`Giao Phiếu Củng Cố Cấu Trúc cho ${clinicQuickAssignState?.studentName ?? 'Học sinh'}`}
+        maxWidthClass="max-w-xl"
+      >
+        {clinicQuickAssignState ? (
+          <div className="space-y-3.5">
+            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs space-y-1">
+              <div className="font-bold text-rose-800">
+                Đoạn lỗi đã bôi màu [{clinicQuickAssignState.tagCode}]:
+              </div>
+              <div className="font-semibold text-rose-950">
+                &quot;{clinicQuickAssignState.selectedText}&quot;
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Lời nhắn cá nhân gửi kèm đầu bài cho {clinicQuickAssignState.studentName}
+              </label>
+              <textarea
+                rows={2}
+                value={clinicQuickAssignState.personalNote}
+                onChange={(e) =>
+                  setClinicQuickAssignState((prev) =>
+                    prev ? { ...prev, personalNote: e.target.value } : prev
+                  )
+                }
+                className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <div className="text-xs font-bold text-slate-800">
+                Chọn nhanh Phiếu có sẵn để giao ngay:
+              </div>
+              {clinicQuickAssignState.loadingClinics ? (
+                <div className="text-xs text-slate-500 py-3">Đang tải danh sách phiếu...</div>
+              ) : clinicQuickAssignState.clinics.length > 0 ? (
+                <div className="space-y-2 max-h-48 overflow-y-auto">
+                  {clinicQuickAssignState.clinics.map((c) => (
+                    <div
+                      key={c.id}
+                      className="p-2.5 rounded-xl border border-slate-200 flex items-center justify-between gap-2 bg-slate-50/50"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-slate-900 truncate">
+                          {c.title}
+                        </div>
+                        <div className="text-[11px] font-mono text-indigo-700 truncate">
+                          {c.target_structure}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={Boolean(clinicQuickAssignState.assigningId)}
+                        onClick={() => void handleConfirmQuickAssignClinic(c)}
+                        className="px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold shrink-0 disabled:opacity-50"
+                      >
+                        {clinicQuickAssignState.assigningId === c.id
+                          ? 'Đang giao...'
+                          : 'Giao phiếu này'}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="p-3 rounded-xl bg-teal-50 border border-teal-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="text-teal-900">
+                    Chưa có phiếu nào — Nạp &amp; giao ngay bài mẫu <b>be in the (best) interests of</b>?
+                  </span>
+                  <button
+                    type="button"
+                    disabled={Boolean(clinicQuickAssignState.assigningId)}
+                    onClick={() => void handleSeedAndAssignFromPopover()}
+                    className="px-3 py-1.5 rounded-lg bg-teal-600 text-white font-bold hover:bg-teal-700"
+                  >
+                    Nạp &amp; Giao mẫu ngay
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => {
+                  setClinicPrefillDraft({
+                    studentId: clinicQuickAssignState.studentId,
+                    studentName: clinicQuickAssignState.studentName,
+                    wrongExcerpt: clinicQuickAssignState.selectedText,
+                    suggestedStructure: clinicQuickAssignState.selectedText,
+                    teacherComment: clinicQuickAssignState.comment,
+                    betterSuggestion: clinicQuickAssignState.betterSuggestion,
+                  });
+                  setClinicQuickAssignState(null);
+                  setSubTab('clinic');
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-50 text-indigo-700 hover:bg-indigo-100 text-xs font-bold"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Soạn Phiếu mới từ lỗi này</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setClinicQuickAssignState(null)}
+                className="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold"
+              >
+                Đóng
+              </button>
+            </div>
+          </div>
+        ) : null}
+      </Modal>
 
       {/* ===================== CREATE / EDIT TASK MODAL ===================== */}
       <Modal

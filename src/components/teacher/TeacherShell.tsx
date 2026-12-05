@@ -113,6 +113,9 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
   const [resetDemoOpen, setResetDemoOpen] = useState(false);
   const [selectedClassId, setSelectedClassId] = useState<string | 'all'>('all');
   const [selectedTrack, setSelectedTrack] = useState<AssignmentTrack | 'all'>('all');
+  const [writingInitialSubTab, setWritingInitialSubTab] = useState<
+    'grading' | 'tasks' | 'tags_bank' | 'clinic' | undefined
+  >(undefined);
   const [classManagerOpen, setClassManagerOpen] = useState(false);
   const [demoBusy, setDemoBusy] = useState(false);
   const [confirmResetDemoStudentOpen, setConfirmResetDemoStudentOpen] = useState(false);
@@ -681,6 +684,10 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
                   selectedTrack={selectedTrack}
                   onClearFilters={handleClearGlobalFilters}
                   onNavigateTab={(tab) => setActiveTab(tab)}
+                  onOpenWritingClinic={() => {
+                    setWritingInitialSubTab('clinic');
+                    setActiveTab('writing');
+                  }}
                   onRefresh={() => void loadWorkspace()}
                   onMarkReviewed={handleMarkReviewed}
                   onDeleteSubmission={handleDeleteSingleSubmission}
@@ -864,6 +871,8 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
                   students={workspace.students}
                   selectedClassId={selectedClassId}
                   selectedTrack={selectedTrack}
+                  initialSubTab={writingInitialSubTab}
+                  onSubTabConsumed={() => setWritingInitialSubTab(undefined)}
                   onNotify={(m, t) => onNotify(m, t)}
                 />
               </Suspense>

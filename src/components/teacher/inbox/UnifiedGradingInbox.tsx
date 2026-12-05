@@ -12,6 +12,7 @@ import {
   PenTool,
   RefreshCw,
   ShieldAlert,
+  Stethoscope,
   Trash2,
   Zap,
 } from 'lucide-react';
@@ -26,6 +27,8 @@ import {
   SpeakingTaskRecord,
   SpeedReadingAttemptRecord,
   SpeedReadingTaskRecord,
+  StructureClinicRecord,
+  StructureClinicSubmissionRecord,
   VocabCardRecord,
   WorkspaceSnapshot,
   WritingSubmissionRecord,
@@ -36,6 +39,7 @@ import type { ClassroomProgressStatus, TeacherTab } from '../../../types';
 import { speedReadingService } from '../../../services/modules/speedReadingService';
 import { writingService } from '../../../services/modules/writingService';
 import { speakingService } from '../../../services/modules/speakingService';
+import { structureClinicService } from '../../../services/modules/structureClinicService';
 import { buildStudentHubLink } from '../../../utils/routing';
 import { formatScaledScoreLabel } from '../../../utils/examScoringEngine';
 import { AnalyzedAnswerRow } from '../../../utils/reporting';
@@ -51,6 +55,7 @@ interface UnifiedGradingInboxProps {
   selectedTrack: AssignmentTrack | 'all';
   onClearFilters: () => void;
   onNavigateTab: (tab: TeacherTab) => void;
+  onOpenWritingClinic?: () => void;
   onRefresh: () => void;
   onMarkReviewed: (submissionId: string) => Promise<void>;
   onDeleteSubmission?: (submissionId: string) => Promise<void>;
@@ -67,7 +72,13 @@ interface UnifiedGradingInboxProps {
   onNotify: (msg: string, type?: 'success' | 'info' | 'error') => void;
 }
 
-type InboxSkillType = 'exam' | 'writing' | 'speaking' | 'speed_reading' | 'reading';
+type InboxSkillType =
+  | 'exam'
+  | 'writing'
+  | 'structure_clinic'
+  | 'speaking'
+  | 'speed_reading'
+  | 'reading';
 type InboxFilterChip = 'pending' | 'all' | InboxSkillType;
 
 interface UnifiedInboxRow {
@@ -93,6 +104,11 @@ const SKILL_BADGE_META: Record<
 > = {
   exam: { label: 'Đề thi', icon: FileCheck2, cls: 'bg-slate-100 text-slate-700' },
   writing: { label: 'Writing', icon: PenTool, cls: 'bg-indigo-50 text-indigo-700' },
+  structure_clinic: {
+    label: 'Cấu trúc câu',
+    icon: Stethoscope,
+    cls: 'bg-teal-50 text-teal-800',
+  },
   speaking: { label: 'Speaking', icon: Mic, cls: 'bg-rose-50 text-rose-700' },
   speed_reading: { label: 'Đọc nhanh', icon: Zap, cls: 'bg-amber-50 text-amber-800' },
   reading: { label: 'Đọc sách', icon: BookOpen, cls: 'bg-emerald-50 text-emerald-700' },
@@ -105,6 +121,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
   selectedTrack,
   onClearFilters,
   onNavigateTab,
+  onOpenWritingClinic,
   onRefresh,
   onMarkReviewed,
   onDeleteSubmission,
@@ -132,6 +149,8 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
   const [speedAttempts, setSpeedAttempts] = useState<SpeedReadingAttemptRecord[]>(
     []
   );
+  const [clinics, setClinics] = useState<StructureClinicRecord[]>([]);
+  const [clinicSubs, setClinicSubs] = useState<StructureClinicSubmissionRecord[]>([]);
   const [loadingModules, setLoadingModules] = useState(false);
 
   // Class Matrix selector
@@ -152,7 +171,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
   const loadModuleSubmissions = useCallback(async () => {
     setLoadingModules(true);
     try {
-      const [wRes, spkRes, srTasks, srAtt] = await Promise.all([
+      const [wRes, spkRes, srTasks, srAtt, clinicRes] = await Promise.all([
         writingService.fetchTeacherWritingWorkspace(teacherId).catch(() => ({
           tasks: [],
           submissions: [],
@@ -165,6 +184,10 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
         })),
         speedReadingService.fetchTeacherTasks(teacherId).catch(() => []),
         speedReadingService.fetchTeacherAttempts().catch(() => []),
+        structureClinicService.fetchTeacherClinicsWorkspace(teacherId).catch(() => ({
+          clinics: [],
+          submissions: [],
+        })),
       ]);
       setWritingTasks(wRes.tasks);
       setWritingSubs(wRes.submissions);
@@ -172,6 +195,8 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
       setSpeakingSubs(spkRes.submissions);
       setSpeedTasks(srTasks);
       setSpeedAttempts(srAtt);
+      setClinics(clinicRes.clinics);
+      setClinicSubs(clinicRes.submissions);
     } finally {
       setLoadingModules(false);
     }
@@ -274,6 +299,31 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
       });
     }
 
+    // 2b. Structure Clinics (Writing Studio)
+    const clinicMap = new Map(clinics.map((c) => [c.id, c]));
+    for (const cs of clinicSubs) {
+      const clinic = clinicMap.get(cs.clinic_id);
+      const stu = studentMap.get(cs.student_id);
+      if (!stu || !clinic) continue;
+      out.push({
+        id: `clinic-${cs.id}`,
+        skill: 'structure_clinic',
+        targetTab: 'writing',
+        studentId: stu.id,
+        studentName: stu.name,
+        track: clinic.track,
+        title: `${clinic.target_structure} (${clinic.title})`,
+        submittedAt: cs.submitted_at || cs.updated_at,
+        needsGrading: cs.workflow_status === 'submitted_pending',
+        status: cs.workflow_status,
+        scoreLabel: `${cs.student_sentences?.length ?? 0} câu tự viết · Bài tập ${cs.guided_score_correct}/${cs.guided_score_total}`,
+        warningLabel:
+          (cs.anti_cheat_telemetry?.blocked_paste_count ?? 0) > 0
+            ? `Chặn Paste ${cs.anti_cheat_telemetry.blocked_paste_count}x`
+            : null,
+      });
+    }
+
     // 3. Speaking & Shadowing
     const spkTaskMap = new Map(speakingTasks.map((t) => [t.id, t]));
     for (const sp of speakingSubs) {
@@ -372,6 +422,8 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
     speakingSubs,
     speedTasks,
     speedAttempts,
+    clinics,
+    clinicSubs,
     studentMap,
   ]);
 
@@ -429,7 +481,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
 
   interface MatrixTaskColumn {
     key: string;
-    skill: 'exam' | 'writing' | 'speaking' | 'speed_reading';
+    skill: 'exam' | 'writing' | 'structure_clinic' | 'speaking' | 'speed_reading';
     title: string;
     dueAt?: string | null;
     getCell: (studentId: string) => {
@@ -519,6 +571,36 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
       });
     }
 
+    // Structure Clinics
+    for (const sc of clinics) {
+      if (sc.status !== 'published') continue;
+      if (!isTaskForClass(sc.target_class_ids, sc.assigned_student_ids)) continue;
+      const dueMs = sc.due_at ? new Date(sc.due_at).getTime() : NaN;
+      cols.push({
+        key: `sc-${sc.id}`,
+        skill: 'structure_clinic',
+        title: `Cấu trúc: ${sc.target_structure}`,
+        dueAt: sc.due_at,
+        getCell: (studentId) => {
+          const sub = clinicSubs.find(
+            (s) => s.clinic_id === sc.id && s.student_id === studentId
+          );
+          const status: ClassroomProgressStatus = sub
+            ? sub.workflow_status
+            : 'not_started';
+          const overdue =
+            !Number.isNaN(dueMs) &&
+            nowMs > dueMs &&
+            (status === 'not_started' || status === 'needs_redo');
+          return {
+            status,
+            label: sub ? `${sub.student_sentences?.length ?? 0} câu` : '',
+            overdue,
+          };
+        },
+      });
+    }
+
     // Speaking
     for (const spk of speakingTasks) {
       if (spk.status !== 'published') continue;
@@ -588,6 +670,8 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
     speakingSubs,
     speedTasks,
     speedAttempts,
+    clinics,
+    clinicSubs,
   ]);
 
   const handleCopyMatrixZaloReminder = async () => {
@@ -745,6 +829,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
                 { id: 'all', label: `Tất cả (${contextFilteredRows.length})` },
                 { id: 'exam', label: 'Đề thi' },
                 { id: 'writing', label: 'Writing' },
+                { id: 'structure_clinic', label: 'Cấu trúc câu' },
                 { id: 'speaking', label: 'Speaking' },
                 { id: 'speed_reading', label: 'Đọc nhanh' },
                 { id: 'reading', label: 'Đọc mở rộng' },
@@ -877,6 +962,11 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
                             if (row.examRawStatus === 'submitted') {
                               void onMarkReviewed(row.examSubmissionId);
                             }
+                          } else if (
+                            row.skill === 'structure_clinic' &&
+                            onOpenWritingClinic
+                          ) {
+                            onOpenWritingClinic();
                           } else {
                             onNavigateTab(row.targetTab);
                           }

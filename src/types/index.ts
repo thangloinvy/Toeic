@@ -12,6 +12,7 @@ import type {
 } from './classTrack';
 export * from './classTrack';
 export * from './examFormats';
+export * from './structureClinic';
 import type {
   QuestionFormat,
   QuestionSkillSection,

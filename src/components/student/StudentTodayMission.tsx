@@ -11,11 +11,13 @@ import {
   PenTool,
   RotateCcw,
   Sparkles,
+  Stethoscope,
   Zap,
 } from 'lucide-react';
 import {
   StudentHubAssignmentItem,
   StudentSpeakingHubTaskItem,
+  StudentStructureClinicItem,
   StudentWritingHubTaskItem,
   SpeedReadingAttemptRecord,
   SpeedReadingTaskRecord,
@@ -23,6 +25,7 @@ import {
 import { writingService } from '../../services/modules/writingService';
 import { speakingService } from '../../services/modules/speakingService';
 import { speedReadingService } from '../../services/modules/speedReadingService';
+import { structureClinicService } from '../../services/modules/structureClinicService';
 
 interface StudentTodayMissionProps {
   studentId: string;
@@ -32,6 +35,7 @@ interface StudentTodayMissionProps {
   dueVocabCount: number;
   activeErrorCount: number;
   onOpenExam: (code: string, options?: { preview?: boolean }) => void;
+  onOpenStructureClinic?: (clinicId: string) => void;
   onSelectTab: (
     tab:
       | 'assignments'
@@ -47,7 +51,7 @@ interface StudentTodayMissionProps {
 
 interface MissionItem {
   id: string;
-  kind: 'exam' | 'writing' | 'speaking' | 'speed_reading';
+  kind: 'exam' | 'writing' | 'structure_clinic' | 'speaking' | 'speed_reading';
   title: string;
   dueAt: string | null;
   note?: string | null;
@@ -61,6 +65,11 @@ const KIND_BADGE: Record<
 > = {
   exam: { label: 'Đề thi', icon: FileCheck2, cls: 'bg-slate-100 text-slate-700' },
   writing: { label: 'Writing', icon: PenTool, cls: 'bg-indigo-50 text-indigo-700' },
+  structure_clinic: {
+    label: 'Cấu trúc câu',
+    icon: Stethoscope,
+    cls: 'bg-teal-50 text-teal-800',
+  },
   speaking: { label: 'Speaking', icon: Mic, cls: 'bg-rose-50 text-rose-700' },
   speed_reading: { label: 'Đọc nhanh', icon: Zap, cls: 'bg-amber-50 text-amber-800' },
 };
@@ -73,9 +82,11 @@ export const StudentTodayMission: React.FC<StudentTodayMissionProps> = ({
   dueVocabCount,
   activeErrorCount,
   onOpenExam,
+  onOpenStructureClinic,
   onSelectTab,
 }) => {
   const [writingTasks, setWritingTasks] = useState<StudentWritingHubTaskItem[]>([]);
+  const [clinicItems, setClinicItems] = useState<StudentStructureClinicItem[]>([]);
   const [speakingTasks, setSpeakingTasks] = useState<StudentSpeakingHubTaskItem[]>([]);
   const [speedTasks, setSpeedTasks] = useState<SpeedReadingTaskRecord[]>([]);
   const [speedAttempts, setSpeedAttempts] = useState<SpeedReadingAttemptRecord[]>(
@@ -95,13 +106,19 @@ export const StudentTodayMission: React.FC<StudentTodayMissionProps> = ({
       speedReadingService
         .getStudentSpeedReadingHub(pin, { isPreview: isPreviewMode, studentId })
         .catch(() => null),
-    ]).then(([wHub, spkHub, srHub]) => {
+      structureClinicService
+        .getStudentStructureClinics(pin, { isPreview: isPreviewMode, studentId })
+        .catch(() => null),
+    ]).then(([wHub, spkHub, srHub, scHub]) => {
       if (!active) return;
       if (wHub) setWritingTasks(wHub.tasks ?? []);
       if (spkHub) setSpeakingTasks(spkHub.tasks ?? []);
       if (srHub) {
         setSpeedTasks(srHub.assigned_tasks ?? []);
         setSpeedAttempts(srHub.attempts ?? []);
+      }
+      if (scHub) {
+        setClinicItems(scHub.clinics ?? []);
       }
     });
     return () => {
@@ -175,6 +192,41 @@ export const StudentTodayMission: React.FC<StudentTodayMissionProps> = ({
       }
     }
 
+    // 2b. Structure Clinics (4-stage sentence clinic)
+    for (const sc of clinicItems) {
+      const st = sc.submission?.workflow_status ?? 'not_started';
+      if (st === 'needs_redo') {
+        redos.push({
+          id: `sc-${sc.id}`,
+          kind: 'structure_clinic',
+          title: `${sc.target_structure} · ${sc.title}`,
+          dueAt: sc.due_at ?? null,
+          note:
+            sc.submission?.teacher_feedback ||
+            sc.teacher_personal_note ||
+            'Giáo viên yêu cầu chỉnh sửa lại câu tự đặt ở Chặng 4.',
+          isRedo: true,
+          onStart: () =>
+            onOpenStructureClinic
+              ? onOpenStructureClinic(sc.id)
+              : onSelectTab('writing'),
+        });
+      } else if (st === 'not_started') {
+        todos.push({
+          id: `sc-${sc.id}`,
+          kind: 'structure_clinic',
+          title: `${sc.target_structure} · ${sc.title}`,
+          dueAt: sc.due_at ?? null,
+          note: sc.teacher_personal_note ?? null,
+          isRedo: false,
+          onStart: () =>
+            onOpenStructureClinic
+              ? onOpenStructureClinic(sc.id)
+              : onSelectTab('writing'),
+        });
+      }
+    }
+
     // 3. Speaking & Shadowing
     for (const sp of speakingTasks) {
       const st = sp.submission?.workflow_status ?? 'not_started';
@@ -228,11 +280,13 @@ export const StudentTodayMission: React.FC<StudentTodayMissionProps> = ({
   }, [
     assignments,
     writingTasks,
+    clinicItems,
     speakingTasks,
     speedTasks,
     speedAttempts,
     isPreviewMode,
     onOpenExam,
+    onOpenStructureClinic,
     onSelectTab,
   ]);
 

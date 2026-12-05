@@ -65,3 +65,17 @@ export function computeDueDateLocalValue(
   }
   return formatLocalDatetimeInput(d);
 }
+
+export function isoToDateTimeLocalInput(iso?: string | null): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return formatLocalDatetimeInput(d);
+}
+
+export function toIsoFromLocalInput(localValue: string): string | null {
+  const trimmed = localValue.trim();
+  if (!trimmed) return null;
+  const d = new Date(trimmed);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+}
