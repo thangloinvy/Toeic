@@ -1,0 +1,523 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlertTriangle,
+  ArrowLeft,
+  CheckCircle2,
+  Clock,
+  Lock,
+  Maximize2,
+  Send,
+  ShieldCheck,
+  ZoomIn,
+} from 'lucide-react';
+import {
+  WRITING_TASK_TYPE_LABELS,
+  WritingSubmissionRecord,
+  WritingTaskRecord,
+} from '../../types';
+import { writingService } from '../../services/modules/writingService';
+import {
+  countWritingWords,
+  detectUsedRequiredItems,
+  evaluateAiIntegrityRisk,
+  isBlockedBeforeInputType,
+} from '../../utils/writingAntiCheat';
+import { ConfirmModal } from '../ui/ConfirmModal';
+import { Modal } from '../ui/Modal';
+
+interface StudentWritingRoomProps {
+  task: WritingTaskRecord;
+  studentId: string;
+  pinCode: string;
+  isPreviewMode?: boolean;
+  onExit: () => void;
+  onSubmitted: (sub: WritingSubmissionRecord) => void;
+  onNotify?: (msg: string, type?: 'success' | 'info' | 'error') => void;
+}
+
+function getWritingDraftKey(taskId: string, studentId: string): string {
+  return `toeic_writing_draft_${taskId}_${studentId}`;
+}
+
+export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
+  task,
+  studentId,
+  pinCode,
+  isPreviewMode = false,
+  onExit,
+  onSubmitted,
+  onNotify,
+}) => {
+  const [essayText, setEssayText] = useState<string>(() => {
+    if (isPreviewMode || typeof window === 'undefined') return '';
+    try {
+      const saved = window.localStorage.getItem(getWritingDraftKey(task.id, studentId));
+      return saved ? String(JSON.parse(saved).text ?? '') : '';
+    } catch {
+      return '';
+    }
+  });
+
+  const [zoomChartOpen, setZoomChartOpen] = useState(false);
+  const [confirmSubmitOpen, setConfirmSubmitOpen] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [pasteAlertBanner, setPasteAlertBanner] = useState<string | null>(null);
+
+  // Timer state
+  const [elapsedSec, setElapsedSec] = useState(0);
+  const totalLimitSec = task.time_limit_minutes ? task.time_limit_minutes * 60 : null;
+
+  // Anti-cheat & AI telemetry refs
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const keystrokesRef = useRef(0);
+  const backspacesRef = useRef(0);
+  const blockedPastesRef = useRef(0);
+  const burstInsertsRef = useRef(0);
+  const tabSwitchesRef = useRef(0);
+  const awaySecRef = useRef(0);
+  const hiddenAtRef = useRef<number | null>(null);
+  const lastTextLenRef = useRef(essayText.length);
+  const wordsAtMinuteStartRef = useRef(countWritingWords(essayText));
+  const wpmBucketsRef = useRef<Array<{ minute: number; wpm: number; words: number }>>([]);
+  const [blockedPasteCountUI, setBlockedPasteCountUI] = useState(0);
+
+  // Elapsed clock & 60s WPM buckets
+  useEffect(() => {
+    const interval = window.setInterval(() => {
+      if (document.hidden) {
+        awaySecRef.current += 1;
+        return;
+      }
+      setElapsedSec((prev) => {
+        const next = prev + 1;
+        if (next > 0 && next % 60 === 0) {
+          const curWords = countWritingWords(textareaRef.current?.value ?? '');
+          const delta = Math.max(0, curWords - wordsAtMinuteStartRef.current);
+          wordsAtMinuteStartRef.current = curWords;
+          wpmBucketsRef.current.push({
+            minute: Math.round(next / 60),
+            wpm: delta,
+            words: curWords,
+          });
+        }
+        return next;
+      });
+    }, 1000);
+    return () => window.clearInterval(interval);
+  }, []);
+
+  // Tab switch tracking
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.hidden) {
+        tabSwitchesRef.current += 1;
+        hiddenAtRef.current = Date.now();
+      } else if (hiddenAtRef.current) {
+        hiddenAtRef.current = null;
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, []);
+
+  // Native beforeinput listener to block browser/OS replacement & paste tools reliably
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el || !task.strict_no_paste) return;
+
+    const handleNativeBeforeInput = (e: Event) => {
+      const inputEvt = e as InputEvent;
+      if (isBlockedBeforeInputType(inputEvt.inputType)) {
+        e.preventDefault();
+        blockedPastesRef.current += 1;
+        setBlockedPasteCountUI(blockedPastesRef.current);
+        setPasteAlertBanner(
+          'Cảnh báo: Phòng thi khóa cứng Paste / Drop / Tự động thay thế văn bản từ ngoài!'
+        );
+        onNotify?.('Đã chặn Paste văn bản từ ngoài vào bài thi!', 'error');
+      }
+    };
+
+    el.addEventListener('beforeinput', handleNativeBeforeInput);
+    return () => el.removeEventListener('beforeinput', handleNativeBeforeInput);
+  }, [task.strict_no_paste, onNotify]);
+
+  // Auto-save to localStorage every 3 seconds (Zero-Write in Preview Mode)
+  useEffect(() => {
+    if (isPreviewMode) return;
+    const t = window.setTimeout(() => {
+      try {
+        window.localStorage.setItem(
+          getWritingDraftKey(task.id, studentId),
+          JSON.stringify({ text: essayText, savedAt: new Date().toISOString() })
+        );
+      } catch {
+        // ignore quota errors
+      }
+    }, 3000);
+    return () => window.clearTimeout(t);
+  }, [essayText, task.id, studentId, isPreviewMode]);
+
+  const wordCount = useMemo(() => countWritingWords(essayText), [essayText]);
+  const usedRequiredIds = useMemo(
+    () => detectUsedRequiredItems(essayText, task.required_items ?? []),
+    [essayText, task.required_items]
+  );
+
+  const triggerBlockedPaste = () => {
+    blockedPastesRef.current += 1;
+    setBlockedPasteCountUI(blockedPastesRef.current);
+    setPasteAlertBanner(
+      `Đã chặn hành vi Paste/Kéo thả từ bên ngoài (${blockedPastesRef.current} lần). Em hãy tự gõ từng chữ nhé!`
+    );
+    onNotify?.('Không được phép Paste văn bản vào khung viết!', 'error');
+  };
+
+  const handleConfirmSubmit = async () => {
+    setConfirmSubmitOpen(false);
+    setSubmitting(true);
+
+    // Flush partial final WPM bucket if >10s elapsed in current minute
+    const remSec = elapsedSec % 60;
+    if (remSec >= 10) {
+      const curWords = countWritingWords(essayText);
+      const delta = Math.max(0, curWords - wordsAtMinuteStartRef.current);
+      const estimatedWpm = Math.round((delta / remSec) * 60);
+      wpmBucketsRef.current.push({
+        minute: Math.floor(elapsedSec / 60) + 1,
+        wpm: estimatedWpm,
+        words: curWords,
+      });
+    }
+
+    const totalKeys = keystrokesRef.current;
+    const editRatio =
+      totalKeys > 0
+        ? Number((backspacesRef.current / totalKeys).toFixed(3))
+        : 0;
+
+    const baseTelemetry = {
+      active_typing_seconds: elapsedSec,
+      total_keystrokes: totalKeys,
+      backspace_delete_count: backspacesRef.current,
+      edit_ratio: editRatio,
+      blocked_paste_count: blockedPastesRef.current,
+      burst_insert_events: burstInsertsRef.current,
+      tab_switch_count: tabSwitchesRef.current,
+      away_seconds: awaySecRef.current,
+      wpm_buckets: wpmBucketsRef.current,
+    };
+
+    const risk = evaluateAiIntegrityRisk(baseTelemetry, wordCount);
+
+    try {
+      const saved = await writingService.submitDraft1(
+        {
+          pinCode,
+          taskId: task.id,
+          studentId,
+          draft1Text: essayText.trim(),
+          draft1WordCount: wordCount,
+          usedRequiredItems: usedRequiredIds,
+          telemetry: { ...baseTelemetry, ...risk },
+        },
+        { isPreview: isPreviewMode }
+      );
+
+      if (!isPreviewMode) {
+        try {
+          window.localStorage.removeItem(getWritingDraftKey(task.id, studentId));
+        } catch {
+          // ignore
+        }
+      }
+
+      onNotify?.(
+        isPreviewMode
+          ? 'Đã nộp thử Draft 1 thành công (Preview Zero-Write).'
+          : 'Đã nộp bài Writing (Draft 1) thành công! Chờ giáo viên chấm 7 mã màu nhé.',
+        'success'
+      );
+      onSubmitted(saved);
+    } catch (err) {
+      onNotify?.(
+        err instanceof Error ? err.message : 'Không thể nộp bài Writing.',
+        'error'
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const remainingSec =
+    totalLimitSec !== null ? Math.max(0, totalLimitSec - elapsedSec) : null;
+  const formatClock = (sec: number) => {
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  };
+  const wordTargetReached = wordCount >= task.min_words;
+
+  return (
+    <div className="space-y-4">
+      {/* Top Bar */}
+      <div className="bg-white border border-slate-200 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={onExit}
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Thoát</span>
+          </button>
+          <div>
+            <h2 className="text-sm sm:text-base font-extrabold text-slate-900">
+              {task.title}
+            </h2>
+            <div className="text-[11px] text-slate-500">
+              {WRITING_TASK_TYPE_LABELS[task.task_type]} • Yêu cầu tối thiểu {task.min_words} từ
+            </div>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          {task.strict_no_paste && (
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-50 border border-rose-200 text-[11px] font-bold text-rose-800">
+              <Lock className="w-3 h-3" />
+              Khóa Paste {blockedPasteCountUI > 0 ? `(Đã chặn ${blockedPasteCountUI}x)` : '100%'}
+            </span>
+          )}
+
+          <span
+            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold border tabular-nums ${
+              remainingSec !== null && remainingSec <= 180
+                ? 'bg-rose-50 border-rose-300 text-rose-800'
+                : 'bg-slate-100 border-slate-200 text-slate-800'
+            }`}
+          >
+            <Clock className="w-3.5 h-3.5" />
+            {remainingSec !== null
+              ? `Còn ${formatClock(remainingSec)}`
+              : formatClock(elapsedSec)}
+          </span>
+
+          <button
+            type="button"
+            disabled={submitting || wordCount === 0}
+            onClick={() => setConfirmSubmitOpen(true)}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs sm:text-sm font-bold"
+          >
+            <Send className="w-3.5 h-3.5" />
+            <span>Nộp bài viết</span>
+          </button>
+        </div>
+      </div>
+
+      {pasteAlertBanner && (
+        <div className="p-3 rounded-xl bg-rose-50 border border-rose-300 text-xs font-semibold text-rose-900 flex items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+            {pasteAlertBanner}
+          </span>
+          <button
+            type="button"
+            onClick={() => setPasteAlertBanner(null)}
+            className="underline text-[11px]"
+          >
+            Ẩn
+          </button>
+        </div>
+      )}
+
+      {/* Split-Screen Writing Desk */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+        {/* Left: Prompt + Chart Image + Live Vocabulary Checklist */}
+        <div className="lg:col-span-5 space-y-4 lg:sticky lg:top-[80px]">
+          <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-4 max-h-[calc(100vh-140px)] overflow-y-auto clean-scroll">
+            <div className="space-y-2">
+              <div className="text-[11px] font-bold uppercase tracking-wide text-indigo-700">
+                Đề bài (Prompt)
+              </div>
+              <div className="text-sm text-slate-900 leading-relaxed whitespace-pre-line font-medium">
+                {task.prompt_text}
+              </div>
+              {task.rubric_notes && (
+                <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
+                  <b>Lưu ý từ Giáo viên:</b> {task.rubric_notes}
+                </div>
+              )}
+            </div>
+
+            {task.chart_image_url && (
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-[11px] font-semibold text-slate-600">
+                  <span>Biểu đồ / Hình minh họa Task 1</span>
+                  <button
+                    type="button"
+                    onClick={() => setZoomChartOpen(true)}
+                    className="inline-flex items-center gap-1 text-indigo-600 hover:underline"
+                  >
+                    <ZoomIn className="w-3.5 h-3.5" /> Phóng to
+                  </button>
+                </div>
+                <div
+                  onClick={() => setZoomChartOpen(true)}
+                  className="border border-slate-200 rounded-xl overflow-hidden bg-slate-50 cursor-zoom-in relative group"
+                >
+                  <img
+                    src={task.chart_image_url}
+                    alt="Task 1 Chart"
+                    className="w-full max-h-[260px] object-contain mx-auto"
+                  />
+                  <span className="absolute bottom-2 right-2 p-1.5 rounded-lg bg-slate-900/70 text-white opacity-0 group-hover:opacity-100 transition-opacity">
+                    <Maximize2 className="w-3.5 h-3.5" />
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {/* Required Items Live Checklist */}
+            {task.required_items && task.required_items.length > 0 && (
+              <div className="space-y-2 pt-2 border-t border-slate-100">
+                <div className="flex items-center justify-between text-xs font-bold text-slate-800">
+                  <span>Checklist Từ vựng / Cấu trúc mục tiêu</span>
+                  <span className="text-emerald-700 tabular-nums">
+                    {usedRequiredIds.length}/{task.required_items.length}
+                  </span>
+                </div>
+                <div className="space-y-1.5">
+                  {task.required_items.map((item) => {
+                    const used = usedRequiredIds.includes(item.id);
+                    return (
+                      <div
+                        key={item.id}
+                        className={`px-3 py-2 rounded-xl border text-xs flex items-start gap-2 transition-colors ${
+                          used
+                            ? 'bg-emerald-50 border-emerald-300 text-emerald-950'
+                            : 'bg-slate-50 border-slate-200 text-slate-700'
+                        }`}
+                      >
+                        <CheckCircle2
+                          className={`w-4 h-4 shrink-0 mt-0.5 ${
+                            used ? 'text-emerald-600' : 'text-slate-300'
+                          }`}
+                        />
+                        <div>
+                          <div className="font-bold">{item.phrase}</div>
+                          {item.hint && (
+                            <div className="text-[11px] opacity-80">{item.hint}</div>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Right: Anti-Cheat Writing Area */}
+        <div className="lg:col-span-7 bg-white border border-slate-200 rounded-2xl p-5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
+            <div className="flex items-center gap-2 text-xs text-slate-600">
+              <ShieldCheck className="w-4 h-4 text-indigo-600" />
+              <span>
+                Tắt tự động sửa chính tả &amp; lưu nháp tự động mỗi 3 giây
+              </span>
+            </div>
+            <span
+              className={`px-3 py-1 rounded-full text-xs font-extrabold border tabular-nums ${
+                wordTargetReached
+                  ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
+                  : 'bg-amber-50 text-amber-900 border-amber-200'
+              }`}
+            >
+              {wordCount} / {task.min_words} từ {wordTargetReached ? '✓ Đạt' : ''}
+            </span>
+          </div>
+
+          <textarea
+            ref={textareaRef}
+            rows={18}
+            value={essayText}
+            spellCheck={false}
+            autoCorrect="off"
+            autoCapitalize="off"
+            data-gramm="false"
+            data-gramm_editor="false"
+            data-enable-grammarly="false"
+            onPaste={(e) => {
+              if (task.strict_no_paste) {
+                e.preventDefault();
+                triggerBlockedPaste();
+              }
+            }}
+            onDrop={(e) => {
+              if (task.strict_no_paste) {
+                e.preventDefault();
+                triggerBlockedPaste();
+              }
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Backspace' || e.key === 'Delete') {
+                backspacesRef.current += 1;
+              }
+            }}
+            onChange={(e) => {
+              const nextVal = e.target.value;
+              const diff = nextVal.length - lastTextLenRef.current;
+              lastTextLenRef.current = nextVal.length;
+              keystrokesRef.current += 1;
+
+              // Sudden burst insert detection (> 15 chars in single input tick)
+              if (diff > 15 && task.strict_no_paste) {
+                burstInsertsRef.current += 1;
+                if (diff > 40) {
+                  setPasteAlertBanner(
+                    'Phát hiện chèn chuỗi ký tự dài bất thường — hệ thống đã ghi nhận sự kiện này!'
+                  );
+                }
+              }
+              setEssayText(nextVal);
+            }}
+            placeholder="Bắt đầu viết bài của em tại đây (tuyệt đối không Paste từ nguồn khác)..."
+            className="w-full px-4 py-3 text-sm sm:text-[15px] leading-7 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 text-slate-900"
+          />
+        </div>
+      </div>
+
+      {/* Chart Zoom Modal */}
+      <Modal
+        open={zoomChartOpen}
+        onClose={() => setZoomChartOpen(false)}
+        title="Biểu đồ Task 1 (Phóng to)"
+        maxWidthClass="max-w-4xl"
+      >
+        {task.chart_image_url ? (
+          <img
+            src={task.chart_image_url}
+            alt="Zoomed Task 1 Chart"
+            className="w-full max-h-[75vh] object-contain mx-auto rounded-lg"
+          />
+        ) : null}
+      </Modal>
+
+      {/* Confirm Submit */}
+      <ConfirmModal
+        open={confirmSubmitOpen}
+        title="Xác nhận nộp bài Writing?"
+        message={
+          wordCount < task.min_words
+            ? `Bài viết hiện có ${wordCount} từ (chưa đạt mức tối thiểu ${task.min_words} từ). Em vẫn muốn nộp ngay cho Giáo viên chấm chứ?`
+            : `Bài viết đạt ${wordCount} từ. Sau khi nộp sẽ gửi thẳng lên Bàn chấm 7 mã màu của Giáo viên.`
+        }
+        confirmLabel={submitting ? 'Đang nộp...' : 'Xác nhận nộp'}
+        variant="primary"
+        onConfirm={handleConfirmSubmit}
+        onCancel={() => setConfirmSubmitOpen(false)}
+      />
+    </div>
+  );
+};

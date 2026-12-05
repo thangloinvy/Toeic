@@ -6,6 +6,7 @@ import {
   Edit3,
   FileSpreadsheet,
   MessageSquareShare,
+  PenTool,
   Plus,
   Printer,
   Target,
@@ -28,6 +29,7 @@ import {
 } from 'recharts';
 import {
   AssignmentTrack,
+  DEFAULT_WRITING_ERROR_TAGS,
   DrillPresetConfig,
   ScoreCheckpointRecord,
   SpeedReadingAttemptRecord,
@@ -35,9 +37,11 @@ import {
   TRACK_META,
   ToeicPart,
   WorkspaceSnapshot,
+  WritingSubmissionRecord,
   getClassColorOption,
 } from '../../types';
 import { speedReadingService } from '../../services/modules/speedReadingService';
+import { writingService } from '../../services/modules/writingService';
 import { SpeedReadingProgressChart } from '../speed-reading/SpeedReadingProgressChart';
 import {
   buildStudentOverallZaloReport,
@@ -117,6 +121,9 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
   const [speedReadingAttempts, setSpeedReadingAttempts] = useState<
     SpeedReadingAttemptRecord[]
   >([]);
+  const [writingSubmissions, setWritingSubmissions] = useState<
+    WritingSubmissionRecord[]
+  >([]);
 
   const student =
     workspace.students.find((s) => s.id === selectedStudentId) ?? visibleDefaultPool[0];
@@ -134,6 +141,14 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
       })
       .catch(() => {
         if (active) setSpeedReadingAttempts([]);
+      });
+    writingService
+      .fetchStudentWritingSubmissions(student.id)
+      .then((list) => {
+        if (active) setWritingSubmissions(list);
+      })
+      .catch(() => {
+        if (active) setWritingSubmissions([]);
       });
     return () => {
       active = false;
@@ -204,6 +219,39 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
     });
     return total > 0 ? Math.round((correct / total) * 100) : 0;
   }, [studentSubmissions]);
+
+  const writingTagChartData = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const sub of writingSubmissions) {
+      if (sub.error_summary_counts && Object.keys(sub.error_summary_counts).length > 0) {
+        for (const [k, v] of Object.entries(sub.error_summary_counts)) {
+          counts[k] = (counts[k] ?? 0) + (Number(v) || 0);
+        }
+      } else {
+        for (const ann of sub.annotations ?? []) {
+          counts[ann.tag_code] = (counts[ann.tag_code] ?? 0) + 1;
+        }
+      }
+    }
+    return DEFAULT_WRITING_ERROR_TAGS.map((t) => ({
+      code: t.code,
+      label: `${t.code} · ${t.label}`,
+      count: counts[t.code] ?? 0,
+      color: t.color_hex,
+    }));
+  }, [writingSubmissions]);
+
+  const writingBandHistory = useMemo(() => {
+    return [...writingSubmissions]
+      .filter((s) => typeof s.criteria_scores?.overall_band === 'number')
+      .sort((a, b) => a.updated_at.localeCompare(b.updated_at))
+      .map((s, idx) => ({
+        idx: idx + 1,
+        band: Number(s.criteria_scores.overall_band),
+        status: s.workflow_status,
+        words: s.draft2_word_count ?? s.draft1_word_count,
+      }));
+  }, [writingSubmissions]);
 
   const zaloSummary = useMemo(() => {
     if (!student) return '';
@@ -671,6 +719,75 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
             attempts={speedReadingAttempts}
             title={`Tiến độ Đọc nhanh (WPM & % Hiểu bài) — ${student.name}`}
           />
+        </div>
+      ) : null}
+
+      {/* IELTS Writing Band & 7-Tag Error Frequency */}
+      {student ? (
+        <div className="print-break-inside-avoid bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <PenTool className="w-4 h-4 text-indigo-600" />
+              <h3 className="text-sm font-bold text-slate-900">
+                IELTS Writing: Tiến độ Band & Tần suất 7 Mã lỗi — {student.name}
+              </h3>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+              <span>{writingSubmissions.length} bài đã nộp</span>
+              {writingBandHistory.length > 0 ? (
+                <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 font-bold">
+                  Band gần nhất: {writingBandHistory[writingBandHistory.length - 1].band.toFixed(1)}
+                </span>
+              ) : null}
+            </div>
+          </div>
+
+          {writingSubmissions.length === 0 ? (
+            <p className="text-xs text-slate-500">
+              Học sinh chưa có bài nộp IELTS Writing nào.
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-center">
+              <div className="lg:col-span-2 h-52">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={writingTagChartData} margin={{ top: 8, right: 16, left: -10, bottom: 4 }}>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
+                    <XAxis dataKey="code" tick={{ fontSize: 11, fill: '#334155', fontWeight: 700 }} />
+                    <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#64748b' }} />
+                    <Tooltip
+                      contentStyle={{ borderRadius: '10px', borderColor: '#e2e8f0', fontSize: '12px' }}
+                      formatter={(value) => [`${value} lỗi`, 'Tần suất']}
+                    />
+                    <Bar dataKey="count" radius={[6, 6, 0, 0]} maxBarSize={36}>
+                      {writingTagChartData.map((entry) => (
+                        <Cell key={entry.code} fill={entry.color} />
+                      ))}
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+              <div className="space-y-2">
+                <div className="text-xs font-bold text-slate-700">Lịch sử Band đã chấm</div>
+                {writingBandHistory.length === 0 ? (
+                  <p className="text-xs text-slate-400">Chưa có bài nào được chấm Band.</p>
+                ) : (
+                  <div className="space-y-1.5 max-h-44 overflow-y-auto clean-scroll">
+                    {writingBandHistory.map((item) => (
+                      <div
+                        key={item.idx}
+                        className="flex items-center justify-between px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs"
+                      >
+                        <span className="font-semibold text-slate-700">Bài #{item.idx} ({item.words} từ)</span>
+                        <span className="font-extrabold text-indigo-700 tabular-nums">
+                          Band {item.band.toFixed(1)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
         </div>
       ) : null}
 

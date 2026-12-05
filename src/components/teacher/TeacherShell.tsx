@@ -9,6 +9,11 @@ const TeacherSpeedReadingTab = React.lazy(() =>
     default: m.TeacherSpeedReadingTab,
   }))
 );
+const TeacherWritingStudio = React.lazy(() =>
+  import('../writing/TeacherWritingStudio').then((m) => ({
+    default: m.TeacherWritingStudio,
+  }))
+);
 import {
   BarChart3,
   BookOpen,
@@ -21,6 +26,7 @@ import {
   Layers,
   Link2,
   LogOut,
+  PenTool,
   RotateCcw,
   Sparkles,
   Upload,
@@ -84,6 +90,7 @@ const NAV_ITEMS: Array<{
   { id: 'vocab', label: 'Từ đa nghĩa SRS', shortLabel: 'Từ vựng', icon: Layers },
   { id: 'reading', label: 'Đọc mở rộng', shortLabel: 'Đọc sách', icon: BookOpen },
   { id: 'speed-reading', label: 'Đọc nhanh (Speed Lab)', shortLabel: 'Đọc nhanh', icon: Zap },
+  { id: 'writing', label: 'IELTS Writing Studio', shortLabel: 'Writing', icon: PenTool },
 ];
 
 export const TeacherShell: React.FC<TeacherShellProps> = ({
@@ -850,6 +857,26 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
                 }
               >
                 <TeacherSpeedReadingTab
+                  teacherId={teacher.id}
+                  classes={workspace.classes ?? []}
+                  classMembers={workspace.classMembers ?? []}
+                  students={workspace.students}
+                  selectedClassId={selectedClassId}
+                  selectedTrack={selectedTrack}
+                  onNotify={(m, t) => onNotify(m, t)}
+                />
+              </Suspense>
+            ) : null}
+
+            {activeTab === 'writing' ? (
+              <Suspense
+                fallback={
+                  <div className="bg-white border border-slate-200 rounded-xl p-10 text-center text-sm text-slate-500">
+                    Đang tải IELTS Writing Studio...
+                  </div>
+                }
+              >
+                <TeacherWritingStudio
                   teacherId={teacher.id}
                   classes={workspace.classes ?? []}
                   classMembers={workspace.classMembers ?? []}

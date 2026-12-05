@@ -1,0 +1,2095 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  BookmarkPlus,
+  CheckCircle2,
+  ClipboardCheck,
+  Edit3,
+  FilePlus2,
+  GitCompare,
+  Layers,
+  Lock,
+  MessageSquarePlus,
+  Palette,
+  PenTool,
+  Plus,
+  RotateCcw,
+  Save,
+  Search,
+  ShieldAlert,
+  Sparkles,
+  Tag,
+  Trash2,
+  X,
+} from 'lucide-react';
+import {
+  AssignmentTrack,
+  ClassMemberRecord,
+  ClassRecord,
+  PROGRESS_STATUS_META,
+  StudentRecord,
+  WRITING_TASK_TYPE_LABELS,
+  WritingAnnotation,
+  WritingAssignedRewriteMode,
+  WritingCommentBankItem,
+  WritingCriteriaScores,
+  WritingErrorTagRecord,
+  WritingRequiredItem,
+  WritingRewritePolicy,
+  WritingSubmissionRecord,
+  WritingTaskRecord,
+  WritingTaskStatus,
+  WritingTaskType,
+  WritingTrack,
+} from '../../types';
+import {
+  UpsertWritingTaskInput,
+  writingService,
+} from '../../services/modules/writingService';
+import {
+  BASE64_IMAGE_BLOCK_MESSAGE,
+  computeErrorSummaryCounts,
+  computeIeltsWritingOverallBand,
+  isBlockedBase64ImageUrl,
+  roundToHalfBand,
+} from '../../utils/writingAntiCheat';
+import { WritingIntegrityPanel } from './WritingIntegrityPanel';
+import { WritingRewriteAndDiffView } from './WritingRewriteAndDiffView';
+import { ConfirmModal } from '../ui/ConfirmModal';
+import { Modal } from '../ui/Modal';
+
+interface TeacherWritingStudioProps {
+  teacherId: string;
+  classes: ClassRecord[];
+  classMembers: ClassMemberRecord[];
+  students: StudentRecord[];
+  selectedClassId?: string | 'all';
+  selectedTrack?: AssignmentTrack | 'all';
+  onNotify: (msg: string, type?: 'success' | 'info' | 'error') => void;
+}
+
+type StudioSubTab = 'grading' | 'tasks' | 'tags_bank';
+
+interface SelectionPopoverState {
+  paragraphIdx: number;
+  startOffset: number;
+  endOffset: number;
+  selectedText: string;
+  tagCode: string;
+  comment: string;
+  betterSuggestion: string;
+  mustFix: boolean;
+}
+
+function getParagraphSelectionOffsets(
+  container: HTMLElement,
+  range: Range
+): { startOffset: number; endOffset: number } | null {
+  if (
+    !container.contains(range.startContainer) ||
+    !container.contains(range.endContainer)
+  ) {
+    return null;
+  }
+  const preStart = document.createRange();
+  preStart.selectNodeContents(container);
+  preStart.setEnd(range.startContainer, range.startOffset);
+  const startOffset = preStart.toString().length;
+
+  const preEnd = document.createRange();
+  preEnd.selectNodeContents(container);
+  preEnd.setEnd(range.endContainer, range.endOffset);
+  const endOffset = preEnd.toString().length;
+
+  if (endOffset <= startOffset) return null;
+  return { startOffset, endOffset };
+}
+
+function renderAnnotatedParagraphText(
+  paragraph: string,
+  pIdx: number,
+  annotations: WritingAnnotation[],
+  tagMap: Map<string, WritingErrorTagRecord>,
+  activeAnnotationId: string | null,
+  onSelectAnnotation: (ann: WritingAnnotation) => void
+): React.ReactNode {
+  const list = annotations
+    .filter((a) => a.paragraph_idx === pIdx && a.end_offset > a.start_offset)
+    .sort((a, b) => a.start_offset - b.start_offset || a.end_offset - b.end_offset);
+
+  if (list.length === 0) {
+    return paragraph || '\u00A0';
+  }
+
+  const nodes: React.ReactNode[] = [];
+  let cursor = 0;
+  for (const ann of list) {
+    const start = Math.max(cursor, Math.min(ann.start_offset, paragraph.length));
+    const end = Math.max(start, Math.min(ann.end_offset, paragraph.length));
+    if (start > cursor) {
+      nodes.push(
+        <span key={`plain-${pIdx}-${cursor}`}>{paragraph.slice(cursor, start)}</span>
+      );
+    }
+    if (end > start) {
+      const tag = tagMap.get(ann.tag_code);
+      const color = tag?.color_hex ?? '#2563EB';
+      const isFocused = activeAnnotationId === ann.id;
+      nodes.push(
+        <mark
+          key={ann.id}
+          onClick={(e) => {
+            e.stopPropagation();
+            onSelectAnnotation(ann);
+          }}
+          title={`${ann.tag_code}: ${ann.comment}`}
+          style={{
+            backgroundColor: `${color}26`,
+            borderBottom: `2px solid ${color}`,
+            outline: isFocused ? `2px solid ${color}` : undefined,
+          }}
+          className="cursor-pointer rounded-sm px-0.5 text-slate-900 transition-all"
+        >
+          {paragraph.slice(start, end)}
+        </mark>
+      );
+      cursor = end;
+    }
+  }
+  if (cursor < paragraph.length) {
+    nodes.push(<span key={`tail-${pIdx}-${cursor}`}>{paragraph.slice(cursor)}</span>);
+  }
+  return nodes;
+}
+
+export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
+  teacherId,
+  classes,
+  classMembers,
+  students,
+  selectedClassId = 'all',
+  selectedTrack = 'all',
+  onNotify,
+}) => {
+  const [subTab, setSubTab] = useState<StudioSubTab>('grading');
+  const [loading, setLoading] = useState(true);
+  const [tasks, setTasks] = useState<WritingTaskRecord[]>([]);
+  const [submissions, setSubmissions] = useState<WritingSubmissionRecord[]>([]);
+  const [errorTags, setErrorTags] = useState<WritingErrorTagRecord[]>([]);
+  const [commentBank, setCommentBank] = useState<WritingCommentBankItem[]>([]);
+
+  // Inbox filters
+  const [statusFilter, setStatusFilter] = useState<
+    'all' | 'submitted_pending' | 'needs_redo' | 'completed'
+  >('all');
+  const [inboxQuery, setInboxQuery] = useState('');
+  const [selectedSubId, setSelectedSubId] = useState<string | null>(null);
+
+  // Grading working copy
+  const [draftAnnotations, setDraftAnnotations] = useState<WritingAnnotation[]>([]);
+  const [focusedAnnotationId, setFocusedAnnotationId] = useState<string | null>(null);
+  const [criteriaScores, setCriteriaScores] = useState<WritingCriteriaScores>({
+    task_achievement: 6.0,
+    coherence_cohesion: 6.0,
+    lexical_resource: 6.0,
+    grammar_accuracy: 6.0,
+    overall_band: 6.0,
+  });
+  const [manualOverallOverride, setManualOverallOverride] = useState<boolean>(false);
+  const [teacherOverallFeedback, setTeacherOverallFeedback] = useState('');
+  const [sampleUpgradeText, setSampleUpgradeText] = useState('');
+  const [teacherFinalComment, setTeacherFinalComment] = useState('');
+  const [savingGrade, setSavingGrade] = useState(false);
+  const [showDiffComparison, setShowDiffComparison] = useState(true);
+
+  // Selection annotation popover
+  const [selectionPopover, setSelectionPopover] =
+    useState<SelectionPopoverState | null>(null);
+
+  // Task Modal state
+  const [taskModalOpen, setTaskModalOpen] = useState(false);
+  const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
+  const [tTitle, setTTitle] = useState('');
+  const [tTrack, setTTrack] = useState<WritingTrack>('ielts');
+  const [tType, setTType] = useState<WritingTaskType>('ielts_task2');
+  const [tStatus, setTStatus] = useState<WritingTaskStatus>('published');
+  const [tPrompt, setTPrompt] = useState('');
+  const [tChartUrl, setTChartUrl] = useState('');
+  const [tRubric, setTRubric] = useState('');
+  const [tMinWords, setTMinWords] = useState(250);
+  const [tTimeLimit, setTTimeLimit] = useState<string>('40');
+  const [tRequiredItems, setTRequiredItems] = useState<WritingRequiredItem[]>([]);
+  const [newReqPhrase, setNewReqPhrase] = useState('');
+  const [newReqHint, setNewReqHint] = useState('');
+  const [tStrictNoPaste, setTStrictNoPaste] = useState(true);
+  const [tRewritePolicy, setTRewritePolicy] =
+    useState<WritingRewritePolicy>('teacher_decides');
+  const [tAllowPrefill, setTAllowPrefill] = useState(true);
+  const [tTargetClasses, setTTargetClasses] = useState<string[]>([]);
+  const [tAssignedStudents, setTAssignedStudents] = useState<string[]>([]);
+  const [tDueAt, setTDueAt] = useState('');
+  const [savingTask, setSavingTask] = useState(false);
+  const [deleteTaskTarget, setDeleteTaskTarget] = useState<WritingTaskRecord | null>(
+    null
+  );
+
+  // Tag & Comment bank management state
+  const [editingTag, setEditingTag] = useState<{
+    id?: string;
+    code: string;
+    label: string;
+    description: string;
+    color_hex: string;
+    sort_order: number;
+    is_active: boolean;
+  } | null>(null);
+  const [newBankTagCode, setNewBankTagCode] = useState('GRM');
+  const [newBankTitle, setNewBankTitle] = useState('');
+  const [newBankComment, setNewBankComment] = useState('');
+  const [newBankPattern, setNewBankPattern] = useState('');
+  const [deleteBankTarget, setDeleteBankTarget] =
+    useState<WritingCommentBankItem | null>(null);
+
+  const loadWorkspace = useCallback(async () => {
+    setLoading(true);
+    try {
+      const data = await writingService.fetchTeacherWritingWorkspace(teacherId);
+      setTasks(data.tasks);
+      setSubmissions(data.submissions);
+      setErrorTags(data.errorTags);
+      setCommentBank(data.commentBank);
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : 'Không tải được dữ liệu IELTS Writing.',
+        'error'
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [teacherId, onNotify]);
+
+  useEffect(() => {
+    void loadWorkspace();
+  }, [loadWorkspace]);
+
+  const studentMap = useMemo(
+    () => new Map(students.map((s) => [s.id, s])),
+    [students]
+  );
+  const taskMap = useMemo(() => new Map(tasks.map((t) => [t.id, t])), [tasks]);
+  const tagMap = useMemo(
+    () => new Map(errorTags.map((t) => [t.code, t])),
+    [errorTags]
+  );
+  const activeTags = useMemo(
+    () =>
+      [...errorTags]
+        .filter((t) => t.is_active)
+        .sort((a, b) => a.sort_order - b.sort_order),
+    [errorTags]
+  );
+
+  const classStudentSet = useMemo(() => {
+    if (selectedClassId === 'all') return null;
+    return new Set(
+      classMembers
+        .filter((m) => m.class_id === selectedClassId)
+        .map((m) => m.student_id)
+    );
+  }, [classMembers, selectedClassId]);
+
+  const filteredTasks = useMemo(() => {
+    return tasks.filter((t) => {
+      if (selectedTrack !== 'all' && t.track !== selectedTrack) return false;
+      if (
+        selectedClassId !== 'all' &&
+        t.target_class_ids.length > 0 &&
+        !t.target_class_ids.includes(selectedClassId)
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [tasks, selectedClassId, selectedTrack]);
+
+  const filteredSubmissions = useMemo(() => {
+    const q = inboxQuery.trim().toLowerCase();
+    return submissions.filter((s) => {
+      const task = taskMap.get(s.task_id);
+      const stu = studentMap.get(s.student_id);
+      if (classStudentSet && !classStudentSet.has(s.student_id)) return false;
+      if (selectedTrack !== 'all' && task && task.track !== selectedTrack) {
+        return false;
+      }
+      if (statusFilter !== 'all' && s.workflow_status !== statusFilter) return false;
+      if (q) {
+        const hay = `${stu?.name ?? ''} ${task?.title ?? ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [
+    submissions,
+    taskMap,
+    studentMap,
+    classStudentSet,
+    selectedTrack,
+    statusFilter,
+    inboxQuery,
+  ]);
+
+  const activeSub = useMemo(
+    () =>
+      filteredSubmissions.find((s) => s.id === selectedSubId) ??
+      submissions.find((s) => s.id === selectedSubId) ??
+      filteredSubmissions[0] ??
+      null,
+    [filteredSubmissions, submissions, selectedSubId]
+  );
+
+  const activeTask = activeSub ? taskMap.get(activeSub.task_id) ?? null : null;
+  const activeStudent = activeSub ? studentMap.get(activeSub.student_id) ?? null : null;
+
+  // Hydrate grading working copy whenever activeSub changes
+  useEffect(() => {
+    if (!activeSub) return;
+    setDraftAnnotations(activeSub.annotations ?? []);
+    setFocusedAnnotationId(null);
+    setSelectionPopover(null);
+    const sc = activeSub.criteria_scores ?? {};
+    const ta = sc.task_achievement ?? 6.0;
+    const cc = sc.coherence_cohesion ?? 6.0;
+    const lr = sc.lexical_resource ?? 6.0;
+    const ga = sc.grammar_accuracy ?? 6.0;
+    const autoOverall = computeIeltsWritingOverallBand({
+      task_achievement: ta,
+      coherence_cohesion: cc,
+      lexical_resource: lr,
+      grammar_accuracy: ga,
+    });
+    setCriteriaScores({
+      task_achievement: ta,
+      coherence_cohesion: cc,
+      lexical_resource: lr,
+      grammar_accuracy: ga,
+      overall_band: sc.overall_band ?? autoOverall,
+      scale_10_score: sc.scale_10_score,
+    });
+    setManualOverallOverride(
+      typeof sc.overall_band === 'number' && sc.overall_band !== autoOverall
+    );
+    setTeacherOverallFeedback(activeSub.teacher_overall_feedback ?? '');
+    setSampleUpgradeText(activeSub.sample_upgrade_text ?? '');
+    setTeacherFinalComment(activeSub.teacher_final_comment ?? '');
+  }, [activeSub?.id, activeSub?.updated_at]);
+
+  // Keyboard shortcuts 1-7 when selection popover is open
+  useEffect(() => {
+    if (!selectionPopover) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setSelectionPopover(null);
+        return;
+      }
+      const target = e.target as HTMLElement | null;
+      const isTyping =
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.isContentEditable);
+      if (isTyping) return;
+      const num = Number(e.key);
+      if (num >= 1 && num <= 9 && activeTags[num - 1]) {
+        e.preventDefault();
+        setSelectionPopover((prev) =>
+          prev ? { ...prev, tagCode: activeTags[num - 1].code } : prev
+        );
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selectionPopover, activeTags]);
+
+  const draftSummaryCounts = useMemo(
+    () => computeErrorSummaryCounts(draftAnnotations),
+    [draftAnnotations]
+  );
+
+  const handleParagraphMouseUp = (
+    pIdx: number,
+    e: React.MouseEvent<HTMLDivElement>
+  ) => {
+    const sel = window.getSelection();
+    if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return;
+    const range = sel.getRangeAt(0);
+    const offsets = getParagraphSelectionOffsets(e.currentTarget, range);
+    if (!offsets) return;
+    const paragraphs = (activeSub?.draft1_text ?? '').split('\n');
+    const rawP = paragraphs[pIdx] ?? '';
+    const slice = rawP.slice(offsets.startOffset, offsets.endOffset).trim();
+    if (!slice) return;
+    setSelectionPopover({
+      paragraphIdx: pIdx,
+      startOffset: offsets.startOffset,
+      endOffset: offsets.endOffset,
+      selectedText: slice,
+      tagCode: activeTags[0]?.code ?? 'GRM',
+      comment: '',
+      betterSuggestion: '',
+      mustFix: true,
+    });
+  };
+
+  const handleAddAnnotationFromPopover = () => {
+    if (!selectionPopover) return;
+    if (!selectionPopover.comment.trim()) {
+      onNotify('Vui lòng nhập nhận xét hoặc chọn 1 nhận xét mẫu bên dưới.', 'error');
+      return;
+    }
+    const nextAnn: WritingAnnotation = {
+      id: `ann-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      paragraph_idx: selectionPopover.paragraphIdx,
+      start_offset: selectionPopover.startOffset,
+      end_offset: selectionPopover.endOffset,
+      selected_text: selectionPopover.selectedText,
+      tag_code: selectionPopover.tagCode,
+      comment: selectionPopover.comment.trim(),
+      better_suggestion: selectionPopover.betterSuggestion.trim() || undefined,
+      must_fix: selectionPopover.mustFix,
+    };
+    setDraftAnnotations((prev) => [...prev, nextAnn]);
+    setFocusedAnnotationId(nextAnn.id);
+    setSelectionPopover(null);
+    window.getSelection()?.removeAllRanges();
+  };
+
+  const handleApplyBankComment = async (item: WritingCommentBankItem) => {
+    if (!selectionPopover) return;
+    setSelectionPopover((prev) =>
+      prev
+        ? {
+            ...prev,
+            comment: item.comment_text,
+            betterSuggestion: item.suggested_pattern ?? prev.betterSuggestion,
+          }
+        : prev
+    );
+    setCommentBank((prev) =>
+      prev.map((c) =>
+        c.id === item.id ? { ...c, usage_count: c.usage_count + 1 } : c
+      )
+    );
+    try {
+      await writingService.incrementCommentUsage(item.id, item.usage_count);
+    } catch {
+      // Non-blocking counter increment
+    }
+  };
+
+  const handleSavePopoverToCommentBank = async () => {
+    if (!selectionPopover || !selectionPopover.comment.trim()) {
+      onNotify('Hãy nhập nội dung nhận xét trước khi lưu vào Kho mẫu.', 'error');
+      return;
+    }
+    const shortTitle =
+      selectionPopover.comment.trim().slice(0, 42) +
+      (selectionPopover.comment.trim().length > 42 ? '...' : '');
+    try {
+      const saved = await writingService.upsertCommentBankItem(teacherId, {
+        tag_code: selectionPopover.tagCode,
+        short_title: shortTitle,
+        comment_text: selectionPopover.comment.trim(),
+        suggested_pattern: selectionPopover.betterSuggestion.trim() || null,
+      });
+      setCommentBank((prev) => [saved, ...prev]);
+      onNotify('Đã lưu nhận xét vào Kho mẫu dùng lại 1-click!', 'success');
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : 'Không lưu được vào Kho mẫu.',
+        'error'
+      );
+    }
+  };
+
+  const handleCriterionChange = (
+    key: 'task_achievement' | 'coherence_cohesion' | 'lexical_resource' | 'grammar_accuracy',
+    val: number
+  ) => {
+    const clean = roundToHalfBand(Math.max(0, Math.min(9, val)));
+    setCriteriaScores((prev) => {
+      const updated = { ...prev, [key]: clean };
+      if (!manualOverallOverride) {
+        updated.overall_band = computeIeltsWritingOverallBand(updated);
+      }
+      return updated;
+    });
+  };
+
+  const handleSaveGrade = async (
+    outcome: 'completed' | 'needs_redo',
+    assignedRewriteMode: WritingAssignedRewriteMode
+  ) => {
+    if (!activeSub) return;
+    if (
+      outcome === 'needs_redo' &&
+      assignedRewriteMode === 'flagged_only' &&
+      draftAnnotations.length === 0
+    ) {
+      onNotify(
+        'Hãy bôi màu ít nhất 1 lỗi trong bài trước khi chọn chế độ "Chỉ sửa câu lỗi".',
+        'error'
+      );
+      return;
+    }
+    setSavingGrade(true);
+    try {
+      const updated = await writingService.saveTeacherGrading({
+        submissionId: activeSub.id,
+        annotations: draftAnnotations,
+        criteriaScores,
+        teacherOverallFeedback: teacherOverallFeedback.trim(),
+        sampleUpgradeText: sampleUpgradeText.trim() || null,
+        outcome,
+        assignedRewriteMode,
+        teacherFinalComment: teacherFinalComment.trim() || null,
+      });
+      setSubmissions((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
+      onNotify(
+        outcome === 'completed'
+          ? 'Đã chấm hoàn tất bài Writing!'
+          : 'Đã gửi nhận xét & yêu cầu học sinh viết lại Bản 2.',
+        'success'
+      );
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : 'Lỗi khi lưu kết quả chấm bài.',
+        'error'
+      );
+    } finally {
+      setSavingGrade(false);
+    }
+  };
+
+  // ---------------- Task Modal Helpers ----------------
+  const openCreateTaskModal = () => {
+    setEditingTaskId(null);
+    setTTitle('');
+    setTTrack(
+      selectedTrack === 'ielts' ||
+        selectedTrack === 'thptqg' ||
+        selectedTrack === 'communication'
+        ? selectedTrack
+        : 'ielts'
+    );
+    setTType('ielts_task2');
+    setTStatus('published');
+    setTPrompt('');
+    setTChartUrl('');
+    setTRubric('');
+    setTMinWords(250);
+    setTTimeLimit('40');
+    setTRequiredItems([]);
+    setTStrictNoPaste(true);
+    setTRewritePolicy('teacher_decides');
+    setTAllowPrefill(true);
+    setTTargetClasses(selectedClassId !== 'all' ? [selectedClassId] : []);
+    setTAssignedStudents([]);
+    setTDueAt('');
+    setTaskModalOpen(true);
+  };
+
+  const openEditTaskModal = (task: WritingTaskRecord) => {
+    setEditingTaskId(task.id);
+    setTTitle(task.title);
+    setTTrack(task.track);
+    setTType(task.task_type);
+    setTStatus(task.status);
+    setTPrompt(task.prompt_text);
+    setTChartUrl(task.chart_image_url ?? '');
+    setTRubric(task.rubric_notes ?? '');
+    setTMinWords(task.min_words);
+    setTTimeLimit(task.time_limit_minutes ? String(task.time_limit_minutes) : '');
+    setTRequiredItems(task.required_items ?? []);
+    setTStrictNoPaste(task.strict_no_paste);
+    setTRewritePolicy(task.rewrite_policy);
+    setTAllowPrefill(task.allow_prefill_draft1_on_rewrite);
+    setTTargetClasses(task.target_class_ids ?? []);
+    setTAssignedStudents(task.assigned_student_ids ?? []);
+    setTDueAt(task.due_at ? task.due_at.slice(0, 16) : '');
+    setTaskModalOpen(true);
+  };
+
+  const handleAddRequiredItem = () => {
+    const phrase = newReqPhrase.trim();
+    if (!phrase) return;
+    setTRequiredItems((prev) => [
+      ...prev,
+      {
+        id: `req-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+        phrase,
+        hint: newReqHint.trim() || undefined,
+      },
+    ]);
+    setNewReqPhrase('');
+    setNewReqHint('');
+  };
+
+  const handleSaveTask = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!tTitle.trim() || !tPrompt.trim()) {
+      onNotify('Vui lòng nhập Tiêu đề và Đề bài Writing.', 'error');
+      return;
+    }
+    if (isBlockedBase64ImageUrl(tChartUrl)) {
+      onNotify(BASE64_IMAGE_BLOCK_MESSAGE, 'error');
+      return;
+    }
+    setSavingTask(true);
+    try {
+      const payload: UpsertWritingTaskInput = {
+        id: editingTaskId ?? undefined,
+        title: tTitle.trim(),
+        track: tTrack,
+        task_type: tType,
+        status: tStatus,
+        prompt_text: tPrompt.trim(),
+        chart_image_url: tChartUrl.trim() || null,
+        rubric_notes: tRubric.trim() || null,
+        min_words: Math.max(0, Number(tMinWords) || 0),
+        time_limit_minutes: tTimeLimit.trim() ? Number(tTimeLimit) : null,
+        required_items: tRequiredItems,
+        strict_no_paste: tStrictNoPaste,
+        rewrite_policy: tRewritePolicy,
+        allow_prefill_draft1_on_rewrite: tAllowPrefill,
+        target_class_ids: tTargetClasses,
+        assigned_student_ids: tAssignedStudents,
+        due_at: tDueAt ? new Date(tDueAt).toISOString() : null,
+      };
+      const saved = await writingService.upsertTask(teacherId, payload);
+      setTasks((prev) => {
+        const exists = prev.some((t) => t.id === saved.id);
+        return exists
+          ? prev.map((t) => (t.id === saved.id ? saved : t))
+          : [saved, ...prev];
+      });
+      setTaskModalOpen(false);
+      onNotify(
+        editingTaskId ? 'Đã cập nhật đề Writing.' : 'Đã tạo đề Writing mới.',
+        'success'
+      );
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : 'Không thể lưu đề Writing.',
+        'error'
+      );
+    } finally {
+      setSavingTask(false);
+    }
+  };
+
+  const handleConfirmDeleteTask = async () => {
+    if (!deleteTaskTarget) return;
+    try {
+      await writingService.deleteTask(deleteTaskTarget.id);
+      setTasks((prev) => prev.filter((t) => t.id !== deleteTaskTarget.id));
+      setSubmissions((prev) => prev.filter((s) => s.task_id !== deleteTaskTarget.id));
+      onNotify('Đã xóa đề Writing.', 'info');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Lỗi khi xóa đề.', 'error');
+    } finally {
+      setDeleteTaskTarget(null);
+    }
+  };
+
+  // ---------------- Tag & Comment Bank Handlers ----------------
+  const handleSaveTag = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingTag || !editingTag.code.trim() || !editingTag.label.trim()) return;
+    try {
+      const saved = await writingService.upsertErrorTag(teacherId, editingTag);
+      setErrorTags((prev) => {
+        const idx = prev.findIndex(
+          (t) => t.id === saved.id || t.code === saved.code
+        );
+        if (idx >= 0) {
+          return prev.map((t, i) => (i === idx ? saved : t));
+        }
+        return [...prev, saved].sort((a, b) => a.sort_order - b.sort_order);
+      });
+      setEditingTag(null);
+      onNotify(`Đã lưu mã lỗi ${saved.code}.`, 'success');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Không lưu được mã lỗi.', 'error');
+    }
+  };
+
+  const handleCreateBankItem = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newBankTitle.trim() || !newBankComment.trim()) {
+      onNotify('Vui lòng nhập Tên ngắn và Nội dung nhận xét.', 'error');
+      return;
+    }
+    try {
+      const saved = await writingService.upsertCommentBankItem(teacherId, {
+        tag_code: newBankTagCode,
+        short_title: newBankTitle.trim(),
+        comment_text: newBankComment.trim(),
+        suggested_pattern: newBankPattern.trim() || null,
+      });
+      setCommentBank((prev) => [saved, ...prev]);
+      setNewBankTitle('');
+      setNewBankComment('');
+      setNewBankPattern('');
+      onNotify('Đã thêm nhận xét vào Kho 1-click.', 'success');
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : 'Không thêm được nhận xét mẫu.',
+        'error'
+      );
+    }
+  };
+
+  const handleConfirmDeleteBank = async () => {
+    if (!deleteBankTarget) return;
+    try {
+      await writingService.deleteCommentBankItem(deleteBankTarget.id);
+      setCommentBank((prev) => prev.filter((c) => c.id !== deleteBankTarget.id));
+      onNotify('Đã xóa nhận xét mẫu.', 'info');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Lỗi khi xóa.', 'error');
+    } finally {
+      setDeleteBankTarget(null);
+    }
+  };
+
+  const pendingCount = submissions.filter(
+    (s) => s.workflow_status === 'submitted_pending'
+  ).length;
+  const redoCount = submissions.filter(
+    (s) => s.workflow_status === 'needs_redo'
+  ).length;
+
+  return (
+    <div className="space-y-5">
+      {/* Header + Subtabs */}
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm">
+            <PenTool className="w-5 h-5" />
+          </div>
+          <div>
+            <h1 className="text-lg font-bold text-slate-900">
+              IELTS Writing Studio · Chấm 7 Mã màu & Chống Gian Lận AI
+            </h1>
+            <p className="text-xs text-slate-500">
+              Khóa cứng Paste, theo dõi WPM từng phút, bôi màu trực tiếp trên bài và đối chiếu Bản 1 ↔ Bản 2.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setSubTab('grading')}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-colors ${
+              subTab === 'grading'
+                ? 'bg-indigo-600 text-white'
+                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+            }`}
+          >
+            <ClipboardCheck className="w-3.5 h-3.5" />
+            <span>Bàn chấm bài ({submissions.length})</span>
+            {pendingCount > 0 ? (
+              <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-amber-400 text-slate-950 font-extrabold">
+                {pendingCount}
+              </span>
+            ) : null}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setSubTab('tasks')}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-colors ${
+              subTab === 'tasks'
+                ? 'bg-indigo-600 text-white'
+                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+            }`}
+          >
+            <Layers className="w-3.5 h-3.5" />
+            <span>Đề Writing ({filteredTasks.length})</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setSubTab('tags_bank')}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-colors ${
+              subTab === 'tags_bank'
+                ? 'bg-indigo-600 text-white'
+                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+            }`}
+          >
+            <Palette className="w-3.5 h-3.5" />
+            <span>7 Mã màu & Kho nhận xét</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={openCreateTaskModal}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-600 text-white hover:bg-emerald-700"
+          >
+            <FilePlus2 className="w-3.5 h-3.5" />
+            <span>+ Tạo đề Writing</span>
+          </button>
+        </div>
+      </div>
+
+      {loading ? (
+        <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center text-sm text-slate-500">
+          Đang tải dữ liệu Phòng chấm IELTS Writing...
+        </div>
+      ) : null}
+
+      {/* ===================== SUBTAB 1: GRADING DESK ===================== */}
+      {!loading && subTab === 'grading' ? (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          {/* Left Inbox */}
+          <div className="lg:col-span-4 bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
+            <div className="p-3.5 border-b border-slate-100 space-y-2.5 bg-slate-50">
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={inboxQuery}
+                  onChange={(e) => setInboxQuery(e.target.value)}
+                  placeholder="Tìm tên học sinh hoặc đề bài..."
+                  className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                />
+              </div>
+              <div className="flex flex-wrap gap-1">
+                {(
+                  [
+                    { id: 'all', label: `Tất cả (${submissions.length})` },
+                    { id: 'submitted_pending', label: `Chờ chấm (${pendingCount})` },
+                    { id: 'needs_redo', label: `Đợi sửa (${redoCount})` },
+                    { id: 'completed', label: 'Hoàn thành' },
+                  ] as const
+                ).map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setStatusFilter(f.id)}
+                    className={`px-2 py-1 rounded-lg text-[11px] font-bold transition-colors ${
+                      statusFilter === f.id
+                        ? 'bg-indigo-600 text-white'
+                        : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-100'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="divide-y divide-slate-100 max-h-[75vh] overflow-y-auto clean-scroll">
+              {filteredSubmissions.length === 0 ? (
+                <div className="p-6 text-center text-xs text-slate-500">
+                  Chưa có bài Writing nào trong bộ lọc hiện tại.
+                </div>
+              ) : (
+                filteredSubmissions.map((sub) => {
+                  const stu = studentMap.get(sub.student_id);
+                  const task = taskMap.get(sub.task_id);
+                  const statusMeta = PROGRESS_STATUS_META[sub.workflow_status];
+                  const risk = sub.draft1_telemetry?.ai_risk_level ?? 'low';
+                  const isActive = activeSub?.id === sub.id;
+                  return (
+                    <button
+                      key={sub.id}
+                      type="button"
+                      onClick={() => setSelectedSubId(sub.id)}
+                      className={`w-full text-left p-3.5 transition-colors ${
+                        isActive ? 'bg-indigo-50/70' : 'hover:bg-slate-50'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold text-slate-900 truncate">
+                            {stu?.name ?? 'Học sinh'}
+                          </div>
+                          <div className="text-[11px] text-slate-500 truncate mt-0.5">
+                            {task?.title ?? 'Bài Writing'}
+                          </div>
+                        </div>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold border shrink-0 ${statusMeta.badgeClass}`}
+                        >
+                          {statusMeta.label}
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5 mt-2">
+                        <span
+                          className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                            risk === 'high'
+                              ? 'bg-rose-100 text-rose-800'
+                              : risk === 'medium'
+                                ? 'bg-amber-100 text-amber-800'
+                                : 'bg-emerald-100 text-emerald-800'
+                          }`}
+                        >
+                          <ShieldAlert className="w-3 h-3" />
+                          {risk === 'high'
+                            ? 'AI Đỏ'
+                            : risk === 'medium'
+                              ? 'AI Vàng'
+                              : 'Xanh'}
+                        </span>
+                        <span className="text-[10px] text-slate-500 tabular-nums">
+                          {sub.draft1_word_count} từ
+                        </span>
+                        {sub.criteria_scores?.overall_band !== undefined ? (
+                          <span className="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[10px] font-bold tabular-nums">
+                            Band {sub.criteria_scores.overall_band.toFixed(1)}
+                          </span>
+                        ) : null}
+                        {sub.draft2_text || (sub.flagged_sentence_fixes?.length ?? 0) > 0 ? (
+                          <span className="px-1.5 py-0.5 rounded bg-violet-100 text-violet-800 text-[10px] font-bold">
+                            Đã nộp Bản 2
+                          </span>
+                        ) : null}
+                      </div>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </div>
+
+          {/* Right Grading Workspace */}
+          <div className="lg:col-span-8 space-y-4">
+            {!activeSub || !activeTask ? (
+              <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center text-sm text-slate-500">
+                Chọn 1 bài Writing ở cột bên trái để kiểm tra độ trung thực AI và chấm 7 mã màu.
+              </div>
+            ) : (
+              <>
+                {/* Integrity Panel */}
+                <WritingIntegrityPanel
+                  telemetry={activeSub.draft1_telemetry}
+                  wordCount={activeSub.draft1_word_count}
+                  title={`Trung thực Bản 1 · ${activeStudent?.name ?? 'HS'} — ${activeTask.title}`}
+                />
+
+                {/* Highlight & 7-Color Annotation Desk */}
+                <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                    <div>
+                      <h3 className="text-sm font-bold text-slate-900">
+                        Bôi đen văn bản bên dưới để gắn 1 trong 7 Mã màu lỗi (hoặc nhấn phím 1–7)
+                      </h3>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        Đề bài: <span className="font-medium text-slate-700">{activeTask.prompt_text.slice(0, 140)}{activeTask.prompt_text.length > 140 ? '...' : ''}</span>
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {activeTags.map((t, idx) => (
+                        <span
+                          key={t.code}
+                          style={{
+                            backgroundColor: `${t.color_hex}18`,
+                            color: t.color_hex,
+                            borderColor: `${t.color_hex}40`,
+                          }}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold border"
+                        >
+                          <span className="opacity-70">{idx + 1}.</span>
+                          {t.code} ({draftSummaryCounts[t.code] ?? 0})
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Selectable Essay Paragraphs */}
+                  <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3 text-sm leading-7 text-slate-800 select-text">
+                    {activeSub.draft1_text.split('\n').map((para, pIdx) => (
+                      <div
+                        key={pIdx}
+                        data-p-idx={pIdx}
+                        onMouseUp={(e) => handleParagraphMouseUp(pIdx, e)}
+                        className="min-h-[1.25rem]"
+                      >
+                        {renderAnnotatedParagraphText(
+                          para,
+                          pIdx,
+                          draftAnnotations,
+                          tagMap,
+                          focusedAnnotationId,
+                          (ann) => setFocusedAnnotationId(ann.id)
+                        )}
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Annotation Creation Popover */}
+                  {selectionPopover ? (
+                    <div className="border-2 border-indigo-400 bg-indigo-50/70 rounded-xl p-4 space-y-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="text-xs">
+                          <span className="font-bold text-indigo-900">Đoạn đang chọn: </span>
+                          <span className="italic bg-white px-2 py-0.5 rounded border border-indigo-200 text-slate-800">
+                            "{selectionPopover.selectedText}"
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setSelectionPopover(null)}
+                          className="p-1 text-slate-400 hover:text-slate-700"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+
+                      <div className="flex flex-wrap gap-1.5">
+                        {activeTags.map((tag, idx) => {
+                          const selected = selectionPopover.tagCode === tag.code;
+                          return (
+                            <button
+                              key={tag.code}
+                              type="button"
+                              onClick={() =>
+                                setSelectionPopover((p) =>
+                                  p ? { ...p, tagCode: tag.code } : p
+                                )
+                              }
+                              style={{
+                                backgroundColor: selected
+                                  ? tag.color_hex
+                                  : `${tag.color_hex}18`,
+                                color: selected ? '#fff' : tag.color_hex,
+                                borderColor: tag.color_hex,
+                              }}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold border transition-all"
+                            >
+                              <span>[{idx + 1}]</span>
+                              <span>{tag.code}</span>
+                              <span className="font-normal opacity-90">· {tag.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {/* 1-Click Comment Bank Suggestions */}
+                      {commentBank.filter((c) => c.tag_code === selectionPopover.tagCode)
+                        .length > 0 ? (
+                        <div className="space-y-1">
+                          <div className="text-[11px] font-bold text-slate-600 flex items-center gap-1">
+                            <Sparkles className="w-3 h-3 text-indigo-600" />
+                            Kho nhận xét 1-click ({selectionPopover.tagCode}):
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {commentBank
+                              .filter((c) => c.tag_code === selectionPopover.tagCode)
+                              .map((item) => (
+                                <button
+                                  key={item.id}
+                                  type="button"
+                                  onClick={() => void handleApplyBankComment(item)}
+                                  className="px-2.5 py-1 rounded-lg bg-white border border-indigo-200 text-[11px] font-semibold text-indigo-800 hover:bg-indigo-100"
+                                >
+                                  + {item.short_title}
+                                </button>
+                              ))}
+                          </div>
+                        </div>
+                      ) : null}
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <div>
+                          <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                            Nhận xét chi tiết *
+                          </label>
+                          <textarea
+                            rows={2}
+                            value={selectionPopover.comment}
+                            onChange={(e) =>
+                              setSelectionPopover((p) =>
+                                p ? { ...p, comment: e.target.value } : p
+                              )
+                            }
+                            placeholder="Giải thích ngắn vì sao sai và cách sửa..."
+                            className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                            Cách diễn đạt nâng cấp (tùy chọn)
+                          </label>
+                          <textarea
+                            rows={2}
+                            value={selectionPopover.betterSuggestion}
+                            onChange={(e) =>
+                              setSelectionPopover((p) =>
+                                p ? { ...p, betterSuggestion: e.target.value } : p
+                              )
+                            }
+                            placeholder="VD: mitigate the adverse impacts..."
+                            className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={selectionPopover.mustFix}
+                            onChange={(e) =>
+                              setSelectionPopover((p) =>
+                                p ? { ...p, mustFix: e.target.checked } : p
+                              )
+                            }
+                            className="rounded border-slate-300 text-indigo-600"
+                          />
+                          <span>Bắt buộc sửa (Must-Fix khi học sinh viết lại)</span>
+                        </label>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => void handleSavePopoverToCommentBank()}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                          >
+                            <BookmarkPlus className="w-3.5 h-3.5" />
+                            <span>Lưu vào kho mẫu</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleAddAnnotationFromPopover}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                            <span>Gắn lỗi này</span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ) : null}
+
+                  {/* Existing Annotations List */}
+                  {draftAnnotations.length > 0 ? (
+                    <div className="space-y-2">
+                      <div className="text-xs font-bold text-slate-700">
+                        Danh sách lỗi đã gắn ({draftAnnotations.length})
+                      </div>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                        {draftAnnotations.map((ann) => {
+                          const tag = tagMap.get(ann.tag_code);
+                          const color = tag?.color_hex ?? '#2563EB';
+                          return (
+                            <div
+                              key={ann.id}
+                              className={`border rounded-xl p-2.5 text-xs space-y-1 ${
+                                focusedAnnotationId === ann.id
+                                  ? 'border-indigo-400 bg-indigo-50/40'
+                                  : 'border-slate-200 bg-white'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span
+                                  style={{
+                                    backgroundColor: `${color}18`,
+                                    color,
+                                  }}
+                                  className="px-2 py-0.5 rounded font-bold text-[11px]"
+                                >
+                                  {ann.tag_code} {ann.must_fix ? '· Must-Fix' : ''}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setDraftAnnotations((prev) =>
+                                      prev.filter((x) => x.id !== ann.id)
+                                    )
+                                  }
+                                  className="text-slate-400 hover:text-rose-600"
+                                  title="Xóa thẻ lỗi này"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                              <div className="italic text-slate-600 truncate">
+                                "{ann.selected_text}"
+                              </div>
+                              <div className="text-slate-800">{ann.comment}</div>
+                              {ann.better_suggestion ? (
+                                <div className="text-emerald-700 font-medium">
+                                  → {ann.better_suggestion}
+                                </div>
+                              ) : null}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+
+                {/* Draft 2 Diff Comparison if submitted */}
+                {activeSub.draft2_text ||
+                (activeSub.flagged_sentence_fixes?.length ?? 0) > 0 ? (
+                  <div className="bg-white border border-violet-200 rounded-2xl p-4 shadow-sm space-y-3">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2 text-sm font-bold text-violet-900">
+                        <GitCompare className="w-4 h-4" />
+                        <span>Đối chiếu Bản 1 ↔ Bản 2 của Học sinh</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setShowDiffComparison((v) => !v)}
+                        className="text-xs font-bold text-violet-700 hover:underline"
+                      >
+                        {showDiffComparison ? 'Thu gọn' : 'Mở đối chiếu'}
+                      </button>
+                    </div>
+                    {showDiffComparison ? (
+                      <WritingRewriteAndDiffView
+                        task={activeTask}
+                        submission={activeSub}
+                        errorTags={errorTags}
+                        studentId={activeSub.student_id}
+                        pinCode=""
+                        viewerRole="teacher"
+                        onNotify={onNotify}
+                      />
+                    ) : null}
+                  </div>
+                ) : null}
+
+                {/* 4 IELTS Criteria + Final Verdict */}
+                <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm space-y-4">
+                  <h3 className="text-sm font-bold text-slate-900">
+                    Chấm điểm 4 tiêu chí IELTS (bước 0.5) & Quyết định
+                  </h3>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                    {(
+                      [
+                        { key: 'task_achievement', label: 'Task Ach./Resp.' },
+                        { key: 'coherence_cohesion', label: 'Coherence' },
+                        { key: 'lexical_resource', label: 'Lexical' },
+                        { key: 'grammar_accuracy', label: 'Grammar' },
+                      ] as const
+                    ).map((item) => (
+                      <div key={item.key}>
+                        <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                          {item.label}
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          max={9}
+                          step={0.5}
+                          value={criteriaScores[item.key] ?? 6.0}
+                          onChange={(e) =>
+                            handleCriterionChange(item.key, Number(e.target.value))
+                          }
+                          className="w-full px-2.5 py-1.5 text-sm font-bold border border-slate-200 rounded-lg tabular-nums"
+                        />
+                      </div>
+                    ))}
+                    <div>
+                      <label className="block text-[11px] font-bold text-indigo-700 mb-1">
+                        Overall Band
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        max={9}
+                        step={0.5}
+                        value={criteriaScores.overall_band ?? 6.0}
+                        onChange={(e) => {
+                          setManualOverallOverride(true);
+                          setCriteriaScores((p) => ({
+                            ...p,
+                            overall_band: roundToHalfBand(
+                              Math.max(0, Math.min(9, Number(e.target.value)))
+                            ),
+                          }));
+                        }}
+                        className="w-full px-2.5 py-1.5 text-sm font-extrabold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-lg tabular-nums"
+                      />
+                    </div>
+                  </div>
+
+                  {activeTask.track === 'thptqg' ? (
+                    <div className="max-w-xs">
+                      <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                        Điểm thang 10 (THPT QG)
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        max={10}
+                        step={0.25}
+                        value={criteriaScores.scale_10_score ?? ''}
+                        onChange={(e) =>
+                          setCriteriaScores((p) => ({
+                            ...p,
+                            scale_10_score: e.target.value
+                              ? Number(e.target.value)
+                              : undefined,
+                          }))
+                        }
+                        placeholder="VD: 8.5"
+                        className="w-full px-2.5 py-1.5 text-sm border border-slate-200 rounded-lg tabular-nums"
+                      />
+                    </div>
+                  ) : null}
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        Nhận xét tổng quan Bản 1
+                      </label>
+                      <textarea
+                        rows={3}
+                        value={teacherOverallFeedback}
+                        onChange={(e) => setTeacherOverallFeedback(e.target.value)}
+                        placeholder="Điểm mạnh, điểm cần cải thiện trọng tâm để lên Band..."
+                        className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        Bài mẫu / Đoạn nâng cấp (Band 7.5+ · Tùy chọn)
+                      </label>
+                      <textarea
+                        rows={3}
+                        value={sampleUpgradeText}
+                        onChange={(e) => setSampleUpgradeText(e.target.value)}
+                        placeholder="Viết lại 1 đoạn mẫu để học sinh học cách paraphrase..."
+                        className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl"
+                      />
+                    </div>
+                  </div>
+
+                  {activeSub.draft2_text ||
+                  (activeSub.flagged_sentence_fixes?.length ?? 0) > 0 ? (
+                    <div>
+                      <label className="block text-xs font-bold text-violet-800 mb-1">
+                        Nhận xét chốt sau khi xem Bản 2 (Rewrite Feedback)
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={teacherFinalComment}
+                        onChange={(e) => setTeacherFinalComment(e.target.value)}
+                        placeholder="Đánh giá mức độ tiến bộ của Bản 2 so với Bản 1..."
+                        className="w-full px-3 py-2 text-xs border border-violet-200 rounded-xl"
+                      />
+                    </div>
+                  ) : null}
+
+                  <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                    <button
+                      type="button"
+                      disabled={savingGrade}
+                      onClick={() => void handleSaveGrade('needs_redo', 'flagged_only')}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-amber-300 bg-amber-50 text-amber-900 text-xs font-bold hover:bg-amber-100 disabled:opacity-50"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>Yêu cầu Sửa các câu lỗi</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={savingGrade}
+                      onClick={() => void handleSaveGrade('needs_redo', 'full_essay')}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-orange-300 bg-orange-50 text-orange-900 text-xs font-bold hover:bg-orange-100 disabled:opacity-50"
+                    >
+                      <Edit3 className="w-3.5 h-3.5" />
+                      <span>Yêu cầu Viết lại Toàn bài (Bản 2)</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={savingGrade}
+                      onClick={() => void handleSaveGrade('completed', 'none')}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 disabled:opacity-50"
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      <span>Hoàn thành chấm</span>
+                    </button>
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      ) : null}
+
+      {/* ===================== SUBTAB 2: WRITING TASKS ===================== */}
+      {!loading && subTab === 'tasks' ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {filteredTasks.map((task) => {
+            const subCount = submissions.filter((s) => s.task_id === task.id).length;
+            return (
+              <div
+                key={task.id}
+                className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm flex flex-col justify-between gap-3"
+              >
+                <div className="space-y-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                      {WRITING_TASK_TYPE_LABELS[task.task_type]}
+                    </span>
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                        task.status === 'published'
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : task.status === 'draft'
+                            ? 'bg-slate-100 text-slate-600'
+                            : 'bg-amber-100 text-amber-800'
+                      }`}
+                    >
+                      {task.status === 'published'
+                        ? 'Đang giao'
+                        : task.status === 'draft'
+                          ? 'Nháp'
+                          : 'Lưu trữ'}
+                    </span>
+                  </div>
+                  <h3 className="text-sm font-bold text-slate-900">{task.title}</h3>
+                  <p className="text-xs text-slate-600 line-clamp-3">
+                    {task.prompt_text}
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
+                    <span>Tối thiểu {task.min_words} từ</span>
+                    {task.time_limit_minutes ? (
+                      <span>· {task.time_limit_minutes} phút</span>
+                    ) : null}
+                    {task.strict_no_paste ? (
+                      <span className="inline-flex items-center gap-0.5 text-rose-700 font-semibold">
+                        <Lock className="w-3 h-3" /> Khóa Paste
+                      </span>
+                    ) : null}
+                    <span>· {subCount} bài nộp</span>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                  <button
+                    type="button"
+                    onClick={() => openEditTaskModal(task)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold hover:bg-slate-200"
+                  >
+                    <Edit3 className="w-3.5 h-3.5" />
+                    <span>Sửa</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDeleteTaskTarget(task)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-50 text-rose-700 text-xs font-bold hover:bg-rose-100"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Xóa</span>
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ) : null}
+
+      {/* ===================== SUBTAB 3: 7 TAGS & COMMENT BANK ===================== */}
+      {!loading && subTab === 'tags_bank' ? (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          {/* 7 Tags */}
+          <div className="lg:col-span-5 bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+                <Tag className="w-4 h-4 text-indigo-600" />
+                <span>Bộ 7 Mã màu lỗi Writing</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() =>
+                  setEditingTag({
+                    code: '',
+                    label: '',
+                    description: '',
+                    color_hex: '#0D9488',
+                    sort_order: errorTags.length + 1,
+                    is_active: true,
+                  })
+                }
+                className="text-xs font-bold text-indigo-600 hover:underline"
+              >
+                + Thêm mã mới
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              {errorTags.map((tag) => (
+                <div
+                  key={tag.code}
+                  className="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-slate-200"
+                >
+                  <div className="flex items-start gap-2.5 min-w-0">
+                    <span
+                      style={{ backgroundColor: tag.color_hex }}
+                      className="w-3.5 h-3.5 rounded-full shrink-0 mt-1"
+                    />
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-slate-900">
+                        {tag.code} · {tag.label}
+                        {!tag.is_active ? (
+                          <span className="ml-1.5 text-[10px] text-slate-400">(Ẩn)</span>
+                        ) : null}
+                      </div>
+                      <div className="text-[11px] text-slate-500">
+                        {tag.description}
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setEditingTag({
+                        id: tag.id,
+                        code: tag.code,
+                        label: tag.label,
+                        description: tag.description,
+                        color_hex: tag.color_hex,
+                        sort_order: tag.sort_order,
+                        is_active: tag.is_active,
+                      })
+                    }
+                    className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100"
+                  >
+                    <Edit3 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+
+            {editingTag ? (
+              <form
+                onSubmit={handleSaveTag}
+                className="p-3 rounded-xl bg-slate-50 border border-indigo-200 space-y-2.5"
+              >
+                <div className="text-xs font-bold text-indigo-900">
+                  {editingTag.id ? `Sửa mã ${editingTag.code}` : 'Thêm mã lỗi mới'}
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  <input
+                    type="text"
+                    required
+                    value={editingTag.code}
+                    onChange={(e) =>
+                      setEditingTag((p) =>
+                        p ? { ...p, code: e.target.value.toUpperCase() } : p
+                      )
+                    }
+                    placeholder="Mã (VD: ART)"
+                    className="px-2 py-1.5 text-xs border border-slate-200 rounded-lg font-mono font-bold"
+                  />
+                  <input
+                    type="text"
+                    required
+                    value={editingTag.label}
+                    onChange={(e) =>
+                      setEditingTag((p) => (p ? { ...p, label: e.target.value } : p))
+                    }
+                    placeholder="Tên hiển thị"
+                    className="col-span-2 px-2 py-1.5 text-xs border border-slate-200 rounded-lg"
+                  />
+                </div>
+                <input
+                  type="text"
+                  value={editingTag.description}
+                  onChange={(e) =>
+                    setEditingTag((p) =>
+                      p ? { ...p, description: e.target.value } : p
+                    )
+                  }
+                  placeholder="Mô tả lỗi..."
+                  className="w-full px-2 py-1.5 text-xs border border-slate-200 rounded-lg"
+                />
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="color"
+                      value={editingTag.color_hex}
+                      onChange={(e) =>
+                        setEditingTag((p) =>
+                          p ? { ...p, color_hex: e.target.value } : p
+                        )
+                      }
+                      className="w-7 h-7 rounded border-0 cursor-pointer"
+                    />
+                    <label className="text-xs flex items-center gap-1">
+                      <input
+                        type="checkbox"
+                        checked={editingTag.is_active}
+                        onChange={(e) =>
+                          setEditingTag((p) =>
+                            p ? { ...p, is_active: e.target.checked } : p
+                          )
+                        }
+                      />
+                      <span>Kích hoạt</span>
+                    </label>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setEditingTag(null)}
+                      className="px-2.5 py-1 text-xs rounded-lg bg-white border border-slate-200"
+                    >
+                      Hủy
+                    </button>
+                    <button
+                      type="submit"
+                      className="px-3 py-1 text-xs font-bold rounded-lg bg-indigo-600 text-white"
+                    >
+                      Lưu
+                    </button>
+                  </div>
+                </div>
+              </form>
+            ) : null}
+          </div>
+
+          {/* Comment Bank */}
+          <div className="lg:col-span-7 bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-4">
+            <h3 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+              <MessageSquarePlus className="w-4 h-4 text-indigo-600" />
+              <span>Kho Nhận Xét Nhanh 1-Click ({commentBank.length})</span>
+            </h3>
+
+            <form
+              onSubmit={handleCreateBankItem}
+              className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5"
+            >
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <select
+                  value={newBankTagCode}
+                  onChange={(e) => setNewBankTagCode(e.target.value)}
+                  className="px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg font-bold"
+                >
+                  {errorTags.map((t) => (
+                    <option key={t.code} value={t.code}>
+                      {t.code} · {t.label}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="text"
+                  required
+                  value={newBankTitle}
+                  onChange={(e) => setNewBankTitle(e.target.value)}
+                  placeholder="Tên nút bấm ngắn (VD: Sai hòa hợp chủ-vị)"
+                  className="sm:col-span-2 px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg"
+                />
+              </div>
+              <textarea
+                rows={2}
+                required
+                value={newBankComment}
+                onChange={(e) => setNewBankComment(e.target.value)}
+                placeholder="Nội dung nhận xét đầy đủ chèn vào bài..."
+                className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg"
+              />
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <input
+                  type="text"
+                  value={newBankPattern}
+                  onChange={(e) => setNewBankPattern(e.target.value)}
+                  placeholder="Gợi ý sửa mẫu (tùy chọn)..."
+                  className="flex-1 min-w-[200px] px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg"
+                />
+                <button
+                  type="submit"
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Thêm vào Kho</span>
+                </button>
+              </div>
+            </form>
+
+            <div className="space-y-2 max-h-[55vh] overflow-y-auto clean-scroll">
+              {commentBank.length === 0 ? (
+                <div className="text-xs text-slate-500 text-center py-6">
+                  Chưa có nhận xét mẫu nào. Bạn có thể tạo ở trên hoặc bấm "Lưu vào kho mẫu" ngay khi đang chấm bài.
+                </div>
+              ) : (
+                commentBank.map((item) => {
+                  const tag = tagMap.get(item.tag_code);
+                  return (
+                    <div
+                      key={item.id}
+                      className="p-3 rounded-xl border border-slate-200 flex items-start justify-between gap-3"
+                    >
+                      <div className="space-y-1 min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span
+                            style={{
+                              backgroundColor: `${tag?.color_hex ?? '#2563EB'}18`,
+                              color: tag?.color_hex ?? '#2563EB',
+                            }}
+                            className="px-2 py-0.5 rounded text-[10px] font-bold"
+                          >
+                            {item.tag_code}
+                          </span>
+                          <span className="text-xs font-bold text-slate-900">
+                            {item.short_title}
+                          </span>
+                          <span className="text-[10px] text-slate-400">
+                            · Đã dùng {item.usage_count} lần
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-700">{item.comment_text}</p>
+                        {item.suggested_pattern ? (
+                          <p className="text-[11px] text-emerald-700 font-medium">
+                            Gợi ý: {item.suggested_pattern}
+                          </p>
+                        ) : null}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setDeleteBankTarget(item)}
+                        className="p-1.5 text-slate-400 hover:text-rose-600"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {/* ===================== CREATE / EDIT TASK MODAL ===================== */}
+      <Modal
+        open={taskModalOpen}
+        onClose={() => setTaskModalOpen(false)}
+        title={editingTaskId ? 'Chỉnh sửa Đề IELTS Writing' : 'Tạo Đề IELTS Writing Mới'}
+        subtitle="Ảnh biểu đồ Task 1 chỉ nhận URL ngoài (chặn Base64 để bảo vệ dung lượng Free Tier)."
+        maxWidthClass="max-w-3xl"
+      >
+        <form onSubmit={handleSaveTask} className="space-y-3.5 max-h-[75vh] overflow-y-auto pr-1 clean-scroll">
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">
+              Tiêu đề đề bài *
+            </label>
+            <input
+              type="text"
+              required
+              value={tTitle}
+              onChange={(e) => setTTitle(e.target.value)}
+              placeholder="VD: IELTS Task 2 · Remote Work vs Office"
+              className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Chương trình
+              </label>
+              <select
+                value={tTrack}
+                onChange={(e) => setTTrack(e.target.value as WritingTrack)}
+                className="w-full px-2.5 py-2 text-xs border border-slate-200 rounded-xl bg-white"
+              >
+                <option value="ielts">IELTS</option>
+                <option value="thptqg">THPT Quốc gia</option>
+                <option value="communication">Giao tiếp</option>
+                <option value="general">Tổng hợp</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Dạng bài
+              </label>
+              <select
+                value={tType}
+                onChange={(e) => setTType(e.target.value as WritingTaskType)}
+                className="w-full px-2.5 py-2 text-xs border border-slate-200 rounded-xl bg-white"
+              >
+                <option value="ielts_task1">IELTS Task 1</option>
+                <option value="ielts_task2">IELTS Task 2</option>
+                <option value="paragraph">Đoạn văn ngắn</option>
+                <option value="general_essay">Bài luận tự do</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Số từ tối thiểu
+              </label>
+              <input
+                type="number"
+                min={0}
+                value={tMinWords}
+                onChange={(e) => setTMinWords(Number(e.target.value))}
+                className="w-full px-2.5 py-2 text-xs border border-slate-200 rounded-xl tabular-nums"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Thời gian (phút)
+              </label>
+              <input
+                type="number"
+                min={5}
+                value={tTimeLimit}
+                onChange={(e) => setTTimeLimit(e.target.value)}
+                placeholder="40"
+                className="w-full px-2.5 py-2 text-xs border border-slate-200 rounded-xl tabular-nums"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">
+              Nội dung đề bài (có thể chèn bảng số liệu Markdown) *
+            </label>
+            <textarea
+              rows={4}
+              required
+              value={tPrompt}
+              onChange={(e) => setTPrompt(e.target.value)}
+              placeholder="Nhập đề bài tiếng Anh..."
+              className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Link ảnh biểu đồ ngoài (HTTPS, KHÔNG dùng Base64)
+              </label>
+              <input
+                type="url"
+                value={tChartUrl}
+                onChange={(e) => setTChartUrl(e.target.value)}
+                placeholder="https://..."
+                className={`w-full px-3 py-2 text-xs border rounded-xl ${
+                  isBlockedBase64ImageUrl(tChartUrl)
+                    ? 'border-rose-500 bg-rose-50'
+                    : 'border-slate-200'
+                }`}
+              />
+              {isBlockedBase64ImageUrl(tChartUrl) ? (
+                <p className="text-[11px] text-rose-600 mt-1 flex items-center gap-1">
+                  <AlertTriangle className="w-3 h-3" /> {BASE64_IMAGE_BLOCK_MESSAGE}
+                </p>
+              ) : null}
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Hạn nộp & Trạng thái
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="datetime-local"
+                  value={tDueAt}
+                  onChange={(e) => setTDueAt(e.target.value)}
+                  className="px-2 py-2 text-xs border border-slate-200 rounded-xl"
+                />
+                <select
+                  value={tStatus}
+                  onChange={(e) => setTStatus(e.target.value as WritingTaskStatus)}
+                  className="px-2 py-2 text-xs border border-slate-200 rounded-xl bg-white"
+                >
+                  <option value="published">Đang giao</option>
+                  <option value="draft">Lưu nháp</option>
+                  <option value="archived">Lưu trữ</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">
+              Ghi chú dàn ý / Rubric cho học sinh
+            </label>
+            <input
+              type="text"
+              value={tRubric}
+              onChange={(e) => setTRubric(e.target.value)}
+              placeholder="VD: Dùng đủ 4 đoạn, nêu rõ số liệu nổi bật..."
+              className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl"
+            />
+          </div>
+
+          {/* Required Items Builder */}
+          <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+            <div className="text-xs font-bold text-slate-800">
+              Checklist Từ vựng / Cấu trúc Bắt buộc (Auto-tick live khi HS gõ)
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <input
+                type="text"
+                value={newReqPhrase}
+                onChange={(e) => setNewReqPhrase(e.target.value)}
+                placeholder="Cụm từ bắt buộc (VD: mitigate isolation)"
+                className="flex-1 min-w-[180px] px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg"
+              />
+              <input
+                type="text"
+                value={newReqHint}
+                onChange={(e) => setNewReqHint(e.target.value)}
+                placeholder="Gợi ý nghĩa ngắn..."
+                className="flex-1 min-w-[150px] px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg"
+              />
+              <button
+                type="button"
+                onClick={handleAddRequiredItem}
+                className="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-bold"
+              >
+                + Thêm
+              </button>
+            </div>
+            {tRequiredItems.length > 0 ? (
+              <div className="flex flex-wrap gap-1.5">
+                {tRequiredItems.map((item) => (
+                  <span
+                    key={item.id}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white border border-indigo-200 text-xs font-medium text-indigo-900"
+                  >
+                    <span>{item.phrase}</span>
+                    {item.hint ? (
+                      <span className="text-[10px] text-slate-400">({item.hint})</span>
+                    ) : null}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setTRequiredItems((p) => p.filter((x) => x.id !== item.id))
+                      }
+                      className="text-slate-400 hover:text-rose-600"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            ) : null}
+          </div>
+
+          {/* Anti-cheat & Rewrite Policy */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-xl bg-amber-50/60 border border-amber-200">
+            <div className="space-y-2">
+              <label className="flex items-center gap-2 text-xs font-bold text-slate-800 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={tStrictNoPaste}
+                  onChange={(e) => setTStrictNoPaste(e.target.checked)}
+                />
+                <span>Khóa cứng Paste / Kéo thả / Auto-fill</span>
+              </label>
+              <label className="flex items-center gap-2 text-xs font-bold text-slate-800 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={tAllowPrefill}
+                  onChange={(e) => setTAllowPrefill(e.target.checked)}
+                />
+                <span>Cho phép nút nội bộ "Đưa Bản 1 xuống khung sửa Bản 2"</span>
+              </label>
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Chế độ viết lại mặc định
+              </label>
+              <select
+                value={tRewritePolicy}
+                onChange={(e) =>
+                  setTRewritePolicy(e.target.value as WritingRewritePolicy)
+                }
+                className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg"
+              >
+                <option value="teacher_decides">GV chọn khi chấm</option>
+                <option value="full_essay">Luôn yêu cầu viết lại Toàn bài</option>
+                <option value="flagged_only">Chỉ sửa các câu lỗi</option>
+              </select>
+            </div>
+          </div>
+
+          {/* Class & Student targeting */}
+          {classes.length > 0 ? (
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Giao cho Lớp (bỏ trống = toàn bộ học sinh phù hợp)
+              </label>
+              <div className="flex flex-wrap gap-1.5">
+                {classes
+                  .filter((c) => !c.is_archived)
+                  .map((c) => {
+                    const checked = tTargetClasses.includes(c.id);
+                    return (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() =>
+                          setTTargetClasses((prev) =>
+                            checked ? prev.filter((id) => id !== c.id) : [...prev, c.id]
+                          )
+                        }
+                        className={`px-2.5 py-1 rounded-lg text-xs font-bold border ${
+                          checked
+                            ? 'bg-indigo-600 text-white border-indigo-600'
+                            : 'bg-white text-slate-700 border-slate-200'
+                        }`}
+                      >
+                        {c.name}
+                      </button>
+                    );
+                  })}
+              </div>
+            </div>
+          ) : null}
+
+          <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+            <button
+              type="button"
+              onClick={() => setTaskModalOpen(false)}
+              className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600"
+            >
+              Hủy
+            </button>
+            <button
+              type="submit"
+              disabled={savingTask}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 disabled:opacity-50"
+            >
+              <Save className="w-3.5 h-3.5" />
+              <span>{savingTask ? 'Đang lưu...' : 'Lưu đề Writing'}</span>
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Delete Task Confirm */}
+      <ConfirmModal
+        open={Boolean(deleteTaskTarget)}
+        onCancel={() => setDeleteTaskTarget(null)}
+        onConfirm={() => void handleConfirmDeleteTask()}
+        title="Xóa đề Writing này?"
+        message={`Đề "${deleteTaskTarget?.title ?? ''}" và toàn bộ bài nộp của đề này sẽ bị xóa. Hành động không thể hoàn tác.`}
+        confirmLabel="Xóa đề"
+        variant="danger"
+      />
+
+      {/* Delete Comment Bank Confirm */}
+      <ConfirmModal
+        open={Boolean(deleteBankTarget)}
+        onCancel={() => setDeleteBankTarget(null)}
+        onConfirm={() => void handleConfirmDeleteBank()}
+        title="Xóa nhận xét mẫu?"
+        message={`Xóa mẫu "${deleteBankTarget?.short_title ?? ''}" khỏi kho 1-click?`}
+        confirmLabel="Xóa mẫu"
+        variant="danger"
+      />
+    </div>
+  );
+};

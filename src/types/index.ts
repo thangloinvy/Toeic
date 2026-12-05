@@ -522,6 +522,7 @@ import type {
 
 export * from './reading';
 export * from './speedReading';
+export * from './writing';
 
 export interface WorkspaceSnapshot {
   students: StudentRecord[];
@@ -550,7 +551,8 @@ export type TeacherTab =
   | 'analytics'
   | 'vocab'
   | 'reading'
-  | 'speed-reading';
+  | 'speed-reading'
+  | 'writing';
 
 export const ASSIGNMENT_TYPE_LABELS: Record<AssignmentType, string> = {
   micro_homework: 'Micro-Homework 15p',

@@ -6,6 +6,7 @@ import {
   normalizeLegacyTag,
 } from '../constants/errorTaxonomy';
 import {
+  DEFAULT_WRITING_ERROR_TAGS,
   ErrorBankRecord,
   QuestionRecord,
   ReadingStudentActivityAnswer,
@@ -14,6 +15,7 @@ import {
   ToeicPart,
   VocabCardRecord,
   WorkspaceSnapshot,
+  WritingSubmissionRecord,
 } from '../types';
 import {
   computePartHealthScores,
@@ -144,7 +146,8 @@ interface AnsRow {
 export function buildStudentProgressReport(
   ws: WorkspaceSnapshot,
   studentId: string,
-  manual: AiReportManualInput
+  manual: AiReportManualInput,
+  writingSubmissions: WritingSubmissionRecord[] = []
 ): AiProgressReportResult {
   const student = ws.students.find((s) => s.id === studentId);
   if (!student) throw new Error('Không tìm thấy học sinh.');
@@ -413,6 +416,39 @@ export function buildStudentProgressReport(
     (c) => c.requested_by === 'student' && new Date(c.created_at).getTime() >= recentProposeSince
   );
 
+  // ---------------- IELTS Writing & 7 Mã lỗi ----------------
+  const scopedWriting = writingSubmissions
+    .filter((w) => w.student_id === studentId && (!sinceMs || inRange(w.updated_at)))
+    .sort((a, b) => a.updated_at.localeCompare(b.updated_at));
+  const writingTagTotals: Record<string, number> = {};
+  for (const w of scopedWriting) {
+    if (w.error_summary_counts && Object.keys(w.error_summary_counts).length > 0) {
+      for (const [k, v] of Object.entries(w.error_summary_counts)) {
+        writingTagTotals[k] = (writingTagTotals[k] ?? 0) + (Number(v) || 0);
+      }
+    } else {
+      for (const ann of w.annotations ?? []) {
+        writingTagTotals[ann.tag_code] = (writingTagTotals[ann.tag_code] ?? 0) + 1;
+      }
+    }
+  }
+  const writingBands = scopedWriting
+    .map((w) => w.criteria_scores?.overall_band)
+    .filter((b): b is number => typeof b === 'number');
+  const writingSummary = {
+    total_submissions: scopedWriting.length,
+    completed_count: scopedWriting.filter((w) => w.workflow_status === 'completed').length,
+    needs_redo_count: scopedWriting.filter((w) => w.workflow_status === 'needs_redo').length,
+    band_trend: writingBands,
+    latest_band: writingBands.length > 0 ? writingBands[writingBands.length - 1] : null,
+    high_risk_flags: scopedWriting.filter((w) => w.draft1_telemetry?.ai_risk_level === 'high').length,
+    error_counts_by_tag: DEFAULT_WRITING_ERROR_TAGS.map((t) => ({
+      code: t.code,
+      label: t.label,
+      count: writingTagTotals[t.code] ?? 0,
+    })).filter((x) => x.count > 0),
+  };
+
   // ---------------- Dựng JSON ----------------
   const targetText = `${student.current_listening + student.current_reading} → ${student.target_score}`;
   const sessionLabel = manual.sessionNumber.trim() || '[Số]';
@@ -476,6 +512,7 @@ export function buildStudentProgressReport(
       most_missed_words: missedWords.map((m) => ({ word: m.word, times_missed: m.count, meaning: m.card?.toeic_meaning ?? null })),
     },
     extensive_reading: readingBookReports,
+    ielts_writing: writingSummary,
     teacher_observations: {
       student_self_explanation: manual.studentSelfExplanation.trim() || null,
       listen_vs_read_gap: manual.listenReadGap.trim() || null,
@@ -617,6 +654,28 @@ export function buildStudentProgressReport(
     }
   }
   L.push('');
+
+  if (scopedWriting.length > 0) {
+    L.push('### IELTS Writing & 7 Mã lỗi');
+    L.push(
+      `- Đã nộp: ${writingSummary.total_submissions} bài (Hoàn thành: ${writingSummary.completed_count}, Đợi sửa Bản 2: ${writingSummary.needs_redo_count})${
+        writingSummary.latest_band !== null
+          ? ` | Band gần nhất: ${writingSummary.latest_band.toFixed(1)}`
+          : ''
+      }`
+    );
+    if (writingSummary.error_counts_by_tag.length > 0) {
+      L.push(
+        `- Phân bố lỗi Writing: ${writingSummary.error_counts_by_tag
+          .map((e) => `${e.code} (${e.label}): ${e.count}`)
+          .join(' · ')}`
+      );
+    }
+    if (writingSummary.high_risk_flags > 0) {
+      L.push(`- Cảnh báo trung thực AI (Mức Đỏ): ${writingSummary.high_risk_flags} bài`);
+    }
+    L.push('');
+  }
 
   L.push('## 7. Quan sát định tính trên lớp của GV (Quan trọng nhất)');
   L.push(`- Lý do HS tự giải thích khi chọn sai: ${dash(manual.studentSelfExplanation)}`);
