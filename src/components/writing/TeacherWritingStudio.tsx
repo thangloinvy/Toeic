@@ -62,6 +62,10 @@ import { WritingIntegrityPanel } from './WritingIntegrityPanel';
 import { WritingRewriteAndDiffView } from './WritingRewriteAndDiffView';
 import { ConfirmModal } from '../ui/ConfirmModal';
 import { Modal } from '../ui/Modal';
+import {
+  LucianSelectionAction,
+  LucianSelectionTooltip,
+} from '../ui/lucian';
 
 const TeacherStructureClinicTab = lazy(() =>
   import('./clinic/TeacherStructureClinicTab').then((m) => ({
@@ -161,7 +165,9 @@ function renderAnnotatedParagraphText(
             borderBottom: `2px solid ${color}`,
             outline: isFocused ? `2px solid ${color}` : undefined,
           }}
-          className="cursor-pointer rounded-sm px-0.5 text-slate-900 transition-all"
+          className={`cursor-pointer rounded-sm px-0.5 text-slate-900 transition-all ${
+            isFocused ? 'lucian-hl-mark font-semibold' : ''
+          }`}
         >
           {paragraph.slice(start, end)}
         </mark>
@@ -1171,26 +1177,40 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
                     </div>
                   </div>
 
-                  {/* Selectable Essay Paragraphs */}
-                  <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3 text-sm leading-7 text-slate-800 select-text">
-                    {activeSub.draft1_text.split('\n').map((para, pIdx) => (
-                      <div
-                        key={pIdx}
-                        data-p-idx={pIdx}
-                        onMouseUp={(e) => handleParagraphMouseUp(pIdx, e)}
-                        className="min-h-[1.25rem]"
-                      >
-                        {renderAnnotatedParagraphText(
-                          para,
-                          pIdx,
-                          draftAnnotations,
-                          tagMap,
-                          focusedAnnotationId,
-                          (ann) => setFocusedAnnotationId(ann.id)
-                        )}
-                      </div>
-                    ))}
-                  </div>
+                  {/* Selectable Essay Paragraphs (#220 Floating IELTS Tag Toolbar) */}
+                  <LucianSelectionTooltip
+                    enabled
+                    actions={activeTags.slice(0, 7).map((tag, idx): LucianSelectionAction => ({
+                      id: `tag-${tag.code}`,
+                      label: `[${idx + 1}] ${tag.code}`,
+                      accentHex: tag.color_hex,
+                      onSelect: () => {
+                        setSelectionPopover((prev) =>
+                          prev ? { ...prev, tagCode: tag.code } : prev
+                        );
+                      },
+                    }))}
+                  >
+                    <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3 text-sm leading-7 text-slate-800 select-text">
+                      {activeSub.draft1_text.split('\n').map((para, pIdx) => (
+                        <div
+                          key={pIdx}
+                          data-p-idx={pIdx}
+                          onMouseUp={(e) => handleParagraphMouseUp(pIdx, e)}
+                          className="min-h-[1.25rem]"
+                        >
+                          {renderAnnotatedParagraphText(
+                            para,
+                            pIdx,
+                            draftAnnotations,
+                            tagMap,
+                            focusedAnnotationId,
+                            (ann) => setFocusedAnnotationId(ann.id)
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </LucianSelectionTooltip>
 
                   {/* Annotation Creation Popover */}
                   {selectionPopover ? (

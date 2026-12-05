@@ -5,7 +5,9 @@ import {
   ArrowRight,
   BookOpen,
   CheckCircle2,
+  Copy,
   Eye,
+  Highlighter,
   Lock,
   MessageSquareHeart,
   RotateCcw,
@@ -43,7 +45,14 @@ import {
 } from '../../../utils/sentenceTrapValidator';
 import { StudentFontScaleControl } from '../../student/StudentFontScaleControl';
 import { formatCleanClinicTitle } from '../../../utils/studentUnifiedTasks';
-import { LucianStepper, LucianStepItem } from '../../ui/lucian';
+import {
+  LucianReadingProgressCard,
+  LucianReadingSectionItem,
+  LucianSelectionAction,
+  LucianSelectionTooltip,
+  LucianStepper,
+  LucianStepItem,
+} from '../../ui/lucian';
 
 interface StudentStructureClinicPlayerProps {
   clinic: StudentStructureClinicItem;
@@ -443,6 +452,51 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
     }
   };
 
+  // Stage 1 highlight notes & feedback toast
+  const [savedHighlights, setSavedHighlights] = useState<string[]>([]);
+  const [selectionToast, setSelectionToast] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  const showSelectionToast = (msg: string) => {
+    setSelectionToast(msg);
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => setSelectionToast(null), 2400);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
+
+  const stage1SelectionActions: LucianSelectionAction[] = [
+    {
+      id: 'highlight-evidence',
+      label: 'Tô sáng ghi nhớ',
+      icon: Highlighter,
+      accentHex: '#D6731E',
+      onSelect: (ctx) => {
+        setSavedHighlights((prev) =>
+          prev.includes(ctx.selectedText) ? prev : [...prev, ctx.selectedText]
+        );
+        showSelectionToast('Đã tô sáng cụm cần nhớ!');
+      },
+    },
+    {
+      id: 'copy-text',
+      label: 'Copy',
+      icon: Copy,
+      onSelect: (ctx) => {
+        void navigator.clipboard?.writeText(ctx.selectedText);
+        showSelectionToast('Đã copy cụm cấu trúc!');
+      },
+    },
+  ];
+
   const stagesMeta: Array<{ num: ClinicStage; label: string }> = [
     { num: 1, label: 'Chặng 1 · Giải mã & Kiểm định' },
     { num: 2, label: 'Chặng 2 · Lắp khung câu' },
@@ -620,321 +674,376 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
       {/* ===================== STAGE 1: THEORY + X-RAY + ADAPTIVE MASTERY GATE ===================== */}
       {stage === 1 ? (
         <div className="space-y-6">
-          {/* Core Equation Box */}
-          <div className="bg-linear-to-br from-indigo-50 via-white to-teal-50 border-2 border-indigo-200 rounded-2xl p-5 md:p-7 space-y-3.5 shadow-sm">
-            <div className="text-sm font-extrabold uppercase tracking-wide text-indigo-800">
-              Phương trình Nghĩa Cốt Lõi
-            </div>
-            <div className="text-lg md:text-xl font-bold text-slate-900 leading-relaxed">
-              {clinic.theory_guide.core_meaning_vi}
-            </div>
-            {clinic.theory_guide.core_register_note_vi ? (
-              <div className="text-base md:text-[17px] leading-relaxed text-slate-800 bg-white border border-indigo-200 rounded-xl p-4">
-                💡 <b>Ghi nhớ bản chất:</b> {clinic.theory_guide.core_register_note_vi}
-              </div>
-            ) : null}
-          </div>
-
-          {/* Formulas */}
-          <div className="space-y-4">
-            <h3 className="text-lg md:text-xl font-extrabold text-slate-900 flex items-center gap-2">
-              <Sparkles className="w-5 h-5 text-indigo-600 shrink-0" />
-              <span>Công thức tách mảnh trực quan (Đừng dịch từng chữ!)</span>
-            </h3>
-            <div className="grid grid-cols-1 gap-4">
-              {clinic.theory_guide.formulas.map((f) => (
-                <div
-                  key={f.id}
-                  className="bg-white border-2 border-slate-200 rounded-2xl p-5 md:p-7 space-y-3.5 shadow-xs"
-                >
-                  <div className="text-base md:text-lg font-extrabold text-indigo-800">
-                    {f.label}
-                  </div>
-                  {f.tokens && f.tokens.length > 0 ? (
-                    <div className="flex flex-wrap items-center gap-2">
-                      {f.tokens.map((tok, idx) => (
-                        <span
-                          key={`${f.id}-tok-${idx}`}
-                          className={`px-3.5 py-2 rounded-xl border-2 text-base md:text-lg font-bold ${
-                            TOKEN_STYLE[tok.role] ?? TOKEN_STYLE.anchor
-                          }`}
-                        >
-                          {tok.text}
-                        </span>
-                      ))}
-                    </div>
-                  ) : (
-                    <div className="px-4 py-3 rounded-xl bg-slate-50 border-2 border-slate-200 font-mono text-lg md:text-xl font-semibold text-slate-900">
-                      {f.formula_pattern}
-                    </div>
-                  )}
-                  <p className="text-base md:text-[17px] leading-relaxed text-slate-800">
-                    {f.usage_note_vi}
-                  </p>
-                  <div className="rounded-xl bg-emerald-50 border-2 border-emerald-200 p-4 space-y-1.5">
-                    <div className="text-lg md:text-xl font-semibold text-emerald-950 leading-relaxed">
-                      ✅ {f.good_example_en}
-                    </div>
-                    <div className="text-base leading-relaxed text-emerald-900">
-                      → {f.good_example_vi}
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* X-Ray Mistakes */}
-          {clinic.theory_guide.xray_mistakes.length > 0 ? (
-            <div className="space-y-4">
-              <h3 className="text-lg md:text-xl font-extrabold text-slate-900 flex items-center gap-2">
-                <Stethoscope className="w-5 h-5 text-rose-600 shrink-0" />
-                <span>Soi lỗi X-Ray: Vì sao viết sai &amp; Cách chữa dứt điểm</span>
-              </h3>
-              <div className="space-y-4">
-                {clinic.theory_guide.xray_mistakes.map((x) => (
-                  <div
-                    key={x.id}
-                    className="bg-white border-2 border-slate-200 rounded-2xl p-5 md:p-7 space-y-4 shadow-xs"
-                  >
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      <div className="rounded-xl bg-rose-50/90 border-2 border-rose-200 p-4 md:p-5 space-y-2">
-                        <div className="text-sm font-extrabold text-rose-800">
-                          ❌ Câu dễ mắc bẫy
+          <LucianSelectionTooltip
+            enabled
+            actions={stage1SelectionActions}
+            toastMessage={selectionToast}
+          >
+            <LucianReadingProgressCard
+              title="Bài giảng Bản chất & Kiểm định Chặng 1"
+              subtitle="Bôi đen cụm tiếng Anh bất kỳ để tô sáng ghi nhớ; đọc đến cuối để hoàn thành vòng tiến độ."
+              badge={clinic.cefr_or_band}
+              completionMessage="Tuyệt vời! Em đã đọc hết lý thuyết và sẵn sàng vượt qua Cổng Kiểm định."
+              headerExtra={
+                savedHighlights.length > 0 ? (
+                  <span className="px-2.5 py-1 rounded-full bg-amber-100 border border-amber-300 text-amber-950 text-[12px] font-bold">
+                    Đã tô {savedHighlights.length} cụm
+                  </span>
+                ) : null
+              }
+              sections={(() => {
+                const secs: LucianReadingSectionItem[] = [
+                  {
+                    id: 'core',
+                    label: 'Bản chất',
+                    content: (
+                      <div className="bg-linear-to-br from-indigo-50 via-white to-teal-50 border-2 border-indigo-200 rounded-2xl p-5 md:p-6 space-y-3.5 shadow-sm">
+                        <div className="text-sm font-extrabold uppercase tracking-wide text-indigo-800">
+                          Phương trình Nghĩa Cốt Lõi
                         </div>
-                        <div className="text-[17px] md:text-lg leading-relaxed text-rose-950 font-medium">
-                          {renderWrongSentenceWithStrike(
-                            x.wrong_sentence,
-                            x.highlight_trap
-                          )}
+                        <div className="text-lg md:text-xl font-bold text-slate-900 leading-relaxed">
+                          {clinic.theory_guide.core_meaning_vi}
                         </div>
-                      </div>
-                      <div className="rounded-xl bg-emerald-50/90 border-2 border-emerald-200 p-4 md:p-5 space-y-2">
-                        <div className="text-sm font-extrabold text-emerald-800">
-                          ✅ Sửa chuẩn tự nhiên
-                        </div>
-                        <div className="text-[17px] md:text-lg leading-relaxed text-emerald-950 font-bold">
-                          {x.fixed_sentence}
-                        </div>
-                        {x.alternative_fixed_sentence ? (
-                          <div className="text-base leading-relaxed text-emerald-900 pt-2 border-t border-emerald-200">
-                            <b>Cách 2:</b> {x.alternative_fixed_sentence}
+                        {clinic.theory_guide.core_register_note_vi ? (
+                          <div className="text-base md:text-[17px] leading-relaxed text-slate-800 bg-white border border-indigo-200 rounded-xl p-4">
+                            💡 <b>Ghi nhớ bản chất:</b> {clinic.theory_guide.core_register_note_vi}
+                          </div>
+                        ) : null}
+                        {savedHighlights.length > 0 ? (
+                          <div className="flex flex-wrap gap-2 pt-1">
+                            {savedHighlights.map((snippet, idx) => (
+                              <span
+                                key={`${snippet}-${idx}`}
+                                className="lucian-hl-mark text-[14px] font-bold text-slate-900"
+                              >
+                                {snippet}
+                              </span>
+                            ))}
                           </div>
                         ) : null}
                       </div>
-                    </div>
-                    <div className="text-base leading-relaxed text-slate-900 bg-slate-50 border border-slate-200 rounded-xl p-4">
-                      <b>Giải phẫu lỗi:</b> {x.why_wrong_vi}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          ) : null}
-
-          {/* ADAPTIVE CONCEPT MASTERY GATE (Zero-Guessing Construct Validity Gate) */}
-          <div className="bg-white border-2 border-indigo-300 rounded-2xl p-5 md:p-7 space-y-5 shadow-sm">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4">
-              <div className="space-y-1">
-                <div className="flex items-center gap-2 text-lg md:text-xl font-extrabold text-slate-900">
-                  <ShieldCheck className="w-5 h-5 text-indigo-600 shrink-0" />
-                  <span>Cổng Kiểm định Hiểu sâu (Chống khoanh đại)</span>
-                </div>
-                <p className="text-base text-slate-700 leading-relaxed">
-                  Vượt qua đủ cả {gateState.constructOrder.length || 1} khía cạnh bản chất để mở khóa luyện tập. Nếu chọn sai câu nào, câu đó sẽ khóa ngay và yêu cầu đúng 2 câu mới liên tiếp!
-                </p>
-              </div>
-              {allConstructsMastered ? (
-                <button
-                  type="button"
-                  onClick={() =>
-                    setGateState(
-                      initMasteryGateState(
-                        gatePool,
-                        `${clinic.id}:${student.id}:${Date.now()}`
-                      )
-                    )
-                  }
-                  className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-sm font-bold"
-                >
-                  <RotateCcw className="w-4 h-4" />
-                  <span>Kiểm định lại từ đầu</span>
-                </button>
-              ) : null}
-            </div>
-
-            {/* Construct Mastery Progress Cards */}
-            {gateState.constructOrder.length > 0 ? (
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                {gateState.constructOrder.map((cid) => {
-                  const cs = gateState.constructStatus[cid];
-                  const isCurrent =
-                    currentGateQuestion?.construct_id === cid && !allConstructsMastered;
-                  return (
-                    <div
-                      key={cid}
-                      className={`p-3.5 rounded-xl border-2 space-y-1 transition-all ${
-                        cs.mastered
-                          ? 'bg-emerald-50 border-emerald-400 text-emerald-950'
-                          : isCurrent
-                            ? 'bg-indigo-50 border-indigo-400 text-indigo-950'
-                            : 'bg-slate-50 border-slate-200 text-slate-800'
-                      }`}
-                    >
-                      <div className="text-sm font-extrabold">{cs.construct_label_vi}</div>
-                      <div className="text-sm font-semibold">
-                        {cs.mastered ? (
-                          <span className="text-emerald-800">✅ Đã làm chủ</span>
-                        ) : cs.requiredStreak === 2 ? (
-                          <span className="text-amber-800">
-                            🔁 Đang thử thách lại: Đúng {cs.currentStreak}/2 câu liên tiếp
-                          </span>
-                        ) : isCurrent ? (
-                          <span className="text-indigo-700">⏳ Đang kiểm định...</span>
-                        ) : (
-                          <span className="text-slate-600">Chờ kiểm định</span>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            ) : null}
-
-            {/* Active Question or Mastery Summary */}
-            {allConstructsMastered ? (
-              <div className="rounded-2xl bg-emerald-50 border-2 border-emerald-300 p-5 md:p-6 space-y-3">
-                <div className="flex items-center gap-2 text-lg font-extrabold text-emerald-950">
-                  <CheckCircle2 className="w-6 h-6 text-emerald-600 shrink-0" />
-                  <span>Xuất sắc! Em đã làm chủ đầy đủ bản chất cấu trúc.</span>
-                </div>
-                <p className="text-base text-emerald-900 leading-relaxed">
-                  {gateState.totalMistakes === 0
-                    ? 'Em đã chinh phục sạch sẽ các khía cạnh mà không mắc lỗi nào!'
-                    : `Em đã hoàn tất sau ${gateState.totalAttempts} lượt trả lời (${gateState.totalMistakes} lần rút kinh nghiệm và sửa thành công).`}
-                </p>
-              </div>
-            ) : currentGateQuestion ? (
-              <div className="rounded-2xl border-2 border-slate-200 p-5 md:p-6 space-y-4 bg-slate-50/60">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="px-3 py-1 rounded-lg bg-indigo-100 text-indigo-900 text-sm font-bold">
-                    {currentGateQuestion.construct_label_vi}
-                  </span>
-                  {currentGateQuestion.scenario_en ? (
-                    <span className="text-sm font-mono font-semibold text-slate-700 bg-white px-3 py-1 rounded-lg border border-slate-200">
-                      Tình huống: {currentGateQuestion.scenario_en}
-                    </span>
-                  ) : null}
-                </div>
-
-                <div className="text-base md:text-lg font-bold text-slate-900 leading-relaxed">
-                  {currentGateQuestion.prompt_vi}
-                </div>
-
-                {/* Shuffled Options A/B/C/D */}
-                <div className="space-y-3">
-                  {gateState.displayOptions.map((opt, visIdx) => {
-                    const isPicked =
-                      gateState.lastChosenOriginalIndex === opt.originalIndex;
-                    const locked = gateState.phase !== 'answering';
-                    const isCorrectVisual =
-                      gateState.phase === 'correct_feedback' && isPicked;
-                    const isWrongVisual =
-                      gateState.phase === 'wrong_locked' && isPicked;
-
-                    return (
-                      <button
-                        key={`${currentGateQuestion.id}-vis-${visIdx}`}
-                        type="button"
-                        disabled={locked}
-                        onClick={() => handleSelectGateOption(opt.originalIndex)}
-                        className={`w-full text-left min-h-[54px] px-4 py-3.5 sm:px-5 sm:py-4 rounded-xl border-2 text-base md:text-[17px] leading-relaxed transition-all flex items-start gap-3 ${
-                          isCorrectVisual
-                            ? 'bg-emerald-50 border-emerald-500 text-emerald-950 font-bold'
-                            : isWrongVisual
-                              ? 'bg-rose-50 border-rose-500 text-rose-950 font-semibold'
-                              : locked
-                                ? 'bg-slate-100 border-slate-200 text-slate-500 cursor-not-allowed'
-                                : 'bg-white border-slate-300 text-slate-900 font-medium hover:border-indigo-500 hover:bg-indigo-50/30'
-                        }`}
-                      >
-                        <span
-                          className={`w-7 h-7 rounded-lg flex items-center justify-center text-sm font-extrabold shrink-0 mt-0.5 ${
-                            isCorrectVisual
-                              ? 'bg-emerald-600 text-white'
-                              : isWrongVisual
-                                ? 'bg-rose-600 text-white'
-                                : 'bg-slate-200 text-slate-900'
-                          }`}
-                        >
-                          {OPTION_LETTERS[visIdx] ?? visIdx + 1}
-                        </span>
-                        <span className="flex-1">{opt.text}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {/* Diagnostic Feedback Panels */}
-                {gateState.phase === 'correct_feedback' ? (
-                  <div className="rounded-xl bg-emerald-50 border-2 border-emerald-300 p-4 space-y-3">
-                    <div className="text-base md:text-[17px] leading-relaxed text-emerald-950 font-medium">
-                      ✅ {gateState.lastDiagnosticFeedbackVi}
-                    </div>
-                    <div className="flex justify-end">
-                      <button
-                        type="button"
-                        onClick={handleAdvanceGate}
-                        className="min-h-[48px] inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-base font-bold"
-                      >
-                        <span>Tiếp tục câu kiểm định tiếp theo</span>
-                        <ArrowRight className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
-                ) : null}
-
-                {gateState.phase === 'wrong_locked' ? (
-                  <div className="rounded-xl bg-amber-50 border-2 border-amber-400 p-4 md:p-5 space-y-3.5">
-                    <div className="flex items-start gap-2.5 text-amber-950">
-                      <AlertTriangle className="w-5 h-5 text-amber-700 shrink-0 mt-1" />
-                      <div className="space-y-1.5">
-                        <div className="text-base font-extrabold">
-                          Chẩn đoán lỗi trên phương án em vừa chọn (Câu này đã khóa để chống đoán mò):
+                    ),
+                  },
+                  {
+                    id: 'formulas',
+                    label: 'Công thức màu',
+                    content: (
+                      <div className="space-y-4">
+                        <h3 className="text-lg md:text-xl font-extrabold text-slate-900 flex items-center gap-2">
+                          <Sparkles className="w-5 h-5 text-indigo-600 shrink-0" />
+                          <span>Công thức tách mảnh trực quan (Đừng dịch từng chữ!)</span>
+                        </h3>
+                        <div className="grid grid-cols-1 gap-4">
+                          {clinic.theory_guide.formulas.map((f) => (
+                            <div
+                              key={f.id}
+                              className="bg-white border-2 border-slate-200 rounded-2xl p-5 md:p-6 space-y-3.5 shadow-xs"
+                            >
+                              <div className="text-base md:text-lg font-extrabold text-indigo-800">
+                                {f.label}
+                              </div>
+                              {f.tokens && f.tokens.length > 0 ? (
+                                <div className="flex flex-wrap items-center gap-2">
+                                  {f.tokens.map((tok, idx) => (
+                                    <span
+                                      key={`${f.id}-tok-${idx}`}
+                                      className={`px-3.5 py-2 rounded-xl border-2 text-base md:text-lg font-bold ${
+                                        TOKEN_STYLE[tok.role] ?? TOKEN_STYLE.anchor
+                                      }`}
+                                    >
+                                      {tok.text}
+                                    </span>
+                                  ))}
+                                </div>
+                              ) : (
+                                <div className="px-4 py-3 rounded-xl bg-slate-50 border-2 border-slate-200 font-mono text-lg md:text-xl font-semibold text-slate-900">
+                                  {f.formula_pattern}
+                                </div>
+                              )}
+                              <p className="text-base md:text-[17px] leading-relaxed text-slate-800">
+                                {f.usage_note_vi}
+                              </p>
+                              <div className="rounded-xl bg-emerald-50 border-2 border-emerald-200 p-4 space-y-1.5">
+                                <div className="text-lg md:text-xl font-semibold text-emerald-950 leading-relaxed">
+                                  ✅ {f.good_example_en}
+                                </div>
+                                <div className="text-base leading-relaxed text-emerald-900">
+                                  → {f.good_example_vi}
+                                </div>
+                              </div>
+                            </div>
+                          ))}
                         </div>
-                        <p className="text-base md:text-[17px] leading-relaxed text-slate-900">
-                          {gateState.lastDiagnosticFeedbackVi}
-                        </p>
-                        <p className="text-sm font-bold text-amber-900">
-                          📌 Lưu ý: Khía cạnh này sẽ nâng lên yêu cầu trả lời đúng <b>2 câu mới liên tiếp</b> để chứng minh em thực sự hiểu bài.
-                        </p>
                       </div>
-                    </div>
+                    ),
+                  },
+                ];
 
-                    <div className="flex flex-wrap items-center justify-end gap-3 pt-1">
-                      <button
-                        type="button"
-                        disabled={reflectionLeft > 0}
-                        onClick={handleAdvanceGate}
-                        className={`min-h-[50px] inline-flex items-center gap-2 px-5 py-3 rounded-xl text-base font-bold transition-all ${
-                          reflectionLeft > 0
-                            ? 'bg-slate-200 text-slate-600 cursor-not-allowed'
-                            : 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm'
-                        }`}
-                      >
-                        <Timer className="w-4 h-4" />
-                        <span>
-                          {reflectionLeft > 0
-                            ? `Đọc kỹ giải thích... (mở sau ${reflectionLeft}s)`
-                            : 'Tôi đã hiểu lỗi — Làm câu kiểm tra khác →'}
-                        </span>
-                      </button>
+                if (clinic.theory_guide.xray_mistakes.length > 0) {
+                  secs.push({
+                    id: 'xray',
+                    label: 'Soi lỗi X-Ray',
+                    content: (
+                      <div className="space-y-4">
+                        <h3 className="text-lg md:text-xl font-extrabold text-slate-900 flex items-center gap-2">
+                          <Stethoscope className="w-5 h-5 text-rose-600 shrink-0" />
+                          <span>Soi lỗi X-Ray: Vì sao viết sai &amp; Cách chữa dứt điểm</span>
+                        </h3>
+                        <div className="space-y-4">
+                          {clinic.theory_guide.xray_mistakes.map((x) => (
+                            <div
+                              key={x.id}
+                              className="bg-white border-2 border-slate-200 rounded-2xl p-5 md:p-6 space-y-4 shadow-xs"
+                            >
+                              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <div className="rounded-xl bg-rose-50/90 border-2 border-rose-200 p-4 md:p-5 space-y-2">
+                                  <div className="text-sm font-extrabold text-rose-800">
+                                    ❌ Câu dễ mắc bẫy
+                                  </div>
+                                  <div className="text-[17px] md:text-lg leading-relaxed text-rose-950 font-medium">
+                                    {renderWrongSentenceWithStrike(
+                                      x.wrong_sentence,
+                                      x.highlight_trap
+                                    )}
+                                  </div>
+                                </div>
+                                <div className="rounded-xl bg-emerald-50/90 border-2 border-emerald-200 p-4 md:p-5 space-y-2">
+                                  <div className="text-sm font-extrabold text-emerald-800">
+                                    ✅ Sửa chuẩn tự nhiên
+                                  </div>
+                                  <div className="text-[17px] md:text-lg leading-relaxed text-emerald-950 font-bold">
+                                    {x.fixed_sentence}
+                                  </div>
+                                  {x.alternative_fixed_sentence ? (
+                                    <div className="text-base leading-relaxed text-emerald-900 pt-2 border-t border-emerald-200">
+                                      <b>Cách 2:</b> {x.alternative_fixed_sentence}
+                                    </div>
+                                  ) : null}
+                                </div>
+                              </div>
+                              <div className="text-base leading-relaxed text-slate-900 bg-slate-50 border border-slate-200 rounded-xl p-4">
+                                <b>Giải phẫu lỗi:</b> {x.why_wrong_vi}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    ),
+                  });
+                }
+
+                secs.push({
+                  id: 'gate',
+                  label: 'Kiểm định',
+                  content: (
+                    <div className="bg-white border-2 border-indigo-300 rounded-2xl p-5 md:p-6 space-y-5 shadow-sm">
+                      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4">
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-2 text-lg md:text-xl font-extrabold text-slate-900">
+                            <ShieldCheck className="w-5 h-5 text-indigo-600 shrink-0" />
+                            <span>Cổng Kiểm định Hiểu sâu (Chống khoanh đại)</span>
+                          </div>
+                          <p className="text-base text-slate-700 leading-relaxed">
+                            Vượt qua đủ cả {gateState.constructOrder.length || 1} khía cạnh bản chất để mở khóa luyện tập. Nếu chọn sai câu nào, câu đó sẽ khóa ngay và yêu cầu đúng 2 câu mới liên tiếp!
+                          </p>
+                        </div>
+                        {allConstructsMastered ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setGateState(
+                                initMasteryGateState(
+                                  gatePool,
+                                  `${clinic.id}:${student.id}:${Date.now()}`
+                                )
+                              )
+                            }
+                            className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-sm font-bold"
+                          >
+                            <RotateCcw className="w-4 h-4" />
+                            <span>Kiểm định lại từ đầu</span>
+                          </button>
+                        ) : null}
+                      </div>
+
+                      {gateState.constructOrder.length > 0 ? (
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                          {gateState.constructOrder.map((cid) => {
+                            const cs = gateState.constructStatus[cid];
+                            const isCurrent =
+                              currentGateQuestion?.construct_id === cid &&
+                              !allConstructsMastered;
+                            return (
+                              <div
+                                key={cid}
+                                className={`p-3.5 rounded-xl border-2 space-y-1 transition-all ${
+                                  cs.mastered
+                                    ? 'bg-emerald-50 border-emerald-400 text-emerald-950'
+                                    : isCurrent
+                                      ? 'bg-indigo-50 border-indigo-400 text-indigo-950'
+                                      : 'bg-slate-50 border-slate-200 text-slate-800'
+                                }`}
+                              >
+                                <div className="text-sm font-extrabold">
+                                  {cs.construct_label_vi}
+                                </div>
+                                <div className="text-sm font-semibold">
+                                  {cs.mastered ? (
+                                    <span className="text-emerald-800">✅ Đã làm chủ</span>
+                                  ) : cs.requiredStreak === 2 ? (
+                                    <span className="text-amber-800">
+                                      🔁 Đang thử thách lại: Đúng {cs.currentStreak}/2 câu liên tiếp
+                                    </span>
+                                  ) : isCurrent ? (
+                                    <span className="text-indigo-700">⏳ Đang kiểm định...</span>
+                                  ) : (
+                                    <span className="text-slate-600">Chờ kiểm định</span>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ) : null}
+
+                      {allConstructsMastered ? (
+                        <div className="rounded-2xl bg-emerald-50 border-2 border-emerald-300 p-5 md:p-6 space-y-3">
+                          <div className="flex items-center gap-2 text-lg font-extrabold text-emerald-950">
+                            <CheckCircle2 className="w-6 h-6 text-emerald-600 shrink-0" />
+                            <span>Xuất sắc! Em đã làm chủ đầy đủ bản chất cấu trúc.</span>
+                          </div>
+                          <p className="text-base text-emerald-900 leading-relaxed">
+                            {gateState.totalMistakes === 0
+                              ? 'Em đã chinh phục sạch sẽ các khía cạnh mà không mắc lỗi nào!'
+                              : `Em đã hoàn tất sau ${gateState.totalAttempts} lượt trả lời (${gateState.totalMistakes} lần rút kinh nghiệm và sửa thành công).`}
+                          </p>
+                        </div>
+                      ) : currentGateQuestion ? (
+                        <div className="rounded-2xl border-2 border-slate-200 p-5 md:p-6 space-y-4 bg-slate-50/60">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="px-3 py-1 rounded-lg bg-indigo-100 text-indigo-900 text-sm font-bold">
+                              {currentGateQuestion.construct_label_vi}
+                            </span>
+                            {currentGateQuestion.scenario_en ? (
+                              <span className="text-sm font-mono font-semibold text-slate-700 bg-white px-3 py-1 rounded-lg border border-slate-200">
+                                Tình huống: {currentGateQuestion.scenario_en}
+                              </span>
+                            ) : null}
+                          </div>
+
+                          <div className="text-base md:text-lg font-bold text-slate-900 leading-relaxed">
+                            {currentGateQuestion.prompt_vi}
+                          </div>
+
+                          <div className="space-y-3">
+                            {gateState.displayOptions.map((opt, visIdx) => {
+                              const isPicked =
+                                gateState.lastChosenOriginalIndex === opt.originalIndex;
+                              const locked = gateState.phase !== 'answering';
+                              const isCorrectVisual =
+                                gateState.phase === 'correct_feedback' && isPicked;
+                              const isWrongVisual =
+                                gateState.phase === 'wrong_locked' && isPicked;
+
+                              return (
+                                <button
+                                  key={`${currentGateQuestion.id}-vis-${visIdx}`}
+                                  type="button"
+                                  disabled={locked}
+                                  onClick={() => handleSelectGateOption(opt.originalIndex)}
+                                  className={`w-full text-left min-h-[54px] px-4 py-3.5 sm:px-5 sm:py-4 rounded-xl border-2 text-base md:text-[17px] leading-relaxed transition-all flex items-start gap-3 ${
+                                    isCorrectVisual
+                                      ? 'bg-emerald-50 border-emerald-500 text-emerald-950 font-bold'
+                                      : isWrongVisual
+                                        ? 'bg-rose-50 border-rose-500 text-rose-950 font-semibold'
+                                        : locked
+                                          ? 'bg-slate-100 border-slate-200 text-slate-500 cursor-not-allowed'
+                                          : 'bg-white border-slate-300 text-slate-900 font-medium hover:border-indigo-500 hover:bg-indigo-50/30'
+                                  }`}
+                                >
+                                  <span
+                                    className={`w-7 h-7 rounded-lg flex items-center justify-center text-sm font-extrabold shrink-0 mt-0.5 ${
+                                      isCorrectVisual
+                                        ? 'bg-emerald-600 text-white'
+                                        : isWrongVisual
+                                          ? 'bg-rose-600 text-white'
+                                          : 'bg-slate-200 text-slate-900'
+                                    }`}
+                                  >
+                                    {OPTION_LETTERS[visIdx] ?? visIdx + 1}
+                                  </span>
+                                  <span className="flex-1">{opt.text}</span>
+                                </button>
+                              );
+                            })}
+                          </div>
+
+                          {gateState.phase === 'correct_feedback' ? (
+                            <div className="rounded-xl bg-emerald-50 border-2 border-emerald-300 p-4 space-y-3">
+                              <div className="text-base md:text-[17px] leading-relaxed text-emerald-950 font-medium">
+                                ✅ {gateState.lastDiagnosticFeedbackVi}
+                              </div>
+                              <div className="flex justify-end">
+                                <button
+                                  type="button"
+                                  onClick={handleAdvanceGate}
+                                  className="min-h-[48px] inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-base font-bold"
+                                >
+                                  <span>Tiếp tục câu kiểm định tiếp theo</span>
+                                  <ArrowRight className="w-4 h-4" />
+                                </button>
+                              </div>
+                            </div>
+                          ) : null}
+
+                          {gateState.phase === 'wrong_locked' ? (
+                            <div className="rounded-xl bg-amber-50 border-2 border-amber-400 p-4 md:p-5 space-y-3.5">
+                              <div className="flex items-start gap-2.5 text-amber-950">
+                                <AlertTriangle className="w-5 h-5 text-amber-700 shrink-0 mt-1" />
+                                <div className="space-y-1.5">
+                                  <div className="text-base font-extrabold">
+                                    Chẩn đoán lỗi trên phương án em vừa chọn (Câu này đã khóa để chống đoán mò):
+                                  </div>
+                                  <p className="text-base md:text-[17px] leading-relaxed text-slate-900">
+                                    {gateState.lastDiagnosticFeedbackVi}
+                                  </p>
+                                  <p className="text-sm font-bold text-amber-900">
+                                    📌 Lưu ý: Khía cạnh này sẽ nâng lên yêu cầu trả lời đúng <b>2 câu mới liên tiếp</b> để chứng minh em thực sự hiểu bài.
+                                  </p>
+                                </div>
+                              </div>
+
+                              <div className="flex flex-wrap items-center justify-end gap-3 pt-1">
+                                <button
+                                  type="button"
+                                  disabled={reflectionLeft > 0}
+                                  onClick={handleAdvanceGate}
+                                  className={`min-h-[50px] inline-flex items-center gap-2 px-5 py-3 rounded-xl text-base font-bold transition-all ${
+                                    reflectionLeft > 0
+                                      ? 'bg-slate-200 text-slate-600 cursor-not-allowed'
+                                      : 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm'
+                                  }`}
+                                >
+                                  <Timer className="w-4 h-4" />
+                                  <span>
+                                    {reflectionLeft > 0
+                                      ? `Đọc kỹ giải thích... (mở sau ${reflectionLeft}s)`
+                                      : 'Tôi đã hiểu lỗi — Làm câu kiểm tra khác →'}
+                                  </span>
+                                </button>
+                              </div>
+                            </div>
+                          ) : null}
+                        </div>
+                      ) : null}
                     </div>
-                  </div>
-                ) : null}
-              </div>
-            ) : null}
-          </div>
+                  ),
+                });
+
+                return secs;
+              })()}
+            />
+          </LucianSelectionTooltip>
 
           {/* Sticky Mobile Primary CTA */}
           <div className="sticky bottom-0 z-20 bg-white/95 backdrop-blur-sm border-t border-slate-200 -mx-4 px-4 py-3 sm:mx-0 sm:rounded-2xl sm:border-2 sm:p-4 flex justify-end">

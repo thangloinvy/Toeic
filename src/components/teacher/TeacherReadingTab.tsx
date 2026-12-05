@@ -42,6 +42,7 @@ import { ConfirmModal } from '../ui/ConfirmModal';
 import { Modal } from '../ui/Modal';
 import { HighlightVocabContainer } from '../vocab/HighlightVocabContainer';
 import { QuickAddVocabDraft, QuickAddVocabModal } from '../vocab/QuickAddVocabModal';
+import { LucianBreadcrumb } from '../ui/lucian';
 
 const SmartBulkImportModal = React.lazy(() =>
   import('../SmartBulkImportModal').then((m) => ({
@@ -534,6 +535,43 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
         </div>
       ) : selectedBook ? (
         <>
+          {/* #415 Hierarchical Reading Breadcrumb */}
+          <LucianBreadcrumb
+            homeLabel="Đọc mở rộng"
+            onHomeClick={() => setReviewCell(null)}
+            items={[
+              {
+                id: 'books-root',
+                label: 'Đọc mở rộng',
+                onClick: () => setReviewCell(null),
+              },
+              {
+                id: `book-${selectedBook.id}`,
+                label: selectedBook.title,
+                onClick: () => setReviewCell(null),
+              },
+              {
+                id: `mode-${subTab}`,
+                label:
+                  subTab === 'tracker'
+                    ? 'Ma trận Tiến độ & Chấm bài'
+                    : 'Khóa/Mở Chương & Cài Đáp án',
+                current: !reviewCell,
+              },
+              ...(reviewCell
+                ? [
+                    {
+                      id: 'review-cell',
+                      label:
+                        bookSections.find((s) => s.id === reviewCell.sectionId)?.title ||
+                        'Chấm bài chi tiết',
+                      current: true,
+                    },
+                  ]
+                : []),
+            ]}
+          />
+
           {/* Book Selector & Sub-Tab Bar */}
           <div className="bg-white border border-slate-200 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2.5">

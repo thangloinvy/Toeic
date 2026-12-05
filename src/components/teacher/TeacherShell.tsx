@@ -92,6 +92,26 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
       return false;
     }
   });
+  const [sidebarTheme, setSidebarTheme] = useState<'light' | 'dark'>(() => {
+    try {
+      return localStorage.getItem('teacher_sidebar_theme_v1') === 'dark'
+        ? 'dark'
+        : 'light';
+    } catch {
+      return 'light';
+    }
+  });
+  const handleToggleSidebarTheme = () => {
+    setSidebarTheme((prev) => {
+      const next = prev === 'light' ? 'dark' : 'light';
+      try {
+        localStorage.setItem('teacher_sidebar_theme_v1', next);
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [focusedAnalyticsStudentId, setFocusedAnalyticsStudentId] = useState<
@@ -563,6 +583,8 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
         onSelectTab={setActiveTab}
         collapsed={sidebarCollapsed}
         onToggleCollapse={toggleSidebarCollapse}
+        sidebarTheme={sidebarTheme}
+        onToggleSidebarTheme={handleToggleSidebarTheme}
         mobileOpen={mobileSidebarOpen}
         mobileOrigin={mobileMenuOrigin}
         onCloseMobile={() => setMobileSidebarOpen(false)}
@@ -585,6 +607,11 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
         <TeacherTopbar
           teacher={teacher}
           isLiveSupabase={dataService.isLiveSupabase()}
+          sidebarTheme={sidebarTheme}
+          onToggleSidebarTheme={handleToggleSidebarTheme}
+          pendingGradingCount={sidebarInboxBadge}
+          pendingVocabCount={pendingVocabRequestsCount}
+          onNavigateTab={setActiveTab}
           classes={workspace?.classes ?? []}
           classMembers={workspace?.classMembers ?? []}
           students={workspace?.students ?? []}

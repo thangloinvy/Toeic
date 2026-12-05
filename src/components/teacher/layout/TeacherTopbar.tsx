@@ -1,7 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo } from 'react';
 import {
-  Check,
-  ChevronDown,
   Copy,
   Database,
   Download,
@@ -11,6 +9,7 @@ import {
   LogOut,
   Menu,
   Mic,
+  Palette,
   PenTool,
   Plus,
   RotateCcw,
@@ -28,18 +27,28 @@ import type {
   ClassRecord,
   StudentRecord,
   TeacherProfile,
+  TeacherTab,
 } from '../../../types';
 import {
   LucianAccountMenu,
   LucianAccountMenuItem,
+  LucianAnnouncementItem,
+  LucianAnnouncementPill,
   LucianElasticTabs,
   LucianMorphMenuItem,
   LucianMorphingMenu,
+  LucianRichDropdown,
+  LucianRichDropdownItem,
 } from '../../ui/lucian';
 
 interface TeacherTopbarProps {
   teacher: TeacherProfile;
   isLiveSupabase: boolean;
+  sidebarTheme?: 'light' | 'dark';
+  onToggleSidebarTheme?: () => void;
+  pendingGradingCount?: number;
+  pendingVocabCount?: number;
+  onNavigateTab?: (tab: TeacherTab) => void;
   classes: ClassRecord[];
   classMembers: ClassMemberRecord[];
   students: StudentRecord[];
@@ -81,6 +90,11 @@ const TOPBAR_TRACKS: Array<{
 export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
   teacher,
   isLiveSupabase,
+  sidebarTheme = 'light',
+  onToggleSidebarTheme,
+  pendingGradingCount = 0,
+  pendingVocabCount = 0,
+  onNavigateTab,
   classes,
   classMembers,
   students,
@@ -105,41 +119,6 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
   onOpenResetDemo,
   onSignOut,
 }) => {
-  const [classMenuOpen, setClassMenuOpen] = useState(false);
-  const [portalMenuOpen, setPortalMenuOpen] = useState(false);
-  const classMenuRef = useRef<HTMLDivElement | null>(null);
-  const portalMenuRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (!classMenuOpen && !portalMenuOpen) return;
-    const onDown = (e: MouseEvent) => {
-      if (
-        classMenuRef.current &&
-        !classMenuRef.current.contains(e.target as Node)
-      ) {
-        setClassMenuOpen(false);
-      }
-      if (
-        portalMenuRef.current &&
-        !portalMenuRef.current.contains(e.target as Node)
-      ) {
-        setPortalMenuOpen(false);
-      }
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setClassMenuOpen(false);
-        setPortalMenuOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', onDown);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onDown);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [classMenuOpen, portalMenuOpen]);
-
   const realStudentsCount = useMemo(
     () => students.filter((s) => !s.is_demo_account).length,
     [students]
@@ -229,6 +208,20 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
       icon: Database,
       onClick: onOpenSupabaseSettings,
     },
+    ...(onToggleSidebarTheme
+      ? [
+          {
+            id: 'toggle-sidebar-theme',
+            label:
+              sidebarTheme === 'light'
+                ? 'Đổi Sidebar nền Tối (#040)'
+                : 'Đổi Sidebar nền Sáng (#417)',
+            subtitle: 'Chuyển nhanh phong cách thanh bên',
+            icon: Palette,
+            onClick: onToggleSidebarTheme,
+          },
+        ]
+      : []),
     {
       id: 'export-json',
       label: 'Xuất sao lưu JSON',
@@ -281,94 +274,43 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
             <Menu className="w-4 h-4" />
           </button>
 
-          {/* Class Context Dropdown */}
-          <div ref={classMenuRef} className="relative">
-            <button
-              type="button"
-              onClick={() => {
-                setClassMenuOpen((v) => !v);
-                setPortalMenuOpen(false);
-              }}
-              className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg bg-[var(--ux-card)] border border-[var(--ux-border)] text-xs text-[var(--ux-ink)] hover:bg-[var(--ux-hover)] transition-colors max-w-[190px] sm:max-w-[230px]"
-            >
-              <span className="text-[var(--ux-muted)] font-medium hidden sm:inline">
-                Lớp:
-              </span>
-              <span className="font-semibold text-[var(--ux-ink)] truncate">
-                {classLabel}
-              </span>
-              <ChevronDown className="w-3.5 h-3.5 text-[var(--ux-muted)] shrink-0" />
-            </button>
-
-            {classMenuOpen ? (
-              <div className="absolute left-0 top-full mt-1.5 z-50 w-64 bg-[var(--ux-card)] border border-[var(--ux-border)] rounded-xl shadow-lg p-1.5 text-xs">
-                <div className="max-h-60 overflow-y-auto space-y-0.5 clean-scroll">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onSelectClass('all');
-                      setClassMenuOpen(false);
-                    }}
-                    className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg transition-colors ${
-                      selectedClassId === 'all'
-                        ? 'bg-[var(--ux-accent-soft)] text-[var(--ux-accent)] font-semibold'
-                        : 'text-[var(--ux-ink)] hover:bg-[var(--ux-hover)] font-medium'
-                    }`}
-                  >
-                    <span>Tất cả lớp ({realStudentsCount} HS)</span>
-                    {selectedClassId === 'all' ? (
-                      <Check className="w-3.5 h-3.5 text-[var(--ux-accent)]" />
-                    ) : null}
-                  </button>
-
-                  {activeClasses.map((cls) => {
-                    const count = memberCountByClass.get(cls.id) ?? 0;
-                    const active = selectedClassId === cls.id;
-                    return (
-                      <button
-                        key={cls.id}
-                        type="button"
-                        onClick={() => {
-                          onSelectClass(cls.id);
-                          setClassMenuOpen(false);
-                        }}
-                        className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg transition-colors ${
-                          active
-                            ? 'bg-[var(--ux-accent-soft)] text-[var(--ux-accent)] font-semibold'
-                            : 'text-[var(--ux-ink)] hover:bg-[var(--ux-hover)] font-medium'
-                        }`}
-                      >
-                        <span className="truncate flex items-center gap-2">
-                          <span className="w-1.5 h-1.5 rounded-full bg-slate-400 shrink-0" />
-                          <span className="truncate">{cls.name}</span>
-                        </span>
-                        <span className="inline-flex items-center gap-1.5 text-[11px] text-[var(--ux-muted)] shrink-0 tabular-nums">
-                          <span>{count} HS</span>
-                          {active ? (
-                            <Check className="w-3.5 h-3.5 text-[var(--ux-accent)]" />
-                          ) : null}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div className="pt-1.5 mt-1.5 border-t border-[var(--ux-border)]">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setClassMenuOpen(false);
-                      onOpenClassManager();
-                    }}
-                    className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-[var(--ux-accent)] hover:bg-[var(--ux-accent-soft)] font-semibold"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>Quản lý / Tạo Lớp học mới</span>
-                  </button>
-                </div>
-              </div>
-            ) : null}
-          </div>
+          {/* Class Context Rich Dropdown (#413) */}
+          <LucianRichDropdown
+            align="left"
+            label={`Lớp: ${classLabel}`}
+            icon={Users}
+            items={[
+              {
+                id: 'cls-all',
+                label: 'Tất cả lớp',
+                description: `Hiển thị toàn bộ ${realStudentsCount} học viên`,
+                badge: `${realStudentsCount} HS`,
+                icon: Users,
+                pastel: 'violet',
+                active: selectedClassId === 'all',
+                onSelect: () => onSelectClass('all'),
+              },
+              ...activeClasses.map((cls): LucianRichDropdownItem => ({
+                id: cls.id,
+                label: cls.name,
+                description: cls.description || 'Lớp học đang hoạt động',
+                badge: `${memberCountByClass.get(cls.id) ?? 0} HS`,
+                icon: Users,
+                pastel: 'mint',
+                active: selectedClassId === cls.id,
+                onSelect: () => onSelectClass(cls.id),
+              })),
+              {
+                id: 'manage-classes',
+                label: 'Quản lý / Tạo Lớp học mới',
+                description: 'Thêm lớp, sắp xếp học viên & mã màu',
+                icon: Plus,
+                pastel: 'sky',
+                dividerBefore: true,
+                onSelect: onOpenClassManager,
+              },
+            ]}
+          />
 
           {/* Track Elastic Switcher (#416) */}
           <div className="hidden md:inline-flex">
@@ -381,8 +323,41 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
           </div>
         </div>
 
-        {/* Right: Command Palette + Morphing Quick Create + Student Portal + AI Report + Account */}
+        {/* Right: Announcement + Command Palette + Morphing Quick Create + Student Portal + AI Report + Account */}
         <div className="flex items-center gap-2 shrink-0">
+          {(pendingGradingCount > 0 || pendingVocabCount > 0) && onNavigateTab ? (
+            <div className="hidden 2xl:block max-w-[320px]">
+              <LucianAnnouncementPill
+                items={[
+                  ...(pendingGradingCount > 0
+                    ? [
+                        {
+                          id: 'pending-grade',
+                          tag: 'Chờ chấm',
+                          text: `${pendingGradingCount} bài nộp mới đang chờ`,
+                          actionLabel: 'Chấm',
+                          tone: 'danger' as const,
+                          onAction: () => onNavigateTab('submissions'),
+                        },
+                      ]
+                    : []),
+                  ...(pendingVocabCount > 0
+                    ? [
+                        {
+                          id: 'pending-vocab',
+                          tag: 'Từ đề xuất',
+                          text: `${pendingVocabCount} từ HS chờ duyệt`,
+                          actionLabel: 'Duyệt',
+                          tone: 'warn' as const,
+                          onAction: () => onNavigateTab('vocab'),
+                        },
+                      ]
+                    : []),
+                ] as LucianAnnouncementItem[]}
+              />
+            </div>
+          ) : null}
+
           {/* 1. Command Palette Trigger */}
           <button
             type="button"
@@ -406,102 +381,62 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
             />
           </div>
 
-          {/* 3. Consolidated Student Portal Menu */}
-          <div ref={portalMenuRef} className="relative">
-            <button
-              type="button"
-              onClick={() => {
-                setPortalMenuOpen((v) => !v);
-                setClassMenuOpen(false);
-              }}
-              className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg bg-[var(--ux-card)] border border-[var(--ux-border)] text-xs font-medium text-[var(--ux-ink)] hover:bg-[var(--ux-hover)] transition-colors"
-            >
-              <GraduationCap className="w-3.5 h-3.5 text-[var(--ux-muted)]" />
-              <span className="hidden xl:inline">Cổng Học sinh</span>
-              <ChevronDown className="w-3.5 h-3.5 text-[var(--ux-muted)]" />
-            </button>
-
-            {portalMenuOpen ? (
-              <div className="absolute right-0 top-full mt-1.5 z-50 w-72 bg-[var(--ux-card)] border border-[var(--ux-border)] rounded-xl shadow-lg p-1.5 text-xs">
-                <div className="px-2.5 py-1.5 text-[11px] font-semibold text-[var(--ux-muted)] uppercase tracking-wider">
-                  Kiểm tra &amp; Gửi học sinh
-                </div>
-
-                <button
-                  type="button"
-                  disabled={students.length === 0}
-                  onClick={() => {
-                    setPortalMenuOpen(false);
-                    onCopyStudentPortalLink();
-                  }}
-                  className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-[var(--ux-ink)] hover:bg-[var(--ux-hover)] font-medium disabled:opacity-40"
-                >
-                  <Copy className="w-3.5 h-3.5 text-[var(--ux-muted)]" />
-                  <span>Copy Link Cổng Học sinh</span>
-                </button>
-
-                <button
-                  type="button"
-                  disabled={students.length === 0}
-                  onClick={() => {
-                    setPortalMenuOpen(false);
-                    onPreviewStudentPortal();
-                  }}
-                  className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-[var(--ux-ink)] hover:bg-[var(--ux-hover)] font-medium disabled:opacity-40"
-                >
-                  <Eye className="w-3.5 h-3.5 text-[var(--ux-muted)]" />
-                  <span>Xem thử Cổng Học sinh (Zero-Write)</span>
-                </button>
-
-                <div className="my-1.5 border-t border-[var(--ux-border)]" />
-
-                <div className="px-2.5 py-1 text-[11px] font-semibold text-[var(--ux-muted)] uppercase tracking-wider">
-                  Học sinh Thử nghiệm
-                </div>
-
-                <button
-                  type="button"
-                  disabled={demoBusy}
-                  onClick={() => {
-                    setPortalMenuOpen(false);
-                    onQuickOpenDemoStudent();
-                  }}
-                  className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-[var(--ux-ink)] hover:bg-[var(--ux-hover)] font-medium disabled:opacity-50"
-                >
-                  <span className="inline-flex items-center gap-2.5">
-                    <UserCheck className="w-3.5 h-3.5 text-[var(--ux-accent)]" />
-                    <span>
-                      {demoBusy
-                        ? 'Đang chuẩn bị...'
-                        : demoStudent
-                          ? 'Mở Học sinh Thử nghiệm'
-                          : 'Tạo & Mở HS Thử nghiệm'}
-                    </span>
-                  </span>
-                  {demoStudent ? (
-                    <span className="px-1.5 py-0.5 rounded bg-[var(--ux-surface-2)] text-[var(--ux-ink)] font-mono text-[10px] font-semibold">
-                      PIN {demoStudent.pin_code}
-                    </span>
-                  ) : null}
-                </button>
-
-                {demoStudent ? (
-                  <button
-                    type="button"
-                    disabled={demoBusy}
-                    onClick={() => {
-                      setPortalMenuOpen(false);
-                      onQuickResetDemoStudent();
-                    }}
-                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-rose-600 hover:bg-rose-50 font-medium disabled:opacity-50"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    <span>Reset lịch sử HS Thử nghiệm</span>
-                  </button>
-                ) : null}
-              </div>
-            ) : null}
-          </div>
+          {/* 3. Student Portal Rich Dropdown (#413) */}
+          <LucianRichDropdown
+            align="right"
+            label={<span className="hidden xl:inline">Cổng Học sinh</span>}
+            icon={GraduationCap}
+            items={[
+              {
+                id: 'copy-hub-link',
+                label: 'Copy Link Cổng Học sinh',
+                description: 'Gửi link chung để học viên nhập mã PIN',
+                icon: Copy,
+                pastel: 'violet',
+                disabled: students.length === 0,
+                onSelect: onCopyStudentPortalLink,
+              },
+              {
+                id: 'preview-hub',
+                label: 'Xem thử Cổng Học sinh (Zero-Write)',
+                description: 'Trải nghiệm giao diện HS không lưu dữ liệu',
+                icon: Eye,
+                pastel: 'sky',
+                disabled: students.length === 0,
+                onSelect: onPreviewStudentPortal,
+              },
+              {
+                id: 'demo-student',
+                label: demoBusy
+                  ? 'Đang chuẩn bị...'
+                  : demoStudent
+                    ? 'Mở Học sinh Thử nghiệm'
+                    : 'Tạo & Mở HS Thử nghiệm',
+                description: demoStudent
+                  ? `Mã đăng nhập thử nhanh`
+                  : 'Tạo 1 tài khoản thử tách biệt dữ liệu thật',
+                badge: demoStudent ? `PIN ${demoStudent.pin_code}` : undefined,
+                icon: UserCheck,
+                pastel: 'mint',
+                dividerBefore: true,
+                disabled: demoBusy,
+                onSelect: onQuickOpenDemoStudent,
+              },
+              ...(demoStudent
+                ? [
+                    {
+                      id: 'reset-demo-student',
+                      label: 'Reset lịch sử HS Thử nghiệm',
+                      description: 'Xóa sạch bài nộp thử để test lại từ đầu',
+                      icon: RotateCcw,
+                      tone: 'danger' as const,
+                      disabled: demoBusy,
+                      onSelect: onQuickResetDemoStudent,
+                    },
+                  ]
+                : []),
+            ]}
+          />
 
           {/* 4. Primary AI Report CTA */}
           <button

@@ -13,6 +13,8 @@ import {
   GraduationCap,
   KeyRound,
   Layers,
+  LayoutGrid,
+  List,
   LogOut,
   Mic,
   PlayCircle,
@@ -63,12 +65,25 @@ import {
 import {
   LucianAccountMenu,
   LucianAccountMenuItem,
+  LucianAnnouncementItem,
+  LucianAnnouncementPill,
+  LucianBentoMiniBar,
+  LucianBentoTrackBar,
   LucianElasticTabItem,
   LucianElasticTabs,
+  LucianFilterTimeline,
+  LucianKanbanBoard,
+  LucianKanbanCard,
+  LucianKanbanColumn,
+  LucianLivingBento,
+  LucianMobileHeader,
+  LucianMobileHeaderItem,
   LucianNotchedTabBar,
   LucianNotchedTabItem,
   LucianPillTabItem,
   LucianSlidingPillTabs,
+  LucianSnapCarousel,
+  LucianTimelineItem,
 } from '../ui/lucian';
 import {
   computePartHealthScores,
@@ -179,6 +194,13 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   );
   const [assignFilter, setAssignFilter] = useState<AssignmentFilter>('todo');
   const [trackFilter, setTrackFilter] = useState<AssignmentTrack | 'all'>('all');
+  const [taskViewMode, setTaskViewMode] = useState<'cards' | 'kanban'>('cards');
+  const [kanbanOverrides, setKanbanOverrides] = useState<
+    Record<string, 'todo' | 'redo' | 'done'>
+  >({});
+  const [timelineFilter, setTimelineFilter] = useState<
+    'all' | 'redo' | 'exam' | 'writing' | 'speaking'
+  >('all');
   const [writingInitialSection, setWritingInitialSection] = useState<
     'essays' | 'clinic' | undefined
   >(undefined);
@@ -663,6 +685,351 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     setActiveTab('insights');
   };
 
+  const announcementItems: LucianAnnouncementItem[] = useMemo(() => {
+    const list: LucianAnnouncementItem[] = [];
+    if (needsRedoTasks.length > 0) {
+      const firstRedo = needsRedoTasks[0];
+      list.push({
+        id: 'redo-urgent',
+        tag: `Cần sửa lại (${needsRedoTasks.length})`,
+        text: `${firstRedo.title}${firstRedo.teacherNote ? ` — "${firstRedo.teacherNote}"` : ''}`,
+        actionLabel: 'Sửa ngay',
+        tone: 'danger',
+        onAction: () => handleOpenUnifiedTask(firstRedo),
+      });
+    }
+    if (soonDeadlineTasks.length > 0) {
+      const firstDue = soonDeadlineTasks[0];
+      list.push({
+        id: 'due-soon',
+        tag: `Sắp hết hạn (${soonDeadlineTasks.length})`,
+        text: `${firstDue.title}`,
+        actionLabel: 'Làm ngay',
+        tone: 'warn',
+        onAction: () => handleOpenUnifiedTask(firstDue),
+      });
+    }
+    if (dueVocabCount > 0) {
+      list.push({
+        id: 'vocab-srs',
+        tag: `Từ vựng SRS`,
+        text: `Có ${dueVocabCount} thẻ từ vựng đến lịch ôn hôm nay để giữ trí nhớ sâu.`,
+        actionLabel: 'Ôn ngay',
+        tone: 'accent',
+        onAction: () => setActiveTab('srs'),
+      });
+    }
+    if (list.length === 0) {
+      list.push({
+        id: 'all-good',
+        tag: 'Nhịp học tốt',
+        text: 'Em đã hoàn thành hết nhiệm vụ gấp hôm nay! Thử luyện phản xạ ở Đọc nhanh hoặc Trò chơi Từ vựng nhé.',
+        actionLabel: 'Luyện thêm',
+        tone: 'mint',
+        onAction: () => setActiveTab('arcade'),
+      });
+    }
+    return list;
+  }, [needsRedoTasks, soonDeadlineTasks, dueVocabCount, handleOpenUnifiedTask]);
+
+  const bentoTrackBars: LucianBentoTrackBar[] = useMemo(() => {
+    const bars: LucianBentoTrackBar[] = [];
+    if (hasToeicTrack) {
+      bars.push({
+        id: 'toeic',
+        label: 'TOEIC 2 Kỹ năng',
+        currentLabel: String(currentTotalScore),
+        targetLabel: String(hubData.student.target_score),
+        percent: progressPercent,
+        accentHex: '#6A57F2',
+      });
+    }
+    if (activeTracks.includes('ielts') && hubData.student.track_targets?.ielts) {
+      const cur = Number(hubData.student.track_targets.ielts.current_overall ?? 5);
+      const tgt = Number(hubData.student.track_targets.ielts.target_overall ?? 7);
+      bars.push({
+        id: 'ielts',
+        label: 'IELTS Overall',
+        currentLabel: String(hubData.student.track_targets.ielts.current_overall ?? '—'),
+        targetLabel: String(hubData.student.track_targets.ielts.target_overall ?? '—'),
+        percent: tgt > 0 ? Math.round((cur / tgt) * 100) : 60,
+        accentHex: '#D93A55',
+      });
+    }
+    if (activeTracks.includes('thptqg') && hubData.student.track_targets?.thptqg) {
+      const cur = Number(hubData.student.track_targets.thptqg.current_score ?? 6);
+      const tgt = Number(hubData.student.track_targets.thptqg.target_score ?? 9);
+      bars.push({
+        id: 'thptqg',
+        label: 'THPT Quốc Gia',
+        currentLabel: String(hubData.student.track_targets.thptqg.current_score ?? '—'),
+        targetLabel: `${hubData.student.track_targets.thptqg.target_score ?? '—'}/10`,
+        percent: tgt > 0 ? Math.round((cur / tgt) * 100) : 65,
+        accentHex: '#119C72',
+      });
+    }
+    if (bars.length === 0) {
+      bars.push({
+        id: 'overall-tasks',
+        label: 'Tiến độ nhiệm vụ',
+        currentLabel: `${unifiedSummary.completedCount} bài`,
+        targetLabel: `${unifiedSummary.totalCount} bài`,
+        percent:
+          unifiedSummary.totalCount > 0
+            ? Math.round(
+                (unifiedSummary.completedCount / unifiedSummary.totalCount) * 100
+              )
+            : 100,
+      });
+    }
+    return bars;
+  }, [
+    activeTracks,
+    hasToeicTrack,
+    currentTotalScore,
+    hubData.student,
+    progressPercent,
+    unifiedSummary.completedCount,
+    unifiedSummary.totalCount,
+  ]);
+
+  const bentoRecentBars: LucianBentoMiniBar[] = useMemo(() => {
+    const bars: LucianBentoMiniBar[] = [];
+    for (const a of publishedAssignments) {
+      const s = a.latest_submission;
+      if (!s || !s.score_total) continue;
+      const pct = Math.round((s.score_correct / s.score_total) * 100);
+      bars.push({
+        label: a.code,
+        value: pct,
+        max: 100,
+        display: `${pct}%`,
+      });
+      if (bars.length >= 4) break;
+    }
+    for (const att of speedAttempts.slice(0, Math.max(0, 5 - bars.length))) {
+      bars.push({
+        label: 'WPM',
+        value: att.wpm_score ?? 150,
+        max: 350,
+        display: `${att.wpm_score ?? 0}`,
+      });
+    }
+    return bars;
+  }, [publishedAssignments, speedAttempts]);
+
+  const bentoVocabChips = useMemo(() => {
+    const now = Date.now();
+    const sorted = [...hubData.vocab_cards].sort((a, b) => {
+      const aDue = new Date(a.next_review_at).getTime() <= now ? 0 : 1;
+      const bDue = new Date(b.next_review_at).getTime() <= now ? 0 : 1;
+      return aDue - bDue;
+    });
+    return sorted.slice(0, 10).map((c) => ({
+      id: c.id,
+      word: c.word,
+      meaning: c.toeic_meaning,
+    }));
+  }, [hubData.vocab_cards]);
+
+  const carouselShelfItems = useMemo(() => {
+    const list: Array<{
+      id: string;
+      kindLabel: string;
+      title: string;
+      subtitle: string;
+      badgeClass: string;
+      actionLabel: string;
+      onOpen: () => void;
+    }> = [];
+
+    for (const rb of readingBooks) {
+      list.push({
+        id: `shelf-rb-${rb.book.id}`,
+        kindLabel: 'Đọc mở rộng',
+        title: rb.book.title,
+        subtitle: `Hoàn thành ${rb.completed_sections}/${rb.total_sections} mục đọc`,
+        badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+        actionLabel: 'Mở sách ngay',
+        onOpen: () => {
+          setReadingFocusBookId(rb.book.id);
+          setActiveTab('reading');
+        },
+      });
+    }
+
+    for (const sr of speedTasks) {
+      list.push({
+        id: `shelf-sr-${sr.id}`,
+        kindLabel: 'Đọc nhanh Speed Lab',
+        title: sr.title,
+        subtitle: `${sr.word_count} từ • Mục tiêu ${sr.pacer_config?.target_wpm ?? 220} WPM`,
+        badgeClass: 'bg-amber-50 text-amber-900 border-amber-200',
+        actionLabel: 'Luyện tốc độ',
+        onOpen: () => setActiveTab('speed-reading'),
+      });
+    }
+
+    list.push({
+      id: 'shelf-arcade',
+      kindLabel: 'Trò chơi Từ vựng',
+      title: 'Đấu trường Arcade Từ vựng',
+      subtitle: `${hubData.vocab_cards.length} thẻ từ sẵn sàng cho Thiên thạch, Ghép thẻ & Tìm chữ`,
+      badgeClass: 'bg-violet-50 text-violet-800 border-violet-200',
+      actionLabel: 'Vào chơi ngay',
+      onOpen: () => setActiveTab('arcade'),
+    });
+
+    return list;
+  }, [readingBooks, speedTasks, hubData.vocab_cards.length]);
+
+  const kanbanColumns: LucianKanbanColumn<'todo' | 'redo' | 'done'>[] = [
+    { id: 'todo', title: 'Cần làm', tone: 'violet' },
+    { id: 'redo', title: 'Cần sửa lại (Redo)', tone: 'rose' },
+    { id: 'done', title: 'Đã hoàn thành', tone: 'mint', isDoneColumn: true },
+  ];
+
+  const kanbanCards: LucianKanbanCard<'todo' | 'redo' | 'done'>[] = useMemo(() => {
+    return unifiedSummary.tasks
+      .filter((t) => trackFilter === 'all' || t.track === trackFilter)
+      .map((t) => {
+        const defaultCol: 'todo' | 'redo' | 'done' =
+          t.status === 'needs_redo'
+            ? 'redo'
+            : t.status === 'completed' || t.status === 'submitted_pending'
+              ? 'done'
+              : 'todo';
+        const colId = kanbanOverrides[t.id] ?? defaultCol;
+        const kindMeta = TASK_KIND_BADGE_META[t.kind];
+        return {
+          id: t.id,
+          columnId: colId,
+          title: t.title,
+          subtitle: t.subtitle,
+          badge: kindMeta.label,
+          badgeClass: kindMeta.badgeClass,
+          meta: t.scoreLabel ?? undefined,
+          note: t.teacherNote,
+          actionLabel: t.actionLabel,
+          onOpen: () => handleOpenUnifiedTask(t),
+        };
+      });
+  }, [unifiedSummary.tasks, trackFilter, kanbanOverrides, handleOpenUnifiedTask]);
+
+  const feedbackTimelineItems: LucianTimelineItem<
+    'all' | 'redo' | 'exam' | 'writing' | 'speaking'
+  >[] = useMemo(() => {
+    const items: Array<
+      LucianTimelineItem<'all' | 'redo' | 'exam' | 'writing' | 'speaking'> & {
+        sortIso: string;
+      }
+    > = [];
+
+    for (const a of publishedAssignments) {
+      const sub = a.latest_submission;
+      if (!sub) continue;
+      const isRedo = sub.status === 'needs_redo';
+      items.push({
+        id: `tl-exam-${a.id}`,
+        categories: isRedo ? ['exam', 'redo'] : ['exam'],
+        title: a.title,
+        subtitle: `Đề ${a.code} · Đúng ${sub.score_correct}/${sub.score_total} câu`,
+        timestamp: new Date(sub.submitted_at).toLocaleDateString('vi-VN'),
+        badge: isRedo ? 'Cần sửa Redo' : sub.status === 'reviewed' ? 'GV đã duyệt' : 'Đã nộp',
+        badgeClass: isRedo
+          ? 'bg-rose-50 border-rose-200 text-rose-800'
+          : 'bg-emerald-50 border-emerald-200 text-emerald-800',
+        isNew: isRedo,
+        note: sub.redo_note || null,
+        actionLabel: isRedo ? 'Làm lại ngay' : 'Xem lại',
+        onAction: () => onOpenExam(a.code, { preview: isPreviewMode }),
+        sortIso: sub.submitted_at,
+      });
+    }
+
+    for (const w of writingTasks) {
+      const sub = w.submission;
+      if (!sub) continue;
+      const isRedo = sub.workflow_status === 'needs_redo';
+      const band = sub.criteria_scores?.overall_band;
+      items.push({
+        id: `tl-writing-${w.id}`,
+        categories: isRedo ? ['writing', 'redo'] : ['writing'],
+        title: w.title,
+        subtitle:
+          typeof band === 'number'
+            ? `IELTS Writing · Band ${band.toFixed(1)}`
+            : 'IELTS Writing',
+        timestamp: new Date(sub.updated_at).toLocaleDateString('vi-VN'),
+        badge: isRedo ? 'Viết lại Bản 2' : PROGRESS_STATUS_META[sub.workflow_status].shortLabel,
+        badgeClass: PROGRESS_STATUS_META[sub.workflow_status].badgeClass,
+        isNew: isRedo,
+        note: sub.teacher_overall_feedback || null,
+        actionLabel: 'Mở Writing',
+        onAction: () => {
+          setWritingInitialSection('essays');
+          setActiveTab('writing');
+        },
+        sortIso: sub.updated_at,
+      });
+    }
+
+    for (const sc of structureClinics) {
+      const sub = sc.submission;
+      if (!sub) continue;
+      const isRedo = sub.workflow_status === 'needs_redo';
+      items.push({
+        id: `tl-clinic-${sc.id}`,
+        categories: isRedo ? ['writing', 'redo'] : ['writing'],
+        title: sc.title,
+        subtitle: `Phòng khám Cấu trúc · ${sc.target_structure}`,
+        timestamp: new Date(sub.updated_at).toLocaleDateString('vi-VN'),
+        badge: PROGRESS_STATUS_META[sub.workflow_status].shortLabel,
+        badgeClass: PROGRESS_STATUS_META[sub.workflow_status].badgeClass,
+        isNew: isRedo,
+        note: sub.teacher_feedback || null,
+        actionLabel: 'Mở Clinic',
+        onAction: () => {
+          setWritingInitialSection('clinic');
+          setWritingInitialClinicId(sc.id);
+          setActiveTab('writing');
+        },
+        sortIso: sub.updated_at,
+      });
+    }
+
+    for (const sp of speakingTasks) {
+      const sub = sp.submission;
+      if (!sub) continue;
+      const isRedo = sub.workflow_status === 'needs_redo';
+      items.push({
+        id: `tl-speaking-${sp.id}`,
+        categories: isRedo ? ['speaking', 'redo'] : ['speaking'],
+        title: sp.title,
+        subtitle: `Speaking & Shadowing (${sub.timestamp_notes?.length ?? 0} mốc góp ý)`,
+        timestamp: new Date(sub.updated_at).toLocaleDateString('vi-VN'),
+        badge: PROGRESS_STATUS_META[sub.workflow_status].shortLabel,
+        badgeClass: PROGRESS_STATUS_META[sub.workflow_status].badgeClass,
+        isNew: isRedo,
+        note: sub.teacher_overall_feedback || null,
+        actionLabel: 'Nghe góp ý',
+        onAction: () => setActiveTab('speaking'),
+        sortIso: sub.updated_at,
+      });
+    }
+
+    return items
+      .sort((a, b) => b.sortIso.localeCompare(a.sortIso))
+      .slice(0, 20);
+  }, [
+    publishedAssignments,
+    writingTasks,
+    structureClinics,
+    speakingTasks,
+    onOpenExam,
+    isPreviewMode,
+  ]);
+
   const primaryNavItems: readonly LucianPillTabItem<PrimaryNavTab>[] = [
     {
       id: 'assignments',
@@ -875,8 +1242,34 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         </div>
       ) : null}
 
-      {/* Compact Warm Paper Student Header */}
-      <header className="bg-[var(--ux-surface)]/95 backdrop-blur-md border-b border-[var(--ux-border)] sticky top-0 z-20">
+      {/* Mobile Header (< md, #412 LucianMobileHeader) */}
+      <LucianMobileHeader
+        title={hubData.student.name}
+        subtitle={`Ôn ${dueVocabCount} từ · Cần làm ${todoTasksCount} bài`}
+        headerActionsSlot={
+          <button
+            type="button"
+            onClick={handleRefreshHub}
+            disabled={loading}
+            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl border border-[var(--ux-line-2)] text-[var(--ux-ink)] hover:bg-[var(--ux-surface-2)]"
+            aria-label="Làm mới dữ liệu"
+          >
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+          </button>
+        }
+        topSlot={accountHeaderSlot}
+        items={accountMenuItems.map((it): LucianMobileHeaderItem => ({
+          id: it.id,
+          label: it.label,
+          subtitle: it.subtitle,
+          icon: it.icon,
+          tone: it.tone,
+          onClick: it.onClick,
+        }))}
+      />
+
+      {/* Compact Warm Paper Desktop Student Header (>= md) */}
+      <header className="hidden md:block bg-[var(--ux-surface)]/95 backdrop-blur-md border-b border-[var(--ux-border)] sticky top-0 z-20">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 py-3 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
@@ -964,6 +1357,13 @@ export const StudentHub: React.FC<StudentHubProps> = ({
           isFocusedRoom ? 'pb-8' : 'pb-24 md:pb-8'
         } ${activeSelfPractice ? 'max-w-[1360px]' : 'max-w-5xl'}`}
       >
+        {/* #414 Announcement Ticker Pill */}
+        {!isFocusedRoom ? (
+          <div className="flex justify-start">
+            <LucianAnnouncementPill items={announcementItems} />
+          </div>
+        ) : null}
+
         {/* Quick Priority Weakness Banner */}
         {!activeSelfPractice && hasToeicTrack && topWeakness && activeTab !== 'insights' ? (
           <div className="lucian-card p-4 flex flex-wrap items-center justify-between gap-3 bg-gradient-to-r from-[var(--ux-accent-soft)] via-[var(--ux-card)] to-amber-50/70">
@@ -1365,47 +1765,108 @@ export const StudentHub: React.FC<StudentHubProps> = ({
               </div>
             )}
 
-            {/* Quick Filter Bar (LucianElasticTabs) */}
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <LucianElasticTabs
-                items={[
-                  {
-                    id: 'todo' as const,
-                    label: 'Cần làm',
-                    badge: unifiedSummary.todoCount,
-                  },
-                  {
-                    id: 'completed' as const,
-                    label: 'Đã nộp / Xong',
-                    badge: unifiedSummary.completedCount,
-                  },
-                  {
-                    id: 'all' as const,
-                    label: 'Tất cả',
-                    badge: unifiedSummary.totalCount,
-                  },
-                ]}
-                value={assignFilter}
-                onChange={(id) => setAssignFilter(id)}
-              />
+            {/* #214 Living Bento Student Overview */}
+            <LucianLivingBento
+              teacherNote={
+                needsRedoTasks[0]
+                  ? {
+                      author: `Bài cần sửa lại (${needsRedoTasks.length})`,
+                      text:
+                        needsRedoTasks[0].teacherNote ||
+                        `Giáo viên đang chờ em nộp bản sửa cho "${needsRedoTasks[0].title}".`,
+                      onClick: () => handleOpenUnifiedTask(needsRedoTasks[0]),
+                    }
+                  : {
+                      author: 'Góc tự học mỗi ngày',
+                      text:
+                        todoTasksCount > 0
+                          ? `Hôm nay em còn ${todoTasksCount} nhiệm vụ đang mở và ${dueVocabCount} từ vựng SRS cần ôn nhẹ 5 phút.`
+                          : 'Tuyệt vời! Em đã hoàn tất các bài bắt buộc. Thử rèn tốc độ Đọc nhanh hoặc đấu Arcade Từ vựng nhé!',
+                      onClick:
+                        todoTasksCount === 0
+                          ? () => setActiveTab('speed-reading')
+                          : undefined,
+                    }
+              }
+              trackProgress={bentoTrackBars}
+              recentBars={bentoRecentBars}
+              masteryShield={{
+                title: 'Kho Câu Yếu & Clinic',
+                subtitle: `${weaknessProfile?.error_items.length ?? 0} câu yếu cần luyện phản xạ`,
+                activeCount: weaknessProfile?.error_items.length ?? 0,
+                masteredLabel:
+                  rankedWeaknesses.length === 0
+                    ? 'Phong độ ổn định'
+                    : `Ưu tiên #1: ${rankedWeaknesses[0].prescription.weaknessTitle}`,
+                onClick: () => setActiveTab('insights'),
+              }}
+              vocabMarquee={bentoVocabChips}
+              onOpenVocab={() => setActiveTab('srs')}
+            />
 
-              {(availableTaskTracks.length > 1 || activeTracks.length > 1) && (
-                <LucianElasticTabs
-                  size="sm"
-                  items={[
-                    { id: 'all' as const, label: 'Tất cả mục tiêu' },
-                    ...availableTaskTracks.map((tr) => ({
-                      id: tr,
-                      label: TRACK_META[tr].shortLabel,
-                    })),
-                  ]}
-                  value={trackFilter}
-                  onChange={(tr) => setTrackFilter(tr)}
-                />
-              )}
+            {/* Quick Filter Bar + Card/Kanban Mode Switcher */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2.5">
+                {taskViewMode === 'cards' ? (
+                  <LucianElasticTabs
+                    items={[
+                      {
+                        id: 'todo' as const,
+                        label: 'Cần làm',
+                        badge: unifiedSummary.todoCount,
+                      },
+                      {
+                        id: 'completed' as const,
+                        label: 'Đã nộp / Xong',
+                        badge: unifiedSummary.completedCount,
+                      },
+                      {
+                        id: 'all' as const,
+                        label: 'Tất cả',
+                        badge: unifiedSummary.totalCount,
+                      },
+                    ]}
+                    value={assignFilter}
+                    onChange={(id) => setAssignFilter(id)}
+                  />
+                ) : null}
+
+                {(availableTaskTracks.length > 1 || activeTracks.length > 1) && (
+                  <LucianElasticTabs
+                    size="sm"
+                    items={[
+                      { id: 'all' as const, label: 'Tất cả mục tiêu' },
+                      ...availableTaskTracks.map((tr) => ({
+                        id: tr,
+                        label: TRACK_META[tr].shortLabel,
+                      })),
+                    ]}
+                    value={trackFilter}
+                    onChange={(tr) => setTrackFilter(tr)}
+                  />
+                )}
+              </div>
+
+              <LucianElasticTabs
+                size="sm"
+                items={[
+                  { id: 'cards' as const, label: 'Thẻ danh sách', icon: List },
+                  { id: 'kanban' as const, label: 'Bảng Kanban', icon: LayoutGrid },
+                ]}
+                value={taskViewMode}
+                onChange={(mode) => setTaskViewMode(mode)}
+              />
             </div>
 
-            {filteredUnifiedTasks.length === 0 ? (
+            {taskViewMode === 'kanban' ? (
+              <LucianKanbanBoard
+                columns={kanbanColumns}
+                cards={kanbanCards}
+                onMoveCard={(cardId, toCol) => {
+                  setKanbanOverrides((prev) => ({ ...prev, [cardId]: toCol }));
+                }}
+              />
+            ) : filteredUnifiedTasks.length === 0 ? (
               <div className="lucian-card p-10 text-center space-y-2">
                 <CheckCircle2 className="w-8 h-8 text-emerald-500 mx-auto" />
                 <div className="text-sm font-bold text-[var(--ux-ink)]">
@@ -1572,6 +2033,79 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                 })}
               </div>
             )}
+
+            {/* #339 Drag-and-Snap Quick Launch Shelf */}
+            <LucianSnapCarousel
+              title="Kệ Học liệu Mở nhanh"
+              subtitle="Kéo lướt sang ngang để mở nhanh Đọc mở rộng, Đọc nhanh Speed Lab & Trò chơi Từ vựng"
+              items={carouselShelfItems}
+              getKey={(item) => item.id}
+              renderItem={(item) => (
+                <div className="lucian-card p-5 h-full flex flex-col justify-between gap-3">
+                  <div className="space-y-2">
+                    <span
+                      className={`inline-block px-2.5 py-0.5 rounded-full text-[12px] font-bold border ${item.badgeClass}`}
+                    >
+                      {item.kindLabel}
+                    </span>
+                    <h4 className="text-[16.5px] font-extrabold text-[var(--ux-ink)] leading-snug line-clamp-2">
+                      {item.title}
+                    </h4>
+                    <p className="text-[13.5px] text-[var(--ux-ink-2)] leading-relaxed">
+                      {item.subtitle}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={item.onOpen}
+                    className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-[var(--ux-surface-2)] hover:bg-[var(--ux-accent)] text-[var(--ux-ink)] hover:text-white text-[13.5px] font-bold transition-colors"
+                  >
+                    {item.actionLabel} →
+                  </button>
+                </div>
+              )}
+            />
+
+            {/* #271 Filterable Teacher Feedback & Submission History Timeline */}
+            <LucianFilterTimeline
+              title="Nhật ký Nhận xét Giáo viên & Lịch sử nộp bài"
+              subtitle="Lọc mượt các bài đã nộp và góp ý sửa bài (Redo) từ Giáo viên"
+              filters={[
+                { id: 'all', label: 'Tất cả', count: feedbackTimelineItems.length },
+                {
+                  id: 'redo',
+                  label: 'Cần sửa Redo',
+                  count: feedbackTimelineItems.filter((i) =>
+                    i.categories.includes('redo')
+                  ).length,
+                },
+                {
+                  id: 'exam',
+                  label: 'Đề thi',
+                  count: feedbackTimelineItems.filter((i) =>
+                    i.categories.includes('exam')
+                  ).length,
+                },
+                {
+                  id: 'writing',
+                  label: 'Writing & Clinic',
+                  count: feedbackTimelineItems.filter((i) =>
+                    i.categories.includes('writing')
+                  ).length,
+                },
+                {
+                  id: 'speaking',
+                  label: 'Speaking',
+                  count: feedbackTimelineItems.filter((i) =>
+                    i.categories.includes('speaking')
+                  ).length,
+                },
+              ]}
+              activeFilter={timelineFilter}
+              onFilterChange={setTimelineFilter}
+              items={feedbackTimelineItems}
+              emptyMessage="Chưa có lịch sử nộp bài hoặc nhận xét giáo viên nào."
+            />
           </div>
         ) : activeTab === 'srs' || activeTab === 'arcade' ? (
           <div className="space-y-4">

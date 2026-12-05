@@ -6,10 +6,13 @@ import {
   CheckCircle2,
   Circle,
   Clock,
+  Copy,
   Eye,
   EyeOff,
+  Highlighter,
   Lock,
   MessageSquareQuote,
+  Plus,
   RotateCcw,
   Save,
   Send,
@@ -28,10 +31,15 @@ import {
   VocabCardRecord,
 } from '../../types';
 import { evaluateReadingSection } from '../../utils/readingEngine';
-import { HighlightVocabContainer } from '../vocab/HighlightVocabContainer';
 import { QuickAddVocabDraft, QuickAddVocabModal } from '../vocab/QuickAddVocabModal';
 import { StudentProposeVocabModal } from '../vocab/StudentProposeVocabModal';
 import { ReadingActivityRenderer } from './ReadingActivityRenderer';
+import {
+  LucianBreadcrumb,
+  LucianReadingProgressCard,
+  LucianSelectionAction,
+  LucianSelectionTooltip,
+} from '../ui/lucian';
 
 interface StudentReadingTabProps {
   student: { id: string; name: string };
@@ -81,10 +89,29 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [lastAutoSavedAt, setLastAutoSavedAt] = useState<string | null>(null);
 
-  // Highlight-to-Add Vocab
+  // Highlight-to-Add Vocab & Evidence Snippets (#220)
   const [quickVocabDraft, setQuickVocabDraft] = useState<QuickAddVocabDraft | null>(null);
   const [studentProposeDraft, setStudentProposeDraft] =
     useState<QuickAddVocabDraft | null>(null);
+  const [evidenceSnippets, setEvidenceSnippets] = useState<string[]>([]);
+  const [selToast, setSelToast] = useState<string | null>(null);
+  const selToastTimerRef = useRef<number | null>(null);
+
+  const triggerSelToast = (msg: string) => {
+    setSelToast(msg);
+    if (selToastTimerRef.current !== null) {
+      window.clearTimeout(selToastTimerRef.current);
+    }
+    selToastTimerRef.current = window.setTimeout(() => setSelToast(null), 2400);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (selToastTimerRef.current !== null) {
+        window.clearTimeout(selToastTimerRef.current);
+      }
+    };
+  }, []);
 
   // Show / Hide Explanations in Submitted Reading View (Default: Hidden)
   const [showAllExplanations, setShowAllExplanations] = useState(false);
@@ -587,6 +614,37 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
 
   return (
     <div className="space-y-4">
+      {/* #415 Dynamic Breadcrumb */}
+      <LucianBreadcrumb
+        homeLabel="Tủ sách Đọc mở rộng"
+        onHomeClick={() => setActiveBookId(null)}
+        items={[
+          {
+            id: 'shelf',
+            label: 'Đọc mở rộng',
+            onClick: () => setActiveBookId(null),
+          },
+          {
+            id: `book-${bookDetail.book.id}`,
+            label: bookDetail.book.title,
+            onClick: activeSection ? () => setActiveSectionId(bookDetail.sections[0]?.id ?? null) : undefined,
+          },
+          ...(activeSection
+            ? [
+                {
+                  id: `cat-${activeSection.category}`,
+                  label: READING_CATEGORY_LABELS[activeSection.category],
+                },
+                {
+                  id: `sec-${activeSection.id}`,
+                  label: activeSection.title,
+                  current: true,
+                },
+              ]
+            : []),
+        ]}
+      />
+
       {/* Book Top Bar */}
       <div className="bg-white border border-slate-200 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
@@ -830,78 +888,162 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                 </div>
               ) : null}
 
-              {/* Activities List wrapped in HighlightVocabContainer when submitted or in Preview */}
-              <HighlightVocabContainer
+              {/* #058 Reading Progress Card + #220 Selection Highlighter Tooltip */}
+              <LucianSelectionTooltip
                 enabled={isSubmittedView || isPreviewMode}
-                buttonLabel={isPreviewMode ? '+ Lưu từ vựng' : '+ Đề xuất thêm từ'}
-                onRequestQuickAdd={(draft) => {
-                  const enriched = {
-                    ...draft,
-                    source_label: `${bookDetail.book.title} • ${activeSection.title}`,
-                  };
-                  if (isPreviewMode) {
-                    setQuickVocabDraft(enriched);
-                  } else {
-                    setStudentProposeDraft(enriched);
-                  }
-                }}
-                className="space-y-4"
+                toastMessage={selToast}
+                actions={
+                  [
+                    {
+                      id: 'highlight',
+                      label: 'Tô sáng bằng chứng',
+                      icon: Highlighter,
+                      accentHex: '#D6731E',
+                      onSelect: (ctx) => {
+                        setEvidenceSnippets((prev) =>
+                          prev.includes(ctx.selectedText)
+                            ? prev
+                            : [...prev, ctx.selectedText]
+                        );
+                        triggerSelToast('Đã lưu cụm bằng chứng đọc!');
+                      },
+                    },
+                    {
+                      id: 'propose-srs',
+                      label: isPreviewMode ? 'Lưu từ vựng' : 'Đề xuất vào SRS',
+                      icon: Plus,
+                      accentHex: '#6A57F2',
+                      onSelect: (ctx) => {
+                        const enriched: QuickAddVocabDraft = {
+                          word: ctx.selectedText,
+                          example_sentence: ctx.contextSentence,
+                          source_label: `${bookDetail.book.title} • ${activeSection.title}`,
+                        };
+                        if (isPreviewMode) {
+                          setQuickVocabDraft(enriched);
+                        } else {
+                          setStudentProposeDraft(enriched);
+                        }
+                      },
+                    },
+                    {
+                      id: 'copy',
+                      label: 'Copy',
+                      icon: Copy,
+                      onSelect: (ctx) => {
+                        void navigator.clipboard?.writeText(ctx.selectedText);
+                        triggerSelToast('Đã sao chép đoạn chữ!');
+                      },
+                    },
+                  ] as LucianSelectionAction[]
+                }
               >
-                <div
-                  style={
+                <LucianReadingProgressCard
+                  title={activeSection.title}
+                  badge={READING_CATEGORY_LABELS[activeSection.category]}
+                  subtitle={
                     isSubmittedView
-                      ? {
-                          fontSize:
-                            reviewFont === 'sm'
-                              ? '16px'
-                              : reviewFont === 'lg'
-                                ? '20px'
-                                : '18px',
-                        }
-                      : undefined
+                      ? 'Bôi đen cụm từ tiếng Anh bất kỳ để tô sáng hoặc đề xuất thêm vào thẻ Flashcard SRS.'
+                      : 'Cuộn đọc kỹ từng hoạt động và hoàn thành bài nộp ở phía dưới.'
                   }
-                  className="space-y-4"
-                >
-                  {activeActivities.map((act) => {
-                    const rendererMode = isSubmittedView
-                      ? 'review'
-                      : isPreviewMode
-                        ? 'preview'
-                        : 'taking';
-                    const displayVal =
-                      isPreviewMode && showPreviewAnswers && act.answer_key
-                        ? (act.answer_key as ReadingStudentActivityAnswer)
-                        : currentSectionAnswers[act.id];
-                    const isActExplainOpen =
-                      expandedActivityExplanations[act.id] ?? showAllExplanations;
+                  completionMessage="Em đã xem trọn vẹn toàn bộ mục đọc này!"
+                  headerExtra={
+                    evidenceSnippets.length > 0 ? (
+                      <div className="flex flex-wrap gap-1.5">
+                        {evidenceSnippets.slice(-2).map((snip, idx) => (
+                          <span
+                            key={`${snip}-${idx}`}
+                            className="lucian-hl-mark text-[12px] font-bold text-slate-900"
+                          >
+                            {snip}
+                          </span>
+                        ))}
+                      </div>
+                    ) : null
+                  }
+                  sections={
+                    activeActivities.length > 0
+                      ? activeActivities.map((act, idx) => {
+                          const rendererMode = isSubmittedView
+                            ? 'review'
+                            : isPreviewMode
+                              ? 'preview'
+                              : 'taking';
+                          const displayVal =
+                            isPreviewMode && showPreviewAnswers && act.answer_key
+                              ? (act.answer_key as ReadingStudentActivityAnswer)
+                              : currentSectionAnswers[act.id];
+                          const isActExplainOpen =
+                            expandedActivityExplanations[act.id] ??
+                            showAllExplanations;
 
-                    return (
-                      <ReadingActivityRenderer
-                        key={act.id}
-                        activity={act}
-                        mode={rendererMode}
-                        value={displayVal}
-                        onChange={(next) => handleActivityAnswerChange(act.id, next)}
-                        showAnswerPreview={showPreviewAnswers}
-                        showTeacherSamples={isPreviewMode && showPreviewAnswers}
-                        teacherItemNote={activeSub?.teacher_item_notes?.[act.id]}
-                        explanationOpen={
-                          isSubmittedView ? isActExplainOpen : undefined
-                        }
-                        onToggleExplanation={
-                          isSubmittedView
-                            ? () =>
-                                setExpandedActivityExplanations((prev) => ({
-                                  ...prev,
-                                  [act.id]: !isActExplainOpen,
-                                }))
-                            : undefined
-                        }
-                      />
-                    );
-                  })}
-                </div>
-              </HighlightVocabContainer>
+                          return {
+                            id: act.id,
+                            label:
+                              act.title?.trim() ||
+                              `Phần ${idx + 1}`,
+                            content: (
+                              <div
+                                style={
+                                  isSubmittedView
+                                    ? {
+                                        fontSize:
+                                          reviewFont === 'sm'
+                                            ? '16px'
+                                            : reviewFont === 'lg'
+                                              ? '20px'
+                                              : '18px',
+                                      }
+                                    : undefined
+                                }
+                              >
+                                <ReadingActivityRenderer
+                                  activity={act}
+                                  mode={rendererMode}
+                                  value={displayVal}
+                                  onChange={(next) =>
+                                    handleActivityAnswerChange(act.id, next)
+                                  }
+                                  showAnswerPreview={showPreviewAnswers}
+                                  showTeacherSamples={
+                                    isPreviewMode && showPreviewAnswers
+                                  }
+                                  teacherItemNote={
+                                    activeSub?.teacher_item_notes?.[act.id]
+                                  }
+                                  explanationOpen={
+                                    isSubmittedView ? isActExplainOpen : undefined
+                                  }
+                                  onToggleExplanation={
+                                    isSubmittedView
+                                      ? () =>
+                                          setExpandedActivityExplanations(
+                                            (prev) => ({
+                                              ...prev,
+                                              [act.id]: !isActExplainOpen,
+                                            })
+                                          )
+                                      : undefined
+                                  }
+                                />
+                              </div>
+                            ),
+                          };
+                        })
+                      : [
+                          {
+                            id: 'empty-act',
+                            label: 'Nội dung',
+                            content: (
+                              <div className="text-[15.5px] text-[var(--ux-ink-2)]">
+                                Mục này chưa có câu hỏi hoạt động kèm theo.
+                              </div>
+                            ),
+                          },
+                        ]
+                  }
+                />
+              </LucianSelectionTooltip>
 
               {/* Section Action Footer */}
               <div className="bg-white border border-slate-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">

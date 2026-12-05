@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   BookOpen,
-  CheckCircle2,
   ClipboardCheck,
   Copy,
   FileCheck2,
@@ -12,7 +11,6 @@ import {
   PenTool,
   RefreshCw,
   Search,
-  ShieldAlert,
   Stethoscope,
   Trash2,
   Zap,
@@ -34,7 +32,6 @@ import {
   WorkspaceSnapshot,
   WritingSubmissionRecord,
   WritingTaskRecord,
-  getClassColorOption,
 } from '../../../types';
 import type { ClassroomProgressStatus, TeacherTab } from '../../../types';
 import { speedReadingService } from '../../../services/modules/speedReadingService';
@@ -49,7 +46,14 @@ import { formatDateVi } from '../../../utils/srs';
 import { ConfirmModal } from '../../ui/ConfirmModal';
 import { SubmissionReportView } from '../SubmissionReportView';
 import { FilteredEmptyBanner } from '../layout/FilteredEmptyBanner';
-import { LucianElasticTabs, LucianPagination } from '../../ui/lucian';
+import {
+  LucianBreadcrumb,
+  LucianElasticTabs,
+  LucianFilterTimeline,
+  LucianPagination,
+  LucianTimelineFilter,
+  LucianTimelineItem,
+} from '../../ui/lucian';
 
 interface UnifiedGradingInboxProps {
   teacherId: string;
@@ -966,28 +970,43 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
     );
     if (assignment && student) {
       return (
-        <SubmissionReportView
-          submission={selectedExamSub}
-          assignment={assignment}
-          student={student}
-          questions={workspace.questions.filter(
-            (q) => q.assignment_id === selectedExamSub.assignment_id
-          )}
-          answers={workspace.submissionAnswers.filter(
-            (sa) => sa.submission_id === selectedExamSub.id
-          )}
-          errorBank={workspace.errorBank}
-          students={workspace.students}
-          vocabCards={workspace.vocabCards}
-          checkpoints={workspace.checkpoints as ScoreCheckpointRecord[]}
-          onBack={() => setSelectedExamSubmissionId(null)}
-          onUpdateErrorItem={onUpdateErrorItem}
-          onCreateErrorItemFromRow={(row, tag) =>
-            onCreateErrorItemFromRow(student.id, row, tag)
-          }
-          onSaveVocabCard={onSaveVocabCard}
-          onNotify={(m) => onNotify(m)}
-        />
+        <div className="space-y-4">
+          <LucianBreadcrumb
+            homeLabel="Hộp thư Chấm bài"
+            onHomeClick={() => setSelectedExamSubmissionId(null)}
+            items={[
+              {
+                id: 'inbox',
+                label: 'Hộp thư Chấm bài',
+                onClick: () => setSelectedExamSubmissionId(null),
+              },
+              { id: `asg-${assignment.id}`, label: assignment.title },
+              { id: `stu-${student.id}`, label: student.name, current: true },
+            ]}
+          />
+          <SubmissionReportView
+            submission={selectedExamSub}
+            assignment={assignment}
+            student={student}
+            questions={workspace.questions.filter(
+              (q) => q.assignment_id === selectedExamSub.assignment_id
+            )}
+            answers={workspace.submissionAnswers.filter(
+              (sa) => sa.submission_id === selectedExamSub.id
+            )}
+            errorBank={workspace.errorBank}
+            students={workspace.students}
+            vocabCards={workspace.vocabCards}
+            checkpoints={workspace.checkpoints as ScoreCheckpointRecord[]}
+            onBack={() => setSelectedExamSubmissionId(null)}
+            onUpdateErrorItem={onUpdateErrorItem}
+            onCreateErrorItemFromRow={(row, tag) =>
+              onCreateErrorItemFromRow(student.id, row, tag)
+            }
+            onSaveVocabCard={onSaveVocabCard}
+            onNotify={(m) => onNotify(m)}
+          />
+        </div>
       );
     }
   }
@@ -1047,132 +1066,85 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
         </div>
       </div>
 
-      {/* ===================== VIEW 1: UNIFIED INBOX ===================== */}
+      {/* ===================== VIEW 1: UNIFIED INBOX (#271 Filter Timeline) ===================== */}
       {viewMode === 'inbox' ? (
         <div className="space-y-3.5">
-          {/* Quick Filter Chips */}
-          <div className="flex flex-wrap items-center gap-1.5">
-            {(
-              [
+          {visibleRows.length === 0 &&
+          (selectedClassId !== 'all' || selectedTrack !== 'all') ? (
+            <FilteredEmptyBanner
+              selectedClassId={selectedClassId}
+              selectedTrack={selectedTrack}
+              classes={workspace.classes}
+              entityLabel="bài nộp"
+              onResetFilters={onClearFilters}
+            />
+          ) : (
+            (() => {
+              const useSmoothInlineFilter = contextFilteredRows.length <= 35;
+              const sourceRows = useSmoothInlineFilter
+                ? contextFilteredRows
+                : pagedInboxRows;
+
+              const filters: LucianTimelineFilter<InboxFilterChip>[] = [
                 {
                   id: 'pending',
-                  label: `Cần chấm ngay (${contextFilteredRows.filter((r) => r.needsGrading).length})`,
+                  label: 'Cần chấm ngay',
+                  count: contextFilteredRows.filter((r) => r.needsGrading).length,
                 },
-                { id: 'all', label: `Tất cả (${contextFilteredRows.length})` },
+                {
+                  id: 'all',
+                  label: 'Tất cả',
+                  count: contextFilteredRows.length,
+                },
                 { id: 'exam', label: 'Đề thi' },
                 { id: 'writing', label: 'Writing' },
                 { id: 'structure_clinic', label: 'Cấu trúc câu' },
                 { id: 'speaking', label: 'Speaking' },
                 { id: 'speed_reading', label: 'Đọc nhanh' },
                 { id: 'reading', label: 'Đọc mở rộng' },
-              ] as Array<{ id: InboxFilterChip; label: string }>
-            ).map((chip) => (
-              <button
-                key={chip.id}
-                type="button"
-                onClick={() => setFilterChip(chip.id)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
-                  filterChip === chip.id
-                    ? 'bg-indigo-600 text-white border-indigo-600'
-                    : 'bg-white text-slate-600 border-slate-200/90 hover:bg-slate-50'
-                }`}
-              >
-                {chip.label}
-              </button>
-            ))}
-          </div>
+              ];
 
-          {visibleRows.length === 0 ? (
-            selectedClassId !== 'all' || selectedTrack !== 'all' ? (
-              <FilteredEmptyBanner
-                selectedClassId={selectedClassId}
-                selectedTrack={selectedTrack}
-                classes={workspace.classes}
-                entityLabel="bài nộp"
-                onResetFilters={onClearFilters}
-              />
-            ) : (
-              <div className="bg-white border border-slate-200/80 rounded-2xl p-10 text-center space-y-2">
-                <CheckCircle2 className="w-8 h-8 text-emerald-500 mx-auto" />
-                <div className="text-sm font-semibold text-slate-800">
-                  {filterChip === 'pending'
-                    ? 'Tuyệt vời! Không còn bài nào chờ chấm ở mục này.'
-                    : 'Chưa có bài nộp nào ở phân hệ này.'}
-                </div>
-              </div>
-            )
-          ) : (
-            <div className="space-y-3">
-              <div className="bg-[var(--ux-card)] border border-[var(--ux-border)] rounded-2xl divide-y divide-slate-100 overflow-hidden">
-                {pagedInboxRows.map((row) => {
-                const skillMeta = SKILL_BADGE_META[row.skill];
-                const SkillIcon = skillMeta.icon;
-                const statusMeta = PROGRESS_STATUS_META[row.status];
-                const stuClasses = (workspace.classMembers ?? [])
-                  .filter((m) => m.student_id === row.studentId)
-                  .map((m) => classMap.get(m.class_id))
-                  .filter((c): c is ClassRecord => Boolean(c && !c.is_archived));
+              const timelineItems: LucianTimelineItem<InboxFilterChip>[] =
+                sourceRows.map((row) => {
+                  const skillMeta = SKILL_BADGE_META[row.skill];
+                  const statusMeta = PROGRESS_STATUS_META[row.status];
+                  const stuClasses = (workspace.classMembers ?? [])
+                    .filter((m) => m.student_id === row.studentId)
+                    .map((m) => classMap.get(m.class_id))
+                    .filter((c): c is ClassRecord => Boolean(c && !c.is_archived));
+                  const clsNames = stuClasses.map((c) => c.name).slice(0, 2).join(', ');
 
-                return (
-                  <div
-                    key={row.id}
-                    className={`p-3.5 sm:px-5 flex flex-wrap items-center justify-between gap-3 transition-colors ${
-                      row.needsGrading ? 'bg-indigo-50/20' : 'hover:bg-slate-50/70'
-                    }`}
-                  >
-                    <div className="space-y-1 min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span
-                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold ${skillMeta.cls}`}
-                        >
-                          <SkillIcon className="w-3 h-3" />
-                          <span>{skillMeta.label}</span>
-                        </span>
-                        <span className="text-sm font-bold text-slate-900">
-                          {row.studentName}
-                        </span>
-                        {stuClasses.slice(0, 2).map((c) => {
-                          const opt = getClassColorOption(c.color);
-                          return (
-                            <span
-                              key={c.id}
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-medium"
-                            >
-                              <span
-                                className={`w-1.5 h-1.5 rounded-full ${opt.dotClass}`}
-                              />
-                              <span>{c.name}</span>
-                            </span>
-                          );
-                        })}
-                        <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${statusMeta.badgeClass}`}
-                        >
-                          {statusMeta.label}
-                        </span>
-                        {row.warningLabel ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-50 border border-rose-200 text-rose-700 text-[10px] font-bold">
-                            <ShieldAlert className="w-3 h-3" />
-                            <span>{row.warningLabel}</span>
-                          </span>
-                        ) : null}
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-                        <span className="font-medium text-slate-700 truncate max-w-md">
-                          {row.title}
-                        </span>
-                        <span>·</span>
-                        <span className="font-semibold text-slate-700 tabular-nums">
-                          {row.scoreLabel}
-                        </span>
-                        <span>·</span>
-                        <span>{formatDateVi(row.submittedAt)}</span>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-2 shrink-0">
-                      {row.skill === 'exam' &&
+                  return {
+                    id: row.id,
+                    categories: row.needsGrading
+                      ? [row.skill, 'pending']
+                      : [row.skill],
+                    title: `${row.studentName}${clsNames ? ` (${clsNames})` : ''} — ${row.title}`,
+                    subtitle: `${skillMeta.label} · ${row.scoreLabel}${
+                      row.warningLabel ? ` · ⚠ ${row.warningLabel}` : ''
+                    }`,
+                    timestamp: formatDateVi(row.submittedAt),
+                    badge: statusMeta.label,
+                    badgeClass: statusMeta.badgeClass,
+                    isNew: row.needsGrading,
+                    actionLabel: row.needsGrading ? 'Chấm ngay' : 'Xem bài',
+                    onAction: () => {
+                      if (row.skill === 'exam' && row.examSubmissionId) {
+                        setSelectedExamSubmissionId(row.examSubmissionId);
+                        if (row.examRawStatus === 'submitted') {
+                          void onMarkReviewed(row.examSubmissionId);
+                        }
+                      } else if (
+                        row.skill === 'structure_clinic' &&
+                        onOpenWritingClinic
+                      ) {
+                        onOpenWritingClinic();
+                      } else {
+                        onNavigateTab(row.targetTab);
+                      }
+                    },
+                    secondaryAction:
+                      row.skill === 'exam' &&
                       row.examSubmissionId &&
                       onDeleteSubmission ? (
                         <button
@@ -1185,48 +1157,36 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
-                      ) : null}
+                      ) : null,
+                  };
+                });
 
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (row.skill === 'exam' && row.examSubmissionId) {
-                            setSelectedExamSubmissionId(row.examSubmissionId);
-                            if (row.examRawStatus === 'submitted') {
-                              void onMarkReviewed(row.examSubmissionId);
-                            }
-                          } else if (
-                            row.skill === 'structure_clinic' &&
-                            onOpenWritingClinic
-                          ) {
-                            onOpenWritingClinic();
-                          } else {
-                            onNavigateTab(row.targetTab);
-                          }
-                        }}
-                        className={`px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors ${
-                          row.needsGrading
-                            ? 'bg-indigo-600 text-white hover:bg-indigo-700'
-                            : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
-                        }`}
-                      >
-                        {row.needsGrading ? 'Chấm ngay' : 'Xem bài'}
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-              </div>
-              {totalInboxPages > 1 ? (
-                <div className="flex justify-center pt-1">
-                  <LucianPagination
-                    currentPage={safeInboxPage}
-                    totalPages={totalInboxPages}
-                    onPageChange={setInboxPage}
+              return (
+                <>
+                  <LucianFilterTimeline
+                    filters={filters}
+                    activeFilter={filterChip}
+                    onFilterChange={setFilterChip}
+                    items={timelineItems}
+                    emptyMessage={
+                      filterChip === 'pending'
+                        ? 'Tuyệt vời! Không còn bài nào chờ chấm ở mục này.'
+                        : 'Chưa có bài nộp nào ở phân hệ này.'
+                    }
                   />
-                </div>
-              ) : null}
-            </div>
+
+                  {!useSmoothInlineFilter && totalInboxPages > 1 ? (
+                    <div className="flex justify-center pt-1">
+                      <LucianPagination
+                        currentPage={safeInboxPage}
+                        totalPages={totalInboxPages}
+                        onPageChange={setInboxPage}
+                      />
+                    </div>
+                  ) : null}
+                </>
+              );
+            })()
           )}
         </div>
       ) : null}

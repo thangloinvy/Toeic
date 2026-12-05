@@ -12,7 +12,9 @@ import {
   FolderOpen,
   FolderPlus,
   KeyRound,
+  LayoutGrid,
   Link2,
+  List,
   Pencil,
   Plus,
   RotateCcw,
@@ -50,6 +52,14 @@ import { Modal } from '../ui/Modal';
 import { AssignmentBuilderModal } from './AssignmentBuilderModal';
 import { ClassroomProgressMatrix } from './classes/ClassroomProgressMatrix';
 import { FilteredEmptyBanner } from './layout/FilteredEmptyBanner';
+import {
+  LucianBreadcrumb,
+  LucianBreadcrumbItem,
+  LucianElasticTabs,
+  LucianKanbanBoard,
+  LucianKanbanCard,
+  LucianKanbanColumn,
+} from '../ui/lucian';
 
 interface AssignmentsTabProps {
   workspace: WorkspaceSnapshot;
@@ -115,6 +125,7 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
   const [selectedFolderKey, setSelectedFolderKey] = useState<'all' | 'unassigned' | string>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'draft' | 'published'>('all');
+  const [layoutMode, setLayoutMode] = useState<'list' | 'kanban'>('list');
   const [draggingAssignId, setDraggingAssignId] = useState<string | null>(null);
   const [dragOverFolderKey, setDragOverFolderKey] = useState<string | null>(null);
 
@@ -428,6 +439,42 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
         </div>
       ) : null}
 
+      {/* #415 Hierarchical Folder Breadcrumb */}
+      {(() => {
+        const bcItems: LucianBreadcrumbItem[] = [
+          {
+            id: 'all',
+            label: 'Kho đề & Bài tập',
+            onClick: () => setSelectedFolderKey('all'),
+          },
+        ];
+        if (selectedFolderKey === 'unassigned') {
+          bcItems.push({ id: 'unassigned', label: 'Chưa phân loại', current: true });
+        } else if (selectedFolderKey !== 'all') {
+          const activeF = folders.find((f) => f.id === selectedFolderKey);
+          if (activeF) {
+            if (activeF.parent_id) {
+              const pF = folders.find((f) => f.id === activeF.parent_id);
+              if (pF) {
+                bcItems.push({
+                  id: pF.id,
+                  label: pF.name,
+                  onClick: () => setSelectedFolderKey(pF.id),
+                });
+              }
+            }
+            bcItems.push({ id: activeF.id, label: activeF.name, current: true });
+          }
+        }
+        return (
+          <LucianBreadcrumb
+            homeLabel="Tất cả thư mục"
+            onHomeClick={() => setSelectedFolderKey('all')}
+            items={bcItems}
+          />
+        );
+      })()}
+
       {/* 2-Column Folder + Assignments Layout */}
       <div className="grid grid-cols-1 lg:grid-cols-[240px_1fr] gap-5 items-start">
         {/* Left Folder Sidebar (~240px) */}
@@ -675,31 +722,113 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
               />
             </div>
 
-            <div className="inline-flex bg-slate-100 p-0.5 rounded-lg border border-slate-200 text-xs">
-              {(
-                [
-                  ['all', 'Tất cả'],
-                  ['draft', 'Bản nháp'],
-                  ['published', 'Đã xuất bản'],
-                ] as const
-              ).map(([val, lbl]) => (
-                <button
-                  key={val}
-                  type="button"
-                  onClick={() => setStatusFilter(val)}
-                  className={`px-2.5 py-1 rounded-md font-medium ${
-                    statusFilter === val
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {lbl}
-                </button>
-              ))}
+            <div className="flex flex-wrap items-center gap-2">
+              {layoutMode === 'list' ? (
+                <LucianElasticTabs
+                  size="sm"
+                  items={[
+                    { id: 'all' as const, label: 'Tất cả' },
+                    { id: 'draft' as const, label: 'Bản nháp' },
+                    { id: 'published' as const, label: 'Đã xuất bản' },
+                  ]}
+                  value={statusFilter}
+                  onChange={(val) => setStatusFilter(val)}
+                />
+              ) : null}
+              <LucianElasticTabs
+                size="sm"
+                items={[
+                  { id: 'list' as const, label: 'Danh sách', icon: List },
+                  { id: 'kanban' as const, label: 'Bảng Kanban', icon: LayoutGrid },
+                ]}
+                value={layoutMode}
+                onChange={(mode) => setLayoutMode(mode)}
+              />
             </div>
           </div>
 
-          {filteredAssignments.length === 0 ? (
+          {layoutMode === 'kanban' ? (
+            (() => {
+              const kanbanCols: LucianKanbanColumn<AssignmentStatus>[] = [
+                { id: 'draft', title: 'Bản nháp', tone: 'amber' },
+                { id: 'published', title: 'Đang giao', tone: 'mint', isDoneColumn: true },
+                { id: 'archived', title: 'Lưu trữ', tone: 'slate' },
+              ];
+              const q = searchQuery.trim().toLowerCase();
+              const kanbanCards: LucianKanbanCard<AssignmentStatus>[] = workspace.assignments
+                .filter((a) => {
+                  if (selectedTrack !== 'all' && (a.track ?? 'toeic') !== selectedTrack) {
+                    return false;
+                  }
+                  if (selectedClassId !== 'all' && selectedClassMemberIds) {
+                    const mClass = Boolean(a.target_class_ids?.includes(selectedClassId));
+                    const mSingle = Boolean(a.student_id && selectedClassMemberIds.has(a.student_id));
+                    const mDirect = Boolean(
+                      a.assigned_student_ids?.some((id) => selectedClassMemberIds.has(id))
+                    );
+                    const isUntargeted =
+                      !a.student_id &&
+                      (!a.target_class_ids || a.target_class_ids.length === 0) &&
+                      (!a.assigned_student_ids || a.assigned_student_ids.length === 0);
+                    if (!mClass && !mSingle && !mDirect && !isUntargeted) return false;
+                  }
+                  if (selectedFolderKey === 'unassigned' && a.folder_id) return false;
+                  if (
+                    folderMatchingIds &&
+                    (!a.folder_id || !folderMatchingIds.has(a.folder_id))
+                  ) {
+                    return false;
+                  }
+                  if (q) {
+                    const hay = `${a.title} ${a.code}`.toLowerCase();
+                    if (!hay.includes(q)) return false;
+                  }
+                  return true;
+                })
+                .map((assign) => ({
+                  id: assign.id,
+                  columnId: (assign.status ?? 'published') as AssignmentStatus,
+                  title: assign.title,
+                  subtitle: `${ASSIGNMENT_TYPE_LABELS[assign.type]} · Mã ${assign.code}`,
+                  badge: TRACK_META[assign.track ?? 'toeic'].shortLabel,
+                  badgeClass: TRACK_META[assign.track ?? 'toeic'].badgeClass,
+                  meta: `${assign.time_limit_minutes} phút`,
+                  actionLabel: 'Mở & Chỉnh sửa',
+                  onOpen: () =>
+                    setEditingTarget({ assignment: assign, viewMode: 'edit' }),
+                }));
+
+              return (
+                <LucianKanbanBoard
+                  columns={kanbanCols}
+                  cards={kanbanCards}
+                  onMoveCard={(cardId, nextStatus) => {
+                    void onUpdateAssignmentStatus(cardId, nextStatus)
+                      .then(() => {
+                        onNotify(
+                          `Đã chuyển trạng thái bài sang "${
+                            nextStatus === 'published'
+                              ? 'Đang giao'
+                              : nextStatus === 'draft'
+                                ? 'Bản nháp'
+                                : 'Lưu trữ'
+                          }".`,
+                          'success'
+                        );
+                      })
+                      .catch((err) => {
+                        onNotify(
+                          err instanceof Error
+                            ? err.message
+                            : 'Không thể cập nhật trạng thái bài.',
+                          'error'
+                        );
+                      });
+                  }}
+                />
+              );
+            })()
+          ) : filteredAssignments.length === 0 ? (
             selectedClassId !== 'all' || selectedTrack !== 'all' ? (
               <FilteredEmptyBanner
                 selectedClassId={selectedClassId}

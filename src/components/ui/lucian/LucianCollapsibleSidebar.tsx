@@ -1,0 +1,184 @@
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { ChevronLeft } from 'lucide-react';
+import type { LucianRailGroup } from './LucianExpandingRail';
+
+interface LucianCollapsibleSidebarProps<T extends string = string> {
+  groups: readonly LucianRailGroup<T>[];
+  activeId: T;
+  onSelect: (id: T) => void;
+  collapsed: boolean;
+  onToggleCollapse: () => void;
+  headerSlot?: React.ReactNode;
+  footerSlot?: React.ReactNode;
+  className?: string;
+}
+
+/**
+ * #417 LucianCollapsibleSidebar — Light Warm Paper collapsible navigation sidebar
+ * (256px <-> 68px, cubic-bezier(.3,1.3,.45,1)), border-straddling 26px collapse toggle,
+ * sliding `.pl` pill indicator, and badge morphing to icon corner on collapse.
+ */
+export function LucianCollapsibleSidebar<T extends string = string>({
+  groups,
+  activeId,
+  onSelect,
+  collapsed,
+  onToggleCollapse,
+  headerSlot,
+  footerSlot,
+  className = '',
+}: LucianCollapsibleSidebarProps<T>) {
+  const navRef = useRef<HTMLDivElement | null>(null);
+  const btnRefs = useRef<Map<T, HTMLButtonElement>>(new Map());
+  const [pillY, setPillY] = useState(0);
+  const [pillReady, setPillReady] = useState(false);
+
+  const measurePill = useCallback(() => {
+    const container = navRef.current;
+    const btn = btnRefs.current.get(activeId);
+    if (!container || !btn) return;
+    const cRect = container.getBoundingClientRect();
+    const bRect = btn.getBoundingClientRect();
+    setPillY(bRect.top - cRect.top + container.scrollTop);
+    setPillReady(true);
+  }, [activeId]);
+
+  useLayoutEffect(() => {
+    measurePill();
+  }, [measurePill, collapsed, groups]);
+
+  useEffect(() => {
+    const container = navRef.current;
+    if (!container || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => measurePill());
+    ro.observe(container);
+    return () => ro.disconnect();
+  }, [measurePill]);
+
+  return (
+    <aside
+      style={{ width: collapsed ? '68px' : '256px' }}
+      className={`lucian-light-sidebar hidden lg:flex shrink-0 flex-col sticky top-0 h-screen select-none relative overflow-visible z-30 ${className}`}
+    >
+      {/* Border-straddling 26px round collapse toggle */}
+      <button
+        type="button"
+        onClick={onToggleCollapse}
+        title={collapsed ? 'Mở rộng Sidebar (⌘B / Ctrl+B)' : 'Thu gọn Sidebar (⌘B / Ctrl+B)'}
+        aria-label={collapsed ? 'Mở rộng Sidebar' : 'Thu gọn Sidebar'}
+        className="lucian-light-sidebar-toggle flex items-center justify-center text-[var(--ux-ink-2)] hover:text-[var(--ux-accent)]"
+      >
+        <ChevronLeft
+          className={`w-3.5 h-3.5 transition-transform duration-300 ${
+            collapsed ? 'rotate-180' : ''
+          }`}
+        />
+      </button>
+
+      {headerSlot}
+
+      <div
+        ref={navRef}
+        className="relative flex-1 overflow-y-auto px-2.5 py-4 space-y-5 clean-scroll"
+      >
+        {/* Sliding active pill */}
+        <div
+          aria-hidden="true"
+          className="lucian-light-pl"
+          style={
+            {
+              '--y': `${pillY}px`,
+              opacity: pillReady ? 1 : 0,
+            } as React.CSSProperties
+          }
+        />
+
+        {groups.map((grp) => (
+          <div key={grp.title} className="space-y-1">
+            {!collapsed ? (
+              <div className="px-3 pb-1 text-[11.5px] font-bold uppercase tracking-wider text-[var(--ux-ink-3)] truncate">
+                {grp.title}
+              </div>
+            ) : (
+              <div className="mx-2.5 my-2 border-t border-[var(--ux-line)]" />
+            )}
+
+            <div className="space-y-1">
+              {grp.items.map((item) => {
+                const active = item.id === activeId;
+                const Icon = item.icon;
+                const count = item.badge ?? 0;
+
+                const badgeToneClass =
+                  item.badgeTone === 'mint'
+                    ? 'bg-emerald-100 text-emerald-800 border-emerald-200'
+                    : item.badgeTone === 'warn'
+                      ? 'bg-amber-100 text-amber-900 border-amber-200'
+                      : 'bg-rose-600 text-white border-rose-600';
+
+                return (
+                  <button
+                    key={item.id}
+                    ref={(el) => {
+                      if (el) btnRefs.current.set(item.id, el);
+                      else btnRefs.current.delete(item.id);
+                    }}
+                    type="button"
+                    onClick={() => onSelect(item.id)}
+                    title={collapsed ? item.label : undefined}
+                    className={`relative z-10 group w-full h-[44px] flex items-center rounded-[13px] text-[13.5px] transition-colors ${
+                      collapsed ? 'justify-center px-0' : 'gap-2.5 px-3'
+                    } ${
+                      active
+                        ? 'text-[var(--ux-accent)] font-bold'
+                        : 'text-[var(--ux-ink-2)] hover:text-[var(--ux-ink)] hover:bg-[var(--ux-surface-2)]/70 font-semibold'
+                    }`}
+                  >
+                    <Icon
+                      className={`w-[18px] h-[18px] shrink-0 transition-transform duration-200 ${
+                        active
+                          ? 'text-[var(--ux-accent)] scale-105'
+                          : 'text-[var(--ux-ink-2)] group-hover:text-[var(--ux-ink)]'
+                      }`}
+                    />
+
+                    {!collapsed ? (
+                      <span className="truncate">{item.label}</span>
+                    ) : null}
+
+                    {count > 0 ? (
+                      collapsed ? (
+                        <span
+                          key={`c-${item.id}-${count}`}
+                          className={`lucian-light-bd-pop absolute top-1 right-1 min-w-[16px] h-4 px-1 rounded-full text-[10px] font-extrabold border flex items-center justify-center tabular-nums ${badgeToneClass}`}
+                        >
+                          {count > 99 ? '99+' : count}
+                        </span>
+                      ) : (
+                        <span
+                          key={`e-${item.id}-${count}`}
+                          className={`lucian-light-bd-pop ml-auto px-2 py-0.5 rounded-full text-[12px] font-extrabold border tabular-nums ${badgeToneClass}`}
+                        >
+                          {count}
+                        </span>
+                      )
+                    ) : null}
+
+                    {collapsed ? (
+                      <span className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity absolute left-full ml-3 px-3 py-1.5 rounded-xl bg-[var(--ux-ink)] text-white text-[12.5px] font-bold whitespace-nowrap shadow-lg z-50">
+                        {item.label}
+                        {count > 0 ? ` (${count})` : ''}
+                      </span>
+                    ) : null}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {footerSlot}
+    </aside>
+  );
+}

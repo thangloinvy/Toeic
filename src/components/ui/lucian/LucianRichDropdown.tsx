@@ -1,0 +1,318 @@
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { ChevronDown } from 'lucide-react';
+
+export type LucianPastelTone = 'violet' | 'sky' | 'amber' | 'mint';
+
+export interface LucianRichDropdownItem {
+  id: string;
+  label: string;
+  description?: string;
+  badge?: string | number;
+  icon: React.ComponentType<{ className?: string }>;
+  pastel?: LucianPastelTone;
+  tone?: 'default' | 'danger';
+  active?: boolean;
+  disabled?: boolean;
+  dividerBefore?: boolean;
+  onSelect: () => void;
+}
+
+interface LucianRichDropdownProps {
+  label: React.ReactNode;
+  icon?: React.ComponentType<{ className?: string }>;
+  items: readonly LucianRichDropdownItem[];
+  footerSlot?: React.ReactNode;
+  align?: 'left' | 'right' | 'auto';
+  className?: string;
+  triggerClassName?: string;
+}
+
+const PASTEL_STYLE: Record<
+  LucianPastelTone,
+  { bg: string; fg: string }
+> = {
+  violet: { bg: '#EEEBFF', fg: '#6A57F2' },
+  sky: { bg: '#E3F1FF', fg: '#2F7FD8' },
+  amber: { bg: '#FFF1DE', fg: '#D6731E' },
+  mint: { bg: '#DFF7EE', fg: '#119C72' },
+};
+
+const PASTEL_CYCLE: LucianPastelTone[] = ['violet', 'sky', 'amber', 'mint'];
+
+/**
+ * #413 LucianRichDropdown — Pill button with spring chevron rotation, hover intent
+ * (120ms open / 240ms close) + mobile click toggle, 12px invisible hover bridge,
+ * keyboard arrow nav, sliding `.hl` highlight, and pastel icon tilt.
+ */
+export const LucianRichDropdown: React.FC<LucianRichDropdownProps> = ({
+  label,
+  icon: TriggerIcon,
+  items,
+  footerSlot,
+  align = 'auto',
+  className = '',
+  triggerClassName = '',
+}) => {
+  const [open, setOpen] = useState(false);
+  const [resolvedAlign, setResolvedAlign] = useState<'left' | 'right'>(
+    align === 'right' ? 'right' : 'left'
+  );
+  const [focusIdx, setFocusIdx] = useState<number>(-1);
+  const [hlBox, setHlBox] = useState<{ y: number; h: number; visible: boolean }>({
+    y: 0,
+    h: 44,
+    visible: false,
+  });
+
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const itemRefs = useRef<Map<number, HTMLButtonElement>>(new Map());
+  const openTimerRef = useRef<number | null>(null);
+  const closeTimerRef = useRef<number | null>(null);
+
+  const clearTimers = useCallback(() => {
+    if (openTimerRef.current !== null) {
+      window.clearTimeout(openTimerRef.current);
+      openTimerRef.current = null;
+    }
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => clearTimers, [clearTimers]);
+
+  const computeAlignment = useCallback(() => {
+    if (align === 'left' || align === 'right') {
+      setResolvedAlign(align);
+      return;
+    }
+    const wrap = wrapRef.current;
+    if (!wrap || typeof window === 'undefined') return;
+    const rect = wrap.getBoundingClientRect();
+    const spaceRight = window.innerWidth - rect.left;
+    setResolvedAlign(spaceRight < 340 && rect.right > 320 ? 'right' : 'left');
+  }, [align]);
+
+  useEffect(() => {
+    if (!open) return;
+    computeAlignment();
+
+    const activeIdx = items.findIndex((it) => it.active && !it.disabled);
+    setFocusIdx(activeIdx >= 0 ? activeIdx : 0);
+
+    const onDown = (e: MouseEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setOpen(false);
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        setFocusIdx((prev) => {
+          const total = items.length;
+          if (total === 0) return -1;
+          for (let step = 1; step <= total; step++) {
+            const candidate = (prev + step + total) % total;
+            if (!items[candidate]?.disabled) return candidate;
+          }
+          return prev;
+        });
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        setFocusIdx((prev) => {
+          const total = items.length;
+          if (total === 0) return -1;
+          for (let step = 1; step <= total; step++) {
+            const candidate = (prev - step + total) % total;
+            if (!items[candidate]?.disabled) return candidate;
+          }
+          return prev;
+        });
+      } else if (e.key === 'Enter' && focusIdx >= 0 && items[focusIdx] && !items[focusIdx].disabled) {
+        e.preventDefault();
+        items[focusIdx].onSelect();
+        setOpen(false);
+      }
+    };
+
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open, items, focusIdx, computeAlignment]);
+
+  const measureHighlight = useCallback(() => {
+    const idx = focusIdx >= 0 ? focusIdx : items.findIndex((it) => it.active);
+    const btn = idx >= 0 ? itemRefs.current.get(idx) : undefined;
+    if (!btn) {
+      setHlBox((prev) => ({ ...prev, visible: false }));
+      return;
+    }
+    setHlBox({
+      y: btn.offsetTop,
+      h: btn.offsetHeight,
+      visible: true,
+    });
+  }, [focusIdx, items]);
+
+  useLayoutEffect(() => {
+    if (open) measureHighlight();
+  }, [open, measureHighlight]);
+
+  const handleMouseEnter = () => {
+    if (typeof window !== 'undefined' && window.matchMedia('(hover: none)').matches) {
+      return;
+    }
+    clearTimers();
+    openTimerRef.current = window.setTimeout(() => {
+      computeAlignment();
+      setOpen(true);
+    }, 120);
+  };
+
+  const handleMouseLeave = () => {
+    if (typeof window !== 'undefined' && window.matchMedia('(hover: none)').matches) {
+      return;
+    }
+    clearTimers();
+    closeTimerRef.current = window.setTimeout(() => {
+      setOpen(false);
+    }, 240);
+  };
+
+  return (
+    <div
+      ref={wrapRef}
+      onMouseEnter={handleMouseEnter}
+      onMouseLeave={handleMouseLeave}
+      className={`relative inline-block ${className}`}
+    >
+      <button
+        type="button"
+        data-open={open ? 'true' : 'false'}
+        aria-expanded={open}
+        aria-haspopup="menu"
+        onClick={() => {
+          clearTimers();
+          computeAlignment();
+          setOpen((v) => !v);
+        }}
+        className={`lucian-rich-trigger inline-flex items-center gap-2 px-3.5 text-[13px] font-semibold text-[var(--ux-ink)] max-w-full ${triggerClassName}`}
+      >
+        {TriggerIcon ? (
+          <TriggerIcon className="w-4 h-4 text-[var(--ux-accent)] shrink-0" />
+        ) : null}
+        <span className="truncate">{label}</span>
+        <ChevronDown className="lucian-rich-chevron w-3.5 h-3.5 text-[var(--ux-ink-2)] shrink-0" />
+      </button>
+
+      {open ? (
+        <div
+          role="menu"
+          className={`lucian-rich-menu absolute top-full mt-2.5 z-50 p-1.5 ${
+            resolvedAlign === 'right' ? 'right-0' : 'left-0'
+          }`}
+        >
+          <div ref={listRef} className="relative max-h-[65vh] overflow-y-auto clean-scroll">
+            {/* Sliding highlight surface */}
+            <div
+              aria-hidden="true"
+              className="lucian-rich-hl"
+              style={
+                {
+                  '--hy': `${hlBox.y}px`,
+                  height: `${hlBox.h}px`,
+                  opacity: hlBox.visible ? 1 : 0,
+                } as React.CSSProperties
+              }
+            />
+
+            {items.map((item, idx) => {
+              const Icon = item.icon;
+              const toneKey = item.pastel ?? PASTEL_CYCLE[idx % PASTEL_CYCLE.length];
+              const pStyle =
+                item.tone === 'danger'
+                  ? { bg: '#FFE8EC', fg: '#D93A55' }
+                  : PASTEL_STYLE[toneKey];
+              const isHighlighted = idx === focusIdx || Boolean(item.active);
+
+              return (
+                <React.Fragment key={item.id}>
+                  {item.dividerBefore ? (
+                    <div className="my-1.5 mx-2 border-t border-[var(--ux-line)]" />
+                  ) : null}
+                  <button
+                    ref={(el) => {
+                      if (el) itemRefs.current.set(idx, el);
+                      else itemRefs.current.delete(idx);
+                    }}
+                    type="button"
+                    role="menuitem"
+                    disabled={item.disabled}
+                    data-active={isHighlighted ? 'true' : 'false'}
+                    onMouseEnter={() => setFocusIdx(idx)}
+                    onClick={() => {
+                      if (item.disabled) return;
+                      item.onSelect();
+                      setOpen(false);
+                    }}
+                    style={{
+                      animationDelay: `${Math.min(60 + idx * 35, 320)}ms`,
+                    }}
+                    className={`lucian-rich-item relative z-10 w-full flex items-center gap-3 px-2.5 py-2.5 rounded-[12px] text-left transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
+                      item.tone === 'danger'
+                        ? 'text-[var(--ux-danger)]'
+                        : 'text-[var(--ux-ink)]'
+                    }`}
+                  >
+                    <span
+                      style={{ backgroundColor: pStyle.bg, color: pStyle.fg }}
+                      className="lucian-rich-icon w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
+                    >
+                      <Icon className="w-4 h-4" />
+                    </span>
+
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-center justify-between gap-2">
+                        <span
+                          className={`text-[13.5px] leading-snug truncate ${
+                            item.active ? 'font-bold text-[var(--ux-accent)]' : 'font-semibold'
+                          }`}
+                        >
+                          {item.label}
+                        </span>
+                        {item.badge !== undefined && item.badge !== null ? (
+                          <span className="px-2 py-0.5 rounded-full bg-[var(--ux-surface-2)] text-[12px] font-bold text-[var(--ux-ink-2)] tabular-nums shrink-0">
+                            {item.badge}
+                          </span>
+                        ) : null}
+                      </span>
+                      {item.description ? (
+                        <span className="block text-[12px] text-[var(--ux-ink-2)] leading-snug mt-0.5 truncate">
+                          {item.description}
+                        </span>
+                      ) : null}
+                    </span>
+                  </button>
+                </React.Fragment>
+              );
+            })}
+          </div>
+
+          {footerSlot ? (
+            <div className="mt-1.5 pt-1.5 border-t border-[var(--ux-line)] px-1">
+              {footerSlot}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+};
