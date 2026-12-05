@@ -31,6 +31,7 @@ import {
   isBlockedSpeakingUrl,
 } from '../../utils/speakingMediaResolver';
 import { TimestampedAudioReviewer } from './TimestampedAudioReviewer';
+import { LucianSentenceFocus } from '../ui/lucian';
 
 interface StudentSpeakingPortalProps {
   student: { id: string; name: string };
@@ -402,9 +403,10 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
                   Reference Script (Lời thoại mẫu):
                 </div>
                 {canViewScript ? (
-                  <p className="text-xs text-slate-800 whitespace-pre-wrap leading-relaxed">
-                    {activeTask.reference_script}
-                  </p>
+                  <LucianSentenceFocus
+                    text={activeTask.reference_script}
+                    compactHeader
+                  />
                 ) : (
                   <p className="text-xs italic text-amber-800">
                     Script mẫu sẽ tự mở khóa ngay sau khi em nộp Lần 1.

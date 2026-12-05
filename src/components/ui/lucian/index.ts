@@ -71,3 +71,9 @@ export type {
   LucianSelectionContext,
   LucianSelectionAction,
 } from './LucianSelectionTooltip';
+
+// Wave 3 (#392 Hand-drawn Ink & #368 Sentence Focus)
+export { LucianHandDrawnAnnotation } from './LucianHandDrawnAnnotation';
+export type { LucianInkStyle } from './LucianHandDrawnAnnotation';
+
+export { LucianSentenceFocus } from './LucianSentenceFocus';

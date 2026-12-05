@@ -11,6 +11,7 @@ import {
   Lock,
   MessageSquarePlus,
   Palette,
+  PenLine,
   PenTool,
   Plus,
   RotateCcw,
@@ -63,6 +64,8 @@ import { WritingRewriteAndDiffView } from './WritingRewriteAndDiffView';
 import { ConfirmModal } from '../ui/ConfirmModal';
 import { Modal } from '../ui/Modal';
 import {
+  LucianHandDrawnAnnotation,
+  LucianInkStyle,
   LucianSelectionAction,
   LucianSelectionTooltip,
 } from '../ui/lucian';
@@ -122,13 +125,25 @@ function getParagraphSelectionOffsets(
   return { startOffset, endOffset };
 }
 
+function getInkStyleForWritingAnnotation(
+  tagCode: string,
+  mustFix?: boolean
+): LucianInkStyle {
+  const upper = tagCode.toUpperCase();
+  if (upper.includes('REDUND') || upper.includes('DEL') || mustFix) return 'circle';
+  if (upper.includes('GRM') || upper.includes('SP')) return 'underline';
+  if (upper.includes('LEX') || upper.includes('CC')) return 'box';
+  return 'underline';
+}
+
 function renderAnnotatedParagraphText(
   paragraph: string,
   pIdx: number,
   annotations: WritingAnnotation[],
   tagMap: Map<string, WritingErrorTagRecord>,
   activeAnnotationId: string | null,
-  onSelectAnnotation: (ann: WritingAnnotation) => void
+  onSelectAnnotation: (ann: WritingAnnotation) => void,
+  handDrawnInkMode = false
 ): React.ReactNode {
   const list = annotations
     .filter((a) => a.paragraph_idx === pIdx && a.end_offset > a.start_offset)
@@ -152,26 +167,48 @@ function renderAnnotatedParagraphText(
       const tag = tagMap.get(ann.tag_code);
       const color = tag?.color_hex ?? '#2563EB';
       const isFocused = activeAnnotationId === ann.id;
-      nodes.push(
-        <mark
-          key={ann.id}
-          onClick={(e) => {
-            e.stopPropagation();
-            onSelectAnnotation(ann);
-          }}
-          title={`${ann.tag_code}: ${ann.comment}`}
-          style={{
-            backgroundColor: `${color}26`,
-            borderBottom: `2px solid ${color}`,
-            outline: isFocused ? `2px solid ${color}` : undefined,
-          }}
-          className={`cursor-pointer rounded-sm px-0.5 text-slate-900 transition-all ${
-            isFocused ? 'lucian-hl-mark font-semibold' : ''
-          }`}
-        >
-          {paragraph.slice(start, end)}
-        </mark>
-      );
+      const snippet = paragraph.slice(start, end);
+      if (handDrawnInkMode) {
+        nodes.push(
+          <LucianHandDrawnAnnotation
+            key={ann.id}
+            style={getInkStyleForWritingAnnotation(ann.tag_code, ann.must_fix)}
+            color={color}
+            seed={ann.id}
+            onClick={(e) => {
+              e.stopPropagation();
+              onSelectAnnotation(ann);
+            }}
+            title={`${ann.tag_code}: ${ann.comment}`}
+            className={`px-0.5 text-slate-900 ${
+              isFocused ? 'font-bold bg-amber-100/70 rounded' : ''
+            }`}
+          >
+            {snippet}
+          </LucianHandDrawnAnnotation>
+        );
+      } else {
+        nodes.push(
+          <mark
+            key={ann.id}
+            onClick={(e) => {
+              e.stopPropagation();
+              onSelectAnnotation(ann);
+            }}
+            title={`${ann.tag_code}: ${ann.comment}`}
+            style={{
+              backgroundColor: `${color}26`,
+              borderBottom: `2px solid ${color}`,
+              outline: isFocused ? `2px solid ${color}` : undefined,
+            }}
+            className={`cursor-pointer rounded-sm px-0.5 text-slate-900 transition-all ${
+              isFocused ? 'lucian-hl-mark font-semibold' : ''
+            }`}
+          >
+            {snippet}
+          </mark>
+        );
+      }
       cursor = end;
     }
   }
@@ -238,6 +275,7 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
   const [teacherFinalComment, setTeacherFinalComment] = useState('');
   const [savingGrade, setSavingGrade] = useState(false);
   const [showDiffComparison, setShowDiffComparison] = useState(true);
+  const [handDrawnInkMode, setHandDrawnInkMode] = useState(false);
 
   // Selection annotation popover
   const [selectionPopover, setSelectionPopover] =
@@ -1160,6 +1198,19 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
                       </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setHandDrawnInkMode((v) => !v)}
+                        aria-pressed={handDrawnInkMode}
+                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11.5px] font-bold border transition-all ${
+                          handDrawnInkMode
+                            ? 'bg-[var(--ux-accent)] text-white border-[var(--ux-accent)] shadow-xs'
+                            : 'bg-white text-[var(--ux-ink)] border-[var(--ux-line-2)] hover:border-[var(--ux-accent)]'
+                        }`}
+                      >
+                        <PenLine className="w-3.5 h-3.5" />
+                        <span>Bút mực chấm tay</span>
+                      </button>
                       {activeTags.map((t, idx) => (
                         <span
                           key={t.code}
@@ -1205,7 +1256,8 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
                             draftAnnotations,
                             tagMap,
                             focusedAnnotationId,
-                            (ann) => setFocusedAnnotationId(ann.id)
+                            (ann) => setFocusedAnnotationId(ann.id),
+                            handDrawnInkMode
                           )}
                         </div>
                       ))}

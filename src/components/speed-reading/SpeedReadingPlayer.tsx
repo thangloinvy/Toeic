@@ -33,7 +33,7 @@ import {
   splitIntoSentences,
 } from '../../utils/speedReadingEngine';
 import { StudentFontScaleControl } from '../student/StudentFontScaleControl';
-import { LucianStepper, LucianStepItem } from '../ui/lucian';
+import { LucianStepper, LucianStepItem, LucianSentenceFocus } from '../ui/lucian';
 
 interface SpeedReadingPlayerProps {
   task: SpeedReadingTaskRecord;
@@ -85,6 +85,7 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
   const [pacerPlaying, setPacerPlaying] = useState(false);
   const [pacerIndex, setPacerIndex] = useState(0);
   const [pacerRoundsDone, setPacerRoundsDone] = useState(0);
+  const [pacerFocusView, setPacerFocusView] = useState(false);
 
   // ---------------- Mode B: Timed WPM + Closed-Book Quiz ----------------
   const [timedPhase, setTimedPhase] = useState<TimedPhase>('ready');
@@ -625,11 +626,34 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
                     +25
                   </button>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPacerPlaying(false);
+                    setPacerFocusView((v) => !v);
+                  }}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition ${
+                    pacerFocusView
+                      ? 'bg-indigo-600 text-white border-indigo-600 shadow-2xs'
+                      : 'bg-white text-indigo-700 border-indigo-200 hover:bg-indigo-50'
+                  }`}
+                >
+                  🎯 Tập trung từng câu
+                </button>
               </div>
             </div>
 
-            {/* Dimmed passage with glowing active chunk */}
-            <div className="p-6 rounded-2xl border border-slate-200 bg-slate-50/50 space-y-5 text-lg sm:text-xl leading-loose select-none">
+            {pacerFocusView ? (
+              <div className="p-5 sm:p-6 rounded-2xl border border-indigo-200 bg-white">
+                <LucianSentenceFocus
+                  text={task.passage_text}
+                  defaultEnabled
+                  compactHeader
+                />
+              </div>
+            ) : (
+              /* Dimmed passage with glowing active chunk */
+              <div className="p-6 rounded-2xl border border-slate-200 bg-slate-50/50 space-y-5 text-lg sm:text-xl leading-loose select-none">
               {pacerParagraphs.map(([pIdx, pChunks]) => (
                 <p key={pIdx}>
                   {pChunks.map((ch) => {
@@ -650,7 +674,8 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
                   })}
                 </p>
               ))}
-            </div>
+              </div>
+            )}
 
             <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
               <span className="text-sm text-slate-700">
@@ -889,13 +914,12 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
                 </div>
 
                 {showReviewPassage && (
-                  <div className="p-5 rounded-xl border border-slate-200 bg-slate-50 text-sm leading-relaxed text-slate-800 space-y-3">
-                    {task.passage_text
-                      .split(/\n\s*\n+|\r?\n/)
-                      .filter(Boolean)
-                      .map((p, i) => (
-                        <p key={i}>{p}</p>
-                      ))}
+                  <div className="p-4 sm:p-5 rounded-xl border border-slate-200 bg-slate-50 text-sm leading-relaxed text-slate-800">
+                    <LucianSentenceFocus
+                      text={task.passage_text}
+                      defaultEnabled={false}
+                      compactHeader
+                    />
                   </div>
                 )}
 

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { ChevronDown } from 'lucide-react';
 
 export type LucianPastelTone = 'violet' | 'sky' | 'amber' | 'mint';
@@ -40,9 +41,9 @@ const PASTEL_STYLE: Record<
 const PASTEL_CYCLE: LucianPastelTone[] = ['violet', 'sky', 'amber', 'mint'];
 
 /**
- * #413 LucianRichDropdown — Pill button with spring chevron rotation, hover intent
- * (120ms open / 240ms close) + mobile click toggle, 12px invisible hover bridge,
- * keyboard arrow nav, sliding `.hl` highlight, and pastel icon tilt.
+ * #413 LucianRichDropdown — Portaled viewport-safe dropdown with spring chevron
+ * rotation, hover intent (120ms open / 240ms close) + mobile click toggle, 12px
+ * invisible bridge, keyboard arrow nav, sliding `.hl` highlight, and pastel tilt.
  */
 export const LucianRichDropdown: React.FC<LucianRichDropdownProps> = ({
   label,
@@ -54,10 +55,20 @@ export const LucianRichDropdown: React.FC<LucianRichDropdownProps> = ({
   triggerClassName = '',
 }) => {
   const [open, setOpen] = useState(false);
-  const [resolvedAlign, setResolvedAlign] = useState<'left' | 'right'>(
-    align === 'right' ? 'right' : 'left'
-  );
   const [focusIdx, setFocusIdx] = useState<number>(-1);
+  const [coords, setCoords] = useState<{
+    top: number;
+    left: number;
+    width: number;
+    maxH: number;
+    flipUp: boolean;
+  }>({
+    top: 64,
+    left: 12,
+    width: 320,
+    maxH: 380,
+    flipUp: false,
+  });
   const [hlBox, setHlBox] = useState<{ y: number; h: number; visible: boolean }>({
     y: 0,
     h: 44,
@@ -65,6 +76,8 @@ export const LucianRichDropdown: React.FC<LucianRichDropdownProps> = ({
   });
 
   const wrapRef = useRef<HTMLDivElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
   const itemRefs = useRef<Map<number, HTMLButtonElement>>(new Map());
   const openTimerRef = useRef<number | null>(null);
@@ -83,29 +96,56 @@ export const LucianRichDropdown: React.FC<LucianRichDropdownProps> = ({
 
   useEffect(() => clearTimers, [clearTimers]);
 
-  const computeAlignment = useCallback(() => {
-    if (align === 'left' || align === 'right') {
-      setResolvedAlign(align);
-      return;
-    }
-    const wrap = wrapRef.current;
-    if (!wrap || typeof window === 'undefined') return;
-    const rect = wrap.getBoundingClientRect();
-    const spaceRight = window.innerWidth - rect.left;
-    setResolvedAlign(spaceRight < 340 && rect.right > 320 ? 'right' : 'left');
-  }, [align]);
+  const updatePosition = useCallback(() => {
+    const trigger = triggerRef.current;
+    if (!trigger || typeof window === 'undefined') return;
+
+    const rect = trigger.getBoundingClientRect();
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const panelW = Math.min(340, vw - 24);
+    const estH = Math.min(440, Math.max(160, items.length * 56 + 32));
+
+    const preferRight =
+      align === 'right' ||
+      (align === 'auto' && vw - rect.left < panelW + 12 && rect.right > panelW / 2);
+
+    const rawLeft = preferRight ? rect.right - panelW : rect.left;
+    const left = Math.max(12, Math.min(rawLeft, vw - panelW - 12));
+
+    const spaceBelow = vh - rect.bottom - 16;
+    const spaceAbove = rect.top - 16;
+    const flipUp = spaceBelow < Math.min(240, estH) && spaceAbove > spaceBelow;
+
+    const actualPanelH = panelRef.current?.offsetHeight ?? estH;
+    const rawTop = flipUp ? rect.top - actualPanelH - 8 : rect.bottom + 8;
+    const top = Math.max(12, Math.min(rawTop, vh - 120));
+    const maxH = Math.max(180, flipUp ? spaceAbove - 12 : spaceBelow - 12);
+
+    setCoords({
+      top,
+      left,
+      width: panelW,
+      maxH,
+      flipUp,
+    });
+  }, [align, items.length]);
+
+  useLayoutEffect(() => {
+    if (open) updatePosition();
+  }, [open, updatePosition]);
 
   useEffect(() => {
     if (!open) return;
-    computeAlignment();
 
     const activeIdx = items.findIndex((it) => it.active && !it.disabled);
     setFocusIdx(activeIdx >= 0 ? activeIdx : 0);
 
     const onDown = (e: MouseEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
+      const target = e.target as Node;
+      if (wrapRef.current?.contains(target)) return;
+      if (panelRef.current?.contains(target)) return;
+      setOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -133,20 +173,30 @@ export const LucianRichDropdown: React.FC<LucianRichDropdownProps> = ({
           }
           return prev;
         });
-      } else if (e.key === 'Enter' && focusIdx >= 0 && items[focusIdx] && !items[focusIdx].disabled) {
+      } else if (
+        e.key === 'Enter' &&
+        focusIdx >= 0 &&
+        items[focusIdx] &&
+        !items[focusIdx].disabled
+      ) {
         e.preventDefault();
         items[focusIdx].onSelect();
         setOpen(false);
       }
     };
+    const onReflow = () => updatePosition();
 
     document.addEventListener('mousedown', onDown);
     document.addEventListener('keydown', onKey);
+    window.addEventListener('resize', onReflow);
+    window.addEventListener('scroll', onReflow, true);
     return () => {
       document.removeEventListener('mousedown', onDown);
       document.removeEventListener('keydown', onKey);
+      window.removeEventListener('resize', onReflow);
+      window.removeEventListener('scroll', onReflow, true);
     };
-  }, [open, items, focusIdx, computeAlignment]);
+  }, [open, items, focusIdx, updatePosition]);
 
   const measureHighlight = useCallback(() => {
     const idx = focusIdx >= 0 ? focusIdx : items.findIndex((it) => it.active);
@@ -164,7 +214,7 @@ export const LucianRichDropdown: React.FC<LucianRichDropdownProps> = ({
 
   useLayoutEffect(() => {
     if (open) measureHighlight();
-  }, [open, measureHighlight]);
+  }, [open, measureHighlight, coords.top]);
 
   const handleMouseEnter = () => {
     if (typeof window !== 'undefined' && window.matchMedia('(hover: none)').matches) {
@@ -172,7 +222,7 @@ export const LucianRichDropdown: React.FC<LucianRichDropdownProps> = ({
     }
     clearTimers();
     openTimerRef.current = window.setTimeout(() => {
-      computeAlignment();
+      updatePosition();
       setOpen(true);
     }, 120);
   };
@@ -187,21 +237,139 @@ export const LucianRichDropdown: React.FC<LucianRichDropdownProps> = ({
     }, 240);
   };
 
+  const portalMenu =
+    open && typeof document !== 'undefined'
+      ? createPortal(
+          <div
+            ref={panelRef}
+            role="menu"
+            onMouseEnter={handleMouseEnter}
+            onMouseLeave={handleMouseLeave}
+            style={{
+              position: 'fixed',
+              top: `${coords.top}px`,
+              left: `${coords.left}px`,
+              width: `${coords.width}px`,
+              zIndex: 9999,
+              transformOrigin: coords.flipUp ? 'bottom center' : 'top center',
+            }}
+            className="lucian-rich-menu p-1.5"
+          >
+            <div
+              ref={listRef}
+              style={{ maxHeight: `${coords.maxH}px` }}
+              className="relative overflow-y-auto clean-scroll"
+            >
+              <div
+                aria-hidden="true"
+                className="lucian-rich-hl"
+                style={
+                  {
+                    '--hy': `${hlBox.y}px`,
+                    height: `${hlBox.h}px`,
+                    opacity: hlBox.visible ? 1 : 0,
+                  } as React.CSSProperties
+                }
+              />
+
+              {items.map((item, idx) => {
+                const Icon = item.icon;
+                const toneKey = item.pastel ?? PASTEL_CYCLE[idx % PASTEL_CYCLE.length];
+                const pStyle =
+                  item.tone === 'danger'
+                    ? { bg: '#FFE8EC', fg: '#D93A55' }
+                    : PASTEL_STYLE[toneKey];
+                const isHighlighted = idx === focusIdx || Boolean(item.active);
+
+                return (
+                  <React.Fragment key={item.id}>
+                    {item.dividerBefore ? (
+                      <div className="my-1.5 mx-2 border-t border-[var(--ux-line)]" />
+                    ) : null}
+                    <button
+                      ref={(el) => {
+                        if (el) itemRefs.current.set(idx, el);
+                        else itemRefs.current.delete(idx);
+                      }}
+                      type="button"
+                      role="menuitem"
+                      disabled={item.disabled}
+                      data-active={isHighlighted ? 'true' : 'false'}
+                      onMouseEnter={() => setFocusIdx(idx)}
+                      onClick={() => {
+                        if (item.disabled) return;
+                        item.onSelect();
+                        setOpen(false);
+                      }}
+                      style={{
+                        animationDelay: `${Math.min(60 + idx * 35, 320)}ms`,
+                      }}
+                      className={`lucian-rich-item relative z-10 w-full flex items-center gap-3 px-2.5 py-2.5 rounded-[12px] text-left transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
+                        item.tone === 'danger'
+                          ? 'text-[var(--ux-danger)]'
+                          : 'text-[var(--ux-ink)]'
+                      }`}
+                    >
+                      <span
+                        style={{ backgroundColor: pStyle.bg, color: pStyle.fg }}
+                        className="lucian-rich-icon w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
+                      >
+                        <Icon className="w-4 h-4" />
+                      </span>
+
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-center justify-between gap-2">
+                          <span
+                            className={`text-[13.5px] leading-snug truncate ${
+                              item.active ? 'font-bold text-[var(--ux-accent)]' : 'font-semibold'
+                            }`}
+                          >
+                            {item.label}
+                          </span>
+                          {item.badge !== undefined && item.badge !== null ? (
+                            <span className="px-2 py-0.5 rounded-full bg-[var(--ux-surface-2)] text-[12px] font-bold text-[var(--ux-ink-2)] tabular-nums shrink-0">
+                              {item.badge}
+                            </span>
+                          ) : null}
+                        </span>
+                        {item.description ? (
+                          <span className="block text-[12px] text-[var(--ux-ink-2)] leading-snug mt-0.5 truncate">
+                            {item.description}
+                          </span>
+                        ) : null}
+                      </span>
+                    </button>
+                  </React.Fragment>
+                );
+              })}
+            </div>
+
+            {footerSlot ? (
+              <div className="mt-1.5 pt-1.5 border-t border-[var(--ux-line)] px-1">
+                {footerSlot}
+              </div>
+            ) : null}
+          </div>,
+          document.body
+        )
+      : null;
+
   return (
     <div
       ref={wrapRef}
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
-      className={`relative inline-block ${className}`}
+      className={`relative inline-flex items-center w-auto h-auto shrink-0 ${className}`}
     >
       <button
+        ref={triggerRef}
         type="button"
         data-open={open ? 'true' : 'false'}
         aria-expanded={open}
         aria-haspopup="menu"
         onClick={() => {
           clearTimers();
-          computeAlignment();
+          updatePosition();
           setOpen((v) => !v);
         }}
         className={`lucian-rich-trigger inline-flex items-center gap-2 px-3.5 text-[13px] font-semibold text-[var(--ux-ink)] max-w-full ${triggerClassName}`}
@@ -213,106 +381,7 @@ export const LucianRichDropdown: React.FC<LucianRichDropdownProps> = ({
         <ChevronDown className="lucian-rich-chevron w-3.5 h-3.5 text-[var(--ux-ink-2)] shrink-0" />
       </button>
 
-      {open ? (
-        <div
-          role="menu"
-          className={`lucian-rich-menu absolute top-full mt-2.5 z-50 p-1.5 ${
-            resolvedAlign === 'right' ? 'right-0' : 'left-0'
-          }`}
-        >
-          <div ref={listRef} className="relative max-h-[65vh] overflow-y-auto clean-scroll">
-            {/* Sliding highlight surface */}
-            <div
-              aria-hidden="true"
-              className="lucian-rich-hl"
-              style={
-                {
-                  '--hy': `${hlBox.y}px`,
-                  height: `${hlBox.h}px`,
-                  opacity: hlBox.visible ? 1 : 0,
-                } as React.CSSProperties
-              }
-            />
-
-            {items.map((item, idx) => {
-              const Icon = item.icon;
-              const toneKey = item.pastel ?? PASTEL_CYCLE[idx % PASTEL_CYCLE.length];
-              const pStyle =
-                item.tone === 'danger'
-                  ? { bg: '#FFE8EC', fg: '#D93A55' }
-                  : PASTEL_STYLE[toneKey];
-              const isHighlighted = idx === focusIdx || Boolean(item.active);
-
-              return (
-                <React.Fragment key={item.id}>
-                  {item.dividerBefore ? (
-                    <div className="my-1.5 mx-2 border-t border-[var(--ux-line)]" />
-                  ) : null}
-                  <button
-                    ref={(el) => {
-                      if (el) itemRefs.current.set(idx, el);
-                      else itemRefs.current.delete(idx);
-                    }}
-                    type="button"
-                    role="menuitem"
-                    disabled={item.disabled}
-                    data-active={isHighlighted ? 'true' : 'false'}
-                    onMouseEnter={() => setFocusIdx(idx)}
-                    onClick={() => {
-                      if (item.disabled) return;
-                      item.onSelect();
-                      setOpen(false);
-                    }}
-                    style={{
-                      animationDelay: `${Math.min(60 + idx * 35, 320)}ms`,
-                    }}
-                    className={`lucian-rich-item relative z-10 w-full flex items-center gap-3 px-2.5 py-2.5 rounded-[12px] text-left transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
-                      item.tone === 'danger'
-                        ? 'text-[var(--ux-danger)]'
-                        : 'text-[var(--ux-ink)]'
-                    }`}
-                  >
-                    <span
-                      style={{ backgroundColor: pStyle.bg, color: pStyle.fg }}
-                      className="lucian-rich-icon w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
-                    >
-                      <Icon className="w-4 h-4" />
-                    </span>
-
-                    <span className="min-w-0 flex-1">
-                      <span className="flex items-center justify-between gap-2">
-                        <span
-                          className={`text-[13.5px] leading-snug truncate ${
-                            item.active ? 'font-bold text-[var(--ux-accent)]' : 'font-semibold'
-                          }`}
-                        >
-                          {item.label}
-                        </span>
-                        {item.badge !== undefined && item.badge !== null ? (
-                          <span className="px-2 py-0.5 rounded-full bg-[var(--ux-surface-2)] text-[12px] font-bold text-[var(--ux-ink-2)] tabular-nums shrink-0">
-                            {item.badge}
-                          </span>
-                        ) : null}
-                      </span>
-                      {item.description ? (
-                        <span className="block text-[12px] text-[var(--ux-ink-2)] leading-snug mt-0.5 truncate">
-                          {item.description}
-                        </span>
-                      ) : null}
-                    </span>
-                  </button>
-                </React.Fragment>
-              );
-            })}
-          </div>
-
-          {footerSlot ? (
-            <div className="mt-1.5 pt-1.5 border-t border-[var(--ux-line)] px-1">
-              {footerSlot}
-            </div>
-          ) : null}
-        </div>
-      ) : null}
+      {portalMenu}
     </div>
   );
 };

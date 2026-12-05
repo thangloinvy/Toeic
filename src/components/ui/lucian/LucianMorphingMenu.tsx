@@ -65,23 +65,28 @@ export const LucianMorphingMenu: React.FC<LucianMorphingMenuProps> = ({
   };
 
   return (
-    <div ref={wrapRef} className="relative h-[42px] min-w-[136px] shrink-0 z-40">
+    <div
+      ref={wrapRef}
+      className="relative inline-flex items-center w-[132px] h-[40px] shrink-0 z-40"
+    >
       <div
         data-open={open ? 'true' : 'false'}
         style={{
-          width: open ? '278px' : '142px',
-          height: open ? `${expandedHeight}px` : '42px',
+          width: open ? '278px' : '132px',
+          height: open ? `${expandedHeight}px` : '40px',
+          maxHeight: 'calc(100vh - 24px)',
+          transform: 'none',
         }}
         className={`lucian-morph-wrap absolute top-0 ${
           align === 'right' ? 'right-0' : 'left-0'
         } overflow-hidden flex flex-col`}
       >
-        {/* Trigger Row (always 42px tall) */}
+        {/* Trigger Row (always 40px tall) */}
         <button
           type="button"
           onClick={() => setOpen((v) => !v)}
           aria-expanded={open}
-          className="h-[42px] w-full px-2.5 flex items-center justify-between gap-2 text-left shrink-0 focus:outline-none"
+          className="h-[40px] w-full px-2.5 flex items-center justify-between gap-2 text-left shrink-0 focus:outline-none"
         >
           <span className="flex items-center gap-2 min-w-0">
             <span
@@ -94,15 +99,15 @@ export const LucianMorphingMenu: React.FC<LucianMorphingMenuProps> = ({
                 <Plus className="w-4 h-4 stroke-[2.5]" />
               )}
             </span>
-            <span className="text-xs sm:text-sm font-bold text-[var(--ux-ink)] truncate">
-              {open ? 'Chọn loại bài tạo' : label}
+            <span className="text-[13px] font-bold text-[var(--ux-ink)] truncate">
+              {open ? 'Chọn loại bài' : label}
             </span>
           </span>
         </button>
 
         {/* Morphed Menu Items */}
         {open ? (
-          <div className="relative px-1.5 pb-2 pt-1 border-t border-[var(--ux-line)]">
+          <div className="relative px-1.5 pb-2 pt-1 border-t border-[var(--ux-line)] overflow-y-auto clean-scroll">
             {hoverIdx !== null ? (
               <div
                 aria-hidden="true"

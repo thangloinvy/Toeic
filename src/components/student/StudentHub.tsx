@@ -1269,8 +1269,12 @@ export const StudentHub: React.FC<StudentHubProps> = ({
       />
 
       {/* Compact Warm Paper Desktop Student Header (>= md) */}
-      <header className="hidden md:block bg-[var(--ux-surface)]/95 backdrop-blur-md border-b border-[var(--ux-border)] sticky top-0 z-20">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-3 space-y-3">
+      <header className="hidden md:block relative sticky top-0 z-20">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-[var(--ux-surface)]/95 backdrop-blur-md border-b border-[var(--ux-border)]"
+        />
+        <div className="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 py-3 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <div className="w-10 h-10 rounded-2xl bg-[var(--ux-ink)] text-white flex items-center justify-center font-extrabold text-sm shrink-0 shadow-xs">

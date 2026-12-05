@@ -10,6 +10,7 @@ import {
   Highlighter,
   Lock,
   MessageSquareHeart,
+  PenLine,
   RotateCcw,
   Send,
   ShieldAlert,
@@ -46,6 +47,8 @@ import {
 import { StudentFontScaleControl } from '../../student/StudentFontScaleControl';
 import { formatCleanClinicTitle } from '../../../utils/studentUnifiedTasks';
 import {
+  LucianHandDrawnAnnotation,
+  LucianInkStyle,
   LucianReadingProgressCard,
   LucianReadingSectionItem,
   LucianSelectionAction,
@@ -77,9 +80,27 @@ const TOKEN_STYLE: Record<ClinicFormulaToken['role'], string> = {
   punctuation: 'bg-slate-200 text-slate-900 border-slate-300 font-mono',
 };
 
-function renderWrongSentenceWithStrike(sentence: string, highlightTrap: string): React.ReactNode {
+function renderWrongSentenceWithStrike(
+  sentence: string,
+  highlightTrap: string,
+  inkStyle: LucianInkStyle = 'strike',
+  replayKey = 0,
+  seed = 'trap'
+): React.ReactNode {
   const trap = highlightTrap.trim();
-  if (!trap) return <span className="line-through decoration-rose-600 decoration-2">{sentence}</span>;
+  if (!trap) {
+    return (
+      <LucianHandDrawnAnnotation
+        style={inkStyle}
+        color="var(--ux-danger)"
+        replayKey={replayKey}
+        seed={seed}
+        className="font-semibold text-rose-950"
+      >
+        {sentence}
+      </LucianHandDrawnAnnotation>
+    );
+  }
   const idx = sentence.toLowerCase().indexOf(trap.toLowerCase());
   if (idx < 0) {
     return <span>{sentence}</span>;
@@ -90,9 +111,61 @@ function renderWrongSentenceWithStrike(sentence: string, highlightTrap: string):
   return (
     <span>
       {before}
-      <mark className="bg-rose-200/90 text-rose-950 px-1.5 py-0.5 rounded line-through decoration-2 decoration-rose-600 font-bold">
+      <LucianHandDrawnAnnotation
+        style={inkStyle}
+        color="var(--ux-danger)"
+        replayKey={replayKey}
+        seed={seed}
+        className="px-1 font-bold text-rose-950"
+      >
         {match}
-      </mark>
+      </LucianHandDrawnAnnotation>
+      {after}
+    </span>
+  );
+}
+
+function renderFixedSentenceWithInk(
+  sentence: string,
+  targetStructure: string,
+  inkStyle: LucianInkStyle = 'underline',
+  replayKey = 0,
+  seed = 'fix'
+): React.ReactNode {
+  const cleanTarget = targetStructure.trim();
+  const idx = cleanTarget
+    ? sentence.toLowerCase().indexOf(cleanTarget.toLowerCase())
+    : -1;
+  const resolvedStyle: LucianInkStyle =
+    inkStyle === 'strike' ? 'underline' : inkStyle;
+
+  if (idx < 0) {
+    return (
+      <LucianHandDrawnAnnotation
+        style={resolvedStyle}
+        color="var(--ux-mint)"
+        replayKey={replayKey}
+        seed={seed}
+      >
+        {sentence}
+      </LucianHandDrawnAnnotation>
+    );
+  }
+  const before = sentence.slice(0, idx);
+  const match = sentence.slice(idx, idx + cleanTarget.length);
+  const after = sentence.slice(idx + cleanTarget.length);
+  return (
+    <span>
+      {before}
+      <LucianHandDrawnAnnotation
+        style={resolvedStyle}
+        color="var(--ux-mint)"
+        replayKey={replayKey}
+        seed={seed}
+        className="px-0.5"
+      >
+        {match}
+      </LucianHandDrawnAnnotation>
       {after}
     </span>
   );
@@ -452,7 +525,9 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
     }
   };
 
-  // Stage 1 highlight notes & feedback toast
+  // Stage 1 highlight notes, X-Ray hand-drawn ink mode & feedback toast
+  const [xrayInkStyle, setXrayInkStyle] = useState<LucianInkStyle>('strike');
+  const [inkReplayKey, setInkReplayKey] = useState(0);
   const [savedHighlights, setSavedHighlights] = useState<string[]>([]);
   const [selectionToast, setSelectionToast] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
@@ -785,12 +860,48 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                     label: 'Soi lỗi X-Ray',
                     content: (
                       <div className="space-y-4">
-                        <h3 className="text-lg md:text-xl font-extrabold text-slate-900 flex items-center gap-2">
-                          <Stethoscope className="w-5 h-5 text-rose-600 shrink-0" />
-                          <span>Soi lỗi X-Ray: Vì sao viết sai &amp; Cách chữa dứt điểm</span>
-                        </h3>
+                        <div className="flex flex-wrap items-center justify-between gap-2.5">
+                          <h3 className="text-lg md:text-xl font-extrabold text-slate-900 flex items-center gap-2">
+                            <Stethoscope className="w-5 h-5 text-rose-600 shrink-0" />
+                            <span>Soi lỗi X-Ray: Vì sao viết sai &amp; Cách chữa dứt điểm</span>
+                          </h3>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {(
+                              [
+                                ['strike', 'Gạch xóa'],
+                                ['circle', 'Khoanh tròn'],
+                                ['underline', 'Gạch chân'],
+                                ['box', 'Đóng khung'],
+                              ] as const
+                            ).map(([modeId, modeLabel]) => (
+                              <button
+                                key={modeId}
+                                type="button"
+                                onClick={() => {
+                                  setXrayInkStyle(modeId);
+                                  setInkReplayKey((k) => k + 1);
+                                }}
+                                className={`px-2.5 py-1 rounded-full text-[12px] font-bold border transition-colors ${
+                                  xrayInkStyle === modeId
+                                    ? 'bg-[var(--ux-accent)] text-white border-[var(--ux-accent)]'
+                                    : 'bg-white text-[var(--ux-ink-2)] border-[var(--ux-line-2)] hover:text-[var(--ux-ink)]'
+                                }`}
+                              >
+                                {modeLabel}
+                              </button>
+                            ))}
+                            <button
+                              type="button"
+                              onClick={() => setInkReplayKey((k) => k + 1)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 border border-amber-300 text-amber-950 text-[12px] font-bold hover:bg-amber-100"
+                            >
+                              <PenLine className="w-3.5 h-3.5" />
+                              <span>Xem nét bút chữa bài</span>
+                            </button>
+                          </div>
+                        </div>
                         <div className="space-y-4">
-                          {clinic.theory_guide.xray_mistakes.map((x) => (
+                          {clinic.theory_guide.xray_mistakes.map((x, xIdx) => (
                             <div
                               key={x.id}
                               className="bg-white border-2 border-slate-200 rounded-2xl p-5 md:p-6 space-y-4 shadow-xs"
@@ -803,7 +914,10 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                                   <div className="text-[17px] md:text-lg leading-relaxed text-rose-950 font-medium">
                                     {renderWrongSentenceWithStrike(
                                       x.wrong_sentence,
-                                      x.highlight_trap
+                                      x.highlight_trap,
+                                      xrayInkStyle,
+                                      inkReplayKey,
+                                      `wrong-${x.id}-${xIdx}`
                                     )}
                                   </div>
                                 </div>
@@ -812,7 +926,13 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                                     ✅ Sửa chuẩn tự nhiên
                                   </div>
                                   <div className="text-[17px] md:text-lg leading-relaxed text-emerald-950 font-bold">
-                                    {x.fixed_sentence}
+                                    {renderFixedSentenceWithInk(
+                                      x.fixed_sentence,
+                                      clinic.target_structure,
+                                      xrayInkStyle,
+                                      inkReplayKey,
+                                      `fix-${x.id}-${xIdx}`
+                                    )}
                                   </div>
                                   {x.alternative_fixed_sentence ? (
                                     <div className="text-base leading-relaxed text-emerald-900 pt-2 border-t border-emerald-200">

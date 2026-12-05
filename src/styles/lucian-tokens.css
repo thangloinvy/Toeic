@@ -227,7 +227,11 @@
 
 /* #475 LucianMorphingMenu */
 .lucian-morph-wrap {
-  border-radius: 21px;
+  position: absolute;
+  top: 0;
+  transform: none;
+  z-index: 9990;
+  border-radius: 20px;
   background: var(--ux-surface);
   border: 1px solid var(--ux-line);
   box-shadow: 0 14px 32px -16px var(--ux-shadow-strong);
@@ -257,8 +261,10 @@
 }
 
 .lucian-account-popover {
-  transform-origin: 90% -35px;
-  animation: lucian-pop-open 0.38s var(--ux-spring) forwards;
+  position: fixed;
+  z-index: 9999;
+  transform-origin: top right;
+  animation: lucian-pop-open 0.34s var(--ux-spring) forwards;
 }
 
 @keyframes lucian-pop-open {
@@ -416,7 +422,8 @@
 }
 
 .lucian-rich-menu {
-  position: relative;
+  position: fixed;
+  z-index: 9999;
   min-width: 290px;
   max-width: min(350px, calc(100vw - 24px));
   background: var(--ux-surface);
@@ -883,6 +890,57 @@
   border-radius: 999px;
   box-shadow: 0 12px 28px -8px rgba(22, 21, 27, 0.45);
   animation: lucian-panel-in 0.24s var(--ux-spring);
+}
+
+/* #392 LucianHandDrawnAnnotation */
+.lucian-ink-span {
+  position: relative;
+  display: inline;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.lucian-ink-svg {
+  position: absolute;
+  inset: -6px;
+  width: calc(100% + 12px);
+  height: calc(100% + 12px);
+  overflow: visible;
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* #368 LucianSentenceFocus */
+.lucian-sf-sentence {
+  transition: opacity 0.28s var(--ux-ease), filter 0.28s var(--ux-ease), color 0.25s var(--ux-ease);
+}
+
+.lucian-sf-sentence.lucian-sf-dim {
+  opacity: 0.26;
+  filter: blur(1.1px);
+}
+
+.lucian-sf-sentence.lucian-sf-active {
+  opacity: 1;
+  filter: none;
+}
+
+.lucian-sf-bar {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 4px;
+  border-radius: 999px;
+  background: var(--ux-accent);
+  transition:
+    transform 0.36s var(--ux-spring),
+    height 0.32s var(--ux-spring),
+    opacity 0.22s var(--ux-ease);
+  pointer-events: none;
+}
+
+.lucian-sf-odo-digit {
+  transition: transform 0.5s var(--ux-spring);
 }
 
 @media (prefers-reduced-motion: reduce) {

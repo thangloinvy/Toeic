@@ -1,4 +1,5 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
+import { LucianSentenceFocus } from './ui/lucian';
 import { Sparkles, Volume2 } from 'lucide-react';
 import { getTagLabel } from '../constants/errorTaxonomy';
 import {
@@ -139,6 +140,7 @@ export const AnnotatedScriptViewer: React.FC<AnnotatedScriptViewerProps> = ({
 }) => {
   const cleanScript = (script ?? '').trim();
   const highlights = evidence?.script_highlights ?? [];
+  const [sentenceFocusMode, setSentenceFocusMode] = useState(false);
 
   const parsedView = useMemo(() => {
     if (!cleanScript) return { mode: 'empty' as const };
@@ -193,19 +195,38 @@ export const AnnotatedScriptViewer: React.FC<AnnotatedScriptViewerProps> = ({
       {/* 2. Audio Script body */}
       {cleanScript ? (
         <div className="p-3.5 space-y-2.5 bg-white/80">
-          <div className="flex items-center justify-between gap-2 text-xs font-bold text-indigo-900">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-indigo-900">
             <span className="inline-flex items-center gap-1.5">
               <Volume2 className="w-3.5 h-3.5 text-indigo-600" />
               Audio Script (bôi đen từ bất kỳ để thêm vào Kho Từ vựng)
             </span>
-            {evidence?.script_mode === 'partial' ? (
-              <span className="text-[11px] font-medium text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
-                Script chưa đủ 3 phương án
-              </span>
-            ) : null}
+            <div className="flex items-center gap-2">
+              {evidence?.script_mode === 'partial' ? (
+                <span className="text-[11px] font-medium text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
+                  Script chưa đủ 3 phương án
+                </span>
+              ) : null}
+              <button
+                type="button"
+                onClick={() => setSentenceFocusMode((v) => !v)}
+                className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition ${
+                  sentenceFocusMode
+                    ? 'bg-indigo-600 text-white border-indigo-600'
+                    : 'bg-white text-indigo-700 border-indigo-200 hover:bg-indigo-50'
+                }`}
+              >
+                {sentenceFocusMode ? 'Đang bật Focus' : 'Tập trung từng câu'}
+              </button>
+            </div>
           </div>
 
-          {parsedView.mode === 'part1' ? (
+          {sentenceFocusMode ? (
+            <LucianSentenceFocus
+              text={cleanScript}
+              defaultEnabled
+              compactHeader
+            />
+          ) : parsedView.mode === 'part1' ? (
             <div className="space-y-1.5 leading-relaxed text-slate-800">
               {parsedView.statements.map((st) => {
                 const lineSpans = highlights.filter(

@@ -16,6 +16,7 @@ import {
   extractQuestionNumber,
   splitReadingPassages,
 } from '../../utils/questionGrouping';
+import { LucianSentenceFocus } from '../ui/lucian';
 
 type ReviewItem = StudentSubmissionResult['review_items'][number];
 
@@ -120,33 +121,6 @@ export const PassageSplitReviewBlock: React.FC<PassageSplitReviewBlockProps> = (
       );
       setActiveEvidenceQId(fallbackOpen ? fallbackOpen.question_id : null);
     }
-  };
-
-  const renderPassageWithHighlight = (text: string, isFirstMatchedPassage: boolean) => {
-    const range = activeEvidenceItem?.evidence_sentence
-      ? findEvidenceRangeInText(text, activeEvidenceItem.evidence_sentence)
-      : null;
-
-    if (!range) {
-      return text;
-    }
-
-    const before = text.slice(0, range.start);
-    const matched = text.slice(range.start, range.end);
-    const after = text.slice(range.end);
-
-    return (
-      <>
-        {before}
-        <mark
-          ref={isFirstMatchedPassage ? activeMarkRef : undefined}
-          className="bg-amber-200/90 text-slate-950 rounded px-0.5 ring-2 ring-amber-400/70 transition-colors"
-        >
-          {matched}
-        </mark>
-        {after}
-      </>
-    );
   };
 
   const firstMatchedPassageIdx = useMemo(() => {
@@ -280,20 +254,38 @@ export const PassageSplitReviewBlock: React.FC<PassageSplitReviewBlockProps> = (
                       <div className="text-xs font-extrabold uppercase tracking-wider text-indigo-700">
                         Đoạn văn {pIdx + 1}
                       </div>
-                      <div className="text-[1em] leading-relaxed text-slate-900 whitespace-pre-line">
-                        {renderPassageWithHighlight(
-                          pText,
-                          pIdx === firstMatchedPassageIdx
-                        )}
+                      <div className="text-[1em] leading-relaxed text-slate-900">
+                        <LucianSentenceFocus
+                          text={pText}
+                          highlightSubstring={
+                            pIdx === firstMatchedPassageIdx
+                              ? activeEvidenceItem?.evidence_sentence
+                              : null
+                          }
+                          activeHighlightRef={
+                            pIdx === firstMatchedPassageIdx ? activeMarkRef : undefined
+                          }
+                          fontSize={reviewFontPx}
+                          compactHeader
+                        />
                       </div>
                     </div>
                   ))
                 ) : (
-                  <div className="text-[1em] leading-relaxed text-slate-900 whitespace-pre-line">
-                    {renderPassageWithHighlight(
-                      passages[0] ?? unit.sharedPassageText ?? '',
-                      firstMatchedPassageIdx === 0
-                    )}
+                  <div className="text-[1em] leading-relaxed text-slate-900">
+                    <LucianSentenceFocus
+                      text={passages[0] ?? unit.sharedPassageText ?? ''}
+                      highlightSubstring={
+                        firstMatchedPassageIdx === 0
+                          ? activeEvidenceItem?.evidence_sentence
+                          : null
+                      }
+                      activeHighlightRef={
+                        firstMatchedPassageIdx === 0 ? activeMarkRef : undefined
+                      }
+                      fontSize={reviewFontPx}
+                      compactHeader
+                    />
                   </div>
                 )}
               </div>

@@ -255,10 +255,16 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
   ];
 
   return (
-    <header className="no-print sticky top-0 z-30 h-14 bg-[var(--ux-surface)]/95 backdrop-blur-md border-b border-[var(--ux-border)]">
-      <div className="h-full max-w-[1440px] mx-auto px-4 sm:px-6 flex items-center justify-between gap-3">
-        {/* Left: Mobile radial trigger + Class switcher + Track Elastic Switcher */}
-        <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
+    <header className="no-print sticky top-0 z-30 h-14 relative">
+      {/* Separated blur surface so fixed/absolute children are never trapped by backdrop-filter */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 bg-[var(--ux-surface)]/95 backdrop-blur-md border-b border-[var(--ux-border)]"
+      />
+
+      <div className="relative z-10 h-full max-w-[1440px] mx-auto px-4 sm:px-6 flex items-center justify-between gap-2.5">
+        {/* Left: Mobile radial trigger + Class switcher + Track Switcher */}
+        <div className="flex items-center gap-2.5 min-w-0">
           <button
             type="button"
             onClick={(e) => {
@@ -279,6 +285,7 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
             align="left"
             label={`Lớp: ${classLabel}`}
             icon={Users}
+            triggerClassName="max-w-[170px] sm:max-w-[210px]"
             items={[
               {
                 id: 'cls-all',
@@ -312,8 +319,25 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
             ]}
           />
 
-          {/* Track Elastic Switcher (#416) */}
-          <div className="hidden md:inline-flex">
+          {/* Compact Track Dropdown on md–lg (1024px–1279px) so nothing ever collides */}
+          <div className="hidden md:inline-flex xl:hidden shrink-0">
+            <LucianRichDropdown
+              align="left"
+              label={`Hệ: ${TOPBAR_TRACKS.find((t) => t.id === activeTrackValue)?.label ?? 'Tất cả'}`}
+              icon={Palette}
+              items={TOPBAR_TRACKS.map((tr) => ({
+                id: `tr-${tr.id}`,
+                label: tr.label,
+                icon: Palette,
+                pastel: 'amber',
+                active: activeTrackValue === tr.id,
+                onSelect: () => onSelectTrack(tr.id),
+              }))}
+            />
+          </div>
+
+          {/* Full Track Elastic Switcher (#416) on xl+ (>= 1280px) */}
+          <div className="hidden xl:inline-flex shrink-0">
             <LucianElasticTabs
               size="sm"
               items={TOPBAR_TRACKS}
@@ -324,7 +348,7 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
         </div>
 
         {/* Right: Announcement + Command Palette + Morphing Quick Create + Student Portal + AI Report + Account */}
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-2.5 shrink-0">
           {(pendingGradingCount > 0 || pendingVocabCount > 0) && onNavigateTab ? (
             <div className="hidden 2xl:block max-w-[320px]">
               <LucianAnnouncementPill

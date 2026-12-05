@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { LucianSentenceFocus } from '../ui/lucian';
 import {
   ArrowDown,
   ArrowUp,
@@ -1195,7 +1196,10 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
             </button>
             {modelExpanded ? (
               <div className="p-4 text-sm text-slate-800 leading-relaxed border-t border-indigo-100">
-                {p.model_profile.text}
+                <LucianSentenceFocus
+                  text={p.model_profile.text}
+                  compactHeader
+                />
               </div>
             ) : null}
           </div>
@@ -1243,9 +1247,18 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
               {activity.title}
             </div>
           ) : null}
-          <h3 className="text-sm sm:text-base font-bold text-slate-900 leading-snug">
-            {activity.instruction}
-          </h3>
+          {activity.instruction.length >= 160 ? (
+            <div className="mt-1">
+              <LucianSentenceFocus
+                text={activity.instruction}
+                compactHeader
+              />
+            </div>
+          ) : (
+            <h3 className="text-sm sm:text-base font-bold text-slate-900 leading-snug">
+              {activity.instruction}
+            </h3>
+          )}
         </div>
         {renderModeBadge()}
       </div>

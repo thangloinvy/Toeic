@@ -6,6 +6,7 @@ import {
   CopyCheck,
   GitCompare,
   Lock,
+  PenLine,
   RotateCcw,
   Send,
   ShieldAlert,
@@ -25,6 +26,7 @@ import {
   evaluateAiIntegrityRisk,
   isBlockedBeforeInputType,
 } from '../../utils/writingAntiCheat';
+import { LucianHandDrawnAnnotation, LucianInkStyle } from '../ui/lucian';
 import {
   checkUnresolvedAnnotations,
   computeWordLevelDiff,
@@ -68,6 +70,7 @@ export const WritingRewriteAndDiffView: React.FC<
   const [selectedAnnId, setSelectedAnnId] = useState<string | null>(
     submission.annotations[0]?.id ?? null
   );
+  const [handDrawnInkMode, setHandDrawnInkMode] = useState(false);
 
   // Rewrite editor state (when viewerRole === 'student' && submission.workflow_status === 'needs_redo')
   const isFlaggedOnlyMode = submission.assigned_rewrite_mode === 'flagged_only';
@@ -125,27 +128,55 @@ export const WritingRewriteAndDiffView: React.FC<
         const tag = tagMap.get(ann.tag_code.toUpperCase());
         const hex = tag?.color_hex ?? '#DC2626';
         const isSelected = ann.id === selectedAnnId;
+        const snippet = pText.slice(s, e) || ann.selected_text;
+        const inkStyle: LucianInkStyle =
+          ann.must_fix || ann.tag_code.toUpperCase().includes('REDUND')
+            ? 'circle'
+            : ann.tag_code.toUpperCase().includes('LEX')
+              ? 'box'
+              : 'underline';
         nodes.push(
-          <button
-            key={ann.id}
-            type="button"
-            onClick={() => setSelectedAnnId(ann.id)}
-            style={{
-              backgroundColor: `${hex}22`,
-              borderBottom: `2px solid ${hex}`,
-            }}
-            className={`inline text-left px-1 rounded mx-0.5 transition-all ${
-              isSelected ? 'ring-2 ring-slate-900 font-semibold' : ''
-            }`}
-          >
-            <span>{pText.slice(s, e) || ann.selected_text}</span>
-            <sup
-              style={{ color: hex }}
-              className="ml-0.5 text-[10px] font-extrabold"
+          handDrawnInkMode ? (
+            <LucianHandDrawnAnnotation
+              key={ann.id}
+              style={inkStyle}
+              color={hex}
+              seed={ann.id}
+              onClick={() => setSelectedAnnId(ann.id)}
+              className={`px-0.5 mx-0.5 ${
+                isSelected ? 'bg-amber-100/70 rounded font-semibold' : ''
+              }`}
             >
-              [{ann.tag_code}]
-            </sup>
-          </button>
+              <span>{snippet}</span>
+              <sup
+                style={{ color: hex }}
+                className="ml-0.5 text-[10px] font-extrabold"
+              >
+                [{ann.tag_code}]
+              </sup>
+            </LucianHandDrawnAnnotation>
+          ) : (
+            <button
+              key={ann.id}
+              type="button"
+              onClick={() => setSelectedAnnId(ann.id)}
+              style={{
+                backgroundColor: `${hex}22`,
+                borderBottom: `2px solid ${hex}`,
+              }}
+              className={`inline text-left px-1 rounded mx-0.5 transition-all ${
+                isSelected ? 'ring-2 ring-slate-900 font-semibold' : ''
+              }`}
+            >
+              <span>{snippet}</span>
+              <sup
+                style={{ color: hex }}
+                className="ml-0.5 text-[10px] font-extrabold"
+              >
+                [{ann.tag_code}]
+              </sup>
+            </button>
+          )
         );
         cursor = e;
       }
@@ -163,7 +194,13 @@ export const WritingRewriteAndDiffView: React.FC<
         </p>
       );
     });
-  }, [submission.draft1_text, submission.annotations, tagMap, selectedAnnId]);
+  }, [
+    submission.draft1_text,
+    submission.annotations,
+    tagMap,
+    selectedAnnId,
+    handDrawnInkMode,
+  ]);
 
   const diffTokens = useMemo(() => {
     if (!submission.draft2_text) return [];
@@ -388,13 +425,28 @@ export const WritingRewriteAndDiffView: React.FC<
       {/* Interactive Colored Annotations on Draft 1 */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         <div className="lg:col-span-7 bg-white border border-slate-200 rounded-2xl p-5 space-y-3">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2">
             <h3 className="text-sm font-bold text-slate-900">
               Bài gốc Bản 1 (Bấm vào chỗ tô màu để xem góp ý)
             </h3>
-            <span className="text-xs text-slate-500">
-              {submission.draft1_word_count} từ • {submission.annotations.length} nhận xét
-            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setHandDrawnInkMode((v) => !v)}
+                aria-pressed={handDrawnInkMode}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11.5px] font-bold border transition-all ${
+                  handDrawnInkMode
+                    ? 'bg-[var(--ux-accent)] text-white border-[var(--ux-accent)]'
+                    : 'bg-white text-[var(--ux-ink)] border-[var(--ux-line-2)] hover:border-[var(--ux-accent)]'
+                }`}
+              >
+                <PenLine className="w-3 h-3" />
+                <span>Bút mực chấm tay</span>
+              </button>
+              <span className="text-xs text-slate-500">
+                {submission.draft1_word_count} từ • {submission.annotations.length} nhận xét
+              </span>
+            </div>
           </div>
           <div className="text-sm text-slate-800 space-y-3">
             {renderedDraft1Paragraphs}
