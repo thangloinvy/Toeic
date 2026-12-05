@@ -24,6 +24,10 @@ import {
   createEmptyTelemetry,
 } from '../../utils/writingAntiCheat';
 import { getSupabaseClient, isSupabaseConfigured } from '../supabaseClient';
+import {
+  formatPermissionError,
+  resolveAuthenticatedTeacherId,
+} from './teacherAuthGuard';
 
 function isLiveSupabase(): boolean {
   return isSupabaseConfigured() && getSupabaseClient() !== null;
@@ -105,9 +109,10 @@ export const writingService = {
     }
 
     const sb = getSupabaseClient()!;
+    const authTeacherId = await resolveAuthenticatedTeacherId(sb, teacherId);
 
     // Seed default 7 IELTS tags on first access (safe no-op if migration not applied yet)
-    await sb.rpc('seed_default_writing_error_tags', { p_teacher_id: teacherId }).then(
+    await sb.rpc('seed_default_writing_error_tags', { p_teacher_id: authTeacherId }).then(
       () => undefined,
       () => undefined
     );
@@ -116,7 +121,7 @@ export const writingService = {
       sb
         .from('writing_tasks')
         .select('*')
-        .eq('teacher_id', teacherId)
+        .eq('teacher_id', authTeacherId)
         .order('created_at', { ascending: false }),
       sb
         .from('writing_submissions')
@@ -125,12 +130,12 @@ export const writingService = {
       sb
         .from('writing_error_tags')
         .select('*')
-        .eq('teacher_id', teacherId)
+        .eq('teacher_id', authTeacherId)
         .order('sort_order', { ascending: true }),
       sb
         .from('writing_comment_bank')
         .select('*')
-        .eq('teacher_id', teacherId)
+        .eq('teacher_id', authTeacherId)
         .order('usage_count', { ascending: false }),
     ]);
 
@@ -138,11 +143,20 @@ export const writingService = {
       return {
         tasks: [],
         submissions: [],
-        errorTags: defaultTagsAsRecords(teacherId),
+        errorTags: defaultTagsAsRecords(authTeacherId),
         commentBank: [],
       };
     }
-    if (tasksRes.error) throw new Error(tasksRes.error.message);
+    const firstErr =
+      tasksRes.error ?? subsRes.error ?? tagsRes.error ?? bankRes.error;
+    if (firstErr) {
+      throw new Error(
+        formatPermissionError(
+          firstErr.message,
+          'Không tải được dữ liệu IELTS Writing.'
+        )
+      );
+    }
 
     return {
       tasks: (tasksRes.data ?? []) as WritingTaskRecord[],
@@ -150,7 +164,7 @@ export const writingService = {
       errorTags:
         (tagsRes.data?.length ?? 0) > 0
           ? (tagsRes.data as WritingErrorTagRecord[])
-          : defaultTagsAsRecords(teacherId),
+          : defaultTagsAsRecords(authTeacherId),
       commentBank: (bankRes.data ?? []) as WritingCommentBankItem[],
     };
   },
@@ -160,6 +174,7 @@ export const writingService = {
   ): Promise<WritingSubmissionRecord[]> {
     if (!isLiveSupabase() || !studentId) return [];
     const sb = getSupabaseClient()!;
+    await resolveAuthenticatedTeacherId(sb);
     const { data, error } = await sb
       .from('writing_submissions')
       .select('*')
@@ -170,7 +185,12 @@ export const writingService = {
       if (/relation .* does not exist|schema cache/i.test(error.message)) {
         return [];
       }
-      throw new Error(error.message);
+      throw new Error(
+        formatPermissionError(
+          error.message,
+          'Không tải được lịch sử bài Writing.'
+        )
+      );
     }
     return (data ?? []) as WritingSubmissionRecord[];
   },
@@ -188,8 +208,9 @@ export const writingService = {
     }
 
     const sb = getSupabaseClient()!;
+    const authTeacherId = await resolveAuthenticatedTeacherId(sb, teacherId);
     const payload = {
-      teacher_id: teacherId,
+      teacher_id: authTeacherId,
       title: input.title.trim(),
       track: input.track,
       task_type: input.task_type,
@@ -213,10 +234,14 @@ export const writingService = {
         .from('writing_tasks')
         .update(payload)
         .eq('id', input.id)
-        .eq('teacher_id', teacherId)
+        .eq('teacher_id', authTeacherId)
         .select()
         .single();
-      if (error || !data) throw new Error(error?.message || 'Không thể cập nhật đề Writing.');
+      if (error || !data) {
+        throw new Error(
+          formatPermissionError(error?.message, 'Không thể cập nhật đề Writing.')
+        );
+      }
       return data as WritingTaskRecord;
     }
 
@@ -225,15 +250,24 @@ export const writingService = {
       .insert(payload)
       .select()
       .single();
-    if (error || !data) throw new Error(error?.message || 'Không thể tạo đề Writing.');
+    if (error || !data) {
+      throw new Error(
+        formatPermissionError(error?.message, 'Không thể tạo đề Writing.')
+      );
+    }
     return data as WritingTaskRecord;
   },
 
   async deleteTask(taskId: string): Promise<void> {
     if (!isLiveSupabase()) return;
     const sb = getSupabaseClient()!;
+    await resolveAuthenticatedTeacherId(sb);
     const { error } = await sb.from('writing_tasks').delete().eq('id', taskId);
-    if (error) throw new Error(error.message);
+    if (error) {
+      throw new Error(
+        formatPermissionError(error.message, 'Không thể xóa đề Writing.')
+      );
+    }
   },
 
   async upsertErrorTag(
@@ -244,8 +278,9 @@ export const writingService = {
       throw new Error('Quản lý mã màu yêu cầu kết nối Supabase Live.');
     }
     const sb = getSupabaseClient()!;
+    const authTeacherId = await resolveAuthenticatedTeacherId(sb, teacherId);
     const payload = {
-      teacher_id: teacherId,
+      teacher_id: authTeacherId,
       code: tag.code.trim().toUpperCase(),
       label: tag.label.trim(),
       description: tag.description.trim(),
@@ -259,10 +294,14 @@ export const writingService = {
         .from('writing_error_tags')
         .update(payload)
         .eq('id', tag.id)
-        .eq('teacher_id', teacherId)
+        .eq('teacher_id', authTeacherId)
         .select()
         .single();
-      if (error || !data) throw new Error(error?.message || 'Không thể cập nhật mã lỗi.');
+      if (error || !data) {
+        throw new Error(
+          formatPermissionError(error?.message, 'Không thể cập nhật mã lỗi.')
+        );
+      }
       return data as WritingErrorTagRecord;
     }
 
@@ -271,7 +310,11 @@ export const writingService = {
       .upsert(payload, { onConflict: 'teacher_id,code' })
       .select()
       .single();
-    if (error || !data) throw new Error(error?.message || 'Không thể lưu mã lỗi.');
+    if (error || !data) {
+      throw new Error(
+        formatPermissionError(error?.message, 'Không thể lưu mã lỗi.')
+      );
+    }
     return data as WritingErrorTagRecord;
   },
 
@@ -285,8 +328,9 @@ export const writingService = {
       throw new Error('Lưu Kho nhận xét yêu cầu kết nối Supabase Live.');
     }
     const sb = getSupabaseClient()!;
+    const authTeacherId = await resolveAuthenticatedTeacherId(sb, teacherId);
     const payload = {
-      teacher_id: teacherId,
+      teacher_id: authTeacherId,
       tag_code: item.tag_code.trim().toUpperCase(),
       short_title: item.short_title.trim(),
       comment_text: item.comment_text.trim(),
@@ -297,10 +341,17 @@ export const writingService = {
         .from('writing_comment_bank')
         .update(payload)
         .eq('id', item.id)
-        .eq('teacher_id', teacherId)
+        .eq('teacher_id', authTeacherId)
         .select()
         .single();
-      if (error || !data) throw new Error(error?.message || 'Không thể cập nhật nhận xét mẫu.');
+      if (error || !data) {
+        throw new Error(
+          formatPermissionError(
+            error?.message,
+            'Không thể cập nhật nhận xét mẫu.'
+          )
+        );
+      }
       return data as WritingCommentBankItem;
     }
     const { data, error } = await sb
@@ -308,13 +359,18 @@ export const writingService = {
       .insert(payload)
       .select()
       .single();
-    if (error || !data) throw new Error(error?.message || 'Không thể thêm nhận xét mẫu.');
+    if (error || !data) {
+      throw new Error(
+        formatPermissionError(error?.message, 'Không thể thêm nhận xét mẫu.')
+      );
+    }
     return data as WritingCommentBankItem;
   },
 
   async incrementCommentUsage(commentId: string, currentCount: number): Promise<void> {
     if (!isLiveSupabase()) return;
     const sb = getSupabaseClient()!;
+    await resolveAuthenticatedTeacherId(sb);
     await sb
       .from('writing_comment_bank')
       .update({ usage_count: currentCount + 1 })
@@ -324,8 +380,16 @@ export const writingService = {
   async deleteCommentBankItem(commentId: string): Promise<void> {
     if (!isLiveSupabase()) return;
     const sb = getSupabaseClient()!;
-    const { error } = await sb.from('writing_comment_bank').delete().eq('id', commentId);
-    if (error) throw new Error(error.message);
+    await resolveAuthenticatedTeacherId(sb);
+    const { error } = await sb
+      .from('writing_comment_bank')
+      .delete()
+      .eq('id', commentId);
+    if (error) {
+      throw new Error(
+        formatPermissionError(error.message, 'Không thể xóa nhận xét mẫu.')
+      );
+    }
   },
 
   async saveTeacherGrading(params: {
@@ -342,6 +406,7 @@ export const writingService = {
       throw new Error('Lưu bài chấm Writing yêu cầu kết nối Supabase Live.');
     }
     const sb = getSupabaseClient()!;
+    await resolveAuthenticatedTeacherId(sb);
     const summaryCounts = computeErrorSummaryCounts(params.annotations);
     const overall =
       typeof params.criteriaScores.overall_band === 'number'
@@ -376,7 +441,12 @@ export const writingService = {
       .single();
 
     if (error || !data) {
-      throw new Error(error?.message || 'Không thể lưu kết quả chấm bài Writing.');
+      throw new Error(
+        formatPermissionError(
+          error?.message,
+          'Không thể lưu kết quả chấm bài Writing.'
+        )
+      );
     }
     return data as WritingSubmissionRecord;
   },
@@ -425,22 +495,37 @@ export const writingService = {
   async getStudentWritingTaskDetail(
     pinCode: string,
     taskId: string,
-    options?: { isPreview?: boolean }
+    options?: { isPreview?: boolean; studentId?: string | null }
   ): Promise<StudentWritingTaskDetailPayload> {
-    if (!isLiveSupabase() || options?.isPreview) {
+    if (!isLiveSupabase()) {
       const task =
         SAMPLE_WRITING_TASKS.find((t) => t.id === taskId) ?? SAMPLE_WRITING_TASKS[0];
-      if (!isLiveSupabase()) {
-        return {
-          student: { id: 'demo-student', name: 'Học sinh Demo', is_demo_account: true },
-          task,
-          error_tags: defaultTagsAsRecords(),
-          submission: null,
-        };
-      }
+      return {
+        student: { id: 'demo-student', name: 'Học sinh Demo', is_demo_account: true },
+        task,
+        error_tags: defaultTagsAsRecords(),
+        submission: null,
+      };
     }
 
     const sb = getSupabaseClient()!;
+    if (options?.isPreview && options.studentId) {
+      const hub = await this.getStudentWritingHub(pinCode, {
+        isPreview: true,
+        studentId: options.studentId,
+      });
+      const task = hub.tasks.find((t) => t.id === taskId) ?? hub.tasks[0];
+      if (!task) {
+        throw new Error('Không tìm thấy bài Writing để xem thử.');
+      }
+      return {
+        student: hub.student,
+        task,
+        error_tags: hub.error_tags,
+        submission: task.submission ?? null,
+      };
+    }
+
     const { data, error } = await sb.rpc('get_student_writing_task_detail', {
       p_pin_code: pinCode.trim(),
       p_task_id: taskId,

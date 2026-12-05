@@ -9,6 +9,10 @@ import {
 } from '../../types';
 import { calculateWpm, countEnglishWords } from '../../utils/speedReadingEngine';
 import { getSupabaseClient, isSupabaseConfigured } from '../supabaseClient';
+import {
+  formatPermissionError,
+  resolveAuthenticatedTeacherId,
+} from './teacherAuthGuard';
 
 function isLiveSupabase(): boolean {
   return isSupabaseConfigured() && getSupabaseClient() !== null;
@@ -132,17 +136,18 @@ export const speedReadingService = {
       return SAMPLE_SPEED_READING_TASKS;
     }
     const sb = getSupabaseClient()!;
+    const authTeacherId = await resolveAuthenticatedTeacherId(sb, teacherId);
     const { data, error } = await sb
       .from('speed_reading_tasks')
       .select('*')
-      .eq('teacher_id', teacherId)
+      .eq('teacher_id', authTeacherId)
       .order('created_at', { ascending: false });
 
     if (error) {
       if (/relation .* does not exist|schema cache/i.test(error.message)) {
         return [];
       }
-      throw new Error(error.message);
+      throw new Error(formatPermissionError(error.message, 'Không tải được danh sách bài Đọc nhanh.'));
     }
 
     return ((data ?? []) as SpeedReadingTaskRecord[]).map(normalizeTaskRow);
@@ -161,8 +166,9 @@ export const speedReadingService = {
     }
 
     const sb = getSupabaseClient()!;
+    const authTeacherId = await resolveAuthenticatedTeacherId(sb, teacherId);
     const payload = {
-      teacher_id: teacherId,
+      teacher_id: authTeacherId,
       title: input.title.trim(),
       topic: input.topic.trim(),
       cefr_level: input.cefr_level,
@@ -189,11 +195,13 @@ export const speedReadingService = {
         .from('speed_reading_tasks')
         .update(payload)
         .eq('id', input.id)
-        .eq('teacher_id', teacherId)
+        .eq('teacher_id', authTeacherId)
         .select()
         .single();
       if (error || !data) {
-        throw new Error(error?.message || 'Không thể cập nhật bài Đọc nhanh.');
+        throw new Error(
+          formatPermissionError(error?.message, 'Không thể cập nhật bài Đọc nhanh.')
+        );
       }
       return normalizeTaskRow(data as SpeedReadingTaskRecord);
     }
@@ -204,7 +212,9 @@ export const speedReadingService = {
       .select()
       .single();
     if (error || !data) {
-      throw new Error(error?.message || 'Không thể tạo bài Đọc nhanh mới.');
+      throw new Error(
+        formatPermissionError(error?.message, 'Không thể tạo bài Đọc nhanh mới.')
+      );
     }
     return normalizeTaskRow(data as SpeedReadingTaskRecord);
   },
@@ -212,11 +222,14 @@ export const speedReadingService = {
   async deleteTask(taskId: string): Promise<void> {
     if (!isLiveSupabase()) return;
     const sb = getSupabaseClient()!;
+    await resolveAuthenticatedTeacherId(sb);
     const { error } = await sb
       .from('speed_reading_tasks')
       .delete()
       .eq('id', taskId);
-    if (error) throw new Error(error.message);
+    if (error) {
+      throw new Error(formatPermissionError(error.message, 'Không thể xóa bài Đọc nhanh.'));
+    }
   },
 
   async fetchTeacherAttempts(studentId?: string): Promise<SpeedReadingAttemptRecord[]> {
@@ -224,6 +237,7 @@ export const speedReadingService = {
       return [];
     }
     const sb = getSupabaseClient()!;
+    await resolveAuthenticatedTeacherId(sb);
     let query = sb
       .from('speed_reading_attempts')
       .select('*, speed_reading_tasks(title)')
@@ -238,7 +252,9 @@ export const speedReadingService = {
       if (/relation .* does not exist|schema cache/i.test(error.message)) {
         return [];
       }
-      throw new Error(error.message);
+      throw new Error(
+        formatPermissionError(error.message, 'Không tải được lịch sử Đọc nhanh.')
+      );
     }
 
     return (data ?? []).map((row) => {

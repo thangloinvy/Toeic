@@ -19,6 +19,10 @@ import {
   detectSpeakingSourceType,
 } from '../../utils/speakingMediaResolver';
 import { getSupabaseClient, isSupabaseConfigured } from '../supabaseClient';
+import {
+  formatPermissionError,
+  resolveAuthenticatedTeacherId,
+} from './teacherAuthGuard';
 
 function isLiveSupabase(): boolean {
   return isSupabaseConfigured() && getSupabaseClient() !== null;
@@ -119,22 +123,23 @@ export const speakingService = {
     }
 
     const sb = getSupabaseClient()!;
+    const authTeacherId = await resolveAuthenticatedTeacherId(sb, teacherId);
     const { data: taskData, error: taskErr } = await sb
       .from('speaking_tasks')
       .select('*')
-      .eq('teacher_id', teacherId)
+      .eq('teacher_id', authTeacherId)
       .order('created_at', { ascending: false });
 
     if (taskErr) {
       const msg = taskErr.message || '';
       if (
-        msg.includes('speaking_tasks') ||
-        msg.includes('schema cache') ||
-        msg.includes('does not exist')
+        /relation .* does not exist|schema cache/i.test(msg)
       ) {
         return { tasks: [], submissions: [] };
       }
-      throw new Error(msg);
+      throw new Error(
+        formatPermissionError(msg, 'Không tải được dữ liệu Speaking.')
+      );
     }
 
     const tasks = (taskData ?? []) as SpeakingTaskRecord[];
@@ -146,7 +151,12 @@ export const speakingService = {
         .select('*')
         .in('task_id', taskIds)
         .order('updated_at', { ascending: false });
-      if (!subErr && Array.isArray(subData)) {
+      if (subErr) {
+        throw new Error(
+          formatPermissionError(subErr.message, 'Không tải được bài nộp Speaking.')
+        );
+      }
+      if (Array.isArray(subData)) {
         submissions = subData as SpeakingSubmissionRecord[];
       }
     }
@@ -159,6 +169,7 @@ export const speakingService = {
   ): Promise<SpeakingSubmissionRecord[]> {
     if (!isLiveSupabase() || !studentId) return [];
     const sb = getSupabaseClient()!;
+    await resolveAuthenticatedTeacherId(sb);
     const { data, error } = await sb
       .from('speaking_submissions')
       .select('*')
@@ -188,8 +199,9 @@ export const speakingService = {
     }
 
     const sb = getSupabaseClient()!;
+    const authTeacherId = await resolveAuthenticatedTeacherId(sb, teacherId);
     const payload = {
-      teacher_id: teacherId,
+      teacher_id: authTeacherId,
       title: input.title.trim(),
       track: input.track,
       task_mode: input.task_mode,
@@ -214,11 +226,13 @@ export const speakingService = {
         .from('speaking_tasks')
         .update(payload)
         .eq('id', input.id)
-        .eq('teacher_id', teacherId)
+        .eq('teacher_id', authTeacherId)
         .select()
         .single();
       if (error || !data) {
-        throw new Error(error?.message || 'Không thể cập nhật đề Speaking.');
+        throw new Error(
+          formatPermissionError(error?.message, 'Không thể cập nhật đề Speaking.')
+        );
       }
       return data as SpeakingTaskRecord;
     }
@@ -229,7 +243,9 @@ export const speakingService = {
       .select()
       .single();
     if (error || !data) {
-      throw new Error(error?.message || 'Không thể tạo đề Speaking.');
+      throw new Error(
+        formatPermissionError(error?.message, 'Không thể tạo đề Speaking.')
+      );
     }
     return data as SpeakingTaskRecord;
   },
@@ -237,8 +253,11 @@ export const speakingService = {
   async deleteTask(taskId: string): Promise<void> {
     if (!isLiveSupabase()) return;
     const sb = getSupabaseClient()!;
+    await resolveAuthenticatedTeacherId(sb);
     const { error } = await sb.from('speaking_tasks').delete().eq('id', taskId);
-    if (error) throw new Error(error.message);
+    if (error) {
+      throw new Error(formatPermissionError(error.message, 'Không thể xóa đề Speaking.'));
+    }
   },
 
   async attachZaloOrExternalSubmission(params: {
@@ -262,6 +281,7 @@ export const speakingService = {
     }
 
     const sb = getSupabaseClient()!;
+    await resolveAuthenticatedTeacherId(sb);
     const { data: existing } = await sb
       .from('speaking_submissions')
       .select('*')
@@ -359,6 +379,7 @@ export const speakingService = {
     );
 
     const sb = getSupabaseClient()!;
+    await resolveAuthenticatedTeacherId(sb);
     const nowIso = new Date().toISOString();
     const { data, error } = await sb
       .from('speaking_submissions')
@@ -376,7 +397,9 @@ export const speakingService = {
       .single();
 
     if (error || !data) {
-      throw new Error(error?.message || 'Không thể lưu điểm Speaking.');
+      throw new Error(
+        formatPermissionError(error?.message, 'Không thể lưu điểm Speaking.')
+      );
     }
     return data as SpeakingSubmissionRecord;
   },
@@ -412,6 +435,7 @@ export const speakingService = {
     }
 
     const sb = getSupabaseClient()!;
+    const authTeacherId = await resolveAuthenticatedTeacherId(sb, params.teacherId);
     const normWord = cleanWord.toLowerCase();
     const nowIso = new Date().toISOString();
     const fixText = params.phoneticOrFix.trim();
@@ -466,7 +490,7 @@ export const speakingService = {
     const { data: existingCard } = await sb
       .from('vocab_cards')
       .select('id')
-      .eq('teacher_id', params.teacherId)
+      .eq('teacher_id', authTeacherId)
       .eq('student_id', params.studentId)
       .ilike('word', normWord)
       .maybeSingle();
@@ -492,7 +516,7 @@ export const speakingService = {
       }
     } else {
       const { error: insCardErr } = await sb.from('vocab_cards').insert({
-        teacher_id: params.teacherId,
+        teacher_id: authTeacherId,
         student_id: params.studentId,
         library_id: libraryId,
         word: cleanWord,
@@ -577,22 +601,36 @@ export const speakingService = {
   async getStudentSpeakingTaskDetail(
     pinCode: string,
     taskId: string,
-    options?: { isPreview?: boolean }
+    options?: { isPreview?: boolean; studentId?: string | null }
   ): Promise<StudentSpeakingTaskDetailPayload> {
-    if (!isLiveSupabase() || options?.isPreview) {
+    if (!isLiveSupabase()) {
       const task =
         SAMPLE_SPEAKING_TASKS.find((t) => t.id === taskId) ??
         SAMPLE_SPEAKING_TASKS[0];
-      if (!isLiveSupabase()) {
-        return {
-          student: { id: 'demo-student', name: 'Học sinh Demo', is_demo_account: true },
-          task,
-          submission: null,
-        };
-      }
+      return {
+        student: { id: 'demo-student', name: 'Học sinh Demo', is_demo_account: true },
+        task,
+        submission: null,
+      };
     }
 
     const sb = getSupabaseClient()!;
+    if (options?.isPreview && options.studentId) {
+      const hub = await this.getStudentSpeakingHub(pinCode, {
+        isPreview: true,
+        studentId: options.studentId,
+      });
+      const task = hub.tasks.find((t) => t.id === taskId) ?? hub.tasks[0];
+      if (!task) {
+        throw new Error('Không tìm thấy bài Speaking để xem thử.');
+      }
+      return {
+        student: hub.student,
+        task,
+        submission: task.submission ?? null,
+      };
+    }
+
     const { data, error } = await sb.rpc('get_student_speaking_task_detail', {
       p_pin_code: pinCode.trim(),
       p_task_id: taskId,

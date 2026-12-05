@@ -12,6 +12,10 @@ import {
 } from '../../types';
 import { buildStudentHubLink } from '../../utils/routing';
 import { getSupabaseClient, isSupabaseConfigured } from '../supabaseClient';
+import {
+  formatPermissionError,
+  resolveAuthenticatedTeacherId,
+} from './teacherAuthGuard';
 
 function isLiveSupabase(): boolean {
   return isSupabaseConfigured() && getSupabaseClient() !== null;
@@ -80,8 +84,9 @@ export const classTrackService = {
       );
     }
     const sb = getSupabaseClient()!;
+    const authTeacherId = await resolveAuthenticatedTeacherId(sb, teacherId);
     const payload = {
-      teacher_id: teacherId,
+      teacher_id: authTeacherId,
       name: input.name.trim(),
       description: input.description?.trim() || null,
       primary_track: input.primary_track,
@@ -96,36 +101,46 @@ export const classTrackService = {
         .from('classes')
         .update(payload)
         .eq('id', input.id)
-        .eq('teacher_id', teacherId)
+        .eq('teacher_id', authTeacherId)
         .select()
         .single();
-      if (error || !data) throw new Error(error?.message || 'Không thể cập nhật lớp học.');
+      if (error || !data) {
+        throw new Error(formatPermissionError(error?.message, 'Không thể cập nhật lớp học.'));
+      }
       return data as ClassRecord;
     }
 
     const { data, error } = await sb.from('classes').insert(payload).select().single();
-    if (error || !data) throw new Error(error?.message || 'Không thể tạo lớp học.');
+    if (error || !data) {
+      throw new Error(formatPermissionError(error?.message, 'Không thể tạo lớp học.'));
+    }
     return data as ClassRecord;
   },
 
   async archiveClass(classId: string, archived: boolean): Promise<void> {
     if (!isLiveSupabase()) return;
     const sb = getSupabaseClient()!;
+    await resolveAuthenticatedTeacherId(sb);
     const { error } = await sb
       .from('classes')
       .update({ is_archived: archived })
       .eq('id', classId);
-    if (error) throw new Error(error.message);
+    if (error) {
+      throw new Error(formatPermissionError(error.message, 'Không thể lưu trữ lớp học.'));
+    }
   },
 
   async setClassMembers(classId: string, studentIds: string[]): Promise<void> {
     if (!isLiveSupabase()) return;
     const sb = getSupabaseClient()!;
+    await resolveAuthenticatedTeacherId(sb);
     const { error: delErr } = await sb
       .from('class_members')
       .delete()
       .eq('class_id', classId);
-    if (delErr) throw new Error(delErr.message);
+    if (delErr) {
+      throw new Error(formatPermissionError(delErr.message, 'Không thể cập nhật danh sách lớp.'));
+    }
 
     const uniqueIds = Array.from(new Set(studentIds.filter(Boolean)));
     if (uniqueIds.length === 0) return;
@@ -136,17 +151,22 @@ export const classTrackService = {
         student_id: studentId,
       }))
     );
-    if (insErr) throw new Error(insErr.message);
+    if (insErr) {
+      throw new Error(formatPermissionError(insErr.message, 'Không thể thêm học sinh vào lớp.'));
+    }
   },
 
   async setStudentClasses(studentId: string, classIds: string[]): Promise<void> {
     if (!isLiveSupabase()) return;
     const sb = getSupabaseClient()!;
+    await resolveAuthenticatedTeacherId(sb);
     const { error: delErr } = await sb
       .from('class_members')
       .delete()
       .eq('student_id', studentId);
-    if (delErr) throw new Error(delErr.message);
+    if (delErr) {
+      throw new Error(formatPermissionError(delErr.message, 'Không thể cập nhật lớp của học sinh.'));
+    }
 
     const uniqueIds = Array.from(new Set(classIds.filter(Boolean)));
     if (uniqueIds.length === 0) return;
@@ -157,7 +177,9 @@ export const classTrackService = {
         student_id: studentId,
       }))
     );
-    if (insErr) throw new Error(insErr.message);
+    if (insErr) {
+      throw new Error(formatPermissionError(insErr.message, 'Không thể gán học sinh vào lớp.'));
+    }
   },
 
   async updateStudentTracksAndProfile(
@@ -168,8 +190,9 @@ export const classTrackService = {
       throw new Error('Cập nhật hồ sơ học sinh đa mục tiêu yêu cầu kết nối Supabase Live.');
     }
     const sb = getSupabaseClient()!;
+    const authTeacherId = await resolveAuthenticatedTeacherId(sb, teacherId);
     const fullPayload = {
-      teacher_id: teacherId,
+      teacher_id: authTeacherId,
       name: student.name.trim(),
       pin_code: student.pin_code.trim().toUpperCase(),
       current_listening: Math.max(0, Math.round(student.current_listening)),
@@ -189,7 +212,7 @@ export const classTrackService = {
           .from('students')
           .update(payload)
           .eq('id', student.id)
-          .eq('teacher_id', teacherId)
+          .eq('teacher_id', authTeacherId)
           .select()
           .single();
       }
@@ -220,10 +243,11 @@ export const classTrackService = {
       throw new Error('Tài khoản Học sinh Thử nghiệm trên DB thật yêu cầu kết nối Supabase Live.');
     }
     const sb = getSupabaseClient()!;
+    const authTeacherId = await resolveAuthenticatedTeacherId(sb, teacherId);
     const { data: existingList, error: findErr } = await sb
       .from('students')
       .select('*')
-      .eq('teacher_id', teacherId)
+      .eq('teacher_id', authTeacherId)
       .eq('is_demo_account', true)
       .order('created_at', { ascending: true })
       .limit(1);
@@ -239,7 +263,7 @@ export const classTrackService = {
       return existingList[0] as StudentRecord;
     }
 
-    return this.updateStudentTracksAndProfile(teacherId, {
+    return this.updateStudentTracksAndProfile(authTeacherId, {
       name: 'Học sinh Thử nghiệm (Demo)',
       pin_code: '9999',
       current_listening: 300,
