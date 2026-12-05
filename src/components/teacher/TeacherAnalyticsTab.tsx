@@ -6,6 +6,7 @@ import {
   Edit3,
   FileSpreadsheet,
   MessageSquareShare,
+  Mic,
   PenTool,
   Plus,
   Printer,
@@ -31,7 +32,10 @@ import {
   AssignmentTrack,
   DEFAULT_WRITING_ERROR_TAGS,
   DrillPresetConfig,
+  SPEAKING_NOTE_CATEGORY_META,
   ScoreCheckpointRecord,
+  SpeakingNoteCategory,
+  SpeakingSubmissionRecord,
   SpeedReadingAttemptRecord,
   StudentRecord,
   TRACK_META,
@@ -42,6 +46,7 @@ import {
 } from '../../types';
 import { speedReadingService } from '../../services/modules/speedReadingService';
 import { writingService } from '../../services/modules/writingService';
+import { speakingService } from '../../services/modules/speakingService';
 import { SpeedReadingProgressChart } from '../speed-reading/SpeedReadingProgressChart';
 import {
   buildStudentOverallZaloReport,
@@ -124,6 +129,9 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
   const [writingSubmissions, setWritingSubmissions] = useState<
     WritingSubmissionRecord[]
   >([]);
+  const [speakingSubmissions, setSpeakingSubmissions] = useState<
+    SpeakingSubmissionRecord[]
+  >([]);
 
   const student =
     workspace.students.find((s) => s.id === selectedStudentId) ?? visibleDefaultPool[0];
@@ -131,6 +139,8 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
   useEffect(() => {
     if (!student?.id) {
       setSpeedReadingAttempts([]);
+      setWritingSubmissions([]);
+      setSpeakingSubmissions([]);
       return;
     }
     let active = true;
@@ -149,6 +159,14 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
       })
       .catch(() => {
         if (active) setWritingSubmissions([]);
+      });
+    speakingService
+      .fetchStudentSpeakingSubmissions(student.id)
+      .then((list) => {
+        if (active) setSpeakingSubmissions(list);
+      })
+      .catch(() => {
+        if (active) setSpeakingSubmissions([]);
       });
     return () => {
       active = false;
@@ -252,6 +270,42 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
         words: s.draft2_word_count ?? s.draft1_word_count,
       }));
   }, [writingSubmissions]);
+
+  const speakingCategoryChartData = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const sub of speakingSubmissions) {
+      for (const note of sub.timestamp_notes ?? []) {
+        counts[note.category] = (counts[note.category] ?? 0) + 1;
+      }
+    }
+    return (Object.keys(SPEAKING_NOTE_CATEGORY_META) as SpeakingNoteCategory[]).map(
+      (cat) => {
+        const meta = SPEAKING_NOTE_CATEGORY_META[cat];
+        return {
+          code: meta.shortLabel,
+          label: meta.label,
+          count: counts[cat] ?? 0,
+          color: meta.colorHex,
+        };
+      }
+    );
+  }, [speakingSubmissions]);
+
+  const speakingBandHistory = useMemo(() => {
+    return [...speakingSubmissions]
+      .filter(
+        (s) =>
+          typeof s.rubric_scores?.overall_band === 'number' ||
+          typeof s.rubric_scores?.shadowing_match_pct === 'number'
+      )
+      .sort((a, b) => a.updated_at.localeCompare(b.updated_at))
+      .map((s, idx) => ({
+        idx: idx + 1,
+        band: s.rubric_scores?.overall_band ?? null,
+        matchPct: s.rubric_scores?.shadowing_match_pct ?? null,
+        attempts: s.attempts?.length ?? 1,
+      }));
+  }, [speakingSubmissions]);
 
   const zaloSummary = useMemo(() => {
     if (!student) return '';
@@ -780,6 +834,95 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
                         <span className="font-semibold text-slate-700">Bài #{item.idx} ({item.words} từ)</span>
                         <span className="font-extrabold text-indigo-700 tabular-nums">
                           Band {item.band.toFixed(1)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      ) : null}
+
+      {/* Speaking & Shadowing: Band & 6 Timestamp Error Categories */}
+      {student ? (
+        <div className="print-break-inside-avoid bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Mic className="w-4 h-4 text-rose-600" />
+              <h3 className="text-sm font-bold text-slate-900">
+                Speaking & Shadowing: Tiến độ Band & 6 Nhóm lỗi nói — {student.name}
+              </h3>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+              <span>{speakingSubmissions.length} bài đã nộp</span>
+              {speakingBandHistory.length > 0 &&
+              speakingBandHistory[speakingBandHistory.length - 1].band !== null ? (
+                <span className="px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 font-bold">
+                  Band gần nhất:{' '}
+                  {speakingBandHistory[speakingBandHistory.length - 1].band!.toFixed(1)}
+                </span>
+              ) : null}
+            </div>
+          </div>
+
+          {speakingSubmissions.length === 0 ? (
+            <p className="text-xs text-slate-500">
+              Học sinh chưa có bài nộp Speaking / Shadowing nào.
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-center">
+              <div className="lg:col-span-2 h-52">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart
+                    data={speakingCategoryChartData}
+                    margin={{ top: 8, right: 16, left: -10, bottom: 4 }}
+                  >
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
+                    <XAxis
+                      dataKey="code"
+                      tick={{ fontSize: 11, fill: '#334155', fontWeight: 700 }}
+                    />
+                    <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#64748b' }} />
+                    <Tooltip
+                      contentStyle={{
+                        borderRadius: '10px',
+                        borderColor: '#e2e8f0',
+                        fontSize: '12px',
+                      }}
+                      formatter={(value) => [`${value} mốc`, 'Số lần ghi nhận']}
+                    />
+                    <Bar dataKey="count" radius={[6, 6, 0, 0]} maxBarSize={36}>
+                      {speakingCategoryChartData.map((entry) => (
+                        <Cell key={entry.code} fill={entry.color} />
+                      ))}
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+              <div className="space-y-2">
+                <div className="text-xs font-bold text-slate-700">
+                  Lịch sử chấm Speaking / Shadowing
+                </div>
+                {speakingBandHistory.length === 0 ? (
+                  <p className="text-xs text-slate-400">
+                    Chưa có bài Speaking nào được chốt điểm.
+                  </p>
+                ) : (
+                  <div className="space-y-1.5 max-h-44 overflow-y-auto clean-scroll">
+                    {speakingBandHistory.map((item) => (
+                      <div
+                        key={item.idx}
+                        className="flex items-center justify-between px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs"
+                      >
+                        <span className="font-semibold text-slate-700">
+                          Bài #{item.idx} ({item.attempts} lượt)
+                        </span>
+                        <span className="font-extrabold text-rose-700 tabular-nums">
+                          {item.band !== null
+                            ? `Band ${item.band.toFixed(1)}`
+                            : `${item.matchPct}% Shadowing`}
                         </span>
                       </div>
                     ))}

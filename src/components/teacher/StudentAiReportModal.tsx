@@ -1,7 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ClipboardCopy, Download, FileText, Sparkles } from 'lucide-react';
-import { WorkspaceSnapshot, WritingSubmissionRecord } from '../../types';
+import {
+  SpeakingSubmissionRecord,
+  WorkspaceSnapshot,
+  WritingSubmissionRecord,
+} from '../../types';
 import { writingService } from '../../services/modules/writingService';
+import { speakingService } from '../../services/modules/speakingService';
 import {
   AiProgressReportResult,
   AiReportManualInput,
@@ -46,12 +51,16 @@ export const StudentAiReportModal: React.FC<StudentAiReportModalProps> = ({
   const [writingSubmissions, setWritingSubmissions] = useState<
     WritingSubmissionRecord[]
   >([]);
+  const [speakingSubmissions, setSpeakingSubmissions] = useState<
+    SpeakingSubmissionRecord[]
+  >([]);
 
   const effectiveStudentId = studentId || workspace.students[0]?.id || '';
 
   useEffect(() => {
     if (!open || !effectiveStudentId) {
       setWritingSubmissions([]);
+      setSpeakingSubmissions([]);
       return;
     }
     let active = true;
@@ -62,6 +71,14 @@ export const StudentAiReportModal: React.FC<StudentAiReportModalProps> = ({
       })
       .catch(() => {
         if (active) setWritingSubmissions([]);
+      });
+    speakingService
+      .fetchStudentSpeakingSubmissions(effectiveStudentId)
+      .then((list) => {
+        if (active) setSpeakingSubmissions(list);
+      })
+      .catch(() => {
+        if (active) setSpeakingSubmissions([]);
       });
     return () => {
       active = false;
@@ -76,14 +93,22 @@ export const StudentAiReportModal: React.FC<StudentAiReportModalProps> = ({
         workspace,
         effectiveStudentId,
         manual,
-        writingSubmissions
+        writingSubmissions,
+        speakingSubmissions
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Không thể tạo báo cáo.');
       return null;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, workspace, effectiveStudentId, manual, writingSubmissions]);
+  }, [
+    open,
+    workspace,
+    effectiveStudentId,
+    manual,
+    writingSubmissions,
+    speakingSubmissions,
+  ]);
 
   const setField = <K extends keyof AiReportManualInput>(k: K, v: AiReportManualInput[K]) =>
     setManual((p) => ({ ...p, [k]: v }));

@@ -147,10 +147,104 @@ export function resolveAudioUrl(
   return `${base}/${cleanRel}`;
 }
 
+export const SUPPORTED_AUDIO_EXTENSIONS = [
+  '.mp3',
+  '.m4a',
+  '.aac',
+  '.wav',
+  '.ogg',
+  '.webm',
+] as const;
+
+export const SPEAKING_RECOMMENDED_RELEASE_TAGS = [
+  'shadowing-models',
+  'speaking-zalo',
+] as const;
+
 const AUDIO_EXT_RE = /\.(mp3|wav|m4a|ogg|aac|webm)$/i;
+const CACHE_TTL_MS = 5 * 60 * 1000;
+
+export function isSupportedAudioFilename(name: string): boolean {
+  return AUDIO_EXT_RE.test(name.trim());
+}
+
+export function normalizeVietnameseText(input: string): string {
+  return String(input ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'd')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+export function filterAndRankGitHubAssets(
+  assets: readonly GitHubReleaseAsset[],
+  options?: { studentName?: string; query?: string }
+): Array<GitHubReleaseAsset & { matchesStudent: boolean }> {
+  const normQuery = normalizeVietnameseText(options?.query ?? '');
+  const queryTokens = normQuery ? normQuery.split(' ').filter(Boolean) : [];
+
+  const normStudent = normalizeVietnameseText(options?.studentName ?? '');
+  const studentTokens = normStudent
+    ? normStudent.split(' ').filter((t) => t.length >= 2)
+    : [];
+
+  const enriched = assets
+    .filter((asset) => {
+      if (queryTokens.length === 0) return true;
+      const hay = normalizeVietnameseText(asset.name);
+      return queryTokens.every((tok) => hay.includes(tok));
+    })
+    .map((asset) => {
+      const hay = normalizeVietnameseText(asset.name);
+      const compactHay = hay.replace(/\s+/g, '');
+      const compactStudent = normStudent.replace(/\s+/g, '');
+      const matchesStudent =
+        studentTokens.length > 0 &&
+        (compactStudent.length >= 3 && compactHay.includes(compactStudent)
+          ? true
+          : studentTokens.length >= 2
+            ? studentTokens.every((tok) => hay.includes(tok))
+            : hay.includes(studentTokens[0]));
+      return {
+        ...asset,
+        matchesStudent,
+      };
+    });
+
+  return enriched.sort((a, b) => {
+    if (a.matchesStudent !== b.matchesStudent) {
+      return a.matchesStudent ? -1 : 1;
+    }
+    return a.name.localeCompare(b.name, undefined, {
+      numeric: true,
+      sensitivity: 'base',
+    });
+  });
+}
+
+const singleReleaseCache = new Map<
+  string,
+  {
+    expiresAt: number;
+    value: {
+      tagName: string;
+      downloadBaseUrl: string;
+      assets: GitHubReleaseAsset[];
+    };
+  }
+>();
+
+const releasesListCache = new Map<
+  string,
+  { expiresAt: number; value: GitHubReleaseSummary[] }
+>();
 
 export async function fetchGitHubReleaseAudioAssets(
-  releaseInput: string
+  releaseInput: string,
+  options?: { bypassCache?: boolean }
 ): Promise<{
   tagName: string;
   downloadBaseUrl: string;
@@ -163,12 +257,23 @@ export async function fetchGitHubReleaseAudioAssets(
     );
   }
 
+  const cacheKey = `${parsed.owner}/${parsed.repo}@${parsed.tag ?? 'latest'}`;
+  if (options?.bypassCache) {
+    singleReleaseCache.delete(cacheKey);
+  } else {
+    const cached = singleReleaseCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.value;
+    }
+  }
+
   const endpoint = parsed.tag
     ? `https://api.github.com/repos/${parsed.owner}/${parsed.repo}/releases/tags/${encodeURIComponent(parsed.tag)}`
     : `https://api.github.com/repos/${parsed.owner}/${parsed.repo}/releases/latest`;
 
   const res = await fetch(endpoint, {
     headers: { Accept: 'application/vnd.github+json' },
+    ...(options?.bypassCache ? { cache: 'no-store' as RequestCache } : {}),
   });
 
   if (res.status === 404) {
@@ -207,11 +312,17 @@ export async function fetchGitHubReleaseAudioAssets(
     tagName
   );
 
-  return {
+  const result = {
     tagName,
     downloadBaseUrl,
     assets,
   };
+  singleReleaseCache.set(cacheKey, {
+    expiresAt: Date.now() + CACHE_TTL_MS,
+    value: result,
+  });
+
+  return result;
 }
 
 /**
@@ -219,7 +330,8 @@ export async function fetchGitHubReleaseAudioAssets(
  * theo từng kho audio (TOEIC, IELTS, Speaking Zalo...).
  */
 export async function fetchGitHubReleasesList(
-  repoInput: string
+  repoInput: string,
+  options?: { bypassCache?: boolean }
 ): Promise<GitHubReleaseSummary[]> {
   const parsed = parseGitHubReleaseInput(repoInput);
   if (!parsed) {
@@ -228,9 +340,20 @@ export async function fetchGitHubReleasesList(
     );
   }
 
+  const cacheKey = `${parsed.owner}/${parsed.repo}`;
+  if (options?.bypassCache) {
+    releasesListCache.delete(cacheKey);
+  } else {
+    const cached = releasesListCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.value;
+    }
+  }
+
   const endpoint = `https://api.github.com/repos/${parsed.owner}/${parsed.repo}/releases?per_page=30`;
   const res = await fetch(endpoint, {
     headers: { Accept: 'application/vnd.github+json' },
+    ...(options?.bypassCache ? { cache: 'no-store' as RequestCache } : {}),
   });
 
   if (res.status === 404) {
@@ -256,7 +379,7 @@ export async function fetchGitHubReleasesList(
 
   if (!Array.isArray(rawList)) return [];
 
-  return rawList
+  const result = rawList
     .filter((rel) => !rel.draft && Boolean(rel.tag_name))
     .map((rel) => {
       const tagName = rel.tag_name!;
@@ -283,6 +406,13 @@ export async function fetchGitHubReleasesList(
         assets,
       };
     });
+
+  releasesListCache.set(cacheKey, {
+    expiresAt: Date.now() + CACHE_TTL_MS,
+    value: result,
+  });
+
+  return result;
 }
 
 /**

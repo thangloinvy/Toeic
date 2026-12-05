@@ -14,6 +14,11 @@ const TeacherWritingStudio = React.lazy(() =>
     default: m.TeacherWritingStudio,
   }))
 );
+const TeacherSpeakingHubTab = React.lazy(() =>
+  import('../speaking/TeacherSpeakingHubTab').then((m) => ({
+    default: m.TeacherSpeakingHubTab,
+  }))
+);
 import {
   BarChart3,
   BookOpen,
@@ -26,6 +31,7 @@ import {
   Layers,
   Link2,
   LogOut,
+  Mic,
   PenTool,
   RotateCcw,
   Sparkles,
@@ -91,6 +97,7 @@ const NAV_ITEMS: Array<{
   { id: 'reading', label: 'Đọc mở rộng', shortLabel: 'Đọc sách', icon: BookOpen },
   { id: 'speed-reading', label: 'Đọc nhanh (Speed Lab)', shortLabel: 'Đọc nhanh', icon: Zap },
   { id: 'writing', label: 'IELTS Writing Studio', shortLabel: 'Writing', icon: PenTool },
+  { id: 'speaking', label: 'Speaking & Shadowing', shortLabel: 'Speaking', icon: Mic },
 ];
 
 export const TeacherShell: React.FC<TeacherShellProps> = ({
@@ -877,6 +884,26 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
                 }
               >
                 <TeacherWritingStudio
+                  teacherId={teacher.id}
+                  classes={workspace.classes ?? []}
+                  classMembers={workspace.classMembers ?? []}
+                  students={workspace.students}
+                  selectedClassId={selectedClassId}
+                  selectedTrack={selectedTrack}
+                  onNotify={(m, t) => onNotify(m, t)}
+                />
+              </Suspense>
+            ) : null}
+
+            {activeTab === 'speaking' ? (
+              <Suspense
+                fallback={
+                  <div className="bg-white border border-slate-200 rounded-xl p-10 text-center text-sm text-slate-500">
+                    Đang tải Speaking & Shadowing Hub...
+                  </div>
+                }
+              >
+                <TeacherSpeakingHubTab
                   teacherId={teacher.id}
                   classes={workspace.classes ?? []}
                   classMembers={workspace.classMembers ?? []}

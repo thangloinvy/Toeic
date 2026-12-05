@@ -10,6 +10,9 @@ import {
   ErrorBankRecord,
   QuestionRecord,
   ReadingStudentActivityAnswer,
+  SPEAKING_NOTE_CATEGORY_META,
+  SpeakingNoteCategory,
+  SpeakingSubmissionRecord,
   SubmissionAnswerRecord,
   SubmissionRecord,
   ToeicPart,
@@ -147,7 +150,8 @@ export function buildStudentProgressReport(
   ws: WorkspaceSnapshot,
   studentId: string,
   manual: AiReportManualInput,
-  writingSubmissions: WritingSubmissionRecord[] = []
+  writingSubmissions: WritingSubmissionRecord[] = [],
+  speakingSubmissions: SpeakingSubmissionRecord[] = []
 ): AiProgressReportResult {
   const student = ws.students.find((s) => s.id === studentId);
   if (!student) throw new Error('Không tìm thấy học sinh.');
@@ -449,6 +453,48 @@ export function buildStudentProgressReport(
     })).filter((x) => x.count > 0),
   };
 
+  // ---------------- Speaking & Shadowing ----------------
+  const scopedSpeaking = speakingSubmissions
+    .filter((s) => s.student_id === studentId && (!sinceMs || inRange(s.updated_at)))
+    .sort((a, b) => a.updated_at.localeCompare(b.updated_at));
+  const speakingCatCounts: Record<string, number> = {};
+  const speakingPronunWords: string[] = [];
+  for (const s of scopedSpeaking) {
+    for (const n of s.timestamp_notes ?? []) {
+      speakingCatCounts[n.category] = (speakingCatCounts[n.category] ?? 0) + 1;
+      if (n.error_word_or_phrase) {
+        speakingPronunWords.push(n.error_word_or_phrase);
+      }
+    }
+  }
+  const speakingBands = scopedSpeaking
+    .map((s) => s.rubric_scores?.overall_band)
+    .filter((b): b is number => typeof b === 'number');
+  const shadowingPcts = scopedSpeaking
+    .map((s) => s.rubric_scores?.shadowing_match_pct)
+    .filter((p): p is number => typeof p === 'number');
+  const speakingSummary = {
+    total_submissions: scopedSpeaking.length,
+    completed_count: scopedSpeaking.filter((s) => s.workflow_status === 'completed').length,
+    needs_redo_count: scopedSpeaking.filter((s) => s.workflow_status === 'needs_redo').length,
+    band_trend: speakingBands,
+    latest_band: speakingBands.length > 0 ? speakingBands[speakingBands.length - 1] : null,
+    avg_shadowing_match_pct:
+      shadowingPcts.length > 0
+        ? Math.round(shadowingPcts.reduce((a, b) => a + b, 0) / shadowingPcts.length)
+        : null,
+    note_counts_by_category: (
+      Object.keys(SPEAKING_NOTE_CATEGORY_META) as SpeakingNoteCategory[]
+    )
+      .map((cat) => ({
+        category: cat,
+        label: SPEAKING_NOTE_CATEGORY_META[cat].label,
+        count: speakingCatCounts[cat] ?? 0,
+      }))
+      .filter((x) => x.count > 0),
+    flagged_words_or_phrases: Array.from(new Set(speakingPronunWords)).slice(0, 12),
+  };
+
   // ---------------- Dựng JSON ----------------
   const targetText = `${student.current_listening + student.current_reading} → ${student.target_score}`;
   const sessionLabel = manual.sessionNumber.trim() || '[Số]';
@@ -513,6 +559,7 @@ export function buildStudentProgressReport(
     },
     extensive_reading: readingBookReports,
     ielts_writing: writingSummary,
+    speaking_shadowing: speakingSummary,
     teacher_observations: {
       student_self_explanation: manual.studentSelfExplanation.trim() || null,
       listen_vs_read_gap: manual.listenReadGap.trim() || null,
@@ -673,6 +720,34 @@ export function buildStudentProgressReport(
     }
     if (writingSummary.high_risk_flags > 0) {
       L.push(`- Cảnh báo trung thực AI (Mức Đỏ): ${writingSummary.high_risk_flags} bài`);
+    }
+    L.push('');
+  }
+
+  if (scopedSpeaking.length > 0) {
+    L.push('### Speaking & Shadowing');
+    L.push(
+      `- Đã nộp: ${speakingSummary.total_submissions} bài (Hoàn thành: ${speakingSummary.completed_count}, Thu âm lại: ${speakingSummary.needs_redo_count})${
+        speakingSummary.latest_band !== null
+          ? ` | Band gần nhất: ${speakingSummary.latest_band.toFixed(1)}`
+          : ''
+      }${
+        speakingSummary.avg_shadowing_match_pct !== null
+          ? ` | Shadowing TB: ${speakingSummary.avg_shadowing_match_pct}%`
+          : ''
+      }`
+    );
+    if (speakingSummary.note_counts_by_category.length > 0) {
+      L.push(
+        `- Phân bố nhận xét theo mốc giây: ${speakingSummary.note_counts_by_category
+          .map((c) => `${c.label}: ${c.count}`)
+          .join(' · ')}`
+      );
+    }
+    if (speakingSummary.flagged_words_or_phrases.length > 0) {
+      L.push(
+        `- Từ/cụm sai phát âm hoặc cần nâng cấp: ${speakingSummary.flagged_words_or_phrases.join(', ')}`
+      );
     }
     L.push('');
   }

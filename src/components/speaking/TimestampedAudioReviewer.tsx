@@ -1,0 +1,535 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  BookmarkCheck,
+  BookMarked,
+  Clock,
+  ExternalLink,
+  Image as ImageIcon,
+  Pause,
+  Play,
+  Plus,
+  RotateCcw,
+  RotateCw,
+  Trash2,
+} from 'lucide-react';
+import {
+  SPEAKING_NOTE_CATEGORY_META,
+  SPEAKING_SOURCE_TYPE_LABELS,
+  SpeakingNoteCategory,
+  SpeakingSourceType,
+  SpeakingTimestampNote,
+} from '../../types';
+import {
+  formatSecondsToMmSs,
+  parseMmSsToSeconds,
+  resolveSpeakingMedia,
+} from '../../utils/speakingMediaResolver';
+
+interface TimestampedAudioReviewerProps {
+  recordingUrl: string;
+  sourceType?: SpeakingSourceType;
+  externalScorePct?: number | null;
+  resultScreenshotUrl?: string | null;
+  attemptNumber: number;
+  timestampNotes: SpeakingTimestampNote[];
+  viewerRole: 'teacher' | 'student';
+  onChangeNotes?: (nextNotes: SpeakingTimestampNote[]) => void;
+  onPushNoteToVocab?: (note: SpeakingTimestampNote) => Promise<void> | void;
+  pushingNoteId?: string | null;
+}
+
+const SPEED_OPTIONS = [0.75, 1, 1.25, 1.5] as const;
+
+export const TimestampedAudioReviewer: React.FC<TimestampedAudioReviewerProps> = ({
+  recordingUrl,
+  sourceType,
+  externalScorePct,
+  resultScreenshotUrl,
+  attemptNumber,
+  timestampNotes,
+  viewerRole,
+  onChangeNotes,
+  onPushNoteToVocab,
+  pushingNoteId,
+}) => {
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const [playbackRate, setPlaybackRate] = useState<number>(1);
+  const [currentSec, setCurrentSec] = useState<number>(0);
+  const [durationSec, setDurationSec] = useState<number>(0);
+  const [isPlaying, setIsPlaying] = useState(false);
+
+  // Teacher composer state
+  const [autoPauseOnType, setAutoPauseOnType] = useState(true);
+  const [manualMmSs, setManualMmSs] = useState('00:00');
+  const [noteCategory, setNoteCategory] =
+    useState<SpeakingNoteCategory>('pronunciation');
+  const [errorWord, setErrorWord] = useState('');
+  const [phoneticFix, setPhoneticFix] = useState('');
+  const [commentText, setCommentText] = useState('');
+
+  const media = useMemo(
+    () => resolveSpeakingMedia(recordingUrl),
+    [recordingUrl]
+  );
+
+  const effectiveSource = sourceType ?? media.sourceType;
+
+  useEffect(() => {
+    if (audioRef.current) {
+      audioRef.current.playbackRate = playbackRate;
+    }
+  }, [playbackRate, recordingUrl]);
+
+  const captureTimestampNow = () => {
+    const sec = Math.max(0, Math.floor(audioRef.current?.currentTime ?? currentSec));
+    setManualMmSs(formatSecondsToMmSs(sec));
+    if (autoPauseOnType && audioRef.current && !audioRef.current.paused) {
+      audioRef.current.pause();
+    }
+  };
+
+  useEffect(() => {
+    if (viewerRole !== 'teacher') return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.altKey && (e.key === 't' || e.key === 'T')) {
+        e.preventDefault();
+        captureTimestampNow();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewerRole, autoPauseOnType, currentSec]);
+
+  const seekAudioTo = (targetSecond: number) => {
+    if (!audioRef.current || !media.supportsTimestampSync) return;
+    const clamped = Math.max(0, targetSecond);
+    audioRef.current.currentTime = clamped;
+    setCurrentSec(clamped);
+    void audioRef.current.play().catch(() => undefined);
+  };
+
+  const handleJumpToNote = (note: SpeakingTimestampNote) => {
+    if (!media.supportsTimestampSync) return;
+    // Lùi 2 giây để học sinh nghe rõ ngữ cảnh trước lỗi
+    seekAudioTo(Math.max(0, note.second_mark - 2));
+  };
+
+  const handleAddNote = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onChangeNotes) return;
+    const parsedSec = parseMmSsToSeconds(manualMmSs);
+    const sec = parsedSec ?? Math.max(0, Math.floor(currentSec));
+    if (!commentText.trim() && !errorWord.trim()) return;
+
+    const newNote: SpeakingTimestampNote = {
+      id: `spk-note-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      attempt_number: attemptNumber,
+      second_mark: sec,
+      formatted_time: formatSecondsToMmSs(sec),
+      category: noteCategory,
+      error_word_or_phrase: errorWord.trim() || null,
+      phonetic_or_fix: phoneticFix.trim() || null,
+      comment: commentText.trim() || `${errorWord.trim()} → ${phoneticFix.trim()}`,
+      pushed_to_vocab: false,
+    };
+
+    const next = [...timestampNotes, newNote].sort(
+      (a, b) => a.second_mark - b.second_mark
+    );
+    onChangeNotes(next);
+    setErrorWord('');
+    setPhoneticFix('');
+    setCommentText('');
+  };
+
+  const sortedNotes = useMemo(
+    () => [...timestampNotes].sort((a, b) => a.second_mark - b.second_mark),
+    [timestampNotes]
+  );
+
+  return (
+    <div className="space-y-4">
+      {/* Media Player Box */}
+      <div className="border border-slate-200 rounded-2xl bg-slate-50 p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-100 text-indigo-800">
+              Lượt nộp #{attemptNumber}
+            </span>
+            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-white border border-slate-200 text-slate-700">
+              {SPEAKING_SOURCE_TYPE_LABELS[effectiveSource]}
+            </span>
+            {typeof externalScorePct === 'number' ? (
+              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 tabular-nums">
+                Web chấm: {externalScorePct}%
+              </span>
+            ) : null}
+          </div>
+
+          <div className="flex items-center gap-2">
+            {resultScreenshotUrl ? (
+              <a
+                href={resultScreenshotUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
+              >
+                <ImageIcon className="w-3.5 h-3.5 text-indigo-600" />
+                <span>Xem ảnh kết quả</span>
+              </a>
+            ) : null}
+            <a
+              href={media.originalUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-50"
+            >
+              <ExternalLink className="w-3.5 h-3.5" />
+              <span>Mở tab gốc</span>
+            </a>
+          </div>
+        </div>
+
+        {media.playableKind === 'native_audio' ? (
+          <div className="space-y-2.5">
+            {/* CRITICAL: TUYỆT ĐỐI KHÔNG gắn crossOrigin="anonymous" lên thẻ <audio> để Safari/Chrome/iOS theo 302 GitHub Releases */}
+            <audio
+              ref={audioRef}
+              controls
+              preload="metadata"
+              src={media.directUrl}
+              onTimeUpdate={(e) => setCurrentSec(e.currentTarget.currentTime)}
+              onLoadedMetadata={(e) =>
+                setDurationSec(e.currentTarget.duration || 0)
+              }
+              onPlay={() => setIsPlaying(true)}
+              onPause={() => setIsPlaying(false)}
+              className="w-full"
+            />
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!audioRef.current) return;
+                    if (audioRef.current.paused) {
+                      void audioRef.current.play().catch(() => undefined);
+                    } else {
+                      audioRef.current.pause();
+                    }
+                  }}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-600 text-white font-bold hover:bg-indigo-700"
+                >
+                  {isPlaying ? (
+                    <>
+                      <Pause className="w-3.5 h-3.5" /> Tạm dừng
+                    </>
+                  ) : (
+                    <>
+                      <Play className="w-3.5 h-3.5" /> Nghe
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => seekAudioTo(currentSec - 5)}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-slate-200 font-semibold text-slate-700 hover:bg-slate-100"
+                >
+                  <RotateCcw className="w-3 h-3" /> -5s
+                </button>
+                <button
+                  type="button"
+                  onClick={() => seekAudioTo(currentSec + 5)}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-slate-200 font-semibold text-slate-700 hover:bg-slate-100"
+                >
+                  <RotateCw className="w-3 h-3" /> +5s
+                </button>
+                <span className="ml-1 px-2 py-1 rounded bg-slate-900 text-white font-mono text-[11px] font-bold tabular-nums">
+                  {formatSecondsToMmSs(currentSec)}
+                  {durationSec > 0 ? ` / ${formatSecondsToMmSs(durationSec)}` : ''}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-1">
+                <span className="text-[11px] font-semibold text-slate-500 mr-1">
+                  Tốc độ:
+                </span>
+                {SPEED_OPTIONS.map((sp) => (
+                  <button
+                    key={sp}
+                    type="button"
+                    onClick={() => setPlaybackRate(sp)}
+                    className={`px-2 py-0.5 rounded text-[11px] font-bold border ${
+                      playbackRate === sp
+                        ? 'bg-indigo-600 text-white border-indigo-600'
+                        : 'bg-white text-slate-600 border-slate-200'
+                    }`}
+                  >
+                    {sp}x
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        ) : media.playableKind === 'vocaroo_embed' && media.embedUrl ? (
+          <div className="space-y-2">
+            <iframe
+              title="Vocaroo Audio Embed"
+              src={media.embedUrl}
+              className="w-full h-24 rounded-xl border border-slate-200 bg-white"
+            />
+            <p className="text-[11px] text-slate-500">
+              Nguồn Vocaroo: bấm nghe ở khung trên và gõ tay mốc thời gian `mm:ss` bên dưới nếu cần đánh dấu giây.
+            </p>
+          </div>
+        ) : media.playableKind === 'gdrive_embed' && media.embedUrl ? (
+          <div className="space-y-2">
+            <iframe
+              title="Google Drive Audio Preview"
+              src={media.embedUrl}
+              allow="autoplay"
+              className="w-full h-36 rounded-xl border border-slate-200 bg-white"
+            />
+            <p className="text-[11px] text-slate-500">
+              Google Drive Preview: nếu file chưa mở quyền, học sinh cần bật "Anyone with the link" (Viewer).
+            </p>
+          </div>
+        ) : (
+          <div className="p-3 rounded-xl bg-white border border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div>
+              <div className="font-bold text-slate-800">
+                Link kết quả từ Web luyện Shadowing ngoài
+              </div>
+              <div className="text-slate-500 truncate max-w-md">{media.originalUrl}</div>
+            </div>
+            <a
+              href={media.originalUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 text-white font-bold hover:bg-indigo-700"
+            >
+              <ExternalLink className="w-3.5 h-3.5" />
+              <span>Mở trang kết quả</span>
+            </a>
+          </div>
+        )}
+      </div>
+
+      {/* Teacher Timestamp Note Composer */}
+      {viewerRole === 'teacher' && onChangeNotes ? (
+        <form
+          onSubmit={handleAddNote}
+          className="border-2 border-indigo-200 bg-indigo-50/50 rounded-2xl p-3.5 space-y-3"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-xs font-bold text-indigo-950 flex items-center gap-1.5">
+              <Clock className="w-4 h-4 text-indigo-600" />
+              <span>Gắn nhận xét theo mốc giây (Phím tắt: Alt + T bắt mốc ngay)</span>
+            </div>
+            {media.supportsTimestampSync ? (
+              <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={autoPauseOnType}
+                  onChange={(e) => setAutoPauseOnType(e.target.checked)}
+                />
+                <span>Tự tạm dừng audio khi gõ nhận xét</span>
+              </label>
+            ) : null}
+          </div>
+
+          <div className="flex flex-wrap gap-1.5">
+            {(Object.keys(SPEAKING_NOTE_CATEGORY_META) as SpeakingNoteCategory[]).map(
+              (cat) => {
+                const meta = SPEAKING_NOTE_CATEGORY_META[cat];
+                const active = noteCategory === cat;
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setNoteCategory(cat)}
+                    style={{
+                      backgroundColor: active ? meta.colorHex : '#fff',
+                      color: active ? '#fff' : meta.colorHex,
+                      borderColor: meta.colorHex,
+                    }}
+                    className="px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all"
+                  >
+                    {meta.label}
+                  </button>
+                );
+              }
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+            <div className="sm:col-span-3 flex items-center gap-1">
+              <input
+                type="text"
+                value={manualMmSs}
+                onChange={(e) => setManualMmSs(e.target.value)}
+                placeholder="00:42"
+                className="w-20 px-2.5 py-1.5 text-xs font-mono font-bold bg-white border border-slate-200 rounded-lg text-center"
+              />
+              {media.supportsTimestampSync ? (
+                <button
+                  type="button"
+                  onClick={captureTimestampNow}
+                  className="px-2 py-1.5 rounded-lg bg-slate-900 text-white text-[11px] font-bold hover:bg-slate-800 whitespace-nowrap"
+                >
+                  Bắt mốc
+                </button>
+              ) : null}
+            </div>
+
+            <input
+              type="text"
+              value={errorWord}
+              onFocus={media.supportsTimestampSync ? captureTimestampNow : undefined}
+              onChange={(e) => setErrorWord(e.target.value)}
+              placeholder="Từ / cụm sai (VD: schedule)"
+              className="sm:col-span-4 px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg"
+            />
+
+            <input
+              type="text"
+              value={phoneticFix}
+              onChange={(e) => setPhoneticFix(e.target.value)}
+              placeholder="Cách đọc chuẩn / IPA (VD: /ˈʃedjuːl/)"
+              className="sm:col-span-5 px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg"
+            />
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            <input
+              type="text"
+              value={commentText}
+              onFocus={media.supportsTimestampSync ? captureTimestampNow : undefined}
+              onChange={(e) => setCommentText(e.target.value)}
+              placeholder="Nhận xét chi tiết tại giây này..."
+              className="flex-1 min-w-[200px] px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg"
+            />
+            <button
+              type="submit"
+              className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Thêm mốc nhận xét</span>
+            </button>
+          </div>
+        </form>
+      ) : null}
+
+      {/* Timeline Notes List */}
+      <div className="space-y-2">
+        <div className="text-xs font-bold text-slate-700">
+          Danh sách nhận xét theo mốc giây ({sortedNotes.length})
+        </div>
+        {sortedNotes.length === 0 ? (
+          <div className="text-xs text-slate-500 bg-white border border-slate-200 rounded-xl p-4 text-center">
+            Chưa có nhận xét theo mốc giây nào.
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {sortedNotes.map((note) => {
+              const meta = SPEAKING_NOTE_CATEGORY_META[note.category];
+              return (
+                <div
+                  key={note.id}
+                  className="bg-white border border-slate-200 rounded-xl p-3 flex flex-wrap items-start justify-between gap-2.5 shadow-sm"
+                >
+                  <div className="space-y-1 min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => handleJumpToNote(note)}
+                        disabled={!media.supportsTimestampSync}
+                        title={
+                          media.supportsTimestampSync
+                            ? 'Bấm để nhảy audio tới trước lỗi 2 giây'
+                            : 'Nguồn ngoài không hỗ trợ tua tự động'
+                        }
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded font-mono text-xs font-extrabold ${
+                          media.supportsTimestampSync
+                            ? 'bg-slate-900 text-white hover:bg-indigo-600 cursor-pointer'
+                            : 'bg-slate-100 text-slate-700'
+                        }`}
+                      >
+                        <Clock className="w-3 h-3" />
+                        <span>{note.formatted_time}</span>
+                      </button>
+
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[11px] font-bold border ${meta.badgeClass}`}
+                      >
+                        {meta.label}
+                      </span>
+
+                      {note.error_word_or_phrase ? (
+                        <span className="px-2 py-0.5 rounded bg-rose-50 text-rose-800 text-xs font-bold">
+                          "{note.error_word_or_phrase}"
+                        </span>
+                      ) : null}
+
+                      {note.phonetic_or_fix ? (
+                        <span className="text-xs font-semibold text-emerald-700">
+                          → {note.phonetic_or_fix}
+                        </span>
+                      ) : null}
+                    </div>
+                    <p className="text-xs text-slate-700 leading-relaxed">
+                      {note.comment}
+                    </p>
+                  </div>
+
+                  {viewerRole === 'teacher' ? (
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {note.error_word_or_phrase && onPushNoteToVocab ? (
+                        note.pushed_to_vocab ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-100 text-emerald-800 text-[11px] font-bold">
+                            <BookmarkCheck className="w-3.5 h-3.5" />
+                            <span>Đã đẩy SRS</span>
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={pushingNoteId === note.id}
+                            onClick={() => void onPushNoteToVocab(note)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-300 text-amber-900 text-[11px] font-bold hover:bg-amber-100 disabled:opacity-50"
+                          >
+                            <BookMarked className="w-3.5 h-3.5" />
+                            <span>
+                              {pushingNoteId === note.id
+                                ? 'Đang đẩy...'
+                                : 'Đẩy vào Flashcard SRS'}
+                            </span>
+                          </button>
+                        )
+                      ) : null}
+
+                      {onChangeNotes ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onChangeNotes(
+                              timestampNotes.filter((n) => n.id !== note.id)
+                            )
+                          }
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                          title="Xóa mốc nhận xét"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};

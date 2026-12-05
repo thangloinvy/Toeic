@@ -14,6 +14,7 @@ import {
   KeyRound,
   Layers,
   LogOut,
+  Mic,
   PlayCircle,
   RefreshCw,
   PenTool,
@@ -67,6 +68,11 @@ const StudentWritingTab = React.lazy(() =>
     default: m.StudentWritingTab,
   }))
 );
+const StudentSpeakingPortal = React.lazy(() =>
+  import('../speaking/StudentSpeakingPortal').then((m) => ({
+    default: m.StudentSpeakingPortal,
+  }))
+);
 
 function getHubAssignmentStatus(item: StudentHubAssignmentItem): ClassroomProgressStatus {
   if (item.progress_status) return item.progress_status;
@@ -84,7 +90,8 @@ export type StudentHubTabId =
   | 'arcade'
   | 'reading'
   | 'speed-reading'
-  | 'writing';
+  | 'writing'
+  | 'speaking';
 type AssignmentFilter = 'todo' | 'completed' | 'all';
 
 interface StudentHubProps {
@@ -701,6 +708,19 @@ export const StudentHub: React.FC<StudentHubProps> = ({
             >
               <PenTool className="w-4 h-4" />
               <span>Luyện viết (Writing)</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('speaking')}
+              className={`inline-flex items-center gap-2 px-3.5 py-2.5 text-xs sm:text-sm font-bold border-b-2 whitespace-nowrap transition-colors ${
+                activeTab === 'speaking'
+                  ? 'border-indigo-600 text-indigo-700 bg-indigo-50/40'
+                  : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+              }`}
+            >
+              <Mic className="w-4 h-4" />
+              <span>Luyện nói (Speaking)</span>
             </button>
           </nav>
         </div>
@@ -1415,7 +1435,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
               onNotify={onNotify}
             />
           </Suspense>
-        ) : (
+        ) : activeTab === 'writing' ? (
           <Suspense
             fallback={
               <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center text-sm text-slate-500">
@@ -1424,6 +1444,24 @@ export const StudentHub: React.FC<StudentHubProps> = ({
             }
           >
             <StudentWritingTab
+              student={{
+                id: hubData.student.id,
+                name: hubData.student.name,
+              }}
+              pin={activePin}
+              isPreviewMode={isPreviewMode}
+              onNotify={onNotify}
+            />
+          </Suspense>
+        ) : (
+          <Suspense
+            fallback={
+              <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center text-sm text-slate-500">
+                Đang mở Trung tâm Luyện Nói & Shadowing...
+              </div>
+            }
+          >
+            <StudentSpeakingPortal
               student={{
                 id: hubData.student.id,
                 name: hubData.student.name,
