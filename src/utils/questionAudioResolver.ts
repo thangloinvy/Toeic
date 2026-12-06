@@ -6,6 +6,7 @@ import {
   type GitHubReleaseAsset,
 } from '../services/audioUrlService';
 import { extractAudioFileKey } from './audioMapping';
+import { extractScriptFromExplanation } from './listeningScriptParser';
 
 export interface CanonicalQuestionCode {
   fullCode: string | null;
@@ -31,8 +32,16 @@ export interface ResolvedRealAudioResult {
 
 export interface ParsedBulkScriptEntry {
   qKey: string;
+  canonicalCode?: string | null;
   rawHeader: string;
   script: string;
+}
+
+export function formatCanonicalCodeLabel(code: CanonicalQuestionCode): string | null {
+  if (code.fullCode) return code.fullCode.toUpperCase();
+  if (code.testCode) return code.testCode.toUpperCase();
+  if (code.qKey) return `Q${code.qKey}`;
+  return null;
 }
 
 export function isRealHttpAudioUrl(url?: string | null): boolean {
@@ -409,9 +418,16 @@ export function resolveQuestionRealAudioAndScript(
           matchedQuestionId = mate.id;
         }
       }
-      if (!inheritedScript && mate.audio_script?.trim()) {
-        inheritedScript = mate.audio_script.trim();
-        if (!matchedQuestionId) matchedQuestionId = mate.id;
+      if (!inheritedScript) {
+        const mateDirect = mate.audio_script?.trim();
+        const mateExpScript = extractScriptFromExplanation(mate.explanation);
+        if (mateDirect) {
+          inheritedScript = mateDirect;
+          if (!matchedQuestionId) matchedQuestionId = mate.id;
+        } else if (mateExpScript) {
+          inheritedScript = mateExpScript;
+          if (!matchedQuestionId) matchedQuestionId = mate.id;
+        }
       }
       if (audioUrl && inheritedScript) break;
     }
@@ -434,22 +450,61 @@ export function resolveQuestionRealAudioAndScript(
   };
 }
 
+export function resolveCrossQuestionScript(
+  target: {
+    id?: string;
+    question_id?: string | null;
+    part: number;
+    source_label?: string | null;
+    question_text?: string | null;
+    audio_url?: string | null;
+    audio_script?: string | null;
+    explanation?: string | null;
+  },
+  lookup?: WorkspaceQuestionLookup | null
+): { script: string; matchedQuestionId: string | null; canonicalCode: string | null } {
+  const codeObj = extractCanonicalQuestionCode(
+    target.source_label,
+    target.question_text,
+    target.audio_url
+  );
+  const canonicalCode = formatCanonicalCodeLabel(codeObj);
+  const direct = target.audio_script?.trim();
+  if (direct) {
+    return { script: direct, matchedQuestionId: target.id ?? null, canonicalCode };
+  }
+  const fromSelfExp = extractScriptFromExplanation(target.explanation);
+  if (fromSelfExp) {
+    return { script: fromSelfExp, matchedQuestionId: target.id ?? null, canonicalCode };
+  }
+  const res = resolveQuestionRealAudioAndScript(target, lookup, null);
+  return {
+    script: res.inheritedScript ?? '',
+    matchedQuestionId: res.matchedQuestionId,
+    canonicalCode,
+  };
+}
+
 /**
  * Tách một đoạn Transcript dài (Q1..Q31...) dán hàng loạt thành từng câu theo số câu gốc.
- * Hỗ trợ: "7. Do you...", "Q7.", "Question 7:", "2022-T1-Q7.", "32-34."
+ * Hỗ trợ: "7. Do you...", "Q7.", "Question 7:", "2022-T1-Q7.", "[2022-T1-Q7]", "32-34."
  */
 export function parseBulkListeningScriptsByQuestionNumber(
   rawText: string
 ): ParsedBulkScriptEntry[] {
-  const text = String(rawText ?? '').replace(/\r\n/g, '\n').trim();
+  const text = String(rawText ?? '')
+    .replace(/\u00A0/g, ' ')
+    .replace(/\r\n?/g, '\n')
+    .trim();
   if (!text) return [];
 
   const headerLineRe =
-    /^(?:(?:ets[\s_-]*)?(?:202\d[\s_-]+)?(?:test|t)[\s_-]*\d{1,2}[\s_.\-/]+)?(?:question|câu|q)?[\s_.\-]*0?(\d{1,3}(?:\s*[-–—]\s*0?\d{1,3})?)\s*(?:[.):\-\]]|\s*$)/i;
+    /^\[?(?:(?:ets[\s_-]*)?(?:202\d[\s_.\-/–—]+)?(?:test|t)[\s_.\-/]*0?\d{1,2}[\s_.\-/–—]+)?(?:question|câu|q)?[\s_.\-]*0?(\d{1,3}(?:\s*[-–—]\s*0?\d{1,3})?)\s*\]?\s*(?:[.):\-–—]|\s*$)/i;
 
   const lines = text.split('\n');
   const entries: ParsedBulkScriptEntry[] = [];
   let curKey: string | null = null;
+  let curCanonicalCode: string | null = null;
   let curHeader = '';
   let curLines: string[] = [];
 
@@ -457,14 +512,19 @@ export function parseBulkListeningScriptsByQuestionNumber(
     if (!curKey) return;
     const body = curLines.join('\n').trim();
     if (body) {
-      entries.push({ qKey: curKey, rawHeader: curHeader, script: body });
+      entries.push({
+        qKey: curKey,
+        canonicalCode: curCanonicalCode,
+        rawHeader: curHeader,
+        script: body,
+      });
     }
   };
 
   for (const line of lines) {
     const trimmed = line.trim();
     // Skip pure option lines like "(A) ...", "A.", "10:00"
-    const looksLikeOption = /^(?:\([A-D]\)|\[[A-D]\]|[A-D][.):]\s)/i.test(trimmed);
+    const looksLikeOption = /^(?:[-•*]\s*)?(?:\([A-D]\)|\[[A-D]\]|[A-D](?:[.):]|\s+-)\s)/i.test(trimmed);
     const m = !looksLikeOption ? trimmed.match(headerLineRe) : null;
 
     if (m) {
@@ -489,6 +549,8 @@ export function parseBulkListeningScriptsByQuestionNumber(
         flush();
         curKey = validNum;
         curHeader = trimmed.slice(0, m[0].length).trim();
+        const hdrCode = extractCanonicalQuestionCode(curHeader, '', '');
+        curCanonicalCode = formatCanonicalCodeLabel(hdrCode);
         curLines = restAfterHeader ? [restAfterHeader] : [];
         continue;
       }
@@ -501,4 +563,40 @@ export function parseBulkListeningScriptsByQuestionNumber(
   flush();
 
   return entries;
+}
+
+export function detectAndExtractMultiQuestionScript(
+  rawText: string,
+  targetQuestionNumber?: string | number | null
+): {
+  isMultiQuestion: boolean;
+  entries: ParsedBulkScriptEntry[];
+  matchedEntry: ParsedBulkScriptEntry | null;
+} {
+  const entries = parseBulkListeningScriptsByQuestionNumber(rawText);
+  if (entries.length < 2) {
+    return { isMultiQuestion: false, entries, matchedEntry: null };
+  }
+
+  const targetNorm = targetQuestionNumber != null
+    ? String(targetQuestionNumber)
+        .replace(/^0+/, '')
+        .trim()
+        .toLowerCase()
+    : '';
+  const targetNumOnly = targetNorm.match(/(\d+(?:-\d+)?)$/)?.[1] ?? targetNorm;
+
+  const matchedEntry = targetNumOnly
+    ? entries.find(
+        (e) =>
+          e.qKey.toLowerCase() === targetNumOnly ||
+          e.canonicalCode?.toLowerCase() === targetNorm
+      ) ?? null
+    : null;
+
+  return {
+    isMultiQuestion: true,
+    entries,
+    matchedEntry,
+  };
 }

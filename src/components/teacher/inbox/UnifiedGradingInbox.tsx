@@ -105,6 +105,7 @@ interface UnifiedGradingInboxProps {
   onSaveVocabCard?: (
     card: Omit<VocabCardRecord, 'id' | 'created_at'> & { id?: string }
   ) => Promise<void>;
+  onQuestionsScriptsUpdated?: (patchByQuestionId: Record<string, string>) => void;
   onPendingTotalChange?: (count: number) => void;
   initialViewMode?: 'inbox' | 'matrix' | 'issues';
   onInitialViewModeConsumed?: () => void;
@@ -169,6 +170,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
   onUpdateErrorItem,
   onCreateErrorItemFromRow,
   onSaveVocabCard,
+  onQuestionsScriptsUpdated,
   onPendingTotalChange,
   initialViewMode,
   onInitialViewModeConsumed,
@@ -1202,6 +1204,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
               onCreateErrorItemFromRow(student.id, row, tag)
             }
             onSaveVocabCard={onSaveVocabCard}
+            onQuestionsScriptsUpdated={onQuestionsScriptsUpdated}
             onNotify={(m) => onNotify(m)}
           />
         </div>

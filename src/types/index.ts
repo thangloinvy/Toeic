@@ -157,6 +157,7 @@ export interface QuestionRecord {
   source_label: string;
   passage_text?: string | null;
   audio_script?: string | null;
+  audioScript?: string | null;
   audio_url?: string | null;
   question_text: string;
   options: Record<AnswerOption | (string & {}), string>;

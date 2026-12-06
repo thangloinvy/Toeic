@@ -39,9 +39,11 @@ import { dataService } from '../../services/dataService';
 import {
   buildWorkspaceQuestionLookup,
   extractCanonicalQuestionCode,
+  formatCanonicalCodeLabel,
   isRealHttpAudioUrl,
   parseBulkListeningScriptsByQuestionNumber,
   resolveQuestionRealAudioAndScript,
+  type ParsedBulkScriptEntry,
 } from '../../utils/questionAudioResolver';
 import {
   AnswerOption,
@@ -107,6 +109,7 @@ interface TeacherErrorBankTabProps {
   onBuildDrillFromErrorIds: (ids: string[]) => void;
   onCreateDrillFromPreset?: (preset: DrillPresetConfig) => void;
   onReloadWorkspace?: () => Promise<void>;
+  onQuestionsScriptsUpdated?: (patchByQuestionId: Record<string, string>) => void;
   onNotify?: (msg: string, type?: 'success' | 'info' | 'error') => void;
 }
 
@@ -161,6 +164,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
   onBuildDrillFromErrorIds,
   onCreateDrillFromPreset,
   onReloadWorkspace,
+  onQuestionsScriptsUpdated,
   onNotify,
 }) => {
   const [viewMode, setViewMode] = useState<ErrorBankMode>('individual');
@@ -724,13 +728,48 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
     nextScript: string
   ) => {
     const cleanScript = nextScript.trim();
-    setScriptOverrides((prev) => ({ ...prev, [item.id]: cleanScript }));
+    const canonical = extractCanonicalQuestionCode(
+      item.source_label,
+      item.question_text,
+      item.audio_url
+    );
+    const codeLabel = canonical ? formatCanonicalCodeLabel(canonical) : null;
 
+    let syncedIds: string[] = [];
     if (item.question_id) {
-      await dataService.updateQuestionAudioScript(
+      const saveResult = await dataService.updateQuestionAudioScript(
         item.question_id,
-        cleanScript || null
+        cleanScript || null,
+        codeLabel
       );
+      syncedIds = saveResult.syncedQuestionIds;
+    } else if (codeLabel && cleanScript) {
+      const bulkRes = await dataService.bulkSyncAudioScriptsByCode([
+        { code: codeLabel, audio_script: cleanScript },
+      ]);
+      syncedIds = Object.keys(bulkRes.syncedByQuestionId);
+    }
+
+    // Chỉ cập nhật UI sau khi đã lưu DB thành công (giữ nguyên bản nháp nếu lưu lỗi)
+    const syncedSet = new Set(syncedIds);
+    if (item.question_id) syncedSet.add(item.question_id);
+
+    setScriptOverrides((prev) => {
+      const next = { ...prev, [item.id]: cleanScript };
+      errorBank.forEach((eb) => {
+        if (eb.question_id && syncedSet.has(eb.question_id)) {
+          next[eb.id] = cleanScript;
+        }
+      });
+      return next;
+    });
+
+    if (syncedSet.size > 0) {
+      const patchByQId: Record<string, string> = {};
+      syncedSet.forEach((qid) => {
+        patchByQId[qid] = cleanScript;
+      });
+      onQuestionsScriptsUpdated?.(patchByQId);
     }
 
     const diag = autoTagErrorQuestion({
@@ -748,7 +787,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
       selected_option: item.last_selected_option ?? item.selected_option ?? null,
       is_correct: false,
       is_lucky_guess: Boolean(item.last_is_lucky_guess),
-      time_spent_seconds: item.last_time_spent_seconds ?? 0,
+      time_spent_seconds: item.part <= 4 ? 0 : item.last_time_spent_seconds ?? 0,
     });
 
     const patch: Partial<ErrorBankRecord> = item.tag_verified
@@ -771,7 +810,38 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
         };
 
     await onUpdateErrorItem(item.id, patch);
-    onNotify?.('Đã lưu Audio Script và phân tích lại lỗi câu này!');
+    onNotify?.(
+      syncedSet.size > 1
+        ? `Đã lưu & đồng bộ Audio Script cho ${syncedSet.size} câu cùng mã!`
+        : 'Đã lưu Audio Script và phân tích lại lỗi câu này!'
+    );
+  };
+
+  const handleBulkSyncDetectedScripts = async (
+    entries: ParsedBulkScriptEntry[]
+  ) => {
+    if (entries.length === 0) return;
+    const payload = entries.map((e) => ({
+      code: e.canonicalCode || `Q${e.qKey}`,
+      audio_script: e.script,
+    }));
+    const res = await dataService.bulkSyncAudioScriptsByCode(payload);
+    if (Object.keys(res.syncedByQuestionId).length > 0) {
+      onQuestionsScriptsUpdated?.(res.syncedByQuestionId);
+      setScriptOverrides((prev) => {
+        const next = { ...prev };
+        errorBank.forEach((eb) => {
+          if (eb.question_id && res.syncedByQuestionId[eb.question_id] !== undefined) {
+            next[eb.id] = res.syncedByQuestionId[eb.question_id];
+          }
+        });
+        return next;
+      });
+    }
+    await onReloadWorkspace?.();
+    onNotify?.(
+      `Đã tách & đồng bộ Audio Script cho ${res.updatedQuestions} câu (${res.updatedErrorBank} câu yếu)!`
+    );
   };
 
   const untaggedCount = activeStudentErrors.filter(
@@ -1654,6 +1724,15 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                     }
                   : { ...item, audio_url: resolvedAudioUrl, audio_script: rawScript };
 
+                const itemCanonical =
+                  item.part <= 4
+                    ? extractCanonicalQuestionCode(
+                        item.source_label,
+                        item.question_text,
+                        resolvedAudioUrl
+                      )
+                    : null;
+
                 return (
                   <div
                     key={item.id}
@@ -1747,8 +1826,12 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                       autoTagReason={effectiveItem.auto_tag_reason}
                       showDiagnosisCallout={item.part <= 4}
                       canEditScript={item.part <= 4}
+                      questionNumber={itemCanonical?.qKey ?? null}
                       onSaveQuickScript={(nextScript) =>
                         handleSaveErrorQuickScript(item, nextScript)
+                      }
+                      onBulkSyncDetectedScripts={
+                        item.part <= 4 ? handleBulkSyncDetectedScripts : undefined
                       }
                       canEditAudioUrl={item.part <= 4}
                       onSaveQuickAudioUrl={async (nextUrl) => {

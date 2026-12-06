@@ -2,9 +2,15 @@ import {
   extractCleanPedagogicalExplanation,
   parsePart1Script,
   parsePart2Script,
+  previewParsedListeningScript,
   resolveListeningScript,
   splitPipeTeacherNote,
 } from '../listeningScriptParser';
+import {
+  detectAndExtractMultiQuestionScript,
+  extractCanonicalQuestionCode,
+  parseBulkListeningScriptsByQuestionNumber,
+} from '../questionAudioResolver';
 import { analyzeListeningError } from '../listeningErrorAnalyzer';
 import {
   getPartTagGroups,
@@ -264,4 +270,123 @@ runTest('11. Strict Part isolation: Part 2 groups contain ZERO timing or cross-P
   );
 });
 
-console.log('\nALL 11 MECE TAXONOMY & LISTENING ANALYZER TESTS PASSED!');
+runTest('12. Part 2 statement ending in period or exclamation parses without "?"', () => {
+  const script = [
+    "The quarterly budget report isn't finished yet.",
+    '(A) Yes, it was very expensive.',
+    "(B) I'll send it to you by five!",
+    '(C) The budget committee met yesterday.',
+  ].join('\n');
+
+  const parsed = parsePart2Script(script);
+  assert.equal(parsed.promptText, "The quarterly budget report isn't finished yet.");
+  assert.equal(parsed.responses.A, 'Yes, it was very expensive.');
+  assert.equal(parsed.responses.B, "I'll send it to you by five!");
+  assert.equal(parsed.responses.C, 'The budget committee met yesterday.');
+});
+
+runTest('13. Strips [2022-T1-Q7], "2022-T1-Q7 -", "07. W:" prefixes and quotes from stem', () => {
+  const formats = [
+    '[2022-T1-Q7] Where is the new printer?',
+    '2022-T1-Q7 - Where is the new printer?',
+    '07. W: "Where is the new printer?"',
+    'Question 7: Man: Where is the new printer?',
+  ];
+
+  for (const stem of formats) {
+    const raw = `${stem}\n(A) In the supply closet.\n(B) Next Tuesday.\n(C) Yes, please print two.`;
+    const parsed = parsePart2Script(raw);
+    assert.equal(
+      parsed.promptText,
+      'Where is the new printer?',
+      `Failed stem normalization for: ${stem} -> got "${parsed.promptText}"`
+    );
+    assert.equal(parsed.responses.A, 'In the supply closet.');
+  }
+});
+
+runTest('14. Parses full-width （A）, A -, [A], and single-line inline Part 2 options', () => {
+  const raw =
+    'Q7: Who is leading the workshop? （A）Ms. Park from HR [B] In conference room B. C - Probably tomorrow morning.';
+  const parsed = parsePart2Script(raw);
+  assert.equal(parsed.promptText, 'Who is leading the workshop?');
+  assert.equal(parsed.responses.A, 'Ms. Park from HR');
+  assert.equal(parsed.responses.B, 'In conference room B.');
+  assert.equal(parsed.responses.C, 'Probably tomorrow morning.');
+});
+
+runTest('15. Options-only block without stem still extracts all (A)(B)(C) cleanly', () => {
+  const raw = [
+    '(A) On the second shelf.',
+    '(B) About forty dollars.',
+    '(C) No, I already ordered it.',
+  ].join('\n');
+  const parsed = parsePart2Script(raw);
+  assert.equal(parsed.promptText, '');
+  assert.equal(parsed.responses.A, 'On the second shelf.');
+  assert.equal(parsed.responses.B, 'About forty dollars.');
+  assert.equal(parsed.responses.C, 'No, I already ordered it.');
+
+  const preview = previewParsedListeningScript(2, raw);
+  assert.equal(preview.parsedOptions.length, 3);
+  assert.equal(preview.hasStem, false);
+  assert.equal(preview.isComplete, false);
+});
+
+runTest('16. previewParsedListeningScript reports ready/complete/empty accurately', () => {
+  assert.equal(previewParsedListeningScript(2, '').isEmpty, true);
+  const ready = previewParsedListeningScript(
+    2,
+    "The projector bulb needs to be replaced.\n(A) I'll call maintenance.\n(B) On the screen.\n(C) Yes, two hours ago."
+  );
+  assert.equal(ready.isComplete, true);
+  assert.equal(ready.stemPreview, 'The projector bulb needs to be replaced.');
+  assert.equal(ready.parsedOptions.length, 3);
+  assert.equal(ready.missingOptions.length, 0);
+});
+
+runTest('17. Canonical code normalization matches 2022-T1-Q7 == 2022-T1-Q07 == ETS 2022 Test 1 Câu 7', () => {
+  const a = extractCanonicalQuestionCode('2022-T1-Q7');
+  const b = extractCanonicalQuestionCode('ETS 2022 - Test 1 - Câu 07');
+  const c = extractCanonicalQuestionCode('', '[Listening Part 2] 2022_T1_Q07');
+  assert.ok(a && b && c);
+  assert.equal(a?.year, b?.year);
+  assert.equal(a?.testNum, b?.testNum);
+  assert.equal(b?.qKey, c?.qKey);
+  assert.equal(a?.qKey, '7');
+});
+
+runTest('18. Multi-question block detects & extracts Q7 cleanly + bulk parses all items', () => {
+  const multi = [
+    'Question 6:',
+    'When will the package arrive?',
+    '(A) By five o’clock.',
+    '(B) At the post office.',
+    '(C) Yes, I packed it.',
+    '',
+    '2022-T1-Q7 - Have you reviewed the client proposal?',
+    "(A) Yes, I'll send feedback today.",
+    '(B) In the lobby.',
+    '(C) Five pages long.',
+    '',
+    '8. Where should we store the extra chairs?',
+    '(A) In the basement.',
+    '(B) No, thank you.',
+    '(C) Around twenty people.',
+  ].join('\n');
+
+  const bulk = parseBulkListeningScriptsByQuestionNumber(multi);
+  assert.equal(bulk.length, 3);
+  assert.equal(bulk[1].qKey, '7');
+  assert.equal(bulk[1].canonicalCode, '2022-T1-Q7');
+
+  const detected = detectAndExtractMultiQuestionScript(multi, 7);
+  assert.equal(detected.isMultiQuestion, true);
+  assert.equal(detected.entries.length, 3);
+  assert.ok(detected.matchedEntry);
+  const q7Parsed = parsePart2Script(detected.matchedEntry!.script);
+  assert.equal(q7Parsed.promptText, 'Have you reviewed the client proposal?');
+  assert.equal(q7Parsed.responses.A, "Yes, I'll send feedback today.");
+});
+
+console.log('\nALL 18 PARSER, CODE SYNC & TAXONOMY TESTS PASSED!');

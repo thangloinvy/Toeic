@@ -2,6 +2,8 @@ import { INITIAL_DEMO_SNAPSHOT } from '../data/demoSeed';
 import { buildEllisIslandSeedBundle } from '../data/ellisIslandSeed';
 import {
   buildWorkspaceQuestionLookup,
+  extractCanonicalQuestionCode,
+  formatCanonicalCodeLabel,
   resolveQuestionRealAudioAndScript,
 } from '../utils/questionAudioResolver';
 import { isSubmissionRedoPendingForStudent } from '../utils/readingFeedbackCodec';
@@ -365,8 +367,26 @@ export const dataService = {
   // TEACHER WORKSPACE FETCH
   // --------------------------------------------------------------------------
   async fetchWorkspace(): Promise<WorkspaceSnapshot> {
+    const normalizeQuestionRow = (q: QuestionRecord): QuestionRecord => {
+      const script =
+        typeof q.audio_script === 'string'
+          ? q.audio_script
+          : typeof q.audioScript === 'string'
+          ? q.audioScript
+          : '';
+      return {
+        ...q,
+        audio_script: script,
+        audioScript: script,
+      };
+    };
+
     if (!useLiveSupabase()) {
-      return loadDemoSnapshot();
+      const demoSnap = loadDemoSnapshot();
+      return {
+        ...demoSnap,
+        questions: (demoSnap.questions ?? []).map(normalizeQuestionRow),
+      };
     }
 
     const sb = getSupabaseClient()!;
@@ -472,7 +492,9 @@ export const dataService = {
         ...a,
         status: a.status ?? 'published',
       })),
-      questions: (questionsRes.data ?? []) as QuestionRecord[],
+      questions: ((questionsRes.data ?? []) as QuestionRecord[]).map(
+        normalizeQuestionRow
+      ),
       submissions: (submissionsRes.data ?? []) as SubmissionRecord[],
       submissionAnswers: (answersRes.data ?? []) as WorkspaceSnapshot['submissionAnswers'],
       errorBank: ((errorBankRes.data ?? []) as ErrorBankRecord[]).map((eb) => {
@@ -1264,37 +1286,270 @@ export const dataService = {
 
   async updateQuestionAudioScript(
     questionId: string,
-    audioScript: string | null
-  ): Promise<void> {
+    audioScript: string | null,
+    questionCode?: string | null
+  ): Promise<{
+    updatedCount: number;
+    syncedQuestionIds: string[];
+    canonicalCode: string | null;
+    audioScript: string | null;
+  }> {
     const clean = audioScript && audioScript.trim() ? audioScript.trim() : null;
+
     if (!useLiveSupabase()) {
       const snap = loadDemoSnapshot();
-      snap.questions = snap.questions.map((q) =>
-        q.id === questionId ? { ...q, audio_script: clean } : q
+      const targetQ = snap.questions.find((q) => q.id === questionId);
+      const codeObj = extractCanonicalQuestionCode(
+        questionCode || targetQ?.source_label,
+        targetQ?.question_text,
+        targetQ?.audio_url
       );
-      snap.errorBank = snap.errorBank.map((eb) =>
-        eb.question_id === questionId ? { ...eb, audio_script: clean } : eb
-      );
+      const targetCanonical = formatCanonicalCodeLabel(codeObj)?.toLowerCase() ?? null;
+      const syncedIds = new Set<string>([questionId]);
+
+      snap.questions = snap.questions.map((q) => {
+        if (q.id === questionId) {
+          return { ...q, audio_script: clean ?? '', audioScript: clean ?? '' };
+        }
+        if (targetCanonical) {
+          const mateCode = formatCanonicalCodeLabel(
+            extractCanonicalQuestionCode(q.source_label, q.question_text, q.audio_url)
+          )?.toLowerCase();
+          if (mateCode && mateCode === targetCanonical) {
+            syncedIds.add(q.id);
+            return { ...q, audio_script: clean ?? '', audioScript: clean ?? '' };
+          }
+        }
+        return q;
+      });
+
+      snap.errorBank = snap.errorBank.map((eb) => {
+        if (eb.question_id && syncedIds.has(eb.question_id)) {
+          return { ...eb, audio_script: clean };
+        }
+        if (targetCanonical) {
+          const ebCode = formatCanonicalCodeLabel(
+            extractCanonicalQuestionCode(eb.source_label, eb.question_text, eb.audio_url)
+          )?.toLowerCase();
+          if (ebCode && ebCode === targetCanonical) {
+            return { ...eb, audio_script: clean };
+          }
+        }
+        return eb;
+      });
+
       saveDemoSnapshot(snap);
-      return;
+      return {
+        updatedCount: syncedIds.size,
+        syncedQuestionIds: Array.from(syncedIds),
+        canonicalCode: targetCanonical,
+        audioScript: clean,
+      };
     }
+
     const sb = getSupabaseClient()!;
-    const { error } = await sb
+    const rpcRes = await sb.rpc('save_and_sync_question_audio_script', {
+      p_question_id: questionId,
+      p_audio_script: clean,
+      p_question_code: questionCode ?? null,
+    });
+
+    if (!rpcRes.error && rpcRes.data) {
+      const payload = rpcRes.data as {
+        updated_count?: number;
+        synced_question_ids?: string[];
+        canonical_code?: string | null;
+        audio_script?: string | null;
+      };
+      const syncedIds = Array.isArray(payload.synced_question_ids)
+        ? payload.synced_question_ids
+        : [questionId];
+      return {
+        updatedCount: Math.max(1, Number(payload.updated_count ?? syncedIds.length)),
+        syncedQuestionIds: syncedIds,
+        canonicalCode: payload.canonical_code ?? null,
+        audioScript: payload.audio_script ?? clean,
+      };
+    }
+
+    if (rpcRes.error && !isMissingRpcError(rpcRes.error.message)) {
+      throw new Error(rpcRes.error.message);
+    }
+
+    // Fallback khi DB chưa chạy migration 014: ép .select() để phát hiện lỗi 0-row do RLS
+    const { data: updatedRows, error } = await sb
       .from('questions')
       .update({ audio_script: clean })
-      .eq('id', questionId);
+      .eq('id', questionId)
+      .select('id, audio_script');
     if (error) {
-      throw new Error(error.message);
+      throw new Error(`Không thể lưu Audio Script vào Database: ${error.message}`);
     }
-    // Đồng bộ audio_script sang error_bank nếu bảng có cột audio_script
+    if (!updatedRows || updatedRows.length === 0) {
+      throw new Error(
+        'Database chặn quyền cập nhật bảng questions (0 dòng được lưu do thiếu RLS FOR UPDATE). Vui lòng chạy migration 014_fix_audio_script_persistence_and_sync.sql trong Supabase SQL Editor.'
+      );
+    }
+
+    // Đồng bộ chéo best-effort sang bản sao cùng mã câu & error_bank
+    const syncedSet = new Set<string>([questionId]);
+    if (questionCode) {
+      const { data: qList } = await sb
+        .from('questions')
+        .select('id, source_label, question_text, audio_url');
+      const targetNorm = questionCode.trim().toLowerCase();
+      const extraIds = ((qList ?? []) as Array<{ id: string; source_label?: string; question_text?: string; audio_url?: string }>)
+        .filter((q) => {
+          if (q.id === questionId) return false;
+          const lbl = formatCanonicalCodeLabel(
+            extractCanonicalQuestionCode(q.source_label, q.question_text, q.audio_url)
+          )?.toLowerCase();
+          return lbl === targetNorm;
+        })
+        .map((q) => q.id);
+      if (extraIds.length > 0) {
+        await sb
+          .from('questions')
+          .update({ audio_script: clean })
+          .in('id', extraIds);
+        extraIds.forEach((id) => syncedSet.add(id));
+      }
+    }
+
     const { error: ebErr } = await sb
       .from('error_bank')
       .update({ audio_script: clean })
-      .eq('question_id', questionId);
+      .in('question_id', Array.from(syncedSet));
     if (ebErr && !/audio_script|column/i.test(ebErr.message)) {
-      // Non-fatal sync warning only
       console.warn('[dataService] error_bank audio_script sync skipped:', ebErr.message);
     }
+
+    return {
+      updatedCount: syncedSet.size,
+      syncedQuestionIds: Array.from(syncedSet),
+      canonicalCode: questionCode ?? null,
+      audioScript: clean,
+    };
+  },
+
+  async bulkSyncAudioScriptsByCode(
+    entries: Array<{
+      code: string;
+      audio_script: string;
+      question_id?: string | null;
+    }>
+  ): Promise<{
+    updatedQuestions: number;
+    updatedErrorBank: number;
+    syncedByQuestionId: Record<string, string>;
+  }> {
+    const cleanEntries = entries
+      .map((e) => ({
+        code: (e.code ?? '').trim(),
+        audio_script: (e.audio_script ?? '').trim(),
+        question_id: e.question_id ?? null,
+      }))
+      .filter((e) => Boolean(e.audio_script) && (Boolean(e.code) || Boolean(e.question_id)));
+
+    if (cleanEntries.length === 0) {
+      return { updatedQuestions: 0, updatedErrorBank: 0, syncedByQuestionId: {} };
+    }
+
+    if (!useLiveSupabase()) {
+      const snap = loadDemoSnapshot();
+      const syncedByQuestionId: Record<string, string> = {};
+      let updatedQuestions = 0;
+      let updatedErrorBank = 0;
+
+      for (const entry of cleanEntries) {
+        const entryCode = formatCanonicalCodeLabel(
+          extractCanonicalQuestionCode(entry.code, '', '')
+        )?.toLowerCase();
+        const entryQNum = entry.code.replace(/^q/i, '').replace(/^0+/, '').trim();
+
+        snap.questions = snap.questions.map((q) => {
+          const qCodeObj = extractCanonicalQuestionCode(
+            q.source_label,
+            q.question_text,
+            q.audio_url
+          );
+          const qCanonical = formatCanonicalCodeLabel(qCodeObj)?.toLowerCase();
+          const matched =
+            (entry.question_id && q.id === entry.question_id) ||
+            (entryCode && qCanonical === entryCode) ||
+            (!entryCode && entryQNum && qCodeObj.qKey === entryQNum);
+          if (!matched) return q;
+          updatedQuestions += 1;
+          syncedByQuestionId[q.id] = entry.audio_script;
+          return {
+            ...q,
+            audio_script: entry.audio_script,
+            audioScript: entry.audio_script,
+          };
+        });
+
+        snap.errorBank = snap.errorBank.map((eb) => {
+          const ebCodeObj = extractCanonicalQuestionCode(
+            eb.source_label,
+            eb.question_text,
+            eb.audio_url
+          );
+          const ebCanonical = formatCanonicalCodeLabel(ebCodeObj)?.toLowerCase();
+          const matched =
+            (eb.question_id && Boolean(syncedByQuestionId[eb.question_id])) ||
+            (entryCode && ebCanonical === entryCode) ||
+            (!entryCode && entryQNum && ebCodeObj.qKey === entryQNum);
+          if (!matched) return eb;
+          updatedErrorBank += 1;
+          return { ...eb, audio_script: entry.audio_script };
+        });
+      }
+
+      saveDemoSnapshot(snap);
+      return { updatedQuestions, updatedErrorBank, syncedByQuestionId };
+    }
+
+    const sb = getSupabaseClient()!;
+    const rpcRes = await sb.rpc('bulk_sync_audio_scripts_by_code', {
+      p_scripts: cleanEntries,
+    });
+
+    if (!rpcRes.error && rpcRes.data) {
+      const payload = rpcRes.data as {
+        updated_questions?: number;
+        updated_error_bank?: number;
+        synced_by_question_id?: Record<string, string>;
+      };
+      return {
+        updatedQuestions: Number(payload.updated_questions ?? 0),
+        updatedErrorBank: Number(payload.updated_error_bank ?? 0),
+        syncedByQuestionId: payload.synced_by_question_id ?? {},
+      };
+    }
+
+    if (rpcRes.error && !isMissingRpcError(rpcRes.error.message)) {
+      throw new Error(rpcRes.error.message);
+    }
+
+    // Fallback từng câu khi chưa chạy migration 014
+    const syncedByQuestionId: Record<string, string> = {};
+    let updatedQuestions = 0;
+    let updatedErrorBank = 0;
+    for (const entry of cleanEntries) {
+      if (!entry.question_id) continue;
+      const res = await this.updateQuestionAudioScript(
+        entry.question_id,
+        entry.audio_script,
+        entry.code
+      );
+      updatedQuestions += res.updatedCount;
+      for (const qId of res.syncedQuestionIds) {
+        syncedByQuestionId[qId] = entry.audio_script;
+      }
+      updatedErrorBank += res.syncedQuestionIds.length;
+    }
+
+    return { updatedQuestions, updatedErrorBank, syncedByQuestionId };
   },
 
   async updateQuestionAudioUrl(

@@ -161,23 +161,47 @@ export function isStaleListeningMissingScriptReason(reason?: string | null): boo
   );
 }
 
+function normalizeScriptInputChars(raw?: string | null): string {
+  return String(raw ?? '')
+    .replace(/\u00A0/g, ' ')
+    .replace(/[\u200B-\u200D\uFEFF]/g, '')
+    .replace(/\r\n?/g, '\n')
+    .replace(/（\s*([A-Da-d])\s*）/g, '($1)')
+    .replace(/：\s*/g, ': ');
+}
+
 function stripSpeakerAndNumberPrefix(raw: string): string {
-  let out = (raw ?? '')
+  let out = normalizeScriptInputChars(raw)
     .trim()
     .replace(/^(?:[-•*▪‣]+\s*)+/, '')
     .replace(/^\*{1,2}([^*]+)\*{1,2}/, '$1')
     .trim();
 
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 5; i++) {
     const next = out
-      .replace(/^(?:Question|Câu|Q)\s*\d+\s*[.):\-\]]+\s*/i, '')
-      .replace(/^\d{1,3}\s*[.):\-\]]+\s*/, '')
+      // Strip explicit exam/question codes: "[2022-T1-Q7]", "2022-T1-Q07 -", "ETS 2022 - Test 1 - Q7:"
+      .replace(
+        /^\[?\s*(?:ets[\s_-]*)?(?:202\d[\s_.\-/–—]+)?(?:test|t)[\s_.\-/]*0?\d{1,2}[\s_.\-/–—]+(?:q|question|câu)?[\s_.\-]*0?\d{1,3}(?:[-–—]0?\d{1,3})?\s*(?:\]\s*(?:[.):\-–—]\s*)?|(?:[.):\-–—]\s*|\s+|$))/i,
+        ''
+      )
+      .replace(/^(?:Question|Câu|Q)\s*0?\d{1,3}\s*[.):\-–—\]]+\s*/i, '')
+      .replace(/^0?\d{1,3}\s*[.):\-–—\]]+\s*/, '')
       .replace(/^(?:Q|Question|Câu)\s*:\s*/i, '')
       .replace(SPEAKER_PREFIX_RE, '')
       .trim();
     if (next === out) break;
     out = next;
   }
+
+  // Strip wrapping quotes if the entire stem/option was wrapped: `"Where did...?"`
+  if (
+    out.length >= 2 &&
+    ((out.startsWith('"') && out.endsWith('"')) ||
+      (out.startsWith('“') && out.endsWith('”')))
+  ) {
+    out = out.slice(1, -1).trim();
+  }
+
   return out;
 }
 
@@ -192,9 +216,9 @@ function findOptionMarkers<T extends 'A' | 'B' | 'C' | 'D'>(
     end: number;
   }> = [];
   const letterGroup = allowedLetters.join('');
-  // Matches: "(A)", "[A]", "A.", "A)", "A:" optionally preceded by bullets (-, •, *) or **bold**
+  // Matches: "(A)", "[A]", "A.", "A)", "A:", "A -", "(a)", "a.", optionally preceded by bullets (-, •, *) or **bold**
   const markerRe = new RegExp(
-    `(^|[\\n\\r\\s])(?:[-•*]\\s*)?(?:\\*{1,2})?(?:\\(([${letterGroup}])\\)|\\[([${letterGroup}])\\]|([${letterGroup}])\\s*([.):]))(?:\\*{1,2})?(?=\\s|$|[A-Za-z0-9"'“])`,
+    `(^|[\\n\\r\\s])(?:[-•*▪‣]\\s*)?(?:\\*{1,2})?(?:\\(([${letterGroup}])\\)|\\[([${letterGroup}])\\]|([${letterGroup}])(?:\\s*([.):])|\\s+([\\-–—])(?=\\s)))(?:\\*{1,2})?(?=\\s|$|[A-Za-z0-9"'“])`,
     'gi'
   );
 
@@ -203,7 +227,7 @@ function findOptionMarkers<T extends 'A' | 'B' | 'C' | 'D'>(
     const leadWsLen = m[1] ? m[1].length : 0;
     const markerStart = m.index + leadWsLen;
     const rawLetter = (m[2] || m[3] || m[4] || '').toUpperCase() as T;
-    const punct = m[5] ?? '';
+    const punct = m[5] || m[6] || '';
     const end = markerRe.lastIndex;
     const afterChar = text[end] ?? '';
 
@@ -344,8 +368,7 @@ function parseStructuredOptions<T extends 'A' | 'B' | 'C' | 'D'>(
   rawScript: string,
   allowedLetters: readonly T[]
 ): StructuredParseResult<T> {
-  const normalized = (rawScript ?? '')
-    .replace(/\r\n/g, '\n')
+  const normalized = normalizeScriptInputChars(rawScript)
     .replace(SCRIPT_HEADER_RE, '')
     .trim();
 
@@ -371,7 +394,7 @@ function parseStructuredOptions<T extends 'A' | 'B' | 'C' | 'D'>(
     allowedLetters.every((l) => Boolean(options[l]));
 
   const lineStartOptRe = new RegExp(
-    `^(?:[-•*]\\s*)?(?:\\*{1,2})?(?:${SPEAKER_PREFIX_RE.source})?(?:\\(([${allowedLetters.join('')}])\\)|\\[([${allowedLetters.join('')}])\\]|([${allowedLetters.join('')}])\\s*[.):])`,
+    `^(?:[-•*▪‣]\\s*)?(?:\\*{1,2})?(?:${SPEAKER_PREFIX_RE.source})?(?:\\(([${allowedLetters.join('')}])\\)|\\[([${allowedLetters.join('')}])\\]|([${allowedLetters.join('')}])(?:\\s*[.):]|\\s+[\\-–—](?=\\s)))`,
     'i'
   );
 
@@ -590,8 +613,8 @@ function parseStructuredOptions<T extends 'A' | 'B' | 'C' | 'D'>(
   };
 }
 
-function extractScriptFromExplanation(explanation?: string | null): string {
-  const exp = (explanation ?? '').trim();
+export function extractScriptFromExplanation(explanation?: string | null): string {
+  const exp = normalizeScriptInputChars(explanation).trim();
   if (!exp) return '';
 
   // 1. Explicit [Transcript] / Script: / Transcript: block
@@ -931,7 +954,7 @@ export function detectPart2PromptType(promptText: string): Part2PromptType {
  * Tách cấu trúc script Part 2 theo State-Machine chống nhiễu mũi tên `→` và `(A)/(B)/(C)` trong ghi chú tiếng Việt.
  */
 export function parsePart2Script(rawScript: string): ParsedPart2Script {
-  const clean = (rawScript ?? '').replace(/\r\n/g, '\n').trim();
+  const clean = normalizeScriptInputChars(rawScript).trim();
   if (!clean) {
     return {
       promptText: '',
@@ -1074,7 +1097,7 @@ function splitIntoSentences(text: string): Array<{ text: string; start: number; 
  * Tách hội thoại Part 3 (theo nhãn người nói chuẩn ETS) hoặc độc thoại Part 4 (theo câu).
  */
 export function parsePart34Script(rawScript: string): ScriptTurn[] {
-  const clean = (rawScript ?? '').replace(/\r\n/g, '\n').trim();
+  const clean = normalizeScriptInputChars(rawScript).trim();
   if (!clean) return [];
 
   const speakerHits: Array<{
@@ -1141,4 +1164,116 @@ export function parsePart34Script(rawScript: string): ScriptTurn[] {
     positionRatio:
       totalSentences === 1 ? 0.5 : Number((idx / (totalSentences - 1)).toFixed(3)),
   }));
+}
+
+export interface LiveScriptPreview {
+  isEmpty: boolean;
+  hasStem: boolean;
+  stemPreview: string;
+  parsedOptions: Array<'A' | 'B' | 'C' | 'D'>;
+  missingOptions: Array<'A' | 'B' | 'C' | 'D'>;
+  turnCount: number;
+  isComplete: boolean;
+  summaryText: string;
+}
+
+/**
+ * Xem trước nhận diện tức thì khi giáo viên gõ/dán Script vào ô textarea.
+ */
+export function previewParsedListeningScript(
+  part: number,
+  rawText: string
+): LiveScriptPreview {
+  const clean = normalizeScriptInputChars(rawText).trim();
+  if (!clean) {
+    return {
+      isEmpty: true,
+      hasStem: false,
+      stemPreview: '',
+      parsedOptions: [],
+      missingOptions: part === 2 ? ['A', 'B', 'C'] : part === 1 ? ['A', 'B', 'C', 'D'] : [],
+      turnCount: 0,
+      isComplete: false,
+      summaryText: 'Ô Script đang trống — chưa có dữ liệu.',
+    };
+  }
+
+  if (part === 2) {
+    const parsed = parsePart2Script(clean);
+    const allOpts: Array<'A' | 'B' | 'C'> = ['A', 'B', 'C'];
+    const parsedOptions = allOpts.filter((o) => Boolean(parsed.responses[o]?.trim()));
+    const missingOptions = allOpts.filter((o) => !parsed.responses[o]?.trim());
+    const hasStem = Boolean(parsed.promptText.trim());
+    const shortStem =
+      parsed.promptText.length > 52
+        ? `${parsed.promptText.slice(0, 50)}…`
+        : parsed.promptText;
+    const isComplete = hasStem && missingOptions.length === 0;
+
+    const parts: string[] = [];
+    parts.push(hasStem ? `Câu gốc ("${shortStem}")` : 'Thiếu câu hỏi gốc');
+    if (parsedOptions.length > 0) {
+      parts.push(
+        missingOptions.length === 0
+          ? 'Đủ 3 đáp án (A), (B), (C)'
+          : `Đã có (${parsedOptions.join('), (')})`
+      );
+    }
+    if (missingOptions.length > 0) {
+      parts.push(`Thiếu (${missingOptions.join('), (')})`);
+    }
+
+    return {
+      isEmpty: false,
+      hasStem,
+      stemPreview: parsed.promptText,
+      parsedOptions,
+      missingOptions,
+      turnCount: 0,
+      isComplete,
+      summaryText: parts.join(' · '),
+    };
+  }
+
+  if (part === 1) {
+    const statements = parsePart1Script(clean);
+    const allOpts: Array<'A' | 'B' | 'C' | 'D'> = ['A', 'B', 'C', 'D'];
+    const found = new Set(statements.map((s) => s.option));
+    const parsedOptions = allOpts.filter((o) => found.has(o));
+    const missingOptions = allOpts.filter((o) => !found.has(o));
+    const isComplete = missingOptions.length === 0;
+    return {
+      isEmpty: false,
+      hasStem: true,
+      stemPreview: '',
+      parsedOptions,
+      missingOptions,
+      turnCount: statements.length,
+      isComplete,
+      summaryText: isComplete
+        ? 'Đủ 4 phát biểu (A), (B), (C), (D)'
+        : parsedOptions.length > 0
+        ? `Đã nhận (${parsedOptions.join('), (')}) · Thiếu (${missingOptions.join('), (')})`
+        : 'Chưa nhận diện được mốc (A), (B), (C), (D)',
+    };
+  }
+
+  const turns = parsePart34Script(clean);
+  const turnCount = turns.length;
+  const isComplete = turnCount >= 2;
+  return {
+    isEmpty: false,
+    hasStem: turnCount > 0,
+    stemPreview: turns[0]?.text ?? '',
+    parsedOptions: [],
+    missingOptions: [],
+    turnCount,
+    isComplete,
+    summaryText:
+      turnCount >= 2
+        ? `Đã nhận diện ${turnCount} lượt thoại / câu Audio Script`
+        : turnCount === 1
+        ? 'Mới nhận 1 câu — nên dán đủ toàn đoạn hội thoại/bài nói'
+        : 'Chưa tách được câu thoại trong Script',
+  };
 }

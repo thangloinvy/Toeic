@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   Check,
   CheckCircle2,
+  ClipboardPaste,
   Clock,
   Copy,
   Download,
@@ -77,7 +78,12 @@ import {
 } from '../../services/audioUrlService';
 import {
   buildWorkspaceQuestionLookup,
+  extractCanonicalQuestionCode,
+  formatCanonicalCodeLabel,
+  parseBulkListeningScriptsByQuestionNumber,
+  resolveCrossQuestionScript,
   resolveQuestionRealAudioAndScript,
+  type ParsedBulkScriptEntry,
 } from '../../utils/questionAudioResolver';
 
 interface SubmissionReportViewProps {
@@ -101,6 +107,7 @@ interface SubmissionReportViewProps {
   onSaveVocabCard?: (
     card: Omit<VocabCardRecord, 'id' | 'created_at'> & { id?: string }
   ) => Promise<void>;
+  onQuestionsScriptsUpdated?: (patchByQuestionId: Record<string, string>) => void;
   onNotify: (msg: string) => void;
 }
 
@@ -123,6 +130,7 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
   onUpdateErrorItem,
   onCreateErrorItemFromRow,
   onSaveVocabCard,
+  onQuestionsScriptsUpdated,
   onNotify,
 }) => {
   const [tableFilter, setTableFilter] = useState<'all' | 'wrong' | 'switched' | 'correct'>('all');
@@ -132,6 +140,10 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
   const highlightTimerRef = useRef<number | null>(null);
   const [reanalyzingListening, setReanalyzingListening] = useState(false);
   const [zaloModalOpen, setZaloModalOpen] = useState(false);
+  const [bulkScriptModalOpen, setBulkScriptModalOpen] = useState(false);
+  const [bulkScriptText, setBulkScriptText] = useState('');
+  const [bulkScriptError, setBulkScriptError] = useState<string | null>(null);
+  const [savingBulkScripts, setSavingBulkScripts] = useState(false);
   const [liveReviewOpen, setLiveReviewOpen] = useState(false);
   const [listeningRedoModalOpen, setListeningRedoModalOpen] = useState(false);
   const [liveReviewStartIdx, setLiveReviewStartIdx] = useState(0);
@@ -240,9 +252,26 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
             workspaceLookup,
             githubAssets
           );
+          const crossScript = resolveCrossQuestionScript(
+            {
+              id: q.id,
+              question_id: q.id,
+              part: q.part,
+              source_label: q.source_label,
+              question_text: q.question_text,
+              audio_url: overriddenUrl,
+              audio_script: overriddenScript,
+              explanation: q.explanation,
+            },
+            workspaceLookup
+          );
           return {
             ...q,
-            audio_script: overriddenScript || resolvedMedia.inheritedScript || null,
+            audio_script:
+              overriddenScript ||
+              resolvedMedia.inheritedScript ||
+              crossScript.script ||
+              null,
             audio_url: resolvedMedia.audioUrl ?? overriddenUrl,
           };
         }
@@ -367,8 +396,24 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
   const handleSaveQuickScript = async (row: AnalyzedAnswerRow, nextScript: string) => {
     const q = row.question;
     const cleanScript = nextScript.trim();
-    setScriptOverrides((prev) => ({ ...prev, [q.id]: cleanScript }));
-    await dataService.updateQuestionAudioScript(q.id, cleanScript || null);
+    const canonicalCode = formatCanonicalCodeLabel(
+      extractCanonicalQuestionCode(q.source_label, q.question_text, q.audio_url)
+    );
+
+    // 1) Lưu xuống DB / RPC TRƯỚC để nếu lỗi RLS/mạng thì ném Exception & giữ nguyên draft
+    const res = await dataService.updateQuestionAudioScript(
+      q.id,
+      cleanScript || null,
+      canonicalCode
+    );
+
+    // 2) Đồng bộ ngay lập tức lên UI state (0 cần F5)
+    const patchMap: Record<string, string> = { [q.id]: cleanScript };
+    for (const sid of res.syncedQuestionIds) {
+      patchMap[sid] = cleanScript;
+    }
+    setScriptOverrides((prev) => ({ ...prev, ...patchMap }));
+    onQuestionsScriptsUpdated?.(patchMap);
 
     const updatedQ = { ...q, audio_script: cleanScript || null };
     const updatedGroup = effectiveQuestions.map((m) =>
@@ -400,7 +445,7 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
         initial_option: row.answer?.initial_option ?? null,
         is_correct: row.answer?.is_correct ?? false,
         is_lucky_guess: row.answer?.is_lucky_guess ?? false,
-        time_spent_seconds: row.answer?.time_spent_seconds ?? 0,
+        time_spent_seconds: 0,
         answer_change_count: row.answer?.answer_change_count ?? 0,
         audio_replay_count: row.answer?.audio_replay_count ?? 0,
       });
@@ -426,7 +471,135 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
       await onUpdateErrorItem(row.errorItem.id, patch);
     }
 
-    onNotify('Đã lưu Audio Script và phân tích lại lỗi câu này!');
+    onNotify(
+      res.updatedCount > 1
+        ? `Đã lưu Audio Script và đồng bộ cho ${res.updatedCount} bản ghi cùng mã câu!`
+        : 'Đã lưu Audio Script và phân tích lại lỗi câu này!'
+    );
+  };
+
+  const listeningSubmissionQuestions = useMemo(
+    () => effectiveQuestions.filter((q) => q.part <= 4),
+    [effectiveQuestions]
+  );
+
+  const matchBulkEntriesToSubmission = (entries: readonly ParsedBulkScriptEntry[]) => {
+    const matchedPayloads: Array<{
+      entry: ParsedBulkScriptEntry;
+      question: QuestionRecord;
+      code: string;
+    }> = [];
+
+    for (const q of listeningSubmissionQuestions) {
+      const qCodeObj = extractCanonicalQuestionCode(
+        q.source_label,
+        q.question_text,
+        q.audio_url
+      );
+      const qNum = qCodeObj.qKey || String(q.order_index);
+      const qCanonical = formatCanonicalCodeLabel(qCodeObj);
+
+      const hit = entries.find(
+        (e) =>
+          (qCanonical &&
+            e.canonicalCode &&
+            e.canonicalCode.toLowerCase() === qCanonical.toLowerCase()) ||
+          e.qKey === qNum
+      );
+      if (hit) {
+        matchedPayloads.push({
+          entry: hit,
+          question: q,
+          code: qCanonical || hit.canonicalCode || `Q${qNum}`,
+        });
+      }
+    }
+    return matchedPayloads;
+  };
+
+  const bulkScriptPreviewMatches = useMemo(() => {
+    if (!bulkScriptModalOpen || !bulkScriptText.trim()) return [];
+    const parsed = parseBulkListeningScriptsByQuestionNumber(bulkScriptText);
+    return matchBulkEntriesToSubmission(parsed);
+  }, [bulkScriptModalOpen, bulkScriptText, listeningSubmissionQuestions]);
+
+  const handleBulkSyncEntries = async (entries: ParsedBulkScriptEntry[]) => {
+    const matched = matchBulkEntriesToSubmission(entries);
+    const payload: Array<{ code: string; audio_script: string; question_id?: string | null }> =
+      matched.map((m) => ({
+        code: m.code,
+        audio_script: m.entry.script,
+        question_id: m.question.id,
+      }));
+
+    // Cũng đẩy kèm các câu có mã chuẩn rõ ràng (VD: 2022-T1-Q7) dù không nằm trong đề hiện tại
+    for (const e of entries) {
+      if (e.canonicalCode && !payload.some((p) => p.code.toLowerCase() === e.canonicalCode!.toLowerCase())) {
+        payload.push({ code: e.canonicalCode, audio_script: e.script, question_id: null });
+      }
+    }
+
+    if (payload.length === 0) {
+      throw new Error(
+        'Chưa khớp được câu hỏi Listening nào trong bài này. Hãy đảm bảo mỗi câu có đánh số đầu dòng (VD: 7., Q7., 2022-T1-Q7).'
+      );
+    }
+
+    const res = await dataService.bulkSyncAudioScriptsByCode(payload);
+    const patchMap: Record<string, string> = { ...res.syncedByQuestionId };
+    for (const m of matched) {
+      patchMap[m.question.id] = m.entry.script;
+    }
+    setScriptOverrides((prev) => ({ ...prev, ...patchMap }));
+    onQuestionsScriptsUpdated?.(patchMap);
+
+    // Chẩn đoán lại ngay các câu trong errorBank tương ứng
+    for (const m of matched) {
+      const row = diagnostics.rows.find((r) => r.question.id === m.question.id);
+      if (!row?.errorItem) continue;
+      const diag = autoTagErrorQuestion({
+        part: m.question.part,
+        group_id: m.question.group_id,
+        question_text: m.question.question_text,
+        passage_text: m.question.passage_text,
+        audio_script: m.entry.script,
+        audio_url: m.question.audio_url,
+        options: m.question.options,
+        correct_option: m.question.correct_option,
+        explanation: m.question.explanation,
+        evidence_sentence: m.question.evidence_sentence,
+        source_label: m.question.source_label,
+        selected_option: row.answer?.selected_option ?? row.errorItem.selected_option ?? null,
+        is_correct: row.answer?.is_correct ?? false,
+        is_lucky_guess: row.answer?.is_lucky_guess ?? false,
+        time_spent_seconds: 0,
+      });
+      await onUpdateErrorItem(
+        row.errorItem.id,
+        row.errorItem.tag_verified
+          ? {
+              audio_script: m.entry.script,
+              auto_tags: diag.error_tags,
+              auto_confidence: diag.auto_confidence,
+              auto_tag_reason: diag.auto_tag_reason,
+              diagnostic_evidence: diag.diagnostic_evidence ?? null,
+            }
+          : {
+              audio_script: m.entry.script,
+              error_tags: diag.error_tags,
+              auto_tags: diag.error_tags,
+              primary_tag: diag.primary_tag,
+              auto_confidence: diag.auto_confidence,
+              auto_tag_reason: diag.auto_tag_reason,
+              diagnostic_evidence: diag.diagnostic_evidence ?? null,
+              sub_skill: diag.sub_skill,
+            }
+      );
+    }
+
+    onNotify(
+      `Đã đồng bộ Audio Script cho ${Math.max(matched.length, res.updatedQuestions)} câu Listening!`
+    );
   };
 
   const activeTrapBucket = useMemo(
@@ -719,6 +892,21 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
             >
               <MonitorPlay className="w-3.5 h-3.5" />
               <span>Chữa bài trực tiếp (Chunking)</span>
+            </button>
+          ) : null}
+
+          {diagnostics.hasListening ? (
+            <button
+              type="button"
+              onClick={() => {
+                setBulkScriptError(null);
+                setBulkScriptModalOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 rounded-xl transition-colors"
+              title="Dán Script hàng loạt cả đề (tự tách theo Q1..Q31 hoặc mã câu)"
+            >
+              <ClipboardPaste className="w-3.5 h-3.5" />
+              <span>Dán Script hàng loạt cả đề</span>
             </button>
           ) : null}
 
@@ -1567,8 +1755,18 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
                             (row.needsReview || displayAutoReason || displayEvidence)
                         )}
                         canEditScript={q.part <= 4}
+                        questionNumber={
+                          extractCanonicalQuestionCode(
+                            q.source_label,
+                            q.question_text,
+                            q.audio_url
+                          ).qKey ?? q.order_index
+                        }
                         onSaveQuickScript={(nextScript) =>
                           handleSaveQuickScript(row, nextScript)
+                        }
+                        onBulkSyncDetectedScripts={(entries) =>
+                          handleBulkSyncEntries(entries)
                         }
                         canEditAudioUrl={q.part <= 4}
                         onSaveQuickAudioUrl={async (nextUrl) => {
@@ -1738,6 +1936,109 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
         candidates={wrongListeningCandidates}
         onNotify={(m) => onNotify(m)}
       />
+
+      {/* Bulk Script Paste Modal */}
+      <Modal
+        open={bulkScriptModalOpen}
+        onClose={() => setBulkScriptModalOpen(false)}
+        title="Dán Audio Script hàng loạt cả đề"
+        subtitle="Hỗ trợ tách tự động theo số câu (VD: 7. / Q7. / Question 7 / 2022-T1-Q7 / 32-34) và đồng bộ chéo toàn Workspace"
+        maxWidthClass="max-w-3xl"
+        footer={
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs text-slate-500">
+              {bulkScriptPreviewMatches.length > 0
+                ? `Đã khớp ${bulkScriptPreviewMatches.length}/${listeningSubmissionQuestions.length} câu Nghe trong bài nộp này`
+                : 'Dán nội dung Script bên trên để xem trước các câu khớp'}
+            </span>
+            <div className="flex items-center gap-2 ml-auto">
+              <button
+                type="button"
+                disabled={savingBulkScripts}
+                onClick={() => setBulkScriptModalOpen(false)}
+                className="px-4 py-2 text-xs font-semibold text-slate-600 bg-white border border-slate-200 hover:bg-slate-50 rounded-xl"
+              >
+                Đóng
+              </button>
+              <button
+                type="button"
+                disabled={savingBulkScripts || !bulkScriptText.trim()}
+                onClick={async () => {
+                  setSavingBulkScripts(true);
+                  setBulkScriptError(null);
+                  try {
+                    const entries = parseBulkListeningScriptsByQuestionNumber(
+                      bulkScriptText
+                    );
+                    await handleBulkSyncEntries(entries);
+                    setBulkScriptModalOpen(false);
+                    setBulkScriptText('');
+                  } catch (err) {
+                    setBulkScriptError(
+                      err instanceof Error
+                        ? err.message
+                        : 'Không thể đồng bộ Script hàng loạt.'
+                    );
+                  } finally {
+                    setSavingBulkScripts(false);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl disabled:opacity-50"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>
+                  {savingBulkScripts
+                    ? 'Đang đồng bộ...'
+                    : `Đồng bộ ngay ${bulkScriptPreviewMatches.length > 0 ? bulkScriptPreviewMatches.length : ''} câu`}
+                </span>
+              </button>
+            </div>
+          </div>
+        }
+      >
+        <div className="space-y-3">
+          <textarea
+            rows={10}
+            value={bulkScriptText}
+            onChange={(e) => {
+              setBulkScriptText(e.target.value);
+              if (bulkScriptError) setBulkScriptError(null);
+            }}
+            placeholder={
+              "Dán nguyên bộ Script từ Q1 đến Q31 hoặc từng nhóm câu vào đây. Ví dụ:\n\n2022-T1-Q7.\nWhere is the meeting room?\n(A) On the second floor.\n(B) At 2 P.M.\n(C) Yes, I met her.\n\n8.\nWould you like coffee or tea?\n(A) Tea, please.\n(B) In the kitchen.\n(C) Yes, I did."
+            }
+            className="w-full p-3.5 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-xl leading-relaxed focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+          />
+
+          {bulkScriptPreviewMatches.length > 0 ? (
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 space-y-1.5 text-xs text-emerald-900">
+              <div className="font-bold">
+                ✓ Khớp tự động {bulkScriptPreviewMatches.length} câu trong bài này:
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {bulkScriptPreviewMatches.map((m) => (
+                  <span
+                    key={m.question.id}
+                    className="px-2 py-0.5 rounded-md bg-white border border-emerald-200 font-semibold text-emerald-800"
+                  >
+                    Câu {m.question.order_index} ({m.code})
+                  </span>
+                ))}
+              </div>
+            </div>
+          ) : bulkScriptText.trim() ? (
+            <div className="rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs text-amber-900">
+              Chưa khớp câu nào trong bài hiện tại — hãy đảm bảo có số thứ tự đầu câu (VD: <code>7.</code>, <code>Q11.</code>, <code>2022-T1-Q14</code>).
+            </div>
+          ) : null}
+
+          {bulkScriptError ? (
+            <div className="rounded-xl border border-rose-300 bg-rose-50 px-3 py-2 text-xs text-rose-800">
+              {bulkScriptError}
+            </div>
+          ) : null}
+        </div>
+      </Modal>
     </div>
   );
 };

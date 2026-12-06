@@ -834,6 +834,29 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
                   onUpdateErrorItem={handleUpdateErrorItem}
                   onCreateErrorItemFromRow={handleCreateErrorItemFromRow}
                   onSaveVocabCard={handleSaveVocabCard}
+                  onQuestionsScriptsUpdated={(patchByQId) => {
+                    setWorkspace((prev) =>
+                      prev
+                        ? {
+                            ...prev,
+                            questions: prev.questions.map((q) =>
+                              patchByQId[q.id] !== undefined
+                                ? {
+                                    ...q,
+                                    audio_script: patchByQId[q.id],
+                                    audioScript: patchByQId[q.id],
+                                  }
+                                : q
+                            ),
+                            errorBank: prev.errorBank.map((eb) =>
+                              eb.question_id && patchByQId[eb.question_id] !== undefined
+                                ? { ...eb, audio_script: patchByQId[eb.question_id] }
+                                : eb
+                            ),
+                          }
+                        : prev
+                    );
+                  }}
                   onPendingTotalChange={setUnifiedPendingCount}
                   initialViewMode={inboxInitialViewMode}
                   onInitialViewModeConsumed={() => setInboxInitialViewMode(undefined)}
@@ -885,6 +908,29 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
                 vocabCards={workspace.vocabCards}
                 initialPartFilter={errorBankPartFilter}
                 onReloadWorkspace={loadWorkspace}
+                onQuestionsScriptsUpdated={(patchByQId) => {
+                  setWorkspace((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          questions: prev.questions.map((q) =>
+                            patchByQId[q.id] !== undefined
+                              ? {
+                                  ...q,
+                                  audio_script: patchByQId[q.id],
+                                  audioScript: patchByQId[q.id],
+                                }
+                              : q
+                          ),
+                          errorBank: prev.errorBank.map((eb) =>
+                            eb.question_id && patchByQId[eb.question_id] !== undefined
+                              ? { ...eb, audio_script: patchByQId[eb.question_id] }
+                              : eb
+                          ),
+                        }
+                      : prev
+                  );
+                }}
                 onNotify={(m, t) => onNotify(m, t)}
                 onSaveVocabCard={handleSaveVocabCard}
                 onCreateDrillFromPreset={(preset) => {
