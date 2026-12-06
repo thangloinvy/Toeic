@@ -4,6 +4,7 @@ import type {
   SpeedReadingAttemptRecord,
   SpeedReadingTaskRecord,
   StudentHubAssignmentItem,
+  ListeningRedoWithSubmission,
   StudentReadingBookSummary,
   StudentSpeakingHubTaskItem,
   StudentStructureClinicItem,
@@ -11,6 +12,7 @@ import type {
 } from '../types';
 
 export type UnifiedStudentTaskKind =
+  | 'listening_redo'
   | 'exam'
   | 'writing'
   | 'structure_clinic'
@@ -82,6 +84,7 @@ export function buildUnifiedStudentTasks(params: {
   speedTasks: readonly SpeedReadingTaskRecord[];
   speedAttempts: readonly SpeedReadingAttemptRecord[];
   readingBooks: readonly StudentReadingBookSummary[];
+  listeningRedos?: readonly ListeningRedoWithSubmission[];
   nowMs?: number;
 }): UnifiedStudentTasksSummary {
   const nowMs = params.nowMs ?? Date.now();
@@ -93,6 +96,40 @@ export function buildUnifiedStudentTasks(params: {
     const dueMs = new Date(dueAt).getTime();
     return !Number.isNaN(dueMs) && nowMs > dueMs;
   };
+
+  // 0. Priority: Listening 2-Step Redo Tasks (placed at top of needs_redo / todo)
+  for (const lr of params.listeningRedos ?? []) {
+    const t = lr.task;
+    const sub = lr.submission;
+    const total = sub?.total_count || t.items?.length || 0;
+    const done = sub?.completed_count ?? 0;
+    const isCompleted = t.workflow_status === 'completed';
+    const status: ClassroomProgressStatus = isCompleted ? 'completed' : 'needs_redo';
+
+    tasks.push({
+      id: `listening-redo-${t.id}`,
+      kind: 'listening_redo',
+      title: t.title,
+      subtitle: `Làm lại Listening (2 Bước) · Hoàn thành ${done}/${total} câu`,
+      track: (t.track ?? 'toeic') as AssignmentTrack,
+      status,
+      dueAt: t.due_at ?? null,
+      isOverdue: isDateOverdue(t.due_at, status),
+      teacherNote:
+        !isCompleted
+          ? t.teacher_note ||
+            'Bước 1: Nghe băng gốc chép đúng câu chốt → Bước 2: Nghe & chọn lại đáp án chuẩn.'
+          : null,
+      scoreLabel: isCompleted ? `Đã xong ${done}/${total} câu` : `${done}/${total} câu`,
+      actionLabel: isCompleted
+        ? 'Xem lại bài Nghe 2 bước'
+        : done > 0
+          ? 'Tiếp tục làm lại Listening'
+          : 'Bắt đầu Nghe 2 bước',
+      targetId: t.id,
+      questionCount: total,
+    });
+  }
 
   // 1. Standard Exams
   for (const a of params.assignments) {
@@ -315,6 +352,9 @@ export function buildUnifiedStudentTasks(params: {
   tasks.sort((a, b) => {
     const rDiff = statusRank[a.status] - statusRank[b.status];
     if (rDiff !== 0) return rDiff;
+    const aIsLr = a.kind === 'listening_redo' ? 0 : 1;
+    const bIsLr = b.kind === 'listening_redo' ? 0 : 1;
+    if (aIsLr !== bIsLr) return aIsLr - bIsLr;
     if (a.dueAt && b.dueAt) return a.dueAt.localeCompare(b.dueAt);
     if (a.dueAt) return -1;
     if (b.dueAt) return 1;

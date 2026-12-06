@@ -1,0 +1,1176 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
+  CheckCircle2,
+  Clock,
+  Headphones,
+  Lightbulb,
+  Lock,
+  Pause,
+  Play,
+  Repeat,
+  RotateCcw,
+  RotateCw,
+  Sparkles,
+  Volume2,
+  XCircle,
+} from 'lucide-react';
+import type {
+  ListeningRedoItem,
+  ListeningRedoItemProgress,
+  ListeningRedoWithSubmission,
+} from '../../../types';
+import { listeningRedoService } from '../../../services/modules/listeningRedoService';
+import { isRealHttpAudioUrl } from '../../../utils/questionAudioResolver';
+import { isPlaceholderOptionText } from '../../../utils/listeningScriptParser';
+import {
+  computeAllowedHintLimit,
+  matchDictationSentence,
+} from '../../../utils/dictationMatcher';
+import {
+  LucianQuestionFeedbackButton,
+  LucianStepItem,
+  LucianStepper,
+} from '../../ui/lucian';
+
+interface StudentListeningRedoPlayerProps {
+  initialRecord: ListeningRedoWithSubmission;
+  studentId: string;
+  studentName: string;
+  isPreviewMode?: boolean;
+  onExit: () => void;
+  onRecordUpdated?: (updated: ListeningRedoWithSubmission) => void;
+  onNotify?: (msg: string, type?: 'success' | 'info' | 'error') => void;
+}
+
+function formatAudioClock(sec: number): string {
+  if (!Number.isFinite(sec) || sec < 0) return '0:00';
+  const s = Math.floor(sec);
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return `${m}:${String(r).padStart(2, '0')}`;
+}
+
+function escapeRegExp(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function renderHighlightedScript(
+  script: string,
+  highlightSentence: string
+): React.ReactNode {
+  const cleanTarget = highlightSentence.trim();
+  if (!cleanTarget) return script;
+  const re = new RegExp(`(${escapeRegExp(cleanTarget)})`, 'i');
+  const parts = script.split(re);
+  if (parts.length <= 1) return script;
+  return parts.map((p, idx) =>
+    idx % 2 === 1 ? (
+      <mark
+        key={idx}
+        className="px-1.5 py-0.5 rounded bg-[#EAF8F2] text-[#0B7352] font-extrabold border border-[#119C72]/35"
+      >
+        {p}
+      </mark>
+    ) : (
+      <React.Fragment key={idx}>{p}</React.Fragment>
+    )
+  );
+}
+
+function buildStep2Options(
+  item: ListeningRedoItem
+): Array<{ originalKey: string; displayLabel: string; displayText: string }> {
+  const rawKeys = item.part === 2 ? ['A', 'B', 'C'] : ['A', 'B', 'C', 'D'];
+  const entries = rawKeys
+    .map((k) => ({
+      originalKey: k,
+      text: (item.options?.[k] ?? '').trim(),
+    }))
+    .filter((e) => e.text.length > 0 || item.is_audio_letter_locked);
+
+  if (item.is_audio_letter_locked) {
+    return entries.map((e) => {
+      // Part 1 & 2 TOEIC keep (A)(B)(C)(D) order and hide raw response text if placeholder/unneeded before answer
+      const isPlainPlaceholder = isPlaceholderOptionText(e.text);
+      return {
+        originalKey: e.originalKey,
+        displayLabel: e.originalKey,
+        displayText:
+          item.part === 2 || item.part === 1
+            ? isPlainPlaceholder
+              ? `Phương án (${e.originalKey}) trong băng audio`
+              : e.text
+            : e.text || `Phương án (${e.originalKey})`,
+      };
+    });
+  }
+
+  // Part 3 / Part 4 / IELTS MCQs: deterministic shuffle different from original A-B-C-D order
+  const seed = item.question_id
+    .split('')
+    .reduce((acc, ch) => (acc * 31 + ch.charCodeAt(0)) % 997, 7);
+  const shuffled = [...entries];
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = (seed + i * 7) % (i + 1);
+    const tmp = shuffled[i];
+    shuffled[i] = shuffled[j];
+    shuffled[j] = tmp;
+  }
+  // Ensure at least first position differs if possible so position-memorization fails
+  if (
+    shuffled.length > 1 &&
+    shuffled.every((s, idx) => s.originalKey === entries[idx]?.originalKey)
+  ) {
+    const first = shuffled.shift()!;
+    shuffled.push(first);
+  }
+
+  return shuffled.map((e, idx) => ({
+    originalKey: e.originalKey,
+    displayLabel: `${idx + 1}`,
+    displayText: e.text || `Lựa chọn ${idx + 1}`,
+  }));
+}
+
+export const StudentListeningRedoPlayer: React.FC<
+  StudentListeningRedoPlayerProps
+> = ({
+  initialRecord,
+  studentId,
+  studentName,
+  isPreviewMode = false,
+  onExit,
+  onRecordUpdated,
+  onNotify,
+}) => {
+  const [record, setRecord] = useState<ListeningRedoWithSubmission>(initialRecord);
+  const items = record.task.items ?? [];
+  const progressMap = record.submission?.item_progress ?? {};
+
+  const firstIncompleteIdx = useMemo(() => {
+    const idx = items.findIndex((it) => {
+      const p = progressMap[it.question_id];
+      return !(p?.step1_passed && p?.step2_passed);
+    });
+    return idx >= 0 ? idx : 0;
+  }, [items, progressMap]);
+
+  const [itemIdx, setItemIdx] = useState<number>(firstIncompleteIdx);
+  const currentItem = items[itemIdx] ?? items[0];
+
+  // Step & Audio state
+  const [step, setStep] = useState<1 | 2>(1);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [audioCurrentTime, setAudioCurrentTime] = useState(0);
+  const [audioDuration, setAudioDuration] = useState(0);
+  const [playbackRate, setPlaybackRate] = useState<0.8 | 0.9 | 1>(1);
+  const [loopA, setLoopA] = useState<number | null>(null);
+  const [loopB, setLoopB] = useState<number | null>(null);
+  const [replayCount, setReplayCount] = useState<number>(0);
+
+  // Step 1 Dictation state
+  const [typedSentence, setTypedSentence] = useState('');
+  const [hasCheckedStep1, setHasCheckedStep1] = useState(false);
+  const [revealedHintIndices, setRevealedHintIndices] = useState<number[]>([]);
+  const [partialHintIndex, setPartialHintIndex] = useState<number | null>(null);
+  const [step1Passed, setStep1Passed] = useState(false);
+  const [overHintReviewSec, setOverHintReviewSec] = useState<number | null>(null);
+  const [isCleanRetry, setIsCleanRetry] = useState(false);
+  const [cleanRetryCount, setCleanRetryCount] = useState(0);
+  const [firstPassHintRatio, setFirstPassHintRatio] = useState(0);
+
+  // Step 2 Clean Question Retry state
+  const [step2Attempts, setStep2Attempts] = useState(0);
+  const [lockedWrongOptions, setLockedWrongOptions] = useState<string[]>([]);
+  const [step2LockSeconds, setStep2LockSeconds] = useState(0);
+  const [step2ChosenCorrect, setStep2ChosenCorrect] = useState(false);
+  const [savingItem, setSavingItem] = useState(false);
+
+  // Sync per-item state when switching itemIdx
+  useEffect(() => {
+    if (!currentItem) return;
+    const saved = record.submission?.item_progress?.[currentItem.question_id];
+    if (saved?.step1_passed && saved?.step2_passed) {
+      setStep(2);
+      setTypedSentence(saved.final_typed_sentence || currentItem.target_dictation_sentence);
+      setHasCheckedStep1(true);
+      setRevealedHintIndices([]);
+      setPartialHintIndex(null);
+      setStep1Passed(true);
+      setOverHintReviewSec(null);
+      setIsCleanRetry(false);
+      setCleanRetryCount(saved.clean_retry_count ?? 0);
+      setFirstPassHintRatio(saved.first_pass_hint_ratio ?? 0);
+      setReplayCount(saved.audio_replay_count ?? 0);
+      setStep2Attempts(saved.step2_attempts ?? 1);
+      setLockedWrongOptions([]);
+      setStep2LockSeconds(0);
+      setStep2ChosenCorrect(true);
+    } else {
+      setStep(1);
+      setTypedSentence('');
+      setHasCheckedStep1(false);
+      setRevealedHintIndices([]);
+      setPartialHintIndex(null);
+      setStep1Passed(false);
+      setOverHintReviewSec(null);
+      setIsCleanRetry(false);
+      setCleanRetryCount(0);
+      setFirstPassHintRatio(0);
+      setReplayCount(saved?.audio_replay_count ?? 0);
+      setStep2Attempts(0);
+      setLockedWrongOptions([]);
+      setStep2LockSeconds(0);
+      setStep2ChosenCorrect(false);
+    }
+    setLoopA(null);
+    setLoopB(null);
+    setIsPlaying(false);
+    setAudioCurrentTime(0);
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.currentTime = 0;
+    }
+  }, [currentItem?.question_id]);
+
+  // Keep audio playbackRate synced
+  useEffect(() => {
+    if (audioRef.current) {
+      audioRef.current.playbackRate = playbackRate;
+    }
+  }, [playbackRate]);
+
+  // Countdown timer for 4-second over-hint full sentence review
+  useEffect(() => {
+    if (overHintReviewSec === null || overHintReviewSec <= 0) return;
+    const id = window.setTimeout(() => {
+      setOverHintReviewSec((s) => (s !== null ? Math.max(0, s - 1) : null));
+    }, 1000);
+    return () => window.clearTimeout(id);
+  }, [overHintReviewSec]);
+
+  // Countdown timer for 6-second wrong-answer lock in Step 2
+  useEffect(() => {
+    if (step2LockSeconds <= 0) return;
+    const id = window.setTimeout(() => {
+      setStep2LockSeconds((s) => Math.max(0, s - 1));
+    }, 1000);
+    return () => window.clearTimeout(id);
+  }, [step2LockSeconds]);
+
+  const revealedSet = useMemo(
+    () => new Set(revealedHintIndices),
+    [revealedHintIndices]
+  );
+
+  // Merge typed sentence + revealed hinted words cleanly for matcher
+  const matchResult = useMemo(
+    () =>
+      matchDictationSentence(
+        currentItem?.target_dictation_sentence ?? '',
+        typedSentence,
+        revealedSet
+      ),
+    [currentItem?.target_dictation_sentence, typedSentence, revealedSet]
+  );
+
+  const allowedHints = useMemo(
+    () =>
+      computeAllowedHintLimit(
+        matchResult.totalWords,
+        record.task.max_hint_ratio ?? 0.25,
+        isCleanRetry
+      ),
+    [matchResult.totalWords, record.task.max_hint_ratio, isCleanRetry]
+  );
+
+  const step2Options = useMemo(
+    () => (currentItem ? buildStep2Options(currentItem) : []),
+    [currentItem]
+  );
+
+  const hasRealAudio = isRealHttpAudioUrl(currentItem?.audio_url);
+
+  const togglePlayAudio = useCallback(() => {
+    const el = audioRef.current;
+    if (!el || !hasRealAudio) return;
+    if (el.paused) {
+      if (loopA !== null && loopB !== null && (el.currentTime < loopA || el.currentTime >= loopB)) {
+        el.currentTime = loopA;
+      }
+      el.playbackRate = playbackRate;
+      void el.play().catch(() => undefined);
+      setReplayCount((c) => c + 1);
+      setIsPlaying(true);
+    } else {
+      el.pause();
+      setIsPlaying(false);
+    }
+  }, [hasRealAudio, loopA, loopB, playbackRate]);
+
+  const handleSeekOffset = (deltaSeconds: number) => {
+    const el = audioRef.current;
+    if (!el || !hasRealAudio) return;
+    const next = Math.max(0, Math.min(el.duration || 9999, el.currentTime + deltaSeconds));
+    el.currentTime = next;
+    setAudioCurrentTime(next);
+  };
+
+  const handleToggleLoopAB = () => {
+    const el = audioRef.current;
+    if (!el || !hasRealAudio) return;
+    if (loopA === null) {
+      setLoopA(el.currentTime);
+      return;
+    }
+    if (loopB === null) {
+      const end = Math.max(loopA + 0.5, el.currentTime);
+      setLoopB(end);
+      el.currentTime = loopA;
+      if (el.paused) {
+        void el.play().catch(() => undefined);
+        setReplayCount((c) => c + 1);
+        setIsPlaying(true);
+      }
+      return;
+    }
+    setLoopA(null);
+    setLoopB(null);
+  };
+
+  const handleRequestWordHint = () => {
+    if (step1Passed || overHintReviewSec !== null) return;
+    const nextMissingSlot = matchResult.slots.find((s) => !s.matched);
+    if (!nextMissingSlot) return;
+
+    if (partialHintIndex !== nextMissingSlot.index) {
+      setPartialHintIndex(nextMissingSlot.index);
+      return;
+    }
+
+    setRevealedHintIndices((prev) =>
+      prev.includes(nextMissingSlot.index) ? prev : [...prev, nextMissingSlot.index]
+    );
+    setPartialHintIndex(null);
+  };
+
+  const handleCheckStep1 = () => {
+    if (!currentItem || overHintReviewSec !== null) return;
+    setHasCheckedStep1(true);
+
+    if (!matchResult.allMatched) {
+      return;
+    }
+
+    const totalW = Math.max(1, matchResult.totalWords);
+    const usedRatio = Number((revealedHintIndices.length / totalW).toFixed(2));
+    if (revealedHintIndices.length <= allowedHints) {
+      if (!isCleanRetry) {
+        setFirstPassHintRatio(usedRatio);
+      }
+      setStep1Passed(true);
+      onNotify?.(
+        'Xuất sắc! Em đã chép chính xác câu chốt — mở khóa Bước 2!',
+        'success'
+      );
+    } else {
+      if (firstPassHintRatio === 0) {
+        setFirstPassHintRatio(usedRatio);
+      }
+      setOverHintReviewSec(4);
+    }
+  };
+
+  const handleStartCleanRetry = () => {
+    setCleanRetryCount((c) => c + 1);
+    setIsCleanRetry(true);
+    setTypedSentence('');
+    setHasCheckedStep1(false);
+    setRevealedHintIndices([]);
+    setPartialHintIndex(null);
+    setStep1Passed(false);
+    setOverHintReviewSec(null);
+  };
+
+  const handleChooseStep2Option = async (chosenOriginalKey: string) => {
+    if (
+      !currentItem ||
+      step2ChosenCorrect ||
+      step2LockSeconds > 0 ||
+      lockedWrongOptions.includes(chosenOriginalKey)
+    ) {
+      return;
+    }
+
+    const nextAttempts = step2Attempts + 1;
+    setStep2Attempts(nextAttempts);
+
+    const correctKey = currentItem.correct_option.trim().toUpperCase();
+    if (chosenOriginalKey.toUpperCase() === correctKey) {
+      setStep2ChosenCorrect(true);
+      const progressPayload: ListeningRedoItemProgress = {
+        step1_passed: true,
+        step2_passed: true,
+        audio_replay_count: replayCount,
+        first_pass_hint_ratio: firstPassHintRatio,
+        clean_retry_count: cleanRetryCount,
+        final_typed_sentence:
+          typedSentence.trim() || currentItem.target_dictation_sentence,
+        step2_attempts: nextAttempts,
+        step2_first_try_correct: nextAttempts === 1,
+        completed_at: new Date().toISOString(),
+      };
+
+      setSavingItem(true);
+      try {
+        const updated = await listeningRedoService.saveStudentItemProgress(
+          record.task.id,
+          studentId,
+          currentItem.question_id,
+          progressPayload
+        );
+        setRecord(updated);
+        onRecordUpdated?.(updated);
+        onNotify?.(
+          updated.task.workflow_status === 'completed'
+            ? 'Chúc mừng em đã hoàn thành toàn bộ phiếu Làm lại Listening!'
+            : 'Chính xác! Tiến độ câu này đã được lưu ngay lập tức.',
+          'success'
+        );
+      } catch (err) {
+        onNotify?.(
+          err instanceof Error ? err.message : 'Không thể lưu tiến độ câu này.',
+          'error'
+        );
+      } finally {
+        setSavingItem(false);
+      }
+    } else {
+      setLockedWrongOptions((prev) =>
+        prev.includes(chosenOriginalKey) ? prev : [...prev, chosenOriginalKey]
+      );
+      setStep2LockSeconds(6);
+    }
+  };
+
+  const completedItemsCount = items.filter((it) => {
+    const p = record.submission?.item_progress?.[it.question_id];
+    return Boolean(p?.step1_passed && p?.step2_passed);
+  }).length;
+
+  const isWholeTaskCompleted =
+    items.length > 0 && completedItemsCount >= items.length;
+
+  const stepItems: LucianStepItem[] = [
+    {
+      id: 'step1',
+      label: 'Bước 1 · Nghe & chép chính tả câu chốt',
+      shortLabel: 'B1: Chép câu chốt',
+      unlocked: true,
+      completed: step1Passed,
+    },
+    {
+      id: 'step2',
+      label: 'Bước 2 · Nghe & chọn lại đáp án chuẩn',
+      shortLabel: 'B2: Làm lại câu sai',
+      unlocked: step1Passed,
+      completed: step2ChosenCorrect,
+    },
+  ];
+
+  if (!currentItem) {
+    return (
+      <div className="bg-[var(--ux-surface)] border border-[var(--ux-line)] rounded-2xl p-8 text-center space-y-3">
+        <p className="text-sm text-slate-500">Phiếu làm lại Listening này chưa có câu hỏi.</p>
+        <button
+          type="button"
+          onClick={onExit}
+          className="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold"
+        >
+          Quay lại Cổng Học sinh
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="student-portal-root max-w-5xl mx-auto space-y-5 pb-12">
+      {/* Top Studio Header */}
+      <div className="bg-[var(--ux-surface)] border border-[var(--ux-line)] rounded-2xl p-4 sm:p-5 space-y-4 shadow-2xs">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={onExit}
+              className="min-h-[40px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-xs font-bold text-slate-700 shrink-0"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span>Quay lại</span>
+            </button>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-indigo-50 text-[var(--ux-accent)] border border-indigo-200">
+                  <Headphones className="w-3 h-3" />
+                  <span>Làm lại Listening 2 Bước</span>
+                </span>
+                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold tabular-nums bg-[#EAF8F2] text-[#0B7352] border border-[#119C72]/30">
+                  Hoàn thành {completedItemsCount}/{items.length} câu
+                </span>
+              </div>
+              <h1 className="text-base sm:text-lg font-extrabold text-[var(--ux-ink)] truncate mt-1">
+                {record.task.title}
+              </h1>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <LucianQuestionFeedbackButton
+              compact
+              moduleType="weakness_drill"
+              containerId={record.task.id}
+              containerTitle={record.task.title}
+              itemId={currentItem.question_id}
+              itemLabel={`${currentItem.part_label} (Bước ${step})`}
+              studentId={studentId}
+              studentName={studentName}
+              isPreviewMode={isPreviewMode}
+              contextSnapshot={{
+                mode: 'listening_redo',
+                step,
+                partLabel: currentItem.part_label,
+                targetDictationSentence: currentItem.target_dictation_sentence,
+                typedSentence,
+              }}
+            />
+          </div>
+        </div>
+
+        {record.task.teacher_note ? (
+          <div className="rounded-xl bg-amber-50/80 border border-amber-200 px-3.5 py-2.5 text-xs sm:text-sm text-amber-950 font-medium">
+            <b className="font-extrabold">Lời dặn Thầy/Cô:</b>{' '}
+            {record.task.teacher_note}
+          </div>
+        ) : null}
+
+        {/* Question Selector Pills */}
+        <div className="flex flex-wrap items-center gap-1.5 pt-1">
+          {items.map((it, idx) => {
+            const p = progressMap[it.question_id];
+            const done = Boolean(p?.step1_passed && p?.step2_passed);
+            const active = idx === itemIdx;
+            return (
+              <button
+                key={it.question_id}
+                type="button"
+                onClick={() => setItemIdx(idx)}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border transition-all ${
+                  active
+                    ? 'bg-[var(--ux-ink)] text-white border-[var(--ux-ink)] shadow-xs'
+                    : done
+                      ? 'bg-[#EAF8F2] text-[#0B7352] border-[#119C72]/35'
+                      : 'bg-white text-slate-700 border-slate-200 hover:border-[var(--ux-accent)]/50'
+                }`}
+              >
+                {done ? <CheckCircle2 className="w-3.5 h-3.5" /> : null}
+                <span>
+                  Câu {idx + 1} · P{it.part}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* 2-Step Stepper */}
+        <div className="pt-2 border-t border-[var(--ux-line)]">
+          <LucianStepper
+            steps={stepItems}
+            activeIndex={step === 1 ? 0 : 1}
+            onStepClick={(idx) => {
+              if (idx === 0) setStep(1);
+              else if (idx === 1 && step1Passed) setStep(2);
+            }}
+          />
+        </div>
+      </div>
+
+      {/* Dedicated Unlimited Real Audio Player (Zero TTS) */}
+      <div className="bg-[var(--ux-surface)] border border-[var(--ux-line)] rounded-2xl p-4 sm:p-5 space-y-3 shadow-2xs">
+        <audio
+          ref={audioRef}
+          src={hasRealAudio ? currentItem.audio_url ?? undefined : undefined}
+          preload="metadata"
+          onLoadedMetadata={(e) =>
+            setAudioDuration(e.currentTarget.duration || 0)
+          }
+          onTimeUpdate={(e) => {
+            const cur = e.currentTarget.currentTime;
+            setAudioCurrentTime(cur);
+            if (loopA !== null && loopB !== null && cur >= loopB) {
+              e.currentTarget.currentTime = loopA;
+              setReplayCount((c) => c + 1);
+            }
+          }}
+          onEnded={() => setIsPlaying(false)}
+          onPause={() => setIsPlaying(false)}
+          onPlay={() => setIsPlaying(true)}
+        />
+
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[var(--ux-ink)]">
+              <Volume2 className="w-4 h-4 text-[var(--ux-accent)]" />
+              <span>Băng Audio gốc · {currentItem.part_label}</span>
+            </span>
+            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#EAF8F2] text-[#0B7352] border border-[#119C72]/30">
+              ∞ Không giới hạn lượt nghe
+            </span>
+          </div>
+
+          <span className="text-xs font-bold text-slate-500 tabular-nums">
+            Đã nghe: <b>{replayCount}</b> lượt
+          </span>
+        </div>
+
+        {hasRealAudio ? (
+          <>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={togglePlayAudio}
+                className="min-h-[42px] inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--ux-accent)] hover:opacity-95 text-white text-xs sm:text-sm font-extrabold shadow-xs"
+              >
+                {isPlaying ? (
+                  <>
+                    <Pause className="w-4 h-4" />
+                    <span>Tạm dừng</span>
+                  </>
+                ) : (
+                  <>
+                    <Play className="w-4 h-4" />
+                    <span>Nghe câu này</span>
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleSeekOffset(-2)}
+                className="min-h-[40px] inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-xs font-bold text-slate-700"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Lùi 2 giây</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleSeekOffset(2)}
+                className="min-h-[40px] inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-xs font-bold text-slate-700"
+              >
+                <RotateCw className="w-3.5 h-3.5" />
+                <span>Tiến 2 giây</span>
+              </button>
+
+              {/* Speed Switcher */}
+              <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5 text-xs font-bold">
+                {([0.8, 0.9, 1] as const).map((rate) => (
+                  <button
+                    key={rate}
+                    type="button"
+                    onClick={() => setPlaybackRate(rate)}
+                    className={`px-2.5 py-1.5 rounded-lg transition-colors ${
+                      playbackRate === rate
+                        ? 'bg-white text-[var(--ux-accent)] shadow-2xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {rate === 1 ? '1.0x' : `${rate}x`}
+                  </button>
+                ))}
+              </div>
+
+              {/* Loop A-B Pinning */}
+              <button
+                type="button"
+                onClick={handleToggleLoopAB}
+                className={`min-h-[40px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition-colors ${
+                  loopA !== null && loopB !== null
+                    ? 'bg-[#EAF8F2] text-[#0B7352] border-[#119C72]/40'
+                    : loopA !== null
+                      ? 'bg-amber-50 text-amber-900 border-amber-300'
+                      : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                }`}
+              >
+                <Repeat className="w-3.5 h-3.5" />
+                <span>
+                  {loopA === null
+                    ? 'Ghim đoạn lặp A–B'
+                    : loopB === null
+                      ? `Đã đặt A (${formatAudioClock(loopA)}) · Bấm chọn B`
+                      : `Đang lặp ${formatAudioClock(loopA)}–${formatAudioClock(loopB)} · Xóa A–B`}
+                </span>
+              </button>
+            </div>
+
+            {/* Scrubber */}
+            <div className="flex items-center gap-3 text-xs font-mono text-slate-500">
+              <span className="tabular-nums w-10">
+                {formatAudioClock(audioCurrentTime)}
+              </span>
+              <input
+                type="range"
+                min={0}
+                max={Math.max(audioDuration, 1)}
+                step={0.1}
+                value={Math.min(audioCurrentTime, Math.max(audioDuration, 1))}
+                onChange={(e) => {
+                  const v = Number(e.target.value);
+                  setAudioCurrentTime(v);
+                  if (audioRef.current) audioRef.current.currentTime = v;
+                }}
+                className="flex-1 accent-[var(--ux-accent)] cursor-pointer"
+              />
+              <span className="tabular-nums w-10 text-right">
+                {formatAudioClock(audioDuration)}
+              </span>
+            </div>
+          </>
+        ) : (
+          <div className="rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-xs text-amber-900 flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            <span>
+              Câu hỏi này chưa gắn link file Audio MP3 gốc. Hãy báo Thầy/Cô qua nút &ldquo;Báo lỗi / Góp ý&rdquo; ở góc trên nếu cần bổ sung băng nghe.
+            </span>
+          </div>
+        )}
+      </div>
+
+      {/* ===================== STEP 1: KEY SENTENCE DICTATION ===================== */}
+      {step === 1 ? (
+        <div className="bg-[var(--ux-surface)] border border-[var(--ux-line)] rounded-2xl p-5 sm:p-6 space-y-5 shadow-2xs">
+          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--ux-line)] pb-4">
+            <div className="space-y-1">
+              <div className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[var(--ux-accent)]">
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>{currentItem.dictation_role_label_vi}</span>
+              </div>
+              <p className="text-xs sm:text-sm text-[var(--ux-ink-2)]">
+                Mỗi câu chỉ cần chép đúng 1 câu then chốt gồm{' '}
+                <b className="text-[var(--ux-ink)]">{matchResult.totalWords} từ</b>. Nhấn phím{' '}
+                <kbd className="px-1.5 py-0.5 rounded border border-slate-300 bg-slate-100 text-[11px] font-bold">
+                  Tab
+                </kbd>{' '}
+                hoặc{' '}
+                <kbd className="px-1.5 py-0.5 rounded border border-slate-300 bg-slate-100 text-[11px] font-bold">
+                  Ctrl + Space
+                </kbd>{' '}
+                để nghe lại ngay khi đang gõ.
+              </p>
+            </div>
+
+            <div className="px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-700 tabular-nums">
+              {isCleanRetry ? (
+                <span className="text-amber-800">
+                  Lượt chép lại tự lực · Gợi ý tối đa: {allowedHints} từ
+                </span>
+              ) : (
+                <span>
+                  Đã dùng gợi ý: <b>{revealedHintIndices.length}</b> /{' '}
+                  {matchResult.totalWords} từ (Tối đa ≤{' '}
+                  {Math.round((record.task.max_hint_ratio ?? 0.25) * 100)}% — tối đa{' '}
+                  {allowedHints} từ)
+                </span>
+              )}
+            </div>
+          </div>
+
+          {/* Surrounding Context Framing Guides */}
+          {(currentItem.context_before || currentItem.context_after) && (
+            <div className="space-y-2 rounded-xl bg-[var(--ux-page)]/70 border border-[var(--ux-line)] p-3.5 text-xs sm:text-sm">
+              {currentItem.context_before ? (
+                <div className="text-slate-500 leading-relaxed">
+                  <span className="font-bold text-slate-600">Câu liền trước:</span>{' '}
+                  {currentItem.context_before}
+                </div>
+              ) : null}
+              <div className="font-bold text-[var(--ux-accent)]">
+                → Đoạn cần nghe chép chính tả ({matchResult.totalWords} từ) ở ngay bên dưới
+              </div>
+              {currentItem.context_after ? (
+                <div className="text-slate-500 leading-relaxed">
+                  <span className="font-bold text-slate-600">Câu liền sau:</span>{' '}
+                  {currentItem.context_after}
+                </div>
+              ) : null}
+            </div>
+          )}
+
+          {/* Word-by-Word Matching Slots */}
+          <div className="flex flex-wrap gap-2 p-4 rounded-xl bg-[#FAF9FC] border border-[var(--ux-line)]">
+            {matchResult.slots.map((slot) => {
+              const isHinted = revealedSet.has(slot.index);
+              const isPartialHint = partialHintIndex === slot.index;
+
+              if (slot.matched && (hasCheckedStep1 || isHinted || step1Passed)) {
+                return (
+                  <span
+                    key={slot.index}
+                    className={`px-2.5 py-1 rounded-lg text-sm font-bold border ${
+                      isHinted
+                        ? 'bg-amber-50 border-amber-300 text-amber-900'
+                        : 'bg-[#EAF8F2] border-[#119C72]/35 text-[#0B7352]'
+                    }`}
+                  >
+                    {slot.originalWord}
+                  </span>
+                );
+              }
+
+              if (isPartialHint) {
+                const alphaPrefix = slot.originalWord.slice(0, 2);
+                return (
+                  <span
+                    key={slot.index}
+                    className="px-2.5 py-1 rounded-lg text-sm font-extrabold border border-dashed border-amber-400 bg-amber-50/70 text-amber-900"
+                  >
+                    {alphaPrefix}___
+                  </span>
+                );
+              }
+
+              return (
+                <span
+                  key={slot.index}
+                  className="px-2.5 py-1 rounded-lg text-sm font-mono font-bold border border-dashed border-slate-300 bg-white text-slate-400"
+                >
+                  {hasCheckedStep1 ? '_____' : `${slot.index + 1}`}
+                </span>
+              );
+            })}
+          </div>
+
+          {/* Over-Hint Review Mode (4-second full display + forced Clean Retry) */}
+          {overHintReviewSec !== null ? (
+            <div className="rounded-2xl bg-amber-50 border-2 border-amber-300 p-5 space-y-4">
+              <div className="flex items-start gap-2.5 text-amber-950">
+                <AlertTriangle className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
+                <div className="space-y-1">
+                  <div className="text-sm sm:text-base font-extrabold">
+                    Em đã mở gợi ý {revealedHintIndices.length}/{matchResult.totalWords} từ (vượt ngưỡng tự lực cho phép {allowedHints} từ).
+                  </div>
+                  <p className="text-xs sm:text-sm leading-relaxed text-amber-900">
+                    Giờ em đã nhận ra âm của cả câu rồi — hãy nghe lại và tự gõ lại câu này một lượt không phụ thuộc gợi ý để vượt qua Bước 1 nhé!
+                  </p>
+                </div>
+              </div>
+
+              <div className="p-4 rounded-xl bg-white border border-amber-200 text-base sm:text-lg font-extrabold text-slate-900 text-center select-none">
+                {currentItem.target_dictation_sentence}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <button
+                  type="button"
+                  onClick={togglePlayAudio}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-amber-300 text-xs font-bold text-amber-900 hover:bg-amber-100"
+                >
+                  <Volume2 className="w-4 h-4" />
+                  <span>Nghe lại 1 lượt đối chiếu</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={overHintReviewSec > 0}
+                  onClick={handleStartCleanRetry}
+                  className="min-h-[44px] inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-[var(--ux-ink)] hover:bg-[var(--ux-accent)] disabled:opacity-50 text-white text-xs sm:text-sm font-extrabold transition-colors"
+                >
+                  <RotateCcw className="w-4 h-4" />
+                  <span>
+                    {overHintReviewSec > 0
+                      ? `Hãy nhìn & nghe kỹ (${overHintReviewSec}s)...`
+                      : 'Bắt đầu lượt chép lại tự lực ↺'}
+                  </span>
+                </button>
+              </div>
+            </div>
+          ) : (
+            <>
+              {/* Clean Dictation Input */}
+              <div className="rounded-2xl bg-white border-2 border-[var(--ux-line)] focus-within:border-[var(--ux-accent)] focus-within:ring-4 focus-within:ring-[var(--ux-accent)]/12 transition-all overflow-hidden">
+                <textarea
+                  rows={2}
+                  value={typedSentence}
+                  disabled={step1Passed}
+                  spellCheck={false}
+                  autoCorrect="off"
+                  autoCapitalize="off"
+                  onPaste={(e) => e.preventDefault()}
+                  onDrop={(e) => e.preventDefault()}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Tab' || (e.ctrlKey && e.code === 'Space')) {
+                      e.preventDefault();
+                      togglePlayAudio();
+                    } else if (e.key === 'Enter' && !e.shiftKey) {
+                      e.preventDefault();
+                      handleCheckStep1();
+                    }
+                  }}
+                  onChange={(e) => setTypedSentence(e.target.value)}
+                  placeholder="Gõ chính xác câu em vừa nghe được (nhấn Tab để phát/dừng audio, Enter để kiểm tra)..."
+                  className="w-full px-4 pt-3.5 pb-2.5 bg-transparent text-base sm:text-lg font-medium text-[var(--ux-ink)] placeholder:text-slate-400 resize-none focus:outline-none disabled:bg-slate-50"
+                />
+
+                <div className="px-4 py-2.5 bg-[#FAF9FC] border-t border-[var(--ux-line)] flex flex-wrap items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    disabled={step1Passed || matchResult.allMatched}
+                    onClick={handleRequestWordHint}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 disabled:opacity-45 text-amber-900 border border-amber-200 text-xs font-bold transition-colors"
+                  >
+                    <Lightbulb className="w-3.5 h-3.5" />
+                    <span>
+                      {partialHintIndex !== null
+                        ? 'Bấm lần nữa để mở trọn từ gợi ý này'
+                        : 'Mở gợi ý 1 từ'}
+                    </span>
+                  </button>
+
+                  {!step1Passed ? (
+                    <button
+                      type="button"
+                      onClick={handleCheckStep1}
+                      className="min-h-[40px] inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--ux-ink)] hover:bg-[var(--ux-accent)] text-white text-xs sm:text-sm font-extrabold transition-colors"
+                    >
+                      <span>Kiểm tra chính tả</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+
+              {hasCheckedStep1 && !matchResult.allMatched ? (
+                <div className="rounded-xl bg-rose-50 border border-rose-200 px-4 py-3 text-xs sm:text-sm text-rose-900 flex items-center justify-between gap-2">
+                  <span>
+                    Đã khớp <b>{matchResult.matchedCount}/{matchResult.totalWords}</b> từ — các khe{' '}
+                    <code className="font-mono font-bold">_____</code> ở trên là những từ em chưa nghe ra, hãy bấm{' '}
+                    <kbd className="px-1.5 py-0.5 rounded bg-white border border-rose-300 text-[11px] font-bold">
+                      Tab
+                    </kbd>{' '}
+                    nghe lại chỗ đó nhé!
+                  </span>
+                </div>
+              ) : null}
+
+              {step1Passed ? (
+                <div className="rounded-2xl bg-[#EAF8F2] border border-[#119C72]/35 p-4 flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-start gap-2.5 text-[#0B5E43]">
+                    <CheckCircle2 className="w-5 h-5 text-[var(--ux-mint)] shrink-0 mt-0.5" />
+                    <div>
+                      <div className="text-sm font-extrabold">
+                        Hoàn thành Bước 1 · Bắt âm chuẩn xác!
+                      </div>
+                      <div className="text-xs">
+                        Bây giờ em đã nghe rõ câu chốt. Hãy sang Bước 2 để chọn lại đáp án đúng nhé!
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setStep(2)}
+                    className="min-h-[44px] inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-[var(--ux-mint)] hover:brightness-105 text-white text-sm font-extrabold shadow-xs"
+                  >
+                    <span>Chuyển sang Bước 2</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                </div>
+              ) : null}
+            </>
+          )}
+        </div>
+      ) : (
+        /* ===================== STEP 2: CLEAN QUESTION RETRY ===================== */
+        <div className="bg-[var(--ux-surface)] border border-[var(--ux-line)] rounded-2xl p-5 sm:p-6 space-y-5 shadow-2xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--ux-line)] pb-3">
+            <div className="space-y-1">
+              <span className="text-xs font-extrabold uppercase tracking-wider text-[var(--ux-accent)]">
+                Bước 2 · Nghe &amp; làm lại câu hỏi (Không nhớ vị trí cũ)
+              </span>
+              <h2 className="text-base sm:text-lg font-extrabold text-[var(--ux-ink)]">
+                {currentItem.question_text}
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => setStep(1)}
+              className="text-xs font-bold text-slate-600 hover:text-[var(--ux-accent)] underline"
+            >
+              ← Xem lại Bước 1
+            </button>
+          </div>
+
+          {/* Clean Options List */}
+          <div className="space-y-2.5">
+            {step2Options.map((opt) => {
+              const isLockedWrong = lockedWrongOptions.includes(opt.originalKey);
+              const isCorrectOption =
+                opt.originalKey.toUpperCase() ===
+                currentItem.correct_option.trim().toUpperCase();
+              const showAsCorrect = step2ChosenCorrect && isCorrectOption;
+              const isCoolingDown = step2LockSeconds > 0;
+
+              return (
+                <button
+                  key={opt.originalKey}
+                  type="button"
+                  disabled={
+                    savingItem || step2ChosenCorrect || isLockedWrong || isCoolingDown
+                  }
+                  onClick={() => void handleChooseStep2Option(opt.originalKey)}
+                  className={`w-full text-left p-4 rounded-xl border-2 flex items-center justify-between gap-3 transition-all ${
+                    showAsCorrect
+                      ? 'bg-[#EAF8F2] border-[#119C72] text-[#0B5E43]'
+                      : isLockedWrong
+                        ? 'bg-rose-50/70 border-rose-200 text-rose-500 cursor-not-allowed line-through opacity-75'
+                        : isCoolingDown
+                          ? 'bg-slate-50 border-slate-200 text-slate-400 cursor-wait'
+                          : 'bg-white border-slate-200 hover:border-[var(--ux-accent)] text-slate-900 cursor-pointer'
+                  }`}
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span
+                      className={`w-7 h-7 rounded-full inline-flex items-center justify-center text-xs font-extrabold shrink-0 border ${
+                        showAsCorrect
+                          ? 'bg-[var(--ux-mint)] text-white border-[var(--ux-mint)]'
+                          : isLockedWrong
+                            ? 'bg-rose-100 text-rose-600 border-rose-200'
+                            : 'bg-slate-100 text-slate-700 border-slate-200'
+                      }`}
+                    >
+                      {opt.displayLabel}
+                    </span>
+                    <span className="text-sm sm:text-base font-semibold">
+                      {opt.displayText}
+                    </span>
+                  </div>
+
+                  {showAsCorrect ? (
+                    <CheckCircle2 className="w-5 h-5 text-[var(--ux-mint)] shrink-0" />
+                  ) : isLockedWrong ? (
+                    <span className="inline-flex items-center gap-1 text-xs font-bold text-rose-600 shrink-0">
+                      <XCircle className="w-4 h-4" />
+                      Sai — đã khóa
+                    </span>
+                  ) : null}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Wrong Choice Reminder + 6-Second Cooldown Lock */}
+          {!step2ChosenCorrect && (lockedWrongOptions.length > 0 || step2LockSeconds > 0) ? (
+            <div className="rounded-2xl bg-amber-50 border-2 border-amber-300 p-4 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-sm font-extrabold text-amber-950">
+                  <Lock className="w-4 h-4 text-amber-700" />
+                  <span>
+                    Chưa chính xác! Em hãy nhìn lại câu chốt em vừa chép ở Bước 1 xem thông tin khớp với ý nào nhé!
+                  </span>
+                </span>
+                {step2LockSeconds > 0 ? (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-200 text-amber-950 text-xs font-extrabold tabular-nums">
+                    <Clock className="w-3.5 h-3.5" />
+                    <span>Nghe &amp; đọc lại ({step2LockSeconds}s)</span>
+                  </span>
+                ) : null}
+              </div>
+
+              <div className="p-3 rounded-xl bg-white border border-amber-200 text-sm font-bold text-slate-900">
+                Câu chốt em vừa chép: &ldquo;
+                {typedSentence.trim() || currentItem.target_dictation_sentence}
+                &rdquo;
+              </div>
+            </div>
+          ) : null}
+
+          {/* Success + Highlighted Full Audio Script & Explanation */}
+          {step2ChosenCorrect ? (
+            <div className="rounded-2xl bg-[#EAF8F2] border border-[#119C72]/35 p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2 text-[#0B5E43]">
+                  <CheckCircle2 className="w-6 h-6 text-[var(--ux-mint)]" />
+                  <div>
+                    <div className="text-base font-extrabold">
+                      Chính xác! Đã gỡ bẫy thành công câu {itemIdx + 1}/{items.length}
+                    </div>
+                    <div className="text-xs">
+                      {savingItem
+                        ? 'Đang lưu tiến độ lên hệ thống...'
+                        : 'Tiến độ và điểm luyện tập đã được ghi nhận.'}
+                    </div>
+                  </div>
+                </div>
+
+                {itemIdx + 1 < items.length ? (
+                  <button
+                    type="button"
+                    onClick={() => setItemIdx(itemIdx + 1)}
+                    className="min-h-[44px] inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-[var(--ux-mint)] hover:brightness-105 text-white text-sm font-extrabold shadow-xs"
+                  >
+                    <span>Sang câu tiếp theo</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={onExit}
+                    className="min-h-[44px] inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-[var(--ux-ink)] hover:bg-[var(--ux-accent)] text-white text-sm font-extrabold shadow-xs"
+                  >
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>
+                      {isWholeTaskCompleted
+                        ? 'Hoàn tất & Về Cổng Học sinh'
+                        : 'Về danh sách bài tập'}
+                    </span>
+                  </button>
+                )}
+              </div>
+
+              {currentItem.audio_script ? (
+                <div className="rounded-xl bg-white border border-emerald-200 p-4 space-y-1.5 text-xs sm:text-sm">
+                  <div className="font-extrabold text-emerald-900">
+                    Audio Script đầy đủ (đã tô sáng câu bằng chứng):
+                  </div>
+                  <div className="text-slate-800 whitespace-pre-line leading-relaxed">
+                    {renderHighlightedScript(
+                      currentItem.audio_script,
+                      currentItem.target_dictation_sentence
+                    )}
+                  </div>
+                </div>
+              ) : null}
+
+              {(currentItem.explanation || currentItem.original_wrong_option) && (
+                <div className="rounded-xl bg-white border border-emerald-200 p-3.5 text-xs sm:text-sm text-slate-700 space-y-1">
+                  {currentItem.original_wrong_option ? (
+                    <div>
+                      <span className="font-bold text-rose-700">
+                        Bẫy lần thi trước ({currentItem.original_wrong_option}):
+                      </span>{' '}
+                      Đáp án chuẩn là <b>{currentItem.correct_option}</b>.
+                    </div>
+                  ) : null}
+                  {currentItem.explanation ? (
+                    <div className="leading-relaxed">{currentItem.explanation}</div>
+                  ) : null}
+                </div>
+              )}
+            </div>
+          ) : null}
+        </div>
+      )}
+    </div>
+  );
+};

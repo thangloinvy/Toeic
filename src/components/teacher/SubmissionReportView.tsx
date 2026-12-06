@@ -7,6 +7,7 @@ import {
   Copy,
   FileSpreadsheet,
   Flag,
+  Headphones,
   Highlighter,
   MessageSquareShare,
   MonitorPlay,
@@ -60,6 +61,10 @@ import { QuickAddVocabDraft, QuickAddVocabModal } from '../vocab/QuickAddVocabMo
 import { ErrorTagBadgesAndActions } from './ErrorTagEditorPopover';
 import { GradingQuestionOptionsPanel } from './GradingQuestionOptionsPanel';
 import { LiveReviewOverlay } from './LiveReviewOverlay';
+import {
+  AssignListeningRedoModal,
+  type ListeningRedoCandidateInput,
+} from './listening-redo/AssignListeningRedoModal';
 import {
   AutoTagOutput,
   autoTagErrorQuestion,
@@ -118,6 +123,7 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
   const [reanalyzingListening, setReanalyzingListening] = useState(false);
   const [zaloModalOpen, setZaloModalOpen] = useState(false);
   const [liveReviewOpen, setLiveReviewOpen] = useState(false);
+  const [listeningRedoModalOpen, setListeningRedoModalOpen] = useState(false);
   const [liveReviewStartIdx, setLiveReviewStartIdx] = useState(0);
   const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({});
   const [quickVocabDraft, setQuickVocabDraft] = useState<QuickAddVocabDraft | null>(null);
@@ -416,6 +422,40 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
     return focus.length > 0 ? focus : diagnostics.rows;
   }, [diagnostics.rows, tableFilter]);
 
+  const wrongListeningCandidates = useMemo<ListeningRedoCandidateInput[]>(() => {
+    const out: ListeningRedoCandidateInput[] = [];
+    for (const row of diagnostics.rows) {
+      const q = row.question;
+      if (q.part > 4) continue;
+      const isWrongOrLucky = !row.answer?.is_correct || Boolean(row.answer?.is_lucky_guess);
+      if (!isWrongOrLucky) continue;
+
+      const groupMates = effectiveQuestions.filter(
+        (m) =>
+          (Boolean(q.group_id) && m.group_id === q.group_id) ||
+          (Boolean(q.audio_url) && m.audio_url === q.audio_url)
+      );
+      const resolvedScript = resolveListeningScript(q, groupMates);
+      out.push({
+        question_id: q.id,
+        question_order: q.order_index || out.length + 1,
+        part: q.part,
+        part_label: `Part ${q.part} · Câu ${q.order_index || out.length + 1}`,
+        audio_url: q.audio_url ?? null,
+        audio_script: resolvedScript.script || q.audio_script || '',
+        passage_text: q.passage_text ?? null,
+        evidence_sentence: q.evidence_sentence ?? null,
+        question_text: q.question_text,
+        options: q.options ?? {},
+        correct_option: q.correct_option,
+        original_wrong_option: row.answer?.selected_option ?? null,
+        explanation: q.explanation ?? null,
+        source_label: q.source_label ?? null,
+      });
+    }
+    return out;
+  }, [diagnostics.rows, effectiveQuestions]);
+
   const zaloText = useMemo(
     () =>
       buildZaloReportText({
@@ -501,6 +541,23 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
           >
             <MonitorPlay className="w-3.5 h-3.5" />
             <span>Chữa bài trực tiếp (Chunking)</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={wrongListeningCandidates.length === 0}
+            onClick={() => setListeningRedoModalOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-extrabold text-white bg-[var(--ux-accent)] hover:opacity-95 disabled:opacity-45 rounded-lg shadow-2xs transition-opacity"
+            title={
+              wrongListeningCandidates.length === 0
+                ? 'Học sinh không có câu Listening sai nào trong bài nộp này'
+                : 'Giao bài Làm lại 2 bước (Chép chính tả câu chốt + Nghe làm lại câu sai)'
+            }
+          >
+            <Headphones className="w-3.5 h-3.5" />
+            <span>
+              Yêu cầu Làm lại Câu Nghe sai ({wrongListeningCandidates.length})
+            </span>
           </button>
 
           <button
@@ -1297,6 +1354,18 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
           onSave={onSaveVocabCard}
         />
       ) : null}
+
+      <AssignListeningRedoModal
+        open={listeningRedoModalOpen}
+        onClose={() => setListeningRedoModalOpen(false)}
+        student={student}
+        defaultTitle={`Làm lại Listening · ${assignment.title}`}
+        track={assignment.track ?? 'toeic'}
+        sourceSubmissionId={submission.id}
+        sourceAssignmentId={assignment.id}
+        candidates={wrongListeningCandidates}
+        onNotify={(m) => onNotify(m)}
+      />
     </div>
   );
 };

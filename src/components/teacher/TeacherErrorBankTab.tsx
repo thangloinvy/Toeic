@@ -11,6 +11,7 @@ import {
   EyeOff,
   FilterX,
   Flame,
+  Headphones,
   MonitorPlay,
   Plus,
   RefreshCw,
@@ -80,6 +81,10 @@ import { ErrorBankReportModal } from './ErrorBankReportModal';
 import { ErrorTagBadgesAndActions } from './ErrorTagEditorPopover';
 import { GradingQuestionOptionsPanel } from './GradingQuestionOptionsPanel';
 import { FilteredEmptyBanner } from './layout/FilteredEmptyBanner';
+import {
+  AssignListeningRedoModal,
+  type ListeningRedoCandidateInput,
+} from './listening-redo/AssignListeningRedoModal';
 
 interface TeacherErrorBankTabProps {
   errorBank: ErrorBankRecord[];
@@ -181,6 +186,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
   const [audioUrlOverrides, setAudioUrlOverrides] = useState<Record<string, string>>({});
   const [githubAssets, setGithubAssets] = useState<GitHubReleaseAsset[]>([]);
   const [reportModalOpen, setReportModalOpen] = useState(false);
+  const [listeningRedoModalOpen, setListeningRedoModalOpen] = useState(false);
   const [bulkScriptModalOpen, setBulkScriptModalOpen] = useState(false);
   const [bulkScriptExamCode, setBulkScriptExamCode] = useState('');
   const [bulkScriptRawText, setBulkScriptRawText] = useState('');
@@ -797,6 +803,83 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
     return 'toeic';
   };
 
+  const listeningRedoCandidatesForActiveStudent = useMemo<
+    ListeningRedoCandidateInput[]
+  >(() => {
+    if (!activeStudent) return [];
+    const pool =
+      selectedIdList.length > 0
+        ? activeStudentErrors.filter(
+            (e) => selectedIdList.includes(e.id) && e.part <= 4
+          )
+        : activeStudentErrors.filter(
+            (e) => e.status !== 'mastered' && e.part <= 4
+          );
+
+    return pool.map((item, idx) => {
+      const overrideScript =
+        scriptOverrides[item.id] !== undefined
+          ? scriptOverrides[item.id]
+          : item.audio_script ?? null;
+      const overrideAudio =
+        audioUrlOverrides[item.id] !== undefined
+          ? audioUrlOverrides[item.id]
+          : item.audio_url ?? null;
+      const crossMedia = resolveQuestionRealAudioAndScript(
+        {
+          id: item.id,
+          question_id: item.question_id,
+          part: item.part,
+          source_label: item.source_label,
+          question_text: item.question_text,
+          audio_url: overrideAudio,
+          audio_script: overrideScript,
+        },
+        workspaceQuestionLookup,
+        githubAssets
+      );
+      const rawScript =
+        overrideScript?.trim() || crossMedia.inheritedScript || null;
+      const effectiveAudioUrl = crossMedia.audioUrl ?? overrideAudio ?? null;
+      const resolved = resolveListeningScript({
+        part: item.part,
+        group_id: item.group_id,
+        question_text: item.question_text,
+        passage_text: item.passage_text,
+        audio_script: rawScript,
+        audio_url: effectiveAudioUrl,
+        explanation: item.explanation,
+        options: item.options,
+      });
+
+      return {
+        question_id: item.question_id || item.id,
+        question_order: idx + 1,
+        part: item.part,
+        part_label: `Part ${item.part} · ${item.source_label || `Câu #${idx + 1}`}`,
+        audio_url: effectiveAudioUrl,
+        audio_script: resolved.script || rawScript || '',
+        passage_text: item.passage_text ?? null,
+        evidence_sentence: item.evidence_sentence ?? null,
+        question_text: item.question_text,
+        options: item.options ?? {},
+        correct_option: item.correct_option,
+        original_wrong_option:
+          item.last_selected_option ?? item.selected_option ?? null,
+        explanation: item.explanation ?? null,
+        source_label: item.source_label ?? null,
+      };
+    });
+  }, [
+    activeStudent,
+    selectedIdList,
+    activeStudentErrors,
+    scriptOverrides,
+    audioUrlOverrides,
+    workspaceQuestionLookup,
+    githubAssets,
+  ]);
+
   const handleBuildPersonalStudentDrill = () => {
     if (!activeStudent) return;
     const picked =
@@ -1283,22 +1366,42 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                 </div>
               </div>
 
-              <button
-                type="button"
-                disabled={studentStatusStats.active === 0}
-                onClick={handleBuildPersonalStudentDrill}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-45 shadow-xs transition-colors"
-              >
-                <Zap className="w-4 h-4" />
-                <span>
-                  Tạo bài Chữa Lỗi riêng cho {activeStudent.name} (
-                  {selectedIdList.length > 0
-                    ? selectedIdList.length
-                    : filtered.filter((f) => f.status !== 'mastered').length ||
-                      studentStatusStats.active}{' '}
-                  câu)
-                </span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={listeningRedoCandidatesForActiveStudent.length === 0}
+                  onClick={() => setListeningRedoModalOpen(true)}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold text-white bg-[var(--ux-accent)] hover:opacity-95 disabled:opacity-45 shadow-xs transition-opacity"
+                  title={
+                    listeningRedoCandidatesForActiveStudent.length === 0
+                      ? 'Học viên chưa có câu Listening yếu (Part 1-4) trong lựa chọn hiện tại'
+                      : 'Giao bài Làm lại 2 bước (Chép chính tả câu chốt + Nghe làm lại câu sai)'
+                  }
+                >
+                  <Headphones className="w-4 h-4" />
+                  <span>
+                    Yêu cầu Làm lại Câu Nghe sai (
+                    {listeningRedoCandidatesForActiveStudent.length})
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={studentStatusStats.active === 0}
+                  onClick={handleBuildPersonalStudentDrill}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-45 shadow-xs transition-colors"
+                >
+                  <Zap className="w-4 h-4" />
+                  <span>
+                    Tạo bài Chữa Lỗi riêng cho {activeStudent.name} (
+                    {selectedIdList.length > 0
+                      ? selectedIdList.length
+                      : filtered.filter((f) => f.status !== 'mastered').length ||
+                        studentStatusStats.active}{' '}
+                    câu)
+                  </span>
+                </button>
+              </div>
             </div>
 
             {studentTopWeaknesses.length > 0 ? (
@@ -2366,6 +2469,22 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
         }}
         onNotify={onNotify}
       />
+
+      {activeStudent ? (
+        <AssignListeningRedoModal
+          open={listeningRedoModalOpen}
+          onClose={() => setListeningRedoModalOpen(false)}
+          student={activeStudent}
+          defaultTitle={`Làm lại Câu Nghe yếu · ${activeStudent.name}`}
+          track={
+            selectedTrack !== 'all' && selectedTrack !== 'speed_reading'
+              ? selectedTrack
+              : 'toeic'
+          }
+          candidates={listeningRedoCandidatesForActiveStudent}
+          onNotify={onNotify}
+        />
+      ) : null}
     </div>
   );
 };

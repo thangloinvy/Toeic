@@ -6,6 +6,7 @@ import {
   Copy,
   FileCheck2,
   Flag,
+  Headphones,
   Inbox,
   LayoutGrid,
   Mic,
@@ -21,6 +22,7 @@ import {
   ClassRecord,
   ErrorBankRecord,
   ErrorTag,
+  ListeningRedoWithSubmission,
   PROGRESS_STATUS_META,
   ScoreCheckpointRecord,
   SpeakingSubmissionRecord,
@@ -40,12 +42,17 @@ import { writingService } from '../../../services/modules/writingService';
 import { speakingService } from '../../../services/modules/speakingService';
 import { structureClinicService } from '../../../services/modules/structureClinicService';
 import { issueReportService } from '../../../services/modules/issueReportService';
+import {
+  listeningRedoService,
+  summarizeListeningRedoStats,
+} from '../../../services/modules/listeningRedoService';
 import { evaluateTaskForClassMatrix } from '../../../services/modules/classTrackService';
 import { buildStudentHubLink } from '../../../utils/routing';
 import { formatScaledScoreLabel } from '../../../utils/examScoringEngine';
 import { AnalyzedAnswerRow } from '../../../utils/reporting';
 import { formatDateVi } from '../../../utils/srs';
 import { ConfirmModal } from '../../ui/ConfirmModal';
+import { Modal } from '../../ui/Modal';
 import { SubmissionReportView } from '../SubmissionReportView';
 import { TeacherIssueReportsPanel } from './TeacherIssueReportsPanel';
 import { FilteredEmptyBanner } from '../layout/FilteredEmptyBanner';
@@ -87,6 +94,7 @@ interface UnifiedGradingInboxProps {
 
 type InboxSkillType =
   | 'exam'
+  | 'listening_redo'
   | 'writing'
   | 'structure_clinic'
   | 'speaking'
@@ -109,6 +117,7 @@ interface UnifiedInboxRow {
   warningLabel?: string | null;
   examSubmissionId?: string;
   examRawStatus?: string;
+  listeningRedoRecord?: ListeningRedoWithSubmission;
 }
 
 const SKILL_BADGE_META: Record<
@@ -116,6 +125,11 @@ const SKILL_BADGE_META: Record<
   { label: string; icon: React.ComponentType<{ className?: string }>; cls: string }
 > = {
   exam: { label: 'Đề thi', icon: FileCheck2, cls: 'bg-slate-100 text-slate-700' },
+  listening_redo: {
+    label: 'Nghe 2 bước',
+    icon: Headphones,
+    cls: 'bg-indigo-50 text-indigo-800',
+  },
   writing: { label: 'Writing', icon: PenTool, cls: 'bg-indigo-50 text-indigo-700' },
   structure_clinic: {
     label: 'Cấu trúc câu',
@@ -188,6 +202,9 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
   );
   const [clinics, setClinics] = useState<StructureClinicRecord[]>([]);
   const [clinicSubs, setClinicSubs] = useState<StructureClinicSubmissionRecord[]>([]);
+  const [listeningRedos, setListeningRedos] = useState<ListeningRedoWithSubmission[]>([]);
+  const [selectedListeningRedo, setSelectedListeningRedo] =
+    useState<ListeningRedoWithSubmission | null>(null);
   const [loadingModules, setLoadingModules] = useState(false);
 
   // Class Matrix selector & anti-overload controls
@@ -201,7 +218,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
     'active' | 'last_14d' | 'last_30d' | 'overdue_or_missing' | 'all'
   >('active');
   const [matrixSkillFilter, setMatrixSkillFilter] = useState<
-    'all' | 'writing_clinic' | 'speaking' | 'speed_reading' | 'exam' | 'reading'
+    'all' | 'writing_clinic' | 'speaking' | 'speed_reading' | 'exam' | 'reading' | 'listening_redo'
   >('all');
   const [matrixSearch, setMatrixSearch] = useState('');
   const [matrixPage, setMatrixPage] = useState(0);
@@ -227,7 +244,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
   const loadModuleSubmissions = useCallback(async () => {
     setLoadingModules(true);
     try {
-      const [wRes, spkRes, srTasks, srAtt, clinicRes] = await Promise.all([
+      const [wRes, spkRes, srTasks, srAtt, clinicRes, lrList] = await Promise.all([
         writingService.fetchTeacherWritingWorkspace(teacherId).catch(() => ({
           tasks: [],
           submissions: [],
@@ -244,6 +261,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
           clinics: [],
           submissions: [],
         })),
+        listeningRedoService.fetchTeacherTasks(teacherId).catch(() => []),
       ]);
       setWritingTasks(wRes.tasks);
       setWritingSubs(wRes.submissions);
@@ -253,6 +271,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
       setSpeedAttempts(srAtt);
       setClinics(clinicRes.clinics);
       setClinicSubs(clinicRes.submissions);
+      setListeningRedos(lrList);
     } finally {
       setLoadingModules(false);
     }
@@ -464,6 +483,32 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
       });
     }
 
+    // 6. Listening 2-Step Redos
+    for (const lr of listeningRedos) {
+      const stu = studentMap.get(lr.task.student_id);
+      if (!stu) continue;
+      const st = summarizeListeningRedoStats(lr);
+      const isDone = lr.task.workflow_status === 'completed';
+      out.push({
+        id: `lr-${lr.task.id}`,
+        skill: 'listening_redo',
+        targetTab: 'submissions',
+        studentId: stu.id,
+        studentName: stu.name,
+        track: lr.task.track || 'toeic',
+        title: lr.task.title,
+        submittedAt: lr.submission?.updated_at || lr.task.created_at,
+        needsGrading: false,
+        status: isDone ? 'completed' : 'needs_redo',
+        scoreLabel: `${st.completedCount}/${st.totalCount} câu · Nghe TB ${st.avgAudioReplays}x · Đúng lần 1 B2: ${st.firstTryCorrectCount}/${st.totalCount}`,
+        warningLabel:
+          st.cleanRetryItemCount > 0
+            ? `${st.cleanRetryItemCount} câu chép lại tự lực`
+            : null,
+        listeningRedoRecord: lr,
+      });
+    }
+
     return out.sort((a, b) => b.submittedAt.localeCompare(a.submittedAt));
   }, [
     workspace.assignments,
@@ -480,6 +525,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
     speedAttempts,
     clinics,
     clinicSubs,
+    listeningRedos,
     studentMap,
   ]);
 
@@ -835,6 +881,43 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
       });
     }
 
+    // 7. Listening 2-Step Redos
+    for (const lr of listeningRedos) {
+      const scope = evaluateTaskForClassMatrix({
+        matrixClass,
+        classMembers: matrixStudents,
+        task: {
+          assignedStudentIds: [lr.task.student_id],
+          track: lr.task.track,
+        },
+        includeIndividualTasks,
+      });
+      if (!scope.includeInMatrix) continue;
+      const st = summarizeListeningRedoStats(lr);
+      const dueMs = lr.task.due_at ? new Date(lr.task.due_at).getTime() : NaN;
+      cols.push({
+        key: `lr-${lr.task.id}`,
+        skill: 'listening_redo',
+        title: lr.task.title,
+        dueAt: lr.task.due_at,
+        createdAt: lr.task.created_at,
+        getCell: (studentId) => {
+          if (studentId !== lr.task.student_id) {
+            return { status: 'not_assigned', label: '', overdue: false };
+          }
+          const status: ClassroomProgressStatus =
+            lr.task.workflow_status === 'completed' ? 'completed' : 'needs_redo';
+          const overdue =
+            !Number.isNaN(dueMs) && nowMs > dueMs && status !== 'completed';
+          return {
+            status,
+            label: `${st.completedCount}/${st.totalCount}`,
+            overdue,
+          };
+        },
+      });
+    }
+
     return cols.sort((a, b) => {
       const ta = new Date(a.dueAt || a.createdAt || 0).getTime();
       const tb = new Date(b.dueAt || b.createdAt || 0).getTime();
@@ -858,6 +941,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
     speedAttempts,
     clinics,
     clinicSubs,
+    listeningRedos,
   ]);
 
   const filteredMatrixColumns = useMemo(() => {
@@ -1133,6 +1217,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
                   count: contextFilteredRows.length,
                 },
                 { id: 'exam', label: 'Đề thi' },
+                { id: 'listening_redo', label: 'Nghe 2 bước' },
                 { id: 'writing', label: 'Writing' },
                 { id: 'structure_clinic', label: 'Cấu trúc câu' },
                 { id: 'speaking', label: 'Speaking' },
@@ -1165,7 +1250,12 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
                     isNew: row.needsGrading,
                     actionLabel: row.needsGrading ? 'Chấm ngay' : 'Xem bài',
                     onAction: () => {
-                      if (row.skill === 'exam' && row.examSubmissionId) {
+                      if (
+                        row.skill === 'listening_redo' &&
+                        row.listeningRedoRecord
+                      ) {
+                        setSelectedListeningRedo(row.listeningRedoRecord);
+                      } else if (row.skill === 'exam' && row.examSubmissionId) {
                         setSelectedExamSubmissionId(row.examSubmissionId);
                         if (row.examRawStatus === 'submitted') {
                           void onMarkReviewed(row.examSubmissionId);
@@ -1299,6 +1389,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
                   <option value="speaking">Speaking</option>
                   <option value="speed_reading">Đọc nhanh</option>
                   <option value="exam">Đề thi</option>
+                  <option value="listening_redo">Làm lại Listening (2 bước)</option>
                   <option value="reading">Đọc mở rộng</option>
                 </select>
 
@@ -1478,6 +1569,122 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
         confirmLabel="Xóa bài nộp"
         variant="danger"
       />
+
+      {/* Detail Modal for Listening 2-Step Redo */}
+      <Modal
+        open={Boolean(selectedListeningRedo)}
+        onClose={() => setSelectedListeningRedo(null)}
+        title={selectedListeningRedo?.task.title ?? 'Chi tiết Làm lại Listening'}
+        subtitle={
+          selectedListeningRedo
+            ? `Học viên: ${
+                studentMap.get(selectedListeningRedo.task.student_id)?.name ??
+                'Học sinh'
+              }`
+            : undefined
+        }
+        maxWidthClass="max-w-3xl"
+      >
+        {selectedListeningRedo ? (
+          <div className="space-y-3">
+            {(() => {
+              const st = summarizeListeningRedoStats(selectedListeningRedo);
+              return (
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                    <div className="text-slate-500">Hoàn thành</div>
+                    <div className="text-base font-extrabold text-slate-900 mt-0.5 tabular-nums">
+                      {st.completedCount}/{st.totalCount} câu
+                    </div>
+                  </div>
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                    <div className="text-slate-500">Nghe lại TB</div>
+                    <div className="text-base font-extrabold text-[var(--ux-accent)] mt-0.5 tabular-nums">
+                      {st.avgAudioReplays} lượt/câu
+                    </div>
+                  </div>
+                  <div className="p-3 rounded-xl bg-amber-50 border border-amber-200">
+                    <div className="text-amber-800">Chép lại tự lực</div>
+                    <div className="text-base font-extrabold text-amber-950 mt-0.5 tabular-nums">
+                      {st.cleanRetryItemCount} câu
+                    </div>
+                  </div>
+                  <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
+                    <div className="text-emerald-800">Đúng lần 1 B2</div>
+                    <div className="text-base font-extrabold text-emerald-950 mt-0.5 tabular-nums">
+                      {st.firstTryCorrectCount}/{st.totalCount} câu
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
+
+            <div className="space-y-2.5 max-h-[55vh] overflow-y-auto pr-1">
+              {selectedListeningRedo.task.items.map((item, idx) => {
+                const prog =
+                  selectedListeningRedo.submission?.item_progress?.[
+                    item.question_id
+                  ];
+                const done = Boolean(prog?.step1_passed && prog?.step2_passed);
+                return (
+                  <div
+                    key={`${item.question_id}-${idx}`}
+                    className={`rounded-xl border p-3.5 space-y-1.5 text-xs ${
+                      done
+                        ? 'bg-emerald-50/40 border-emerald-200'
+                        : 'bg-white border-slate-200'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-extrabold text-slate-900">
+                        {item.part_label}
+                      </span>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {prog ? (
+                          <>
+                            <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-bold tabular-nums">
+                              Nghe {prog.audio_replay_count}x
+                            </span>
+                            {(prog.clean_retry_count ?? 0) > 0 ? (
+                              <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 font-bold">
+                                Vòng chép lại tự lực ({prog.clean_retry_count}x)
+                              </span>
+                            ) : null}
+                            <span
+                              className={`px-2 py-0.5 rounded-full font-bold ${
+                                prog.step2_first_try_correct
+                                  ? 'bg-emerald-100 text-emerald-800'
+                                  : 'bg-indigo-100 text-indigo-800'
+                              }`}
+                            >
+                              {prog.step2_first_try_correct
+                                ? 'Đúng ngay lần 1 Bước 2'
+                                : `Bước 2: ${prog.step2_attempts} lần chọn`}
+                            </span>
+                          </>
+                        ) : (
+                          <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 font-bold">
+                            Chưa làm xong
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="text-slate-600">
+                      <b>Câu chốt:</b> {item.target_dictation_sentence}
+                    </div>
+                    {prog?.final_typed_sentence ? (
+                      <div className="text-slate-800 bg-white px-2.5 py-1.5 rounded-lg border border-slate-200">
+                        <b>HS đã gõ:</b> {prog.final_typed_sentence}
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        ) : null}
+      </Modal>
     </div>
   );
 };

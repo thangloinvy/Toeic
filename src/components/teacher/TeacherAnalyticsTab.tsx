@@ -5,6 +5,7 @@ import {
   Copy,
   Edit3,
   FileSpreadsheet,
+  Headphones,
   MessageSquareShare,
   Mic,
   PenTool,
@@ -37,6 +38,7 @@ import {
   SpeakingNoteCategory,
   SpeakingSubmissionRecord,
   SpeedReadingAttemptRecord,
+  ListeningRedoWithSubmission,
   StudentRecord,
   TRACK_META,
   ToeicPart,
@@ -47,6 +49,10 @@ import {
 import { speedReadingService } from '../../services/modules/speedReadingService';
 import { writingService } from '../../services/modules/writingService';
 import { speakingService } from '../../services/modules/speakingService';
+import {
+  listeningRedoService,
+  summarizeListeningRedoStats,
+} from '../../services/modules/listeningRedoService';
 import { SpeedReadingProgressChart } from '../speed-reading/SpeedReadingProgressChart';
 import {
   buildStudentOverallZaloReport,
@@ -140,6 +146,9 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
   const [speakingSubmissions, setSpeakingSubmissions] = useState<
     SpeakingSubmissionRecord[]
   >([]);
+  const [listeningRedos, setListeningRedos] = useState<
+    ListeningRedoWithSubmission[]
+  >([]);
 
   const student =
     workspace.students.find((s) => s.id === selectedStudentId) ?? visibleDefaultPool[0];
@@ -149,6 +158,7 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
       setSpeedReadingAttempts([]);
       setWritingSubmissions([]);
       setSpeakingSubmissions([]);
+      setListeningRedos([]);
       return;
     }
     let active = true;
@@ -175,6 +185,14 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
       })
       .catch(() => {
         if (active) setSpeakingSubmissions([]);
+      });
+    listeningRedoService
+      .fetchStudentRedos(student.id)
+      .then((list) => {
+        if (active) setListeningRedos(list);
+      })
+      .catch(() => {
+        if (active) setListeningRedos([]);
       });
     return () => {
       active = false;
@@ -773,6 +791,62 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Listening Redo 2-Step Remediation Summary */}
+      {student ? (
+        <div className="print-break-inside-avoid bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Headphones className="w-4 h-4 text-[var(--ux-accent)]" />
+              <h3 className="text-sm font-bold text-slate-900">
+                Làm lại Listening (2 Bước: Chép câu chốt + Chọn lại đáp án) — {student.name}
+              </h3>
+            </div>
+            <span className="text-xs text-slate-500 font-semibold">
+              {listeningRedos.length} phiếu đã giao
+            </span>
+          </div>
+
+          {listeningRedos.length === 0 ? (
+            <p className="text-xs text-slate-500">
+              Học viên chưa được giao phiếu Làm lại Câu Nghe sai nào. Thầy/Cô có thể bấm nút &ldquo;Yêu cầu Làm lại Câu Nghe sai&rdquo; trong Kho Câu yếu hoặc khi Chấm bài.
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {listeningRedos.map((lr) => {
+                const st = summarizeListeningRedoStats(lr);
+                const done = lr.task.workflow_status === 'completed';
+                return (
+                  <div
+                    key={lr.task.id}
+                    className="rounded-xl border border-slate-200 bg-slate-50/60 p-3.5 space-y-1.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-extrabold text-slate-900 truncate">
+                        {lr.task.title}
+                      </span>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                          done
+                            ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                            : 'bg-amber-50 text-amber-900 border border-amber-200'
+                        }`}
+                      >
+                        {st.completedCount}/{st.totalCount} câu
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap gap-3 text-[11px] text-slate-600">
+                      <span>Nghe TB: <b>{st.avgAudioReplays}x</b>/câu</span>
+                      <span>Chép lại tự lực: <b>{st.cleanRetryItemCount}</b> câu</span>
+                      <span>Đúng ngay lần 1 B2: <b>{st.firstTryCorrectCount}/{st.totalCount}</b></span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      ) : null}
 
       {/* Speed Reading Dual-Axis Chart (WPM & Comprehension %) */}
       {student ? (

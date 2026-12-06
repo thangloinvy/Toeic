@@ -11,6 +11,7 @@ import {
   Flame,
   Gamepad2,
   GraduationCap,
+  Headphones,
   KeyRound,
   Layers,
   LayoutGrid,
@@ -38,11 +39,13 @@ import { structureClinicService } from '../../services/modules/structureClinicSe
 import { speakingService } from '../../services/modules/speakingService';
 import { speedReadingService } from '../../services/modules/speedReadingService';
 import { issueReportService } from '../../services/modules/issueReportService';
+import { listeningRedoService } from '../../services/modules/listeningRedoService';
 import {
   ASSIGNMENT_TYPE_LABELS,
   AssignmentTrack,
   ErrorBankRecord,
   ISSUE_MODULE_LABELS,
+  ListeningRedoWithSubmission,
   PROGRESS_STATUS_META,
   QuestionIssueReportRecord,
   SpeedReadingAttemptRecord,
@@ -68,6 +71,8 @@ import {
 import {
   LucianAccountMenu,
   LucianAccountMenuItem,
+  LucianAnnouncementItem,
+  LucianAnnouncementPill,
   LucianBentoMiniBar,
   LucianBentoTrackBar,
   LucianElasticTabItem,
@@ -112,6 +117,11 @@ const StudentSpeakingPortal = React.lazy(() =>
     default: m.StudentSpeakingPortal,
   }))
 );
+const StudentListeningRedoPlayer = React.lazy(() =>
+  import('./listening-redo/StudentListeningRedoPlayer').then((m) => ({
+    default: m.StudentListeningRedoPlayer,
+  }))
+);
 import { StudentDailyReflexCards } from './StudentDailyReflexCards';
 import { StudentCockpitSidebar } from './StudentCockpitSidebar';
 
@@ -135,6 +145,11 @@ const COCKPIT_KIND_META: Record<
     icon: React.ComponentType<{ className?: string }>;
   }
 > = {
+  listening_redo: {
+    label: 'Nghe 2 bước (Redo)',
+    badgeClass: 'bg-indigo-50 text-indigo-800 border-indigo-200/80',
+    icon: Headphones,
+  },
   exam: {
     label: 'Đề thi',
     badgeClass: 'bg-indigo-50 text-indigo-800 border-indigo-200/80',
@@ -240,6 +255,10 @@ const TASK_KIND_BADGE_META: Record<
   UnifiedStudentTaskKind,
   { label: string; badgeClass: string }
 > = {
+  listening_redo: {
+    label: 'Làm lại Listening',
+    badgeClass: 'bg-indigo-50 text-indigo-800 border-indigo-200',
+  },
   exam: {
     label: 'Bài thi / Đề',
     badgeClass: 'bg-indigo-50 text-indigo-800 border-indigo-200',
@@ -355,6 +374,9 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   const [speedAttempts, setSpeedAttempts] = useState<SpeedReadingAttemptRecord[]>([]);
   const [readingBooks, setReadingBooks] = useState<StudentReadingBookSummary[]>([]);
   const [studentIssueReports, setStudentIssueReports] = useState<QuestionIssueReportRecord[]>([]);
+  const [listeningRedos, setListeningRedos] = useState<ListeningRedoWithSubmission[]>([]);
+  const [activeListeningRedo, setActiveListeningRedo] =
+    useState<ListeningRedoWithSubmission | null>(null);
 
   const loadUnifiedExtras = useCallback(
     async (pinToUse: string, stuId?: string | null) => {
@@ -381,9 +403,10 @@ export const StudentHub: React.FC<StudentHubProps> = ({
           studentId: stuId,
         }),
         stuId ? issueReportService.listStudentReports(stuId) : Promise.resolve([]),
+        stuId ? listeningRedoService.fetchStudentRedos(stuId) : Promise.resolve([]),
       ]);
 
-      const [writingRes, clinicRes, speakingRes, speedRes, readingRes, issueRes] = results;
+      const [writingRes, clinicRes, speakingRes, speedRes, readingRes, issueRes, lrRes] = results;
 
       if (writingRes.status === 'fulfilled' && writingRes.value) {
         setWritingTasks(Array.isArray(writingRes.value.tasks) ? writingRes.value.tasks : []);
@@ -444,6 +467,12 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         setStudentIssueReports(issueRes.value);
       } else {
         setStudentIssueReports([]);
+      }
+
+      if (lrRes.status === 'fulfilled' && Array.isArray(lrRes.value)) {
+        setListeningRedos(lrRes.value);
+      } else {
+        setListeningRedos([]);
       }
     },
     [isPreviewMode]
@@ -625,6 +654,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         speedTasks,
         speedAttempts,
         readingBooks,
+        listeningRedos,
       }),
     [
       publishedAssignments,
@@ -634,7 +664,13 @@ export const StudentHub: React.FC<StudentHubProps> = ({
       speedTasks,
       speedAttempts,
       readingBooks,
+      listeningRedos,
     ]
+  );
+
+  const pendingListeningRedos = useMemo(
+    () => listeningRedos.filter((r) => r.task.workflow_status !== 'completed'),
+    [listeningRedos]
   );
 
   const activeTracks: StudentTrackId[] = useMemo(() => {
@@ -672,6 +708,14 @@ export const StudentHub: React.FC<StudentHubProps> = ({
 
   const handleOpenUnifiedTask = useCallback(
     (task: UnifiedStudentTask) => {
+      if (task.kind === 'listening_redo' && task.targetId) {
+        const match =
+          listeningRedos.find((r) => r.task.id === task.targetId) ?? null;
+        if (match) {
+          setActiveListeningRedo(match);
+        }
+        return;
+      }
       if (task.kind === 'exam' && task.examCode) {
         onOpenExam(task.examCode, { preview: isPreviewMode });
         return;
@@ -701,7 +745,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         setActiveTab('reading');
       }
     },
-    [isPreviewMode, onOpenExam]
+    [isPreviewMode, onOpenExam, listeningRedos]
   );
 
   const handleCardsUpdated = useCallback((nextCards: VocabCardRecord[]) => {
@@ -1629,13 +1673,42 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         } ${
           activeTab === 'writing'
             ? 'max-w-[1380px] px-0 pt-0'
-            : activeSelfPractice
+            : activeSelfPractice || activeListeningRedo
               ? 'max-w-[1360px] px-4 sm:px-6 pt-7'
               : 'max-w-6xl px-4 sm:px-6 pt-7'
         }`}
       >
 
-        {activeTab === 'insights' ? (
+        {activeListeningRedo ? (
+          <StudentErrorBoundary key="listening-redo" scope="Làm lại Listening 2 bước" compact>
+            <Suspense
+              fallback={
+                <div className="lucian-card p-10 text-center text-sm text-[var(--ux-muted)]">
+                  Đang mở Phòng Làm lại Listening (2 Bước)...
+                </div>
+              }
+            >
+              <StudentListeningRedoPlayer
+                initialRecord={activeListeningRedo}
+                studentId={hubData.student.id}
+                studentName={hubData.student.name}
+                isPreviewMode={isPreviewMode}
+                onExit={() => {
+                  setActiveListeningRedo(null);
+                  void loadUnifiedExtras(activePin, hubData.student.id);
+                  void loadWeaknessProfile(activePin, hubData.student.id);
+                }}
+                onRecordUpdated={(updated) => {
+                  setActiveListeningRedo(updated);
+                  setListeningRedos((prev) =>
+                    prev.map((r) => (r.task.id === updated.task.id ? updated : r))
+                  );
+                }}
+                onNotify={onNotify}
+              />
+            </Suspense>
+          </StudentErrorBoundary>
+        ) : activeTab === 'insights' ? (
           <StudentErrorBoundary key="insights" scope="Phân tích điểm yếu" compact>
             {activeSelfPractice ? (
             <SelfPracticeDrill
@@ -2066,6 +2139,29 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                   )}
                 </p>
               </div>
+
+              {/* Announcement Pill for Pending 2-Step Listening Redos */}
+              {pendingListeningRedos.length > 0 ? (
+                <div className="max-w-xl">
+                  <LucianAnnouncementPill
+                    items={pendingListeningRedos.map(
+                      (lr): LucianAnnouncementItem => {
+                        const done = lr.submission?.completed_count ?? 0;
+                        const total =
+                          lr.submission?.total_count || lr.task.items.length;
+                        return {
+                          id: `lr-pill-${lr.task.id}`,
+                          tag: 'Làm lại Listening',
+                          text: `${lr.task.title} (${done}/${total} câu · 2 bước)`,
+                          actionLabel: 'Làm ngay',
+                          tone: 'warn',
+                          onAction: () => setActiveListeningRedo(lr),
+                        };
+                      }
+                    )}
+                  />
+                </div>
+              ) : null}
 
               {/* 2-Column Asymmetric Focus Cockpit */}
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 items-start">
