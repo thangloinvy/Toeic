@@ -39,22 +39,26 @@ export const StudentTrackProfileModal: React.FC<StudentTrackProfileModalProps> =
   const [activeTracks, setActiveTracks] = useState<StudentTrackId[]>(['toeic']);
   const [selectedClassIds, setSelectedClassIds] = useState<string[]>([]);
 
-  // Track-specific goals
-  const [toeicL, setToeicL] = useState(250);
-  const [toeicR, setToeicR] = useState(200);
-  const [toeicTarget, setToeicTarget] = useState(650);
+  // Track-specific goals (nullable baseline & current so real students never get fake scores)
+  const [toeicBaseline, setToeicBaseline] = useState<string>('');
+  const [toeicCurrent, setToeicCurrent] = useState<string>('');
+  const [toeicL, setToeicL] = useState<string>('');
+  const [toeicR, setToeicR] = useState<string>('');
+  const [toeicTarget, setToeicTarget] = useState(600);
 
-  const [ieltsCurrent, setIeltsCurrent] = useState(5.0);
+  const [ieltsBaseline, setIeltsBaseline] = useState<string>('');
+  const [ieltsCurrent, setIeltsCurrent] = useState<string>('');
   const [ieltsTarget, setIeltsTarget] = useState(6.5);
-  const [ieltsL, setIeltsL] = useState(5.5);
-  const [ieltsR, setIeltsR] = useState(5.5);
-  const [ieltsW, setIeltsW] = useState(5.0);
-  const [ieltsS, setIeltsS] = useState(5.0);
+  const [ieltsL, setIeltsL] = useState<string>('');
+  const [ieltsR, setIeltsR] = useState<string>('');
+  const [ieltsW, setIeltsW] = useState<string>('');
+  const [ieltsS, setIeltsS] = useState<string>('');
 
-  const [thptCurrent, setThptCurrent] = useState(6.5);
+  const [thptBaseline, setThptBaseline] = useState<string>('');
+  const [thptCurrent, setThptCurrent] = useState<string>('');
   const [thptTarget, setThptTarget] = useState(8.5);
 
-  const [commLevel, setCommLevel] = useState('A2 (Cơ bản)');
+  const [commLevel, setCommLevel] = useState('A2/B1');
   const [commGoal, setCommGoal] = useState('Phản xạ giao tiếp công sở');
 
   const [saving, setSaving] = useState(false);
@@ -76,39 +80,74 @@ export const StudentTrackProfileModal: React.FC<StudentTrackProfileModalProps> =
       setSelectedClassIds(memberClassIds);
 
       const tt = student.track_targets ?? {};
-      setToeicL(tt.toeic?.current_l ?? student.current_listening ?? 250);
-      setToeicR(tt.toeic?.current_r ?? student.current_reading ?? 200);
-      setToeicTarget(tt.toeic?.target ?? student.target_score ?? 650);
+      const bs = student.baseline_scores ?? {};
+      const cs = student.current_scores ?? {};
 
-      setIeltsCurrent(tt.ielts?.current_overall ?? 5.0);
+      const legacyToeicTotal =
+        (student.current_listening ?? 0) + (student.current_reading ?? 0);
+      const resolvedToeicCur =
+        cs.toeic ??
+        (tt.toeic?.current_l !== undefined || tt.toeic?.current_r !== undefined
+          ? (tt.toeic?.current_l ?? 0) + (tt.toeic?.current_r ?? 0)
+          : legacyToeicTotal > 0
+            ? legacyToeicTotal
+            : null);
+
+      setToeicBaseline(bs.toeic != null ? String(bs.toeic) : '');
+      setToeicCurrent(resolvedToeicCur != null && resolvedToeicCur > 0 ? String(resolvedToeicCur) : '');
+      setToeicL(
+        tt.toeic?.current_l != null
+          ? String(tt.toeic.current_l)
+          : student.current_listening > 0
+            ? String(student.current_listening)
+            : ''
+      );
+      setToeicR(
+        tt.toeic?.current_r != null
+          ? String(tt.toeic.current_r)
+          : student.current_reading > 0
+            ? String(student.current_reading)
+            : ''
+      );
+      setToeicTarget(tt.toeic?.target ?? student.target_score ?? 600);
+
+      setIeltsBaseline(bs.ielts != null ? String(bs.ielts) : '');
+      const curIelts = cs.ielts ?? tt.ielts?.current_overall ?? null;
+      setIeltsCurrent(curIelts != null && curIelts > 0 ? String(curIelts) : '');
       setIeltsTarget(tt.ielts?.target_overall ?? 6.5);
-      setIeltsL(tt.ielts?.listening ?? 5.5);
-      setIeltsR(tt.ielts?.reading ?? 5.5);
-      setIeltsW(tt.ielts?.writing ?? 5.0);
-      setIeltsS(tt.ielts?.speaking ?? 5.0);
+      setIeltsL(tt.ielts?.listening != null ? String(tt.ielts.listening) : '');
+      setIeltsR(tt.ielts?.reading != null ? String(tt.ielts.reading) : '');
+      setIeltsW(tt.ielts?.writing != null ? String(tt.ielts.writing) : '');
+      setIeltsS(tt.ielts?.speaking != null ? String(tt.ielts.speaking) : '');
 
-      setThptCurrent(tt.thptqg?.current_score ?? 6.5);
+      setThptBaseline(bs.thptqg != null ? String(bs.thptqg) : '');
+      const curThpt = cs.thptqg ?? tt.thptqg?.current_score ?? null;
+      setThptCurrent(curThpt != null && curThpt > 0 ? String(curThpt) : '');
       setThptTarget(tt.thptqg?.target_score ?? 8.5);
 
-      setCommLevel(tt.communication?.current_level ?? 'A2 (Cơ bản)');
+      setCommLevel(tt.communication?.current_level ?? 'A2/B1');
       setCommGoal(tt.communication?.target_goal ?? 'Phản xạ giao tiếp công sở');
     } else {
       setName('');
       setPinCode(String(Math.floor(1000 + Math.random() * 9000)));
       setActiveTracks(['toeic']);
       setSelectedClassIds([]);
-      setToeicL(250);
-      setToeicR(200);
-      setToeicTarget(650);
-      setIeltsCurrent(5.0);
+      setToeicBaseline('');
+      setToeicCurrent('');
+      setToeicL('');
+      setToeicR('');
+      setToeicTarget(600);
+      setIeltsBaseline('');
+      setIeltsCurrent('');
       setIeltsTarget(6.5);
-      setIeltsL(5.5);
-      setIeltsR(5.5);
-      setIeltsW(5.0);
-      setIeltsS(5.0);
-      setThptCurrent(6.5);
+      setIeltsL('');
+      setIeltsR('');
+      setIeltsW('');
+      setIeltsS('');
+      setThptBaseline('');
+      setThptCurrent('');
       setThptTarget(8.5);
-      setCommLevel('A2 (Cơ bản)');
+      setCommLevel('A2/B1');
       setCommGoal('Phản xạ giao tiếp công sở');
     }
   }, [open, student, classMembers]);
@@ -137,27 +176,57 @@ export const StudentTrackProfileModal: React.FC<StudentTrackProfileModalProps> =
 
     setSaving(true);
     try {
+      const parseNullableNum = (val: string): number | null => {
+        if (!val.trim()) return null;
+        const n = Number(val);
+        return Number.isFinite(n) ? n : null;
+      };
+
+      const baselineScores: Partial<Record<StudentTrackId, number | null>> = {};
+      const currentScores: Partial<Record<StudentTrackId, number | null>> = {};
       const trackTargets: TrackTargets = {};
+
+      const tBase = parseNullableNum(toeicBaseline);
+      const tCurInput = parseNullableNum(toeicCurrent);
+      const tL = parseNullableNum(toeicL);
+      const tR = parseNullableNum(toeicR);
+      const tEffectiveCur =
+        tCurInput ?? (tL !== null || tR !== null ? (tL ?? 0) + (tR ?? 0) : null);
+      const persistL =
+        tL ?? (tEffectiveCur !== null ? Math.round(tEffectiveCur / 2 / 5) * 5 : 0);
+      const persistR =
+        tR ?? (tEffectiveCur !== null ? Math.max(0, tEffectiveCur - persistL) : 0);
+
       if (activeTracks.includes('toeic')) {
+        if (tBase !== null) baselineScores.toeic = tBase;
+        if (tEffectiveCur !== null) currentScores.toeic = tEffectiveCur;
         trackTargets.toeic = {
-          current_l: toeicL,
-          current_r: toeicR,
+          ...(tL !== null ? { current_l: tL } : {}),
+          ...(tR !== null ? { current_r: tR } : {}),
           target: toeicTarget,
         };
       }
       if (activeTracks.includes('ielts')) {
+        const iBase = parseNullableNum(ieltsBaseline);
+        const iCur = parseNullableNum(ieltsCurrent);
+        if (iBase !== null) baselineScores.ielts = iBase;
+        if (iCur !== null) currentScores.ielts = iCur;
         trackTargets.ielts = {
-          current_overall: ieltsCurrent,
+          ...(iCur !== null ? { current_overall: iCur } : {}),
           target_overall: ieltsTarget,
-          listening: ieltsL,
-          reading: ieltsR,
-          writing: ieltsW,
-          speaking: ieltsS,
+          ...(parseNullableNum(ieltsL) !== null ? { listening: parseNullableNum(ieltsL)! } : {}),
+          ...(parseNullableNum(ieltsR) !== null ? { reading: parseNullableNum(ieltsR)! } : {}),
+          ...(parseNullableNum(ieltsW) !== null ? { writing: parseNullableNum(ieltsW)! } : {}),
+          ...(parseNullableNum(ieltsS) !== null ? { speaking: parseNullableNum(ieltsS)! } : {}),
         };
       }
       if (activeTracks.includes('thptqg')) {
+        const thBase = parseNullableNum(thptBaseline);
+        const thCur = parseNullableNum(thptCurrent);
+        if (thBase !== null) baselineScores.thptqg = thBase;
+        if (thCur !== null) currentScores.thptqg = thCur;
         trackTargets.thptqg = {
-          current_score: thptCurrent,
+          ...(thCur !== null ? { current_score: thCur } : {}),
           target_score: thptTarget,
         };
       }
@@ -172,11 +241,13 @@ export const StudentTrackProfileModal: React.FC<StudentTrackProfileModalProps> =
         id: student?.id,
         name,
         pin_code: pinCode,
-        current_listening: toeicL,
-        current_reading: toeicR,
+        current_listening: persistL,
+        current_reading: persistR,
         target_score: toeicTarget,
         active_tracks: activeTracks,
         track_targets: trackTargets,
+        baseline_scores: baselineScores,
+        current_scores: currentScores,
         is_demo_account: student?.is_demo_account ?? false,
       });
 
@@ -312,43 +383,45 @@ export const StudentTrackProfileModal: React.FC<StudentTrackProfileModalProps> =
         {/* Dynamic Goal Blocks */}
         <div className="space-y-3 pt-1">
           {activeTracks.includes('toeic') && (
-            <div className="p-3 rounded-xl border border-blue-200 bg-blue-50/50 space-y-2">
+            <div className="p-3 rounded-xl border border-blue-200 bg-blue-50/50 space-y-2.5">
               <div className="flex items-center gap-1.5 text-xs font-semibold text-blue-900">
                 <Target className="w-3.5 h-3.5" />
                 Mục tiêu TOEIC (Thang 990)
               </div>
               <div className="grid grid-cols-3 gap-2.5">
                 <div>
-                  <label className="block text-[11px] text-slate-600 mb-0.5">
-                    Listening hiện tại
+                  <label className="block text-[11px] font-medium text-slate-600 mb-0.5">
+                    Điểm đầu vào (Baseline)
                   </label>
                   <input
                     type="number"
                     min={0}
-                    max={495}
+                    max={990}
                     step={5}
-                    value={toeicL}
-                    onChange={(e) => setToeicL(Number(e.target.value) || 0)}
-                    className="w-full px-2.5 py-1.5 text-sm bg-white border border-blue-200 rounded-lg"
+                    placeholder="Chưa test"
+                    value={toeicBaseline}
+                    onChange={(e) => setToeicBaseline(e.target.value)}
+                    className="w-full px-2.5 py-1.5 text-sm bg-white border border-blue-200 rounded-lg tabular-nums"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] text-slate-600 mb-0.5">
-                    Reading hiện tại
+                  <label className="block text-[11px] font-medium text-slate-600 mb-0.5">
+                    Điểm hiện tại
                   </label>
                   <input
                     type="number"
                     min={0}
-                    max={495}
+                    max={990}
                     step={5}
-                    value={toeicR}
-                    onChange={(e) => setToeicR(Number(e.target.value) || 0)}
-                    className="w-full px-2.5 py-1.5 text-sm bg-white border border-blue-200 rounded-lg"
+                    placeholder="Chưa có"
+                    value={toeicCurrent}
+                    onChange={(e) => setToeicCurrent(e.target.value)}
+                    className="w-full px-2.5 py-1.5 text-sm bg-white border border-blue-200 rounded-lg tabular-nums"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] text-slate-600 mb-0.5">
-                    Mục tiêu tổng
+                  <label className="block text-[11px] font-medium text-slate-600 mb-0.5">
+                    Điểm mục tiêu (Target)
                   </label>
                   <input
                     type="number"
@@ -357,7 +430,39 @@ export const StudentTrackProfileModal: React.FC<StudentTrackProfileModalProps> =
                     step={5}
                     value={toeicTarget}
                     onChange={(e) => setToeicTarget(Number(e.target.value) || 0)}
-                    className="w-full px-2.5 py-1.5 text-sm bg-white border border-blue-200 rounded-lg"
+                    className="w-full px-2.5 py-1.5 text-sm bg-white border border-blue-200 rounded-lg tabular-nums"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-2.5 pt-1 border-t border-blue-100">
+                <div>
+                  <label className="block text-[10.5px] text-slate-500 mb-0.5">
+                    Listening hiện tại (tuỳ chọn)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={495}
+                    step={5}
+                    placeholder="0"
+                    value={toeicL}
+                    onChange={(e) => setToeicL(e.target.value)}
+                    className="w-full px-2.5 py-1 text-xs bg-white border border-blue-200/70 rounded-lg tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10.5px] text-slate-500 mb-0.5">
+                    Reading hiện tại (tuỳ chọn)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={495}
+                    step={5}
+                    placeholder="0"
+                    value={toeicR}
+                    onChange={(e) => setToeicR(e.target.value)}
+                    className="w-full px-2.5 py-1 text-xs bg-white border border-blue-200/70 rounded-lg tabular-nums"
                   />
                 </div>
               </div>
@@ -365,29 +470,45 @@ export const StudentTrackProfileModal: React.FC<StudentTrackProfileModalProps> =
           )}
 
           {activeTracks.includes('ielts') && (
-            <div className="p-3 rounded-xl border border-rose-200 bg-rose-50/50 space-y-2">
+            <div className="p-3 rounded-xl border border-rose-200 bg-rose-50/50 space-y-2.5">
               <div className="flex items-center gap-1.5 text-xs font-semibold text-rose-900">
                 <Target className="w-3.5 h-3.5" />
                 Mục tiêu IELTS (Band 0.0 - 9.0)
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-6 gap-2">
+              <div className="grid grid-cols-3 gap-2.5">
                 <div>
-                  <label className="block text-[11px] text-slate-600 mb-0.5">
-                    Hiện tại
+                  <label className="block text-[11px] font-medium text-slate-600 mb-0.5">
+                    Điểm đầu vào (Baseline)
                   </label>
                   <input
                     type="number"
                     min={0}
                     max={9}
                     step={0.5}
-                    value={ieltsCurrent}
-                    onChange={(e) => setIeltsCurrent(Number(e.target.value) || 0)}
-                    className="w-full px-2 py-1.5 text-sm bg-white border border-rose-200 rounded-lg"
+                    placeholder="VD: 4.5"
+                    value={ieltsBaseline}
+                    onChange={(e) => setIeltsBaseline(e.target.value)}
+                    className="w-full px-2.5 py-1.5 text-sm bg-white border border-rose-200 rounded-lg tabular-nums"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] text-slate-600 mb-0.5">
-                    Target
+                  <label className="block text-[11px] font-medium text-slate-600 mb-0.5">
+                    Điểm hiện tại
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={9}
+                    step={0.5}
+                    placeholder="VD: 5.0"
+                    value={ieltsCurrent}
+                    onChange={(e) => setIeltsCurrent(e.target.value)}
+                    className="w-full px-2.5 py-1.5 text-sm bg-white border border-rose-200 rounded-lg tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-0.5">
+                    Điểm mục tiêu (Target)
                   </label>
                   <input
                     type="number"
@@ -396,55 +517,61 @@ export const StudentTrackProfileModal: React.FC<StudentTrackProfileModalProps> =
                     step={0.5}
                     value={ieltsTarget}
                     onChange={(e) => setIeltsTarget(Number(e.target.value) || 0)}
-                    className="w-full px-2 py-1.5 text-sm bg-white border border-rose-200 rounded-lg"
+                    className="w-full px-2.5 py-1.5 text-sm bg-white border border-rose-200 rounded-lg tabular-nums"
                   />
                 </div>
+              </div>
+              <div className="grid grid-cols-4 gap-2 pt-1 border-t border-rose-100">
                 <div>
-                  <label className="block text-[11px] text-slate-600 mb-0.5">L</label>
+                  <label className="block text-[10.5px] text-slate-500 mb-0.5">L</label>
                   <input
                     type="number"
                     min={0}
                     max={9}
                     step={0.5}
+                    placeholder="—"
                     value={ieltsL}
-                    onChange={(e) => setIeltsL(Number(e.target.value) || 0)}
-                    className="w-full px-2 py-1.5 text-sm bg-white border border-rose-200 rounded-lg"
+                    onChange={(e) => setIeltsL(e.target.value)}
+                    className="w-full px-2 py-1 text-xs bg-white border border-rose-200/70 rounded-lg"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] text-slate-600 mb-0.5">R</label>
+                  <label className="block text-[10.5px] text-slate-500 mb-0.5">R</label>
                   <input
                     type="number"
                     min={0}
                     max={9}
                     step={0.5}
+                    placeholder="—"
                     value={ieltsR}
-                    onChange={(e) => setIeltsR(Number(e.target.value) || 0)}
-                    className="w-full px-2 py-1.5 text-sm bg-white border border-rose-200 rounded-lg"
+                    onChange={(e) => setIeltsR(e.target.value)}
+                    className="w-full px-2 py-1 text-xs bg-white border border-rose-200/70 rounded-lg"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] text-slate-600 mb-0.5">W</label>
+                  <label className="block text-[10.5px] text-slate-500 mb-0.5">W</label>
                   <input
                     type="number"
                     min={0}
                     max={9}
                     step={0.5}
+                    placeholder="—"
                     value={ieltsW}
-                    onChange={(e) => setIeltsW(Number(e.target.value) || 0)}
-                    className="w-full px-2 py-1.5 text-sm bg-white border border-rose-200 rounded-lg"
+                    onChange={(e) => setIeltsW(e.target.value)}
+                    className="w-full px-2 py-1 text-xs bg-white border border-rose-200/70 rounded-lg"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] text-slate-600 mb-0.5">S</label>
+                  <label className="block text-[10.5px] text-slate-500 mb-0.5">S</label>
                   <input
                     type="number"
                     min={0}
                     max={9}
                     step={0.5}
+                    placeholder="—"
                     value={ieltsS}
-                    onChange={(e) => setIeltsS(Number(e.target.value) || 0)}
-                    className="w-full px-2 py-1.5 text-sm bg-white border border-rose-200 rounded-lg"
+                    onChange={(e) => setIeltsS(e.target.value)}
+                    className="w-full px-2 py-1 text-xs bg-white border border-rose-200/70 rounded-lg"
                   />
                 </div>
               </div>
@@ -457,33 +584,49 @@ export const StudentTrackProfileModal: React.FC<StudentTrackProfileModalProps> =
                 <Target className="w-3.5 h-3.5" />
                 Mục tiêu THPT Quốc gia (Thang 10)
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-3 gap-2.5">
                 <div>
-                  <label className="block text-[11px] text-slate-600 mb-0.5">
+                  <label className="block text-[11px] font-medium text-slate-600 mb-0.5">
+                    Điểm đầu vào (Baseline)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={10}
+                    step={0.25}
+                    placeholder="Chưa có"
+                    value={thptBaseline}
+                    onChange={(e) => setThptBaseline(e.target.value)}
+                    className="w-full px-2.5 py-1.5 text-sm bg-white border border-emerald-200 rounded-lg tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-0.5">
                     Điểm hiện tại
                   </label>
                   <input
                     type="number"
                     min={0}
                     max={10}
-                    step={0.2}
+                    step={0.25}
+                    placeholder="Chưa có"
                     value={thptCurrent}
-                    onChange={(e) => setThptCurrent(Number(e.target.value) || 0)}
-                    className="w-full px-2.5 py-1.5 text-sm bg-white border border-emerald-200 rounded-lg"
+                    onChange={(e) => setThptCurrent(e.target.value)}
+                    className="w-full px-2.5 py-1.5 text-sm bg-white border border-emerald-200 rounded-lg tabular-nums"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] text-slate-600 mb-0.5">
-                    Điểm mục tiêu
+                  <label className="block text-[11px] font-medium text-slate-600 mb-0.5">
+                    Điểm mục tiêu (Target)
                   </label>
                   <input
                     type="number"
                     min={0}
                     max={10}
-                    step={0.2}
+                    step={0.25}
                     value={thptTarget}
                     onChange={(e) => setThptTarget(Number(e.target.value) || 0)}
-                    className="w-full px-2.5 py-1.5 text-sm bg-white border border-emerald-200 rounded-lg"
+                    className="w-full px-2.5 py-1.5 text-sm bg-white border border-emerald-200 rounded-lg tabular-nums"
                   />
                 </div>
               </div>

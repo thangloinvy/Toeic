@@ -195,6 +195,7 @@ export interface StructureClinicRecord {
   target_class_ids: string[];
   assigned_student_ids: string[];
   teacher_personal_note?: string | null;
+  student_personal_notes?: Record<string, string>;
   due_at?: string | null;
   created_at: string;
   updated_at?: string;
@@ -269,6 +270,7 @@ export interface UpsertStructureClinicInput {
   target_class_ids: string[];
   assigned_student_ids: string[];
   teacher_personal_note?: string | null;
+  student_personal_notes?: Record<string, string>;
   due_at?: string | null;
 }
 

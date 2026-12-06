@@ -15,6 +15,7 @@ export interface LucianBentoMiniBar {
   value: number;
   max: number;
   display: string;
+  tooltip?: string;
 }
 
 export interface LucianBentoVocabChip {

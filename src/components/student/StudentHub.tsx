@@ -74,7 +74,6 @@ import {
   LucianAnnouncementItem,
   LucianAnnouncementPill,
   LucianBentoMiniBar,
-  LucianBentoTrackBar,
   LucianElasticTabItem,
   LucianElasticTabs,
   LucianKanbanBoard,
@@ -124,6 +123,7 @@ const StudentListeningRedoPlayer = React.lazy(() =>
 );
 import { StudentDailyReflexCards } from './StudentDailyReflexCards';
 import { StudentCockpitSidebar } from './StudentCockpitSidebar';
+import type { StudentGoalTrackItem } from './StudentGoalProgressCard';
 
 export type StudentHubTabId =
   | 'assignments'
@@ -644,26 +644,96 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     return map;
   }, [publishedAssignments]);
 
+  const enrolledClassIdSet = useMemo(
+    () => new Set((hubData?.classes ?? []).map((c) => c.id)),
+    [hubData?.classes]
+  );
+
+  const isScopedToCurrentStudent = useCallback(
+    (item: {
+      status?: string | null;
+      target_class_ids?: string[] | null;
+      assigned_student_ids?: string[] | null;
+    }) => {
+      const sid = hubData?.student?.id;
+      if (!sid) return false;
+      if (item.status && item.status !== 'published' && !isPreviewMode) {
+        return false;
+      }
+      const targets = item.target_class_ids ?? [];
+      const assigned = item.assigned_student_ids ?? [];
+      if (targets.length === 0 && assigned.length === 0) {
+        return isPreviewMode;
+      }
+      return (
+        assigned.includes(sid) || targets.some((cid) => enrolledClassIdSet.has(cid))
+      );
+    },
+    [hubData?.student?.id, enrolledClassIdSet, isPreviewMode]
+  );
+
+  const scopedWritingTasks = useMemo(
+    () => writingTasks.filter((w) => isScopedToCurrentStudent(w)),
+    [writingTasks, isScopedToCurrentStudent]
+  );
+
+  const scopedStructureClinics = useMemo(() => {
+    const sid = hubData?.student?.id;
+    if (!sid) return [];
+    return structureClinics
+      .filter((sc) => isScopedToCurrentStudent(sc))
+      .map((sc) => ({
+        ...sc,
+        teacher_personal_note:
+          sc.student_personal_notes?.[sid]?.trim() ||
+          sc.teacher_personal_note ||
+          null,
+      }));
+  }, [structureClinics, hubData?.student?.id, isScopedToCurrentStudent]);
+
+  const scopedSpeakingTasks = useMemo(
+    () => speakingTasks.filter((sp) => isScopedToCurrentStudent(sp)),
+    [speakingTasks, isScopedToCurrentStudent]
+  );
+
+  const scopedSpeedTasks = useMemo(
+    () => speedTasks.filter((st) => isScopedToCurrentStudent(st)),
+    [speedTasks, isScopedToCurrentStudent]
+  );
+
+  const scopedReadingBooks = useMemo(
+    () =>
+      readingBooks.filter((rb) =>
+        isScopedToCurrentStudent({
+          status: rb.book.status,
+          target_class_ids:
+            (rb.book as { target_class_ids?: string[] }).target_class_ids ?? [],
+          assigned_student_ids: rb.book.assigned_student_ids ?? [],
+        })
+      ),
+    [readingBooks, isScopedToCurrentStudent]
+  );
+
   const unifiedSummary = useMemo(
     () =>
       buildUnifiedStudentTasks({
         assignments: publishedAssignments,
-        writingTasks,
-        structureClinics,
-        speakingTasks,
-        speedTasks,
+        writingTasks: scopedWritingTasks,
+        structureClinics: scopedStructureClinics,
+        speakingTasks: scopedSpeakingTasks,
+        speedTasks: scopedSpeedTasks,
         speedAttempts,
-        readingBooks,
+        readingBooks: scopedReadingBooks,
         listeningRedos,
       }),
     [
       publishedAssignments,
-      writingTasks,
-      structureClinics,
-      speakingTasks,
-      speedTasks,
+      scopedWritingTasks,
+      scopedStructureClinics,
+      scopedSpeakingTasks,
+      scopedSpeedTasks,
       speedAttempts,
-      readingBooks,
+      scopedReadingBooks,
       listeningRedos,
     ]
   );
@@ -680,6 +750,12 @@ export const StudentHub: React.FC<StudentHubProps> = ({
 
   const hasToeicTrack = activeTracks.includes('toeic');
   const enrolledClasses = hubData?.classes ?? [];
+
+  useEffect(() => {
+    if (activeTracks.length <= 1 && trackFilter !== 'all') {
+      setTrackFilter('all');
+    }
+  }, [activeTracks.length, trackFilter]);
 
   const availableTaskTracks = useMemo(() => {
     const set = new Set<AssignmentTrack>();
@@ -800,76 +876,120 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   }, []);
 
   const currentTotalScore =
+    (typeof hubData?.student?.current_scores?.toeic === 'number'
+      ? hubData.student.current_scores.toeic
+      : null) ??
     (hubData?.student?.current_listening ?? 0) + (hubData?.student?.current_reading ?? 0);
-  const targetScore = Math.max(100, hubData?.student?.target_score ?? 600);
-  const progressPercent = Math.min(
-    100,
-    Math.max(8, Math.round((currentTotalScore / targetScore) * 100))
-  );
 
-  const bentoTrackBars: LucianBentoTrackBar[] = useMemo(() => {
+  const cumulativeAccuracyPct = useMemo(() => {
+    let correct = 0;
+    let total = 0;
+    for (const a of publishedAssignments) {
+      const s = a.latest_submission;
+      if (!s || !s.score_total) continue;
+      correct += s.score_correct;
+      total += s.score_total;
+    }
+    return total > 0 ? Math.round((correct / total) * 100) : null;
+  }, [publishedAssignments]);
+
+  const bentoGoalTracks: StudentGoalTrackItem[] = useMemo(() => {
     if (!hubData) return [];
-    const bars: LucianBentoTrackBar[] = [];
-    if (hasToeicTrack) {
-      bars.push({
-        id: 'toeic',
-        label: 'TOEIC 2 Kỹ năng',
-        currentLabel: String(currentTotalScore),
-        targetLabel: String(hubData.student.target_score ?? 600),
-        percent: progressPercent,
-        accentHex: '#6A57F2',
-      });
-    }
-    if (activeTracks.includes('ielts') && hubData.student.track_targets?.ielts) {
-      const cur = Number(hubData.student.track_targets.ielts.current_overall ?? 5);
-      const tgt = Number(hubData.student.track_targets.ielts.target_overall ?? 7);
-      bars.push({
-        id: 'ielts',
-        label: 'IELTS Overall',
-        currentLabel: String(hubData.student.track_targets.ielts.current_overall ?? '—'),
-        targetLabel: String(hubData.student.track_targets.ielts.target_overall ?? '—'),
-        percent: tgt > 0 ? Math.round((cur / tgt) * 100) : 60,
-        accentHex: '#D93A55',
-      });
-    }
-    if (activeTracks.includes('thptqg') && hubData.student.track_targets?.thptqg) {
-      const cur = Number(hubData.student.track_targets.thptqg.current_score ?? 6);
-      const tgt = Number(hubData.student.track_targets.thptqg.target_score ?? 9);
-      bars.push({
-        id: 'thptqg',
-        label: 'THPT Quốc Gia',
-        currentLabel: String(hubData.student.track_targets.thptqg.current_score ?? '—'),
-        targetLabel: `${hubData.student.track_targets.thptqg.target_score ?? '—'}/10`,
-        percent: tgt > 0 ? Math.round((cur / tgt) * 100) : 65,
-        accentHex: '#119C72',
-      });
-    }
-    if (bars.length === 0) {
-      bars.push({
-        id: 'overall-tasks',
-        label: 'Tiến độ nhiệm vụ',
-        currentLabel: `${unifiedSummary.completedCount} bài`,
-        targetLabel: `${unifiedSummary.totalCount} bài`,
-        percent:
-          unifiedSummary.totalCount > 0
-            ? Math.round(
-                (unifiedSummary.completedCount / unifiedSummary.totalCount) * 100
-              )
-            : 100,
-      });
-    }
-    return bars;
-  }, [
-    hubData,
-    activeTracks,
-    hasToeicTrack,
-    currentTotalScore,
-    progressPercent,
-    unifiedSummary.completedCount,
-    unifiedSummary.totalCount,
-  ]);
+    const stu = hubData.student;
 
-  const bentoRecentBars: LucianBentoMiniBar[] = useMemo(() => {
+    const items: StudentGoalTrackItem[] = [];
+    if (hasToeicTrack) {
+      const toeicBaseline =
+        typeof stu.baseline_scores?.toeic === 'number' && stu.baseline_scores.toeic > 0
+          ? stu.baseline_scores.toeic
+          : null;
+      const toeicCurrent =
+        typeof stu.current_scores?.toeic === 'number' && stu.current_scores.toeic > 0
+          ? stu.current_scores.toeic
+          : currentTotalScore > 0
+            ? currentTotalScore
+            : null;
+      const toeicTarget = stu.target_score > 0 ? stu.target_score : 600;
+      items.push({
+        id: 'toeic',
+        track: 'toeic',
+        label: 'TOEIC 2 Kỹ năng',
+        shortLabel: 'TOEIC',
+        unit: 'đ',
+        baseline: toeicBaseline,
+        current: toeicCurrent,
+        target: toeicTarget,
+        targetDisplay: String(toeicTarget),
+      });
+    }
+
+    if (activeTracks.includes('ielts')) {
+      const ieltsBaseline =
+        typeof stu.baseline_scores?.ielts === 'number' && stu.baseline_scores.ielts > 0
+          ? stu.baseline_scores.ielts
+          : null;
+      const rawCurrent =
+        typeof stu.current_scores?.ielts === 'number'
+          ? stu.current_scores.ielts
+          : stu.track_targets?.ielts?.current_overall ?? null;
+      const ieltsCurrent = rawCurrent && rawCurrent > 0 ? rawCurrent : null;
+      const ieltsTarget = stu.track_targets?.ielts?.target_overall ?? 6.5;
+      items.push({
+        id: 'ielts',
+        track: 'ielts',
+        label: 'IELTS Overall',
+        shortLabel: 'IELTS',
+        unit: ' Band',
+        baseline: ieltsBaseline,
+        current: ieltsCurrent,
+        target: ieltsTarget > 0 ? ieltsTarget : null,
+        targetDisplay: ieltsTarget > 0 ? ieltsTarget.toFixed(1) : '7.0',
+      });
+    }
+
+    if (activeTracks.includes('thptqg')) {
+      const thptBaseline =
+        typeof stu.baseline_scores?.thptqg === 'number' && stu.baseline_scores.thptqg > 0
+          ? stu.baseline_scores.thptqg
+          : null;
+      const rawCurrent =
+        typeof stu.current_scores?.thptqg === 'number'
+          ? stu.current_scores.thptqg
+          : stu.track_targets?.thptqg?.current_score ?? null;
+      const thptCurrent = rawCurrent && rawCurrent > 0 ? rawCurrent : null;
+      const thptTarget = stu.track_targets?.thptqg?.target_score ?? 8.5;
+      items.push({
+        id: 'thptqg',
+        track: 'thptqg',
+        label: 'THPT Quốc Gia',
+        shortLabel: 'THPT QG',
+        unit: 'đ',
+        baseline: thptBaseline,
+        current: thptCurrent,
+        target: thptTarget > 0 ? thptTarget : null,
+        targetDisplay: `${thptTarget > 0 ? thptTarget.toFixed(1) : '8.5'}/10`,
+      });
+    }
+
+    if (activeTracks.includes('communication') && stu.track_targets?.communication) {
+      items.push({
+        id: 'communication',
+        track: 'communication',
+        label: 'Giao tiếp thực chiến',
+        shortLabel: 'Giao tiếp',
+        unit: '',
+        baseline: null,
+        current: null,
+        target: null,
+        targetDisplay: stu.track_targets.communication.target_goal || 'Phản xạ tự nhiên',
+        currentLevelText: stu.track_targets.communication.current_level,
+      });
+    }
+
+    return items;
+  }, [hubData, activeTracks, hasToeicTrack, currentTotalScore]);
+
+  const practiceRecentBars: LucianBentoMiniBar[] = useMemo(() => {
     const bars: LucianBentoMiniBar[] = [];
     for (const a of publishedAssignments) {
       const s = a.latest_submission;
@@ -880,19 +1000,22 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         value: pct,
         max: 100,
         display: `${pct}%`,
+        tooltip: `${a.title} (${a.code}) · Đúng ${s.score_correct}/${s.score_total} câu (${pct}%)`,
       });
-      if (bars.length >= 4) break;
-    }
-    for (const att of speedAttempts.slice(0, Math.max(0, 5 - bars.length))) {
-      bars.push({
-        label: 'WPM',
-        value: att.wpm_score ?? 150,
-        max: 350,
-        display: `${att.wpm_score ?? 0}`,
-      });
+      if (bars.length >= 6) break;
     }
     return bars;
-  }, [publishedAssignments, speedAttempts]);
+  }, [publishedAssignments]);
+
+  const speedWpmBars: LucianBentoMiniBar[] = useMemo(() => {
+    return speedAttempts.slice(0, 6).map((att, idx) => ({
+      label: `Lượt ${idx + 1}`,
+      value: att.wpm_score ?? 150,
+      max: 350,
+      display: `${att.wpm_score ?? 0}`,
+      tooltip: `Đọc nhanh · ${att.wpm_score ?? 0} WPM`,
+    }));
+  }, [speedAttempts]);
 
   const bentoVocabChips = useMemo(() => {
     const cards = hubData?.vocab_cards ?? [];
@@ -1510,7 +1633,9 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         {hasToeicTrack && (
           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-emerald-800 tabular-nums">
             <Target className="w-3 h-3 text-emerald-600" />
-            TOEIC {currentTotalScore}/{hubData.student.target_score}
+            {currentTotalScore > 0
+              ? `TOEIC ${currentTotalScore}/${hubData.student.target_score}`
+              : `Đích TOEIC ${hubData.student.target_score}`}
           </span>
         )}
         {activeTracks.includes('ielts') && hubData.student.track_targets?.ielts && (
@@ -2178,7 +2303,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                         />
                       ) : null}
 
-                      {(availableTaskTracks.length > 1 || activeTracks.length > 1) && (
+                      {activeTracks.length > 1 && (
                         <LucianElasticTabs
                           size="sm"
                           items={trackFilterTabs}
@@ -2369,8 +2494,12 @@ export const StudentHub: React.FC<StudentHubProps> = ({
 
                 {/* Right Column (4/12): Sticky Goal, Mini Chart & Compact Teacher Feedback */}
                 <StudentCockpitSidebar
-                  trackBars={bentoTrackBars}
-                  recentBars={bentoRecentBars}
+                  goalTracks={bentoGoalTracks}
+                  completedTasksCount={unifiedSummary.completedCount}
+                  totalTasksCount={unifiedSummary.totalCount}
+                  cumulativeAccuracyPct={cumulativeAccuracyPct}
+                  recentBars={practiceRecentBars}
+                  speedBars={speedWpmBars}
                   feedbackItems={feedbackTimelineItems}
                   onOpenInsights={() => setActiveTab('insights')}
                 />

@@ -11,6 +11,46 @@ export const DEMO_TEACHER_ACCOUNT = {
 };
 
 export const INITIAL_DEMO_SNAPSHOT: WorkspaceSnapshot = {
+  classes: [
+    {
+      id: 'cls-toeic-600',
+      name: 'Toeic 600',
+      primary_track: 'toeic',
+      supported_tracks: ['toeic'],
+      color: 'indigo',
+      is_archived: false,
+      created_at: '2026-11-10T08:30:00.000Z',
+    },
+    {
+      id: 'cls-phuc-ngoc',
+      name: 'PHÚC & NGỌC',
+      primary_track: 'ielts',
+      supported_tracks: ['ielts'],
+      color: 'rose',
+      is_archived: false,
+      created_at: '2026-11-10T08:35:00.000Z',
+    },
+  ],
+  classMembers: [
+    {
+      id: 'cm-demo-01',
+      class_id: 'cls-toeic-600',
+      student_id: 'stu-01',
+      joined_at: '2026-11-10T09:00:00.000Z',
+    },
+    {
+      id: 'cm-demo-02',
+      class_id: 'cls-toeic-600',
+      student_id: 'stu-02',
+      joined_at: '2026-11-12T09:00:00.000Z',
+    },
+    {
+      id: 'cm-demo-03',
+      class_id: 'cls-phuc-ngoc',
+      student_id: 'stu-03',
+      joined_at: '2026-11-15T09:00:00.000Z',
+    },
+  ],
   students: [
     {
       id: 'stu-01',
@@ -19,7 +59,43 @@ export const INITIAL_DEMO_SNAPSHOT: WorkspaceSnapshot = {
       current_listening: 325,
       current_reading: 190,
       target_score: 600,
+      active_tracks: ['toeic'],
+      baseline_scores: { toeic: 460 },
+      current_scores: { toeic: 515 },
+      track_targets: {
+        toeic: { current_l: 325, current_r: 190, target: 600 },
+      },
       created_at: '2026-11-10T09:00:00.000Z',
+    },
+    {
+      id: 'stu-02',
+      name: 'Huy',
+      pin_code: '6002',
+      current_listening: 0,
+      current_reading: 0,
+      target_score: 600,
+      active_tracks: ['toeic'],
+      baseline_scores: {},
+      current_scores: {},
+      track_targets: {
+        toeic: { target: 600 },
+      },
+      created_at: '2026-11-12T09:00:00.000Z',
+    },
+    {
+      id: 'stu-03',
+      name: 'Phúc',
+      pin_code: '7003',
+      current_listening: 0,
+      current_reading: 0,
+      target_score: 600,
+      active_tracks: ['ielts'],
+      baseline_scores: { ielts: 5.0 },
+      current_scores: { ielts: 5.5 },
+      track_targets: {
+        ielts: { current_overall: 5.5, target_overall: 6.5 },
+      },
+      created_at: '2026-11-15T09:00:00.000Z',
     },
   ],
   checkpoints: [
@@ -68,9 +144,11 @@ export const INITIAL_DEMO_SNAPSHOT: WorkspaceSnapshot = {
       type: 'micro_homework',
       status: 'published',
       folder_id: 'fld-w1',
+      student_id: null,
       time_limit_minutes: 15,
       show_result_immediately: true,
-      student_id: 'stu-01',
+      target_class_ids: ['cls-toeic-600'],
+      assigned_student_ids: ['stu-01', 'stu-02'],
       created_at: '2026-12-01T08:00:00.000Z',
     },
     {
@@ -668,7 +746,7 @@ export const INITIAL_DEMO_SNAPSHOT: WorkspaceSnapshot = {
       played_at: '2026-12-02T20:22:00.000Z',
     },
   ],
-  readingBooks: [ELLIS_SEED.book],
+  readingBooks: [{ ...ELLIS_SEED.book, assigned_student_ids: ['stu-01'] }],
   readingSections: ELLIS_SEED.sections,
   readingActivities: ELLIS_SEED.activities,
   readingSubmissions: [],

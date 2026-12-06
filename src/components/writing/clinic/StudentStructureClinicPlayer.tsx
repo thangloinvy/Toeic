@@ -656,6 +656,11 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
     ? PROGRESS_STATUS_META[existingSub.workflow_status]
     : null;
 
+  const resolvedPersonalNote =
+    clinic.student_personal_notes?.[student.id]?.trim() ||
+    clinic.teacher_personal_note?.trim() ||
+    '';
+
   return (
     <div className="student-portal-root max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-10 pt-7 pb-20 relative">
       <div className="lg:grid lg:grid-cols-12 lg:gap-8 lg:items-start space-y-6 lg:space-y-0">
@@ -748,7 +753,7 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
           </div>
 
           {/* Mobile-Only Teacher Personal Note Coaching Card (< 1024px) */}
-          {clinic.teacher_personal_note ? (
+          {resolvedPersonalNote ? (
             <div className="lg:hidden bg-[#FFFDF7] border border-amber-200/90 rounded-2xl p-4 sm:p-5 flex items-start gap-3.5 shadow-2xs">
               <div className="w-9 h-9 rounded-xl bg-amber-100 border border-amber-200 text-amber-800 flex items-center justify-center shrink-0 mt-0.5">
                 <GraduationCap className="w-4 h-4" aria-hidden="true" />
@@ -758,7 +763,7 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                   Lời nhắn từ Thầy/Cô
                 </div>
                 <p className="text-[15px] leading-relaxed text-[var(--ux-ink)] font-medium">
-                  {clinic.teacher_personal_note}
+                  {resolvedPersonalNote}
                 </p>
               </div>
             </div>
@@ -1767,7 +1772,7 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
         {/* ===================== RIGHT STICKY COMPANION COLUMN (4 COLS) ===================== */}
         <aside className="lg:col-span-4 lg:sticky lg:top-24 space-y-5">
           {/* Card 1: Teacher Personal Coaching Note (Desktop Sidebar) */}
-          {clinic.teacher_personal_note ? (
+          {resolvedPersonalNote ? (
             <div className="hidden lg:block bg-[#FFFDF7] border border-amber-200/90 rounded-2xl p-5 shadow-2xs space-y-3">
               <div className="flex items-center gap-3">
                 <div className="w-9 h-9 rounded-xl bg-amber-100 border border-amber-200 text-amber-800 flex items-center justify-center shrink-0">
@@ -1783,7 +1788,7 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                 </div>
               </div>
               <p className="text-[15px] leading-relaxed text-[var(--ux-ink)] font-medium">
-                {clinic.teacher_personal_note}
+                {resolvedPersonalNote}
               </p>
             </div>
           ) : null}

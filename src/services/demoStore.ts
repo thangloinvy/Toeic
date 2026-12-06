@@ -281,6 +281,12 @@ export function loadDemoSnapshot(): WorkspaceSnapshot {
       readingSubmissions: Array.isArray(parsed.readingSubmissions)
         ? parsed.readingSubmissions
         : [],
+      classes: Array.isArray(parsed.classes)
+        ? parsed.classes
+        : structuredClone(INITIAL_DEMO_SNAPSHOT.classes ?? []),
+      classMembers: Array.isArray(parsed.classMembers)
+        ? parsed.classMembers
+        : structuredClone(INITIAL_DEMO_SNAPSHOT.classMembers ?? []),
     };
   } catch {
     const fallback = structuredClone(INITIAL_DEMO_SNAPSHOT);
@@ -782,6 +788,8 @@ export function importDemoSnapshotJson(raw: string): WorkspaceSnapshot {
     readingSections: Array.isArray(parsed.readingSections) ? parsed.readingSections : [],
     readingActivities: Array.isArray(parsed.readingActivities) ? parsed.readingActivities : [],
     readingSubmissions: Array.isArray(parsed.readingSubmissions) ? parsed.readingSubmissions : [],
+    classes: Array.isArray(parsed.classes) ? parsed.classes : [],
+    classMembers: Array.isArray(parsed.classMembers) ? parsed.classMembers : [],
   };
   saveDemoSnapshot(normalized);
   return normalized;
@@ -796,12 +804,37 @@ function buildDemoStudentHubPayload(
     throw new Error('Không tìm thấy hồ sơ học sinh.');
   }
 
+  const studentClassIds = new Set(
+    (snap.classMembers ?? [])
+      .filter((cm) => cm.student_id === student.id)
+      .map((cm) => cm.class_id)
+  );
+  const classes = (snap.classes ?? [])
+    .filter((c) => !c.is_archived && studentClassIds.has(c.id))
+    .map((c) => ({
+      id: c.id,
+      name: c.name,
+      primary_track: c.primary_track,
+      color: c.color,
+    }));
+
+  const submittedAssignIds = new Set(
+    snap.submissions
+      .filter((s) => s.student_id === student.id)
+      .map((s) => s.assignment_id)
+  );
+
   const publishedAssignments: StudentHubAssignmentItem[] = snap.assignments
-    .filter(
-      (a) =>
-        (a.status ?? 'published') === 'published' &&
-        (!a.student_id || a.student_id === student.id)
-    )
+    .filter((a) => {
+      if ((a.status ?? 'published') !== 'published') return false;
+      const isDirectStudent = a.student_id === student.id;
+      const isInStudentList = (a.assigned_student_ids ?? []).includes(student.id);
+      const isInStudentClass = (a.target_class_ids ?? []).some((cid) =>
+        studentClassIds.has(cid)
+      );
+      const hasSubmitted = submittedAssignIds.has(a.id);
+      return isDirectStudent || isInStudentList || isInStudentClass || hasSubmitted;
+    })
     .sort((a, b) => b.created_at.localeCompare(a.created_at))
     .map((a) => {
       const qCount = snap.questions.filter((q) => q.assignment_id === a.id).length;
@@ -816,6 +849,8 @@ function buildDemoStudentHubPayload(
         title: a.title,
         type: a.type,
         status: a.status ?? 'published',
+        track: a.track ?? 'toeic',
+        due_at: a.due_at ?? null,
         time_limit_minutes: a.time_limit_minutes,
         show_result_immediately: a.show_result_immediately,
         question_count: qCount,
@@ -853,7 +888,13 @@ function buildDemoStudentHubPayload(
       current_listening: student.current_listening,
       current_reading: student.current_reading,
       target_score: student.target_score,
+      active_tracks: student.active_tracks,
+      track_targets: student.track_targets,
+      baseline_scores: student.baseline_scores,
+      current_scores: student.current_scores,
+      is_demo_account: student.is_demo_account,
     },
+    classes,
     assignments: publishedAssignments,
     vocab_cards: vocabCards,
     pending_vocab_cards: pendingVocabCards,
@@ -1016,9 +1057,13 @@ export function demoGradeStudentVocabCard(
 // EXTENSIVE READING — DEMO SANDBOX STORE
 // ============================================================================
 
-function isBookAssignedToStudent(book: ReadingBookRecord, studentId: string): boolean {
+function isBookAssignedToStudent(
+  book: ReadingBookRecord,
+  studentId: string,
+  submittedBookIds?: ReadonlySet<string>
+): boolean {
   const assigned = book.assigned_student_ids ?? [];
-  return assigned.length === 0 || assigned.includes(studentId);
+  return assigned.includes(studentId) || Boolean(submittedBookIds?.has(book.id));
 }
 
 export function demoGetStudentReadingBooks(
@@ -1034,11 +1079,12 @@ export function demoGetStudentReadingBooks(
     throw new Error('Mã PIN học sinh không chính xác.');
   }
 
+  const allSubs = (snap.readingSubmissions ?? []).filter((sub) => sub.student_id === student.id);
+  const submittedBookIds = new Set(allSubs.map((sub) => sub.book_id));
   const books = (snap.readingBooks ?? []).filter(
-    (b) => b.status === 'published' && isBookAssignedToStudent(b, student.id)
+    (b) => b.status === 'published' && isBookAssignedToStudent(b, student.id, submittedBookIds)
   );
   const allSections = snap.readingSections ?? [];
-  const allSubs = (snap.readingSubmissions ?? []).filter((sub) => sub.student_id === student.id);
 
   return books.map((book) => {
     const bSections = allSections.filter((s) => s.book_id === book.id);

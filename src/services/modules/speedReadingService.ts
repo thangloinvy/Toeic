@@ -90,7 +90,7 @@ export const SAMPLE_SPEED_READING_TASKS: SpeedReadingTaskRecord[] = [
       },
     ],
     target_class_ids: [],
-    assigned_student_ids: [],
+    assigned_student_ids: ['stu-01'],
     allow_self_practice: true,
     due_at: null,
     created_at: new Date().toISOString(),
@@ -273,14 +273,34 @@ export const speedReadingService = {
     options?: { isPreview?: boolean; studentId?: string | null }
   ): Promise<StudentSpeedReadingHubPayload> {
     if (!isLiveSupabase()) {
+      const { loadDemoSnapshot } = await import('../demoStore');
+      const snap = loadDemoSnapshot();
+      const cleanPin = pinCode.trim().toUpperCase();
+      const stu =
+        (options?.studentId
+          ? snap.students.find((s) => s.id === options.studentId)
+          : undefined) ??
+        snap.students.find((s) => s.pin_code.trim().toUpperCase() === cleanPin);
+      const stuId = stu?.id ?? options?.studentId ?? '';
+      const clsSet = new Set(
+        (snap.classMembers ?? [])
+          .filter((cm) => cm.student_id === stuId)
+          .map((cm) => cm.class_id)
+      );
+      const assigned = SAMPLE_SPEED_READING_TASKS.filter(
+        (t) =>
+          t.status === 'published' &&
+          ((t.assigned_student_ids ?? []).includes(stuId) ||
+            (t.target_class_ids ?? []).some((cid) => clsSet.has(cid)))
+      );
       return {
         student: {
-          id: options?.studentId ?? 'demo-student',
-          name: 'Học sinh Demo',
-          is_demo_account: true,
+          id: stuId || 'demo-student',
+          name: stu?.name ?? 'Học sinh Demo',
+          is_demo_account: stu?.is_demo_account ?? true,
         },
-        assigned_tasks: SAMPLE_SPEED_READING_TASKS,
-        self_practice_tasks: SAMPLE_SPEED_READING_TASKS,
+        assigned_tasks: assigned,
+        self_practice_tasks: assigned,
         attempts: [],
       };
     }

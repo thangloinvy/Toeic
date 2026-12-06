@@ -24,6 +24,7 @@ import {
   StudentRecord,
   StudentTrackId,
   TRACK_META,
+  TrackTargets,
   WorkspaceSnapshot,
   getClassColorOption,
 } from '../../../types';
@@ -106,6 +107,15 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
   const [sClassIds, setSClassIds] = useState<string[]>([]);
   const [sActiveTracks, setSActiveTracks] = useState<StudentTrackId[]>(['toeic']);
   const [sTargetScore, setSTargetScore] = useState(600);
+  const [sBaselineByTrack, setSBaselineByTrack] = useState<
+    Partial<Record<StudentTrackId, string>>
+  >({});
+  const [sCurrentByTrack, setSCurrentByTrack] = useState<
+    Partial<Record<StudentTrackId, string>>
+  >({});
+  const [sTargetByTrack, setSTargetByTrack] = useState<
+    Partial<Record<StudentTrackId, string>>
+  >({ toeic: '600', ielts: '6.5', thptqg: '8.5' });
   const [savingSingleStudent, setSavingSingleStudent] = useState(false);
 
   // 10-Second Bulk Add Students
@@ -372,6 +382,9 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
         : ['toeic'];
     setSActiveTracks(defaultTracks);
     setSTargetScore(600);
+    setSBaselineByTrack({});
+    setSCurrentByTrack({});
+    setSTargetByTrack({ toeic: '600', ielts: '6.5', thptqg: '8.5' });
     setSingleStudentModalOpen(true);
   };
 
@@ -383,15 +396,57 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
     }
     setSavingSingleStudent(true);
     try {
+      const parsedBaseline: Partial<Record<StudentTrackId, number | null>> = {};
+      const parsedCurrent: Partial<Record<StudentTrackId, number | null>> = {};
+      const parsedTargets: TrackTargets = {};
+      const effTracks = sActiveTracks.length > 0 ? sActiveTracks : (['toeic'] as StudentTrackId[]);
+
+      const parseNum = (v?: string): number | null => {
+        if (!v || !v.trim()) return null;
+        const n = Number(v);
+        return Number.isFinite(n) ? n : null;
+      };
+
+      for (const tr of effTracks) {
+        const bVal = parseNum(sBaselineByTrack[tr]);
+        const cVal = parseNum(sCurrentByTrack[tr]);
+        const tVal = parseNum(sTargetByTrack[tr]);
+        if (bVal !== null) parsedBaseline[tr] = bVal;
+        if (cVal !== null) parsedCurrent[tr] = cVal;
+        if (tr === 'toeic') {
+          parsedTargets.toeic = {
+            target: tVal ?? (Number(sTargetScore) || 600),
+          };
+        } else if (tr === 'ielts') {
+          parsedTargets.ielts = {
+            ...(cVal !== null ? { current_overall: cVal } : {}),
+            target_overall: tVal ?? 6.5,
+          };
+        } else if (tr === 'thptqg') {
+          parsedTargets.thptqg = {
+            ...(cVal !== null ? { current_score: cVal } : {}),
+            target_score: tVal ?? 8.5,
+          };
+        }
+      }
+
+      const toeicCurTotal = parsedCurrent.toeic ?? 0;
+      const toeicHalfL = toeicCurTotal > 0 ? Math.round(toeicCurTotal / 2 / 5) * 5 : 0;
+      const toeicHalfR = toeicCurTotal > 0 ? Math.max(0, toeicCurTotal - toeicHalfL) : 0;
+
       const savedStu = await classTrackService.updateStudentTracksAndProfile(
         teacherId,
         {
           name: sName.trim(),
           pin_code: sPin.trim().toUpperCase(),
-          current_listening: 250,
-          current_reading: 200,
-          target_score: Number(sTargetScore) || 600,
-          active_tracks: sActiveTracks.length > 0 ? sActiveTracks : ['toeic'],
+          current_listening: toeicHalfL,
+          current_reading: toeicHalfR,
+          target_score:
+            parsedTargets.toeic?.target ?? (Number(sTargetScore) || 600),
+          active_tracks: effTracks,
+          track_targets: parsedTargets,
+          baseline_scores: parsedBaseline,
+          current_scores: parsedCurrent,
           is_demo_account: false,
         }
       );
@@ -1182,8 +1237,8 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
             </div>
           ) : null}
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div className="sm:col-span-2">
+          <div className="space-y-3">
+            <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
                 Hệ đào tạo đang học
               </label>
@@ -1196,7 +1251,11 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
                       type="button"
                       onClick={() =>
                         setSActiveTracks((prev) =>
-                          active ? prev.filter((x) => x !== tr) : [...prev, tr]
+                          active
+                            ? prev.length > 1
+                              ? prev.filter((x) => x !== tr)
+                              : prev
+                            : [...prev, tr]
                         )
                       }
                       className={`px-2.5 py-1 rounded-lg text-xs font-semibold border ${
@@ -1211,18 +1270,89 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
                 })}
               </div>
             </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Mục tiêu (TOEIC)
-              </label>
-              <input
-                type="number"
-                step={5}
-                value={sTargetScore}
-                onChange={(e) => setSTargetScore(Number(e.target.value))}
-                className="w-full px-3 py-1.5 text-sm border border-slate-200 rounded-xl tabular-nums"
-              />
-            </div>
+
+            {sActiveTracks
+              .filter((tr) => tr !== 'communication')
+              .map((tr) => {
+                const isIelts = tr === 'ielts';
+                const isThpt = tr === 'thptqg';
+                const step = isIelts ? 0.5 : isThpt ? 0.25 : 5;
+                const max = isIelts ? 9 : isThpt ? 10 : 990;
+                return (
+                  <div
+                    key={tr}
+                    className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2"
+                  >
+                    <div className="text-xs font-bold text-slate-800">
+                      Lộ trình {TRACK_META[tr].shortLabel}
+                    </div>
+                    <div className="grid grid-cols-3 gap-2.5">
+                      <div>
+                        <label className="block text-[11px] font-medium text-slate-600 mb-0.5">
+                          Điểm đầu vào (Baseline)
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          max={max}
+                          step={step}
+                          placeholder="Chưa có"
+                          value={sBaselineByTrack[tr] ?? ''}
+                          onChange={(e) =>
+                            setSBaselineByTrack((prev) => ({
+                              ...prev,
+                              [tr]: e.target.value,
+                            }))
+                          }
+                          className="w-full px-2.5 py-1.5 text-sm bg-white border border-slate-200 rounded-lg tabular-nums"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-medium text-slate-600 mb-0.5">
+                          Điểm hiện tại
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          max={max}
+                          step={step}
+                          placeholder="Chưa test"
+                          value={sCurrentByTrack[tr] ?? ''}
+                          onChange={(e) =>
+                            setSCurrentByTrack((prev) => ({
+                              ...prev,
+                              [tr]: e.target.value,
+                            }))
+                          }
+                          className="w-full px-2.5 py-1.5 text-sm bg-white border border-slate-200 rounded-lg tabular-nums"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-medium text-slate-600 mb-0.5">
+                          Điểm mục tiêu (Target)
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          max={max}
+                          step={step}
+                          value={sTargetByTrack[tr] ?? ''}
+                          onChange={(e) => {
+                            setSTargetByTrack((prev) => ({
+                              ...prev,
+                              [tr]: e.target.value,
+                            }));
+                            if (tr === 'toeic') {
+                              setSTargetScore(Number(e.target.value) || 600);
+                            }
+                          }}
+                          className="w-full px-2.5 py-1.5 text-sm bg-white border border-slate-200 rounded-lg tabular-nums"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
           </div>
 
           <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">

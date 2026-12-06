@@ -91,14 +91,18 @@ function createEmptyClinicDraft(prefill?: ClinicPrefillDraft | null): UpsertStru
     target_structure: target,
     track: 'ielts',
     cefr_or_band: 'IELTS Band 6.0 - 7.5+',
-    status: 'published',
+    status: prefill?.studentId ? 'published' : 'draft',
     target_class_ids: [],
     assigned_student_ids: prefill?.studentId ? [prefill.studentId] : [],
-    teacher_personal_note: prefill?.studentName
-      ? `Thầy gửi riêng cho ${prefill.studentName}: Em luyện kỹ 4 chặng để sửa dứt điểm lỗi "${
-          prefill.wrongExcerpt ?? ''
-        }" hôm trước nhé!`
-      : '',
+    teacher_personal_note: '',
+    student_personal_notes:
+      prefill?.studentId && prefill?.studentName
+        ? {
+            [prefill.studentId]: `Thầy gửi riêng cho ${prefill.studentName}: Em luyện kỹ 4 chặng để sửa dứt điểm lỗi "${
+              prefill.wrongExcerpt ?? ''
+            }" hôm trước nhé!`,
+          }
+        : {},
     due_at: null,
     theory_guide: {
       core_meaning_vi: prefill?.teacherComment || '',
@@ -226,6 +230,56 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
     () => classes.filter((c) => !c.is_archived),
     [classes]
   );
+  const studentPrimaryClassMap = useMemo(() => {
+    const classNameById = new Map(activeClasses.map((c) => [c.id, c.name]));
+    const map = new Map<string, string>();
+    for (const cm of classMembers) {
+      if (map.has(cm.student_id)) continue;
+      const clsName = classNameById.get(cm.class_id);
+      if (clsName) map.set(cm.student_id, clsName);
+    }
+    return map;
+  }, [activeClasses, classMembers]);
+
+  const draftRecipientSummary = useMemo(() => {
+    const clsNames = (draft.target_class_ids ?? [])
+      .map((id) => activeClasses.find((c) => c.id === id)?.name)
+      .filter((n): n is string => Boolean(n));
+    const stuLabels = (draft.assigned_student_ids ?? [])
+      .map((id) => {
+        const stu = studentMap.get(id);
+        if (!stu) return null;
+        const clsName = studentPrimaryClassMap.get(id);
+        return clsName ? `${stu.name} (Lớp ${clsName})` : stu.name;
+      })
+      .filter((n): n is string => Boolean(n));
+    const hasRecipients = clsNames.length > 0 || stuLabels.length > 0;
+    if (!hasRecipients) {
+      return {
+        hasRecipients: false,
+        text: 'Chưa chọn học sinh hoặc lớp nào · Không học sinh nào nhìn thấy bài này.',
+      };
+    }
+    if (clsNames.length === 0 && stuLabels.length === 1) {
+      return {
+        hasRecipients: true,
+        text: `Chỉ mình ${stuLabels[0]}`,
+      };
+    }
+    return {
+      hasRecipients: true,
+      text: [
+        ...clsNames.map((n) => `Lớp ${n}`),
+        ...stuLabels,
+      ].join(', '),
+    };
+  }, [
+    draft.target_class_ids,
+    draft.assigned_student_ids,
+    activeClasses,
+    studentMap,
+    studentPrimaryClassMap,
+  ]);
 
   const loadClinics = useCallback(async () => {
     setLoading(true);
@@ -289,7 +343,6 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
       if (selectedClassId !== 'all') {
         const tc = c.target_class_ids ?? [];
         const as = c.assigned_student_ids ?? [];
-        if (tc.length === 0 && as.length === 0) return true;
         if (tc.includes(selectedClassId)) return true;
         if (classStudentIds && as.some((sid) => classStudentIds.has(sid))) {
           return true;
@@ -333,15 +386,17 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
     input: UpsertStructureClinicInput,
     existingId?: string
   ) => {
+    const initialClasses =
+      input.target_class_ids.length === 0 &&
+      input.assigned_student_ids.length === 0 &&
+      selectedClassId !== 'all'
+        ? [selectedClassId]
+        : input.target_class_ids;
     setDraft({
       ...input,
       id: existingId,
-      target_class_ids:
-        input.target_class_ids.length === 0 &&
-        input.assigned_student_ids.length === 0 &&
-        selectedClassId !== 'all'
-          ? [selectedClassId]
-          : input.target_class_ids,
+      target_class_ids: initialClasses,
+      student_personal_notes: { ...(input.student_personal_notes ?? {}) },
     });
     setDueLocalInput(isoToDateTimeLocalInput(input.due_at));
     setForbiddenWordsText(
@@ -357,12 +412,16 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
     try {
       const payload: UpsertStructureClinicInput = {
         ...SEED_IN_THE_BEST_INTERESTS_OF,
-        target_class_ids: selectedClassId !== 'all' ? [selectedClassId] : [],
+        status: 'draft',
+        target_class_ids: [],
+        assigned_student_ids: [],
+        teacher_personal_note: '',
+        student_personal_notes: {},
       };
       const saved = await structureClinicService.upsertClinic(teacherId, payload);
       setClinics((prev) => [saved, ...prev]);
       onNotify(
-        'Đã nạp sẵn Phiếu mẫu "be in the (best) interests of" đủ 4 chặng & bộ bắt bẫy!',
+        'Đã nạp Phiếu mẫu ở trạng thái Nháp (chưa giao cho học sinh nào). Bấm "Sửa & Giao bài" để chọn lớp/học viên trước khi Công bố!',
         'success'
       );
     } catch (err) {
@@ -393,6 +452,7 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
         target_class_ids: clinic.target_class_ids,
         assigned_student_ids: clinic.assigned_student_ids,
         teacher_personal_note: clinic.teacher_personal_note,
+        student_personal_notes: clinic.student_personal_notes ?? {},
         due_at: clinic.due_at,
       });
       setClinics((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
@@ -417,6 +477,23 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
       return;
     }
 
+    const hasRecipients =
+      (draft.target_class_ids ?? []).length > 0 ||
+      (draft.assigned_student_ids ?? []).length > 0;
+    if (draft.status === 'published' && !hasRecipients) {
+      onNotify(
+        'Vui lòng chọn ít nhất 1 Lớp hoặc 1 Học viên cụ thể trước khi Công bố! Nếu chưa muốn giao cho ai, hãy chọn Trạng thái "Bản nháp".',
+        'error'
+      );
+      return;
+    }
+
+    const sanitizedPersonalNotes: Record<string, string> = {};
+    for (const [sid, note] of Object.entries(draft.student_personal_notes ?? {})) {
+      const trimmed = note.trim();
+      if (trimmed) sanitizedPersonalNotes[sid] = trimmed;
+    }
+
     const parsedForbidden = forbiddenWordsText
       .split(/\r?\n/)
       .map((line) => line.trim())
@@ -436,6 +513,7 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
     try {
       const saved = await structureClinicService.upsertClinic(teacherId, {
         ...draft,
+        student_personal_notes: sanitizedPersonalNotes,
         due_at: toIsoFromLocalInput(dueLocalInput),
         trap_rules: {
           ...draft.trap_rules,
@@ -470,14 +548,22 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
     setQuickImportError(null);
     setSavingDraft(true);
     try {
+      const hasClassScope = selectedClassId !== 'all';
       const saved = await structureClinicService.upsertClinic(teacherId, {
         ...parsed.draft,
-        target_class_ids: selectedClassId !== 'all' ? [selectedClassId] : [],
+        status: hasClassScope ? parsed.draft.status : 'draft',
+        target_class_ids: hasClassScope ? [selectedClassId] : [],
+        assigned_student_ids: hasClassScope ? parsed.draft.assigned_student_ids : [],
       });
       setClinics((prev) => [saved, ...prev]);
       setQuickImportOpen(false);
       setQuickImportRaw('');
-      onNotify('Đã nhập nhanh và xuất bản Phiếu Cấu trúc mới!', 'success');
+      onNotify(
+        hasClassScope
+          ? 'Đã nhập nhanh và xuất bản Phiếu Cấu trúc cho lớp đang chọn!'
+          : 'Đã nhập nhanh thành Bản nháp (chưa giao cho ai). Hãy chọn lớp/học viên trước khi Công bố!',
+        'success'
+      );
     } catch (err) {
       setQuickImportError(
         err instanceof Error ? err.message : 'Không thể lưu phiếu vừa nhập.'
@@ -514,7 +600,7 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
       clinicTitle: clinic.title,
       targetStructure: clinic.target_structure,
       recipientLabel:
-        recipientParts.length > 0 ? recipientParts.join(', ') : 'Tất cả học viên',
+        recipientParts.length > 0 ? recipientParts.join(', ') : 'Chưa chỉ định học viên/lớp',
       personalNote: clinic.teacher_personal_note,
       dueAt: clinic.due_at,
     });
@@ -717,7 +803,7 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
                         <Users className="w-3 h-3" />
                         {targetNames.length > 0
                           ? targetNames.join(', ')
-                          : 'Tất cả học viên'}
+                          : 'Chưa giao (Không HS nào thấy)'}
                       </span>
                       <span className="px-2 py-0.5 rounded bg-slate-100">
                         {clinic.theory_guide.formulas.length} công thức ·{' '}
@@ -1678,13 +1764,28 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
 
           {/* Target Classes & Individual Students + Personal Note + Due Date */}
           <div className="rounded-2xl bg-slate-50 border border-slate-200 p-3.5 space-y-3">
-            <div className="text-xs font-extrabold text-slate-800">
-              Giao bài &amp; Lời nhắn động viên cá nhân hóa
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs font-extrabold text-slate-800">
+                Giao bài &amp; Lời nhắn động viên cá nhân hóa
+              </div>
+              <div
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border ${
+                  draftRecipientSummary.hasRecipients
+                    ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                    : draft.status === 'published'
+                    ? 'bg-rose-50 text-rose-800 border-rose-200'
+                    : 'bg-amber-50 text-amber-800 border-amber-200'
+                }`}
+              >
+                {draftRecipientSummary.hasRecipients
+                  ? `Sẽ giao cho: ${draftRecipientSummary.text}`
+                  : draftRecipientSummary.text}
+              </div>
             </div>
 
             <div>
               <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                Lời nhắn riêng của Giáo viên hiển thị đầu bài (VD gửi riêng Phúc)
+                Lời nhắn chung cho bài (dùng cho cả lớp hoặc khi không nhập lời nhắn riêng từng HS)
               </label>
               <textarea
                 rows={2}
@@ -1692,7 +1793,7 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
                 onChange={(e) =>
                   setDraft({ ...draft, teacher_personal_note: e.target.value })
                 }
-                placeholder="VD: Thầy gửi riêng cho em sửa lỗi câu Writing hôm qua nhé..."
+                placeholder="VD: Cả lớp luyện kỹ 4 chặng và chú ý phần X-Ray trước khi viết câu..."
                 className="w-full px-3 py-1.5 rounded-xl border border-slate-200 text-xs bg-white"
               />
             </div>
@@ -1700,7 +1801,7 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <div className="text-[11px] font-bold text-slate-700 mb-1">
-                  Giao theo Lớp (bỏ trống cả 2 bên = Tất cả HS)
+                  Giao theo Lớp (bắt buộc chọn Lớp hoặc Học viên trước khi Công bố)
                 </div>
                 <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto">
                   {activeClasses.map((cls) => {
@@ -1737,6 +1838,7 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
                 <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto">
                   {realStudents.map((stu) => {
                     const checked = draft.assigned_student_ids.includes(stu.id);
+                    const clsName = studentPrimaryClassMap.get(stu.id);
                     return (
                       <button
                         key={stu.id}
@@ -1756,12 +1858,49 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
                         }`}
                       >
                         {stu.name}
+                        {clsName ? ` (${clsName})` : ''}
                       </button>
                     );
                   })}
                 </div>
               </div>
             </div>
+
+            {(draft.assigned_student_ids ?? []).length > 0 ? (
+              <div className="space-y-2 pt-2 border-t border-slate-200">
+                <div className="text-[11px] font-extrabold text-teal-800">
+                  Lời nhắn riêng theo từng Học viên (chỉ học sinh đó nhìn thấy, không lộ sang bạn khác)
+                </div>
+                <div className="space-y-2">
+                  {draft.assigned_student_ids.map((sid) => {
+                    const stu = studentMap.get(sid);
+                    if (!stu) return null;
+                    return (
+                      <div key={`pnote-${sid}`} className="bg-white rounded-xl border border-teal-200 p-2.5 space-y-1">
+                        <label className="block text-[11px] font-bold text-slate-700">
+                          Lời nhắn chỉ gửi riêng {stu.name}
+                        </label>
+                        <input
+                          type="text"
+                          value={draft.student_personal_notes?.[sid] ?? ''}
+                          onChange={(e) =>
+                            setDraft((prev) => ({
+                              ...prev,
+                              student_personal_notes: {
+                                ...(prev.student_personal_notes ?? {}),
+                                [sid]: e.target.value,
+                              },
+                            }))
+                          }
+                          placeholder={`VD: Thầy gửi riêng cho ${stu.name}: Em sửa lỗi Writing hôm trước nhé!`}
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs bg-slate-50 focus:bg-white"
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : null}
 
             <div>
               <div className="text-[11px] font-bold text-slate-700 mb-1">

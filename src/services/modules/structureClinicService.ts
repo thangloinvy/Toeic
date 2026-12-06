@@ -11,11 +11,14 @@ import type {
 } from '../../types';
 import { SEED_IN_THE_BEST_INTERESTS_OF } from '../../data/structureClinicSeeds';
 import { buildStudentHubLink } from '../../utils/routing';
+import { loadDemoSnapshot } from '../demoStore';
 import { getSupabaseClient, isSupabaseConfigured } from '../supabaseClient';
 import {
   formatPermissionError,
   resolveAuthenticatedTeacherId,
 } from './teacherAuthGuard';
+
+const DEMO_STRUCTURE_CLINICS_KEY = 'toeic_cbt_structure_clinics_demo_v1';
 
 function isLiveSupabase(): boolean {
   return isSupabaseConfigured() && getSupabaseClient() !== null;
@@ -25,9 +28,58 @@ export const SAMPLE_STRUCTURE_CLINICS: StructureClinicRecord[] = [
   {
     id: 'sample-clinic-1',
     ...SEED_IN_THE_BEST_INTERESTS_OF,
+    status: 'draft',
+    target_class_ids: [],
+    assigned_student_ids: [],
+    student_personal_notes: {},
     created_at: new Date().toISOString(),
   },
 ];
+
+function loadDemoClinics(): StructureClinicRecord[] {
+  if (typeof window === 'undefined') return SAMPLE_STRUCTURE_CLINICS;
+  try {
+    const raw = window.localStorage.getItem(DEMO_STRUCTURE_CLINICS_KEY);
+    if (!raw) return SAMPLE_STRUCTURE_CLINICS;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as StructureClinicRecord[]) : SAMPLE_STRUCTURE_CLINICS;
+  } catch {
+    return SAMPLE_STRUCTURE_CLINICS;
+  }
+}
+
+function saveDemoClinics(list: StructureClinicRecord[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(DEMO_STRUCTURE_CLINICS_KEY, JSON.stringify(list));
+  } catch {
+    // ignore storage quota
+  }
+}
+
+function resolveClinicPersonalNoteForStudent(
+  clinic: StructureClinicRecord,
+  studentId: string
+): StructureClinicRecord {
+  const perStudentMap = clinic.student_personal_notes ?? {};
+  let note: string | null = null;
+  if (Object.prototype.hasOwnProperty.call(perStudentMap, studentId)) {
+    note = perStudentMap[studentId]?.trim() || null;
+  } else if (
+    (clinic.assigned_student_ids?.length ?? 0) <= 1 &&
+    (clinic.target_class_ids?.length ?? 0) === 0
+  ) {
+    note = clinic.teacher_personal_note?.trim() || null;
+  }
+
+  return {
+    ...clinic,
+    teacher_personal_note: note,
+    student_personal_notes: perStudentMap[studentId]
+      ? { [studentId]: perStudentMap[studentId] }
+      : {},
+  };
+}
 
 function formatClinicError(errMessage: string | undefined | null, fallback: string): string {
   const raw = (errMessage ?? '').trim();
@@ -45,7 +97,7 @@ export const structureClinicService = {
   }> {
     if (!isLiveSupabase()) {
       return {
-        clinics: SAMPLE_STRUCTURE_CLINICS,
+        clinics: loadDemoClinics(),
         submissions: [],
       };
     }
@@ -90,13 +142,24 @@ export const structureClinicService = {
     input: UpsertStructureClinicInput
   ): Promise<StructureClinicRecord> {
     if (!isLiveSupabase()) {
-      return {
+      const existing = loadDemoClinics();
+      const nowIso = new Date().toISOString();
+      const nextRecord: StructureClinicRecord = {
         id: input.id || `local-clinic-${Date.now()}`,
         teacher_id: teacherId,
         ...input,
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
+        student_personal_notes: input.student_personal_notes ?? {},
+        created_at:
+          existing.find((c) => c.id === input.id)?.created_at ?? nowIso,
+        updated_at: nowIso,
       };
+      const idx = existing.findIndex((c) => c.id === nextRecord.id);
+      const nextList =
+        idx >= 0
+          ? existing.map((c) => (c.id === nextRecord.id ? nextRecord : c))
+          : [nextRecord, ...existing];
+      saveDemoClinics(nextList);
+      return nextRecord;
     }
 
     const sb = getSupabaseClient()!;
@@ -115,43 +178,50 @@ export const structureClinicService = {
       target_class_ids: input.target_class_ids,
       assigned_student_ids: input.assigned_student_ids,
       teacher_personal_note: input.teacher_personal_note?.trim() || null,
+      student_personal_notes: input.student_personal_notes ?? {},
       due_at: input.due_at || null,
       updated_at: new Date().toISOString(),
     };
 
-    if (input.id) {
-      const { data, error } = await sb
-        .from('structure_clinics')
-        .update(payload)
-        .eq('id', input.id)
-        .eq('teacher_id', authTeacherId)
-        .select()
-        .single();
-
-      if (error || !data) {
-        throw new Error(
-          formatClinicError(error?.message, 'Không thể cập nhật Phiếu Cấu trúc.')
-        );
+    const runUpsert = async (body: Record<string, unknown>) => {
+      if (input.id) {
+        return sb
+          .from('structure_clinics')
+          .update(body)
+          .eq('id', input.id)
+          .eq('teacher_id', authTeacherId)
+          .select()
+          .single();
       }
-      return data as StructureClinicRecord;
-    }
+      return sb.from('structure_clinics').insert(body).select().single();
+    };
 
-    const { data, error } = await sb
-      .from('structure_clinics')
-      .insert(payload)
-      .select()
-      .single();
+    let { data, error } = await runUpsert(payload);
+    if (error && /student_personal_notes/i.test(error.message)) {
+      const { student_personal_notes: _spn, ...legacyPayload } = payload;
+      const retry = await runUpsert(legacyPayload);
+      data = retry.data;
+      error = retry.error;
+    }
 
     if (error || !data) {
       throw new Error(
-        formatClinicError(error?.message, 'Không thể tạo Phiếu Cấu trúc mới.')
+        formatClinicError(
+          error?.message,
+          input.id
+            ? 'Không thể cập nhật Phiếu Cấu trúc.'
+            : 'Không thể tạo Phiếu Cấu trúc mới.'
+        )
       );
     }
     return data as StructureClinicRecord;
   },
 
   async deleteClinic(clinicId: string): Promise<void> {
-    if (!isLiveSupabase()) return;
+    if (!isLiveSupabase()) {
+      saveDemoClinics(loadDemoClinics().filter((c) => c.id !== clinicId));
+      return;
+    }
     const sb = getSupabaseClient()!;
     const authTeacherId = await resolveAuthenticatedTeacherId(sb);
     const { error } = await sb
@@ -205,43 +275,92 @@ export const structureClinicService = {
     options?: { isPreview?: boolean; studentId?: string }
   ): Promise<StudentStructureClinicHubPayload> {
     if (!isLiveSupabase()) {
+      const snap = loadDemoSnapshot();
+      const cleanPin = pinCode.trim().toUpperCase();
+      const matchedStudent =
+        (options?.studentId
+          ? snap.students.find((s) => s.id === options.studentId)
+          : undefined) ??
+        snap.students.find((s) => s.pin_code.trim().toUpperCase() === cleanPin) ??
+        snap.students[0];
+
+      const stuId = matchedStudent?.id ?? options?.studentId ?? '';
+      const stuClassIds = new Set(
+        (snap.classMembers ?? [])
+          .filter((cm) => cm.student_id === stuId)
+          .map((cm) => cm.class_id)
+      );
+
+      // STRICT isolation: NEVER show unassigned clinics or cross-class clinics
+      const visibleClinics = loadDemoClinics()
+        .filter((c) => {
+          if (c.status !== 'published') return false;
+          const explicitStu = c.assigned_student_ids ?? [];
+          const explicitCls = c.target_class_ids ?? [];
+          return (
+            explicitStu.includes(stuId) ||
+            explicitCls.some((cid) => stuClassIds.has(cid))
+          );
+        })
+        .map((c) => ({
+          ...resolveClinicPersonalNoteForStudent(c, stuId),
+          submission: null,
+        }));
+
       return {
         student: {
-          id: options?.studentId ?? 'demo-student',
-          name: 'Học sinh Demo',
-          is_demo_account: true,
+          id: stuId || 'demo-student',
+          name: matchedStudent?.name ?? 'Học sinh Demo',
+          is_demo_account: matchedStudent?.is_demo_account ?? true,
         },
-        clinics: SAMPLE_STRUCTURE_CLINICS.map((c) => ({ ...c, submission: null })),
+        clinics: visibleClinics,
       };
     }
 
     const sb = getSupabaseClient()!;
-    const { data, error } = await sb.rpc('get_student_structure_clinics', {
-      p_pin_code: pinCode.trim().toUpperCase(),
-    });
+    let res =
+      options?.isPreview && options.studentId
+        ? await sb.rpc('get_teacher_structure_clinics_preview', {
+            p_student_id: options.studentId,
+          })
+        : await sb.rpc('get_student_structure_clinics', {
+            p_pin_code: pinCode.trim().toUpperCase(),
+          });
 
-    if (error) {
+    // If preview RPC isn't migrated yet, fall back cleanly only with valid PIN
+    if (
+      res.error &&
+      options?.isPreview &&
+      pinCode.trim() &&
+      /does not exist|not find the function/i.test(res.error.message)
+    ) {
+      res = await sb.rpc('get_student_structure_clinics', {
+        p_pin_code: pinCode.trim().toUpperCase(),
+      });
+    }
+
+    if (res.error) {
       if (
-        /does not exist|schema cache|not find the function/i.test(error.message) ||
+        /does not exist|schema cache|not find the function/i.test(
+          res.error.message
+        ) ||
         options?.isPreview
       ) {
         return {
           student: {
-            id: options?.studentId ?? 'preview-student',
-            name: 'Học sinh Xem thử',
-            is_demo_account: true,
+            id: options?.studentId ?? '',
+            name: '',
+            is_demo_account: false,
           },
-          clinics: options?.isPreview
-            ? SAMPLE_STRUCTURE_CLINICS.map((c) => ({ ...c, submission: null }))
-            : [],
+          clinics: [],
         };
       }
       throw new Error(
-        formatClinicError(error.message, 'Không thể tải danh sách Phiếu Cấu trúc.')
+        formatClinicError(res.error.message, 'Không thể tải danh sách Phiếu Cấu trúc.')
       );
     }
 
-    const payload = data as StudentStructureClinicHubPayload;
+    const payload = res.data as StudentStructureClinicHubPayload;
     return {
       student: payload.student,
       clinics: (payload.clinics ?? []) as StudentStructureClinicItem[],
@@ -257,10 +376,34 @@ export const structureClinicService = {
     submission: StructureClinicSubmissionRecord | null;
   }> {
     if (!isLiveSupabase()) {
-      const found =
-        SAMPLE_STRUCTURE_CLINICS.find((c) => c.id === clinicId) ??
-        SAMPLE_STRUCTURE_CLINICS[0];
-      return { clinic: found, submission: null };
+      const snap = loadDemoSnapshot();
+      const stu =
+        (options?.studentId
+          ? snap.students.find((s) => s.id === options.studentId)
+          : undefined) ??
+        snap.students.find(
+          (s) => s.pin_code.trim().toUpperCase() === pinCode.trim().toUpperCase()
+        );
+      const stuId = stu?.id ?? options?.studentId ?? '';
+      const stuClassIds = new Set(
+        (snap.classMembers ?? [])
+          .filter((cm) => cm.student_id === stuId)
+          .map((cm) => cm.class_id)
+      );
+      const found = loadDemoClinics().find((c) => {
+        if (c.id !== clinicId || c.status !== 'published') return false;
+        return (
+          (c.assigned_student_ids ?? []).includes(stuId) ||
+          (c.target_class_ids ?? []).some((cid) => stuClassIds.has(cid))
+        );
+      });
+      if (!found) {
+        throw new Error('Không tìm thấy Phiếu Cấu trúc phù hợp cho học sinh này.');
+      }
+      return {
+        clinic: resolveClinicPersonalNoteForStudent(found, stuId),
+        submission: null,
+      };
     }
 
     const sb = getSupabaseClient()!;
@@ -270,12 +413,6 @@ export const structureClinicService = {
     });
 
     if (error || !data) {
-      if (options?.isPreview) {
-        const found =
-          SAMPLE_STRUCTURE_CLINICS.find((c) => c.id === clinicId) ??
-          SAMPLE_STRUCTURE_CLINICS[0];
-        return { clinic: found, submission: null };
-      }
       throw new Error(
         formatClinicError(error?.message, 'Không thể mở chi tiết Phiếu Cấu trúc.')
       );

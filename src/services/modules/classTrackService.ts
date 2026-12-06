@@ -42,6 +42,8 @@ export interface UpdateStudentProfileInput {
   target_score: number;
   active_tracks?: StudentTrackId[];
   track_targets?: TrackTargets;
+  baseline_scores?: Partial<Record<StudentTrackId, number | null>>;
+  current_scores?: Partial<Record<StudentTrackId, number | null>>;
   is_demo_account?: boolean;
 }
 
@@ -184,20 +186,19 @@ export const classTrackService = {
           ? ['toeic']
           : [params.classRecord.primary_track as StudentTrackId];
 
-    const primary = params.classRecord.primary_track;
     const trackTargets: TrackTargets = {};
     if (defaultTracks.includes('toeic')) {
-      trackTargets.toeic = { current_l: 250, current_r: 200, target: 600 };
+      trackTargets.toeic = { target: 600 };
     }
     if (defaultTracks.includes('ielts')) {
-      trackTargets.ielts = { current_overall: 5.0, target_overall: 6.5 };
+      trackTargets.ielts = { target_overall: 6.5 };
     }
     if (defaultTracks.includes('thptqg')) {
-      trackTargets.thptqg = { current_score: 6.5, target_score: 8.5 };
+      trackTargets.thptqg = { target_score: 8.5 };
     }
     if (defaultTracks.includes('communication')) {
       trackTargets.communication = {
-        current_level: 'B1',
+        current_level: 'A2/B1',
         target_goal: 'Phản xạ giao tiếp tự tin',
       };
     }
@@ -209,11 +210,13 @@ export const classTrackService = {
         teacher_id: authTeacherId,
         name,
         pin_code: pin,
-        current_listening: primary === 'ielts' ? 0 : 250,
-        current_reading: primary === 'ielts' ? 0 : 200,
+        current_listening: 0,
+        current_reading: 0,
         target_score: 600,
         active_tracks: defaultTracks,
         track_targets: trackTargets,
+        baseline_scores: {},
+        current_scores: {},
         is_demo_account: false,
       };
     });
@@ -223,9 +226,21 @@ export const classTrackService = {
       .insert(fullRows)
       .select();
 
-    if (stuErr && /(active_tracks|track_targets|is_demo_account)/i.test(stuErr.message)) {
+    if (
+      stuErr &&
+      /(active_tracks|track_targets|is_demo_account|baseline_scores|current_scores)/i.test(
+        stuErr.message
+      )
+    ) {
       const legacyRows = fullRows.map(
-        ({ active_tracks: _at, track_targets: _tt, is_demo_account: _id, ...rest }) => rest
+        ({
+          active_tracks: _at,
+          track_targets: _tt,
+          baseline_scores: _bs,
+          current_scores: _cs,
+          is_demo_account: _id,
+          ...rest
+        }) => rest
       );
       const retry = await sb.from('students').insert(legacyRows).select();
       insertedStu = retry.data;
@@ -350,6 +365,8 @@ export const classTrackService = {
           ? student.active_tracks
           : (['toeic'] as StudentTrackId[]),
       track_targets: student.track_targets ?? {},
+      baseline_scores: student.baseline_scores ?? {},
+      current_scores: student.current_scores ?? {},
       is_demo_account: Boolean(student.is_demo_account),
     };
 
@@ -367,10 +384,17 @@ export const classTrackService = {
     };
 
     let { data, error } = await runSave(fullPayload);
-    if (error && /(active_tracks|track_targets|is_demo_account)/i.test(error.message)) {
+    if (
+      error &&
+      /(active_tracks|track_targets|is_demo_account|baseline_scores|current_scores)/i.test(
+        error.message
+      )
+    ) {
       const {
         active_tracks: _at,
         track_targets: _tt,
+        baseline_scores: _bs,
+        current_scores: _cs,
         is_demo_account: _id,
         ...legacyPayload
       } = fullPayload;

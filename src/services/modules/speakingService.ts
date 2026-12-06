@@ -57,8 +57,8 @@ export const SAMPLE_SPEAKING_TASKS: SpeakingTaskRecord[] = [
       'gain a sense of accomplishment',
       'in the long run',
     ],
-    target_class_ids: [],
-    assigned_student_ids: [],
+    target_class_ids: ['cls-phuc-ngoc'],
+    assigned_student_ids: ['stu-03'],
     due_at: null,
     created_at: new Date().toISOString(),
   },
@@ -84,8 +84,8 @@ export const SAMPLE_SPEAKING_TASKS: SpeakingTaskRecord[] = [
     external_practice_tool_url: null,
     show_script_before_submit: true,
     target_vocab_phrases: ['unwind after work', 'recharge my batteries'],
-    target_class_ids: [],
-    assigned_student_ids: [],
+    target_class_ids: ['cls-phuc-ngoc'],
+    assigned_student_ids: ['stu-03'],
     due_at: null,
     created_at: new Date().toISOString(),
   },
@@ -568,9 +568,32 @@ export const speakingService = {
     options?: { isPreview?: boolean; studentId?: string | null }
   ): Promise<StudentSpeakingHubPayload> {
     if (!isLiveSupabase()) {
+      const { loadDemoSnapshot } = await import('../demoStore');
+      const snap = loadDemoSnapshot();
+      const cleanPin = pinCode.trim().toUpperCase();
+      const stu =
+        (options?.studentId
+          ? snap.students.find((s) => s.id === options.studentId)
+          : undefined) ??
+        snap.students.find((s) => s.pin_code.trim().toUpperCase() === cleanPin);
+      const stuId = stu?.id ?? options?.studentId ?? '';
+      const clsSet = new Set(
+        (snap.classMembers ?? [])
+          .filter((cm) => cm.student_id === stuId)
+          .map((cm) => cm.class_id)
+      );
       return {
-        student: { id: 'demo-student', name: 'Học sinh Demo', is_demo_account: true },
-        tasks: SAMPLE_SPEAKING_TASKS.map((t) => ({ ...t, submission: null })),
+        student: {
+          id: stuId || 'demo-student',
+          name: stu?.name ?? 'Học sinh Demo',
+          is_demo_account: stu?.is_demo_account ?? true,
+        },
+        tasks: SAMPLE_SPEAKING_TASKS.filter(
+          (t) =>
+            t.status === 'published' &&
+            ((t.assigned_student_ids ?? []).includes(stuId) ||
+              (t.target_class_ids ?? []).some((cid) => clsSet.has(cid)))
+        ).map((t) => ({ ...t, submission: null })),
       };
     }
 

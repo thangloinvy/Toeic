@@ -51,6 +51,8 @@ export interface StudentRecord {
   target_score: number;
   active_tracks?: StudentTrackId[];
   track_targets?: TrackTargets;
+  baseline_scores?: Partial<Record<StudentTrackId, number | null>>;
+  current_scores?: Partial<Record<StudentTrackId, number | null>>;
   is_demo_account?: boolean;
   created_at: string;
 }
@@ -447,6 +449,8 @@ export interface StudentHubPayload {
     target_score: number;
     active_tracks?: StudentTrackId[];
     track_targets?: TrackTargets;
+    baseline_scores?: Partial<Record<StudentTrackId, number | null>>;
+    current_scores?: Partial<Record<StudentTrackId, number | null>>;
     is_demo_account?: boolean;
   };
   classes?: StudentClassSummary[];

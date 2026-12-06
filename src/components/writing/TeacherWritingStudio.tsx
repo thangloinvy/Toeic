@@ -396,12 +396,16 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
       const mergedStudentIds = Array.from(
         new Set([...(clinic.assigned_student_ids ?? []), clinicQuickAssignState.studentId])
       );
+      const personalNote = clinicQuickAssignState.personalNote.trim();
+      const nextPersonalNotes = { ...(clinic.student_personal_notes ?? {}) };
+      if (personalNote) {
+        nextPersonalNotes[clinicQuickAssignState.studentId] = personalNote;
+      }
       await structureClinicService.upsertClinic(teacherId, {
         ...clinic,
         status: 'published',
         assigned_student_ids: mergedStudentIds,
-        teacher_personal_note:
-          clinicQuickAssignState.personalNote.trim() || clinic.teacher_personal_note,
+        student_personal_notes: nextPersonalNotes,
       });
       onNotify(
         `Đã giao Phiếu "${clinic.target_structure}" cho riêng ${clinicQuickAssignState.studentName}!`,
@@ -425,12 +429,16 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
       prev ? { ...prev, assigningId: '__seed__' } : prev
     );
     try {
+      const personalNote = clinicQuickAssignState.personalNote.trim();
       const created = await structureClinicService.upsertClinic(teacherId, {
         ...SEED_IN_THE_BEST_INTERESTS_OF,
+        status: 'published',
+        target_class_ids: [],
         assigned_student_ids: [clinicQuickAssignState.studentId],
-        teacher_personal_note:
-          clinicQuickAssignState.personalNote.trim() ||
-          SEED_IN_THE_BEST_INTERESTS_OF.teacher_personal_note,
+        teacher_personal_note: '',
+        student_personal_notes: personalNote
+          ? { [clinicQuickAssignState.studentId]: personalNote }
+          : {},
       });
       onNotify(
         `Đã nạp & giao mẫu "${created.target_structure}" cho ${clinicQuickAssignState.studentName}!`,

@@ -56,8 +56,8 @@ export const SAMPLE_WRITING_TASKS: WritingTaskRecord[] = [
     strict_no_paste: true,
     rewrite_policy: 'teacher_decides',
     allow_prefill_draft1_on_rewrite: true,
-    target_class_ids: [],
-    assigned_student_ids: [],
+    target_class_ids: ['cls-phuc-ngoc'],
+    assigned_student_ids: ['stu-03'],
     due_at: null,
     created_at: new Date().toISOString(),
   },
@@ -457,14 +457,33 @@ export const writingService = {
     options?: { isPreview?: boolean; studentId?: string | null }
   ): Promise<StudentWritingHubPayload> {
     if (!isLiveSupabase()) {
+      const { loadDemoSnapshot } = await import('../demoStore');
+      const snap = loadDemoSnapshot();
+      const cleanPin = pinCode.trim().toUpperCase();
+      const stu =
+        (options?.studentId
+          ? snap.students.find((s) => s.id === options.studentId)
+          : undefined) ??
+        snap.students.find((s) => s.pin_code.trim().toUpperCase() === cleanPin);
+      const stuId = stu?.id ?? options?.studentId ?? '';
+      const clsSet = new Set(
+        (snap.classMembers ?? [])
+          .filter((cm) => cm.student_id === stuId)
+          .map((cm) => cm.class_id)
+      );
       return {
         student: {
-          id: options?.studentId ?? 'demo-student',
-          name: 'Học sinh Demo',
-          is_demo_account: true,
+          id: stuId || 'demo-student',
+          name: stu?.name ?? 'Học sinh Demo',
+          is_demo_account: stu?.is_demo_account ?? true,
         },
         error_tags: defaultTagsAsRecords(),
-        tasks: SAMPLE_WRITING_TASKS.map((t) => ({ ...t, submission: null })),
+        tasks: SAMPLE_WRITING_TASKS.filter(
+          (t) =>
+            t.status === 'published' &&
+            ((t.assigned_student_ids ?? []).includes(stuId) ||
+              (t.target_class_ids ?? []).some((cid) => clsSet.has(cid)))
+        ).map((t) => ({ ...t, submission: null })),
       };
     }
 

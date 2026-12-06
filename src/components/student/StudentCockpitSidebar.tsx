@@ -1,15 +1,18 @@
 import React, { useState } from 'react';
+import { ArrowRight, BarChart3, MessageSquareHeart } from 'lucide-react';
+import type { LucianBentoMiniBar, LucianTimelineItem } from '../ui/lucian';
 import {
-  ArrowRight,
-  BarChart3,
-  MessageSquareHeart,
-  Target,
-} from 'lucide-react';
-import type { LucianBentoMiniBar, LucianBentoTrackBar, LucianTimelineItem } from '../ui/lucian';
+  StudentGoalProgressCard,
+  type StudentGoalTrackItem,
+} from './StudentGoalProgressCard';
 
 interface StudentCockpitSidebarProps {
-  trackBars: readonly LucianBentoTrackBar[];
+  goalTracks: readonly StudentGoalTrackItem[];
+  completedTasksCount: number;
+  totalTasksCount: number;
+  cumulativeAccuracyPct: number | null;
   recentBars: readonly LucianBentoMiniBar[];
+  speedBars?: readonly LucianBentoMiniBar[];
   feedbackItems: readonly LucianTimelineItem<'all' | 'redo' | 'exam' | 'writing' | 'speaking'>[];
   onOpenInsights: () => void;
 }
@@ -17,119 +20,92 @@ interface StudentCockpitSidebarProps {
 const GHOST_BAR_HEIGHTS = [34, 48, 42, 62, 74];
 
 export const StudentCockpitSidebar: React.FC<StudentCockpitSidebarProps> = ({
-  trackBars,
+  goalTracks,
+  completedTasksCount,
+  totalTasksCount,
+  cumulativeAccuracyPct,
   recentBars,
+  speedBars = [],
   feedbackItems,
   onOpenInsights,
 }) => {
   const [showAllFeedback, setShowAllFeedback] = useState(false);
+  const [chartMode, setChartMode] = useState<'score' | 'wpm'>('score');
 
   const visibleFeedback = showAllFeedback
     ? feedbackItems.slice(0, 8)
     : feedbackItems.slice(0, 3);
 
-  const primaryTrack = trackBars[0];
+  const hasSpeedData = speedBars.length > 0;
+  const activeBars = chartMode === 'wpm' && hasSpeedData ? speedBars : recentBars;
 
   return (
     <aside className="lg:col-span-4 lg:sticky lg:top-24 space-y-5 min-w-0">
-      {/* Card 1: Dark Ink Contrast Goal Card (10% Anchor) */}
-      <div className="relative overflow-hidden rounded-[24px] bg-[#16151B] text-[#F4F0E8] p-6 shadow-[0_20px_40px_-20px_rgba(22,21,27,0.45)]">
-        {/* Soft ambient radial glows */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -top-12 -right-12 w-44 h-44 rounded-full opacity-35 blur-2xl"
-          style={{
-            background: 'radial-gradient(circle, #6A57F2 0%, transparent 72%)',
-          }}
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -bottom-14 -left-10 w-40 h-40 rounded-full opacity-25 blur-2xl"
-          style={{
-            background: 'radial-gradient(circle, #1FB89A 0%, transparent 72%)',
-          }}
-        />
+      {/* Card 1: Dark Ink Contrast Goal Card (Verified Baseline/Current vs Task Completion) */}
+      <StudentGoalProgressCard
+        goalTracks={goalTracks}
+        completedTasksCount={completedTasksCount}
+        totalTasksCount={totalTasksCount}
+        cumulativeAccuracyPct={cumulativeAccuracyPct}
+        onOpenInsights={onOpenInsights}
+      />
 
-        <div className="relative z-10 space-y-5">
-          <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/10 text-[11px] font-bold uppercase tracking-wider text-white/85">
-              <Target className="w-3.5 h-3.5 text-[#9B8CFF]" aria-hidden="true" />
-              <span>Mục tiêu điểm số</span>
-            </span>
-            {primaryTrack ? (
-              <span className="text-xs font-extrabold text-[#47DFB8] tabular-nums">
-                {Math.min(100, Math.max(0, primaryTrack.percent))}% lộ trình
-              </span>
-            ) : null}
-          </div>
-
-          <div className="space-y-4">
-            {trackBars.map((tb) => {
-              const clamped = Math.min(100, Math.max(4, tb.percent));
-              return (
-                <div key={tb.id} className="space-y-2">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <span className="text-xs font-semibold text-white/75">
-                      {tb.label}
-                    </span>
-                    <div className="flex items-baseline gap-1.5 tabular-nums">
-                      <span className="text-2xl font-extrabold tracking-tight text-white">
-                        {tb.currentLabel}
-                      </span>
-                      <span className="text-xs font-semibold text-white/55">
-                        → {tb.targetLabel}
-                      </span>
-                    </div>
-                  </div>
-                  <div className="h-2.5 w-full rounded-full bg-white/10 overflow-hidden">
-                    <div
-                      className="h-full rounded-full transition-all duration-700 ease-out"
-                      style={{
-                        width: `${clamped}%`,
-                        background: 'var(--ux-grad)',
-                      }}
-                    />
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          <button
-            type="button"
-            onClick={onOpenInsights}
-            className="w-full h-10 px-4 rounded-xl bg-white/10 hover:bg-white/15 border border-white/10 text-xs font-bold text-white inline-flex items-center justify-between transition-colors"
-          >
-            <span>Xem chi tiết bản đồ điểm mạnh &amp; yếu</span>
-            <ArrowRight className="w-3.5 h-3.5 text-[#9B8CFF]" aria-hidden="true" />
-          </button>
-        </div>
-      </div>
-
-      {/* Card 2: Performance & Reading Speed Mini Chart */}
+      {/* Card 2: Recent Exercise Performance Mini Chart */}
       <div className="bg-white rounded-[22px] p-5 shadow-[0_2px_10px_-3px_rgba(22,21,27,0.06)] ring-1 ring-[var(--ux-line)] space-y-4">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-[var(--ux-ink)]">
             <BarChart3 className="w-4 h-4 text-[var(--ux-accent)]" aria-hidden="true" />
-            <span>Phong độ &amp; Tốc độ Đọc</span>
+            <span>PHONG ĐỘ LÀM BÀI GẦN ĐÂY</span>
           </div>
-          {recentBars.length > 0 ? (
+          {activeBars.length > 0 ? (
             <span className="text-[11px] font-semibold text-[var(--ux-ink-2)] tabular-nums">
-              {recentBars.length} lượt gần nhất
+              {activeBars.length} bài gần nhất
             </span>
           ) : null}
         </div>
 
-        {recentBars.length > 0 ? (
+        {hasSpeedData ? (
+          <div className="inline-flex items-center p-0.5 rounded-xl bg-[var(--ux-surface-2)] border border-[var(--ux-line)] text-[11px] font-bold">
+            <button
+              type="button"
+              onClick={() => setChartMode('score')}
+              className={`px-2.5 py-1 rounded-lg transition-colors ${
+                chartMode === 'score'
+                  ? 'bg-white text-[var(--ux-ink)] shadow-2xs'
+                  : 'text-[var(--ux-ink-2)] hover:text-[var(--ux-ink)]'
+              }`}
+            >
+              Điểm bài tập (%)
+            </button>
+            <button
+              type="button"
+              onClick={() => setChartMode('wpm')}
+              className={`px-2.5 py-1 rounded-lg transition-colors ${
+                chartMode === 'wpm'
+                  ? 'bg-white text-[var(--ux-ink)] shadow-2xs'
+                  : 'text-[var(--ux-ink-2)] hover:text-[var(--ux-ink)]'
+              }`}
+            >
+              Tốc độ đọc (WPM)
+            </button>
+          </div>
+        ) : null}
+
+        {activeBars.length > 0 ? (
           <div className="grid grid-cols-5 sm:grid-cols-6 gap-2.5 items-end h-28 pt-2">
-            {recentBars.slice(0, 6).map((bar, idx) => {
+            {activeBars.slice(0, 6).map((bar, idx) => {
               const ratio =
                 bar.max > 0 ? Math.max(12, Math.min(100, Math.round((bar.value / bar.max) * 100))) : 20;
+              const tooltipText = bar.tooltip || `${bar.label}: ${bar.display}`;
               return (
                 <div
                   key={`${bar.label}-${idx}`}
-                  className="flex flex-col items-center justify-end h-full gap-1.5"
+                  title={tooltipText}
+                  className="group relative flex flex-col items-center justify-end h-full gap-1.5 cursor-default"
                 >
+                  <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity absolute -top-9 left-1/2 -translate-x-1/2 z-20 whitespace-nowrap px-2 py-1 rounded-lg bg-[#16151B] text-[#F4F0E8] text-[10px] font-semibold shadow-md">
+                    {tooltipText}
+                  </div>
                   <span className="text-[11px] font-bold text-[var(--ux-ink)] tabular-nums">
                     {bar.display}
                   </span>
@@ -172,7 +148,7 @@ export const StudentCockpitSidebar: React.FC<StudentCockpitSidebarProps> = ({
               ))}
             </div>
             <p className="text-xs text-[var(--ux-ink-2)] leading-relaxed">
-              Hoàn thành nhiệm vụ đầu tiên để mở khóa biểu đồ tiến độ của em.
+              Hoàn thành bài tập đầu tiên để mở khóa biểu đồ phong độ làm bài của em.
             </p>
           </div>
         )}
