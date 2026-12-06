@@ -892,7 +892,7 @@
   animation: lucian-panel-in 0.24s var(--ux-spring);
 }
 
-/* #392 LucianHandDrawnAnnotation */
+/* #392 LucianHandDrawnAnnotation & PedagogicalInkSpan */
 .lucian-ink-span {
   position: relative;
   display: inline;
@@ -908,6 +908,29 @@
   overflow: visible;
   pointer-events: none;
   z-index: 2;
+}
+
+@keyframes lucian-ink-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.lucian-ink-path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+  animation: lucian-ink-draw 0.52s var(--ux-ease) both;
+}
+
+.lucian-ink-box-multiline {
+  display: inline;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  border-radius: 6px;
+  padding: 1px 5px;
 }
 
 /* #368 LucianSentenceFocus */

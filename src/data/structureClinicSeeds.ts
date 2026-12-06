@@ -79,9 +79,33 @@ export const SEED_IN_THE_BEST_INTERESTS_OF: UpsertStructureClinicInput = {
     xray_mistakes: [
       {
         id: 'xray-1',
+        ink_style: 'auto',
         wrong_sentence:
           'It is in the interest of employees to be provided with free health checks.',
         highlight_trap: 'of employees to be provided with',
+        wrong_marks: [
+          { text: 'interest', style: 'circle' },
+          { text: 'employees to be provided', style: 'wavy' },
+        ],
+        fixed_marks: [
+          { text: 'best interests', style: 'underline' },
+          { text: 'employers to provide staff', style: 'underline' },
+        ],
+        diff_pairs: [
+          { from: 'interest', to: 'best interests' },
+          {
+            from: 'employees',
+            from_note: 'người nhận',
+            to: 'employers',
+            to_note: 'chủ thể quyết định',
+          },
+          {
+            from: 'to be provided',
+            from_note: 'bị động',
+            to: 'to provide staff',
+            to_note: 'chủ động',
+          },
+        ],
         why_wrong_vi:
           'Lỗi lệch chủ thể hành động & dùng bị động dịch từng chữ từ tiếng Việt ("vì lợi ích của nhân viên để được cung cấp..."). Sau "of" trong mẫu "It is in the best interests of [X] to V", [X] nên là người chủ động làm hành động đó; nếu [X] là người hưởng lợi thì đổi V-ing làm chủ ngữ.',
         fixed_sentence:
@@ -91,9 +115,35 @@ export const SEED_IN_THE_BEST_INTERESTS_OF: UpsertStructureClinicInput = {
       },
       {
         id: 'xray-2',
+        ink_style: 'auto',
         wrong_sentence:
           'It is in the interest of education is beneficial for government.',
         highlight_trap: 'interest of education is beneficial',
+        wrong_marks: [
+          { text: 'interest', style: 'circle' },
+          { text: 'education', style: 'wavy' },
+          { text: 'is beneficial', style: 'strike' },
+        ],
+        fixed_marks: [
+          { text: 'best interests', style: 'underline' },
+          { text: 'the government to invest heavily in education', style: 'underline' },
+        ],
+        diff_pairs: [
+          { from: 'interest', to: 'best interests' },
+          {
+            from: 'education',
+            from_note: 'vật trừu tượng',
+            to: 'the government',
+            to_note: 'người hưởng lợi',
+          },
+          {
+            from: 'is beneficial',
+            from_note: 'lặp nghĩa',
+            to: 'to invest heavily in education',
+            to_note: 'to + V',
+            is_delete: true,
+          },
+        ],
         why_wrong_vi:
           'Mắc 3 lỗi chồng lên nhau: (1) Lặp nghĩa 2 lần "có lợi" (in the interest of + is beneficial); (2) Chắp vá 2 động từ chính (is ... is) trong cùng một mệnh đề; (3) Đặt nhầm vật trừu tượng "education" vào vị trí người hưởng lợi thay vì "the government".',
         fixed_sentence:

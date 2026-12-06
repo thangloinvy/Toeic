@@ -9,6 +9,7 @@ import {
   ClinicSentenceCorrection,
   ClinicSentenceReviewVerdict,
   ClinicSubmissionWorkflowStatus,
+  ClinicXrayInkStyleSetting,
   ClinicXrayMistake,
   ConceptGateTelemetry,
   PROGRESS_STATUS_META,
@@ -1220,55 +1221,91 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
               </div>
             ) : null}
 
-            {/* First X-ray mistake editable */}
-            {draft.theory_guide.xray_mistakes[0] ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 border-t border-indigo-200/70">
-                <div>
-                  <label className="block text-[11px] font-bold text-rose-700 mb-1">
-                    Câu mắc lỗi X-Ray (Sai ❌)
-                  </label>
-                  <input
-                    type="text"
-                    value={draft.theory_guide.xray_mistakes[0].wrong_sentence}
-                    onChange={(e) => {
-                      const nextX: ClinicXrayMistake[] =
-                        draft.theory_guide.xray_mistakes.map((x, i) =>
-                          i === 0 ? { ...x, wrong_sentence: e.target.value } : x
-                        );
-                      setDraft({
-                        ...draft,
-                        theory_guide: {
-                          ...draft.theory_guide,
-                          xray_mistakes: nextX,
-                        },
-                      });
-                    }}
-                    className="w-full px-3 py-1.5 rounded-lg border border-rose-200 text-xs bg-white"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-emerald-700 mb-1">
-                    Câu sửa chuẩn (Đúng ✅)
-                  </label>
-                  <input
-                    type="text"
-                    value={draft.theory_guide.xray_mistakes[0].fixed_sentence}
-                    onChange={(e) => {
-                      const nextX: ClinicXrayMistake[] =
-                        draft.theory_guide.xray_mistakes.map((x, i) =>
-                          i === 0 ? { ...x, fixed_sentence: e.target.value } : x
-                        );
-                      setDraft({
-                        ...draft,
-                        theory_guide: {
-                          ...draft.theory_guide,
-                          xray_mistakes: nextX,
-                        },
-                      });
-                    }}
-                    className="w-full px-3 py-1.5 rounded-lg border border-emerald-200 text-xs bg-white"
-                  />
-                </div>
+            {/* X-Ray mistakes editable + Teacher Ink Style Config */}
+            {draft.theory_guide.xray_mistakes.length > 0 ? (
+              <div className="space-y-2.5 pt-2 border-t border-indigo-200/70">
+                {draft.theory_guide.xray_mistakes.map((xItem, xIdx) => (
+                  <div
+                    key={xItem.id || `xray-edit-${xIdx}`}
+                    className="grid grid-cols-1 sm:grid-cols-12 gap-2 rounded-xl bg-white/75 border border-indigo-100 p-2.5"
+                  >
+                    <div className="sm:col-span-4">
+                      <label className="block text-[11px] font-bold text-rose-700 mb-1">
+                        Câu mắc lỗi X-Ray #{xIdx + 1} (Sai)
+                      </label>
+                      <input
+                        type="text"
+                        value={xItem.wrong_sentence}
+                        onChange={(e) => {
+                          const nextX: ClinicXrayMistake[] =
+                            draft.theory_guide.xray_mistakes.map((x, i) =>
+                              i === xIdx ? { ...x, wrong_sentence: e.target.value } : x
+                            );
+                          setDraft({
+                            ...draft,
+                            theory_guide: {
+                              ...draft.theory_guide,
+                              xray_mistakes: nextX,
+                            },
+                          });
+                        }}
+                        className="w-full px-3 py-1.5 rounded-lg border border-rose-200 text-xs bg-white"
+                      />
+                    </div>
+                    <div className="sm:col-span-4">
+                      <label className="block text-[11px] font-bold text-emerald-700 mb-1">
+                        Câu sửa chuẩn #{xIdx + 1} (Đúng)
+                      </label>
+                      <input
+                        type="text"
+                        value={xItem.fixed_sentence}
+                        onChange={(e) => {
+                          const nextX: ClinicXrayMistake[] =
+                            draft.theory_guide.xray_mistakes.map((x, i) =>
+                              i === xIdx ? { ...x, fixed_sentence: e.target.value } : x
+                            );
+                          setDraft({
+                            ...draft,
+                            theory_guide: {
+                              ...draft.theory_guide,
+                              xray_mistakes: nextX,
+                            },
+                          });
+                        }}
+                        className="w-full px-3 py-1.5 rounded-lg border border-emerald-200 text-xs bg-white"
+                      />
+                    </div>
+                    <div className="sm:col-span-4">
+                      <label className="block text-[11px] font-bold text-indigo-800 mb-1">
+                        Kiểu nét mực X-Ray
+                      </label>
+                      <select
+                        value={xItem.ink_style ?? 'auto'}
+                        onChange={(e) => {
+                          const val = e.target.value as ClinicXrayInkStyleSetting;
+                          const nextX: ClinicXrayMistake[] =
+                            draft.theory_guide.xray_mistakes.map((x, i) =>
+                              i === xIdx ? { ...x, ink_style: val } : x
+                            );
+                          setDraft({
+                            ...draft,
+                            theory_guide: {
+                              ...draft.theory_guide,
+                              xray_mistakes: nextX,
+                            },
+                          });
+                        }}
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-indigo-200 text-xs bg-white font-semibold text-slate-800"
+                      >
+                        <option value="auto">Tự động thông minh theo loại lỗi (Mặc định)</option>
+                        <option value="strike">Gạch xóa — Từ thừa / Lặp nghĩa</option>
+                        <option value="circle">Khoanh tròn — Sai từ / Dạng từ</option>
+                        <option value="wavy">Gạch lượn sóng — Sai cấu trúc / Bị động</option>
+                        <option value="box">Đóng khung — Nhấn trọng tâm</option>
+                      </select>
+                    </div>
+                  </div>
+                ))}
               </div>
             ) : null}
           </div>

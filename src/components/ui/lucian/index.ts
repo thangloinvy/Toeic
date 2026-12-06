@@ -75,5 +75,7 @@ export type {
 // Wave 3 (#392 Hand-drawn Ink & #368 Sentence Focus)
 export { LucianHandDrawnAnnotation } from './LucianHandDrawnAnnotation';
 export type { LucianInkStyle } from './LucianHandDrawnAnnotation';
+export { PedagogicalInkSpan } from './PedagogicalInkSpan';
+export type { PedagogicalInkStyle } from './PedagogicalInkSpan';
 
 export { LucianSentenceFocus } from './LucianSentenceFocus';

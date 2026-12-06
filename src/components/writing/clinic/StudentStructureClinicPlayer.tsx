@@ -11,7 +11,6 @@ import {
   Highlighter,
   Lock,
   MessageSquareHeart,
-  PenLine,
   RotateCcw,
   Send,
   ShieldAlert,
@@ -19,7 +18,9 @@ import {
   Sparkles,
   Stethoscope,
   Timer,
+  Volume2,
   X,
+  XCircle,
 } from 'lucide-react';
 import type {
   ClinicAntiCheatTelemetry,
@@ -47,15 +48,21 @@ import {
 import { StudentFontScaleControl } from '../../student/StudentFontScaleControl';
 import { formatCleanClinicTitle } from '../../../utils/studentUnifiedTasks';
 import {
-  LucianHandDrawnAnnotation,
-  LucianInkStyle,
   LucianReadingProgressCard,
   LucianReadingSectionItem,
   LucianSelectionAction,
   LucianSelectionTooltip,
   LucianStepper,
   LucianStepItem,
+  PedagogicalInkSpan,
 } from '../../ui/lucian';
+import {
+  buildFixedSentenceSegments,
+  buildWrongSentenceSegments,
+  resolveXrayDiffPairs,
+  speakEnglishSentence,
+  type XrayTextSegment,
+} from '../../../utils/xrayDiffHelper';
 
 import { LinguisticEquationCard } from './LinguisticEquationCard';
 import { SyntaxTokenText } from './SyntaxTokenText';
@@ -74,93 +81,32 @@ type ClinicStage = 1 | 2 | 3 | 4;
 
 const OPTION_LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
 
-function renderWrongSentenceWithStrike(
-  sentence: string,
-  highlightTrap: string,
-  inkStyle: LucianInkStyle = 'strike',
-  replayKey = 0,
-  seed = 'trap'
+function renderXrayInkSegments(
+  segments: XrayTextSegment[],
+  keyPrefix: string,
+  emphasizedClass = ''
 ): React.ReactNode {
-  const trap = highlightTrap.trim();
-  if (!trap) {
-    return (
-      <LucianHandDrawnAnnotation
-        style={inkStyle}
-        color="var(--ux-danger)"
-        replayKey={replayKey}
-        seed={seed}
-        className="font-semibold text-rose-950"
-      >
-        {sentence}
-      </LucianHandDrawnAnnotation>
-    );
-  }
-  const idx = sentence.toLowerCase().indexOf(trap.toLowerCase());
-  if (idx < 0) {
-    return <span>{sentence}</span>;
-  }
-  const before = sentence.slice(0, idx);
-  const match = sentence.slice(idx, idx + trap.length);
-  const after = sentence.slice(idx + trap.length);
+  let markOrder = 0;
   return (
     <span>
-      {before}
-      <LucianHandDrawnAnnotation
-        style={inkStyle}
-        color="var(--ux-danger)"
-        replayKey={replayKey}
-        seed={seed}
-        className="px-1 font-bold text-rose-950"
-      >
-        {match}
-      </LucianHandDrawnAnnotation>
-      {after}
-    </span>
-  );
-}
-
-function renderFixedSentenceWithInk(
-  sentence: string,
-  targetStructure: string,
-  inkStyle: LucianInkStyle = 'underline',
-  replayKey = 0,
-  seed = 'fix'
-): React.ReactNode {
-  const cleanTarget = targetStructure.trim();
-  const idx = cleanTarget
-    ? sentence.toLowerCase().indexOf(cleanTarget.toLowerCase())
-    : -1;
-  const resolvedStyle: LucianInkStyle =
-    inkStyle === 'strike' ? 'underline' : inkStyle;
-
-  if (idx < 0) {
-    return (
-      <LucianHandDrawnAnnotation
-        style={resolvedStyle}
-        color="var(--ux-mint)"
-        replayKey={replayKey}
-        seed={seed}
-      >
-        {sentence}
-      </LucianHandDrawnAnnotation>
-    );
-  }
-  const before = sentence.slice(0, idx);
-  const match = sentence.slice(idx, idx + cleanTarget.length);
-  const after = sentence.slice(idx + cleanTarget.length);
-  return (
-    <span>
-      {before}
-      <LucianHandDrawnAnnotation
-        style={resolvedStyle}
-        color="var(--ux-mint)"
-        replayKey={replayKey}
-        seed={seed}
-        className="px-0.5"
-      >
-        {match}
-      </LucianHandDrawnAnnotation>
-      {after}
+      {segments.map((seg, idx) => {
+        if (!seg.inkStyle) {
+          return <React.Fragment key={`${keyPrefix}-txt-${idx}`}>{seg.text}</React.Fragment>;
+        }
+        const delayMs = markOrder * 80;
+        markOrder += 1;
+        return (
+          <PedagogicalInkSpan
+            key={`${keyPrefix}-ink-${idx}`}
+            style={seg.inkStyle}
+            color={seg.color}
+            delayMs={delayMs}
+            className={emphasizedClass}
+          >
+            {seg.text}
+          </PedagogicalInkSpan>
+        );
+      })}
     </span>
   );
 }
@@ -519,9 +465,8 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
     }
   };
 
-  // Stage 1 highlight notes, X-Ray hand-drawn ink mode & feedback toast
-  const [xrayInkStyle, setXrayInkStyle] = useState<LucianInkStyle>('strike');
-  const [inkReplayKey, setInkReplayKey] = useState(0);
+  // Stage 1 highlight notes, TTS state & feedback toast
+  const [speakingId, setSpeakingId] = useState<string | null>(null);
   const [savedHighlights, setSavedHighlights] = useState<string[]>([]);
   const [copiedFormulaId, setCopiedFormulaId] = useState<string | null>(null);
   const [selectionToast, setSelectionToast] = useState<string | null>(null);
@@ -564,8 +509,23 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
       if (copyTimerRef.current !== null) {
         window.clearTimeout(copyTimerRef.current);
       }
+      if (typeof window !== 'undefined' && typeof window.speechSynthesis !== 'undefined') {
+        window.speechSynthesis.cancel();
+      }
     };
   }, []);
+
+  const handlePlayXrayAudio = (id: string, sentence: string) => {
+    if (speakingId === id && typeof window !== 'undefined' && window.speechSynthesis) {
+      window.speechSynthesis.cancel();
+      setSpeakingId(null);
+      return;
+    }
+    setSpeakingId(id);
+    speakEnglishSentence(sentence, () => {
+      setSpeakingId((curr) => (curr === id ? null : curr));
+    });
+  };
 
   const stage1SelectionActions: LucianSelectionAction[] = [
     {
@@ -894,90 +854,149 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                       <div className="space-y-4">
                         <div className="flex flex-wrap items-center justify-between gap-2.5">
                           <h3 className="text-lg md:text-xl font-extrabold text-slate-900 flex items-center gap-2">
-                            <Stethoscope className="w-5 h-5 text-rose-600 shrink-0" />
+                            <Stethoscope className="w-5 h-5 text-[var(--ux-danger)] shrink-0" />
                             <span>Soi lỗi X-Ray: Vì sao viết sai &amp; Cách chữa dứt điểm</span>
                           </h3>
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            {(
-                              [
-                                ['strike', 'Gạch xóa'],
-                                ['circle', 'Khoanh tròn'],
-                                ['underline', 'Gạch chân'],
-                                ['box', 'Đóng khung'],
-                              ] as const
-                            ).map(([modeId, modeLabel]) => (
-                              <button
-                                key={modeId}
-                                type="button"
-                                onClick={() => {
-                                  setXrayInkStyle(modeId);
-                                  setInkReplayKey((k) => k + 1);
-                                }}
-                                className={`px-2.5 py-1 rounded-full text-[12px] font-bold border transition-colors ${
-                                  xrayInkStyle === modeId
-                                    ? 'bg-[var(--ux-accent)] text-white border-[var(--ux-accent)]'
-                                    : 'bg-white text-[var(--ux-ink-2)] border-[var(--ux-line-2)] hover:text-[var(--ux-ink)]'
-                                }`}
-                              >
-                                {modeLabel}
-                              </button>
-                            ))}
-                            <button
-                              type="button"
-                              onClick={() => setInkReplayKey((k) => k + 1)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 border border-amber-300 text-amber-950 text-[12px] font-bold hover:bg-amber-100"
-                            >
-                              <PenLine className="w-3.5 h-3.5" />
-                              <span>Xem nét bút chữa bài</span>
-                            </button>
-                          </div>
                         </div>
-                        <div className="space-y-4">
-                          {clinic.theory_guide.xray_mistakes.map((x, xIdx) => (
-                            <div
-                              key={x.id}
-                              className="bg-white border-2 border-slate-200 rounded-2xl p-5 md:p-6 space-y-4 shadow-xs"
-                            >
-                              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                <div className="rounded-xl bg-rose-50/90 border-2 border-rose-200 p-4 md:p-5 space-y-2">
-                                  <div className="text-sm font-extrabold text-rose-800">
-                                    ❌ Câu dễ mắc bẫy
-                                  </div>
-                                  <div className="text-[17px] md:text-lg leading-relaxed text-rose-950 font-medium">
-                                    {renderWrongSentenceWithStrike(
-                                      x.wrong_sentence,
-                                      x.highlight_trap,
-                                      xrayInkStyle,
-                                      inkReplayKey,
-                                      `wrong-${x.id}-${xIdx}`
-                                    )}
-                                  </div>
-                                </div>
-                                <div className="rounded-xl bg-emerald-50/90 border-2 border-emerald-200 p-4 md:p-5 space-y-2">
-                                  <div className="text-sm font-extrabold text-emerald-800">
-                                    ✅ Sửa chuẩn tự nhiên
-                                  </div>
-                                  <div className="text-[17px] md:text-lg leading-relaxed text-emerald-950 font-bold">
-                                    {renderFixedSentenceWithInk(
-                                      x.fixed_sentence,
-                                      clinic.target_structure,
-                                      xrayInkStyle,
-                                      inkReplayKey,
-                                      `fix-${x.id}-${xIdx}`
-                                    )}
-                                  </div>
-                                  {x.alternative_fixed_sentence ? (
-                                    <div className="text-base leading-relaxed text-emerald-900 pt-2 border-t border-emerald-200">
-                                      <b>Cách 2:</b> {x.alternative_fixed_sentence}
+                        <div className="space-y-5">
+                          {clinic.theory_guide.xray_mistakes.map((x) => {
+                            const wrongSegments = buildWrongSentenceSegments(x);
+                            const fixedSegments = buildFixedSentenceSegments(x);
+                            const diffPairs = resolveXrayDiffPairs(x);
+                            const speakMainId = `${x.id}-main`;
+                            const speakAltId = `${x.id}-alt`;
+
+                            return (
+                              <div
+                                key={x.id}
+                                className="bg-[var(--ux-surface)] border border-[var(--ux-line)] rounded-2xl p-5 md:p-6 space-y-4 shadow-xs"
+                              >
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                  <div className="rounded-xl bg-[#FFF5F5] border-2 border-rose-200/80 p-4 md:p-5 space-y-2.5">
+                                    <div className="flex items-center gap-2 text-sm font-extrabold text-rose-900">
+                                      <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-rose-100 text-[var(--ux-danger)] shrink-0">
+                                        <XCircle className="w-4 h-4" aria-hidden="true" />
+                                      </span>
+                                      <span>Câu dễ mắc bẫy</span>
                                     </div>
-                                  ) : null}
+                                    <div className="text-[17px] md:text-lg leading-[1.75] text-rose-950 font-medium">
+                                      {renderXrayInkSegments(
+                                        wrongSegments,
+                                        `wrong-${x.id}`,
+                                        'font-semibold text-rose-950'
+                                      )}
+                                    </div>
+                                  </div>
+
+                                  <div className="rounded-xl bg-[#F2FBF7] border-2 border-emerald-200/80 p-4 md:p-5 space-y-2.5">
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                      <div className="flex items-center gap-2 text-sm font-extrabold text-emerald-900">
+                                        <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-emerald-100 text-[var(--ux-mint)] shrink-0">
+                                          <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
+                                        </span>
+                                        <span>Sửa chuẩn tự nhiên</span>
+                                      </div>
+                                      <button
+                                        type="button"
+                                        onClick={() => handlePlayXrayAudio(speakMainId, x.fixed_sentence)}
+                                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold border transition-colors ${
+                                          speakingId === speakMainId
+                                            ? 'bg-emerald-600 text-white border-emerald-600'
+                                            : 'bg-white/90 text-emerald-900 border-emerald-200 hover:bg-emerald-100/70'
+                                        }`}
+                                        title="Nghe phát âm mẫu"
+                                      >
+                                        <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
+                                        <span>{speakingId === speakMainId ? 'Đang đọc...' : 'Nghe nhịp câu'}</span>
+                                      </button>
+                                    </div>
+                                    <div className="text-[17px] md:text-lg leading-[1.75] text-emerald-950 font-semibold">
+                                      {renderXrayInkSegments(
+                                        fixedSegments,
+                                        `fix-${x.id}`,
+                                        'font-bold text-emerald-950'
+                                      )}
+                                    </div>
+                                    {x.alternative_fixed_sentence ? (
+                                      <div className="pt-2.5 border-t border-emerald-200/80 space-y-1.5">
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                          <span className="text-xs font-extrabold uppercase tracking-wide text-emerald-800">
+                                            Cách 2 · Đổi chủ thể
+                                          </span>
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              handlePlayXrayAudio(
+                                                speakAltId,
+                                                x.alternative_fixed_sentence ?? ''
+                                              )
+                                            }
+                                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11.5px] font-bold border transition-colors ${
+                                              speakingId === speakAltId
+                                                ? 'bg-emerald-600 text-white border-emerald-600'
+                                                : 'bg-white/90 text-emerald-900 border-emerald-200 hover:bg-emerald-100/70'
+                                            }`}
+                                          >
+                                            <Volume2 className="w-3 h-3" aria-hidden="true" />
+                                            <span>{speakingId === speakAltId ? 'Đang đọc...' : 'Nghe nhịp câu'}</span>
+                                          </button>
+                                        </div>
+                                        <div className="text-base leading-relaxed text-emerald-900 font-medium">
+                                          {x.alternative_fixed_sentence}
+                                        </div>
+                                      </div>
+                                    ) : null}
+                                  </div>
+                                </div>
+
+                                {diffPairs.length > 0 ? (
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    {diffPairs.map((pair, pIdx) => (
+                                      <div
+                                        key={`${x.id}-pair-${pIdx}`}
+                                        className="inline-flex flex-wrap items-center gap-1.5 rounded-xl bg-[#FAF9F7] border border-[var(--ux-line)] px-3 py-1.5 text-sm shadow-2xs"
+                                      >
+                                        <span
+                                          className={`inline-flex items-center gap-1 rounded-md bg-rose-50 border border-rose-200/80 px-2 py-0.5 font-semibold text-rose-800 ${
+                                            pair.is_delete ? 'line-through decoration-rose-500/80' : ''
+                                          }`}
+                                        >
+                                          {pair.is_delete ? (
+                                            <X className="w-3 h-3 text-[var(--ux-danger)] shrink-0" aria-hidden="true" />
+                                          ) : null}
+                                          <span>{pair.from}</span>
+                                        </span>
+                                        {pair.from_note ? (
+                                          <span className="text-xs font-medium text-slate-500">
+                                            ({pair.from_note})
+                                          </span>
+                                        ) : null}
+                                        <ArrowRight
+                                          className="w-3.5 h-3.5 text-slate-400 shrink-0"
+                                          aria-hidden="true"
+                                        />
+                                        <span className="inline-flex items-center rounded-md bg-emerald-50 border border-emerald-200/80 px-2 py-0.5 font-bold text-emerald-900">
+                                          {pair.to}
+                                        </span>
+                                        {pair.to_note ? (
+                                          <span className="text-xs font-medium text-emerald-800/80">
+                                            ({pair.to_note})
+                                          </span>
+                                        ) : null}
+                                      </div>
+                                    ))}
+                                  </div>
+                                ) : null}
+
+                                <div className="text-base leading-relaxed text-slate-900 bg-[var(--ux-page)] border border-[var(--ux-line)] rounded-xl p-4">
+                                  <span className="font-extrabold text-slate-950 mr-1.5">
+                                    Giải phẫu lỗi:
+                                  </span>
+                                  <SyntaxTokenText text={x.why_wrong_vi} mode="note" />
                                 </div>
                               </div>
-                              <div className="text-base leading-relaxed text-slate-900 bg-slate-50 border border-slate-200 rounded-xl p-4">
-                                <b>Giải phẫu lỗi:</b> {x.why_wrong_vi}
-                              </div>
-                            </div>
-                          ))}
+                            );
+                          })}
                         </div>
                       </div>
                     ),
@@ -1772,11 +1791,35 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
               {clinic.theory_guide.xray_mistakes.map((x) => (
                 <div
                   key={`drawer-x-${x.id}`}
-                  className="rounded-2xl border-2 border-rose-200 bg-rose-50/50 p-4 space-y-2 text-base leading-relaxed"
+                  className="rounded-2xl border border-rose-200/80 bg-[#FFF5F5] p-4 space-y-2.5 text-base leading-relaxed"
                 >
-                  <div className="text-rose-900 line-through">❌ {x.wrong_sentence}</div>
-                  <div className="text-emerald-950 font-bold">✅ {x.fixed_sentence}</div>
-                  <div className="text-slate-800">{x.why_wrong_vi}</div>
+                  <div className="flex items-start gap-2 text-rose-950 font-medium">
+                    <XCircle
+                      className="w-4 h-4 text-[var(--ux-danger)] shrink-0 mt-1"
+                      aria-hidden="true"
+                    />
+                    <div>
+                      {renderXrayInkSegments(
+                        buildWrongSentenceSegments(x),
+                        `drawer-wrong-${x.id}`
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex items-start gap-2 text-emerald-950 font-bold">
+                    <CheckCircle2
+                      className="w-4 h-4 text-[var(--ux-mint)] shrink-0 mt-1"
+                      aria-hidden="true"
+                    />
+                    <div>
+                      {renderXrayInkSegments(
+                        buildFixedSentenceSegments(x),
+                        `drawer-fix-${x.id}`
+                      )}
+                    </div>
+                  </div>
+                  <div className="text-sm text-slate-800 pl-6">
+                    <SyntaxTokenText text={x.why_wrong_vi} mode="note" />
+                  </div>
                 </div>
               ))}
             </div>
@@ -1829,11 +1872,35 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
               {clinic.theory_guide.xray_mistakes.slice(0, 2).map((x) => (
                 <div
                   key={`lock-x-${x.id}`}
-                  className="rounded-xl border border-rose-200 bg-rose-50/50 p-4 space-y-1.5"
+                  className="rounded-xl border border-rose-200/80 bg-[#FFF5F5] p-4 space-y-2"
                 >
-                  <div className="text-rose-900 line-through">❌ {x.wrong_sentence}</div>
-                  <div className="text-emerald-950 font-bold">✅ {x.fixed_sentence}</div>
-                  <div className="text-slate-800">{x.why_wrong_vi}</div>
+                  <div className="flex items-start gap-2 text-rose-950 font-medium">
+                    <XCircle
+                      className="w-4 h-4 text-[var(--ux-danger)] shrink-0 mt-1"
+                      aria-hidden="true"
+                    />
+                    <div>
+                      {renderXrayInkSegments(
+                        buildWrongSentenceSegments(x),
+                        `lock-wrong-${x.id}`
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex items-start gap-2 text-emerald-950 font-bold">
+                    <CheckCircle2
+                      className="w-4 h-4 text-[var(--ux-mint)] shrink-0 mt-1"
+                      aria-hidden="true"
+                    />
+                    <div>
+                      {renderXrayInkSegments(
+                        buildFixedSentenceSegments(x),
+                        `lock-fix-${x.id}`
+                      )}
+                    </div>
+                  </div>
+                  <div className="text-sm text-slate-800 pl-6">
+                    <SyntaxTokenText text={x.why_wrong_vi} mode="note" />
+                  </div>
                 </div>
               ))}
             </div>

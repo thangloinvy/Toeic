@@ -28,6 +28,27 @@ export interface ClinicFormulaCard {
   good_example_vi: string;
 }
 
+export type ClinicXrayInkStyleSetting =
+  | 'auto'
+  | 'strike'
+  | 'circle'
+  | 'wavy'
+  | 'box';
+
+export interface ClinicXrayMark {
+  text: string;
+  style: 'strike' | 'circle' | 'wavy' | 'box' | 'underline';
+  color?: string;
+}
+
+export interface ClinicXrayDiffPair {
+  from: string;
+  from_note?: string;
+  to: string;
+  to_note?: string;
+  is_delete?: boolean;
+}
+
 export interface ClinicXrayMistake {
   id: string;
   wrong_sentence: string;
@@ -35,6 +56,10 @@ export interface ClinicXrayMistake {
   fixed_sentence: string;
   alternative_fixed_sentence?: string;
   highlight_trap: string;
+  ink_style?: ClinicXrayInkStyleSetting;
+  wrong_marks?: ClinicXrayMark[];
+  fixed_marks?: ClinicXrayMark[];
+  diff_pairs?: ClinicXrayDiffPair[];
 }
 
 export interface ClinicConceptCheckQuestion {

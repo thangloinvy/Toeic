@@ -26,7 +26,8 @@ import {
   evaluateAiIntegrityRisk,
   isBlockedBeforeInputType,
 } from '../../utils/writingAntiCheat';
-import { LucianHandDrawnAnnotation, LucianInkStyle } from '../ui/lucian';
+import { PedagogicalInkSpan } from '../ui/lucian';
+import { getPedagogicalInkForIeltsTag } from '../../utils/xrayDiffHelper';
 import {
   checkUnresolvedAnnotations,
   computeWordLevelDiff,
@@ -70,7 +71,10 @@ export const WritingRewriteAndDiffView: React.FC<
   const [selectedAnnId, setSelectedAnnId] = useState<string | null>(
     submission.annotations[0]?.id ?? null
   );
-  const [handDrawnInkMode, setHandDrawnInkMode] = useState(false);
+  const [handDrawnInkMode, setHandDrawnInkMode] = useState(
+    viewerRole === 'student'
+  );
+  const effectiveInkMode = viewerRole === 'student' ? true : handDrawnInkMode;
 
   // Rewrite editor state (when viewerRole === 'student' && submission.workflow_status === 'needs_redo')
   const isFlaggedOnlyMode = submission.assigned_rewrite_mode === 'flagged_only';
@@ -129,32 +133,27 @@ export const WritingRewriteAndDiffView: React.FC<
         const hex = tag?.color_hex ?? '#DC2626';
         const isSelected = ann.id === selectedAnnId;
         const snippet = pText.slice(s, e) || ann.selected_text;
-        const inkStyle: LucianInkStyle =
-          ann.must_fix || ann.tag_code.toUpperCase().includes('REDUND')
-            ? 'circle'
-            : ann.tag_code.toUpperCase().includes('LEX')
-              ? 'box'
-              : 'underline';
+        const inkStyle = getPedagogicalInkForIeltsTag(ann.tag_code, ann.must_fix);
         nodes.push(
-          handDrawnInkMode ? (
-            <LucianHandDrawnAnnotation
-              key={ann.id}
-              style={inkStyle}
-              color={hex}
-              seed={ann.id}
-              onClick={() => setSelectedAnnId(ann.id)}
-              className={`px-0.5 mx-0.5 ${
-                isSelected ? 'bg-amber-100/70 rounded font-semibold' : ''
-              }`}
-            >
-              <span>{snippet}</span>
+          effectiveInkMode ? (
+            <span key={ann.id} className="inline mx-0.5">
+              <PedagogicalInkSpan
+                style={inkStyle}
+                color={hex}
+                onClick={() => setSelectedAnnId(ann.id)}
+                className={`${
+                  isSelected ? 'bg-amber-100/70 rounded font-semibold' : ''
+                }`}
+              >
+                {snippet}
+              </PedagogicalInkSpan>
               <sup
                 style={{ color: hex }}
-                className="ml-0.5 text-[10px] font-extrabold"
+                className="ml-0.5 text-[10px] font-extrabold select-none"
               >
                 [{ann.tag_code}]
               </sup>
-            </LucianHandDrawnAnnotation>
+            </span>
           ) : (
             <button
               key={ann.id}
@@ -199,7 +198,7 @@ export const WritingRewriteAndDiffView: React.FC<
     submission.annotations,
     tagMap,
     selectedAnnId,
-    handDrawnInkMode,
+    effectiveInkMode,
   ]);
 
   const diffTokens = useMemo(() => {
@@ -430,19 +429,21 @@ export const WritingRewriteAndDiffView: React.FC<
               Bài gốc Bản 1 (Bấm vào chỗ tô màu để xem góp ý)
             </h3>
             <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setHandDrawnInkMode((v) => !v)}
-                aria-pressed={handDrawnInkMode}
-                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11.5px] font-bold border transition-all ${
-                  handDrawnInkMode
-                    ? 'bg-[var(--ux-accent)] text-white border-[var(--ux-accent)]'
-                    : 'bg-white text-[var(--ux-ink)] border-[var(--ux-line-2)] hover:border-[var(--ux-accent)]'
-                }`}
-              >
-                <PenLine className="w-3 h-3" />
-                <span>Bút mực chấm tay</span>
-              </button>
+              {viewerRole !== 'student' ? (
+                <button
+                  type="button"
+                  onClick={() => setHandDrawnInkMode((v) => !v)}
+                  aria-pressed={handDrawnInkMode}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11.5px] font-bold border transition-all ${
+                    handDrawnInkMode
+                      ? 'bg-[var(--ux-accent)] text-white border-[var(--ux-accent)]'
+                      : 'bg-white text-[var(--ux-ink)] border-[var(--ux-line-2)] hover:border-[var(--ux-accent)]'
+                  }`}
+                >
+                  <PenLine className="w-3 h-3" />
+                  <span>Bút mực chấm tay</span>
+                </button>
+              ) : null}
               <span className="text-xs text-slate-500">
                 {submission.draft1_word_count} từ • {submission.annotations.length} nhận xét
               </span>

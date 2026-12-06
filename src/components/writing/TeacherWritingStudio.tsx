@@ -64,11 +64,11 @@ import { WritingRewriteAndDiffView } from './WritingRewriteAndDiffView';
 import { ConfirmModal } from '../ui/ConfirmModal';
 import { Modal } from '../ui/Modal';
 import {
-  LucianHandDrawnAnnotation,
-  LucianInkStyle,
   LucianSelectionAction,
   LucianSelectionTooltip,
+  PedagogicalInkSpan,
 } from '../ui/lucian';
+import { getPedagogicalInkForIeltsTag } from '../../utils/xrayDiffHelper';
 
 const TeacherStructureClinicTab = lazy(() =>
   import('./clinic/TeacherStructureClinicTab').then((m) => ({
@@ -125,17 +125,6 @@ function getParagraphSelectionOffsets(
   return { startOffset, endOffset };
 }
 
-function getInkStyleForWritingAnnotation(
-  tagCode: string,
-  mustFix?: boolean
-): LucianInkStyle {
-  const upper = tagCode.toUpperCase();
-  if (upper.includes('REDUND') || upper.includes('DEL') || mustFix) return 'circle';
-  if (upper.includes('GRM') || upper.includes('SP')) return 'underline';
-  if (upper.includes('LEX') || upper.includes('CC')) return 'box';
-  return 'underline';
-}
-
 function renderAnnotatedParagraphText(
   paragraph: string,
   pIdx: number,
@@ -170,11 +159,10 @@ function renderAnnotatedParagraphText(
       const snippet = paragraph.slice(start, end);
       if (handDrawnInkMode) {
         nodes.push(
-          <LucianHandDrawnAnnotation
+          <PedagogicalInkSpan
             key={ann.id}
-            style={getInkStyleForWritingAnnotation(ann.tag_code, ann.must_fix)}
+            style={getPedagogicalInkForIeltsTag(ann.tag_code, ann.must_fix)}
             color={color}
-            seed={ann.id}
             onClick={(e) => {
               e.stopPropagation();
               onSelectAnnotation(ann);
@@ -185,7 +173,7 @@ function renderAnnotatedParagraphText(
             }`}
           >
             {snippet}
-          </LucianHandDrawnAnnotation>
+          </PedagogicalInkSpan>
         );
       } else {
         nodes.push(
