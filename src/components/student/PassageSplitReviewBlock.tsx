@@ -389,14 +389,14 @@ export const PassageSplitReviewBlock: React.FC<PassageSplitReviewBlockProps> = (
                     if (isSel && isCorr) {
                       cls =
                         'bg-emerald-50 border-2 border-emerald-500 font-semibold text-emerald-950';
-                      badge = 'Bạn chọn · Đáp án đúng';
+                      badge = 'Em chọn · Đáp án đúng';
                       icon = (
                         <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
                       );
                     } else if (isSel) {
                       cls =
                         'bg-rose-50 border-2 border-rose-500 font-medium text-rose-950';
-                      badge = 'Bạn đã chọn (Sai)';
+                      badge = 'Em đã chọn (Sai)';
                       icon = <XCircle className="w-5 h-5 text-rose-600 shrink-0" />;
                     } else if (isCorr) {
                       cls =

@@ -255,7 +255,7 @@ export const LucianLivingBento: React.FC<LucianLivingBentoProps> = ({
             <span className="w-7 h-7 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center">
               <Layers className="w-4 h-4" />
             </span>
-            <span>Băng chuyền Từ vựng SRS hôm nay ({vocabMarquee.length})</span>
+            <span>Từ vựng SRS cần ôn hôm nay ({vocabMarquee.length})</span>
           </span>
           {onOpenVocab ? (
             <span className="text-[13px] font-bold text-[var(--ux-accent)]">
@@ -266,7 +266,7 @@ export const LucianLivingBento: React.FC<LucianLivingBentoProps> = ({
 
         {marqueeLoop.length === 0 ? (
           <div className="text-[14.5px] text-[var(--ux-ink-2)]">
-            Tuyệt vời! Bạn chưa có thẻ SRS mới đến hạn lúc này.
+            Tuyệt vời! Em chưa có thẻ SRS mới đến hạn lúc này.
           </div>
         ) : (
           <div className="relative w-full overflow-hidden py-1">

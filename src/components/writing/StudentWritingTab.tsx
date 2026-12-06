@@ -225,7 +225,7 @@ export const StudentWritingTab: React.FC<StudentWritingTabProps> = ({
         </div>
         {isPreviewMode ? (
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-100 text-amber-950 text-sm font-bold">
-            <Eye className="w-4 h-4" /> Chế độ Xem thử (Zero-Write)
+            <Eye className="w-4 h-4" /> Chế độ Xem thử (Không lưu CSDL)
           </span>
         ) : null}
       </div>

@@ -1207,7 +1207,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
 
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                    Nhập Mã PIN 4 số của bạn
+                    Nhập Mã PIN 4 số của em
                   </label>
                   <div className="relative">
                     <KeyRound className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -1590,12 +1590,12 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
               if (isSel && isCorr) {
                 cls =
                   'bg-emerald-50 border-2 border-emerald-500 font-semibold text-emerald-950';
-                badge = 'Bạn chọn · Đáp án đúng';
+                badge = 'Em chọn · Đáp án đúng';
                 icon = <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />;
               } else if (isSel) {
                 cls =
                   'bg-rose-50 border-2 border-rose-500 font-medium text-rose-950';
-                badge = 'Bạn đã chọn (Sai)';
+                badge = 'Em đã chọn (Sai)';
                 icon = <XCircle className="w-5 h-5 text-rose-600 shrink-0" />;
               } else if (isCorr) {
                 cls =
@@ -2348,7 +2348,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                 ? 'bg-amber-100 text-amber-900 border-amber-400'
                 : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-amber-50 hover:text-amber-800'
             }`}
-            title="Bấm nếu bạn không chắc chắn và đang đoán mò"
+            title="Bấm nếu em không chắc chắn và đang đoán mò"
           >
             <Flag className="w-3 h-3" />
             <span>{isLucky ? 'Đã đánh dấu: Không chắc / Khoanh đại' : 'Không chắc / Khoanh đại'}</span>
@@ -2755,7 +2755,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
             <span className="inline-flex items-center gap-1.5">
               <HelpCircle className="w-4 h-4 text-amber-600 shrink-0" />
               <span>
-                Hệ thống ghi nhận bạn vừa rời màn hình làm bài ({tabSwitchCount} lần). Hãy giữ
+                Hệ thống ghi nhận em vừa rời màn hình làm bài ({tabSwitchCount} lần). Hãy giữ
                 tập trung như thi thật nhé!
               </span>
             </span>
@@ -3118,8 +3118,8 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
         variant="primary"
         message={
           answeredCount < examPayload.questions.length
-            ? `Bạn mới chọn ${answeredCount}/${examPayload.questions.length} câu. Bạn vẫn muốn nộp bài ngay bây giờ chứ?`
-            : `Bạn đã hoàn thành đủ ${examPayload.questions.length} câu. Bấm xác nhận để gửi kết quả về giáo viên.`
+            ? `Em mới chọn ${answeredCount}/${examPayload.questions.length} câu. Em vẫn muốn nộp bài ngay bây giờ chứ?`
+            : `Em đã hoàn thành đủ ${examPayload.questions.length} câu. Bấm xác nhận để gửi kết quả về giáo viên.`
         }
         confirmLabel="Nộp bài ngay"
         onConfirm={handleConfirmSubmit}

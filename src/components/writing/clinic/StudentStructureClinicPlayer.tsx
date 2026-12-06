@@ -504,7 +504,7 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
       );
       onNotify?.(
         isPreviewMode
-          ? 'Đã mô phỏng nộp Phiếu Cấu trúc (Chế độ Xem thử Zero-Write).'
+          ? 'Đã mô phỏng nộp Phiếu Cấu trúc (Chế độ Xem thử · Không lưu CSDL).'
           : 'Tuyệt vời! Em đã vượt qua 4 chặng và gửi bài cho Giáo viên!',
         'success'
       );

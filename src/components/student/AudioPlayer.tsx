@@ -323,7 +323,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
             !hasStartedOnce
               ? 'Hãy bấm nút Play để nghe lần đầu tiên trước'
               : isReplayExhausted
-                ? 'Bạn đã sử dụng hết số lượt nghe lại cho phép'
+                ? 'Em đã sử dụng hết số lượt nghe lại cho phép'
                 : 'Nghe lại từ 00:00'
           }
         >

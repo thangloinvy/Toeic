@@ -162,11 +162,22 @@ export function buildUnifiedStudentTasks(params: {
     if (sc.status !== 'published') continue;
     const sub = sc.submission;
     const status: ClassroomProgressStatus = sub?.workflow_status ?? 'not_started';
+    const rawTarget = (sc.target_structure ?? '').trim();
+    const rawTitle = (sc.title ?? '').trim();
+    let clinicPrefix = 'Phòng khám Cấu trúc';
+    if (rawTitle) {
+      const splitIdx = rawTitle.search(/[·:]/);
+      const head = (splitIdx > 0 ? rawTitle.slice(0, splitIdx) : rawTitle).trim();
+      if (head && (!rawTarget || !head.toLowerCase().includes(rawTarget.toLowerCase()))) {
+        clinicPrefix = head;
+      }
+    }
+    const cleanMainTitle = rawTarget || formatCleanClinicTitle(sc);
     tasks.push({
       id: `clinic-${sc.id}`,
       kind: 'structure_clinic',
-      title: formatCleanClinicTitle(sc),
-      subtitle: `Phòng khám Cấu trúc · ${sc.cefr_or_band} · 4 chặng`,
+      title: cleanMainTitle,
+      subtitle: `${clinicPrefix} · ${sc.cefr_or_band} · 4 chặng tương tác`,
       track: (sc.track === 'general' ? 'ielts' : sc.track ?? 'ielts') as AssignmentTrack,
       status,
       dueAt: sc.due_at ?? null,

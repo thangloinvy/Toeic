@@ -11,6 +11,7 @@ interface LucianSlidingPillTabsProps<T extends string = string> {
   items: readonly LucianPillTabItem<T>[];
   value: T;
   onChange: (id: T) => void;
+  size?: 'sm' | 'md';
   className?: string;
 }
 
@@ -18,6 +19,7 @@ export function LucianSlidingPillTabs<T extends string = string>({
   items,
   value,
   onChange,
+  size = 'md',
   className = '',
 }: LucianSlidingPillTabsProps<T>) {
   const trackRef = useRef<HTMLDivElement | null>(null);
@@ -58,7 +60,7 @@ export function LucianSlidingPillTabs<T extends string = string>({
     <div
       ref={trackRef}
       role="tablist"
-      className={`lucian-pill-track flex-wrap sm:flex-nowrap ${className}`}
+      className={`lucian-pill-track ${size === 'sm' ? 'flex-nowrap' : 'flex-wrap sm:flex-nowrap'} ${className}`}
     >
       <span
         aria-hidden="true"
@@ -92,7 +94,11 @@ export function LucianSlidingPillTabs<T extends string = string>({
             role="tab"
             aria-selected={active}
             onClick={() => onChange(item.id)}
-            className={`relative z-10 min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-full text-sm sm:text-base font-bold whitespace-nowrap transition-colors duration-300 ${
+            className={`relative z-10 inline-flex items-center gap-1.5 rounded-full font-bold whitespace-nowrap transition-colors duration-300 ${
+              size === 'sm'
+                ? 'min-h-[36px] px-3.5 py-1.5 text-[13.5px]'
+                : 'min-h-[44px] gap-2 px-4 py-2 text-sm sm:text-base'
+            } ${
               active
                 ? 'text-[var(--ux-accent-ink)]'
                 : 'text-[var(--ux-ink-2)] hover:text-[var(--ux-ink)]'

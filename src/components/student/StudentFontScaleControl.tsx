@@ -50,7 +50,8 @@ const SCALE_OPTIONS: Array<{
 
 export const StudentFontScaleControl: React.FC<{
   compact?: boolean;
-}> = ({ compact = false }) => {
+  stepperOnly?: boolean;
+}> = ({ compact = false, stepperOnly = false }) => {
   const [scale, setScale] = useState<StudentFontScale>(() => loadStudentFontScale());
 
   useEffect(() => {
@@ -77,6 +78,39 @@ export const StudentFontScaleControl: React.FC<{
     }
     window.dispatchEvent(new CustomEvent<StudentFontScale>(CHANGE_EVENT, { detail: next }));
   };
+
+  if (stepperOnly) {
+    const curIdx = SCALE_CLASSES.indexOf(scale);
+    const canDecrease = curIdx > 0;
+    const canIncrease = curIdx < SCALE_CLASSES.length - 1;
+    return (
+      <div
+        className="inline-flex items-center h-9 rounded-xl border border-[var(--ux-line)] bg-[var(--ux-surface)] p-0.5 shadow-2xs"
+        role="group"
+        aria-label="Điều chỉnh cỡ chữ học sinh"
+      >
+        <button
+          type="button"
+          disabled={!canDecrease}
+          onClick={() => canDecrease && handleSelect(SCALE_CLASSES[curIdx - 1])}
+          title="Thu nhỏ cỡ chữ"
+          className="h-8 px-2.5 rounded-lg text-xs font-extrabold text-[var(--ux-ink-2)] hover:text-[var(--ux-ink)] hover:bg-[var(--ux-surface-2)] disabled:opacity-35 disabled:pointer-events-none transition-colors"
+        >
+          A-
+        </button>
+        <span className="w-px h-4 bg-[var(--ux-line)]" aria-hidden="true" />
+        <button
+          type="button"
+          disabled={!canIncrease}
+          onClick={() => canIncrease && handleSelect(SCALE_CLASSES[curIdx + 1])}
+          title="Phóng to cỡ chữ"
+          className="h-8 px-2.5 rounded-lg text-xs font-extrabold text-[var(--ux-ink-2)] hover:text-[var(--ux-ink)] hover:bg-[var(--ux-surface-2)] disabled:opacity-35 disabled:pointer-events-none transition-colors"
+        >
+          A+
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div

@@ -463,7 +463,7 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
             className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs space-y-4"
           >
             <div>
-              <h1 className="text-lg font-bold text-slate-900">Mở bộ Flashcard của bạn</h1>
+              <h1 className="text-lg font-bold text-slate-900">Mở bộ Flashcard của em</h1>
               <p className="text-xs text-slate-500 mt-1">
                 Nhập mã PIN 4 số học sinh do giáo viên cung cấp để ôn từ vựng tại nhà.
               </p>
@@ -635,7 +635,7 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
             <div className="bg-white border-2 border-slate-200 rounded-2xl p-6 text-center space-y-5">
               {allCards.length === 0 ? (
                 <p className="text-base text-slate-700">
-                  Giáo viên chưa thêm thẻ từ vựng nào cho bạn.
+                  Giáo viên chưa thêm thẻ từ vựng nào cho em.
                 </p>
               ) : (
                 <>
@@ -749,7 +749,7 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
               Hoàn thành phiên ôn tập hôm nay!
             </h2>
             <p className="text-sm text-slate-600">
-              Bạn vừa hoàn thành <b>{reviewedCount}</b> lượt thẻ. Tiến độ ghi nhớ đã được đồng bộ tự động về giáo viên.
+              Em vừa hoàn thành <b>{reviewedCount}</b> lượt thẻ. Tiến độ ghi nhớ đã được đồng bộ tự động về giáo viên.
             </p>
             <div className="flex justify-center gap-3 pt-2">
               <button

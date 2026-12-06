@@ -447,7 +447,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
       sourceLabel: payload.source_label || `Ellis Island • ${activeSection?.title ?? 'Reading'}`,
     });
     onVocabCardSaved?.(saved);
-    onNotify?.(`Đã thêm "${saved.word}" vào bộ Flashcard SRS của bạn!`);
+    onNotify?.(`Đã thêm "${saved.word}" vào bộ Flashcard SRS của em!`);
   };
 
   const groupedSections = useMemo(() => {
@@ -491,7 +491,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
             Chưa có sách Đọc mở rộng nào được mở
           </div>
           <p className="text-xs text-slate-500">
-            Giáo viên sẽ sớm mở sách đọc hiểu cho bạn trong mục này.
+            Giáo viên sẽ sớm mở sách đọc hiểu cho em trong mục này.
           </p>
         </div>
       );

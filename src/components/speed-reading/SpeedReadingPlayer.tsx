@@ -255,7 +255,7 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
       onAttemptSaved?.(attempt);
       onNotify?.(
         isPreviewMode
-          ? 'Đã hoàn thành xem thử bài Đọc nhanh (chế độ Preview Zero-Write).'
+          ? 'Đã hoàn thành xem thử bài Đọc nhanh (chế độ Preview · không lưu CSDL).'
           : 'Đã lưu kết quả luyện Đọc nhanh vào hồ sơ của em!',
         'success'
       );

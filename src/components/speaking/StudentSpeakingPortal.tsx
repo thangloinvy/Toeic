@@ -213,7 +213,7 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
       setStudentNote('');
       onNotify?.(
         isPreviewMode
-          ? 'Chế độ Xem thử: Đã mô phỏng nộp link Speaking (Zero-Write, không ghi vào DB).'
+          ? 'Chế độ Xem thử: Đã mô phỏng nộp link Speaking (không lưu vào CSDL).'
           : 'Đã nộp bài Speaking thành công! Giáo viên sẽ nghe và gắn nhận xét theo từng giây.',
         'success'
       );
@@ -256,7 +256,7 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
             </span>
             {isPreviewMode ? (
               <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[11px] font-bold">
-                <Eye className="w-3 h-3" /> Xem thử (Zero-Write)
+                <Eye className="w-3 h-3" /> Xem thử (Không lưu CSDL)
               </span>
             ) : null}
           </div>
@@ -800,7 +800,7 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
         </div>
         {isPreviewMode ? (
           <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 text-xs font-bold">
-            <Eye className="w-3.5 h-3.5" /> Chế độ Xem thử (Zero-Write)
+            <Eye className="w-3.5 h-3.5" /> Chế độ Xem thử (Không lưu CSDL)
           </span>
         ) : null}
       </div>

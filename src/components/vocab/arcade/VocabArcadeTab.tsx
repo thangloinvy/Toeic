@@ -223,7 +223,7 @@ export const VocabArcadeTab: React.FC<VocabArcadeTabProps> = ({
             Cần tối thiểu 4 từ vựng để chơi chế độ này
           </h3>
           <p className="text-xs sm:text-sm text-slate-600 max-w-md mx-auto">
-            Hiện tại bộ từ vựng của bạn có <b>{poolCards.length}/4</b> từ khác nhau. Khi giáo viên bổ sung đủ tối thiểu 4 thẻ từ vựng, cả 3 trò chơi sẽ tự động mở khóa!
+            Hiện tại bộ từ vựng của em có <b>{poolCards.length}/4</b> từ khác nhau. Khi giáo viên bổ sung đủ tối thiểu 4 thẻ từ vựng, cả 3 trò chơi sẽ tự động mở khóa!
           </p>
         </div>
       ) : activeGame === 'word_search' ? (
