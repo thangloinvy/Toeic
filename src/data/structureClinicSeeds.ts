@@ -2,6 +2,7 @@ import type {
   ClinicConceptPoolQuestion,
   ClinicErrorFixItem,
   ClinicPracticeSteps,
+  ClinicProductionPrompt,
   ClinicTheoryGuide,
   UpsertStructureClinicInput,
 } from '../types';
@@ -674,35 +675,45 @@ export const SEED_IN_THE_BEST_INTERESTS_OF: UpsertStructureClinicInput = {
     production_prompts: [
       {
         id: 'prod-1',
-        topic_label: 'Chủ đề 1 · Sức khỏe & Phúc lợi người lao động',
+        topic_label: 'Sức khỏe & Phúc lợi người lao động',
         context_vi:
           'Viết 1 câu tiếng Anh bày tỏ rằng việc doanh nghiệp/nhà tuyển dụng chi trả khám sức khỏe định kỳ (hoặc giảm giờ làm thêm) mang lại lợi ích lâu dài cho cả công ty hoặc nhân viên.',
         required_hint_en:
-          'Gợi ý áp dụng Mẫu 1 (It is in the best interests of employers to...) hoặc Mẫu 2 (Providing/Reducing... is in the best interests of...).',
+          'Gợi ý áp dụng `Mẫu 1`: `"It is in the best interests of employers to..."` hoặc `Mẫu 2`: `"Providing / Reducing ... is in the best interests of..."`.',
         must_include_any: [
           'in the best interests of',
           'in the interest of',
           'in the interests of',
           'in the best interest of',
         ],
+        vocab_scaffolds: [
+          { en: 'fund regular health check-ups', vi: 'tài trợ khám sức khỏe định kỳ' },
+          { en: 'curb excessive overtime', vi: 'hạn chế làm thêm quá giờ' },
+          { en: 'boost long-term staff retention', vi: 'giữ chân nhân sự lâu dài' },
+        ],
         sample_answer_en:
-          'It is in the best interests of companies to offer regular mental health support so staff remain productive.',
+          'It is in the best interests of companies to fund regular health check-ups and curb excessive overtime to boost long-term staff retention.',
       },
       {
         id: 'prod-2',
-        topic_label: 'Chủ đề 2 · Đầu tư Giáo dục / Bảo vệ Môi trường',
+        topic_label: 'Đầu tư Giáo dục / Bảo vệ Môi trường',
         context_vi:
           'Viết 1 câu tiếng Anh cho bài IELTS Task 2 nói rằng chính phủ đầu tư mạnh vào giáo dục công (hoặc giao thông xanh) là có lợi cho tương lai quốc gia / người dân.',
         required_hint_en:
-          'Nhớ tuyệt đối KHÔNG viết "is beneficial", KHÔNG lặp 2 chữ "is ... is", và giữ thể chủ động tự nhiên!',
+          'Tuyệt đối KHÔNG dùng `"is beneficial"` hay `"good for"`, tránh lặp 2 chữ `"is ... is"`, và giữ thể chủ động tự nhiên.',
         must_include_any: [
           'in the best interests of',
           'in the interest of',
           'in the interests of',
           'in the best interest of',
         ],
+        vocab_scaffolds: [
+          { en: 'allocate more budget to...', vi: 'phân bổ thêm ngân sách cho...' },
+          { en: 'renewable energy infrastructure', vi: 'hạ tầng năng lượng tái tạo' },
+          { en: 'sustainable economic growth', vi: 'tăng trưởng kinh tế bền vững' },
+        ],
         sample_answer_en:
-          'Investing heavily in public education is in the best interests of the nation as a whole.',
+          'Allocating more budget to public education and renewable energy infrastructure is in the best interests of sustainable economic growth.',
       },
     ],
   },
@@ -737,7 +748,7 @@ export const SEED_IN_THE_BEST_INTERESTS_OF: UpsertStructureClinicInput = {
     ],
     forbid_double_be_verb: true,
     forbid_passive_infinitive: true,
-    min_words: 10,
+    min_words: 8,
   },
 };
 
@@ -928,4 +939,51 @@ export function resolveErrorFixesForClinic(clinic: {
   }
 
   return stored;
+}
+
+/**
+ * Strips redundant "Đề đặt câu #1 · Chủ đề 1 · " prefixes so Stage 4 headers stay clean.
+ */
+export function cleanProductionTopicLabel(raw: string): string {
+  return raw
+    .replace(/^Đề\s*đặt\s*câu\s*#?\d+\s*[·•:\-–—]\s*/i, '')
+    .replace(/^Chủ\s*đề\s*\d+\s*[·•:\-–—]\s*/i, '')
+    .trim();
+}
+
+/**
+ * Resolves Stage 4 production prompts and enriches legacy Supabase clinics with
+ * matching seed academic collocation scaffolds (`vocab_scaffolds`) without needing SQL migration.
+ */
+export function resolveProductionPromptsForClinic(clinic: {
+  target_structure: string;
+  practice_steps: ClinicPracticeSteps;
+}): ClinicProductionPrompt[] {
+  const stored = clinic.practice_steps?.production_prompts ?? [];
+  const matchedSeed = findMatchingSeedForClinic(clinic.target_structure);
+  const seedPrompts = matchedSeed?.practice_steps.production_prompts ?? [];
+
+  return stored.map((prompt, idx) => {
+    const cleanedTopic = cleanProductionTopicLabel(prompt.topic_label || '');
+    const seedMatch =
+      seedPrompts.find((sp) => sp.id === prompt.id) ?? seedPrompts[idx];
+    const resolvedScaffolds =
+      Array.isArray(prompt.vocab_scaffolds) && prompt.vocab_scaffolds.length > 0
+        ? prompt.vocab_scaffolds
+        : seedMatch?.vocab_scaffolds;
+
+    const cleanedHint =
+      prompt.required_hint_en && seedMatch?.required_hint_en && prompt.id === seedMatch.id
+        ? prompt.required_hint_en.includes('`')
+          ? prompt.required_hint_en
+          : seedMatch.required_hint_en
+        : prompt.required_hint_en;
+
+    return {
+      ...prompt,
+      topic_label: cleanedTopic || prompt.topic_label,
+      required_hint_en: cleanedHint,
+      vocab_scaffolds: resolvedScaffolds,
+    };
+  });
 }

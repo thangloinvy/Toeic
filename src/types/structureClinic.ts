@@ -146,12 +146,18 @@ export interface ClinicErrorFixItem {
   explanation_vi: string;
 }
 
+export interface ClinicVocabScaffold {
+  en: string;
+  vi: string;
+}
+
 export interface ClinicProductionPrompt {
   id: string;
   topic_label: string;
   context_vi: string;
   required_hint_en?: string;
   must_include_any?: string[];
+  vocab_scaffolds?: ClinicVocabScaffold[];
   sample_answer_en: string;
 }
 

@@ -4,7 +4,6 @@ import {
   ArrowRight,
   CheckCircle2,
   Lightbulb,
-  Lock,
   Sparkles,
   Stethoscope,
 } from 'lucide-react';
@@ -174,10 +173,6 @@ export const Stage3ErrorDoctor: React.FC<Stage3ErrorDoctorProps> = ({
               Đã chữa {passedCount}/{errorFixes.length} câu
             </span>
           ) : null}
-          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-rose-50 text-rose-800 text-xs sm:text-sm font-bold border border-rose-200">
-            <Lock className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Chống Paste</span>
-          </span>
         </div>
       </div>
 

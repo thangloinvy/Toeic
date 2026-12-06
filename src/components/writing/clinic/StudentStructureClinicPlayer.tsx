@@ -8,12 +8,11 @@ import {
   CheckCircle2,
   Copy,
   Eye,
+  GraduationCap,
   Highlighter,
-  Lock,
-  MessageSquareHeart,
+  Layers,
   RotateCcw,
   Send,
-  ShieldAlert,
   ShieldCheck,
   Sparkles,
   Stethoscope,
@@ -32,6 +31,7 @@ import { PROGRESS_STATUS_META } from '../../../types';
 import {
   resolveConceptCheckPoolForClinic,
   resolveErrorFixesForClinic,
+  resolveProductionPromptsForClinic,
 } from '../../../data/structureClinicSeeds';
 import { structureClinicService } from '../../../services/modules/structureClinicService';
 import {
@@ -71,6 +71,7 @@ import {
   Stage3ErrorDoctor,
   type Stage3ErrorFixResultState,
 } from './Stage3ErrorDoctor';
+import { Stage4SentenceComposer } from './Stage4SentenceComposer';
 import { SyntaxTokenText } from './SyntaxTokenText';
 
 interface StudentStructureClinicPlayerProps {
@@ -254,7 +255,10 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
   >({});
 
   // Stage 4: Production Prompts + Trap Assistant + Telemetry
-  const productionPrompts = clinic.practice_steps.production_prompts ?? [];
+  const productionPrompts = useMemo(
+    () => resolveProductionPromptsForClinic(clinic),
+    [clinic]
+  );
   const [sentences, setSentences] = useState<Record<string, string>>(() => {
     const map: Record<string, string> = {};
     for (const entry of existingSub?.student_sentences ?? []) {
@@ -291,6 +295,16 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
   const lastKeystrokeAtRef = useRef<number>(0);
   const [submitting, setSubmitting] = useState(false);
 
+  const didMountStageRef = useRef(false);
+  useEffect(() => {
+    if (!didMountStageRef.current) {
+      didMountStageRef.current = true;
+      window.scrollTo({ top: 0, behavior: 'auto' });
+      return;
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [stage]);
+
   useEffect(() => {
     if (stage < 3) return;
     const handleVisibility = () => {
@@ -316,7 +330,7 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
     e.preventDefault();
     setBlockedPasteCount((c) => c + 1);
     onNotify?.(
-      'Hệ thống đã khóa Paste/Kéo thả để em tự gõ câu giúp nhớ sâu cấu trúc nhé!',
+      'Em hãy tự gõ câu bằng lời của mình để ghi nhớ cấu trúc sâu hơn nhé!',
       'info'
     );
   };
@@ -561,110 +575,154 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
     { num: 1, label: 'Chặng 1 · Giải mã & Kiểm định' },
     { num: 2, label: 'Chặng 2 · Lắp khung câu' },
     { num: 3, label: 'Chặng 3 · Bác sĩ Bắt bệnh' },
-    { num: 4, label: 'Chặng 4 · Tự đặt câu' },
+    { num: 4, label: 'Chặng 4 · Viết câu thực chiến' },
   ];
+
+  const masteredConstructsCount = useMemo(
+    () =>
+      gateState.constructOrder.filter((cid) => gateState.constructStatus[cid]?.mastered)
+        .length,
+    [gateState]
+  );
+  const stage2DoneCount = useMemo(() => {
+    let done = 0;
+    for (const ic of inlineChoices) {
+      if (inlineSelected[ic.id] === ic.correct_option) done += 1;
+    }
+    for (const co of chunkOrderings) {
+      const pool = shuffledPools[co.id] ?? co.chunks;
+      const picked = chunkPickedIndices[co.id] ?? [];
+      const built = picked.map((idx) => pool[idx]).join(' ').trim();
+      if (
+        built.replace(/[.!?]+$/, '').toLowerCase() ===
+        co.correct_sentence.replace(/[.!?]+$/, '').toLowerCase()
+      ) {
+        done += 1;
+      }
+    }
+    return done;
+  }, [inlineChoices, inlineSelected, chunkOrderings, shuffledPools, chunkPickedIndices]);
+  const stage2TotalCount = inlineChoices.length + chunkOrderings.length;
+  const stage3DoneCount = useMemo(
+    () => errorFixes.filter((ef) => errorFixResults[ef.id]?.passed).length,
+    [errorFixes, errorFixResults]
+  );
+  const stage4DoneCount = useMemo(
+    () => productionPrompts.filter((p) => trapResults[p.id]?.isValid).length,
+    [productionPrompts, trapResults]
+  );
 
   const subStatusMeta = existingSub
     ? PROGRESS_STATUS_META[existingSub.workflow_status]
     : null;
 
   return (
-    <div className="student-portal-root max-w-4xl mx-auto px-4 sm:px-6 py-6 space-y-6 relative pb-24 sm:pb-8">
-      {/* Top Bar */}
-      <div className="bg-white border-2 border-slate-200 rounded-2xl p-4 sm:p-6 shadow-sm space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-3 min-w-0">
-            <button
-              type="button"
-              onClick={onBack}
-              className="min-h-[48px] inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-900 text-sm sm:text-base font-bold border border-slate-300"
-            >
-              <ArrowLeft className="w-4 h-4" />
-              <span>Quay lại</span>
-            </button>
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-teal-50 text-teal-900 border border-teal-200 text-sm font-bold">
-                  <Stethoscope className="w-4 h-4" />
-                  <span>Phòng khám Cấu trúc</span>
-                </span>
-                <span className="text-sm font-bold text-slate-700">
-                  {clinic.cefr_or_band}
-                </span>
-                {subStatusMeta ? (
-                  <span
-                    className={`px-3 py-1 rounded-full border text-sm font-bold ${subStatusMeta.badgeClass}`}
+    <div className="student-portal-root max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-10 pt-7 pb-20 relative">
+      <div className="lg:grid lg:grid-cols-12 lg:gap-8 lg:items-start space-y-6 lg:space-y-0">
+        {/* ===================== LEFT MAIN STUDIO COLUMN (8 COLS) ===================== */}
+        <div className="lg:col-span-8 space-y-6 min-w-0">
+          {/* Top Bar */}
+          <div className="bg-[var(--ux-surface)] border border-[var(--ux-line)] rounded-2xl p-4 sm:p-6 shadow-xs space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-3 min-w-0">
+                <button
+                  type="button"
+                  onClick={onBack}
+                  className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[var(--ux-page)] hover:bg-slate-200/70 text-[var(--ux-ink)] text-sm sm:text-base font-bold border border-[var(--ux-line)] transition-colors"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                  <span>Quay lại</span>
+                </button>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#EAF8F2] text-[#0B7352] border border-[#119C72]/25 text-xs sm:text-sm font-bold">
+                      <Stethoscope className="w-4 h-4" />
+                      <span>Phòng khám Cấu trúc</span>
+                    </span>
+                    <span className="text-xs sm:text-sm font-bold text-[var(--ux-ink-2)]">
+                      {clinic.cefr_or_band}
+                    </span>
+                    {subStatusMeta ? (
+                      <span
+                        className={`px-3 py-1 rounded-full border text-xs sm:text-sm font-bold ${subStatusMeta.badgeClass}`}
+                      >
+                        {subStatusMeta.label}
+                      </span>
+                    ) : null}
+                  </div>
+                  <h2 className="text-xl sm:text-2xl font-extrabold text-[var(--ux-ink)] mt-1.5 leading-snug">
+                    {formatCleanClinicTitle(clinic)}
+                  </h2>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                <StudentFontScaleControl />
+                {stage >= 2 ? (
+                  <button
+                    type="button"
+                    onClick={() => setDrawerOpen(true)}
+                    className="lg:hidden min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[var(--ux-accent)]/10 border border-[var(--ux-accent)]/30 text-[var(--ux-accent)] hover:bg-[var(--ux-accent)]/15 text-sm font-bold shadow-2xs"
                   >
-                    {subStatusMeta.label}
+                    <BookOpen className="w-4 h-4" />
+                    <span>Sổ tay Công thức</span>
+                  </button>
+                ) : null}
+                {isPreviewMode ? (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-100 text-amber-950 text-xs sm:text-sm font-bold">
+                    <Eye className="w-4 h-4" /> Xem thử
                   </span>
                 ) : null}
               </div>
-              <h2 className="text-xl sm:text-2xl font-extrabold text-[var(--ux-ink)] mt-1.5 leading-snug">
-                {formatCleanClinicTitle(clinic)}
-              </h2>
             </div>
+
+            {/* 4-Stage Stepper (Lucian #042) */}
+            <LucianStepper
+              steps={stagesMeta.map((st): LucianStepItem => {
+                const unlocked =
+                  isPreviewMode ||
+                  st.num === 1 ||
+                  st.num <= unlockedMaxStage ||
+                  allConstructsMastered;
+                return {
+                  id: `stage-${st.num}`,
+                  label: st.label,
+                  shortLabel: `Chặng ${st.num}`,
+                  unlocked,
+                  completed:
+                    st.num < stage || (allConstructsMastered && st.num !== stage),
+                };
+              })}
+              activeIndex={stage - 1}
+              onStepClick={(idx) => {
+                const target = stagesMeta[idx];
+                if (!target) return;
+                const unlocked =
+                  isPreviewMode ||
+                  target.num === 1 ||
+                  target.num <= unlockedMaxStage ||
+                  allConstructsMastered;
+                if (unlocked) setStage(target.num);
+              }}
+            />
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            <StudentFontScaleControl />
-            {stage >= 2 ? (
-              <button
-                type="button"
-                onClick={() => setDrawerOpen(true)}
-                className="min-h-[48px] inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-50 border-2 border-indigo-300 text-indigo-900 hover:bg-indigo-100 text-sm sm:text-base font-bold shadow-xs"
-              >
-                <BookOpen className="w-4 h-4" />
-                <span>Xem lại Công thức &amp; Ví dụ</span>
-              </button>
-            ) : null}
-            {isPreviewMode ? (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-100 text-amber-950 text-sm font-bold">
-                <Eye className="w-4 h-4" /> Xem thử
-              </span>
-            ) : null}
-          </div>
-        </div>
-
-        {/* 4-Stage Stepper (Lucian #042) */}
-        <LucianStepper
-          steps={stagesMeta.map((st): LucianStepItem => {
-            const unlocked =
-              isPreviewMode ||
-              st.num === 1 ||
-              st.num <= unlockedMaxStage ||
-              allConstructsMastered;
-            return {
-              id: `stage-${st.num}`,
-              label: st.label,
-              shortLabel: `Chặng ${st.num}`,
-              unlocked,
-              completed: st.num < stage || (allConstructsMastered && st.num !== stage),
-            };
-          })}
-          activeIndex={stage - 1}
-          onStepClick={(idx) => {
-            const target = stagesMeta[idx];
-            if (!target) return;
-            const unlocked =
-              isPreviewMode ||
-              target.num === 1 ||
-              target.num <= unlockedMaxStage ||
-              allConstructsMastered;
-            if (unlocked) setStage(target.num);
-          }}
-        />
-      </div>
-
-      {/* Teacher Personal Note + Graded Feedback */}
-      {clinic.teacher_personal_note ? (
-        <div className="bg-amber-50 border-2 border-amber-300 rounded-2xl p-5 flex items-start gap-3 text-base md:text-[17px] leading-relaxed text-slate-900">
-          <MessageSquareHeart className="w-5 h-5 text-amber-700 shrink-0 mt-1" />
-          <div>
-            <span className="font-extrabold text-amber-950">Lời nhắn từ Giáo viên: </span>
-            <span>{clinic.teacher_personal_note}</span>
-          </div>
-        </div>
-      ) : null}
+          {/* Mobile-Only Teacher Personal Note Coaching Card (< 1024px) */}
+          {clinic.teacher_personal_note ? (
+            <div className="lg:hidden bg-[#FFFDF7] border border-amber-200/90 rounded-2xl p-4 sm:p-5 flex items-start gap-3.5 shadow-2xs">
+              <div className="w-9 h-9 rounded-xl bg-amber-100 border border-amber-200 text-amber-800 flex items-center justify-center shrink-0 mt-0.5">
+                <GraduationCap className="w-4 h-4" aria-hidden="true" />
+              </div>
+              <div className="space-y-1 min-w-0">
+                <div className="text-xs font-extrabold uppercase tracking-wider text-amber-900">
+                  Lời nhắn từ Thầy/Cô
+                </div>
+                <p className="text-[15px] leading-relaxed text-[var(--ux-ink)] font-medium">
+                  {clinic.teacher_personal_note}
+                </p>
+              </div>
+            </div>
+          ) : null}
 
       {existingSub &&
       (existingSub.workflow_status === 'needs_redo' ||
@@ -1500,149 +1558,42 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
               }}
               className="min-h-[50px] inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-base font-bold"
             >
-              <span>Sang Chặng 4 · Tự đặt câu thực chiến</span>
+              <span>Sang Chặng 4 · Viết câu thực chiến</span>
               <ArrowRight className="w-5 h-5" />
             </button>
           </div>
         </div>
       ) : null}
 
-      {/* ===================== STAGE 4: PRODUCTION WITH INSTANT TRAP COACH ===================== */}
+      {/* ===================== STAGE 4: ACADEMIC SENTENCE COMPOSER ===================== */}
       {stage === 4 ? (
         <div className="space-y-6">
-          <div className="bg-white border-2 border-slate-200 rounded-2xl p-5 md:p-7 space-y-5 shadow-xs">
-            <div className="flex flex-wrap items-center justify-between gap-2.5">
-              <div>
-                <h3 className="text-lg md:text-xl font-extrabold text-slate-900 flex items-center gap-2">
-                  <ShieldAlert className="w-5 h-5 text-indigo-600" />
-                  <span>Chặng 4 · Tự đặt câu thực chiến + Trợ giảng Bắt bẫy</span>
-                </h3>
-                <p className="text-base text-slate-700 mt-1 leading-relaxed">
-                  Khóa cứng Paste từ bên ngoài. Hệ thống sẽ tự rà bẫy câu (lặp nghĩa, 2 động từ, bị động gượng) trước khi nộp cho Giáo viên.
-                </p>
-              </div>
-              <div className="flex items-center gap-2 text-sm font-bold text-slate-800">
-                <span className="px-3 py-1.5 rounded-full bg-rose-50 text-rose-800 border border-rose-200 inline-flex items-center gap-1.5">
-                  <Lock className="w-4 h-4" /> Khóa Paste
-                </span>
-                <span className="px-3 py-1.5 rounded-full bg-slate-100 border border-slate-200 tabular-nums">
-                  {typingSeconds}s gõ thực
-                </span>
-              </div>
-            </div>
+          <Stage4SentenceComposer
+            targetStructure={clinic.target_structure}
+            prompts={productionPrompts}
+            trapRules={clinic.trap_rules}
+            sentences={sentences}
+            trapResults={trapResults}
+            onChangeSentence={(promptId, value) => {
+              setSentences((prev) => ({
+                ...prev,
+                [promptId]: value,
+              }));
+            }}
+            onCheckPrompt={(promptId) => {
+              void handleCheckProductionPrompt(promptId);
+            }}
+            onRecordKeystroke={() => {
+              lastKeystrokeAtRef.current = Date.now();
+            }}
+            onBlockedPasteOrDrop={handleBlockedPasteOrDrop}
+          />
 
-            <div className="space-y-5">
-              {productionPrompts.map((promptObj, idx) => {
-                const text = sentences[promptObj.id] ?? '';
-                const trapRes = trapResults[promptObj.id];
-                const warnCount = trapWarningCounts[promptObj.id] ?? 0;
-                const fixedCount = selfFixedCounts[promptObj.id] ?? 0;
-
-                return (
-                  <div
-                    key={promptObj.id}
-                    className="rounded-2xl border-2 border-slate-200 p-4 md:p-6 space-y-3.5 bg-slate-50/50"
-                  >
-                    <div className="space-y-1.5">
-                      <div className="text-sm font-extrabold text-indigo-800">
-                        Đề đặt câu #{idx + 1} · {promptObj.topic_label}
-                      </div>
-                      <p className="text-base md:text-[17px] font-bold text-slate-900 leading-relaxed">
-                        {promptObj.context_vi}
-                      </p>
-                      {promptObj.required_hint_en ? (
-                        <p className="text-base text-slate-700 leading-relaxed">
-                          💡 {promptObj.required_hint_en}
-                        </p>
-                      ) : null}
-                    </div>
-
-                    <textarea
-                      rows={3}
-                      value={text}
-                      onPaste={handleBlockedPasteOrDrop}
-                      onDrop={handleBlockedPasteOrDrop}
-                      onBlur={() => {
-                        if (text.trim()) {
-                          handleCheckProductionPrompt(promptObj.id);
-                        }
-                      }}
-                      onChange={(e) => {
-                        lastKeystrokeAtRef.current = Date.now();
-                        const nextVal = e.target.value;
-                        setSentences((prev) => ({
-                          ...prev,
-                          [promptObj.id]: nextVal,
-                        }));
-                      }}
-                      placeholder={`Tự gõ 1 câu hoàn chỉnh có chứa "${clinic.target_structure}"...`}
-                      className="w-full px-4 py-3 text-base md:text-[17px] leading-relaxed bg-white border-2 border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30 text-slate-900"
-                    />
-
-                    <div className="flex flex-wrap items-center justify-between gap-2.5">
-                      <button
-                        type="button"
-                        onClick={() => handleCheckProductionPrompt(promptObj.id)}
-                        className="min-h-[48px] inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-base font-bold"
-                      >
-                        <Stethoscope className="w-4 h-4" />
-                        <span>Kiểm tra khung câu</span>
-                      </button>
-
-                      <div className="flex flex-wrap items-center gap-2 text-sm text-slate-700 font-semibold">
-                        {warnCount > 0 ? (
-                          <span className="px-3 py-1 rounded-lg bg-amber-100 text-amber-900">
-                            Nhắc bẫy: {warnCount} lần
-                          </span>
-                        ) : null}
-                        {fixedCount > 0 ? (
-                          <span className="px-3 py-1 rounded-lg bg-emerald-100 text-emerald-900">
-                            Đã tự sửa: {fixedCount} lần
-                          </span>
-                        ) : null}
-                      </div>
-                    </div>
-
-                    {trapRes ? (
-                      trapRes.isValid ? (
-                        <div className="rounded-xl bg-emerald-50 border-2 border-emerald-300 p-4 text-base leading-relaxed text-emerald-950 flex items-start gap-2.5">
-                          <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-1" />
-                          <div>
-                            <span className="font-bold">
-                              Khung câu sạch bẫy ({trapRes.wordCount} từ)!{' '}
-                            </span>
-                            <span>
-                              Không dính lỗi lặp nghĩa, dư động từ hay bị động gượng. Sẵn sàng gửi Giáo viên chấm ý nghĩa thực tế!
-                            </span>
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="rounded-xl bg-amber-50 border-2 border-amber-400 p-4 space-y-2 text-base leading-relaxed text-amber-950">
-                          <div className="font-extrabold flex items-center gap-2 text-amber-950">
-                            <AlertTriangle className="w-5 h-5 text-amber-700 shrink-0" />
-                            <span>
-                              Trợ giảng Bắt bẫy phát hiện {trapRes.issues.length} điểm cần chỉnh:
-                            </span>
-                          </div>
-                          <ul className="space-y-1.5 pl-6 list-disc">
-                            {trapRes.issues.map((issue, iIdx) => (
-                              <li key={`${promptObj.id}-iss-${iIdx}`}>{issue.message_vi}</li>
-                            ))}
-                          </ul>
-                        </div>
-                      )
-                    ) : null}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="sticky bottom-0 z-20 bg-white/95 backdrop-blur-sm border-t border-slate-200 -mx-4 px-4 py-3 sm:mx-0 sm:rounded-2xl sm:border-2 sm:p-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="sticky bottom-0 z-20 bg-white/95 backdrop-blur-sm border-t border-[var(--ux-line)] -mx-4 px-4 py-3 sm:mx-0 sm:rounded-2xl sm:border sm:p-4 flex flex-wrap items-center justify-between gap-3 shadow-xs">
             <button
               type="button"
               onClick={() => setStage(3)}
-              className="min-h-[48px] px-5 py-3 rounded-xl bg-white border-2 border-slate-300 text-base font-bold text-slate-800 hover:bg-slate-50"
+              className="min-h-[48px] px-5 py-3 rounded-xl bg-white border border-[var(--ux-line)] text-base font-bold text-[var(--ux-ink)] hover:bg-[var(--ux-page)] transition-colors"
             >
               ← Quay lại Chặng 3
             </button>
@@ -1650,7 +1601,7 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
               type="button"
               disabled={submitting}
               onClick={() => void handleSubmitClinic()}
-              className="min-h-[52px] inline-flex items-center gap-2 px-6 py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-base font-bold shadow-sm disabled:opacity-50"
+              className="min-h-[52px] inline-flex items-center gap-2 px-6 py-3.5 rounded-xl bg-[var(--ux-mint)] hover:brightness-105 text-white text-base font-bold shadow-sm disabled:opacity-50 transition-all"
             >
               <Send className="w-5 h-5" />
               <span>
@@ -1662,6 +1613,203 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
           </div>
         </div>
       ) : null}
+        </div>
+
+        {/* ===================== RIGHT STICKY COMPANION COLUMN (4 COLS) ===================== */}
+        <aside className="lg:col-span-4 lg:sticky lg:top-24 space-y-5">
+          {/* Card 1: Teacher Personal Coaching Note (Desktop Sidebar) */}
+          {clinic.teacher_personal_note ? (
+            <div className="hidden lg:block bg-[#FFFDF7] border border-amber-200/90 rounded-2xl p-5 shadow-2xs space-y-3">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-xl bg-amber-100 border border-amber-200 text-amber-800 flex items-center justify-center shrink-0">
+                  <GraduationCap className="w-4.5 h-4.5" aria-hidden="true" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-xs font-extrabold uppercase tracking-wider text-amber-900">
+                    Lời nhắn từ Thầy/Cô
+                  </div>
+                  <div className="text-xs font-medium text-amber-800/80">
+                    Định hướng trọng tâm phiên học
+                  </div>
+                </div>
+              </div>
+              <p className="text-[15px] leading-relaxed text-[var(--ux-ink)] font-medium">
+                {clinic.teacher_personal_note}
+              </p>
+            </div>
+          ) : null}
+
+          {/* Card 2: Quick Formula Reference (Visible on Desktop during Stages 2, 3, 4) */}
+          {stage >= 2 ? (
+            <div className="hidden lg:block bg-[var(--ux-surface)] border border-[var(--ux-line)] rounded-2xl p-5 shadow-2xs space-y-4">
+              <div className="flex items-center justify-between gap-2 border-b border-[var(--ux-line)] pb-3">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="w-8 h-8 rounded-xl bg-[var(--ux-accent)]/10 text-[var(--ux-accent)] border border-[var(--ux-accent)]/20 inline-flex items-center justify-center shrink-0">
+                    <BookOpen className="w-4 h-4" aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0">
+                    <h4 className="text-sm font-extrabold text-[var(--ux-ink)]">
+                      Sổ tay Công thức Nhanh
+                    </h4>
+                    <p className="text-xs text-[var(--ux-ink-2)]">
+                      Tra cứu trực tiếp khi viết câu
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDrawerOpen(true)}
+                  className="text-xs font-extrabold text-[var(--ux-accent)] hover:underline shrink-0"
+                >
+                  Soi lỗi X-Ray →
+                </button>
+              </div>
+
+              <div className="space-y-3">
+                {clinic.theory_guide.formulas.map((f, fIdx) => (
+                  <div
+                    key={`rail-f-${f.id}`}
+                    className="rounded-xl bg-[var(--ux-page)]/75 border border-[var(--ux-line)] p-3 space-y-1.5"
+                  >
+                    <div className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--ux-accent)]">
+                      {f.label || `Mẫu ${fIdx + 1}`}
+                    </div>
+                    <div className="text-[13.5px] font-bold text-[var(--ux-ink)] leading-relaxed">
+                      <SyntaxTokenText text={f.formula_pattern} mode="formula" />
+                    </div>
+                    {f.good_example_en ? (
+                      <div className="text-xs text-[var(--ux-ink-2)] leading-snug pt-0.5 border-t border-[var(--ux-line)]/70">
+                        <span className="font-semibold text-[#0B7352]">VD: </span>
+                        {f.good_example_en}
+                      </div>
+                    ) : null}
+                  </div>
+                ))}
+              </div>
+
+              {clinic.trap_rules.forbidden_words_or_phrases.length > 0 ? (
+                <div className="space-y-2 pt-2 border-t border-[var(--ux-line)]">
+                  <div className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--ux-danger)]">
+                    Cụm tuyệt đối tránh ghép cùng
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {clinic.trap_rules.forbidden_words_or_phrases.map((fb, idx) => (
+                      <span
+                        key={`rail-fb-${idx}`}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#FFF1F2] text-[#BE123C] border border-rose-200 text-xs font-bold"
+                      >
+                        <X className="w-3 h-3 shrink-0" aria-hidden="true" />
+                        <span>{fb.pattern}</span>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+
+          {/* Card 3: Session Progress Summary */}
+          <div className="bg-[var(--ux-surface)] border border-[var(--ux-line)] rounded-2xl p-5 shadow-2xs space-y-3.5">
+            <div className="flex items-center gap-2 border-b border-[var(--ux-line)] pb-3">
+              <span className="w-8 h-8 rounded-xl bg-[#EAF8F2] text-[#0B7352] border border-[#119C72]/25 inline-flex items-center justify-center shrink-0">
+                <Layers className="w-4 h-4" aria-hidden="true" />
+              </span>
+              <div>
+                <h4 className="text-sm font-extrabold text-[var(--ux-ink)]">
+                  Tiến độ Phiên học
+                </h4>
+                <p className="text-xs text-[var(--ux-ink-2)]">
+                  4 chặng chinh phục cấu trúc
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              {(
+                [
+                  {
+                    num: 1 as ClinicStage,
+                    title: 'Chặng 1 · Giải mã & Kiểm định',
+                    metric: `${masteredConstructsCount}/${gateState.constructOrder.length || 1} khía cạnh`,
+                    done: allConstructsMastered,
+                  },
+                  {
+                    num: 2 as ClinicStage,
+                    title: 'Chặng 2 · Lắp khung câu',
+                    metric: `${stage2DoneCount}/${stage2TotalCount || 1} bài`,
+                    done: stage2TotalCount > 0 && stage2DoneCount >= stage2TotalCount,
+                  },
+                  {
+                    num: 3 as ClinicStage,
+                    title: 'Chặng 3 · Bác sĩ Bắt bệnh',
+                    metric: `${stage3DoneCount}/${errorFixes.length} câu`,
+                    done: errorFixes.length > 0 && stage3DoneCount >= errorFixes.length,
+                  },
+                  {
+                    num: 4 as ClinicStage,
+                    title: 'Chặng 4 · Viết câu thực chiến',
+                    metric: `${stage4DoneCount}/${productionPrompts.length} câu`,
+                    done:
+                      productionPrompts.length > 0 &&
+                      stage4DoneCount >= productionPrompts.length,
+                  },
+                ] as const
+              ).map((row) => {
+                const isActive = stage === row.num;
+                const unlocked =
+                  isPreviewMode ||
+                  row.num === 1 ||
+                  row.num <= unlockedMaxStage ||
+                  allConstructsMastered;
+                return (
+                  <button
+                    key={`progress-stage-${row.num}`}
+                    type="button"
+                    disabled={!unlocked}
+                    onClick={() => unlocked && setStage(row.num)}
+                    className={`w-full text-left px-3.5 py-2.5 rounded-xl border transition-all flex items-center justify-between gap-2 ${
+                      isActive
+                        ? 'bg-[var(--ux-accent)]/8 border-[var(--ux-accent)] text-[var(--ux-ink)]'
+                        : row.done
+                          ? 'bg-[#F4FBF8] border-[#119C72]/30 text-[var(--ux-ink)] hover:border-[#119C72]'
+                          : unlocked
+                            ? 'bg-white border-[var(--ux-line)] text-[var(--ux-ink)] hover:border-slate-300'
+                            : 'bg-slate-50/70 border-slate-200/80 text-slate-400 cursor-not-allowed'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <CheckCircle2
+                        className={`w-4 h-4 shrink-0 ${
+                          row.done
+                            ? 'text-[var(--ux-mint)]'
+                            : isActive
+                              ? 'text-[var(--ux-accent)]'
+                              : 'text-slate-300'
+                        }`}
+                        aria-hidden="true"
+                      />
+                      <span className="text-xs sm:text-[13px] font-bold truncate">
+                        {row.title}
+                      </span>
+                    </div>
+                    <span
+                      className={`text-[11px] font-extrabold tabular-nums shrink-0 px-2 py-0.5 rounded-full ${
+                        row.done
+                          ? 'bg-[#EAF8F2] text-[#0B7352]'
+                          : isActive
+                            ? 'bg-[var(--ux-accent)] text-white'
+                            : 'bg-slate-100 text-slate-600'
+                      }`}
+                    >
+                      {row.metric}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </aside>
+      </div>
 
       {/* ===================== SLIDE-OVER / MOBILE BOTTOM-SHEET: FORMULA DRAWER ===================== */}
       {drawerOpen ? (

@@ -1485,7 +1485,13 @@ export const StudentHub: React.FC<StudentHubProps> = ({
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 bg-[var(--ux-surface)]/90 backdrop-blur-md border-b border-[var(--ux-line)]"
         />
-        <div className="relative z-10 max-w-6xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-4">
+        <div
+          className={`relative z-10 mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-4 ${
+            activeTab === 'writing' || activeSelfPractice
+              ? 'max-w-[1380px] lg:px-10'
+              : 'max-w-6xl'
+          }`}
+        >
           {/* Left: Compact Studio Brand (No duplicate student avatar or redundant badges) */}
           <button
             type="button"
@@ -1550,9 +1556,15 @@ export const StudentHub: React.FC<StudentHubProps> = ({
 
       {/* Main Content */}
       <main
-        className={`flex-1 w-full mx-auto px-4 sm:px-6 pt-7 space-y-6 ${
+        className={`flex-1 w-full mx-auto space-y-6 ${
           isFocusedRoom ? 'pb-8' : 'pb-24 md:pb-10'
-        } ${activeSelfPractice ? 'max-w-[1360px]' : 'max-w-6xl'}`}
+        } ${
+          activeTab === 'writing'
+            ? 'max-w-[1380px] px-0 pt-0'
+            : activeSelfPractice
+              ? 'max-w-[1360px] px-4 sm:px-6 pt-7'
+              : 'max-w-6xl px-4 sm:px-6 pt-7'
+        }`}
       >
 
         {activeTab === 'insights' ? (

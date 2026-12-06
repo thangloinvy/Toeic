@@ -1047,7 +1047,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                       <span>Thầy/cô yêu cầu em xem lỗi &amp; gõ lại câu đúng bên dưới</span>
                     </div>
                     <p className="text-sm text-amber-900 leading-relaxed">
-                      Hãy nhìn kỹ đối chiếu chữ sai (gạch đỏ) và câu chuẩn màu xanh ngọc ở từng câu rồi tự gõ lại bằng tay (đã khóa Paste để em nhớ lâu hơn).
+                      Hãy nhìn kỹ đối chiếu chữ sai (gạch đỏ) và câu chuẩn màu xanh ngọc ở từng câu rồi tự gõ lại câu hoàn chỉnh để ghi nhớ sâu hơn nhé.
                     </p>
                   </div>
                   <button
@@ -1211,7 +1211,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                                   }
                                   onBlockedPaste={() =>
                                     onNotify?.(
-                                      'Chức năng Dán (Paste) đang khóa để em tự gõ lại câu chuẩn cho nhớ lâu!',
+                                      'Em hãy tự gõ câu bằng lời của mình để ghi nhớ cấu trúc sâu hơn nhé!',
                                       'info'
                                     )
                                   }

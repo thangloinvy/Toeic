@@ -1,10 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertTriangle,
   ArrowLeft,
   CheckCircle2,
   Clock,
-  Lock,
   Maximize2,
   Send,
   ShieldCheck,
@@ -62,7 +60,6 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
   const [zoomChartOpen, setZoomChartOpen] = useState(false);
   const [confirmSubmitOpen, setConfirmSubmitOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [pasteAlertBanner, setPasteAlertBanner] = useState<string | null>(null);
 
   // Timer state
   const [elapsedSec, setElapsedSec] = useState(0);
@@ -80,7 +77,6 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
   const lastTextLenRef = useRef(essayText.length);
   const wordsAtMinuteStartRef = useRef(countWritingWords(essayText));
   const wpmBucketsRef = useRef<Array<{ minute: number; wpm: number; words: number }>>([]);
-  const [blockedPasteCountUI, setBlockedPasteCountUI] = useState(0);
 
   // Elapsed clock & 60s WPM buckets
   useEffect(() => {
@@ -131,11 +127,10 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
       if (isBlockedBeforeInputType(inputEvt.inputType)) {
         e.preventDefault();
         blockedPastesRef.current += 1;
-        setBlockedPasteCountUI(blockedPastesRef.current);
-        setPasteAlertBanner(
-          'Cảnh báo: Phòng thi khóa cứng Paste / Drop / Tự động thay thế văn bản từ ngoài!'
+        onNotify?.(
+          'Em hãy tự gõ câu bằng lời của mình để ghi nhớ cấu trúc sâu hơn nhé!',
+          'info'
         );
-        onNotify?.('Đã chặn Paste văn bản từ ngoài vào bài thi!', 'error');
       }
     };
 
@@ -167,11 +162,10 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
 
   const triggerBlockedPaste = () => {
     blockedPastesRef.current += 1;
-    setBlockedPasteCountUI(blockedPastesRef.current);
-    setPasteAlertBanner(
-      `Đã chặn hành vi Paste/Kéo thả từ bên ngoài (${blockedPastesRef.current} lần). Em hãy tự gõ từng chữ nhé!`
+    onNotify?.(
+      'Em hãy tự gõ câu bằng lời của mình để ghi nhớ cấu trúc sâu hơn nhé!',
+      'info'
     );
-    onNotify?.('Không được phép Paste văn bản vào khung viết!', 'error');
   };
 
   const handleConfirmSubmit = async () => {
@@ -284,12 +278,6 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
 
         <div className="flex flex-wrap items-center gap-2.5">
           <StudentFontScaleControl compact />
-          {task.strict_no_paste && (
-            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-rose-50 border border-rose-200 text-sm font-bold text-rose-900">
-              <Lock className="w-3.5 h-3.5" />
-              Khóa Paste {blockedPasteCountUI > 0 ? `(Đã chặn ${blockedPasteCountUI}x)` : '100%'}
-            </span>
-          )}
 
           <span
             className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-sm sm:text-base font-extrabold border tabular-nums ${
@@ -315,22 +303,6 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
           </button>
         </div>
       </div>
-
-      {pasteAlertBanner && (
-        <div className="p-3 rounded-xl bg-rose-50 border border-rose-300 text-xs font-semibold text-rose-900 flex items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-2">
-            <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
-            {pasteAlertBanner}
-          </span>
-          <button
-            type="button"
-            onClick={() => setPasteAlertBanner(null)}
-            className="underline text-[11px]"
-          >
-            Ẩn
-          </button>
-        </div>
-      )}
 
       {/* Split-Screen Writing Desk */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
@@ -426,7 +398,7 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
             <div className="flex items-center gap-2 text-xs text-slate-600">
               <ShieldCheck className="w-4 h-4 text-indigo-600" />
               <span>
-                Tắt tự động sửa chính tả &amp; lưu nháp tự động mỗi 3 giây
+                Tự động lưu nháp mỗi 3 giây
               </span>
             </div>
             <span
@@ -473,18 +445,13 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
               lastTextLenRef.current = nextVal.length;
               keystrokesRef.current += 1;
 
-              // Sudden burst insert detection (> 15 chars in single input tick)
+              // Silent burst insert telemetry (> 15 chars in single input tick)
               if (diff > 15 && task.strict_no_paste) {
                 burstInsertsRef.current += 1;
-                if (diff > 40) {
-                  setPasteAlertBanner(
-                    'Phát hiện chèn chuỗi ký tự dài bất thường — hệ thống đã ghi nhận sự kiện này!'
-                  );
-                }
               }
               setEssayText(nextVal);
             }}
-            placeholder="Bắt đầu viết bài của em tại đây (tuyệt đối không Paste từ nguồn khác)..."
+            placeholder="Bắt đầu viết bài của em tại đây..."
             className="w-full px-4 py-3.5 text-base md:text-[17px] leading-relaxed border-2 border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 text-slate-900"
           />
         </div>

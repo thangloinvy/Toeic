@@ -5,7 +5,6 @@ import {
   Clock,
   Edit3,
   Eye,
-  Lock,
   MessageSquareHeart,
   PenTool,
   RotateCcw,
@@ -152,36 +151,40 @@ export const StudentWritingTab: React.FC<StudentWritingTabProps> = ({
 
   if (activeWriteTask) {
     return (
-      <StudentWritingRoom
-        task={activeWriteTask}
-        studentId={student.id}
-        pinCode={pin}
-        isPreviewMode={isPreviewMode}
-        onExit={() => setActiveWriteTask(null)}
-        onSubmitted={(sub) => {
-          handleSubmissionUpdated(sub);
-          setActiveWriteTask(null);
-          setActiveReviewTask({ ...activeWriteTask, submission: sub });
-        }}
-        onNotify={onNotify}
-      />
+      <div className="max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-10 pt-7 pb-10">
+        <StudentWritingRoom
+          task={activeWriteTask}
+          studentId={student.id}
+          pinCode={pin}
+          isPreviewMode={isPreviewMode}
+          onExit={() => setActiveWriteTask(null)}
+          onSubmitted={(sub) => {
+            handleSubmissionUpdated(sub);
+            setActiveWriteTask(null);
+            setActiveReviewTask({ ...activeWriteTask, submission: sub });
+          }}
+          onNotify={onNotify}
+        />
+      </div>
     );
   }
 
   if (activeReviewTask && activeReviewTask.submission) {
     return (
-      <WritingRewriteAndDiffView
-        task={activeReviewTask}
-        submission={activeReviewTask.submission}
-        errorTags={hub?.error_tags ?? []}
-        studentId={student.id}
-        pinCode={pin}
-        viewerRole="student"
-        isPreviewMode={isPreviewMode}
-        onBack={() => setActiveReviewTask(null)}
-        onRewriteSubmitted={handleSubmissionUpdated}
-        onNotify={onNotify}
-      />
+      <div className="max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-10 pt-7 pb-10">
+        <WritingRewriteAndDiffView
+          task={activeReviewTask}
+          submission={activeReviewTask.submission}
+          errorTags={hub?.error_tags ?? []}
+          studentId={student.id}
+          pinCode={pin}
+          viewerRole="student"
+          isPreviewMode={isPreviewMode}
+          onBack={() => setActiveReviewTask(null)}
+          onRewriteSubmitted={handleSubmissionUpdated}
+          onNotify={onNotify}
+        />
+      </div>
     );
   }
 
@@ -208,7 +211,7 @@ export const StudentWritingTab: React.FC<StudentWritingTabProps> = ({
   }
 
   return (
-    <div className="space-y-4">
+    <div className="max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-10 pt-7 pb-10 space-y-4">
       <div className="bg-white border-2 border-slate-200 rounded-2xl p-4 sm:p-6 shadow-sm flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <div className="w-11 h-11 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0">
@@ -216,10 +219,10 @@ export const StudentWritingTab: React.FC<StudentWritingTabProps> = ({
           </div>
           <div>
             <h2 className="text-lg sm:text-xl font-extrabold text-slate-900">
-              Phòng Luyện Viết IELTS Writing · Khóa Paste &amp; Phòng khám Cấu trúc
+              Phòng Luyện Viết IELTS Writing &amp; Phòng khám Cấu trúc
             </h2>
             <p className="text-sm sm:text-base text-slate-700 mt-0.5 leading-relaxed">
-              Làm bài viết luận 2 bản và luyện Phiếu Củng Cố Cấu Trúc 4 chặng có bắt bẫy câu tự động.
+              Làm bài viết luận 2 bản và luyện Phiếu Củng Cố Cấu Trúc 4 chặng theo lộ trình cá nhân.
             </p>
           </div>
         </div>
@@ -414,11 +417,6 @@ export const StudentWritingTab: React.FC<StudentWritingTabProps> = ({
                     {task.time_limit_minutes ? (
                       <span className="inline-flex items-center gap-1.5">
                         <Clock className="w-4 h-4" /> {task.time_limit_minutes} phút
-                      </span>
-                    ) : null}
-                    {task.strict_no_paste ? (
-                      <span className="inline-flex items-center gap-1.5 text-rose-800 font-bold">
-                        <Lock className="w-4 h-4" /> Khóa Paste
                       </span>
                     ) : null}
                   </div>

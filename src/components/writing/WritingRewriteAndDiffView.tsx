@@ -5,7 +5,6 @@ import {
   CheckCircle2,
   CopyCheck,
   GitCompare,
-  Lock,
   PenLine,
   RotateCcw,
   Send,
@@ -228,8 +227,8 @@ export const WritingRewriteAndDiffView: React.FC<
   const handleBlockedPasteNotice = () => {
     setBlockedPasteCount((c) => c + 1);
     onNotify?.(
-      'Đã khóa Paste từ nguồn ngoài để đảm bảo bài viết lại là của chính em!',
-      'error'
+      'Em hãy tự gõ câu bằng lời của mình để ghi nhớ cấu trúc sâu hơn nhé!',
+      'info'
     );
   };
 
@@ -578,8 +577,8 @@ export const WritingRewriteAndDiffView: React.FC<
           ) : (
             <div className="space-y-2">
               <div className="flex items-center justify-between text-xs text-slate-500">
-                <span className="inline-flex items-center gap-1 font-medium text-amber-800">
-                  <Lock className="w-3.5 h-3.5" /> Khóa cứng Paste ngoài · Tự động tắt Spellcheck
+                <span className="font-medium text-slate-600">
+                  Bản viết lại của em
                 </span>
                 <span className="font-bold text-slate-800 tabular-nums">
                   {draft2Wc} từ
