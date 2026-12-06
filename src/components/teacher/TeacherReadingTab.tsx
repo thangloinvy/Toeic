@@ -41,6 +41,12 @@ import {
   isSubmissionRedoResubmitted,
   setReadingWorkflowMeta,
 } from '../../utils/readingFeedbackCodec';
+import { getLocalReviewedAt } from '../../services/modules/inboxReviewService';
+import {
+  READING_SECTION_REVIEWED_KEY,
+  auditReadingSubmissionPendingParts,
+  setActivityExplicitlyGraded,
+} from '../../utils/pendingGradingAuditor';
 import { ReadingActivityRenderer } from '../reading/ReadingActivityRenderer';
 import { ConfirmModal } from '../ui/ConfirmModal';
 import { Modal } from '../ui/Modal';
@@ -62,6 +68,13 @@ interface TeacherReadingTabProps {
   workspace: WorkspaceSnapshot;
   selectedClassId?: string | 'all';
   selectedTrack?: AssignmentTrack | 'all';
+  initialFocusTarget?: {
+    studentId: string;
+    bookId: string;
+    sectionId: string;
+    focusActivityId?: string | null;
+  } | null;
+  onInitialFocusConsumed?: () => void;
   onClearFilters?: () => void;
   onReloadWorkspace: () => Promise<void>;
   onSaveVocabCard: (
@@ -86,6 +99,8 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
   workspace,
   selectedClassId = 'all',
   selectedTrack = 'all',
+  initialFocusTarget,
+  onInitialFocusConsumed,
   onClearFilters,
   onReloadWorkspace,
   onSaveVocabCard,
@@ -147,6 +162,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
   const [reviewCell, setReviewCell] = useState<{
     studentId: string;
     sectionId: string;
+    focusActivityId?: string | null;
   } | null>(null);
   const [feedbackDraft, setFeedbackDraft] = useState('');
   const [itemNotesDraft, setItemNotesDraft] = useState<ReadingTeacherItemNotesMap>({});
@@ -155,6 +171,26 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
 
   // Highlight-to-Add Vocab inside Review Drawer
   const [quickVocabDraft, setQuickVocabDraft] = useState<QuickAddVocabDraft | null>(null);
+
+  useEffect(() => {
+    if (!initialFocusTarget) return;
+    if (initialFocusTarget.bookId && books.some((b) => b.id === initialFocusTarget.bookId)) {
+      setSelectedBookId(initialFocusTarget.bookId);
+    }
+    const sub = submissions.find(
+      (s) =>
+        s.student_id === initialFocusTarget.studentId &&
+        s.section_id === initialFocusTarget.sectionId
+    );
+    setFeedbackDraft(sub?.teacher_feedback ?? '');
+    setItemNotesDraft(sub?.teacher_item_notes ?? {});
+    setReviewCell({
+      studentId: initialFocusTarget.studentId,
+      sectionId: initialFocusTarget.sectionId,
+      focusActivityId: initialFocusTarget.focusActivityId ?? null,
+    });
+    onInitialFocusConsumed?.();
+  }, [initialFocusTarget, books, submissions, onInitialFocusConsumed]);
 
   useEffect(() => {
     if (!selectedBookId && books[0]) {
@@ -347,13 +383,17 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
     }
   };
 
-  const openReviewDrawer = (studentId: string, sectionId: string) => {
+  const openReviewDrawer = (
+    studentId: string,
+    sectionId: string,
+    focusActivityId?: string | null
+  ) => {
     const sub = submissions.find(
       (s) => s.student_id === studentId && s.section_id === sectionId
     );
     setFeedbackDraft(sub?.teacher_feedback ?? '');
     setItemNotesDraft(sub?.teacher_item_notes ?? {});
-    setReviewCell({ studentId, sectionId });
+    setReviewCell({ studentId, sectionId, focusActivityId: focusActivityId ?? null });
   };
 
   const handleCopyZaloProgress = (stuId: string) => {
@@ -414,13 +454,35 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
     [activities, reviewCell]
   );
 
-  const handleSaveTeacherReview = async (options?: { redoRequired?: boolean }) => {
+  const handleSaveTeacherReview = async (options?: {
+    redoRequired?: boolean;
+    markAllRemainingGraded?: boolean;
+    keepPendingPartial?: boolean;
+    overrideItemNotes?: ReadingTeacherItemNotesMap;
+  }) => {
     if (!activeReviewSub) return;
     setSavingReview(true);
     const redoRequired = Boolean(options?.redoRequired);
     const prevMeta = getReadingWorkflowMeta(itemNotesDraft);
     const nowIso = new Date().toISOString();
-    const nextNotes = setReadingWorkflowMeta(itemNotesDraft, {
+    let workingNotes: ReadingTeacherItemNotesMap = {
+      ...(options?.overrideItemNotes ?? itemNotesDraft),
+    };
+    const activeAudit = auditReadingSubmissionPendingParts(
+      { ...activeReviewSub, teacher_item_notes: workingNotes, teacher_feedback: feedbackDraft },
+      activeReviewActivities,
+      getLocalReviewedAt('reading', activeReviewSub.id)
+    );
+    if (options?.markAllRemainingGraded) {
+      for (const actId of activeAudit.ungradedActivityIds) {
+        workingNotes = setActivityExplicitlyGraded(workingNotes, actId, true);
+      }
+      workingNotes[READING_SECTION_REVIEWED_KEY] = nowIso;
+    } else if (!options?.keepPendingPartial && activeAudit.answeredOpenCount === 0) {
+      workingNotes[READING_SECTION_REVIEWED_KEY] = nowIso;
+    }
+
+    const nextNotes = setReadingWorkflowMeta(workingNotes, {
       redo_required: redoRequired,
       requested_at: redoRequired ? nowIso : prevMeta?.requested_at,
       resolved_at: redoRequired ? undefined : nowIso,
@@ -440,7 +502,9 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
       onNotify(
         redoRequired
           ? 'Đã đánh dấu Yêu cầu HS sửa lại câu sai & gửi phản hồi!'
-          : 'Đã hoàn tất chấm & gửi phản hồi cho học sinh!'
+          : options?.keepPendingPartial
+            ? 'Đã lưu tạm nhận xét (các phần chưa chấm vẫn tiếp tục được nhắc)!'
+            : 'Đã hoàn tất chấm & gửi phản hồi cho học sinh!'
       );
       setReviewCell(null);
     } catch (err) {
@@ -462,13 +526,19 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
             s.student_id === stu.id &&
             s.section_id === sec.id
         );
-        if (!sub || (sub.status !== 'submitted' && sub.status !== 'reviewed')) continue;
+        if (!sub) continue;
         const secActs = activities.filter((a) => a.section_id === sec.id);
-        const hasOpenReview = secActs.some((a) => a.grading_mode === 'teacher_review');
-        const needsReview =
-          sub.status === 'submitted' &&
-          (hasOpenReview || isSubmissionRedoResubmitted(sub));
-        list.push({ studentId: stu.id, sectionId: sec.id, needsReview });
+        const audit = auditReadingSubmissionPendingParts(
+          sub,
+          secActs,
+          getLocalReviewedAt('reading', sub.id)
+        );
+        if (audit.state === 'not_submitted') continue;
+        list.push({
+          studentId: stu.id,
+          sectionId: sec.id,
+          needsReview: audit.isPending || isSubmissionRedoResubmitted(sub),
+        });
       }
     }
     return list;
@@ -837,67 +907,88 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                           {bookSections.map((sec) => {
                             const sub = subBySec.get(sec.id);
                             const secActs = activities.filter((a) => a.section_id === sec.id);
-                            const hasOpenReview = secActs.some(
-                              (a) => a.grading_mode === 'teacher_review'
-                            );
+                            const audit = sub
+                              ? auditReadingSubmissionPendingParts(
+                                  sub,
+                                  secActs,
+                                  getLocalReviewedAt('reading', sub.id)
+                                )
+                              : null;
                             const isRedoPending = isSubmissionRedoPendingForStudent(sub);
                             const isResubmitted = isSubmissionRedoResubmitted(sub);
-                            const needsReview =
-                              (sub?.status === 'submitted' && hasOpenReview) ||
-                              isResubmitted;
+                            const isPartial = audit?.state === 'partially_graded';
+                            const isUngraded =
+                              audit?.state === 'ungraded_open' ||
+                              audit?.state === 'unreviewed_section';
+                            const isFullyGraded = audit?.state === 'fully_graded';
 
                             let cellClass =
                               'bg-white border-slate-200 text-slate-500 hover:border-slate-400';
                             if (isRedoPending) {
                               cellClass =
                                 'bg-amber-100 border-amber-400 text-amber-950 font-bold';
-                            } else if (sub?.status === 'reviewed') {
+                            } else if (isPartial) {
+                              cellClass =
+                                'bg-orange-100 border-orange-400 text-orange-950 font-bold';
+                            } else if (isUngraded || isResubmitted) {
+                              cellClass =
+                                'bg-rose-50 border-rose-400 text-rose-900 font-bold';
+                            } else if (isFullyGraded) {
                               cellClass =
                                 'bg-emerald-100 border-emerald-400 text-emerald-950 font-bold';
-                            } else if (sub?.status === 'submitted') {
-                              cellClass =
-                                'bg-blue-100 border-blue-400 text-blue-950 font-bold';
                             } else if (sub?.status === 'in_progress') {
                               cellClass =
-                                'bg-amber-50 border-amber-300 text-amber-900 font-semibold';
+                                'bg-slate-50 border-slate-300 text-slate-700 font-semibold';
                             }
+
+                            const statusDesc = !sub
+                              ? 'Chưa làm'
+                              : isRedoPending
+                                ? 'Đã chấm · Đang chờ HS sửa lại'
+                                : isResubmitted
+                                  ? 'HS đã sửa lại · Chờ giáo viên duyệt'
+                                  : isPartial
+                                    ? `Chấm dở · Còn ${audit?.ungradedOpenCount} phần: ${audit?.ungradedPartTitles.join(', ')}`
+                                    : isUngraded
+                                      ? `Chưa chấm (${audit?.ungradedPartTitles.join(', ') || 'Chờ GV kiểm tra'})`
+                                      : isFullyGraded
+                                        ? 'Đã chấm đủ'
+                                        : 'Đang làm dở';
 
                             return (
                               <button
                                 key={sec.id}
                                 type="button"
-                                onClick={() => openReviewDrawer(stu.id, sec.id)}
-                                title={`${sec.title} • ${
-                                  sub
-                                    ? isRedoPending
-                                      ? 'Đã chấm · Đang chờ HS sửa lại'
-                                      : isResubmitted
-                                        ? 'HS đã sửa lại · Chờ giáo viên duyệt'
-                                        : sub.status === 'reviewed'
-                                          ? 'Đã chấm'
-                                          : sub.status === 'submitted'
-                                            ? `Đã nộp (${sub.auto_score}/${sub.auto_total})`
-                                            : 'Đang làm dở'
-                                    : 'Chưa làm'
-                                }`}
-                                className={`relative px-2.5 py-1.5 rounded-lg border text-[11px] transition-all ${cellClass}`}
+                                onClick={() =>
+                                  openReviewDrawer(
+                                    stu.id,
+                                    sec.id,
+                                    audit?.ungradedActivityIds[0] ?? null
+                                  )
+                                }
+                                title={`${sec.title} • ${statusDesc}`}
+                                className={`relative inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-[11px] transition-all ${cellClass}`}
                               >
                                 <span>{shortSectionBadgeTitle(sec.title)}</span>
                                 {sub && sub.auto_total > 0 && sub.status !== 'in_progress' ? (
-                                  <span className="ml-1 opacity-80 tabular-nums">
+                                  <span className="opacity-80 tabular-nums">
                                     {sub.auto_score}/{sub.auto_total}
                                   </span>
                                 ) : null}
-                                {needsReview ? (
+                                {isPartial ? (
+                                  <span className="px-1 py-0.2 rounded bg-orange-500 text-white text-[9px] font-extrabold leading-tight">
+                                    Còn {audit?.ungradedOpenCount}
+                                  </span>
+                                ) : null}
+                                {isUngraded || isResubmitted ? (
                                   <span
-                                    title={
-                                      isResubmitted
-                                        ? 'HS đã nộp bản sửa Redo, chờ giáo viên duyệt'
-                                        : 'Đang chờ giáo viên nhận xét bài mở'
-                                    }
-                                    className={`w-2.5 h-2.5 rounded-full ring-2 ring-white absolute -top-1 -right-1 ${
-                                      isResubmitted ? 'bg-rose-500' : 'bg-orange-500'
-                                    }`}
+                                    title={statusDesc}
+                                    className="w-2.5 h-2.5 rounded-full ring-2 ring-white absolute -top-1 -right-1 bg-rose-500"
+                                  />
+                                ) : isPartial ? (
+                                  <span
+                                    title={statusDesc}
+                                    className="w-2.5 h-2.5 rounded-full ring-2 ring-white absolute -top-1 -right-1 bg-orange-500"
                                   />
                                 ) : null}
                               </button>
@@ -1134,6 +1225,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
           student={activeReviewStudent}
           submission={activeReviewSub}
           activities={activeReviewActivities}
+          initialFocusActivityId={reviewCell.focusActivityId ?? null}
           feedbackDraft={feedbackDraft}
           itemNotesDraft={itemNotesDraft}
           savingReview={savingReview}

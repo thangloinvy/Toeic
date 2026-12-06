@@ -36,6 +36,10 @@ import {
   pickNewBoosterQuestionsFromBank,
   shuffleReadingOptionsForRedo,
 } from '../boosterQuestionPicker';
+import {
+  auditReadingSubmissionPendingParts,
+  makeExplicitGradedActivityKey,
+} from '../pendingGradingAuditor';
 
 const assert = {
   equal<T>(actual: T, expected: T, message?: string) {
@@ -680,12 +684,45 @@ runTest('24. Inbox classifier isolates manual grading from auto-graded MCQ/Liste
   const conflictItem = items.find((i) => i.rawSubmissionId === 'sub-conflict');
   const writingItem = items.find((i) => i.rawSubmissionId === 'ws-1');
 
-  assert.equal(mcqItem?.reviewState, 'auto_graded');
-  assert.equal(isNeedsTeacherAction(mcqItem!.reviewState), false);
+  assert.equal(mcqItem?.reviewState, 'needs_homework_review');
+  assert.equal(isNeedsTeacherAction(mcqItem!.reviewState), true);
   assert.equal(conflictItem?.reviewState, 'needs_manual_grading');
   assert.equal(isNeedsTeacherAction(conflictItem!.reviewState), true);
   assert.equal(writingItem?.reviewState, 'needs_manual_grading');
-  assert.equal(items.filter((i) => isNeedsTeacherAction(i.reviewState)).length, 2);
+  assert.equal(items.filter((i) => isNeedsTeacherAction(i.reviewState)).length, 3);
+
+  // Marking reviewed transitions homework out of pending immediately
+  const reviewedItems = buildUnifiedInboxItems({
+    workspace: baseWorkspace,
+    writingTasks: [
+      {
+        id: 'wt-1',
+        teacher_id: 't1',
+        title: 'Task 2 Essay',
+        prompt_text: 'Discuss both views.',
+        task_type: 'task2',
+        track: 'ielts',
+        band_target: '6.5',
+        status: 'published',
+        target_class_ids: [],
+        assigned_student_ids: [],
+        created_at: '2026-01-01T00:00:00Z',
+      } as any,
+    ],
+    writingSubs: [],
+    clinics: [],
+    clinicSubs: [],
+    speakingTasks: [],
+    speakingSubs: [],
+    speedTasks: [],
+    speedAttempts: [],
+    listeningRedos: [],
+    localReviewedMap: { 'exam:sub-mcq': '2026-01-03T00:00:00Z' },
+  });
+  assert.equal(
+    reviewedItems.find((i) => i.rawSubmissionId === 'sub-mcq')?.reviewState,
+    'reviewed_completed'
+  );
 });
 
 runTest('25. shuffleReadingOptionsForRedo preserves exact correct option text at new key', () => {
@@ -763,4 +800,114 @@ runTest('26. pickNewBoosterQuestionsFromBank strictly excludes previously attemp
   assert.equal(picked.matched[0].id, 'q-fresh-1');
 });
 
-console.log('\nALL 26 GRADING, INBOX SEPARATION, REDO & BOOSTER TESTS PASSED!');
+runTest('27. Deep reading auditor catches Exercise 3 RESEARCH even when status=reviewed and Ex 2 graded', () => {
+  const sectionActs: any[] = [
+    {
+      id: 'ra-ellis-01-1',
+      section_id: 'rs-ellis-01',
+      sort_order: 1,
+      title: 'Exercise 1',
+      activity_type: 'multi_select',
+      grading_mode: 'auto',
+    },
+    {
+      id: 'ra-ellis-01-2',
+      section_id: 'rs-ellis-01',
+      sort_order: 2,
+      title: 'Exercise 2',
+      activity_type: 'short_answer',
+      grading_mode: 'teacher_review',
+    },
+    {
+      id: 'ra-ellis-01-3',
+      section_id: 'rs-ellis-01',
+      sort_order: 3,
+      title: 'Exercise 3 (RESEARCH)',
+      activity_type: 'short_answer',
+      grading_mode: 'teacher_review',
+    },
+  ];
+
+  const huyPartialSub: any = {
+    id: 'rsub-huy-01',
+    status: 'reviewed',
+    answers: {
+      'ra-ellis-01-1': ['1', '3', '4'],
+      'ra-ellis-01-2': { responses: { '1': 'I will miss my family very much.' } },
+      'ra-ellis-01-3': { responses: { '1': 'Ellis Island is located in New York Harbor.' } },
+    },
+    teacher_feedback: null,
+    teacher_item_notes: {
+      'ra-ellis-01-2': 'Huy viết tốt ở Exercise 2!',
+    },
+  };
+
+  const partialAudit = auditReadingSubmissionPendingParts(huyPartialSub, sectionActs);
+  assert.equal(partialAudit.isPending, true);
+  assert.equal(partialAudit.state, 'partially_graded');
+  assert.equal(partialAudit.gradedOpenCount, 1);
+  assert.equal(partialAudit.ungradedOpenCount, 1);
+  assert.equal(partialAudit.ungradedPartTitles[0], 'Exercise 3 (RESEARCH)');
+
+  // Marking Exercise 3 explicitly graded flips submission to fully_graded
+  const completedAudit = auditReadingSubmissionPendingParts(
+    {
+      ...huyPartialSub,
+      teacher_item_notes: {
+        ...huyPartialSub.teacher_item_notes,
+        [makeExplicitGradedActivityKey('ra-ellis-01-3')]: true,
+      },
+    },
+    sectionActs
+  );
+  assert.equal(completedAudit.isPending, false);
+  assert.equal(completedAudit.state, 'fully_graded');
+});
+
+runTest('28. Reading Layer 2 catches untyped free-text responses & avoids false positive on auto inline_choice', () => {
+  // Missing activity schema -> Layer 2 catches >=2-word response even with status=in_progress
+  const schemaMissingAudit = auditReadingSubmissionPendingParts(
+    {
+      status: 'in_progress',
+      answers: {
+        'unknown-ex-1': { responses: { '1': 'They traveled by ship across the Atlantic Ocean.' } },
+      },
+      teacher_feedback: null,
+      teacher_item_notes: {},
+      submitted_at: null,
+      reviewed_at: null,
+    },
+    []
+  );
+  assert.equal(schemaMissingAudit.isPending, true);
+  assert.equal(schemaMissingAudit.state, 'ungraded_open');
+
+  // Auto-only inline_choice with 2-word option ("Ellis Island") -> classified unreviewed_section, NOT open-ended
+  const autoOnlyAudit = auditReadingSubmissionPendingParts(
+    {
+      status: 'submitted',
+      answers: {
+        'ra-inline-1': { '1': 'Ellis Island' },
+      },
+      teacher_feedback: null,
+      teacher_item_notes: {},
+      submitted_at: '2026-01-01T00:00:00Z',
+      reviewed_at: null,
+    },
+    [
+      {
+        id: 'ra-inline-1',
+        section_id: 'rs-2',
+        sort_order: 1,
+        title: 'Chapter 1 Choice',
+        activity_type: 'inline_choice',
+        grading_mode: 'auto',
+      } as any,
+    ]
+  );
+  assert.equal(autoOnlyAudit.isPending, true);
+  assert.equal(autoOnlyAudit.state, 'unreviewed_section');
+  assert.equal(autoOnlyAudit.answeredOpenCount, 0);
+});
+
+console.log('\nALL 28 GRADING, AUDIT, BELL & BOOSTER TESTS PASSED!');

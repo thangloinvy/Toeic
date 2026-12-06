@@ -43,6 +43,7 @@ interface TeacherClassesWorkspaceProps {
   classes: ClassRecord[];
   classMembers: ClassMemberRecord[];
   students: StudentRecord[];
+  pendingCountByStudentId?: Map<string, number>;
   selectedClassId: string | 'all';
   selectedTrack: AssignmentTrack | 'all';
   onSelectClass: (id: string | 'all') => void;
@@ -50,6 +51,7 @@ interface TeacherClassesWorkspaceProps {
   onWorkspacePatch: (updater: (prev: WorkspaceSnapshot) => WorkspaceSnapshot) => void;
   onReloadWorkspace: () => Promise<void>;
   onJumpToStudentAnalytics: (studentId: string) => void;
+  onOpenPendingForStudent?: (studentId: string) => void;
   onNotify: (msg: string, type?: 'success' | 'error' | 'info') => void;
 }
 
@@ -69,6 +71,7 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
   classes,
   classMembers,
   students,
+  pendingCountByStudentId,
   selectedClassId,
   selectedTrack,
   onSelectClass,
@@ -76,6 +79,7 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
   onWorkspacePatch,
   onReloadWorkspace,
   onJumpToStudentAnalytics,
+  onOpenPendingForStudent,
   onNotify,
 }) => {
   const [showArchived, setShowArchived] = useState(false);
@@ -910,7 +914,20 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
                   return (
                     <tr key={stu.id} className="hover:bg-slate-50/60">
                       <td className="py-3 px-4 font-semibold text-slate-900">
-                        {stu.name}
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span>{stu.name}</span>
+                          {(pendingCountByStudentId?.get(stu.id) ?? 0) > 0 ? (
+                            <button
+                              type="button"
+                              onClick={() => onOpenPendingForStudent?.(stu.id)}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-[11px] font-extrabold tabular-nums transition-colors"
+                              title="Bấm để mở danh sách bài chưa chấm của học viên này"
+                            >
+                              <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+                              <span>{pendingCountByStudentId!.get(stu.id)} bài chưa chấm</span>
+                            </button>
+                          ) : null}
+                        </div>
                       </td>
                       <td className="py-3 px-3">
                         <button

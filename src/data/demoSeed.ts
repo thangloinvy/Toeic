@@ -1112,7 +1112,7 @@ export const INITIAL_DEMO_SNAPSHOT: WorkspaceSnapshot = {
       played_at: '2026-12-02T20:22:00.000Z',
     },
   ],
-  readingBooks: [{ ...ELLIS_SEED.book, assigned_student_ids: ['stu-01'] }],
+  readingBooks: [{ ...ELLIS_SEED.book, assigned_student_ids: ['stu-01', 'stu-02'] }],
   readingSections: ELLIS_SEED.sections,
   readingActivities: ELLIS_SEED.activities,
   readingSubmissions: [
@@ -1141,6 +1141,41 @@ export const INITIAL_DEMO_SNAPSHOT: WorkspaceSnapshot = {
       reviewed_at: null,
       teacher_reviewed_at: null,
       updated_at: '2026-12-03T14:20:00.000Z',
+    },
+    {
+      id: 'rsub-demo-huy-01',
+      student_id: 'stu-02',
+      book_id: ELLIS_SEED.book.id,
+      section_id: 'rs-ellis-01',
+      answers: {
+        'ra-ellis-01-1': ['1', '3', '4'],
+        'ra-ellis-01-2': {
+          responses: {
+            '1': 'I will miss my parents and best friends at my old school.',
+            '2': 'I will bring a family photo album and a small notebook.',
+            '3': 'I will feel nervous at first because everything looks huge.',
+          },
+        },
+        'ra-ellis-01-3': {
+          responses: {
+            '1': 'Ellis Island is located in New York Harbor near New Jersey.',
+            '2': 'It is famous because over 12 million immigrants passed through it.',
+            '3': 'Today visitors can see the National Museum of Immigration.',
+          },
+        },
+      },
+      auto_score: 4,
+      auto_total: 4,
+      status: 'reviewed',
+      time_spent_seconds: 720,
+      teacher_feedback: null,
+      teacher_item_notes: {
+        'ra-ellis-01-2': 'Huy diễn đạt ý khá tốt ở Exercise 2!',
+      },
+      submitted_at: '2026-12-04T09:15:00.000Z',
+      reviewed_at: '2026-12-04T11:00:00.000Z',
+      teacher_reviewed_at: null,
+      updated_at: '2026-12-04T11:00:00.000Z',
     },
   ],
 };

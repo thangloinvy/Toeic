@@ -25,21 +25,23 @@ import type {
   AssignmentTrack,
   ClassMemberRecord,
   ClassRecord,
+  QuestionIssueReportRecord,
   StudentRecord,
   TeacherProfile,
   TeacherTab,
 } from '../../../types';
+import type { UnifiedInboxItem } from '../../../utils/inboxClassifier';
+import type { PendingStudentGroup } from '../../../utils/pendingGradingAuditor';
 import {
   LucianAccountMenu,
   LucianAccountMenuItem,
-  LucianAnnouncementItem,
-  LucianAnnouncementPill,
   LucianElasticTabs,
   LucianMorphMenuItem,
   LucianMorphingMenu,
   LucianRichDropdown,
   LucianRichDropdownItem,
 } from '../../ui/lucian';
+import { TeacherPendingGradingBell } from './TeacherPendingGradingBell';
 
 interface TeacherTopbarProps {
   teacher: TeacherProfile;
@@ -47,9 +49,13 @@ interface TeacherTopbarProps {
   sidebarTheme?: 'light' | 'dark';
   onToggleSidebarTheme?: () => void;
   pendingGradingCount?: number;
+  pendingGroupsByStudent?: PendingStudentGroup<UnifiedInboxItem>[];
+  openIssueReports?: QuestionIssueReportRecord[];
   pendingVocabCount?: number;
   openIssueCount?: number;
   onNavigateTab?: (tab: TeacherTab) => void;
+  onSelectPendingItem?: (item: UnifiedInboxItem) => void;
+  onQuickApprovePendingItem?: (item: UnifiedInboxItem) => Promise<void>;
   onOpenIssuesTab?: () => void;
   classes: ClassRecord[];
   classMembers: ClassMemberRecord[];
@@ -95,9 +101,13 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
   sidebarTheme = 'light',
   onToggleSidebarTheme,
   pendingGradingCount = 0,
+  pendingGroupsByStudent = [],
+  openIssueReports = [],
   pendingVocabCount = 0,
-  openIssueCount = 0,
+  openIssueCount: _openIssueCount = 0,
   onNavigateTab,
+  onSelectPendingItem,
+  onQuickApprovePendingItem,
   onOpenIssuesTab,
   classes,
   classMembers,
@@ -289,7 +299,7 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
             align="left"
             label={`Lớp: ${classLabel}`}
             icon={Users}
-            triggerClassName="max-w-[170px] sm:max-w-[210px]"
+            triggerClassName="max-w-[155px] sm:max-w-[185px]"
             items={[
               {
                 id: 'cls-all',
@@ -351,87 +361,38 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
           </div>
         </div>
 
-        {/* Right: Announcement + Command Palette + Morphing Quick Create + Student Portal + AI Report + Account */}
-        <div className="flex items-center gap-2 shrink-0">
-          {(pendingGradingCount > 0 || pendingVocabCount > 0 || openIssueCount > 0) &&
-          onNavigateTab ? (
-            <>
-              {/* Compact non-truncating badge button on xl (1280px–1535px) so text never squeezes to h... */}
-              <button
-                type="button"
-                onClick={() => {
-                  if (pendingGradingCount > 0) onNavigateTab('submissions');
-                  else if (openIssueCount > 0) {
-                    if (onOpenIssuesTab) onOpenIssuesTab();
-                    else onNavigateTab('submissions');
-                  } else {
-                    onNavigateTab('vocab');
-                  }
-                }}
-                className={`hidden xl:inline-flex 2xl:hidden items-center gap-1.5 h-8 px-2.5 rounded-full border text-xs font-semibold whitespace-nowrap transition-colors ${
-                  pendingGradingCount > 0
-                    ? 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
-                    : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'
-                }`}
-                title="Mở nhanh danh sách chờ xử lý"
-              >
-                <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                <span className="tabular-nums">
-                  {pendingGradingCount > 0
-                    ? `Chờ chấm · ${pendingGradingCount}`
-                    : openIssueCount > 0
-                    ? `Báo lỗi · ${openIssueCount}`
-                    : `Từ chờ duyệt · ${pendingVocabCount}`}
-                </span>
-              </button>
+        {/* Right: Global Pending Bell + Vocab pill + Command Palette + Morphing Quick Create + Student Portal + AI Report + Account */}
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          {onNavigateTab ? (
+            <TeacherPendingGradingBell
+              totalPendingCount={pendingGradingCount}
+              groupedByStudent={pendingGroupsByStudent}
+              openIssueReports={openIssueReports}
+              onSelectInboxItem={(item) => {
+                if (onSelectPendingItem) onSelectPendingItem(item);
+                else onNavigateTab('submissions');
+              }}
+              onQuickApproveHomework={async (item) => {
+                if (onQuickApprovePendingItem) {
+                  await onQuickApprovePendingItem(item);
+                }
+              }}
+              onOpenIssues={() => {
+                if (onOpenIssuesTab) onOpenIssuesTab();
+                else onNavigateTab('submissions');
+              }}
+              onOpenAllInbox={() => onNavigateTab('submissions')}
+            />
+          ) : null}
 
-              {/* Full rotating announcement pill on 2xl+ (>=1536px) */}
-              <div className="hidden 2xl:block max-w-[340px]">
-                <LucianAnnouncementPill
-                  items={[
-                    ...(pendingGradingCount > 0
-                      ? [
-                          {
-                            id: 'pending-grade',
-                            tag: 'Chờ chấm',
-                            text: `${pendingGradingCount} bài cần chấm / duyệt`,
-                            actionLabel: 'Chấm',
-                            tone: 'danger' as const,
-                            onAction: () => onNavigateTab('submissions'),
-                          },
-                        ]
-                      : []),
-                    ...(openIssueCount > 0
-                      ? [
-                          {
-                            id: 'open-issues',
-                            tag: 'Báo lỗi đề',
-                            text: `${openIssueCount} phản hồi HS cần kiểm tra`,
-                            actionLabel: 'Xem',
-                            tone: 'warn' as const,
-                            onAction: () => {
-                              if (onOpenIssuesTab) onOpenIssuesTab();
-                              else onNavigateTab('submissions');
-                            },
-                          },
-                        ]
-                      : []),
-                    ...(pendingVocabCount > 0
-                      ? [
-                          {
-                            id: 'pending-vocab',
-                            tag: 'Từ đề xuất',
-                            text: `${pendingVocabCount} từ HS chờ duyệt`,
-                            actionLabel: 'Duyệt',
-                            tone: 'warn' as const,
-                            onAction: () => onNavigateTab('vocab'),
-                          },
-                        ]
-                      : []),
-                  ] as LucianAnnouncementItem[]}
-                />
-              </div>
-            </>
+          {pendingVocabCount > 0 && onNavigateTab ? (
+            <button
+              type="button"
+              onClick={() => onNavigateTab('vocab')}
+              className="hidden 2xl:inline-flex items-center gap-1 h-8 px-2.5 rounded-full bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 text-xs font-bold whitespace-nowrap"
+            >
+              <span>Từ đề xuất · {pendingVocabCount}</span>
+            </button>
           ) : null}
 
           {/* 1. Command Palette Trigger */}

@@ -1,5 +1,6 @@
 import { getSupabaseClient, isSupabaseConfigured } from '../supabaseClient';
 import { loadDemoSnapshot, saveDemoSnapshot } from '../demoStore';
+import { HOMEWORK_REVIEWED_FALLBACK_NOTE } from '../../utils/pendingGradingAuditor';
 import type { ListeningRedoWithSubmission } from '../../types';
 
 export type ReviewableInboxModule =
@@ -73,8 +74,10 @@ export function setLocalReviewedAt(
 function patchDemoModuleReviewed(
   module: ReviewableInboxModule,
   submissionId: string,
-  nowIso: string
+  nowIso: string,
+  teacherFeedback?: string
 ): void {
+  const cleanFb = teacherFeedback?.trim();
   if (module === 'exam') {
     const snap = loadDemoSnapshot();
     snap.submissions = snap.submissions.map((s) =>
@@ -83,6 +86,7 @@ function patchDemoModuleReviewed(
             ...s,
             status: s.status === 'submitted' ? 'reviewed' : s.status,
             teacher_reviewed_at: nowIso,
+            ...(cleanFb ? { teacher_feedback: cleanFb } : {}),
           }
         : s
     );
@@ -140,44 +144,56 @@ export const inboxReviewService = {
 
   async markSubmissionTeacherReviewed(
     module: ReviewableInboxModule,
-    submissionId: string
+    submissionId: string,
+    teacherFeedback?: string
   ): Promise<string> {
     const nowIso = new Date().toISOString();
+    const cleanFb = teacherFeedback?.trim();
     // 1. Optimistic localStorage mirror guarantees UI works even before SQL 013 runs
     setLocalReviewedAt(module, submissionId, nowIso);
 
     if (!isLiveSupabase()) {
-      patchDemoModuleReviewed(module, submissionId, nowIso);
+      patchDemoModuleReviewed(module, submissionId, nowIso, cleanFb);
       return nowIso;
     }
 
     const sb = getSupabaseClient()!;
 
-    // 2. Primary path: SECURITY DEFINER RPC added in migration 013
-    const { data, error: rpcErr } = await sb.rpc(
-      'mark_submission_teacher_reviewed',
-      {
-        p_module: module,
-        p_submission_id: submissionId,
-      }
-    );
+    // 2. Primary path: SECURITY DEFINER RPC added in migration 013 (unless teacherFeedback needs saving too)
+    if (!cleanFb) {
+      const { data, error: rpcErr } = await sb.rpc(
+        'mark_submission_teacher_reviewed',
+        {
+          p_module: module,
+          p_submission_id: submissionId,
+        }
+      );
 
-    if (!rpcErr && data) {
-      return typeof (data as { reviewed_at?: string }).reviewed_at === 'string'
-        ? (data as { reviewed_at: string }).reviewed_at
-        : nowIso;
+      if (!rpcErr && data) {
+        return typeof (data as { reviewed_at?: string }).reviewed_at === 'string'
+          ? (data as { reviewed_at: string }).reviewed_at
+          : nowIso;
+      }
     }
 
-    // 3. Graceful fallback if migration 013 hasn't been executed on Supabase yet
+    // 3. Graceful fallback if migration 013 hasn't been executed or saving optional feedback
     if (module === 'exam') {
+      const patchPayload: Record<string, unknown> = {
+        status: 'reviewed',
+        teacher_reviewed_at: nowIso,
+      };
+      if (cleanFb) patchPayload.teacher_feedback = cleanFb;
       const { error: upErr } = await sb
         .from('submissions')
-        .update({ status: 'reviewed', teacher_reviewed_at: nowIso })
+        .update(patchPayload)
         .eq('id', submissionId);
       if (upErr && /teacher_reviewed_at/i.test(upErr.message)) {
         await sb
           .from('submissions')
-          .update({ status: 'reviewed' })
+          .update({
+            status: 'reviewed',
+            teacher_feedback: cleanFb || HOMEWORK_REVIEWED_FALLBACK_NOTE,
+          })
           .eq('id', submissionId);
       }
     } else if (module === 'reading') {

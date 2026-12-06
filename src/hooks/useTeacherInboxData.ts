@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   ListeningRedoWithSubmission,
+  QuestionIssueReportRecord,
   SpeakingSubmissionRecord,
   SpeakingTaskRecord,
   SpeedReadingAttemptRecord,
@@ -16,6 +17,7 @@ import { writingService } from '../services/modules/writingService';
 import { speakingService } from '../services/modules/speakingService';
 import { structureClinicService } from '../services/modules/structureClinicService';
 import { listeningRedoService } from '../services/modules/listeningRedoService';
+import { issueReportService } from '../services/modules/issueReportService';
 import {
   TEACHER_INBOX_REVIEW_EVENT,
   TEACHER_REVIEWED_IDS_KEY,
@@ -28,6 +30,7 @@ import {
   isNeedsTeacherAction,
   type UnifiedInboxItem,
 } from '../utils/inboxClassifier';
+import { auditPendingGradingSummary } from '../utils/pendingGradingAuditor';
 
 export interface TeacherInboxModuleData {
   writingTasks: WritingTaskRecord[];
@@ -72,6 +75,7 @@ export function useTeacherInboxData(params: {
   const { teacherId, workspace, onReloadWorkspace, onNotify } = params;
   const [moduleData, setModuleData] =
     useState<TeacherInboxModuleData>(EMPTY_MODULE_DATA);
+  const [openIssueReports, setOpenIssueReports] = useState<QuestionIssueReportRecord[]>([]);
   const [loadingModules, setLoadingModules] = useState(false);
   const [localReviewedMap, setLocalReviewedMap] = useState<Record<string, string>>(
     () => getLocalReviewedMap()
@@ -103,7 +107,7 @@ export function useTeacherInboxData(params: {
   const refreshModuleData = useCallback(async () => {
     setLoadingModules(true);
     try {
-      const [wRes, spkRes, srTasks, srAtt, clinicRes, lrList] =
+      const [wRes, spkRes, srTasks, srAtt, clinicRes, lrList, openIssues] =
         await Promise.all([
           writingService.fetchTeacherWritingWorkspace(teacherId).catch(() => ({
             tasks: [],
@@ -124,6 +128,9 @@ export function useTeacherInboxData(params: {
               submissions: [],
             })),
           listeningRedoService.fetchTeacherTasks(teacherId).catch(() => []),
+          issueReportService
+            .listTeacherReports({ statusFilter: 'open' })
+            .catch(() => []),
         ]);
       setModuleData({
         writingTasks: wRes.tasks,
@@ -136,6 +143,7 @@ export function useTeacherInboxData(params: {
         clinicSubs: clinicRes.submissions,
         listeningRedos: lrList,
       });
+      setOpenIssueReports(openIssues);
       syncLocalMap();
     } finally {
       setLoadingModules(false);
@@ -254,17 +262,34 @@ export function useTeacherInboxData(params: {
     [allInboxItems]
   );
 
-  const globalNeedsActionCount = realNeedsActionItems.length;
-  const pendingReadingActionCount = useMemo(
-    () => realNeedsActionItems.filter((i) => i.skill === 'reading').length,
-    [realNeedsActionItems]
+  const pendingAuditSummary = useMemo(
+    () =>
+      auditPendingGradingSummary({
+        items: allInboxItems.map((i) => ({
+          ...i,
+          isPendingAction: isNeedsTeacherAction(i.reviewState),
+        })),
+        openIssues: openIssueReports,
+        students: workspace?.students,
+        classes: workspace?.classes,
+        classMembers: workspace?.classMembers,
+      }),
+    [allInboxItems, openIssueReports, workspace?.students, workspace?.classes, workspace?.classMembers]
   );
 
+  const globalNeedsActionCount = pendingAuditSummary.totalPendingCount;
+  const pendingReadingActionCount = pendingAuditSummary.pendingReadingCount;
+
   const markItemReviewed = useCallback(
-    async (module: ReviewableInboxModule, submissionId: string) => {
+    async (
+      module: ReviewableInboxModule,
+      submissionId: string,
+      teacherFeedback?: string
+    ) => {
       const nowIso = await inboxReviewService.markSubmissionTeacherReviewed(
         module,
-        submissionId
+        submissionId,
+        teacherFeedback
       );
       syncLocalMap();
       if (module === 'speed_reading') {
@@ -337,8 +362,13 @@ export function useTeacherInboxData(params: {
     moduleData,
     loadingModules,
     allInboxItems,
+    realNeedsActionItems,
+    openIssueReports,
+    openIssuesCount: openIssueReports.length,
     globalNeedsActionCount,
     pendingReadingActionCount,
+    pendingCountByStudentId: pendingAuditSummary.pendingCountByStudentId,
+    pendingGroupsByStudent: pendingAuditSummary.groupsByStudent,
     refreshModuleData,
     markItemReviewed,
     batchMarkReviewed,

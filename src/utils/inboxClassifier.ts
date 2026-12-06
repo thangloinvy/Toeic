@@ -20,10 +20,11 @@ import type { ReviewableInboxModule } from '../services/modules/inboxReviewServi
 import { getReviewStorageKey } from '../services/modules/inboxReviewService';
 import { formatScaledScoreLabel } from './examScoringEngine';
 import {
-  hasAnyStructuredFeedback,
-  isSubmissionRedoPendingForStudent,
-  isSubmissionRedoResubmitted,
-} from './readingFeedbackCodec';
+  auditReadingSubmissionPendingParts,
+  formatHomeworkFeedbackForDisplay,
+  isHomeworkSubmissionReviewed,
+  type ReadingPendingAuditResult,
+} from './pendingGradingAuditor';
 import { summarizeListeningRedoStats } from '../services/modules/listeningRedoService';
 import {
   extractExplicitAnswerKeyFromScript,
@@ -45,7 +46,7 @@ export type InboxSkillType =
 
 export type InboxReviewState =
   | 'needs_manual_grading'
-  | 'auto_graded'
+  | 'needs_homework_review'
   | 'waiting_student_redo'
   | 'reviewed_completed';
 
@@ -71,8 +72,11 @@ export interface UnifiedInboxItem {
   examSubmissionId?: string;
   examRawStatus?: string;
   readingSubmission?: ReadingSubmissionRecord;
+  readingBookId?: string;
   readingBookTitle?: string;
   readingSection?: ReadingSectionRecord;
+  readingAudit?: ReadingPendingAuditResult;
+  firstUngradedActivityId?: string | null;
   writingSubmissionId?: string;
   clinicSubmissionId?: string;
   speakingSubmissionId?: string;
@@ -95,8 +99,8 @@ export interface BuildUnifiedInboxInput {
 
 const REVIEW_STATE_PRIORITY: Record<InboxReviewState, number> = {
   needs_manual_grading: 0,
-  waiting_student_redo: 1,
-  auto_graded: 2,
+  needs_homework_review: 1,
+  waiting_student_redo: 2,
   reviewed_completed: 3,
 };
 
@@ -110,11 +114,11 @@ export const INBOX_REVIEW_STATE_META: Record<
     badgeClass: 'bg-rose-50 border-rose-200 text-rose-800',
     dotClass: 'bg-rose-500',
   },
-  auto_graded: {
-    label: 'Máy đã chấm (Trắc nghiệm)',
-    shortLabel: 'Máy đã chấm',
-    badgeClass: 'bg-sky-50 border-sky-200 text-sky-800',
-    dotClass: 'bg-sky-500',
+  needs_homework_review: {
+    label: 'Bài tập mới nộp · Chờ GV kiểm tra',
+    shortLabel: 'Chờ GV kiểm tra',
+    badgeClass: 'bg-amber-50 border-amber-200 text-amber-800',
+    dotClass: 'bg-amber-500',
   },
   waiting_student_redo: {
     label: 'Chờ HS sửa lại',
@@ -303,7 +307,6 @@ export function buildUnifiedInboxItems(
 
     const localRev = localReviewedMap[getReviewStorageKey('exam', s.id)];
     const reviewedStamp = s.teacher_reviewed_at || localRev || null;
-    const hasFeedback = Boolean(s.teacher_feedback?.trim());
 
     let criticalKeyConflictCount = 0;
     if (!reviewedStamp) {
@@ -355,18 +358,26 @@ export function buildUnifiedInboxItems(
       }
     }
 
+    const cleanFeedback = formatHomeworkFeedbackForDisplay(s.teacher_feedback);
+    const hwReviewed = isHomeworkSubmissionReviewed({
+      status: s.status,
+      teacher_feedback: s.teacher_feedback,
+      teacher_reviewed_at: s.teacher_reviewed_at,
+      localReviewedAt: localRev,
+    });
+
     let reviewState: InboxReviewState;
     if (s.status === 'needs_redo') {
       reviewState = 'waiting_student_redo';
     } else if (
-      !reviewedStamp &&
-      ((hasUngradedOpenQuestion && !hasFeedback) || criticalKeyConflictCount > 0)
+      !hwReviewed &&
+      ((hasUngradedOpenQuestion && !cleanFeedback) || criticalKeyConflictCount > 0)
     ) {
       reviewState = 'needs_manual_grading';
-    } else if (reviewedStamp) {
-      reviewState = 'reviewed_completed';
+    } else if (!hwReviewed) {
+      reviewState = 'needs_homework_review';
     } else {
-      reviewState = 'auto_graded';
+      reviewState = 'reviewed_completed';
     }
 
     const scaledText = formatScaledScoreLabel({
@@ -402,8 +413,8 @@ export function buildUnifiedInboxItems(
       scoreLabel: `${s.score_correct}/${s.score_total} câu${
         scaledText ? ` · ${scaledText}` : ''
       }`,
-      previewSnippet: s.teacher_feedback
-        ? `Nhận xét: ${truncateSnippet(s.teacher_feedback, 100)}`
+      previewSnippet: cleanFeedback
+        ? `Nhận xét: ${truncateSnippet(cleanFeedback, 100)}`
         : s.redo_note
           ? `Yêu cầu làm lại: ${truncateSnippet(s.redo_note, 100)}`
           : null,
@@ -414,7 +425,7 @@ export function buildUnifiedInboxItems(
   }
 
   // -------------------------------------------------------------------------
-  // 2. Extensive Reading (reading_submissions)
+  // 2. Extensive Reading (reading_submissions) — Deep per-Exercise audit
   // -------------------------------------------------------------------------
   const rSecMap = new Map((workspace.readingSections ?? []).map((s) => [s.id, s]));
   const rBookMap = new Map((workspace.readingBooks ?? []).map((b) => [b.id, b]));
@@ -422,63 +433,56 @@ export function buildUnifiedInboxItems(
 
   for (const rsub of workspace.readingSubmissions ?? []) {
     const meta = getStudentMeta(rsub.student_id);
+    if (!meta) continue;
     const sec = rSecMap.get(rsub.section_id);
-    if (!meta || !sec) continue;
-    const book = rBookMap.get(sec.book_id);
-    const sectionActs = rActs.filter((a) => a.section_id === sec.id);
+    const book = rBookMap.get(sec?.book_id ?? rsub.book_id);
+    const sectionActs = sec ? rActs.filter((a) => a.section_id === sec.id) : [];
+    const localRev = localReviewedMap[getReviewStorageKey('reading', rsub.id)];
+
+    const audit = auditReadingSubmissionPendingParts(rsub, sectionActs, localRev);
+    if (audit.state === 'not_submitted') {
+      continue;
+    }
+
     const openEndedActs = sectionActs.filter(
       (a) =>
         a.grading_mode === 'teacher_review' ||
         a.activity_type === 'short_answer' ||
         a.activity_type === 'writing_project'
     );
-
     const openSnippet = extractOpenEndedAnswerSnippet(rsub.answers, openEndedActs);
-    const hasOpenEndedAnswer = Boolean(openSnippet);
-    const rawMetaWorkflow = (rsub.teacher_item_notes as Record<string, unknown> | null)
-      ?.__meta_workflow;
-    const rawMetaPending =
-      rawMetaWorkflow === 'submitted_pending' || isSubmissionRedoResubmitted(rsub);
-    const hasTeacherFeedback =
-      Boolean(rsub.teacher_feedback?.trim()) ||
-      sectionActs.some((a) =>
-        hasAnyStructuredFeedback(rsub.teacher_item_notes, a.id)
-      );
-
-    const localRev = localReviewedMap[getReviewStorageKey('reading', rsub.id)];
-    const reviewedStamp = rsub.teacher_reviewed_at || localRev || null;
-
-    if (rsub.status === 'in_progress' && !hasOpenEndedAnswer && !rawMetaPending) {
-      continue;
-    }
 
     let reviewState: InboxReviewState;
-    if (isSubmissionRedoPendingForStudent(rsub)) {
+    if (audit.state === 'waiting_student_redo') {
       reviewState = 'waiting_student_redo';
     } else if (
-      rsub.status !== 'reviewed' &&
-      !reviewedStamp &&
-      ((rsub.status === 'submitted' || rawMetaPending) &&
-        (openEndedActs.length > 0 || hasOpenEndedAnswer))
+      audit.state === 'ungraded_open' ||
+      audit.state === 'partially_graded'
     ) {
       reviewState = 'needs_manual_grading';
-    } else if (
-      hasOpenEndedAnswer &&
-      rsub.status !== 'reviewed' &&
-      !hasTeacherFeedback &&
-      !reviewedStamp
-    ) {
-      reviewState = 'needs_manual_grading';
-    } else if (
-      reviewedStamp ||
-      rsub.status === 'reviewed' ||
-      Boolean(rsub.reviewed_at) ||
-      hasTeacherFeedback
-    ) {
-      reviewState = 'reviewed_completed';
+    } else if (audit.state === 'unreviewed_section') {
+      reviewState = 'needs_homework_review';
     } else {
-      reviewState = 'auto_graded';
+      reviewState = 'reviewed_completed';
     }
+
+    const missingLabel =
+      audit.ungradedPartTitles.length > 0
+        ? audit.state === 'partially_graded'
+          ? `Chấm dở · Còn ${audit.ungradedOpenCount} phần: ${audit.ungradedPartTitles.join(', ')}`
+          : `Chờ chấm: ${audit.ungradedPartTitles.join(', ')}`
+        : audit.state === 'unreviewed_section'
+          ? 'Mục mới làm · Chờ GV kiểm tra'
+          : null;
+
+    const fallbackSection: ReadingSectionRecord = sec ?? {
+      id: rsub.section_id,
+      book_id: rsub.book_id,
+      category: 'chapter_check',
+      title: 'Mục Đọc mở rộng',
+      sort_order: 1,
+      is_unlocked: true,
+    };
 
     const submittedAt = rsub.submitted_at || rsub.updated_at;
     out.push({
@@ -494,25 +498,31 @@ export function buildUnifiedInboxItems(
       classIds: meta.classIds,
       classNames: meta.classNames,
       track: 'general',
-      title: `${book?.title ?? 'Đọc mở rộng'} · ${sec.title}`,
+      title: `${book?.title ?? 'Đọc mở rộng'} · ${fallbackSection.title}`,
       submittedAt,
       waitHours: computeWaitHours(submittedAt),
       scoreLabel:
         (rsub.auto_total ?? 0) > 0
           ? `${rsub.auto_score ?? 0}/${rsub.auto_total} trắc nghiệm${
-              openEndedActs.length > 0 ? ` · ${openEndedActs.length} phần tự luận` : ''
+              audit.answeredOpenCount > 0
+                ? ` · ${audit.gradedOpenCount}/${audit.answeredOpenCount} phần tự luận đã chấm`
+                : ''
             }`
-          : openEndedActs.length > 0
-            ? `${openEndedActs.length} hoạt động tự luận`
+          : audit.answeredOpenCount > 0
+            ? `${audit.gradedOpenCount}/${audit.answeredOpenCount} phần tự luận đã chấm`
             : 'Đã hoàn thành phần đọc',
       previewSnippet: openSnippet
         ? `Trả lời HS: "${openSnippet}"`
         : rsub.teacher_feedback
           ? `Nhận xét: ${truncateSnippet(rsub.teacher_feedback, 100)}`
           : null,
+      warningLabel: missingLabel,
       readingSubmission: rsub,
+      readingBookId: book?.id ?? rsub.book_id,
       readingBookTitle: book?.title ?? 'Đọc mở rộng',
-      readingSection: sec,
+      readingSection: fallbackSection,
+      readingAudit: audit,
+      firstUngradedActivityId: audit.ungradedActivityIds[0] ?? null,
     });
   }
 
@@ -710,7 +720,7 @@ export function buildUnifiedInboxItems(
     if (!isDone) {
       reviewState = 'waiting_student_redo';
     } else if (!reviewedStamp) {
-      reviewState = 'auto_graded';
+      reviewState = 'needs_homework_review';
     } else {
       reviewState = 'reviewed_completed';
     }
@@ -759,7 +769,7 @@ export function buildUnifiedInboxItems(
 
     const reviewState: InboxReviewState = reviewedStamp
       ? 'reviewed_completed'
-      : 'auto_graded';
+      : 'needs_homework_review';
 
     out.push({
       id: `sr-${att.id}`,
@@ -795,5 +805,5 @@ export function sortInboxItems(items: readonly UnifiedInboxItem[]): UnifiedInbox
 }
 
 export function isNeedsTeacherAction(state: InboxReviewState): boolean {
-  return state === 'needs_manual_grading';
+  return state === 'needs_manual_grading' || state === 'needs_homework_review';
 }

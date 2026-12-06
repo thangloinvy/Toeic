@@ -116,6 +116,7 @@ import {
 import { assertNoBase64MediaUrl } from './audioUrlService';
 import { classTrackService } from './modules/classTrackService';
 import { setLocalReviewedAt } from './modules/inboxReviewService';
+import { HOMEWORK_REVIEWED_FALLBACK_NOTE } from '../utils/pendingGradingAuditor';
 import { getSupabaseClient, isSupabaseConfigured } from './supabaseClient';
 
 export function getExamDraftStorageKey(code: string): string {
@@ -558,8 +559,12 @@ export const dataService = {
   // --------------------------------------------------------------------------
   // SUBMISSIONS
   // --------------------------------------------------------------------------
-  async markSubmissionReviewed(submissionId: string): Promise<void> {
+  async markSubmissionReviewed(
+    submissionId: string,
+    teacherFeedback?: string
+  ): Promise<void> {
     const nowIso = new Date().toISOString();
+    const cleanFb = teacherFeedback?.trim();
     setLocalReviewedAt('exam', submissionId, nowIso);
     if (!useLiveSupabase()) {
       const snap = loadDemoSnapshot();
@@ -569,6 +574,7 @@ export const dataService = {
               ...s,
               status: s.status === 'submitted' ? 'reviewed' : s.status,
               teacher_reviewed_at: nowIso,
+              ...(cleanFb ? { teacher_feedback: cleanFb } : {}),
             }
           : s
       );
@@ -576,14 +582,22 @@ export const dataService = {
       return;
     }
     const sb = getSupabaseClient()!;
+    const updatePayload: Record<string, unknown> = {
+      status: 'reviewed',
+      teacher_reviewed_at: nowIso,
+    };
+    if (cleanFb) updatePayload.teacher_feedback = cleanFb;
     const { error } = await sb
       .from('submissions')
-      .update({ status: 'reviewed', teacher_reviewed_at: nowIso })
+      .update(updatePayload)
       .eq('id', submissionId);
     if (error && /teacher_reviewed_at/i.test(error.message)) {
       const { error: fallbackErr } = await sb
         .from('submissions')
-        .update({ status: 'reviewed' })
+        .update({
+          status: 'reviewed',
+          teacher_feedback: cleanFb || HOMEWORK_REVIEWED_FALLBACK_NOTE,
+        })
         .eq('id', submissionId);
       if (fallbackErr) throw new Error(fallbackErr.message);
       return;

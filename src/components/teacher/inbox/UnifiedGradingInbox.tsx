@@ -54,6 +54,10 @@ import {
   getReadingWorkflowMeta,
   setReadingWorkflowMeta,
 } from '../../../utils/readingFeedbackCodec';
+import {
+  READING_SECTION_REVIEWED_KEY,
+  setActivityExplicitlyGraded,
+} from '../../../utils/pendingGradingAuditor';
 import { buildStudentHubLink } from '../../../utils/routing';
 import { AnalyzedAnswerRow } from '../../../utils/reporting';
 import { formatDateVi } from '../../../utils/srs';
@@ -87,10 +91,11 @@ interface UnifiedGradingInboxProps {
   onOpenClinicSubmission?: (submissionId: string) => void;
   onOpenSpeakingSubmission?: (submissionId: string) => void;
   onRefresh: () => void;
-  onMarkReviewed: (submissionId: string) => Promise<void>;
+  onMarkReviewed: (submissionId: string, teacherFeedback?: string) => Promise<void>;
   onMarkItemReviewed: (
     module: ReviewableInboxModule,
-    submissionId: string
+    submissionId: string,
+    teacherFeedback?: string
   ) => Promise<void>;
   onBatchMarkReviewed?: (
     items: Array<{ module: ReviewableInboxModule; submissionId: string }>
@@ -110,11 +115,15 @@ interface UnifiedGradingInboxProps {
   onPendingTotalChange?: (count: number) => void;
   initialViewMode?: 'inbox' | 'matrix' | 'issues';
   onInitialViewModeConsumed?: () => void;
+  initialExamSubmissionId?: string | null;
+  onInitialExamSubmissionConsumed?: () => void;
+  initialStudentFilterId?: string | null;
+  onInitialStudentFilterConsumed?: () => void;
   onOpenIssuesCountChange?: (count: number) => void;
   onNotify: (msg: string, type?: 'success' | 'info' | 'error') => void;
 }
 
-type InboxStatusTab = InboxReviewState | 'all';
+type InboxStatusTab = 'needs_action' | InboxReviewState | 'all';
 type InboxSkillFilter = 'all' | InboxSkillType;
 
 const SKILL_BADGE_META: Record<
@@ -176,6 +185,10 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
   onPendingTotalChange,
   initialViewMode,
   onInitialViewModeConsumed,
+  initialExamSubmissionId,
+  onInitialExamSubmissionConsumed,
+  initialStudentFilterId,
+  onInitialStudentFilterConsumed,
   onOpenIssuesCountChange,
   onNotify,
 }) => {
@@ -213,15 +226,35 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
       .catch(() => undefined);
   }, [onOpenIssuesCountChange]);
 
-  const [statusTab, setStatusTab] = useState<InboxStatusTab>('needs_manual_grading');
+  const [statusTab, setStatusTab] = useState<InboxStatusTab>('needs_action');
   const [skillFilter, setSkillFilter] = useState<InboxSkillFilter>('all');
   const [selectedStudentId, setSelectedStudentId] = useState<string | null>(null);
   const [showDemoItems, setShowDemoItems] = useState<boolean>(false);
   const [inboxPage, setInboxPage] = useState(1);
+  const [homeworkQuickNotes, setHomeworkQuickNotes] = useState<Record<string, string>>({});
+  const [approvingItemId, setApprovingItemId] = useState<string | null>(null);
 
   const [selectedExamSubmissionId, setSelectedExamSubmissionId] = useState<
     string | null
   >(null);
+
+  useEffect(() => {
+    if (initialExamSubmissionId) {
+      setViewMode('inbox');
+      setSelectedExamSubmissionId(initialExamSubmissionId);
+      onInitialExamSubmissionConsumed?.();
+    }
+  }, [initialExamSubmissionId, onInitialExamSubmissionConsumed]);
+
+  useEffect(() => {
+    if (initialStudentFilterId) {
+      setViewMode('inbox');
+      setStatusTab('needs_action');
+      setSkillFilter('all');
+      setSelectedStudentId(initialStudentFilterId);
+      onInitialStudentFilterConsumed?.();
+    }
+  }, [initialStudentFilterId, onInitialStudentFilterConsumed]);
   const [deleteExamSubTarget, setDeleteExamSubTarget] = useState<string | null>(
     null
   );
@@ -329,15 +362,19 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
   );
 
   // Items pending outside the currently filtered Class / Track
-  const otherScopeNeedsActionCount = useMemo(() => {
-    if (selectedClassId === 'all' && selectedTrack === 'all') return 0;
+  const otherScopePendingMeta = useMemo(() => {
+    if (selectedClassId === 'all' && selectedTrack === 'all') {
+      return { count: 0, sampleNames: [] as string[] };
+    }
     const inCurrentIds = new Set(visibleScopeItems.map((i) => i.id));
-    return inboxItems.filter(
+    const hidden = inboxItems.filter(
       (item) =>
         (showDemoItems || !item.isDemoStudent) &&
         isNeedsTeacherAction(item.reviewState) &&
         !inCurrentIds.has(item.id)
-    ).length;
+    );
+    const names = Array.from(new Set(hidden.map((i) => i.studentName))).slice(0, 3);
+    return { count: hidden.length, sampleNames: names };
   }, [
     inboxItems,
     visibleScopeItems,
@@ -345,6 +382,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
     selectedTrack,
     showDemoItems,
   ]);
+  const otherScopeNeedsActionCount = otherScopePendingMeta.count;
 
   // Student-filtered items within class/track/demo scope
   const studentScopedItems = useMemo(() => {
@@ -402,18 +440,19 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
   // Tier 1 Status Counts (respecting Class, Track, Demo & Student filters)
   const tier1Counts = useMemo(() => {
     let manual = 0;
-    let autoGraded = 0;
+    let homework = 0;
     let redo = 0;
     let done = 0;
     for (const item of studentScopedItems) {
       if (item.reviewState === 'needs_manual_grading') manual += 1;
-      else if (item.reviewState === 'auto_graded') autoGraded += 1;
+      else if (item.reviewState === 'needs_homework_review') homework += 1;
       else if (item.reviewState === 'waiting_student_redo') redo += 1;
       else done += 1;
     }
     return {
+      needs_action: manual + homework,
       needs_manual_grading: manual,
-      auto_graded: autoGraded,
+      needs_homework_review: homework,
       waiting_student_redo: redo,
       reviewed_completed: done,
       all: studentScopedItems.length,
@@ -451,9 +490,28 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
     return studentScopedItems.filter((item) => {
       if (skillFilter !== 'all' && item.skill !== skillFilter) return false;
       if (statusTab === 'all') return true;
+      if (statusTab === 'needs_action') {
+        return isNeedsTeacherAction(item.reviewState);
+      }
       return item.reviewState === statusTab;
     });
   }, [studentScopedItems, statusTab, skillFilter]);
+
+  const splitNeedsActionBlocks = useMemo(() => {
+    if (statusTab !== 'needs_action') {
+      return { manualItems: [] as UnifiedInboxItem[], homeworkItems: [] as UnifiedInboxItem[] };
+    }
+    const manualItems: UnifiedInboxItem[] = [];
+    const homeworkItems: UnifiedInboxItem[] = [];
+    for (const item of filteredInboxItems) {
+      if (item.reviewState === 'needs_manual_grading') {
+        manualItems.push(item);
+      } else if (item.reviewState === 'needs_homework_review') {
+        homeworkItems.push(item);
+      }
+    }
+    return { manualItems, homeworkItems };
+  }, [statusTab, filteredInboxItems]);
 
   const handleOpenReadingGrading = (item: UnifiedInboxItem) => {
     const sub = item.readingSubmission;
@@ -487,6 +545,9 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
 
   const handleSaveInlineReadingReview = async (options?: {
     redoRequired?: boolean;
+    markAllRemainingGraded?: boolean;
+    keepPendingPartial?: boolean;
+    overrideItemNotes?: Record<string, unknown>;
   }) => {
     const sub = activeReadingGradeItem?.readingSubmission;
     if (!sub) return;
@@ -494,7 +555,19 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
     const redoRequired = Boolean(options?.redoRequired);
     const prevMeta = getReadingWorkflowMeta(readingItemNotesDraft);
     const nowIso = new Date().toISOString();
-    const nextNotes = setReadingWorkflowMeta(readingItemNotesDraft, {
+    let workingNotes: Record<string, unknown> = {
+      ...(options?.overrideItemNotes ?? readingItemNotesDraft),
+    };
+    if (options?.markAllRemainingGraded) {
+      for (const actId of activeReadingGradeItem?.readingAudit?.ungradedActivityIds ?? []) {
+        workingNotes = setActivityExplicitlyGraded(workingNotes, actId, true);
+      }
+      workingNotes[READING_SECTION_REVIEWED_KEY] = nowIso;
+    } else if (!options?.keepPendingPartial && activeReadingGradeItem?.readingAudit?.answeredOpenCount === 0) {
+      workingNotes[READING_SECTION_REVIEWED_KEY] = nowIso;
+    }
+
+    const nextNotes = setReadingWorkflowMeta(workingNotes, {
       redo_required: redoRequired,
       requested_at: redoRequired ? nowIso : prevMeta?.requested_at,
       resolved_at: redoRequired ? undefined : nowIso,
@@ -515,7 +588,9 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
       onNotify(
         redoRequired
           ? 'Đã đánh dấu Yêu cầu HS sửa lại & gửi phản hồi Đọc mở rộng!'
-          : 'Đã hoàn tất chấm & gửi nhận xét Đọc mở rộng!',
+          : options?.keepPendingPartial
+            ? 'Đã lưu tạm nhận xét (các phần chưa chấm vẫn tiếp tục được nhắc trên Hộp thư)!'
+            : 'Đã hoàn tất chấm & gửi nhận xét Đọc mở rộng!',
         'success'
       );
     } catch (err) {
@@ -525,6 +600,35 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
       );
     } finally {
       setSavingReadingReview(false);
+    }
+  };
+
+  const handleQuickApproveHomework = async (item: UnifiedInboxItem) => {
+    const quickNote = (homeworkQuickNotes[item.id] ?? '').trim();
+    setApprovingItemId(item.id);
+    try {
+      if (item.skill === 'exam' && item.examSubmissionId) {
+        await onMarkReviewed(item.examSubmissionId, quickNote || undefined);
+      } else if (item.reviewModule) {
+        await onMarkItemReviewed(
+          item.reviewModule,
+          item.rawSubmissionId,
+          quickNote || undefined
+        );
+      }
+      setHomeworkQuickNotes((prev) => {
+        const next = { ...prev };
+        delete next[item.id];
+        return next;
+      });
+      onNotify(`✓ Đã xác nhận chấm "${item.title}" của ${item.studentName}.`, 'success');
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : 'Không thể xác nhận đã chấm.',
+        'error'
+      );
+    } finally {
+      setApprovingItemId(null);
     }
   };
 
@@ -1242,26 +1346,28 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
                 <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                 <div>
                   <span className="font-bold">
-                    Lớp / lộ trình đang chọn không còn bài tồn đọng
-                  </span>{' '}
-                  — nhưng bạn đang có{' '}
-                  <strong className="text-rose-700">
-                    {otherScopeNeedsActionCount} bài chưa chấm/chưa duyệt
-                  </strong>{' '}
-                  ở các lớp khác.
+                    🔔 Bạn còn{' '}
+                    <strong className="text-rose-700">
+                      {otherScopeNeedsActionCount} bài chưa chấm
+                    </strong>{' '}
+                    của học sinh ở lớp / lộ trình khác
+                    {otherScopePendingMeta.sampleNames.length > 0
+                      ? ` (VD: ${otherScopePendingMeta.sampleNames.join(', ')})`
+                      : ''}
+                  </span>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => {
                   onClearFilters();
-                  setStatusTab('needs_manual_grading');
+                  setStatusTab('needs_action');
                   setSkillFilter('all');
                   setSelectedStudentId(null);
                 }}
                 className="px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-2xs"
               >
-                Bấm để xem tất cả bài chưa chấm →
+                Bấm hiển thị tất cả →
               </button>
             </div>
           ) : null}
@@ -1332,14 +1438,19 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
                   onChange={setStatusTab}
                   items={[
                     {
+                      id: 'needs_action' as const,
+                      label: '🔔 Cần chấm & Kiểm tra',
+                      badge: tier1Counts.needs_action,
+                    },
+                    {
                       id: 'needs_manual_grading' as const,
-                      label: '✍️ Chưa chấm',
+                      label: '✍️ Tự luận & Đọc mở rộng',
                       badge: tier1Counts.needs_manual_grading,
                     },
                     {
-                      id: 'auto_graded' as const,
-                      label: '📊 Nhật ký Bài nộp Trắc nghiệm (Máy đã chấm)',
-                      badge: tier1Counts.auto_graded,
+                      id: 'needs_homework_review' as const,
+                      label: '📋 Bài tập về nhà mới nộp',
+                      badge: tier1Counts.needs_homework_review,
                     },
                     {
                       id: 'waiting_student_redo' as const,
@@ -1427,18 +1538,18 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
             </div>
           </div>
 
-          {statusTab === 'auto_graded' ? (
-            <div className="rounded-xl bg-sky-50/80 border border-sky-200 px-4 py-2.5 text-xs text-sky-900 flex flex-wrap items-center justify-between gap-2">
+          {statusTab === 'needs_homework_review' ? (
+            <div className="rounded-xl bg-amber-50/80 border border-amber-200 px-4 py-2.5 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-2">
               <span>
-                <b>Máy đã chấm điểm tự động</b> và tự đồng bộ toàn bộ câu sai sang{' '}
-                <b>Kho Câu yếu</b>. Các bài này không nằm trong danh sách nhắc chấm tay.
+                <b>Bài tập về nhà mới nộp</b> được máy chấm sẵn điểm trắc nghiệm và tự gom câu sai sang{' '}
+                <b>Kho Câu yếu</b>. Bấm <b>✓ Đánh dấu Đã chấm</b> (hoặc gửi lời dặn 1 dòng) sau khi kiểm tra để hoàn tất nhắc việc.
               </span>
               <button
                 type="button"
                 onClick={() => onNavigateTab('error-bank')}
                 className="inline-flex items-center gap-1 font-bold text-indigo-700 hover:underline"
               >
-                <span>Sang Kho Câu yếu chẩn đoán &amp; giao bổ sung</span>
+                <span>Sang Kho Câu yếu</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             </div>
@@ -1448,34 +1559,23 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
           {pagedInboxItems.length === 0 ? (
             <div className="bg-white border border-[var(--ux-line)] rounded-2xl p-10 text-center space-y-3 shadow-2xs">
               <div className="w-12 h-12 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center mx-auto">
-                {statusTab === 'needs_manual_grading' ? (
+                {statusTab === 'needs_action' || statusTab === 'needs_manual_grading' ? (
                   <Sparkles className="w-6 h-6" />
                 ) : (
                   <Check className="w-5 h-5" />
                 )}
               </div>
               <div className="text-sm sm:text-base font-extrabold text-slate-900">
-                {statusTab === 'needs_manual_grading'
-                  ? 'Inbox Zero — Tuyệt vời! Không còn bài nào chờ thầy/cô chấm tay 🎉'
+                {statusTab === 'needs_action' || statusTab === 'needs_manual_grading'
+                  ? 'Inbox Zero — Tuyệt vời! Không còn bài nào chờ thầy/cô chấm hay kiểm tra 🎉'
                   : 'Không có bài nộp nào khớp bộ lọc đang chọn.'}
               </div>
-              {statusTab === 'needs_manual_grading' ? (
+              {statusTab === 'needs_action' ? (
                 <p className="text-xs text-slate-500 max-w-md mx-auto">
-                  Mọi bài tự luận Writing, Speaking, Phòng khám Cấu trúc và Đọc mở rộng đều đã chấm xong. Các bài trắc nghiệm máy chấm nằm gọn ở tab Nhật ký bên cạnh.
+                  Mọi bài tự luận Writing, Speaking, Cấu trúc, Đọc mở rộng và Bài tập về nhà đều đã được xử lý gọn.
                 </p>
               ) : null}
-              {statusTab === 'needs_manual_grading' && tier1Counts.auto_graded > 0 ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setStatusTab('auto_graded');
-                    setSkillFilter('all');
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 border border-sky-200 text-xs font-bold text-sky-800"
-                >
-                  <span>Xem {tier1Counts.auto_graded} bài Trắc nghiệm máy đã chấm</span>
-                </button>
-              ) : statusTab === 'needs_manual_grading' && tier1Counts.all > 0 ? (
+              {statusTab === 'needs_action' && tier1Counts.all > 0 ? (
                 <button
                   type="button"
                   onClick={() => {
@@ -1488,172 +1588,256 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
                 </button>
               ) : null}
             </div>
-          ) : (
-            <div className="space-y-3">
-              {pagedInboxItems.map((item) => {
-                const skillMeta = SKILL_BADGE_META[item.skill];
-                const SkillIcon = skillMeta.icon;
-                const stateMeta = INBOX_REVIEW_STATE_META[item.reviewState];
-                const waitMeta = formatWaitDurationVi(item.submittedAt);
-                const isPending = isNeedsTeacherAction(item.reviewState);
+          ) : (() => {
+            const renderCard = (item: UnifiedInboxItem) => {
+              const skillMeta = SKILL_BADGE_META[item.skill];
+              const SkillIcon = skillMeta.icon;
+              const stateMeta = INBOX_REVIEW_STATE_META[item.reviewState];
+              const waitMeta = formatWaitDurationVi(item.submittedAt);
+              const isPending = isNeedsTeacherAction(item.reviewState);
+              const isHomework = item.reviewState === 'needs_homework_review';
+              const isReadingPartial =
+                item.skill === 'reading' &&
+                item.readingAudit?.state === 'partially_graded';
 
-                return (
-                  <div
-                    key={item.id}
-                    className={`bg-white rounded-2xl border p-4 sm:p-5 transition-all shadow-2xs flex flex-col md:flex-row md:items-center md:justify-between gap-4 ${
-                      item.reviewState === 'needs_manual_grading'
-                        ? 'border-rose-200/90 hover:border-rose-300'
-                        : item.reviewState === 'auto_graded'
-                          ? 'border-sky-200/80 hover:border-sky-300'
-                          : 'border-[var(--ux-line)] hover:border-slate-300'
-                    }`}
-                  >
-                    <div className="space-y-2 min-w-0 flex-1">
-                      {/* Badges Row */}
-                      <div className="flex flex-wrap items-center gap-1.5">
+              return (
+                <div
+                  key={item.id}
+                  className={`bg-white rounded-2xl border p-4 sm:p-5 transition-all shadow-2xs flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 ${
+                    item.reviewState === 'needs_manual_grading'
+                      ? isReadingPartial
+                        ? 'border-orange-300 hover:border-orange-400'
+                        : 'border-rose-200/90 hover:border-rose-300'
+                      : isHomework
+                        ? 'border-amber-200/90 hover:border-amber-300'
+                        : 'border-[var(--ux-line)] hover:border-slate-300'
+                  }`}
+                >
+                  <div className="space-y-2 min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-[11px] font-bold ${
+                          isReadingPartial
+                            ? 'bg-orange-50 border-orange-200 text-orange-800'
+                            : stateMeta.badgeClass
+                        }`}
+                      >
                         <span
-                          className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-[11px] font-bold ${stateMeta.badgeClass}`}
-                        >
-                          <span
-                            className={`w-1.5 h-1.5 rounded-full ${stateMeta.dotClass}`}
-                          />
-                          {stateMeta.label}
-                        </span>
-
-                        <span className="text-sm font-extrabold text-[#16151B]">
-                          {item.studentName}
-                        </span>
-
-                        {item.classNames.map((cn) => (
-                          <span
-                            key={`${item.id}-cls-${cn}`}
-                            className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[11px] font-semibold"
-                          >
-                            {cn}
-                          </span>
-                        ))}
-
-                        <span
-                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold ${skillMeta.cls}`}
-                        >
-                          <SkillIcon className="w-3 h-3" />
-                          <span>{skillMeta.label}</span>
-                        </span>
-
-                        <span
-                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold tabular-nums ${
-                            isPending && waitMeta.isUrgent
-                              ? 'bg-rose-50 text-rose-700 border border-rose-200 font-bold'
-                              : 'text-slate-500'
+                          className={`w-1.5 h-1.5 rounded-full ${
+                            isReadingPartial ? 'bg-orange-500' : stateMeta.dotClass
                           }`}
-                          title={formatDateVi(item.submittedAt)}
+                        />
+                        {isReadingPartial ? 'Chấm dở · Còn phần' : stateMeta.label}
+                      </span>
+
+                      <span className="text-sm font-extrabold text-[#16151B]">
+                        {item.studentName}
+                      </span>
+
+                      {item.classNames.map((cn) => (
+                        <span
+                          key={`${item.id}-cls-${cn}`}
+                          className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[11px] font-semibold"
                         >
-                          <Clock className="w-3 h-3" />
-                          <span>
-                            {isPending && waitMeta.isUrgent
-                              ? `Chờ chấm · ${waitMeta.label}`
-                              : `${waitMeta.label} (${formatDateVi(item.submittedAt)})`}
-                          </span>
+                          {cn}
                         </span>
-                      </div>
+                      ))}
 
-                      {/* Title + Score + Warning */}
-                      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                        <h3 className="text-sm sm:text-[15px] font-bold text-slate-900">
-                          {item.title}
-                        </h3>
-                        <span className="text-xs font-semibold text-slate-600 tabular-nums">
-                          {item.scoreLabel}
+                      <span
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold ${skillMeta.cls}`}
+                      >
+                        <SkillIcon className="w-3 h-3" />
+                        <span>{skillMeta.label}</span>
+                      </span>
+
+                      <span
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold tabular-nums ${
+                          isPending && waitMeta.isUrgent
+                            ? 'bg-rose-50 text-rose-700 border border-rose-200 font-bold'
+                            : 'text-slate-500'
+                        }`}
+                        title={formatDateVi(item.submittedAt)}
+                      >
+                        <Clock className="w-3 h-3" />
+                        <span>
+                          {isPending && waitMeta.isUrgent
+                            ? `Chờ chấm · ${waitMeta.label}`
+                            : `${waitMeta.label} (${formatDateVi(item.submittedAt)})`}
                         </span>
-                        {item.warningLabel ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-[11px] font-bold text-amber-800">
-                            <AlertTriangle className="w-3 h-3" />
-                            <span>{item.warningLabel}</span>
-                          </span>
-                        ) : null}
-                      </div>
+                      </span>
+                    </div>
 
-                      {/* Preview Snippet */}
-                      {item.previewSnippet ? (
-                        <div className="px-3 py-2 rounded-xl bg-slate-50/90 border border-slate-200/70 text-xs text-slate-700 leading-relaxed line-clamp-2">
-                          {item.previewSnippet}
-                        </div>
+                    <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                      <h3 className="text-sm sm:text-[15px] font-bold text-slate-900">
+                        {item.title}
+                      </h3>
+                      <span className="text-xs font-semibold text-slate-600 tabular-nums">
+                        {item.scoreLabel}
+                      </span>
+                      {item.warningLabel ? (
+                        <span
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-bold ${
+                            isReadingPartial
+                              ? 'bg-orange-50 border-orange-200 text-orange-800'
+                              : 'bg-amber-50 border-amber-200 text-amber-800'
+                          }`}
+                        >
+                          <AlertTriangle className="w-3 h-3" />
+                          <span>{item.warningLabel}</span>
+                        </span>
                       ) : null}
                     </div>
 
-                    {/* Right Action Buttons */}
-                    <div className="flex flex-wrap items-center gap-2 shrink-0">
-                      {item.reviewState === 'needs_manual_grading' ? (
-                        <button
-                          type="button"
-                          onClick={() => handleOpenInboxItem(item)}
-                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#6A57F2] hover:bg-[#5845E0] text-white text-xs font-bold shadow-2xs transition-colors"
-                        >
-                          <span>Chấm &amp; Nhận xét ngay</span>
-                          <ArrowRight className="w-3.5 h-3.5" />
-                        </button>
-                      ) : item.reviewState === 'auto_graded' ? (
-                        <>
+                    {item.previewSnippet ? (
+                      <div className="px-3 py-2 rounded-xl bg-slate-50/90 border border-slate-200/70 text-xs text-slate-700 leading-relaxed line-clamp-2">
+                        {item.previewSnippet}
+                      </div>
+                    ) : null}
+
+                    {isHomework ? (
+                      <div className="pt-1 flex flex-wrap items-center gap-2">
+                        <input
+                          type="text"
+                          value={homeworkQuickNotes[item.id] ?? ''}
+                          onChange={(e) =>
+                            setHomeworkQuickNotes((prev) => ({
+                              ...prev,
+                              [item.id]: e.target.value,
+                            }))
+                          }
+                          placeholder="Gõ nhanh 1 dòng lời dặn cho HS (tùy chọn)..."
+                          className="flex-1 min-w-[220px] px-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                        />
+                        {onOpenErrorBankForStudent && item.skill === 'exam' ? (
                           <button
                             type="button"
-                            onClick={() => handleOpenInboxItem(item)}
-                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition-colors"
+                            onClick={() => onOpenErrorBankForStudent(item.studentId)}
+                            className="inline-flex items-center gap-1 text-xs font-bold text-indigo-700 hover:underline px-1.5"
                           >
-                            <Eye className="w-3.5 h-3.5" />
-                            <span>Xem bảng điểm</span>
+                            <span>Kho Câu yếu</span>
+                            <ArrowRight className="w-3 h-3" />
                           </button>
-                          {onOpenErrorBankForStudent ? (
-                            <button
-                              type="button"
-                              onClick={() => onOpenErrorBankForStudent(item.studentId)}
-                              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 text-xs font-bold transition-colors"
-                            >
-                              <span>Kho Câu yếu</span>
-                              <ArrowRight className="w-3.5 h-3.5" />
-                            </button>
-                          ) : null}
-                        </>
-                      ) : (
+                        ) : null}
+                      </div>
+                    ) : null}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    {item.reviewState === 'needs_manual_grading' ? (
+                      <button
+                        type="button"
+                        onClick={() => handleOpenInboxItem(item)}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#6A57F2] hover:bg-[#5845E0] text-white text-xs font-bold shadow-2xs transition-colors"
+                      >
+                        <span>
+                          {item.skill === 'reading' && item.firstUngradedActivityId
+                            ? '✍️ Mở chấm phần còn lại'
+                            : 'Chấm & Nhận xét ngay'}
+                        </span>
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </button>
+                    ) : isHomework ? (
+                      <>
                         <button
                           type="button"
                           onClick={() => handleOpenInboxItem(item)}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-bold transition-colors"
+                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition-colors"
                         >
                           <Eye className="w-3.5 h-3.5" />
-                          <span>Xem bài</span>
+                          <span>🔍 Xem chi tiết</span>
                         </button>
-                      )}
-
-                      {item.skill === 'exam' &&
-                      item.examSubmissionId &&
-                      onDeleteSubmission ? (
                         <button
                           type="button"
-                          onClick={() =>
-                            setDeleteExamSubTarget(item.examSubmissionId!)
-                          }
-                          className="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
-                          title="Xóa lượt nộp này"
+                          disabled={approvingItemId === item.id}
+                          onClick={() => void handleQuickApproveHomework(item)}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold shadow-2xs transition-colors"
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          <Check className="w-3.5 h-3.5" />
+                          <span>
+                            {approvingItemId === item.id
+                              ? 'Đang lưu...'
+                              : '✓ Đánh dấu Đã chấm'}
+                          </span>
                         </button>
-                      ) : null}
-                    </div>
-                  </div>
-                );
-              })}
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => handleOpenInboxItem(item)}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-bold transition-colors"
+                      >
+                        <Eye className="w-3.5 h-3.5" />
+                        <span>Xem bài</span>
+                      </button>
+                    )}
 
-              {totalInboxPages > 1 ? (
-                <div className="flex justify-center pt-1">
-                  <LucianPagination
-                    currentPage={safeInboxPage}
-                    totalPages={totalInboxPages}
-                    onPageChange={setInboxPage}
-                  />
+                    {item.skill === 'exam' &&
+                    item.examSubmissionId &&
+                    onDeleteSubmission ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setDeleteExamSubTarget(item.examSubmissionId!)
+                        }
+                        className="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
+                        title="Xóa lượt nộp này"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    ) : null}
+                  </div>
                 </div>
-              ) : null}
-            </div>
-          )}
+              );
+            };
+
+            if (statusTab === 'needs_action') {
+              return (
+                <div className="space-y-5">
+                  {splitNeedsActionBlocks.manualItems.length > 0 ? (
+                    <div className="space-y-2.5">
+                      <div className="flex items-center justify-between px-1">
+                        <h3 className="text-xs sm:text-sm font-extrabold text-slate-900">
+                          ✍️ Bài Tự luận &amp; Đọc mở rộng chưa chấm / chấm dở ({splitNeedsActionBlocks.manualItems.length})
+                        </h3>
+                      </div>
+                      <div className="space-y-2.5">
+                        {splitNeedsActionBlocks.manualItems.map(renderCard)}
+                      </div>
+                    </div>
+                  ) : null}
+
+                  {splitNeedsActionBlocks.homeworkItems.length > 0 ? (
+                    <div className="space-y-2.5">
+                      <div className="flex items-center justify-between px-1">
+                        <h3 className="text-xs sm:text-sm font-extrabold text-slate-900">
+                          📋 Bài tập về nhà mới nộp (Chờ GV kiểm tra) ({splitNeedsActionBlocks.homeworkItems.length})
+                        </h3>
+                      </div>
+                      <div className="space-y-2.5">
+                        {splitNeedsActionBlocks.homeworkItems.map(renderCard)}
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+              );
+            }
+
+            return (
+              <div className="space-y-3">
+                {pagedInboxItems.map(renderCard)}
+
+                {totalInboxPages > 1 ? (
+                  <div className="flex justify-center pt-1">
+                    <LucianPagination
+                      currentPage={safeInboxPage}
+                      totalPages={totalInboxPages}
+                      onPageChange={setInboxPage}
+                    />
+                  </div>
+                ) : null}
+              </div>
+            );
+          })()}
         </div>
       ) : null}
 
@@ -2063,6 +2247,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
           activities={(workspace.readingActivities ?? []).filter(
             (a) => a.section_id === activeReadingGradeItem.readingSection!.id
           )}
+          initialFocusActivityId={activeReadingGradeItem.firstUngradedActivityId ?? null}
           feedbackDraft={readingFeedbackDraft}
           itemNotesDraft={readingItemNotesDraft}
           savingReview={savingReadingReview}

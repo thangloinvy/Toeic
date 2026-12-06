@@ -126,6 +126,14 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
   const [inboxInitialViewMode, setInboxInitialViewMode] = useState<
     'inbox' | 'matrix' | 'issues' | undefined
   >(undefined);
+  const [inboxFocusExamSubId, setInboxFocusExamSubId] = useState<string | null>(null);
+  const [inboxFocusStudentId, setInboxFocusStudentId] = useState<string | null>(null);
+  const [readingFocusTarget, setReadingFocusTarget] = useState<{
+    studentId: string;
+    bookId: string;
+    sectionId: string;
+    focusActivityId?: string | null;
+  } | null>(null);
   const [writingFocusSubId, setWritingFocusSubId] = useState<string | null>(null);
   const [clinicFocusSubId, setClinicFocusSubId] = useState<string | null>(null);
   const [speakingFocusSubId, setSpeakingFocusSubId] = useState<string | null>(null);
@@ -235,8 +243,12 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
     moduleData: inboxModuleData,
     loadingModules: loadingInboxModules,
     allInboxItems,
+    openIssueReports,
+    openIssuesCount: inboxOpenIssuesCount,
     globalNeedsActionCount,
     pendingReadingActionCount,
+    pendingCountByStudentId,
+    pendingGroupsByStudent,
     refreshModuleData,
     markItemReviewed,
     batchMarkReviewed,
@@ -407,18 +419,81 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
     return { count: totalCount, tooltip };
   }, [workspace, selectedClassId, selectedTrack]);
 
-  const handleMarkReviewed = async (subId: string) => {
-    await dataService.markSubmissionReviewed(subId);
+  const handleMarkReviewed = async (subId: string, teacherFeedback?: string) => {
+    await dataService.markSubmissionReviewed(subId, teacherFeedback);
+    const cleanFb = teacherFeedback?.trim();
+    const nowIso = new Date().toISOString();
     setWorkspace((prev) =>
       prev
         ? {
             ...prev,
             submissions: prev.submissions.map((s) =>
-              s.id === subId ? { ...s, status: 'reviewed' } : s
+              s.id === subId
+                ? {
+                    ...s,
+                    status: s.status === 'submitted' ? 'reviewed' : s.status,
+                    teacher_reviewed_at: nowIso,
+                    ...(cleanFb ? { teacher_feedback: cleanFb } : {}),
+                  }
+                : s
             ),
           }
         : prev
     );
+  };
+
+  const handleOpenPendingItemFromBell = (item: (typeof allInboxItems)[number]) => {
+    handleClearGlobalFilters();
+    if (item.skill === 'reading' && item.readingSection) {
+      setReadingFocusTarget({
+        studentId: item.studentId,
+        bookId: item.readingBookId ?? item.readingSection.book_id,
+        sectionId: item.readingSection.id,
+        focusActivityId: item.firstUngradedActivityId ?? null,
+      });
+      setActiveTab('reading');
+      return;
+    }
+    if (item.skill === 'exam' && item.examSubmissionId) {
+      setInboxFocusExamSubId(item.examSubmissionId);
+      setActiveTab('submissions');
+      return;
+    }
+    if (item.skill === 'writing') {
+      setWritingInitialSubTab('grading');
+      setWritingFocusSubId(item.writingSubmissionId ?? null);
+      setActiveTab('writing');
+      return;
+    }
+    if (item.skill === 'structure_clinic') {
+      setWritingInitialSubTab('clinic');
+      setClinicFocusSubId(item.clinicSubmissionId ?? null);
+      setActiveTab('writing');
+      return;
+    }
+    if (item.skill === 'speaking') {
+      setSpeakingFocusSubId(item.speakingSubmissionId ?? null);
+      setActiveTab('speaking');
+      return;
+    }
+    if (item.skill === 'speed_reading') {
+      setActiveTab('speed-reading');
+      return;
+    }
+    setInboxFocusStudentId(item.studentId);
+    setActiveTab('submissions');
+  };
+
+  const handleQuickApprovePendingItem = async (
+    item: (typeof allInboxItems)[number]
+  ) => {
+    if (!item.reviewModule) return;
+    if (item.reviewModule === 'exam') {
+      await handleMarkReviewed(item.rawSubmissionId);
+    } else {
+      await markItemReviewed(item.reviewModule, item.rawSubmissionId);
+    }
+    onNotify(`Đã xác nhận chấm "${item.title}" của ${item.studentName}.`, 'success');
   };
 
   const handleUpdateErrorItem = async (id: string, patch: Partial<ErrorBankRecord>) => {
@@ -704,9 +779,13 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
           sidebarTheme={sidebarTheme}
           onToggleSidebarTheme={handleToggleSidebarTheme}
           pendingGradingCount={sidebarInboxBadge}
+          pendingGroupsByStudent={pendingGroupsByStudent}
+          openIssueReports={openIssueReports}
           pendingVocabCount={pendingVocabRequestsCount}
-          openIssueCount={openIssuesCount}
+          openIssueCount={openIssuesCount || inboxOpenIssuesCount}
           onNavigateTab={setActiveTab}
+          onSelectPendingItem={handleOpenPendingItemFromBell}
+          onQuickApprovePendingItem={handleQuickApprovePendingItem}
           onOpenIssuesTab={() => {
             setInboxInitialViewMode('issues');
             setActiveTab('submissions');
@@ -808,6 +887,7 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
                   classes={workspace.classes ?? []}
                   classMembers={workspace.classMembers ?? []}
                   students={workspace.students}
+                  pendingCountByStudentId={pendingCountByStudentId}
                   selectedClassId={selectedClassId}
                   selectedTrack={selectedTrack}
                   onSelectClass={setSelectedClassId}
@@ -817,6 +897,11 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
                   onJumpToStudentAnalytics={(stuId) => {
                     setFocusedAnalyticsStudentId(stuId);
                     setActiveTab('analytics');
+                  }}
+                  onOpenPendingForStudent={(stuId) => {
+                    handleClearGlobalFilters();
+                    setInboxFocusStudentId(stuId);
+                    setActiveTab('submissions');
                   }}
                   onNotify={(m, t) => onNotify(m, t)}
                 />
@@ -866,6 +951,10 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
                   onMarkReviewed={handleMarkReviewed}
                   onMarkItemReviewed={markItemReviewed}
                   onBatchMarkReviewed={batchMarkReviewed}
+                  initialExamSubmissionId={inboxFocusExamSubId}
+                  onInitialExamSubmissionConsumed={() => setInboxFocusExamSubId(null)}
+                  initialStudentFilterId={inboxFocusStudentId}
+                  onInitialStudentFilterConsumed={() => setInboxFocusStudentId(null)}
                   onDeleteSubmission={handleDeleteSingleSubmission}
                   onUpdateErrorItem={handleUpdateErrorItem}
                   onCreateErrorItemFromRow={handleCreateErrorItemFromRow}
@@ -1084,6 +1173,8 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
                 workspace={workspace}
                 selectedClassId={selectedClassId}
                 selectedTrack={selectedTrack}
+                initialFocusTarget={readingFocusTarget}
+                onInitialFocusConsumed={() => setReadingFocusTarget(null)}
                 onClearFilters={handleClearGlobalFilters}
                 onReloadWorkspace={loadWorkspace}
                 onSaveVocabCard={handleSaveVocabCard}

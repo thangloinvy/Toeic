@@ -38,6 +38,11 @@ import {
   isSubmissionRedoResubmitted,
   setQuestionFeedback,
 } from '../../../utils/readingFeedbackCodec';
+import {
+  auditReadingSubmissionPendingParts,
+  isActivityExplicitlyGraded,
+  setActivityExplicitlyGraded,
+} from '../../../utils/pendingGradingAuditor';
 import { AutoGrowFeedbackBox } from '../../reading/AutoGrowFeedbackBox';
 import { ReadingActivityRenderer } from '../../reading/ReadingActivityRenderer';
 import { WordDiffComparison } from '../../reading/WordDiffComparison';
@@ -61,6 +66,7 @@ interface TeacherReadingGradingModalProps {
   student: StudentRecord;
   submission: ReadingSubmissionRecord | null;
   activities: readonly ReadingActivityRecord[];
+  initialFocusActivityId?: string | null;
   feedbackDraft: string;
   itemNotesDraft: ReadingTeacherItemNotesMap;
   savingReview: boolean;
@@ -73,7 +79,12 @@ interface TeacherReadingGradingModalProps {
       | ReadingTeacherItemNotesMap
       | ((prev: ReadingTeacherItemNotesMap) => ReadingTeacherItemNotesMap)
   ) => void;
-  onSaveReview: (options?: { redoRequired?: boolean }) => Promise<void>;
+  onSaveReview: (options?: {
+    redoRequired?: boolean;
+    markAllRemainingGraded?: boolean;
+    keepPendingPartial?: boolean;
+    overrideItemNotes?: ReadingTeacherItemNotesMap;
+  }) => Promise<void>;
   onNavigatePrev: () => void;
   onNavigateNextPending: () => void;
   onRequestReset: () => void;
@@ -89,6 +100,7 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
   student,
   submission,
   activities,
+  initialFocusActivityId = null,
   feedbackDraft,
   itemNotesDraft,
   savingReview,
@@ -107,6 +119,7 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
 }) => {
   const [fullscreen, setFullscreen] = useState(false);
   const [overflowMenuOpen, setOverflowMenuOpen] = useState(false);
+  const [pendingSaveGuardOpen, setPendingSaveGuardOpen] = useState(false);
   const [openCorrectionKeys, setOpenCorrectionKeys] = useState<Record<string, boolean>>({});
   const [openCommentKeys, setOpenCommentKeys] = useState<Record<string, boolean>>({});
   const [autoSaveStatus, setAutoSaveStatus] = useState<'idle' | 'saved' | 'restored'>('idle');
@@ -194,6 +207,48 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
     return () => document.removeEventListener('mousedown', onDown);
   }, [overflowMenuOpen]);
 
+  const orderedActivities = useMemo(
+    () => [...activities].sort((a, b) => a.sort_order - b.sort_order),
+    [activities]
+  );
+
+  const liveAudit = useMemo(() => {
+    if (!submission) return null;
+    return auditReadingSubmissionPendingParts(
+      {
+        ...submission,
+        teacher_feedback: feedbackDraft,
+        teacher_item_notes: itemNotesDraft,
+      },
+      orderedActivities
+    );
+  }, [submission, feedbackDraft, itemNotesDraft, orderedActivities]);
+
+  const scrollToActivity = (activityId: string) => {
+    window.requestAnimationFrame(() => {
+      const el = document.getElementById(`reading-activity-${activityId}`);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    });
+  };
+
+  useEffect(() => {
+    if (!open || !initialFocusActivityId) return;
+    const timer = window.setTimeout(() => {
+      scrollToActivity(initialFocusActivityId);
+    }, 90);
+    return () => window.clearTimeout(timer);
+  }, [open, initialFocusActivityId]);
+
+  const handleTriggerCompleteSave = () => {
+    if (liveAudit && liveAudit.ungradedOpenCount > 0) {
+      setPendingSaveGuardOpen(true);
+      return;
+    }
+    void onSaveReview({ redoRequired: false });
+  };
+
   // Global Cmd+Enter / Ctrl+Enter quick submit inside modal
   useEffect(() => {
     if (!open || !submission) return;
@@ -201,7 +256,7 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
       if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
         e.preventDefault();
         if (!savingReview) {
-          void onSaveReview({ redoRequired: false });
+          handleTriggerCompleteSave();
         }
       } else if (e.key === 'Escape' && overflowMenuOpen) {
         setOverflowMenuOpen(false);
@@ -209,12 +264,7 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, submission, savingReview, onSaveReview, overflowMenuOpen]);
-
-  const orderedActivities = useMemo(
-    () => [...activities].sort((a, b) => a.sort_order - b.sort_order),
-    [activities]
-  );
+  }, [open, submission, savingReview, overflowMenuOpen, liveAudit]);
 
   if (!open) return null;
 
@@ -760,6 +810,31 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                 </span>
               </div>
 
+              {/* Unfinished Exercise Reminder & Jump Strip */}
+              {liveAudit && liveAudit.ungradedOpenCount > 0 ? (
+                <div className="rounded-2xl bg-rose-50/90 border border-rose-200 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="font-bold text-rose-900">
+                    Còn <span className="text-rose-600">{liveAudit.ungradedOpenCount} phần</span> của{' '}
+                    <b>{student.name}</b> chưa có nhận xét hoặc xác nhận đã chấm:
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {liveAudit.ungradedActivityIds.map((actId, idx) => {
+                      const title = liveAudit.ungradedPartTitles[idx] ?? 'Exercise';
+                      return (
+                        <button
+                          key={actId}
+                          type="button"
+                          onClick={() => scrollToActivity(actId)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-rose-100 border border-rose-300 text-rose-800 font-bold transition-colors"
+                        >
+                          <span>Nhảy tới {title} ↓</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : null}
+
               <HighlightVocabContainer
                 enabled
                 onRequestQuickAdd={(draft) =>
@@ -773,6 +848,46 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                 {orderedActivities.map((act, actIdx) => {
                   const exLabel = act.title?.trim() || `Exercise ${actIdx + 1}`;
                   const generalNote = getActivityGeneralNote(itemNotesDraft, act.id);
+                  const partAudit = liveAudit?.parts.find((p) => p.activityId === act.id);
+                  const isExplicitDone = isActivityExplicitlyGraded(itemNotesDraft, act.id);
+
+                  const renderExerciseHeaderBadges = (defaultPill: React.ReactNode) => (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {partAudit?.answered && partAudit.isOpenEnded ? (
+                        partAudit.isGraded ? (
+                          <span className="px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-extrabold">
+                            ✓ {isExplicitDone && !generalNote.trim() ? 'Đã xác nhận chấm' : 'Đã nhận xét'}
+                          </span>
+                        ) : (
+                          <span className="px-2.5 py-1 rounded-full bg-rose-100 border border-rose-300 text-rose-800 text-xs font-extrabold">
+                            🔴 Chưa chấm phần này
+                          </span>
+                        )
+                      ) : null}
+
+                      {partAudit?.answered && partAudit.isOpenEnded ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onChangeItemNotesDraft((prev) =>
+                              setActivityExplicitlyGraded(prev, act.id, !isExplicitDone)
+                            )
+                          }
+                          className={`px-2.5 py-1 rounded-full border text-xs font-bold transition-colors ${
+                            isExplicitDone
+                              ? 'bg-emerald-600 text-white border-emerald-600'
+                              : 'bg-white text-slate-700 border-slate-300 hover:border-emerald-500 hover:text-emerald-700'
+                          }`}
+                        >
+                          {isExplicitDone
+                            ? '✓ Đã đánh dấu hoàn tất'
+                            : '✓ Đánh dấu Đã chấm Exercise này'}
+                        </button>
+                      ) : (
+                        defaultPill
+                      )}
+                    </div>
+                  );
 
                   if (act.activity_type === 'short_answer') {
                     const p = act.payload as ShortAnswerPayload;
@@ -784,7 +899,12 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                     return (
                       <div
                         key={act.id}
-                        className="bg-white rounded-3xl p-5 sm:p-6 ring-1 ring-[var(--ux-line)] shadow-[0_6px_20px_-10px_var(--ux-shadow)] space-y-5"
+                        id={`reading-activity-${act.id}`}
+                        className={`bg-white rounded-3xl p-5 sm:p-6 ring-1 shadow-[0_6px_20px_-10px_var(--ux-shadow)] space-y-5 scroll-mt-4 ${
+                          partAudit?.answered && partAudit.isOpenEnded && !partAudit.isGraded
+                            ? 'ring-rose-300'
+                            : 'ring-[var(--ux-line)]'
+                        }`}
                       >
                         <div className="flex flex-wrap items-start justify-between gap-2 pb-3 border-b border-[var(--ux-line)]">
                           <div className="space-y-1">
@@ -795,9 +915,11 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                               {act.instruction}
                             </h3>
                           </div>
-                          <span className="px-2.5 py-1 rounded-full bg-[#EEEBFF] text-[#6A57F2] text-xs font-bold">
-                            Trả lời mở · Chấm trực tiếp
-                          </span>
+                          {renderExerciseHeaderBadges(
+                            <span className="px-2.5 py-1 rounded-full bg-[#EEEBFF] text-[#6A57F2] text-xs font-bold">
+                              Trả lời mở · Chấm trực tiếp
+                            </span>
+                          )}
                         </div>
 
                         {p.reading_box ? (
@@ -894,7 +1016,12 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                     return (
                       <div
                         key={act.id}
-                        className="bg-white rounded-3xl p-5 sm:p-6 ring-1 ring-[var(--ux-line)] shadow-[0_6px_20px_-10px_var(--ux-shadow)] space-y-5"
+                        id={`reading-activity-${act.id}`}
+                        className={`bg-white rounded-3xl p-5 sm:p-6 ring-1 shadow-[0_6px_20px_-10px_var(--ux-shadow)] space-y-5 scroll-mt-4 ${
+                          partAudit?.answered && partAudit.isOpenEnded && !partAudit.isGraded
+                            ? 'ring-rose-300'
+                            : 'ring-[var(--ux-line)]'
+                        }`}
                       >
                         <div className="flex flex-wrap items-start justify-between gap-2 pb-3 border-b border-[var(--ux-line)]">
                           <div className="space-y-1">
@@ -905,9 +1032,11 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                               {act.instruction}
                             </h3>
                           </div>
-                          <span className="px-2.5 py-1 rounded-full bg-violet-50 text-violet-800 text-xs font-bold">
-                            Dự án viết · Chấm trực tiếp
-                          </span>
+                          {renderExerciseHeaderBadges(
+                            <span className="px-2.5 py-1 rounded-full bg-violet-50 text-violet-800 text-xs font-bold">
+                              Dự án viết · Chấm trực tiếp
+                            </span>
+                          )}
                         </div>
 
                         {p.prompt_hint ? (
@@ -946,7 +1075,11 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                   }
 
                   return (
-                    <div key={act.id} className="space-y-2.5">
+                    <div
+                      key={act.id}
+                      id={`reading-activity-${act.id}`}
+                      className="space-y-2.5 scroll-mt-4"
+                    >
                       <ReadingActivityRenderer
                         activity={act}
                         mode="review"
@@ -999,6 +1132,56 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
           )}
         </div>
 
+        {/* Pending Ungraded Parts Guard Banner */}
+        {pendingSaveGuardOpen && liveAudit && liveAudit.ungradedOpenCount > 0 ? (
+          <div className="bg-amber-50 border-t border-amber-300 px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3 shrink-0">
+            <div className="text-xs text-amber-950 space-y-0.5 min-w-0">
+              <div className="font-extrabold">
+                ⚠️ Phần {liveAudit.ungradedPartTitles.join(', ')} chưa có nhận xét — Thầy/cô muốn xử lý thế nào?
+              </div>
+              <div className="text-amber-800">
+                Chọn Cuộn tới chấm nốt, Lưu tạm (vẫn giữ thông báo chưa chấm), hoặc Xác nhận Đã chấm toàn bộ.
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setPendingSaveGuardOpen(false);
+                  if (liveAudit.ungradedActivityIds[0]) {
+                    scrollToActivity(liveAudit.ungradedActivityIds[0]);
+                  }
+                }}
+                className="px-3 py-1.5 rounded-xl bg-white hover:bg-amber-100 border border-amber-300 text-amber-950 text-xs font-bold"
+              >
+                ↓ Cuộn tới chấm nốt
+              </button>
+              <button
+                type="button"
+                disabled={savingReview}
+                onClick={() => {
+                  setPendingSaveGuardOpen(false);
+                  void onSaveReview({ redoRequired: false, keepPendingPartial: true });
+                }}
+                className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold"
+              >
+                Lưu tạm (giữ nhắc)
+              </button>
+              <button
+                type="button"
+                disabled={savingReview}
+                onClick={() => {
+                  setPendingSaveGuardOpen(false);
+                  void onSaveReview({ redoRequired: false, markAllRemainingGraded: true });
+                }}
+                className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold"
+              >
+                ✓ Xác nhận Đã chấm toàn bộ
+              </button>
+            </div>
+          </div>
+        ) : null}
+
         {/* Modal Footer (3 Clear Actions) */}
         {submission ? (
           <div className="bg-white border-t border-[var(--ux-line)] px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3 shrink-0">
@@ -1025,7 +1208,7 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
               <button
                 type="button"
                 disabled={savingReview}
-                onClick={() => void onSaveReview({ redoRequired: false })}
+                onClick={handleTriggerCompleteSave}
                 className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#119C72] hover:brightness-110 text-xs sm:text-sm font-extrabold text-white shadow-sm disabled:opacity-50 transition-all"
               >
                 <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
