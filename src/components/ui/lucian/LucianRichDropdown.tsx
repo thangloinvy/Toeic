@@ -202,14 +202,15 @@ export const LucianRichDropdown: React.FC<LucianRichDropdownProps> = ({
     const idx = focusIdx >= 0 ? focusIdx : items.findIndex((it) => it.active);
     const btn = idx >= 0 ? itemRefs.current.get(idx) : undefined;
     if (!btn) {
-      setHlBox((prev) => ({ ...prev, visible: false }));
+      setHlBox((prev) => (prev.visible ? { ...prev, visible: false } : prev));
       return;
     }
-    setHlBox({
-      y: btn.offsetTop,
-      h: btn.offsetHeight,
-      visible: true,
-    });
+    if (btn.offsetHeight === 0 && btn.offsetWidth === 0) return;
+    const y = btn.offsetTop;
+    const h = btn.offsetHeight;
+    setHlBox((prev) =>
+      prev.visible && prev.y === y && prev.h === h ? prev : { y, h, visible: true }
+    );
   }, [focusIdx, items]);
 
   useLayoutEffect(() => {

@@ -43,9 +43,10 @@ export function LucianExpandingRail<T extends string = string>({
     if (!container || !btn) return;
     const cRect = container.getBoundingClientRect();
     const bRect = btn.getBoundingClientRect();
+    if (bRect.height === 0 && bRect.width === 0) return;
     const y = bRect.top - cRect.top + container.scrollTop;
-    setHlY(y);
-    setHlReady(true);
+    setHlY((prev) => (Math.abs(prev - y) < 0.5 ? prev : y));
+    setHlReady((prev) => (prev ? prev : true));
   }, [activeId]);
 
   useLayoutEffect(() => {

@@ -39,7 +39,8 @@ export function LucianElasticTabs<T extends string = string>({
     (animateDirection: boolean) => {
       const track = trackRef.current;
       const btn = btnRefs.current.get(value);
-      if (!track || !btn) return;
+      if (!track || !btn || items.length === 0) return;
+      if (btn.offsetWidth === 0 && btn.offsetHeight === 0) return;
 
       const curIdx = items.findIndex((i) => i.id === value);
       const prevIdx = prevIdxRef.current;
@@ -51,13 +52,14 @@ export function LucianElasticTabs<T extends string = string>({
 
       const left = btn.offsetLeft;
       const right = Math.max(4, track.clientWidth - (btn.offsetLeft + btn.offsetWidth));
+      const tl = movingRight ? '0.62s' : movingLeft ? '0.38s' : '0.45s';
+      const tr = movingRight ? '0.38s' : movingLeft ? '0.62s' : '0.45s';
 
-      setThumb({
-        left,
-        right,
-        tl: movingRight ? '0.62s' : movingLeft ? '0.38s' : '0.45s',
-        tr: movingRight ? '0.38s' : movingLeft ? '0.62s' : '0.45s',
-      });
+      setThumb((prev) =>
+        prev.left === left && prev.right === right && prev.tl === tl && prev.tr === tr
+          ? prev
+          : { left, right, tl, tr }
+      );
     },
     [items, value]
   );

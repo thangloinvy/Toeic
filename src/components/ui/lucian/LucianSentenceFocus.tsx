@@ -87,23 +87,32 @@ export const LucianSentenceFocus: React.FC<LucianSentenceFocusProps> = ({
 
   const measureBar = useCallback(() => {
     if (!focusOn || totalSentences === 0) {
-      setBarBox((prev) => ({ ...prev, visible: false }));
+      setBarBox((prev) => (prev.visible ? { ...prev, visible: false } : prev));
       return;
     }
     const body = bodyRef.current;
     const target = sentenceRefs.current.get(activeIdx);
     if (!body || !target) {
-      setBarBox((prev) => ({ ...prev, visible: false }));
+      setBarBox((prev) => (prev.visible ? { ...prev, visible: false } : prev));
       return;
     }
 
     const bodyRect = body.getBoundingClientRect();
     const sRect = target.getBoundingClientRect();
-    setBarBox({
-      top: Math.max(0, sRect.top - bodyRect.top + body.scrollTop),
-      height: Math.max(20, sRect.height),
-      visible: true,
-    });
+    if (sRect.height === 0 && sRect.width === 0) return;
+    const nextTop = Math.max(0, sRect.top - bodyRect.top + body.scrollTop);
+    const nextHeight = Math.max(20, sRect.height);
+    setBarBox((prev) =>
+      prev.visible &&
+      Math.abs(prev.top - nextTop) < 0.5 &&
+      Math.abs(prev.height - nextHeight) < 0.5
+        ? prev
+        : {
+            top: nextTop,
+            height: nextHeight,
+            visible: true,
+          }
+    );
   }, [focusOn, activeIdx, totalSentences]);
 
   useLayoutEffect(() => {

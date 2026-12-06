@@ -65,16 +65,23 @@ export function LucianSnapCarousel<T>({
   const measure = useCallback(() => {
     const vp = viewportRef.current;
     const tr = trackRef.current;
-    if (!vp || !tr) return;
+    if (!vp || !tr || vp.clientWidth === 0) return;
     const maxScroll = Math.max(0, tr.scrollWidth - vp.clientWidth);
     const points = cardRefs.current
       .slice(0, items.length)
       .map((el) => Math.min(maxScroll, Math.max(0, el ? el.offsetLeft : 0)));
-    setMetrics({
-      maxScroll,
-      snapPoints: points.length > 0 ? points : [0],
+    const nextPoints = points.length > 0 ? points : [0];
+    setMetrics((prev) =>
+      prev.maxScroll === maxScroll &&
+      prev.snapPoints.length === nextPoints.length &&
+      prev.snapPoints.every((v, i) => v === nextPoints[i])
+        ? prev
+        : { maxScroll, snapPoints: nextPoints }
+    );
+    setTranslateX((prev) => {
+      const clamped = Math.max(-maxScroll, Math.min(0, prev));
+      return clamped === prev ? prev : clamped;
     });
-    setTranslateX((prev) => Math.max(-maxScroll, Math.min(0, prev)));
   }, [items.length]);
 
   useLayoutEffect(() => {

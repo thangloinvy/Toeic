@@ -131,17 +131,27 @@ export function saveStudentSession(studentId: string, pin: string): void {
 
 export function loadStudentSession(): { studentId: string; pin: string } | null {
   if (typeof window === 'undefined') return null;
+  let raw: string | null = null;
   try {
-    const raw =
+    raw =
       localStorage.getItem(STUDENT_SESSION_KEY) ??
       sessionStorage.getItem(STUDENT_SESSION_KEY);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as { studentId?: string; pin?: string };
-    if (parsed?.studentId && parsed?.pin) {
-      return { studentId: parsed.studentId, pin: parsed.pin.trim() };
+    const parsed = JSON.parse(raw) as { studentId?: unknown; pin?: unknown };
+    if (
+      typeof parsed?.studentId === 'string' &&
+      parsed.studentId.trim().length > 0 &&
+      typeof parsed?.pin === 'string' &&
+      parsed.pin.trim().length > 0
+    ) {
+      return { studentId: parsed.studentId.trim(), pin: parsed.pin.trim() };
     }
+    clearStudentSession();
     return null;
   } catch {
+    if (raw !== null) {
+      clearStudentSession();
+    }
     return null;
   }
 }

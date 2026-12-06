@@ -30,12 +30,14 @@ export function LucianSlidingPillTabs<T extends string = string>({
   const measure = useCallback(() => {
     const track = trackRef.current;
     const activeBtn = btnRefs.current.get(value);
-    if (!track || !activeBtn) return;
-    setThumbStyle({
-      x: activeBtn.offsetLeft,
-      w: activeBtn.offsetWidth,
-    });
-  }, [value]);
+    if (!track || !activeBtn || items.length === 0) return;
+    if (activeBtn.offsetWidth === 0 && activeBtn.offsetHeight === 0) return;
+    const nextX = activeBtn.offsetLeft;
+    const nextW = activeBtn.offsetWidth;
+    setThumbStyle((prev) =>
+      prev.x === nextX && prev.w === nextW ? prev : { x: nextX, w: nextW }
+    );
+  }, [value, items.length]);
 
   useLayoutEffect(() => {
     measure();

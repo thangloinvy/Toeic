@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, CheckCircle2 } from 'lucide-react';
 import { LucianSlidingPillTabs, LucianPillTabItem } from './LucianSlidingPillTabs';
 
@@ -47,13 +47,14 @@ export const LucianReadingProgressCard: React.FC<LucianReadingProgressCardProps>
 
   const recalcProgress = useCallback(() => {
     const box = scrollBoxRef.current;
-    if (!box) return;
+    if (!box || sections.length === 0) return;
+    if (box.clientHeight === 0 && box.clientWidth === 0) return;
     const maxScroll = box.scrollHeight - box.clientHeight;
     if (maxScroll <= 16) {
-      setProgressPct(100);
+      setProgressPct((prev) => (prev === 100 ? prev : 100));
     } else {
       const pct = Math.min(100, Math.max(0, Math.round((box.scrollTop / maxScroll) * 100)));
-      setProgressPct(pct);
+      setProgressPct((prev) => (prev === pct ? prev : pct));
     }
 
     // Active section highlight based on relative position inside scroll viewport
@@ -67,7 +68,9 @@ export const LucianReadingProgressCard: React.FC<LucianReadingProgressCardProps>
         current = sec.id;
       }
     }
-    if (current) setActiveSecId(current);
+    if (current) {
+      setActiveSecId((prev) => (prev === current ? prev : current));
+    }
   }, [sections]);
 
   useEffect(() => {
@@ -98,10 +101,14 @@ export const LucianReadingProgressCard: React.FC<LucianReadingProgressCardProps>
   const ringCircumference = 2 * Math.PI * ringRadius;
   const ringOffset = ringCircumference * (1 - progressPct / 100);
 
-  const tocItems: LucianPillTabItem<string>[] = sections.map((sec) => ({
-    id: sec.id,
-    label: sec.label,
-  }));
+  const tocItems: LucianPillTabItem<string>[] = useMemo(
+    () =>
+      sections.map((sec) => ({
+        id: sec.id,
+        label: sec.label,
+      })),
+    [sections]
+  );
 
   return (
     <div className={`lucian-card w-full h-auto overflow-hidden ${className}`}>

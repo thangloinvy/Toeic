@@ -1,4 +1,5 @@
 import { Suspense, lazy, useEffect, useState } from 'react';
+import { StudentErrorBoundary } from './components/student/StudentErrorBoundary';
 import { TeacherLogin } from './components/teacher/TeacherLogin';
 import { ToastContainer, ToastItem } from './components/ui/Toast';
 import { dataService } from './services/dataService';
@@ -100,32 +101,47 @@ export function App() {
     <>
       <Suspense fallback={<PortalLoadingFallback />}>
         {route.portal === 'student_hub' ? (
-          <StudentHub
-            studentId={route.studentId}
-            bookId={route.bookId}
-            isPreviewMode={route.isPreview}
-            onOpenExam={handleOpenStudentPortal}
-            onGoToTeacherPortal={handleGoTeacherPortal}
-            onNotify={notify}
-          />
+          <StudentErrorBoundary
+            scope="Cổng Tự Học Học Sinh"
+            onGoHome={handleGoTeacherPortal}
+          >
+            <StudentHub
+              studentId={route.studentId}
+              bookId={route.bookId}
+              isPreviewMode={route.isPreview}
+              onOpenExam={handleOpenStudentPortal}
+              onGoToTeacherPortal={handleGoTeacherPortal}
+              onNotify={notify}
+            />
+          </StudentErrorBoundary>
         ) : route.portal === 'student_vocab' ? (
-          <StudentVocabPortal
-            studentId={route.studentId}
-            isPreviewMode={route.isPreview}
-            onGoToExamPortal={() => handleOpenStudentPortal('')}
-            onGoToTeacherPortal={handleGoTeacherPortal}
-            onNotify={notify}
-          />
+          <StudentErrorBoundary
+            scope="Kho Từ Vựng SRS"
+            onGoHome={handleGoTeacherPortal}
+          >
+            <StudentVocabPortal
+              studentId={route.studentId}
+              isPreviewMode={route.isPreview}
+              onGoToExamPortal={() => handleOpenStudentPortal('')}
+              onGoToTeacherPortal={handleGoTeacherPortal}
+              onNotify={notify}
+            />
+          </StudentErrorBoundary>
         ) : route.portal === 'student' ? (
-          <StudentExamPortal
-            assignmentCode={route.assignmentCode}
-            isPreviewMode={route.isPreview}
-            onGoToTeacherPortal={handleGoTeacherPortal}
-            onGoToStudentHub={handleOpenStudentHub}
-            onGoToVocabPortal={handleOpenStudentVocab}
-            onSelectAssignmentCode={(code) => handleOpenStudentPortal(code)}
-            onNotify={notify}
-          />
+          <StudentErrorBoundary
+            scope="Cổng Làm Bài Thi"
+            onGoHome={handleGoTeacherPortal}
+          >
+            <StudentExamPortal
+              assignmentCode={route.assignmentCode}
+              isPreviewMode={route.isPreview}
+              onGoToTeacherPortal={handleGoTeacherPortal}
+              onGoToStudentHub={handleOpenStudentHub}
+              onGoToVocabPortal={handleOpenStudentVocab}
+              onSelectAssignmentCode={(code) => handleOpenStudentPortal(code)}
+              onNotify={notify}
+            />
+          </StudentErrorBoundary>
         ) : checkingAuth ? (
           <div className="min-h-screen bg-slate-50 flex items-center justify-center text-sm text-slate-500">
             Đang khởi tạo hệ thống TOEIC 1-1 Coach...

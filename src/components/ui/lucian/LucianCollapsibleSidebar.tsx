@@ -39,8 +39,10 @@ export function LucianCollapsibleSidebar<T extends string = string>({
     if (!container || !btn) return;
     const cRect = container.getBoundingClientRect();
     const bRect = btn.getBoundingClientRect();
-    setPillY(bRect.top - cRect.top + container.scrollTop);
-    setPillReady(true);
+    if (bRect.height === 0 && bRect.width === 0) return;
+    const nextY = bRect.top - cRect.top + container.scrollTop;
+    setPillY((prev) => (Math.abs(prev - nextY) < 0.5 ? prev : nextY));
+    setPillReady((prev) => (prev ? prev : true));
   }, [activeId]);
 
   useLayoutEffect(() => {

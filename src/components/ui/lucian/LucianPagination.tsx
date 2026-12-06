@@ -88,7 +88,12 @@ export const LucianPagination: React.FC<LucianPaginationProps> = ({
   const measurePill = useCallback(() => {
     const btn = pageRefs.current.get(safeCurrent);
     if (!btn) return;
-    setPillPos({ x: btn.offsetLeft, w: btn.offsetWidth });
+    if (btn.offsetWidth === 0 && btn.offsetHeight === 0) return;
+    const nextX = btn.offsetLeft;
+    const nextW = btn.offsetWidth;
+    setPillPos((prev) =>
+      prev.x === nextX && prev.w === nextW ? prev : { x: nextX, w: nextW }
+    );
   }, [safeCurrent]);
 
   useLayoutEffect(() => {

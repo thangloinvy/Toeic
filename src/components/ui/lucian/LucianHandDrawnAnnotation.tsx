@@ -135,11 +135,13 @@ export const LucianHandDrawnAnnotation: React.FC<LucianHandDrawnAnnotationProps>
   const recompute = useCallback(() => {
     const el = spanRef.current;
     if (!el || !active) {
-      setPaths([]);
+      setPaths((prev) => (prev.length === 0 ? prev : []));
       return;
     }
 
     const baseRect = el.getBoundingClientRect();
+    if (baseRect.width === 0 && baseRect.height === 0) return;
+
     const clientRects = Array.from(el.getClientRects()).filter(
       (r) => r.width >= 2 && r.height >= 4
     );
@@ -151,12 +153,25 @@ export const LucianHandDrawnAnnotation: React.FC<LucianHandDrawnAnnotationProps>
       height: r.height,
     }));
 
-    setSvgSize({
-      w: Math.max(16, Math.ceil(baseRect.width + 12)),
-      h: Math.max(16, Math.ceil(baseRect.height + 12)),
-    });
+    const nextW = Math.max(16, Math.ceil(baseRect.width + 12));
+    const nextH = Math.max(16, Math.ceil(baseRect.height + 12));
+    setSvgSize((prev) =>
+      prev.w === nextW && prev.h === nextH ? prev : { w: nextW, h: nextH }
+    );
 
-    setPaths(buildInkPathsForRects(normalized, style, String(seed)));
+    const nextPaths = buildInkPathsForRects(normalized, style, String(seed));
+    setPaths((prev) =>
+      prev.length === nextPaths.length &&
+      prev.every(
+        (p, idx) =>
+          p.d === nextPaths[idx].d &&
+          p.strokeWidth === nextPaths[idx].strokeWidth &&
+          p.opacity === nextPaths[idx].opacity &&
+          p.pass === nextPaths[idx].pass
+      )
+        ? prev
+        : nextPaths
+    );
   }, [active, style, seed]);
 
   useLayoutEffect(() => {

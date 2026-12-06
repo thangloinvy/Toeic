@@ -53,21 +53,22 @@ export function LucianNotchedTabBar<T extends string = string>({
   const syncTarget = useCallback(
     (immediate = false) => {
       const btn = btnRefs.current.get(value);
-      if (!btn) return;
+      if (!btn || items.length === 0) return;
+      if (btn.offsetWidth === 0 && btn.offsetHeight === 0) return;
       const center = btn.offsetLeft + btn.offsetWidth / 2;
       posRef.current.target = center;
       if (immediate || !posRef.current.initialized) {
         posRef.current.x = center;
         posRef.current.v = 0;
         posRef.current.initialized = true;
-        setOrbX(center);
+        setOrbX((prev) => (Math.abs(prev - center) < 0.1 ? prev : center));
         return;
       }
       if (rafRef.current === null) {
         rafRef.current = window.requestAnimationFrame(runSpringLoop);
       }
     },
-    [value, runSpringLoop]
+    [value, items.length, runSpringLoop]
   );
 
   useLayoutEffect(() => {
