@@ -262,6 +262,13 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
 
   const [phase, setPhase] = useState<'pin' | 'ready' | 'taking' | 'submitted'>('pin');
   const [examPayload, setExamPayload] = useState<StudentExamStartPayload | null>(null);
+  const [clueStepMap, setClueStepMap] = useState<
+    Record<string, { signal: string; clueText: string; unlocked: boolean }>
+  >({});
+
+  const isGuidedReadingRedo = Boolean(
+    examPayload?.assignment?.code?.toUpperCase().startsWith('REDO-R-')
+  );
 
   useEffect(() => {
     if (!examPayload) return;
@@ -2502,7 +2509,131 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                 }}
               />
             ) : (
-            <div className={`grid grid-cols-1 ${options?.groupTotal ? 'sm:grid-cols-2' : ''} gap-2.5`}>
+            <div className="space-y-3">
+              {isGuidedReadingRedo && !isPreviewMode ? (() => {
+                const clueState = clueStepMap[q.id] ?? {
+                  signal: '',
+                  clueText: '',
+                  unlocked: false,
+                };
+                const wordCount = clueState.clueText
+                  .trim()
+                  .split(/\s+/)
+                  .filter(Boolean).length;
+                const canUnlock =
+                  wordCount >= 2 ||
+                  (Boolean(clueState.signal) && clueState.clueText.trim().length >= 3) ||
+                  Boolean(clueState.signal);
+                return (
+                  <div
+                    onClick={(e) => e.stopPropagation()}
+                    className={`rounded-xl border p-3.5 space-y-2.5 text-xs ${
+                      clueState.unlocked
+                        ? 'bg-emerald-50/70 border-emerald-200'
+                        : 'bg-indigo-50/80 border-indigo-200'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-extrabold text-indigo-950">
+                        {clueState.unlocked
+                          ? '✓ Đã hoàn thành Bước 1 (Tìm manh mối) — Đã mở khóa chọn đáp án'
+                          : 'Bước 1 (Bắt buộc): Tìm dấu hiệu / từ khóa manh mối trước khi chọn A–D'}
+                      </span>
+                    </div>
+
+                    {!clueState.unlocked ? (
+                      <>
+                        <div className="flex flex-wrap gap-1.5">
+                          {[
+                            'Từ loại (N/V/Adj/Adv)',
+                            'Thì / Dạng động từ',
+                            'Giới từ / Liên từ',
+                            'Từ khóa trong đoạn văn',
+                            'Nghĩa từ vựng / Collocation',
+                          ].map((sig) => {
+                            const activeSig = clueState.signal === sig;
+                            return (
+                              <button
+                                key={sig}
+                                type="button"
+                                onClick={() =>
+                                  setClueStepMap((prev) => ({
+                                    ...prev,
+                                    [q.id]: {
+                                      signal: activeSig ? '' : sig,
+                                      clueText: clueState.clueText,
+                                      unlocked: false,
+                                    },
+                                  }))
+                                }
+                                className={`px-2.5 py-1 rounded-full border font-semibold transition-colors ${
+                                  activeSig
+                                    ? 'bg-indigo-600 text-white border-indigo-600'
+                                    : 'bg-white text-slate-700 border-indigo-200 hover:bg-indigo-100'
+                                }`}
+                              >
+                                {sig}
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        <div className="flex flex-col sm:flex-row gap-2">
+                          <input
+                            type="text"
+                            value={clueState.clueText}
+                            onChange={(e) =>
+                              setClueStepMap((prev) => ({
+                                ...prev,
+                                [q.id]: {
+                                  signal: clueState.signal,
+                                  clueText: e.target.value,
+                                  unlocked: false,
+                                },
+                              }))
+                            }
+                            placeholder="Gõ 2+ từ manh mối thấy trong câu/đoạn (hoặc chọn 1 nhãn ở trên)..."
+                            className="flex-1 px-3 py-2 text-xs bg-white border border-indigo-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                          />
+                          <button
+                            type="button"
+                            disabled={!canUnlock}
+                            onClick={() =>
+                              setClueStepMap((prev) => ({
+                                ...prev,
+                                [q.id]: {
+                                  ...clueState,
+                                  unlocked: true,
+                                },
+                              }))
+                            }
+                            className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-45 text-white font-bold shrink-0"
+                          >
+                            ✓ Xác nhận manh mối &amp; Mở khóa đáp án
+                          </button>
+                        </div>
+                      </>
+                    ) : (
+                      <div className="text-emerald-800 font-medium">
+                        Manh mối đã chốt:{' '}
+                        <strong>
+                          {[clueState.signal, clueState.clueText.trim()]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </strong>
+                      </div>
+                    )}
+                  </div>
+                );
+              })() : null}
+
+            <div
+              className={`grid grid-cols-1 ${options?.groupTotal ? 'sm:grid-cols-2' : ''} gap-2.5 transition-opacity ${
+                isGuidedReadingRedo && !isPreviewMode && !clueStepMap[q.id]?.unlocked
+                  ? 'opacity-45 pointer-events-none select-none'
+                  : ''
+              }`}
+            >
               {visibleChoices.map((opt) => {
                 const active = picked === opt;
                 const isPreviewCorrect =
@@ -2511,6 +2642,9 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                   <button
                     key={opt}
                     type="button"
+                    disabled={
+                      isGuidedReadingRedo && !isPreviewMode && !clueStepMap[q.id]?.unlocked
+                    }
                     onClick={(e) => {
                       e.stopPropagation();
                       setCurrentIndex(idx);
@@ -2548,6 +2682,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                   </button>
                 );
               })}
+            </div>
             </div>
             )}
           </div>

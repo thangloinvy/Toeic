@@ -560,10 +560,25 @@ export function demoSubmitStudentExam(params: {
       audio_replay_count: replays,
     });
 
-    // Auto-sync error_bank strictly keyed by (student_id, question_id) + Bảo toàn nhãn GV đã duyệt
-    const existingErrIdx = snap.errorBank.findIndex(
+    // Auto-sync error_bank strictly keyed by (student_id, question_id), with Reading Redo fallback matching source/stem
+    const isGuidedReadingRedo = (assign.code ?? '').toUpperCase().startsWith('REDO-R-');
+    const isRemediationRedo = assign.type === 'weakness_drill' || isGuidedReadingRedo;
+    let existingErrIdx = snap.errorBank.findIndex(
       (eb) => eb.student_id === student.id && eb.question_id === q.id
     );
+    if (existingErrIdx === -1 && isRemediationRedo) {
+      const normText = (q.question_text ?? '').trim().toLowerCase().slice(0, 80);
+      existingErrIdx = snap.errorBank.findIndex(
+        (eb) =>
+          eb.student_id === student.id &&
+          eb.status !== 'mastered' &&
+          ((Boolean(q.source_label) &&
+            eb.source_label === q.source_label &&
+            eb.part === q.part) ||
+            (normText.length >= 12 &&
+              (eb.question_text ?? '').trim().toLowerCase().slice(0, 80) === normText))
+      );
+    }
 
     if (!isCorrect || !selected || isLucky) {
       const providedAna = anaMap.get(q.id);
@@ -700,7 +715,7 @@ export function demoSubmitStudentExam(params: {
           last_time_spent_seconds: timeSpent,
           last_is_lucky_guess: false,
           consecutive_correct_count: nextCount,
-          status: nextCount >= 2 ? 'mastered' : 'reviewing',
+          status: isGuidedReadingRedo || nextCount >= 2 ? 'mastered' : 'reviewing',
           updated_at: nowIso,
         };
       }

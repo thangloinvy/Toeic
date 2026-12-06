@@ -17,6 +17,7 @@ import {
   MonitorPlay,
   Plus,
   RefreshCw,
+  RotateCcw,
   Search,
   Sparkles,
   Target,
@@ -24,7 +25,7 @@ import {
   UserCheck,
   Users,
   Wand2,
-  Zap,
+  X,
 } from 'lucide-react';
 import {
   ALL_ERROR_TAG_IDS,
@@ -53,18 +54,29 @@ import {
   AssignmentTrack,
   ClassMemberRecord,
   ClassRecord,
+  ClinicPrefillDraft,
   DrillPresetConfig,
   ErrorBankRecord,
   ErrorStatus,
   ErrorTag,
   getChoicesForPart,
+  ListeningRedoWithSubmission,
   QuestionRecord,
+  StructureClinicRecord,
   StudentRecord,
   StudentTrackId,
+  SubmissionAnswerRecord,
+  SubmissionRecord,
   ToeicPart,
   TRACK_META,
   VocabCardRecord,
 } from '../../types';
+import type { DraftQuestionInput } from '../../utils/bulkParser';
+import {
+  getErrorInterventionStatus,
+  readErrorInterventions,
+  type ErrorInterventionMap,
+} from '../../utils/errorInterventionStore';
 import {
   formatTaughtAtVi,
   getErrorTaughtState,
@@ -99,12 +111,19 @@ import {
   AssignListeningRedoModal,
   type ListeningRedoCandidateInput,
 } from './listening-redo/AssignListeningRedoModal';
+import { AssignReadingRedoModal } from './AssignReadingRedoModal';
+import { TargetedBoosterModal } from './TargetedBoosterModal';
 
 interface TeacherErrorBankTabProps {
+  teacherId?: string;
   errorBank: ErrorBankRecord[];
   students: StudentRecord[];
   assignments?: AssignmentRecord[];
   questions?: QuestionRecord[];
+  submissions?: SubmissionRecord[];
+  submissionAnswers?: SubmissionAnswerRecord[];
+  listeningRedos?: ListeningRedoWithSubmission[];
+  structureClinics?: StructureClinicRecord[];
   classes?: ClassRecord[];
   classMembers?: ClassMemberRecord[];
   selectedClassId?: string | 'all';
@@ -112,6 +131,15 @@ interface TeacherErrorBankTabProps {
   onClearFilters?: () => void;
   vocabCards?: VocabCardRecord[];
   initialPartFilter?: ToeicPart | 'all';
+  initialStudentId?: string | null;
+  initialFocusQuestionIds?: string[] | null;
+  onClearFocusFilter?: () => void;
+  onCreateAssignment?: (
+    assignment: Omit<AssignmentRecord, 'id' | 'created_at'>,
+    questions: DraftQuestionInput[]
+  ) => Promise<AssignmentRecord>;
+  onOpenStructureClinicBuilder?: (prefill: ClinicPrefillDraft) => void;
+  onRefreshModules?: () => void;
   onSaveVocabCard?: (
     card: Omit<VocabCardRecord, 'id' | 'created_at'> & { id?: string }
   ) => Promise<void>;
@@ -158,10 +186,15 @@ const STATUS_BADGE: Record<ErrorStatus, { label: string; cls: string }> = {
 };
 
 export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
+  teacherId = '',
   errorBank,
   students,
   assignments = [],
   questions = [],
+  submissions = [],
+  submissionAnswers = [],
+  listeningRedos = [],
+  structureClinics = [],
   classes = [],
   classMembers = [],
   selectedClassId = 'all',
@@ -169,6 +202,12 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
   onClearFilters,
   vocabCards = [],
   initialPartFilter = 'all',
+  initialStudentId = null,
+  initialFocusQuestionIds = null,
+  onClearFocusFilter,
+  onCreateAssignment,
+  onOpenStructureClinicBuilder,
+  onRefreshModules,
   onSaveVocabCard,
   onAddErrorItem,
   onUpdateErrorItem,
@@ -180,8 +219,15 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
   onNotify,
 }) => {
   const [viewMode, setViewMode] = useState<ErrorBankMode>('individual');
-  const [showDemoStudents, setShowDemoStudents] = useState(false);
-  const [selectedStudentId, setSelectedStudentId] = useState<string>('');
+  const [showDemoStudents, setShowDemoStudents] = useState<boolean>(() =>
+    Boolean(
+      initialStudentId &&
+        students.find((s) => s.id === initialStudentId)?.is_demo_account
+    )
+  );
+  const [selectedStudentId, setSelectedStudentId] = useState<string>(
+    () => initialStudentId ?? ''
+  );
   const [projectionHotspot, setProjectionHotspot] =
     useState<ClassHotspotGroup | null>(null);
   const [projectionShowAnswer, setProjectionShowAnswer] = useState(false);
@@ -203,6 +249,17 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
   const [githubAssets, setGithubAssets] = useState<GitHubReleaseAsset[]>([]);
   const [reportModalOpen, setReportModalOpen] = useState(false);
   const [listeningRedoModalOpen, setListeningRedoModalOpen] = useState(false);
+  const [listeningRedoSeedIds, setListeningRedoSeedIds] = useState<string[] | null>(null);
+  const [readingRedoModalOpen, setReadingRedoModalOpen] = useState(false);
+  const [readingRedoSeedItems, setReadingRedoSeedItems] = useState<ErrorBankRecord[]>([]);
+  const [boosterTarget, setBoosterTarget] = useState<{
+    part: ToeicPart;
+    tag: string | null;
+    items: ErrorBankRecord[];
+  } | null>(null);
+  const [interventionsMap, setInterventionsMap] = useState<ErrorInterventionMap>(() =>
+    readErrorInterventions()
+  );
   const [bulkScriptModalOpen, setBulkScriptModalOpen] = useState(false);
   const [bulkScriptExamCode, setBulkScriptExamCode] = useState('');
   const [bulkScriptRawText, setBulkScriptRawText] = useState('');
@@ -351,6 +408,17 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
     });
   }, [scopedStudents, studentCountsMap]);
 
+  // Sync initialStudentId jump from SubmissionReportView / Inbox
+  useEffect(() => {
+    if (!initialStudentId) return;
+    const stu = students.find((s) => s.id === initialStudentId);
+    if (stu?.is_demo_account) {
+      setShowDemoStudents(true);
+    }
+    setViewMode('individual');
+    setSelectedStudentId(initialStudentId);
+  }, [initialStudentId, students]);
+
   // Ensure selectedStudentId always stays inside scopedStudents (default to first student with active errors)
   useEffect(() => {
     if (sortedScopedStudents.length === 0) {
@@ -358,9 +426,13 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
       return;
     }
     if (!selectedStudentId || !scopedStudentMap.has(selectedStudentId)) {
-      setSelectedStudentId(sortedScopedStudents[0].id);
+      if (initialStudentId && scopedStudentMap.has(initialStudentId)) {
+        setSelectedStudentId(initialStudentId);
+      } else {
+        setSelectedStudentId(sortedScopedStudents[0].id);
+      }
     }
-  }, [sortedScopedStudents, scopedStudentMap, selectedStudentId]);
+  }, [sortedScopedStudents, scopedStudentMap, selectedStudentId, initialStudentId]);
 
   useEffect(() => {
     if (selectedStudentId) {
@@ -469,6 +541,38 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
     [activeStudentErrors]
   );
 
+  // Error Cluster Cards grouped by (part, primary_tag) for active unmastered errors
+  const errorClusters = useMemo(() => {
+    const groups = new Map<
+      string,
+      { key: string; part: ToeicPart; tag: string | null; items: ErrorBankRecord[] }
+    >();
+    for (const eb of activeStudentErrors) {
+      if (eb.status === 'mastered') continue;
+      const resolvedTag = eb.primary_tag ?? eb.error_tags?.[0] ?? null;
+      const key = `${eb.part}::${resolvedTag ?? 'unclassified'}`;
+      const existing = groups.get(key) ?? {
+        key,
+        part: eb.part,
+        tag: resolvedTag,
+        items: [],
+      };
+      existing.items.push(eb);
+      groups.set(key, existing);
+    }
+    return Array.from(groups.values())
+      .sort((a, b) => b.items.length - a.items.length || a.part - b.part)
+      .slice(0, 6);
+  }, [activeStudentErrors]);
+
+  const activeFocusQuestionIdSet = useMemo(
+    () =>
+      initialFocusQuestionIds && initialFocusQuestionIds.length > 0
+        ? new Set(initialFocusQuestionIds)
+        : null,
+    [initialFocusQuestionIds]
+  );
+
   const pendingReviewCount = useMemo(
     () => activeStudentErrors.filter((e) => !e.tag_verified).length,
     [activeStudentErrors]
@@ -499,6 +603,12 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
     const q = search.trim().toLowerCase();
     return activeStudentErrors
       .filter((item) => {
+        if (
+          activeFocusQuestionIdSet &&
+          (!item.question_id || !activeFocusQuestionIdSet.has(item.question_id))
+        ) {
+          return false;
+        }
         if (partFilter !== 'all' && item.part !== partFilter) return false;
         if (statusFilter === 'untagged' && item.error_tags.length > 0) return false;
         if (
@@ -546,6 +656,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
       });
   }, [
     activeStudentErrors,
+    activeFocusQuestionIdSet,
     search,
     partFilter,
     statusFilter,
@@ -1031,13 +1142,17 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
   >(() => {
     if (!activeStudent) return [];
     const pool =
-      selectedIdList.length > 0
+      listeningRedoSeedIds && listeningRedoSeedIds.length > 0
         ? activeStudentErrors.filter(
-            (e) => selectedIdList.includes(e.id) && e.part <= 4
+            (e) => listeningRedoSeedIds.includes(e.id) && e.part <= 4
           )
-        : activeStudentErrors.filter(
-            (e) => e.status !== 'mastered' && e.part <= 4
-          );
+        : selectedIdList.length > 0
+          ? activeStudentErrors.filter(
+              (e) => selectedIdList.includes(e.id) && e.part <= 4
+            )
+          : activeStudentErrors.filter(
+              (e) => e.status !== 'mastered' && e.part <= 4
+            );
 
     return pool.map((item, idx) => {
       const overrideScript =
@@ -1095,6 +1210,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
     });
   }, [
     activeStudent,
+    listeningRedoSeedIds,
     selectedIdList,
     activeStudentErrors,
     scriptOverrides,
@@ -1102,6 +1218,36 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
     workspaceQuestionLookup,
     githubAssets,
   ]);
+
+  const handleOpenClusterRedo = (itemsToRedo: ErrorBankRecord[]) => {
+    if (!activeStudent || itemsToRedo.length === 0) return;
+    const listeningItems = itemsToRedo.filter((e) => e.part <= 4);
+    const readingItems = itemsToRedo.filter((e) => e.part >= 5);
+
+    if (listeningItems.length > 0 && readingItems.length === 0) {
+      setListeningRedoSeedIds(listeningItems.map((i) => i.id));
+      setListeningRedoModalOpen(true);
+      return;
+    }
+    if (readingItems.length > 0) {
+      if (!onCreateAssignment) {
+        launchLockedDrill({
+          title: `Làm lại Đọc hiểu · ${activeStudent.name}`,
+          timeLimitMinutes: Math.max(5, readingItems.length * 2),
+          errorBankIds: readingItems.map((i) => i.id),
+          studentId: activeStudent.id,
+          assignedStudentIds: [activeStudent.id],
+          lockToAssignedStudents: true,
+          track: resolveActiveTrackForDrill(readingItems),
+        });
+        return;
+      }
+      setReadingRedoSeedItems(readingItems);
+      setReadingRedoModalOpen(true);
+      return;
+    }
+    onNotify?.('Chưa chọn được câu hỏi hợp lệ để giao làm lại.', 'info');
+  };
 
   const handleBuildPersonalStudentDrill = () => {
     if (!activeStudent) return;
@@ -1488,6 +1634,9 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                   type="button"
                   onClick={() => {
                     setSelectedStudentId(sc.student.id);
+                    if (sc.student.id !== initialStudentId) {
+                      onClearFocusFilter?.();
+                    }
                     setViewMode('individual');
                   }}
                   title={`Xem danh sách ${sc.activeCount} câu chưa làm chủ của ${sc.student.name}`}
@@ -1575,7 +1724,12 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
               <button
                 key={stu.id}
                 type="button"
-                onClick={() => setSelectedStudentId(stu.id)}
+                onClick={() => {
+                  setSelectedStudentId(stu.id);
+                  if (stu.id !== initialStudentId) {
+                    onClearFocusFilter?.();
+                  }
+                }}
                 className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-bold border transition-all ${
                   isSel
                     ? 'bg-[var(--ux-accent)] text-white border-[var(--ux-accent)] shadow-xs'
@@ -1653,7 +1807,10 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                 <button
                   type="button"
                   disabled={listeningRedoCandidatesForActiveStudent.length === 0}
-                  onClick={() => setListeningRedoModalOpen(true)}
+                  onClick={() => {
+                    setListeningRedoSeedIds(null);
+                    setListeningRedoModalOpen(true);
+                  }}
                   className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold text-white bg-[var(--ux-accent)] hover:opacity-95 disabled:opacity-45 shadow-xs transition-opacity"
                   title={
                     listeningRedoCandidatesForActiveStudent.length === 0
@@ -1671,42 +1828,99 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                 <button
                   type="button"
                   disabled={studentStatusStats.active === 0}
-                  onClick={handleBuildPersonalStudentDrill}
+                  onClick={() => {
+                    const activeList = activeStudentErrors.filter(
+                      (f) => f.status !== 'mastered'
+                    );
+                    const readingItems =
+                      selectedIdList.length > 0
+                        ? activeStudentErrors.filter(
+                            (e) => selectedIdList.includes(e.id) && e.part >= 5
+                          )
+                        : activeList.filter((e) => e.part >= 5);
+                    if (readingItems.length > 0 && onCreateAssignment) {
+                      setReadingRedoSeedItems(readingItems);
+                      setReadingRedoModalOpen(true);
+                    } else {
+                      handleBuildPersonalStudentDrill();
+                    }
+                  }}
                   className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-45 shadow-xs transition-colors"
                 >
-                  <Zap className="w-4 h-4" />
+                  <RotateCcw className="w-4 h-4" />
                   <span>
-                    Tạo bài Chữa Lỗi riêng cho {activeStudent.name} (
-                    {selectedIdList.length > 0
-                      ? selectedIdList.length
-                      : filtered.filter((f) => f.status !== 'mastered').length ||
-                        studentStatusStats.active}{' '}
-                    câu)
+                    Giao Làm lại Câu Đọc (2 bước)
                   </span>
                 </button>
               </div>
             </div>
 
-            {studentTopWeaknesses.length > 0 ? (
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
-                {studentTopWeaknesses.map((w, idx) => (
-                  <div
-                    key={w.key}
-                    className="rounded-xl bg-white border border-[var(--ux-line)] px-3.5 py-2.5 flex items-start justify-between gap-2"
-                  >
-                    <div className="min-w-0">
-                      <div className="text-[11px] font-extrabold text-[var(--ux-accent)] uppercase">
-                        Lỗ hổng #{idx + 1} · Part {w.part}
-                      </div>
-                      <div className="text-xs font-bold text-slate-900 mt-0.5 break-words">
-                        {w.prescription.weaknessTitle}
-                      </div>
-                    </div>
-                    <span className="shrink-0 px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 text-[11px] font-extrabold tabular-nums">
-                      {w.activeErrorCount} câu
+            {/* Cụm Lỗi Trọng tâm (Error Cluster Cards) + Dual Remediation Buttons */}
+            {errorClusters.length > 0 ? (
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-extrabold uppercase tracking-wide text-slate-600">
+                  <span>
+                    Cụm lỗi trọng tâm của {activeStudent.name} · Chọn can thiệp kép
+                  </span>
+                  {studentTopWeaknesses[0] ? (
+                    <span className="text-[11px] font-semibold normal-case text-indigo-700">
+                      Ưu tiên xử lý: Part {studentTopWeaknesses[0].part} ·{' '}
+                      {studentTopWeaknesses[0].prescription.weaknessTitle}
                     </span>
-                  </div>
-                ))}
+                  ) : null}
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+                  {errorClusters.map((cluster, idx) => {
+                    const clusterTagLabel = cluster.tag
+                      ? getTagLabel(cluster.tag as ErrorTag)
+                      : 'Lỗi chưa phân loại';
+                    return (
+                      <div
+                        key={cluster.key}
+                        className="rounded-xl bg-white border border-[var(--ux-line)] p-3.5 flex flex-col justify-between gap-3 shadow-2xs"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="text-[11px] font-extrabold text-[var(--ux-accent)] uppercase">
+                              Cụm #{idx + 1} · Part {cluster.part}
+                            </div>
+                            <div className="text-xs sm:text-[13px] font-bold text-slate-900 mt-0.5 break-words">
+                              {clusterTagLabel}
+                            </div>
+                          </div>
+                          <span className="shrink-0 px-2.5 py-0.5 rounded-full bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-extrabold tabular-nums">
+                            {cluster.items.length} câu sai
+                          </span>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
+                          <button
+                            type="button"
+                            onClick={() => handleOpenClusterRedo(cluster.items)}
+                            className="flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-800 text-[11px] font-extrabold transition-colors"
+                          >
+                            <RotateCcw className="w-3 h-3" />
+                            <span>Yêu cầu Làm lại câu sai</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setBoosterTarget({
+                                part: cluster.part,
+                                tag: cluster.tag,
+                                items: cluster.items,
+                              })
+                            }
+                            className="flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-extrabold transition-colors"
+                          >
+                            <Plus className="w-3 h-3" />
+                            <span>Giao Bài tập Bổ sung</span>
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             ) : (
               <div className="rounded-xl bg-[#F2FBF7] border border-emerald-200 px-3.5 py-2.5 text-xs font-semibold text-emerald-900">
@@ -1917,6 +2131,75 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
             ) : null}
           </div>
 
+          {/* Focus question filter banner (when jumping from SubmissionReportView) */}
+          {activeFocusQuestionIdSet ? (
+            <div className="rounded-xl bg-indigo-50 border border-indigo-200 px-4 py-2.5 text-xs text-indigo-950 flex flex-wrap items-center justify-between gap-2">
+              <span>
+                Đang lọc đúng <strong>{filtered.length} câu sai</strong> từ bài nộp bạn vừa xem của{' '}
+                <strong>{activeStudent.name}</strong>.
+              </span>
+              <button
+                type="button"
+                onClick={() => onClearFocusFilter?.()}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-indigo-200 text-indigo-700 font-bold hover:bg-indigo-100"
+              >
+                <X className="w-3.5 h-3.5" />
+                <span>Xem toàn bộ Kho câu yếu của {activeStudent.name}</span>
+              </button>
+            </div>
+          ) : null}
+
+          {/* Floating / Selected Items Dual Remediation Bar */}
+          {selectedIdList.length > 0 ? (() => {
+            const selectedItems = activeStudentErrors.filter((e) =>
+              selectedIdList.includes(e.id)
+            );
+            const firstItem = selectedItems[0];
+            return (
+              <div className="sticky top-3 z-20 rounded-2xl bg-[#16151B] text-white px-4 py-3 shadow-lg flex flex-wrap items-center justify-between gap-3">
+                <div className="text-xs sm:text-sm font-bold">
+                  Đã chọn <span className="text-amber-300">{selectedItems.length} câu yếu</span> của {activeStudent.name}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleOpenClusterRedo(selectedItems)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-500 hover:bg-indigo-600 text-white text-xs font-extrabold"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Làm lại câu sai ({selectedItems.length})</span>
+                  </button>
+                  {firstItem ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setBoosterTarget({
+                          part: firstItem.part,
+                          tag:
+                            firstItem.primary_tag ??
+                            firstItem.error_tags?.[0] ??
+                            null,
+                          items: selectedItems,
+                        })
+                      }
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-extrabold"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Giao Bài tập Bổ sung</span>
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    onClick={() => setSelectedIds({})}
+                    className="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-semibold"
+                  >
+                    Bỏ chọn
+                  </button>
+                </div>
+              </div>
+            );
+          })() : null}
+
           {/* Individual Error Bank List */}
           <HighlightVocabContainer
             enabled={Boolean(onSaveVocabCard)}
@@ -2024,6 +2307,29 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                         <span className="text-[11px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-semibold tabular-nums">
                           Đúng liên tiếp: {item.consecutive_correct_count}/2
                         </span>
+
+                        {(() => {
+                          const iv = getErrorInterventionStatus(
+                            item,
+                            interventionsMap,
+                            assignments,
+                            listeningRedos
+                          );
+                          return (
+                            <span
+                              title={iv.detailLabel ?? undefined}
+                              className={`text-[11px] px-2.5 py-0.5 rounded-full font-bold border ${
+                                iv.status === 'mastered'
+                                  ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                  : iv.status === 'assigned'
+                                    ? 'bg-indigo-50 text-indigo-800 border-indigo-200'
+                                    : 'bg-rose-50 text-rose-700 border-rose-200'
+                              }`}
+                            >
+                              {iv.badgeLabel}
+                            </span>
+                          );
+                        })()}
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2">
@@ -2860,7 +3166,12 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
       {activeStudent ? (
         <AssignListeningRedoModal
           open={listeningRedoModalOpen}
-          onClose={() => setListeningRedoModalOpen(false)}
+          onClose={() => {
+            setListeningRedoModalOpen(false);
+            setListeningRedoSeedIds(null);
+            setInterventionsMap(readErrorInterventions());
+            onRefreshModules?.();
+          }}
           student={activeStudent}
           defaultTitle={`Làm lại Câu Nghe yếu · ${activeStudent.name}`}
           track={
@@ -2870,6 +3181,50 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
           }
           candidates={listeningRedoCandidatesForActiveStudent}
           onNotify={onNotify}
+        />
+      ) : null}
+
+      {activeStudent && onCreateAssignment ? (
+        <AssignReadingRedoModal
+          open={readingRedoModalOpen}
+          onClose={() => setReadingRedoModalOpen(false)}
+          student={activeStudent}
+          items={readingRedoSeedItems}
+          allQuestions={questions}
+          onCreateAssignment={onCreateAssignment}
+          onAssigned={() => {
+            setInterventionsMap(readErrorInterventions());
+            onRefreshModules?.();
+          }}
+          onNotify={(m, t) => onNotify?.(m, t)}
+        />
+      ) : null}
+
+      {activeStudent && boosterTarget && onCreateAssignment ? (
+        <TargetedBoosterModal
+          open={Boolean(boosterTarget)}
+          onClose={() => setBoosterTarget(null)}
+          teacherId={teacherId}
+          student={activeStudent}
+          targetPart={boosterTarget.part}
+          targetTag={boosterTarget.tag}
+          sourceErrors={boosterTarget.items}
+          allQuestions={questions}
+          allAssignments={assignments}
+          studentSubmissions={submissions}
+          studentSubmissionAnswers={submissionAnswers}
+          studentErrorBank={activeStudentErrors}
+          structureClinics={structureClinics}
+          vocabCards={vocabCards}
+          onCreateAssignment={onCreateAssignment}
+          onSaveVocabCard={onSaveVocabCard}
+          onOpenStructureClinicBuilder={onOpenStructureClinicBuilder}
+          onRefreshModules={onRefreshModules}
+          onAssigned={() => {
+            setInterventionsMap(readErrorInterventions());
+            onRefreshModules?.();
+          }}
+          onNotify={(m, t) => onNotify?.(m, t)}
         />
       ) : null}
     </div>

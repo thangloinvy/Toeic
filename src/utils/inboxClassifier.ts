@@ -25,6 +25,14 @@ import {
   isSubmissionRedoResubmitted,
 } from './readingFeedbackCodec';
 import { summarizeListeningRedoStats } from '../services/modules/listeningRedoService';
+import {
+  extractExplicitAnswerKeyFromScript,
+  isPlaceholderListeningQuestionText,
+  isPlaceholderOptionText,
+  parsePart2Script,
+  splitPipeTeacherNote,
+} from './listeningScriptParser';
+import { detectSuspiciousKeyConflict } from './listeningErrorAnalyzer';
 
 export type InboxSkillType =
   | 'exam'
@@ -37,7 +45,7 @@ export type InboxSkillType =
 
 export type InboxReviewState =
   | 'needs_manual_grading'
-  | 'needs_teacher_review'
+  | 'auto_graded'
   | 'waiting_student_redo'
   | 'reviewed_completed';
 
@@ -87,8 +95,8 @@ export interface BuildUnifiedInboxInput {
 
 const REVIEW_STATE_PRIORITY: Record<InboxReviewState, number> = {
   needs_manual_grading: 0,
-  needs_teacher_review: 1,
-  waiting_student_redo: 2,
+  waiting_student_redo: 1,
+  auto_graded: 2,
   reviewed_completed: 3,
 };
 
@@ -97,16 +105,16 @@ export const INBOX_REVIEW_STATE_META: Record<
   { label: string; shortLabel: string; badgeClass: string; dotClass: string }
 > = {
   needs_manual_grading: {
-    label: 'Chưa chấm nhận xét',
+    label: 'Cần chấm tay',
     shortLabel: 'Chưa chấm tay',
     badgeClass: 'bg-rose-50 border-rose-200 text-rose-800',
     dotClass: 'bg-rose-500',
   },
-  needs_teacher_review: {
-    label: 'Mới nộp · Chưa duyệt',
-    shortLabel: 'Chưa duyệt',
-    badgeClass: 'bg-amber-50 border-amber-200 text-amber-800',
-    dotClass: 'bg-amber-500',
+  auto_graded: {
+    label: 'Máy đã chấm (Trắc nghiệm)',
+    shortLabel: 'Máy đã chấm',
+    badgeClass: 'bg-sky-50 border-sky-200 text-sky-800',
+    dotClass: 'bg-sky-500',
   },
   waiting_student_redo: {
     label: 'Chờ HS sửa lại',
@@ -257,11 +265,9 @@ export function buildUnifiedInboxItems(
     };
   };
 
-  // Pre-index Questions, Answers & Unverified Error Bank items for Exam checks
+  // Pre-index Questions & Answers for Exam checks
   const questionsByAssignment = new Map<string, typeof workspace.questions>();
-  const questionAssignmentMap = new Map<string, string>();
   for (const q of workspace.questions ?? []) {
-    questionAssignmentMap.set(q.id, q.assignment_id);
     const list = questionsByAssignment.get(q.assignment_id) ?? [];
     list.push(q);
     questionsByAssignment.set(q.assignment_id, list);
@@ -274,16 +280,6 @@ export function buildUnifiedInboxItems(
     answersBySubmission.set(sa.submission_id, list);
   }
 
-  const unverifiedErrorAssignmentsByStudent = new Map<string, Set<string>>();
-  for (const eb of workspace.errorBank ?? []) {
-    if (eb.tag_verified || eb.status === 'mastered') continue;
-    const aid = eb.question_id ? questionAssignmentMap.get(eb.question_id) : null;
-    if (!aid) continue;
-    const set = unverifiedErrorAssignmentsByStudent.get(eb.student_id) ?? new Set<string>();
-    set.add(aid);
-    unverifiedErrorAssignmentsByStudent.set(eb.student_id, set);
-  }
-
   // -------------------------------------------------------------------------
   // 1. Standard Exams (submissions)
   // -------------------------------------------------------------------------
@@ -294,34 +290,83 @@ export function buildUnifiedInboxItems(
     const a = assignMap.get(s.assignment_id);
     const assignQuestions = questionsByAssignment.get(s.assignment_id) ?? [];
     const subAnswers = answersBySubmission.get(s.id) ?? [];
+    const answerByQId = new Map(subAnswers.map((ans) => [ans.question_id, ans]));
 
     const hasUngradedOpenQuestion = assignQuestions.some((q) => {
       if (q.question_format !== 'short_answer') return false;
       if (Array.isArray(q.accepted_answers) && q.accepted_answers.length > 0) {
         return false;
       }
-      const sa = subAnswers.find((ans) => ans.question_id === q.id);
+      const sa = answerByQId.get(q.id);
       return Boolean(sa?.text_answer?.trim());
     });
 
-    const hasUnverifiedError = Boolean(
-      unverifiedErrorAssignmentsByStudent.get(s.student_id)?.has(s.assignment_id)
-    );
     const localRev = localReviewedMap[getReviewStorageKey('exam', s.id)];
     const reviewedStamp = s.teacher_reviewed_at || localRev || null;
     const hasFeedback = Boolean(s.teacher_feedback?.trim());
 
+    let criticalKeyConflictCount = 0;
+    if (!reviewedStamp) {
+      for (const q of assignQuestions) {
+        const rawScript = (q.audio_script ?? '').trim();
+        const curKey = String(q.correct_option ?? '').trim().toUpperCase();
+        const explicitKey = rawScript ? extractExplicitAnswerKeyFromScript(rawScript) : null;
+        if (explicitKey && explicitKey !== curKey && !(q.part === 2 && explicitKey === 'D')) {
+          criticalKeyConflictCount += 1;
+          continue;
+        }
+        if (q.part === 2) {
+          const parsed = parsePart2Script(rawScript);
+          const prompt =
+            parsed.promptText ||
+            (!isPlaceholderListeningQuestionText(q.question_text)
+              ? splitPipeTeacherNote(q.question_text).englishText
+              : '');
+          const responses: Partial<Record<'A' | 'B' | 'C' | 'D', string>> = {
+            A:
+              parsed.responses.A ||
+              (!isPlaceholderOptionText(q.options.A)
+                ? splitPipeTeacherNote(String(q.options.A ?? '')).englishText
+                : ''),
+            B:
+              parsed.responses.B ||
+              (!isPlaceholderOptionText(q.options.B)
+                ? splitPipeTeacherNote(String(q.options.B ?? '')).englishText
+                : ''),
+            C:
+              parsed.responses.C ||
+              (!isPlaceholderOptionText(q.options.C)
+                ? splitPipeTeacherNote(String(q.options.C ?? '')).englishText
+                : ''),
+          };
+          const ans = answerByQId.get(q.id);
+          const conflict = detectSuspiciousKeyConflict({
+            part: 2,
+            promptText: prompt,
+            promptType: parsed.promptType,
+            responses,
+            currentKey: curKey,
+            selectedOption: ans?.selected_option ?? null,
+          });
+          if (conflict) {
+            criticalKeyConflictCount += 1;
+          }
+        }
+      }
+    }
+
     let reviewState: InboxReviewState;
     if (s.status === 'needs_redo') {
       reviewState = 'waiting_student_redo';
-    } else if (hasUngradedOpenQuestion && !reviewedStamp && !hasFeedback) {
+    } else if (
+      !reviewedStamp &&
+      ((hasUngradedOpenQuestion && !hasFeedback) || criticalKeyConflictCount > 0)
+    ) {
       reviewState = 'needs_manual_grading';
-    } else if (!reviewedStamp && !hasFeedback) {
-      reviewState = 'needs_teacher_review';
-    } else if (hasUnverifiedError && !reviewedStamp) {
-      reviewState = 'needs_teacher_review';
-    } else {
+    } else if (reviewedStamp) {
       reviewState = 'reviewed_completed';
+    } else {
+      reviewState = 'auto_graded';
     }
 
     const scaledText = formatScaledScoreLabel({
@@ -334,8 +379,8 @@ export function buildUnifiedInboxItems(
 
     const warnings: string[] = [];
     if (s.tab_switch_count > 0) warnings.push(`Rời tab ${s.tab_switch_count}x`);
-    if (hasUnverifiedError && reviewState !== 'reviewed_completed') {
-      warnings.push('Còn câu sai chờ xác nhận nhãn lỗi');
+    if (criticalKeyConflictCount > 0 && !reviewedStamp) {
+      warnings.push(`Nghi sai đáp án đề (${criticalKeyConflictCount} câu)`);
     }
 
     out.push({
@@ -411,8 +456,10 @@ export function buildUnifiedInboxItems(
     if (isSubmissionRedoPendingForStudent(rsub)) {
       reviewState = 'waiting_student_redo';
     } else if (
-      (rsub.status === 'submitted' || rawMetaPending) &&
-      (openEndedActs.length > 0 || hasOpenEndedAnswer)
+      rsub.status !== 'reviewed' &&
+      !reviewedStamp &&
+      ((rsub.status === 'submitted' || rawMetaPending) &&
+        (openEndedActs.length > 0 || hasOpenEndedAnswer))
     ) {
       reviewState = 'needs_manual_grading';
     } else if (
@@ -423,14 +470,14 @@ export function buildUnifiedInboxItems(
     ) {
       reviewState = 'needs_manual_grading';
     } else if (
-      (rsub.status === 'submitted' || !reviewedStamp) &&
-      !hasTeacherFeedback &&
-      !rsub.reviewed_at &&
-      !reviewedStamp
+      reviewedStamp ||
+      rsub.status === 'reviewed' ||
+      Boolean(rsub.reviewed_at) ||
+      hasTeacherFeedback
     ) {
-      reviewState = 'needs_teacher_review';
-    } else {
       reviewState = 'reviewed_completed';
+    } else {
+      reviewState = 'auto_graded';
     }
 
     const submittedAt = rsub.submitted_at || rsub.updated_at;
@@ -663,7 +710,7 @@ export function buildUnifiedInboxItems(
     if (!isDone) {
       reviewState = 'waiting_student_redo';
     } else if (!reviewedStamp) {
-      reviewState = 'needs_teacher_review';
+      reviewState = 'auto_graded';
     } else {
       reviewState = 'reviewed_completed';
     }
@@ -712,7 +759,7 @@ export function buildUnifiedInboxItems(
 
     const reviewState: InboxReviewState = reviewedStamp
       ? 'reviewed_completed'
-      : 'needs_teacher_review';
+      : 'auto_graded';
 
     out.push({
       id: `sr-${att.id}`,
@@ -748,5 +795,5 @@ export function sortInboxItems(items: readonly UnifiedInboxItem[]): UnifiedInbox
 }
 
 export function isNeedsTeacherAction(state: InboxReviewState): boolean {
-  return state === 'needs_manual_grading' || state === 'needs_teacher_review';
+  return state === 'needs_manual_grading';
 }

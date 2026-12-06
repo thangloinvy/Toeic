@@ -136,7 +136,16 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
   const [preselectedErrorIds, setPreselectedErrorIds] = useState<string[] | undefined>(undefined);
   const [drillPreset, setDrillPreset] = useState<DrillPresetConfig | null>(null);
   const [errorBankPartFilter, setErrorBankPartFilter] = useState<ToeicPart | 'all'>('all');
+  const [errorBankFocus, setErrorBankFocus] = useState<{
+    studentId: string;
+    questionIds?: string[];
+  } | null>(null);
   const [builderOpenFromErrorBank, setBuilderOpenFromErrorBank] = useState(false);
+
+  const handleOpenErrorBankForStudent = (studentId: string, questionIds?: string[]) => {
+    setErrorBankFocus({ studentId, questionIds });
+    setActiveTab('error-bank');
+  };
 
   const [supabaseModalOpen, setSupabaseModalOpen] = useState(false);
   const [aiReportOpen, setAiReportOpen] = useState(false);
@@ -860,6 +869,7 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
                   onDeleteSubmission={handleDeleteSingleSubmission}
                   onUpdateErrorItem={handleUpdateErrorItem}
                   onCreateErrorItemFromRow={handleCreateErrorItemFromRow}
+                  onOpenErrorBankForStudent={handleOpenErrorBankForStudent}
                   onSaveVocabCard={handleSaveVocabCard}
                   onQuestionsScriptsUpdated={(patchByQId) => {
                     setWorkspace((prev) =>
@@ -923,10 +933,15 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
 
             {activeTab === 'error-bank' ? (
               <TeacherErrorBankTab
+                teacherId={teacher.id}
                 errorBank={workspace.errorBank}
                 students={workspace.students}
                 assignments={workspace.assignments}
                 questions={workspace.questions}
+                submissions={workspace.submissions}
+                submissionAnswers={workspace.submissionAnswers}
+                listeningRedos={inboxModuleData.listeningRedos}
+                structureClinics={inboxModuleData.clinics}
                 classes={workspace.classes ?? []}
                 classMembers={workspace.classMembers ?? []}
                 selectedClassId={selectedClassId}
@@ -934,6 +949,15 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
                 onClearFilters={handleClearGlobalFilters}
                 vocabCards={workspace.vocabCards}
                 initialPartFilter={errorBankPartFilter}
+                initialStudentId={errorBankFocus?.studentId ?? null}
+                initialFocusQuestionIds={errorBankFocus?.questionIds ?? null}
+                onClearFocusFilter={() => setErrorBankFocus(null)}
+                onCreateAssignment={handleCreateAssignment}
+                onOpenStructureClinicBuilder={() => {
+                  setWritingInitialSubTab('clinic');
+                  setActiveTab('writing');
+                }}
+                onRefreshModules={() => void refreshModuleData()}
                 onReloadWorkspace={loadWorkspace}
                 onQuestionsScriptsUpdated={(patchByQId) => {
                   setWorkspace((prev) =>

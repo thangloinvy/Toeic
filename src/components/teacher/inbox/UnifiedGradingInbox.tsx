@@ -5,7 +5,6 @@ import {
   BellRing,
   BookOpen,
   Check,
-  CheckCheck,
   ClipboardCheck,
   Clock,
   Copy,
@@ -19,6 +18,7 @@ import {
   PenTool,
   RefreshCw,
   Search,
+  Sparkles,
   Stethoscope,
   Trash2,
   X,
@@ -92,7 +92,7 @@ interface UnifiedGradingInboxProps {
     module: ReviewableInboxModule,
     submissionId: string
   ) => Promise<void>;
-  onBatchMarkReviewed: (
+  onBatchMarkReviewed?: (
     items: Array<{ module: ReviewableInboxModule; submissionId: string }>
   ) => Promise<void>;
   onDeleteSubmission?: (submissionId: string) => Promise<void>;
@@ -102,6 +102,7 @@ interface UnifiedGradingInboxProps {
     row: AnalyzedAnswerRow,
     tag?: ErrorTag
   ) => Promise<void>;
+  onOpenErrorBankForStudent?: (studentId: string, questionIds?: string[]) => void;
   onSaveVocabCard?: (
     card: Omit<VocabCardRecord, 'id' | 'created_at'> & { id?: string }
   ) => Promise<void>;
@@ -113,7 +114,7 @@ interface UnifiedGradingInboxProps {
   onNotify: (msg: string, type?: 'success' | 'info' | 'error') => void;
 }
 
-type InboxStatusTab = 'needs_action' | InboxReviewState | 'all';
+type InboxStatusTab = InboxReviewState | 'all';
 type InboxSkillFilter = 'all' | InboxSkillType;
 
 const SKILL_BADGE_META: Record<
@@ -165,10 +166,11 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
   onRefresh,
   onMarkReviewed,
   onMarkItemReviewed,
-  onBatchMarkReviewed,
+  onBatchMarkReviewed: _onBatchMarkReviewed,
   onDeleteSubmission,
   onUpdateErrorItem,
   onCreateErrorItemFromRow,
+  onOpenErrorBankForStudent,
   onSaveVocabCard,
   onQuestionsScriptsUpdated,
   onPendingTotalChange,
@@ -211,13 +213,11 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
       .catch(() => undefined);
   }, [onOpenIssuesCountChange]);
 
-  const [statusTab, setStatusTab] = useState<InboxStatusTab>('needs_action');
+  const [statusTab, setStatusTab] = useState<InboxStatusTab>('needs_manual_grading');
   const [skillFilter, setSkillFilter] = useState<InboxSkillFilter>('all');
   const [selectedStudentId, setSelectedStudentId] = useState<string | null>(null);
   const [showDemoItems, setShowDemoItems] = useState<boolean>(false);
   const [inboxPage, setInboxPage] = useState(1);
-  const [reviewingItemId, setReviewingItemId] = useState<string | null>(null);
-  const [batchApproving, setBatchApproving] = useState(false);
 
   const [selectedExamSubmissionId, setSelectedExamSubmissionId] = useState<
     string | null
@@ -367,13 +367,6 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
     () => visibleScopeItems.filter((i) => isNeedsTeacherAction(i.reviewState)),
     [visibleScopeItems]
   );
-  const contextNeedsReviewItems = useMemo(
-    () =>
-      studentScopedItems.filter(
-        (i) => i.reviewState === 'needs_teacher_review' && Boolean(i.reviewModule)
-      ),
-    [studentScopedItems]
-  );
 
   const digestStudents = useMemo(() => {
     const byStudent = new Map<
@@ -406,22 +399,21 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
       }));
   }, [contextNeedsActionItems]);
 
-  // Tier 1 Status Counts (respecting Class, Track, Demo & Student filters, plus optional Skill filter? Keeping across skills makes Tier 1 counts predictable, and Tier 2 badges show per-skill pending!)
+  // Tier 1 Status Counts (respecting Class, Track, Demo & Student filters)
   const tier1Counts = useMemo(() => {
     let manual = 0;
-    let review = 0;
+    let autoGraded = 0;
     let redo = 0;
     let done = 0;
     for (const item of studentScopedItems) {
       if (item.reviewState === 'needs_manual_grading') manual += 1;
-      else if (item.reviewState === 'needs_teacher_review') review += 1;
+      else if (item.reviewState === 'auto_graded') autoGraded += 1;
       else if (item.reviewState === 'waiting_student_redo') redo += 1;
       else done += 1;
     }
     return {
-      needs_action: manual + review,
       needs_manual_grading: manual,
-      needs_teacher_review: review,
+      auto_graded: autoGraded,
       waiting_student_redo: redo,
       reviewed_completed: done,
       all: studentScopedItems.length,
@@ -459,9 +451,6 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
     return studentScopedItems.filter((item) => {
       if (skillFilter !== 'all' && item.skill !== skillFilter) return false;
       if (statusTab === 'all') return true;
-      if (statusTab === 'needs_action') {
-        return isNeedsTeacherAction(item.reviewState);
-      }
       return item.reviewState === statusTab;
     });
   }, [studentScopedItems, statusTab, skillFilter]);
@@ -536,48 +525,6 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
       );
     } finally {
       setSavingReadingReview(false);
-    }
-  };
-
-  const handleOneClickApproveItem = async (item: UnifiedInboxItem) => {
-    if (!item.reviewModule) return;
-    setReviewingItemId(item.id);
-    try {
-      await onMarkItemReviewed(item.reviewModule, item.rawSubmissionId);
-      onNotify(`Đã duyệt bài "${item.title}" của ${item.studentName}.`, 'success');
-    } catch (err) {
-      onNotify(
-        err instanceof Error ? err.message : 'Không thể đánh dấu đã duyệt.',
-        'error'
-      );
-    } finally {
-      setReviewingItemId(null);
-    }
-  };
-
-  const handleBatchApproveReviewItems = async () => {
-    if (contextNeedsReviewItems.length === 0) return;
-    setBatchApproving(true);
-    try {
-      await onBatchMarkReviewed(
-        contextNeedsReviewItems
-          .filter((i) => Boolean(i.reviewModule))
-          .map((i) => ({
-            module: i.reviewModule!,
-            submissionId: i.rawSubmissionId,
-          }))
-      );
-      onNotify(
-        `Đã duyệt nhanh ${contextNeedsReviewItems.length} bài máy chấm điểm!`,
-        'success'
-      );
-    } catch (err) {
-      onNotify(
-        err instanceof Error ? err.message : 'Không thể duyệt hàng loạt.',
-        'error'
-      );
-    } finally {
-      setBatchApproving(false);
     }
   };
 
@@ -1205,6 +1152,14 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
             }
             onSaveVocabCard={onSaveVocabCard}
             onQuestionsScriptsUpdated={onQuestionsScriptsUpdated}
+            onOpenErrorBankForStudent={
+              onOpenErrorBankForStudent
+                ? (sid, qIds) => {
+                    setSelectedExamSubmissionId(null);
+                    onOpenErrorBankForStudent(sid, qIds);
+                  }
+                : undefined
+            }
             onReloadWorkspace={onRefresh}
             onNotify={(m) => onNotify(m)}
           />
@@ -1300,7 +1255,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
                 type="button"
                 onClick={() => {
                   onClearFilters();
-                  setStatusTab('needs_action');
+                  setStatusTab('needs_manual_grading');
                   setSkillFilter('all');
                   setSelectedStudentId(null);
                 }}
@@ -1320,7 +1275,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
                   <span>
                     Có{' '}
                     <span className="text-rose-600">
-                      {contextNeedsActionItems.length} bài cần thầy/cô xử lý
+                      {contextNeedsActionItems.length} bài cần thầy/cô chấm tay
                     </span>
                     :
                   </span>
@@ -1364,22 +1319,6 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
                   ) : null}
                 </div>
               </div>
-
-              {contextNeedsReviewItems.length > 0 ? (
-                <button
-                  type="button"
-                  disabled={batchApproving}
-                  onClick={() => void handleBatchApproveReviewItems()}
-                  className="shrink-0 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold shadow-2xs transition-colors"
-                >
-                  <CheckCheck className="w-4 h-4" />
-                  <span>
-                    {batchApproving
-                      ? 'Đang duyệt...'
-                      : `Duyệt nhanh tất cả bài trắc nghiệm đã xem (${contextNeedsReviewItems.length})`}
-                  </span>
-                </button>
-              ) : null}
             </div>
           ) : null}
 
@@ -1393,19 +1332,14 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
                   onChange={setStatusTab}
                   items={[
                     {
-                      id: 'needs_action' as const,
-                      label: 'Cần xử lý ngay',
-                      badge: tier1Counts.needs_action,
-                    },
-                    {
                       id: 'needs_manual_grading' as const,
-                      label: 'Chưa chấm tay',
+                      label: '✍️ Chưa chấm',
                       badge: tier1Counts.needs_manual_grading,
                     },
                     {
-                      id: 'needs_teacher_review' as const,
-                      label: 'Mới nộp · Chưa duyệt',
-                      badge: tier1Counts.needs_teacher_review,
+                      id: 'auto_graded' as const,
+                      label: '📊 Nhật ký Bài nộp Trắc nghiệm (Máy đã chấm)',
+                      badge: tier1Counts.auto_graded,
                     },
                     {
                       id: 'waiting_student_redo' as const,
@@ -1414,7 +1348,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
                     },
                     {
                       id: 'reviewed_completed' as const,
-                      label: 'Đã chấm / Duyệt',
+                      label: 'Đã chấm xong',
                       badge: tier1Counts.reviewed_completed,
                     },
                     {
@@ -1493,18 +1427,55 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
             </div>
           </div>
 
+          {statusTab === 'auto_graded' ? (
+            <div className="rounded-xl bg-sky-50/80 border border-sky-200 px-4 py-2.5 text-xs text-sky-900 flex flex-wrap items-center justify-between gap-2">
+              <span>
+                <b>Máy đã chấm điểm tự động</b> và tự đồng bộ toàn bộ câu sai sang{' '}
+                <b>Kho Câu yếu</b>. Các bài này không nằm trong danh sách nhắc chấm tay.
+              </span>
+              <button
+                type="button"
+                onClick={() => onNavigateTab('error-bank')}
+                className="inline-flex items-center gap-1 font-bold text-indigo-700 hover:underline"
+              >
+                <span>Sang Kho Câu yếu chẩn đoán &amp; giao bổ sung</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          ) : null}
+
           {/* 5. Submission Cards List */}
           {pagedInboxItems.length === 0 ? (
             <div className="bg-white border border-[var(--ux-line)] rounded-2xl p-10 text-center space-y-3 shadow-2xs">
-              <div className="w-11 h-11 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center mx-auto">
-                <Check className="w-5 h-5" />
+              <div className="w-12 h-12 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center mx-auto">
+                {statusTab === 'needs_manual_grading' ? (
+                  <Sparkles className="w-6 h-6" />
+                ) : (
+                  <Check className="w-5 h-5" />
+                )}
               </div>
-              <div className="text-sm font-bold text-slate-900">
-                {statusTab === 'needs_action'
-                  ? 'Tuyệt vời! Hiện không còn bài nào chờ chấm hay chờ duyệt trong bộ lọc này.'
+              <div className="text-sm sm:text-base font-extrabold text-slate-900">
+                {statusTab === 'needs_manual_grading'
+                  ? 'Inbox Zero — Tuyệt vời! Không còn bài nào chờ thầy/cô chấm tay 🎉'
                   : 'Không có bài nộp nào khớp bộ lọc đang chọn.'}
               </div>
-              {statusTab === 'needs_action' && tier1Counts.all > 0 ? (
+              {statusTab === 'needs_manual_grading' ? (
+                <p className="text-xs text-slate-500 max-w-md mx-auto">
+                  Mọi bài tự luận Writing, Speaking, Phòng khám Cấu trúc và Đọc mở rộng đều đã chấm xong. Các bài trắc nghiệm máy chấm nằm gọn ở tab Nhật ký bên cạnh.
+                </p>
+              ) : null}
+              {statusTab === 'needs_manual_grading' && tier1Counts.auto_graded > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStatusTab('auto_graded');
+                    setSkillFilter('all');
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 border border-sky-200 text-xs font-bold text-sky-800"
+                >
+                  <span>Xem {tier1Counts.auto_graded} bài Trắc nghiệm máy đã chấm</span>
+                </button>
+              ) : statusTab === 'needs_manual_grading' && tier1Counts.all > 0 ? (
                 <button
                   type="button"
                   onClick={() => {
@@ -1532,8 +1503,8 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
                     className={`bg-white rounded-2xl border p-4 sm:p-5 transition-all shadow-2xs flex flex-col md:flex-row md:items-center md:justify-between gap-4 ${
                       item.reviewState === 'needs_manual_grading'
                         ? 'border-rose-200/90 hover:border-rose-300'
-                        : item.reviewState === 'needs_teacher_review'
-                          ? 'border-amber-200/90 hover:border-amber-300'
+                        : item.reviewState === 'auto_graded'
+                          ? 'border-sky-200/80 hover:border-sky-300'
                           : 'border-[var(--ux-line)] hover:border-slate-300'
                     }`}
                   >
@@ -1621,7 +1592,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
                           <span>Chấm &amp; Nhận xét ngay</span>
                           <ArrowRight className="w-3.5 h-3.5" />
                         </button>
-                      ) : item.reviewState === 'needs_teacher_review' ? (
+                      ) : item.reviewState === 'auto_graded' ? (
                         <>
                           <button
                             type="button"
@@ -1629,21 +1600,16 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
                             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition-colors"
                           >
                             <Eye className="w-3.5 h-3.5" />
-                            <span>Xem bài &amp; Chữa lỗi</span>
+                            <span>Xem bảng điểm</span>
                           </button>
-                          {item.reviewModule ? (
+                          {onOpenErrorBankForStudent ? (
                             <button
                               type="button"
-                              disabled={reviewingItemId === item.id}
-                              onClick={() => void handleOneClickApproveItem(item)}
-                              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold shadow-2xs transition-colors"
+                              onClick={() => onOpenErrorBankForStudent(item.studentId)}
+                              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 text-xs font-bold transition-colors"
                             >
-                              <Check className="w-3.5 h-3.5" />
-                              <span>
-                                {reviewingItemId === item.id
-                                  ? 'Đang lưu...'
-                                  : 'Đã duyệt'}
-                              </span>
+                              <span>Kho Câu yếu</span>
+                              <ArrowRight className="w-3.5 h-3.5" />
                             </button>
                           ) : null}
                         </>

@@ -28,6 +28,14 @@ import {
   getTagsForPart,
   normalizeAndMigrateLegacyTags,
 } from '../../constants/errorTaxonomy';
+import {
+  buildUnifiedInboxItems,
+  isNeedsTeacherAction,
+} from '../inboxClassifier';
+import {
+  pickNewBoosterQuestionsFromBank,
+  shuffleReadingOptionsForRedo,
+} from '../boosterQuestionPicker';
 
 const assert = {
   equal<T>(actual: T, expected: T, message?: string) {
@@ -511,4 +519,248 @@ runTest('23. Bulk parsers NEVER default missing answer key to A & warn on >=4 co
   assert.equal(getMaxConsecutiveOptionRun(fourA, 'A'), 4);
 });
 
-console.log('\nALL 23 GRADING KEY AUDIT, CONFLICT GUARD & PARSER TESTS PASSED!');
+runTest('24. Inbox classifier isolates manual grading from auto-graded MCQ/Listening Redo', () => {
+  const baseWorkspace = {
+    students: [
+      { id: 'stu-1', name: 'Huy', target_score: 600, access_pin: '1111', created_at: '2026-01-01T00:00:00Z' },
+    ],
+    classes: [],
+    classMembers: [],
+    assignments: [
+      {
+        id: 'asg-mcq',
+        code: 'MCQ-01',
+        title: 'Part 5 Practice',
+        type: 'homework',
+        time_limit_minutes: 15,
+        show_result_immediately: true,
+        student_id: null,
+        created_at: '2026-01-01T00:00:00Z',
+      },
+      {
+        id: 'asg-conflict',
+        code: 'L-KEY-BAD',
+        title: 'Part 2 Key Conflict',
+        type: 'homework',
+        time_limit_minutes: 10,
+        show_result_immediately: true,
+        student_id: null,
+        created_at: '2026-01-01T00:00:00Z',
+      },
+    ],
+    questions: [
+      {
+        id: 'q-p5',
+        assignment_id: 'asg-mcq',
+        order_index: 1,
+        part: 5,
+        source_label: 'Q101',
+        question_text: 'The report ____ tomorrow.',
+        options: { A: 'arrives', B: 'arriving', C: 'arrival', D: 'arrived' },
+        correct_option: 'A',
+        explanation: '',
+      },
+      {
+        id: 'q-p2-bad',
+        assignment_id: 'asg-conflict',
+        order_index: 7,
+        part: 2,
+        source_label: '2022-T1-Q7',
+        question_text: 'Why was the meeting canceled?',
+        audio_script: "Why was the meeting canceled?\n(A) Room 206.\n(B) Because the manager is out.\n(C) Yes, please.",
+        options: { A: 'Room 206.', B: 'Because the manager is out.', C: 'Yes, please.', D: '' },
+        correct_option: 'A',
+        explanation: '',
+      },
+    ],
+    submissions: [
+      {
+        id: 'sub-mcq',
+        assignment_id: 'asg-mcq',
+        student_id: 'stu-1',
+        started_at: '2026-01-02T00:00:00Z',
+        submitted_at: '2026-01-02T00:10:00Z',
+        total_seconds: 600,
+        score_correct: 0,
+        score_total: 1,
+        tab_switch_count: 0,
+        time_log_by_part: {},
+        status: 'submitted',
+      },
+      {
+        id: 'sub-conflict',
+        assignment_id: 'asg-conflict',
+        student_id: 'stu-1',
+        started_at: '2026-01-02T01:00:00Z',
+        submitted_at: '2026-01-02T01:05:00Z',
+        total_seconds: 300,
+        score_correct: 0,
+        score_total: 1,
+        tab_switch_count: 0,
+        time_log_by_part: {},
+        status: 'submitted',
+      },
+    ],
+    submissionAnswers: [
+      {
+        id: 'sa-1',
+        submission_id: 'sub-mcq',
+        question_id: 'q-p5',
+        selected_option: 'B',
+        initial_option: 'B',
+        is_correct: false,
+        is_lucky_guess: false,
+        time_spent_seconds: 20,
+        answer_change_count: 0,
+        audio_replay_count: 0,
+      },
+      {
+        id: 'sa-2',
+        submission_id: 'sub-conflict',
+        question_id: 'q-p2-bad',
+        selected_option: 'B',
+        initial_option: 'B',
+        is_correct: false,
+        is_lucky_guess: false,
+        time_spent_seconds: 0,
+        answer_change_count: 0,
+        audio_replay_count: 0,
+      },
+    ],
+    errorBank: [],
+    vocabCards: [],
+    vocabLibrary: [],
+    checkpoints: [],
+    readingBooks: [],
+    readingSections: [],
+    readingActivities: [],
+    readingSubmissions: [],
+  } as any;
+
+  const items = buildUnifiedInboxItems({
+    workspace: baseWorkspace,
+    writingTasks: [
+      {
+        id: 'wt-1',
+        teacher_id: 't1',
+        title: 'Task 2 Essay',
+        prompt_text: 'Discuss both views.',
+        task_type: 'task2',
+        track: 'ielts',
+        band_target: '6.5',
+        status: 'published',
+        target_class_ids: [],
+        assigned_student_ids: [],
+        created_at: '2026-01-01T00:00:00Z',
+      } as any,
+    ],
+    writingSubs: [
+      {
+        id: 'ws-1',
+        task_id: 'wt-1',
+        student_id: 'stu-1',
+        workflow_status: 'submitted_pending',
+        draft1_text: 'Sample essay paragraph here.',
+        draft1_word_count: 25,
+        draft1_submitted_at: '2026-01-02T02:00:00Z',
+        updated_at: '2026-01-02T02:00:00Z',
+      } as any,
+    ],
+    clinics: [],
+    clinicSubs: [],
+    speakingTasks: [],
+    speakingSubs: [],
+    speedTasks: [],
+    speedAttempts: [],
+    listeningRedos: [],
+    localReviewedMap: {},
+  });
+
+  const mcqItem = items.find((i) => i.rawSubmissionId === 'sub-mcq');
+  const conflictItem = items.find((i) => i.rawSubmissionId === 'sub-conflict');
+  const writingItem = items.find((i) => i.rawSubmissionId === 'ws-1');
+
+  assert.equal(mcqItem?.reviewState, 'auto_graded');
+  assert.equal(isNeedsTeacherAction(mcqItem!.reviewState), false);
+  assert.equal(conflictItem?.reviewState, 'needs_manual_grading');
+  assert.equal(isNeedsTeacherAction(conflictItem!.reviewState), true);
+  assert.equal(writingItem?.reviewState, 'needs_manual_grading');
+  assert.equal(items.filter((i) => isNeedsTeacherAction(i.reviewState)).length, 2);
+});
+
+runTest('25. shuffleReadingOptionsForRedo preserves exact correct option text at new key', () => {
+  const shuffled = shuffleReadingOptionsForRedo(
+    {
+      part: 5,
+      source_label: 'Q105',
+      question_text: 'The new director will ____ the budget next week.',
+      options: {
+        A: 'review',
+        B: 'reviews',
+        C: 'reviewing',
+        D: 'reviewer',
+      },
+      correct_option: 'A',
+      explanation: 'Modal will + V_inf',
+    },
+    1,
+    true
+  );
+
+  assert.equal(shuffled.options[shuffled.correct_option], 'review');
+  assert.ok(shuffled.correct_option !== 'A', 'Shuffled key should move off original slot A');
+});
+
+runTest('26. pickNewBoosterQuestionsFromBank strictly excludes previously attempted questions', () => {
+  const allQuestions: any[] = [
+    {
+      id: 'q-old-id',
+      assignment_id: 'a1',
+      order_index: 1,
+      part: 5,
+      source_label: '2022-T1-Q101',
+      question_text: 'Old question the student already answered.',
+      options: { A: 'a', B: 'b', C: 'c', D: 'd' },
+      correct_option: 'A',
+      explanation: '',
+    },
+    {
+      id: 'q-dup-stem',
+      assignment_id: 'a2',
+      order_index: 2,
+      part: 5,
+      source_label: 'Other-Source',
+      question_text: 'Old question the student already answered.',
+      options: { A: 'a', B: 'b', C: 'c', D: 'd' },
+      correct_option: 'A',
+      explanation: '',
+    },
+    {
+      id: 'q-fresh-1',
+      assignment_id: 'a2',
+      order_index: 3,
+      part: 5,
+      source_label: '2022-T2-Q105',
+      question_text: 'Brand new Part 5 suffix question about adjective placement.',
+      options: { A: 'effective', B: 'effectively', C: 'effect', D: 'effectiveness' },
+      correct_option: 'B',
+      explanation: 'Need adverb to modify verb',
+    },
+  ];
+
+  const picked = pickNewBoosterQuestionsFromBank({
+    studentId: 'stu-1',
+    targetPart: 5,
+    targetTag: 'word_form',
+    allQuestions,
+    studentSubmissions: [{ id: 'sub-1', student_id: 'stu-1' } as any],
+    studentSubmissionAnswers: [{ id: 'sa-1', submission_id: 'sub-1', question_id: 'q-old-id' } as any],
+    studentErrorBank: [],
+    limit: 5,
+  });
+
+  assert.equal(picked.matched.length, 1);
+  assert.equal(picked.matched[0].id, 'q-fresh-1');
+});
+
+console.log('\nALL 26 GRADING, INBOX SEPARATION, REDO & BOOSTER TESTS PASSED!');
