@@ -27,6 +27,7 @@ import {
   ReadingSubmissionRecord,
   ShortAnswerPayload,
   ShortAnswerStudentResponse,
+  StudentFeedbackNotificationRecord,
   StudentReadingBookDetailPayload,
   StudentReadingBookSummary,
   StudentRecord,
@@ -40,6 +41,10 @@ import {
   isSubmissionRedoPendingForStudent,
   isSubmissionRedoResubmitted,
 } from '../../utils/readingFeedbackCodec';
+import {
+  extractReadingFeedbackPreview,
+} from '../../services/modules/feedbackReceiptService';
+import { FeedbackReadTracker } from '../student/FeedbackReadTracker';
 import { QuickAddVocabDraft, QuickAddVocabModal } from '../vocab/QuickAddVocabModal';
 import { StudentProposeVocabModal } from '../vocab/StudentProposeVocabModal';
 import { ReadingActivityRenderer } from './ReadingActivityRenderer';
@@ -55,6 +60,10 @@ interface StudentReadingTabProps {
   pin: string;
   isPreviewMode?: boolean;
   initialBookId?: string | null;
+  initialSectionId?: string | null;
+  focusFeedbackToken?: number;
+  feedbackNotifications?: StudentFeedbackNotificationRecord[];
+  onFeedbackReceiptUpdated?: (record: StudentFeedbackNotificationRecord) => void;
   vocabCards: VocabCardRecord[];
   onVocabCardSaved?: (card: VocabCardRecord) => void;
   onNotify?: (msg: string, type?: 'success' | 'info' | 'error') => void;
@@ -74,6 +83,10 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
   pin,
   isPreviewMode = false,
   initialBookId = null,
+  initialSectionId = null,
+  focusFeedbackToken = 0,
+  feedbackNotifications = [],
+  onFeedbackReceiptUpdated,
   vocabCards,
   onVocabCardSaved,
   onNotify,
@@ -84,7 +97,10 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
   const [bookDetail, setBookDetail] = useState<StudentReadingBookDetailPayload | null>(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
 
-  const [activeSectionId, setActiveSectionId] = useState<string | null>(null);
+  const [activeSectionId, setActiveSectionId] = useState<string | null>(initialSectionId);
+  const feedbackBoxRef = useRef<HTMLDivElement | null>(null);
+  const [highlightFeedbackRing, setHighlightFeedbackRing] = useState(false);
+  const lastAppliedFocusTokenRef = useRef<number>(0);
   const [draftAnswersBySec, setDraftAnswersBySec] = useState<
     Record<string, Record<string, ReadingStudentActivityAnswer>>
   >({});
@@ -193,6 +209,13 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
         setDraftAnswersBySec((prev) => ({ ...prev, ...initialDrafts }));
 
         if (!preserveActiveSec) {
+          const matchedDeepSec = initialSectionId
+            ? detail.sections.find(
+                (s) =>
+                  s.id === initialSectionId ||
+                  s.title.toLowerCase() === initialSectionId.toLowerCase()
+              )
+            : undefined;
           const firstUnlocked =
             detail.sections.find((s) => s.is_unlocked || isPreviewMode) ??
             detail.sections[0];
@@ -212,7 +235,9 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
           const firstTodo = detail.sections.find(
             (s) => (s.is_unlocked || isPreviewMode) && !submittedIds.has(s.id)
           );
-          setActiveSectionId((firstRedo ?? firstTodo ?? firstUnlocked)?.id ?? null);
+          setActiveSectionId(
+            (matchedDeepSec ?? firstRedo ?? firstTodo ?? firstUnlocked)?.id ?? null
+          );
         }
       } catch (err) {
         onNotify?.(
@@ -224,8 +249,14 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
         setLoadingDetail(false);
       }
     },
-    [pin, isPreviewMode, student.id, onNotify]
+    [pin, isPreviewMode, student.id, initialSectionId, onNotify]
   );
+
+  useEffect(() => {
+    if (initialBookId) {
+      setActiveBookId(initialBookId);
+    }
+  }, [initialBookId, focusFeedbackToken]);
 
   useEffect(() => {
     if (activeBookId) {
@@ -234,6 +265,35 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
       setBookDetail(null);
     }
   }, [activeBookId, loadBookDetail]);
+
+  // Deep-link to exact section & scroll smoothly to teacher feedback box when focusFeedbackToken bumps
+  useEffect(() => {
+    if (!bookDetail || focusFeedbackToken <= 0) return;
+    if (initialSectionId) {
+      const target = bookDetail.sections.find(
+        (s) =>
+          s.id === initialSectionId ||
+          s.title.toLowerCase() === initialSectionId.toLowerCase()
+      );
+      if (target && target.id !== activeSectionId) {
+        setActiveSectionId(target.id);
+        return;
+      }
+    }
+    if (lastAppliedFocusTokenRef.current === focusFeedbackToken) return;
+    lastAppliedFocusTokenRef.current = focusFeedbackToken;
+    const t = window.setTimeout(() => {
+      if (feedbackBoxRef.current) {
+        feedbackBoxRef.current.scrollIntoView({
+          behavior: 'smooth',
+          block: 'center',
+        });
+        setHighlightFeedbackRing(true);
+        window.setTimeout(() => setHighlightFeedbackRing(false), 2600);
+      }
+    }, 220);
+    return () => window.clearTimeout(t);
+  }, [bookDetail, focusFeedbackToken, initialSectionId, activeSectionId]);
 
   // Đếm thời gian làm bài trên từng section
   useEffect(() => {
@@ -667,11 +727,23 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                 )}
 
                 <div className="space-y-1.5 min-w-0 flex-1">
-                  {item.book.level ? (
-                    <span className="inline-block px-2 py-0.5 rounded-md bg-indigo-50 border border-indigo-200 text-[11px] font-bold text-indigo-700">
-                      {item.book.level}
-                    </span>
-                  ) : null}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {item.book.level ? (
+                      <span className="inline-block px-2 py-0.5 rounded-md bg-indigo-50 border border-indigo-200 text-[11px] font-bold text-indigo-700">
+                        {item.book.level}
+                      </span>
+                    ) : null}
+                    {feedbackNotifications.some(
+                      (n) =>
+                        n.module_type === 'reading' &&
+                        !n.seen_at &&
+                        n.container_id === item.book.id
+                    ) ? (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-violet-600 text-white text-[11px] font-extrabold shadow-2xs animate-pulse">
+                        💬 Nhận xét mới
+                      </span>
+                    ) : null}
+                  </div>
                   <h3 className="text-lg font-extrabold text-slate-900">
                     {item.book.title}
                   </h3>
@@ -880,7 +952,26 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                       <span className="truncate">{sec.title}</span>
                     </div>
 
-                    {isSubmissionRedoPendingForStudent(sub) ? (
+                    <div className="flex items-center gap-1 shrink-0">
+                      {feedbackNotifications.some(
+                        (n) =>
+                          n.module_type === 'reading' &&
+                          !n.seen_at &&
+                          (n.section_key === sec.id ||
+                            (sub && n.source_id === sub.id))
+                      ) ? (
+                        <span
+                          className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold shrink-0 ${
+                            active
+                              ? 'bg-violet-400 text-white'
+                              : 'bg-violet-600 text-white'
+                          }`}
+                        >
+                          💬 Nhận xét mới
+                        </span>
+                      ) : null}
+
+                      {isSubmissionRedoPendingForStudent(sub) ? (
                       <span
                         className={`px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${
                           active
@@ -933,6 +1024,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                         Đang làm
                       </span>
                     ) : null}
+                    </div>
                   </button>
                 );
               })}
@@ -1062,19 +1154,74 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                 </div>
               ) : null}
 
-              {isSubmittedView && activeSub?.teacher_feedback ? (
-                <div className="p-5 sm:p-6 rounded-2xl bg-[#F4FBF8] border-2 border-[#119C72]/30 flex items-start gap-3.5 shadow-2xs">
-                  <MessageSquareQuote className="w-5 h-5 text-[#119C72] shrink-0 mt-1" />
-                  <div className="space-y-1.5 min-w-0">
-                    <div className="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-[#0E7F5D]">
-                      Nhận xét tổng kết của Thầy/Cô
+              {(() => {
+                const activeNotif = activeSub
+                  ? feedbackNotifications.find(
+                      (n) =>
+                        n.module_type === 'reading' &&
+                        (n.source_id === activeSub.id ||
+                          n.section_key === activeSection.id)
+                    ) ?? null
+                  : null;
+                const extractedNoteSummary = activeSub
+                  ? extractReadingFeedbackPreview(
+                      activeSub.teacher_feedback,
+                      activeSub.teacher_item_notes as Record<string, unknown>
+                    )
+                  : '';
+                const hasTeacherFeedbackBox =
+                  isSubmittedView &&
+                  Boolean(activeSub) &&
+                  (Boolean(activeSub?.teacher_feedback?.trim()) ||
+                    Boolean(extractedNoteSummary) ||
+                    Boolean(activeNotif));
+                if (!hasTeacherFeedbackBox || !activeSub) return null;
+
+                return (
+                  <div
+                    ref={feedbackBoxRef}
+                    data-testid="reading-teacher-feedback-box"
+                    className={`p-5 sm:p-6 rounded-2xl bg-[#F4FBF8] border-2 transition-all duration-500 shadow-2xs ${
+                      highlightFeedbackRing
+                        ? 'border-violet-500 ring-4 ring-violet-400/35'
+                        : 'border-[#119C72]/30'
+                    }`}
+                  >
+                    <div className="flex items-start gap-3.5">
+                      <MessageSquareQuote className="w-5 h-5 text-[#119C72] shrink-0 mt-1" />
+                      <div className="space-y-1.5 min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-[#0E7F5D]">
+                            {activeSub.teacher_feedback?.trim()
+                              ? 'Nhận xét tổng kết của Thầy/Cô'
+                              : 'Nhận xét từ Thầy/Cô cho bài làm này'}
+                          </span>
+                          {activeNotif && !activeNotif.seen_at ? (
+                            <span className="px-2 py-0.5 rounded-full bg-violet-600 text-white text-[10px] font-extrabold">
+                              💬 Mới
+                            </span>
+                          ) : null}
+                        </div>
+                        <p className="text-[16.5px] sm:text-[18px] leading-[1.7] text-[#16151B] whitespace-pre-line font-medium">
+                          {activeSub.teacher_feedback?.trim() ||
+                            extractedNoteSummary ||
+                            activeNotif?.summary_preview}
+                        </p>
+
+                        <FeedbackReadTracker
+                          studentId={student.id}
+                          moduleType="reading"
+                          sourceId={activeSub.id}
+                          notification={activeNotif}
+                          isPreviewMode={isPreviewMode}
+                          onUpdated={onFeedbackReceiptUpdated}
+                          onNotify={onNotify}
+                        />
+                      </div>
                     </div>
-                    <p className="text-[16.5px] sm:text-[18px] leading-[1.7] text-[#16151B] whitespace-pre-line font-medium">
-                      {activeSub.teacher_feedback}
-                    </p>
                   </div>
-                </div>
-              ) : null}
+                );
+              })()}
 
               {/* #058 Reading Progress Card + #220 Selection Highlighter Tooltip */}
               <LucianSelectionTooltip

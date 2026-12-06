@@ -24,6 +24,7 @@ import {
   SpeakingSubmissionRecord,
 } from '../../types';
 import { speakingService } from '../../services/modules/speakingService';
+import { FeedbackReadTracker } from '../student/FeedbackReadTracker';
 import {
   BASE64_SPEAKING_BLOCK_MESSAGE,
   detectSpeakingSourceType,
@@ -793,6 +794,15 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
                     </p>
                   </div>
                 ) : null}
+                <div className="md:col-span-2">
+                  <FeedbackReadTracker
+                    studentId={student.id}
+                    moduleType="speaking"
+                    sourceId={sub.id}
+                    isPreviewMode={isPreviewMode}
+                    onNotify={onNotify}
+                  />
+                </div>
               </div>
             ) : null}
           </div>

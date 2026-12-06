@@ -19,6 +19,7 @@ import type {
 } from '../../../types';
 import { ISSUE_CATEGORY_META, ISSUE_MODULE_LABELS } from '../../../types';
 import { issueReportService } from '../../../services/modules/issueReportService';
+import { feedbackReceiptService } from '../../../services/modules/feedbackReceiptService';
 
 interface TeacherIssueReportsPanelProps {
   classes: ClassRecord[];
@@ -195,6 +196,21 @@ export const TeacherIssueReportsPanel: React.FC<TeacherIssueReportsPanelProps> =
       });
       const nextList = reports.map((item) => (item.id === updated.id ? updated : item));
       setReports(nextList);
+      if (updated.student_id && (replyText || nextStatus === 'resolved')) {
+        void feedbackReceiptService
+          .notifyStudentOfTeacherFeedback({
+            studentId: updated.student_id,
+            moduleType: 'issue_report',
+            sourceId: updated.id,
+            containerId: updated.container_id ?? null,
+            sectionKey: updated.module_type,
+            title: `Phản hồi báo lỗi · ${updated.container_title}`,
+            summaryPreview:
+              replyText || 'Thầy/cô đã kiểm tra và xử lý câu hỏi em báo lỗi.',
+            requiresRedo: false,
+          })
+          .catch(() => {});
+      }
       onOpenCountChange?.(nextList.filter((r) => r.status === 'open').length);
       onNotify?.(
         nextStatus === 'resolved'

@@ -17,6 +17,7 @@ import {
   LayoutGrid,
   List,
   LogOut,
+  MessageSquareHeart,
   Mic,
   PlayCircle,
   RefreshCw,
@@ -42,6 +43,7 @@ import { speedReadingService } from '../../services/modules/speedReadingService'
 import { issueReportService } from '../../services/modules/issueReportService';
 import { listeningRedoService } from '../../services/modules/listeningRedoService';
 import { errorRedoService } from '../../services/modules/errorRedoService';
+import { feedbackReceiptService } from '../../services/modules/feedbackReceiptService';
 import {
   ASSIGNMENT_TYPE_LABELS,
   AssignmentTrack,
@@ -54,6 +56,7 @@ import {
   QuestionIssueReportRecord,
   SpeedReadingAttemptRecord,
   SpeedReadingTaskRecord,
+  StudentFeedbackNotificationRecord,
   StudentHubAssignmentItem,
   StudentHubPayload,
   StudentReadingBookSummary,
@@ -132,6 +135,7 @@ const StudentTargetedRedoPlayer = React.lazy(() =>
 );
 import { StudentDailyReflexCards } from './StudentDailyReflexCards';
 import { StudentCockpitSidebar } from './StudentCockpitSidebar';
+import { StudentFeedbackBell } from './StudentFeedbackBell';
 import { MilestoneRoadmapCard } from '../MilestoneRoadmapCard';
 import type { StudentGoalTrackItem } from './StudentGoalProgressCard';
 
@@ -374,6 +378,13 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     null
   );
   const [readingFocusBookId, setReadingFocusBookId] = useState<string | null>(bookId);
+  const [readingFocusSectionId, setReadingFocusSectionId] = useState<string | null>(null);
+  const [readingFocusFeedbackToken, setReadingFocusFeedbackToken] = useState<number>(0);
+  const [feedbackNotifications, setFeedbackNotifications] = useState<
+    StudentFeedbackNotificationRecord[]
+  >([]);
+  const [liveFeedbackToast, setLiveFeedbackToast] =
+    useState<StudentFeedbackNotificationRecord | null>(null);
   const [srsFocusWords, setSrsFocusWords] = useState<string[] | null>(null);
   const [weaknessProfile, setWeaknessProfile] =
     useState<StudentWeaknessProfilePayload | null>(null);
@@ -429,9 +440,12 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         stuId ? issueReportService.listStudentReports(stuId) : Promise.resolve([]),
         stuId ? listeningRedoService.fetchStudentRedos(stuId) : Promise.resolve([]),
         stuId ? errorRedoService.fetchStudentTasks(stuId) : Promise.resolve([]),
+        stuId
+          ? feedbackReceiptService.fetchStudentFeedbackNotifications(stuId)
+          : Promise.resolve([]),
       ]);
 
-      const [writingRes, clinicRes, speakingRes, speedRes, readingRes, issueRes, lrRes, erRes] = results;
+      const [writingRes, clinicRes, speakingRes, speedRes, readingRes, issueRes, lrRes, erRes, notifRes] = results;
 
       if (writingRes.status === 'fulfilled' && writingRes.value) {
         setWritingTasks(Array.isArray(writingRes.value.tasks) ? writingRes.value.tasks : []);
@@ -505,8 +519,39 @@ export const StudentHub: React.FC<StudentHubProps> = ({
       } else {
         setErrorRedos([]);
       }
+
+      if (notifRes.status === 'fulfilled' && Array.isArray(notifRes.value)) {
+        setFeedbackNotifications(notifRes.value);
+      } else {
+        setFeedbackNotifications([]);
+      }
     },
     [isPreviewMode]
+  );
+
+  // Realtime listener for 2-way Teacher Feedback notifications & Read Receipts
+  useEffect(() => {
+    const stuId = hubData?.student.id;
+    if (!stuId) return;
+    const unsub = feedbackReceiptService.subscribeStudentNotifications(
+      stuId,
+      (payload) => {
+        void feedbackReceiptService
+          .fetchStudentFeedbackNotifications(stuId)
+          .then((rows) => setFeedbackNotifications(rows))
+          .catch(() => {});
+        const row = payload?.row;
+        if (row && !row.seen_at) {
+          setLiveFeedbackToast(row);
+        }
+      }
+    );
+    return unsub;
+  }, [hubData?.student.id]);
+
+  const unreadFeedbacks = useMemo(
+    () => feedbackNotifications.filter((n) => !n.seen_at),
+    [feedbackNotifications]
   );
 
   const loadWeaknessProfile = useCallback(
@@ -699,6 +744,62 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     }
     return map;
   }, [publishedAssignments]);
+
+  const handleOpenFeedbackNotification = useCallback(
+    (notif: StudentFeedbackNotificationRecord) => {
+      if (notif.module_type === 'reading') {
+        if (notif.container_id) {
+          setReadingFocusBookId(notif.container_id);
+        }
+        setReadingFocusSectionId(notif.section_key ?? null);
+        setReadingFocusFeedbackToken((t) => t + 1);
+        setActiveTab('reading');
+        return;
+      }
+      if (notif.module_type === 'writing') {
+        setWritingInitialSection('essays');
+        setWritingInitialClinicId(null);
+        setActiveTab('writing');
+        return;
+      }
+      if (notif.module_type === 'structure_clinic') {
+        setWritingInitialSection('clinic');
+        setWritingInitialClinicId(notif.container_id ?? notif.source_id);
+        setActiveTab('writing');
+        return;
+      }
+      if (notif.module_type === 'speaking') {
+        setActiveTab('speaking');
+        return;
+      }
+      if (notif.module_type === 'error_redo') {
+        const match =
+          errorRedos.find(
+            (r) => r.id === notif.source_id || r.id === notif.container_id
+          ) ?? null;
+        if (match) {
+          setActiveErrorRedo(match);
+        } else {
+          setActiveTab('assignments');
+        }
+        return;
+      }
+      if (notif.module_type === 'exam') {
+        const matchedAsg = publishedAssignments.find(
+          (a) =>
+            a.id === notif.container_id ||
+            a.code === notif.section_key ||
+            a.latest_submission?.id === notif.source_id
+        );
+        if (matchedAsg) {
+          onOpenExam(matchedAsg.code, { preview: isPreviewMode });
+          return;
+        }
+      }
+      setActiveTab('assignments');
+    },
+    [errorRedos, publishedAssignments, onOpenExam, isPreviewMode]
+  );
 
   const enrolledClassIdSet = useMemo(
     () => new Set((hubData?.classes ?? []).map((c) => c.id)),
@@ -1144,6 +1245,67 @@ export const StudentHub: React.FC<StudentHubProps> = ({
       }
     > = [];
 
+    // 0. 2-way Teacher Feedback Notifications (Reading, Writing, Clinic, Speaking, Exam, Issue)
+    for (const n of feedbackNotifications) {
+      const isUnread = !n.seen_at;
+      const cats: Array<'all' | 'redo' | 'exam' | 'writing' | 'speaking'> =
+        n.module_type === 'writing' || n.module_type === 'structure_clinic'
+          ? n.requires_redo
+            ? ['writing', 'redo']
+            : ['writing']
+          : n.module_type === 'speaking'
+            ? n.requires_redo
+              ? ['speaking', 'redo']
+              : ['speaking']
+            : n.module_type === 'exam' || n.module_type === 'error_redo'
+              ? n.requires_redo
+                ? ['exam', 'redo']
+                : ['exam']
+              : n.requires_redo
+                ? ['all', 'redo']
+                : ['all'];
+
+      const moduleSubtitle =
+        n.module_type === 'reading'
+          ? 'Đọc mở rộng'
+          : n.module_type === 'writing'
+            ? 'IELTS Writing'
+            : n.module_type === 'structure_clinic'
+              ? 'Phòng khám Cấu trúc'
+              : n.module_type === 'speaking'
+                ? 'Speaking'
+                : n.module_type === 'error_redo'
+                  ? 'Làm lại câu yếu'
+                  : n.module_type === 'issue_report'
+                    ? 'Phản hồi báo lỗi'
+                    : 'Bài thi / BTVN';
+
+      items.push({
+        id: `tl-notif-${n.id}`,
+        categories: cats,
+        title: n.title,
+        subtitle: moduleSubtitle,
+        timestamp: new Date(n.sent_at).toLocaleDateString('vi-VN'),
+        badge: isUnread
+          ? '💬 Mới chưa xem'
+          : n.student_reaction === 'understood'
+            ? '✓ Đã hiểu'
+            : n.student_reaction === 'has_question'
+              ? '❓ Đã hỏi thêm'
+              : 'Đã xem',
+        badgeClass: isUnread
+          ? 'bg-violet-600 border-violet-600 text-white'
+          : n.student_reaction === 'understood'
+            ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+            : 'bg-white border-slate-200 text-slate-600',
+        isNew: isUnread,
+        note: n.summary_preview || null,
+        actionLabel: 'Mở xem ngay',
+        onAction: () => handleOpenFeedbackNotification(n),
+        sortIso: n.sent_at,
+      });
+    }
+
     for (const a of publishedAssignments) {
       const sub = a.latest_submission;
       if (!sub) continue;
@@ -1302,6 +1464,8 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     structureClinics,
     speakingTasks,
     studentIssueReports,
+    feedbackNotifications,
+    handleOpenFeedbackNotification,
     onOpenExam,
     isPreviewMode,
   ]);
@@ -1761,15 +1925,24 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         title={hubData.student.name}
         subtitle={`Ôn ${dueVocabCount} từ · Cần làm ${todoTasksCount} bài`}
         headerActionsSlot={
-          <button
-            type="button"
-            onClick={handleRefreshHub}
-            disabled={loading}
-            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl border border-[var(--ux-line-2)] text-[var(--ux-ink)] hover:bg-[var(--ux-surface-2)]"
-            aria-label="Làm mới dữ liệu"
-          >
-            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-          </button>
+          <div className="flex items-center gap-1.5">
+            <StudentFeedbackBell
+              notifications={feedbackNotifications}
+              toastNotification={liveFeedbackToast}
+              onDismissToast={() => setLiveFeedbackToast(null)}
+              onOpenNotification={handleOpenFeedbackNotification}
+              compact
+            />
+            <button
+              type="button"
+              onClick={handleRefreshHub}
+              disabled={loading}
+              className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl border border-[var(--ux-line-2)] text-[var(--ux-ink)] hover:bg-[var(--ux-surface-2)]"
+              aria-label="Làm mới dữ liệu"
+            >
+              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+            </button>
+          </div>
         }
         topSlot={accountHeaderSlot}
         items={accountMenuItems.map((it): LucianMobileHeaderItem => ({
@@ -1828,8 +2001,15 @@ export const StudentHub: React.FC<StudentHubProps> = ({
             <div />
           )}
 
-          {/* Right: A-/A+ Font Stepper + Subtle Refresh + Single Account Menu */}
+          {/* Right: Feedback Bell + A-/A+ Font Stepper + Subtle Refresh + Single Account Menu */}
           <div className="flex items-center gap-2 shrink-0">
+            <StudentFeedbackBell
+              notifications={feedbackNotifications}
+              toastNotification={liveFeedbackToast}
+              onDismissToast={() => setLiveFeedbackToast(null)}
+              onOpenNotification={handleOpenFeedbackNotification}
+            />
+
             <StudentFontScaleControl stepperOnly />
 
             <button
@@ -2407,8 +2587,56 @@ export const StudentHub: React.FC<StudentHubProps> = ({
 
               {/* 2-Column Asymmetric Focus Cockpit */}
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 items-start">
-                {/* Left Column (8/12): Focused Task Feed + 2 Daily Reflex Cards */}
+                {/* Left Column (8/12): Unread Feedback Banner + Focused Task Feed + 2 Daily Reflex Cards */}
                 <div className="lg:col-span-8 space-y-6 min-w-0">
+                  {unreadFeedbacks.length > 0 ? (
+                    <div
+                      data-testid="student-unread-feedback-banner"
+                      className="rounded-2xl bg-gradient-to-r from-violet-50 via-indigo-50 to-white border-2 border-violet-300 p-4 sm:p-5 shadow-xs space-y-3"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 text-xs sm:text-sm font-extrabold text-violet-950">
+                          <span className="w-7 h-7 rounded-xl bg-violet-600 text-white inline-flex items-center justify-center shrink-0">
+                            <MessageSquareHeart className="w-4 h-4" />
+                          </span>
+                          <span>
+                            💬 Nhận xét mới từ Thầy/Cô chưa đọc ({unreadFeedbacks.length})
+                          </span>
+                        </div>
+                        <span className="text-[11px] font-bold text-violet-700">
+                          Bấm để nhảy thẳng tới lời sửa chi tiết
+                        </span>
+                      </div>
+                      <div className="space-y-2">
+                        {unreadFeedbacks.slice(0, 3).map((nf) => (
+                          <div
+                            key={nf.id}
+                            className="rounded-xl bg-white/95 border border-violet-200/90 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-3"
+                          >
+                            <div className="min-w-0 flex-1 space-y-0.5">
+                              <div className="text-xs sm:text-sm font-extrabold text-slate-900 truncate">
+                                {nf.title}
+                              </div>
+                              {nf.summary_preview ? (
+                                <p className="text-xs text-slate-600 line-clamp-1">
+                                  “{nf.summary_preview}”
+                                </p>
+                              ) : null}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => handleOpenFeedbackNotification(nf)}
+                              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-extrabold shadow-2xs shrink-0 transition-colors"
+                            >
+                              <span>Mở xem lời phê</span>
+                              <ArrowRight className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
+
                   {/* Top Filter Bar + List/Kanban Toggle */}
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="flex flex-wrap items-center gap-2.5">
@@ -2704,6 +2932,17 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                 pin={activePin}
                 isPreviewMode={isPreviewMode}
                 initialBookId={readingFocusBookId}
+                initialSectionId={readingFocusSectionId}
+                focusFeedbackToken={readingFocusFeedbackToken}
+                feedbackNotifications={feedbackNotifications}
+                onFeedbackReceiptUpdated={(updated) =>
+                  setFeedbackNotifications((prev) => {
+                    const exists = prev.some((p) => p.id === updated.id);
+                    return exists
+                      ? prev.map((p) => (p.id === updated.id ? updated : p))
+                      : [updated, ...prev];
+                  })
+                }
                 vocabCards={hubData.vocab_cards}
                 onVocabCardSaved={(savedCard) =>
                   setHubData((prev) => {

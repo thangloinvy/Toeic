@@ -1,4 +1,8 @@
 import { DEMO_TEACHER_ACCOUNT, INITIAL_DEMO_SNAPSHOT } from '../data/demoSeed';
+import {
+  buildDay02DemoBundle,
+  DAY02_FOLDER_NAME,
+} from '../data/day02HuySeed';
 import { buildEllisIslandSeedBundle } from '../data/ellisIslandSeed';
 import { ParsedReadingBookDraft } from '../utils/readingBulkParser';
 import {
@@ -229,6 +233,90 @@ function hydrateDemoErrorBank(rawErrors: ErrorBankRecord[]): ErrorBankRecord[] {
   });
 }
 
+function hydrateDay02ForSnapshot(snap: WorkspaceSnapshot): WorkspaceSnapshot {
+  const huyStudent = snap.students.find((s) =>
+    s.name.trim().toLowerCase().includes('huy')
+  );
+  const huyId = huyStudent?.id ?? 'stu-02';
+  const bundle = buildDay02DemoBundle(huyId);
+
+  const folders = [...(snap.folders ?? [])];
+  let day02Folder = folders.find(
+    (f) => f.name.trim().toLowerCase() === DAY02_FOLDER_NAME.toLowerCase()
+  );
+  if (!day02Folder) {
+    day02Folder = bundle.folder;
+    folders.push(day02Folder);
+  }
+
+  const assignments = [...(snap.assignments ?? [])];
+  const questions = [...(snap.questions ?? [])];
+  const existingCodes = new Set(
+    assignments.map((a) => a.code.trim().toUpperCase())
+  );
+
+  for (const pkg of bundle.assignments) {
+    const codeUpper = pkg.code.trim().toUpperCase();
+    if (!existingCodes.has(codeUpper)) {
+      assignments.push({ ...pkg, folder_id: day02Folder.id });
+      const existingQIds = new Set(questions.map((q) => q.id));
+      for (const q of bundle.questions.filter((item) => item.assignment_id === pkg.id)) {
+        if (!existingQIds.has(q.id)) {
+          questions.push(q);
+        }
+      }
+    }
+  }
+
+  const vocabLibrary = [...(snap.vocabLibrary ?? [])];
+  const libByNorm = new Map(
+    vocabLibrary.map((v) => [v.word_normalized || v.word.trim().toLowerCase(), v])
+  );
+  for (const lv of bundle.vocabLibrary) {
+    const normKey = lv.word_normalized || lv.word.trim().toLowerCase();
+    if (!libByNorm.has(normKey)) {
+      vocabLibrary.push(lv);
+      libByNorm.set(normKey, lv);
+    }
+  }
+
+  const vocabCards = [...(snap.vocabCards ?? [])];
+  const huyWordSet = new Set(
+    vocabCards
+      .filter((c) => c.student_id === huyId)
+      .map((c) => c.word.trim().toLowerCase())
+  );
+  for (const vc of bundle.vocabCards) {
+    const norm = vc.word.trim().toLowerCase();
+    if (!huyWordSet.has(norm)) {
+      const lib = libByNorm.get(norm);
+      vocabCards.push({
+        ...vc,
+        library_id: lib?.id ?? vc.library_id,
+      });
+      huyWordSet.add(norm);
+    }
+  }
+
+  const readingSections = (snap.readingSections ?? []).map((sec) => {
+    const titleLower = sec.title.trim().toLowerCase();
+    if (titleLower === 'chapter 1' || titleLower === 'chapter 2') {
+      return { ...sec, is_unlocked: true };
+    }
+    return sec;
+  });
+
+  return {
+    ...snap,
+    folders,
+    assignments,
+    questions,
+    vocabLibrary,
+    vocabCards,
+    readingSections,
+  };
+}
+
 export function loadDemoSnapshot(): WorkspaceSnapshot {
   try {
     const raw = localStorage.getItem(DEMO_STORE_KEY);
@@ -254,7 +342,7 @@ export function loadDemoSnapshot(): WorkspaceSnapshot {
       Array.isArray(parsed.vocabCards) ? parsed.vocabCards : [],
       Array.isArray(parsed.vocabLibrary) ? parsed.vocabLibrary : undefined
     );
-    return {
+    return hydrateDay02ForSnapshot({
       students: parsed.students,
       checkpoints: Array.isArray(parsed.checkpoints) ? parsed.checkpoints : [],
       studentScoreCheckpoints: Array.isArray(parsed.studentScoreCheckpoints)
@@ -299,7 +387,7 @@ export function loadDemoSnapshot(): WorkspaceSnapshot {
       classMembers: Array.isArray(parsed.classMembers)
         ? parsed.classMembers
         : structuredClone(INITIAL_DEMO_SNAPSHOT.classMembers ?? []),
-    };
+    });
   } catch {
     const fallback = structuredClone(INITIAL_DEMO_SNAPSHOT);
     const hydrated = hydrateDemoVocabAndLibrary(fallback.vocabCards, fallback.vocabLibrary);

@@ -48,6 +48,7 @@ import {
   buildClinicZaloInviteMessage,
   structureClinicService,
 } from '../../../services/modules/structureClinicService';
+import { feedbackReceiptService } from '../../../services/modules/feedbackReceiptService';
 import {
   DUE_DATE_PRESETS,
   computeDueDateLocalValue,
@@ -637,6 +638,26 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
       setSubmissions((prev) =>
         prev.map((s) => (s.id === updated.id ? updated : s))
       );
+      const clinicObj = clinics.find((c) => c.id === updated.clinic_id);
+      const clinicSummary =
+        teacherFeedback.trim() ||
+        (status === 'needs_redo'
+          ? 'Thầy/cô đã chấm & yêu cầu em sửa lại câu Chặng 4.'
+          : 'Thầy/cô đã chấm & duyệt Phiếu Khám Cấu Trúc.');
+      void feedbackReceiptService
+        .notifyStudentOfTeacherFeedback({
+          studentId: updated.student_id,
+          moduleType: 'structure_clinic',
+          sourceId: updated.clinic_id,
+          containerId: updated.clinic_id,
+          sectionKey: updated.id,
+          title: clinicObj
+            ? `${clinicObj.target_structure} (${clinicObj.title})`
+            : 'Phòng khám Cấu trúc',
+          summaryPreview: clinicSummary,
+          requiresRedo: status === 'needs_redo',
+        })
+        .catch(() => {});
       onGradingChanged?.();
       onNotify(
         status === 'needs_redo'

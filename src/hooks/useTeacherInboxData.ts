@@ -9,6 +9,7 @@ import type {
   SpeedReadingTaskRecord,
   StructureClinicRecord,
   StructureClinicSubmissionRecord,
+  StudentFeedbackNotificationRecord,
   WorkspaceSnapshot,
   WritingSubmissionRecord,
   WritingTaskRecord,
@@ -19,6 +20,7 @@ import { speakingService } from '../services/modules/speakingService';
 import { structureClinicService } from '../services/modules/structureClinicService';
 import { listeningRedoService } from '../services/modules/listeningRedoService';
 import { errorRedoService } from '../services/modules/errorRedoService';
+import { feedbackReceiptService } from '../services/modules/feedbackReceiptService';
 import { issueReportService } from '../services/modules/issueReportService';
 import {
   TEACHER_INBOX_REVIEW_EVENT,
@@ -45,6 +47,7 @@ export interface TeacherInboxModuleData {
   clinicSubs: StructureClinicSubmissionRecord[];
   listeningRedos: ListeningRedoWithSubmission[];
   errorRedos: ErrorRedoTaskRecord[];
+  feedbackReceipts: StudentFeedbackNotificationRecord[];
 }
 
 const EMPTY_MODULE_DATA: TeacherInboxModuleData = {
@@ -58,6 +61,7 @@ const EMPTY_MODULE_DATA: TeacherInboxModuleData = {
   clinicSubs: [],
   listeningRedos: [],
   errorRedos: [],
+  feedbackReceipts: [],
 };
 
 const TABLE_SKILL_LABELS: Record<string, string> = {
@@ -112,7 +116,7 @@ export function useTeacherInboxData(params: {
   const refreshModuleData = useCallback(async () => {
     setLoadingModules(true);
     try {
-      const [wRes, spkRes, srTasks, srAtt, clinicRes, lrList, erList, openIssues] =
+      const [wRes, spkRes, srTasks, srAtt, clinicRes, lrList, erList, openIssues, receiptsList] =
         await Promise.all([
           writingService.fetchTeacherWritingWorkspace(teacherId).catch(() => ({
             tasks: [],
@@ -137,6 +141,7 @@ export function useTeacherInboxData(params: {
           issueReportService
             .listTeacherReports({ statusFilter: 'open' })
             .catch(() => []),
+          feedbackReceiptService.fetchTeacherFeedbackReceipts().catch(() => []),
         ]);
       setModuleData({
         writingTasks: wRes.tasks,
@@ -149,6 +154,7 @@ export function useTeacherInboxData(params: {
         clinicSubs: clinicRes.submissions,
         listeningRedos: lrList,
         errorRedos: erList,
+        feedbackReceipts: receiptsList,
       });
       setOpenIssueReports(openIssues);
       syncLocalMap();
@@ -229,6 +235,15 @@ export function useTeacherInboxData(params: {
       }
     });
 
+    const unsubReceipts = feedbackReceiptService.subscribeTeacherReceipts(() => {
+      void feedbackReceiptService
+        .fetchTeacherFeedbackReceipts()
+        .then((rows) => {
+          setModuleData((prev) => ({ ...prev, feedbackReceipts: rows }));
+        })
+        .catch(() => {});
+    });
+
     const onFocus = () => {
       const now = Date.now();
       if (now - lastFocusRefreshRef.current < 5000) return;
@@ -240,6 +255,7 @@ export function useTeacherInboxData(params: {
 
     return () => {
       unsub();
+      unsubReceipts();
       window.removeEventListener('focus', onFocus);
     };
   }, [onReloadWorkspace, refreshModuleData, onNotify]);
@@ -379,6 +395,29 @@ export function useTeacherInboxData(params: {
     [onReloadWorkspace, syncLocalMap]
   );
 
+  const markFollowupSeen = useCallback(async (notificationId: string) => {
+    const updated = await feedbackReceiptService.markTeacherSeenFollowup(
+      notificationId
+    );
+    if (updated) {
+      setModuleData((prev) => ({
+        ...prev,
+        feedbackReceipts: prev.feedbackReceipts.map((r) =>
+          r.id === updated.id ? updated : r
+        ),
+      }));
+    }
+  }, []);
+
+  const unseenFollowupQuestions = useMemo(
+    () =>
+      moduleData.feedbackReceipts.filter(
+        (r) =>
+          r.student_reaction === 'has_question' && !r.teacher_seen_followup_at
+      ),
+    [moduleData.feedbackReceipts]
+  );
+
   return {
     moduleData,
     loadingModules,
@@ -386,6 +425,9 @@ export function useTeacherInboxData(params: {
     realNeedsActionItems,
     openIssueReports,
     openIssuesCount: openIssueReports.length,
+    feedbackReceipts: moduleData.feedbackReceipts,
+    unseenFollowupQuestions,
+    markFollowupSeen,
     globalNeedsActionCount,
     pendingReadingActionCount,
     pendingCountByStudentId: pendingAuditSummary.pendingCountByStudentId,

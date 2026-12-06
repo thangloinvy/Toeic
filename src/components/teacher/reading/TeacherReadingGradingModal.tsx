@@ -24,6 +24,7 @@ import type {
   ReadingTeacherItemNotesMap,
   ShortAnswerPayload,
   ShortAnswerStudentResponse,
+  StudentFeedbackNotificationRecord,
   StudentRecord,
   WritingProjectPayload,
   WritingProjectStudentResponse,
@@ -48,6 +49,7 @@ import { ReadingActivityRenderer } from '../../reading/ReadingActivityRenderer';
 import { WordDiffComparison } from '../../reading/WordDiffComparison';
 import { HighlightVocabContainer } from '../../vocab/HighlightVocabContainer';
 import type { QuickAddVocabDraft } from '../../vocab/QuickAddVocabModal';
+import { FeedbackReceiptBadge } from '../FeedbackReceiptBadge';
 
 export function getReadingGradeDraftKey(submissionId: string): string {
   return `draft_reading_grade_${submissionId}`;
@@ -65,6 +67,8 @@ interface TeacherReadingGradingModalProps {
   section: ReadingSectionRecord;
   student: StudentRecord;
   submission: ReadingSubmissionRecord | null;
+  feedbackReceipt?: StudentFeedbackNotificationRecord | null;
+  onMarkFollowupSeen?: (notificationId: string) => Promise<void> | void;
   activities: readonly ReadingActivityRecord[];
   initialFocusActivityId?: string | null;
   feedbackDraft: string;
@@ -99,6 +103,8 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
   section,
   student,
   submission,
+  feedbackReceipt = null,
+  onMarkFollowupSeen,
   activities,
   initialFocusActivityId = null,
   feedbackDraft,
@@ -767,6 +773,16 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
             </div>
           ) : (
             <>
+              {/* Student Read Receipt & Follow-Up Question Banner */}
+              <FeedbackReceiptBadge
+                receipt={feedbackReceipt}
+                studentName={student.name}
+                studentPin={student.pin_code}
+                mode="full"
+                onMarkFollowupSeen={onMarkFollowupSeen}
+                onNotify={onNotify}
+              />
+
               {/* Submission Meta Bar */}
               <div className="bg-white border border-[var(--ux-line)] rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
                 <div className="flex flex-wrap items-center gap-3 text-[var(--ux-ink-2)]">

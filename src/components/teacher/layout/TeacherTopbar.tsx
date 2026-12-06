@@ -26,6 +26,7 @@ import type {
   ClassMemberRecord,
   ClassRecord,
   QuestionIssueReportRecord,
+  StudentFeedbackNotificationRecord,
   StudentRecord,
   TeacherProfile,
   TeacherTab,
@@ -41,7 +42,10 @@ import {
   LucianRichDropdown,
   LucianRichDropdownItem,
 } from '../../ui/lucian';
-import { TeacherPendingGradingBell } from './TeacherPendingGradingBell';
+import {
+  TeacherPendingGradingBell,
+  type UnseenFollowupQuestionBellItem,
+} from './TeacherPendingGradingBell';
 
 interface TeacherTopbarProps {
   teacher: TeacherProfile;
@@ -51,11 +55,14 @@ interface TeacherTopbarProps {
   pendingGradingCount?: number;
   pendingGroupsByStudent?: PendingStudentGroup<UnifiedInboxItem>[];
   openIssueReports?: QuestionIssueReportRecord[];
+  unseenFollowupQuestions?: UnseenFollowupQuestionBellItem[];
   pendingVocabCount?: number;
   openIssueCount?: number;
   onNavigateTab?: (tab: TeacherTab) => void;
   onSelectPendingItem?: (item: UnifiedInboxItem) => void;
   onQuickApprovePendingItem?: (item: UnifiedInboxItem) => Promise<void>;
+  onOpenFollowupQuestion?: (receipt: StudentFeedbackNotificationRecord) => void;
+  onMarkFollowupSeen?: (notificationId: string) => Promise<void> | void;
   onOpenIssuesTab?: () => void;
   classes: ClassRecord[];
   classMembers: ClassMemberRecord[];
@@ -103,11 +110,14 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
   pendingGradingCount = 0,
   pendingGroupsByStudent = [],
   openIssueReports = [],
+  unseenFollowupQuestions = [],
   pendingVocabCount = 0,
   openIssueCount: _openIssueCount = 0,
   onNavigateTab,
   onSelectPendingItem,
   onQuickApprovePendingItem,
+  onOpenFollowupQuestion,
+  onMarkFollowupSeen,
   onOpenIssuesTab,
   classes,
   classMembers,
@@ -368,6 +378,7 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
               totalPendingCount={pendingGradingCount}
               groupedByStudent={pendingGroupsByStudent}
               openIssueReports={openIssueReports}
+              unseenFollowupQuestions={unseenFollowupQuestions}
               onSelectInboxItem={(item) => {
                 if (onSelectPendingItem) onSelectPendingItem(item);
                 else onNavigateTab('submissions');
@@ -377,6 +388,8 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
                   await onQuickApprovePendingItem(item);
                 }
               }}
+              onOpenFollowupQuestion={onOpenFollowupQuestion}
+              onMarkFollowupSeen={onMarkFollowupSeen}
               onOpenIssues={() => {
                 if (onOpenIssuesTab) onOpenIssuesTab();
                 else onNavigateTab('submissions');

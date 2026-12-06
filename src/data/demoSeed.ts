@@ -1,7 +1,9 @@
 import { WorkspaceSnapshot } from '../types';
+import { buildDay02DemoBundle } from './day02HuySeed';
 import { buildEllisIslandSeedBundle } from './ellisIslandSeed';
 
 const ELLIS_SEED = buildEllisIslandSeedBundle();
+const DAY02_SEED = buildDay02DemoBundle('stu-02');
 
 export const DEMO_TEACHER_ACCOUNT = {
   id: 'demo-teacher-01',
@@ -189,6 +191,7 @@ export const INITIAL_DEMO_SNAPSHOT: WorkspaceSnapshot = {
       sort_order: 2,
       created_at: '2026-12-01T07:05:00.000Z',
     },
+    DAY02_SEED.folder,
   ],
   assignments: [
     {
@@ -231,6 +234,7 @@ export const INITIAL_DEMO_SNAPSHOT: WorkspaceSnapshot = {
       assigned_student_ids: ['stu-01', 'stu-02'],
       created_at: '2026-12-04T08:00:00.000Z',
     },
+    ...DAY02_SEED.assignments,
   ],
   questions: [
     // Assignment 1 (HW-460) — 6 realistic TOEIC questions across Parts 2, 5, 6, 7
@@ -667,6 +671,7 @@ export const INITIAL_DEMO_SNAPSHOT: WorkspaceSnapshot = {
       explanation: '"don\'t fall behind on catering orders" = "avoid delaying catering orders".',
       evidence_sentence: null,
     },
+    ...DAY02_SEED.questions,
   ],
   submissions: [
     {
@@ -1143,7 +1148,9 @@ export const INITIAL_DEMO_SNAPSHOT: WorkspaceSnapshot = {
       mastery_level: 2,
       created_at: '2026-11-21T10:00:00.000Z',
     },
+    ...DAY02_SEED.vocabCards,
   ],
+  vocabLibrary: [...DAY02_SEED.vocabLibrary],
   vocabGameSessions: [
     {
       id: 'vgs-01',

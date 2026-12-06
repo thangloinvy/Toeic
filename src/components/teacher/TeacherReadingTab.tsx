@@ -18,6 +18,10 @@ import {
 } from 'lucide-react';
 import { dataService } from '../../services/dataService';
 import {
+  extractReadingFeedbackPreview,
+  feedbackReceiptService,
+} from '../../services/modules/feedbackReceiptService';
+import {
   AssignmentTrack,
   READING_CATEGORY_LABELS,
   ReadingActivityRecord,
@@ -29,11 +33,13 @@ import {
   ReadingStudentActivityAnswer,
   ReadingSubmissionRecord,
   ReadingTeacherItemNotesMap,
+  StudentFeedbackNotificationRecord,
   StudentTrackId,
   VocabCardRecord,
   WorkspaceSnapshot,
 } from '../../types';
 import { FilteredEmptyBanner } from './layout/FilteredEmptyBanner';
+import { FeedbackReceiptBadge } from './FeedbackReceiptBadge';
 import { buildStudentHubLink } from '../../utils/routing';
 import {
   getReadingWorkflowMeta,
@@ -76,6 +82,8 @@ interface TeacherReadingTabProps {
   } | null;
   onInitialFocusConsumed?: () => void;
   onClearFilters?: () => void;
+  feedbackReceipts?: StudentFeedbackNotificationRecord[];
+  onMarkFollowupSeen?: (notificationId: string) => Promise<void> | void;
   onReloadWorkspace: () => Promise<void>;
   onSaveVocabCard: (
     card: Omit<VocabCardRecord, 'id' | 'created_at'> & { id?: string }
@@ -102,6 +110,8 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
   initialFocusTarget,
   onInitialFocusConsumed,
   onClearFilters,
+  feedbackReceipts = [],
+  onMarkFollowupSeen,
   onReloadWorkspace,
   onSaveVocabCard,
   onNotify,
@@ -493,6 +503,27 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
         teacherFeedback: feedbackDraft,
         teacherItemNotes: nextNotes,
       });
+      const preview =
+        extractReadingFeedbackPreview(feedbackDraft, nextNotes) ||
+        (redoRequired
+          ? 'Thầy/cô yêu cầu em xem sửa lỗi & viết lại câu chuẩn.'
+          : 'Thầy/cô đã chấm và nhận xét phần đọc mở rộng này.');
+      const notifTitle =
+        selectedBook && activeReviewSection
+          ? `${selectedBook.title} · ${activeReviewSection.title}`
+          : activeReviewSection?.title || selectedBook?.title || 'Đọc mở rộng';
+      void feedbackReceiptService
+        .notifyStudentOfTeacherFeedback({
+          studentId: activeReviewSub.student_id,
+          moduleType: 'reading',
+          sourceId: activeReviewSub.id,
+          containerId: selectedBook?.id ?? activeReviewSub.book_id,
+          sectionKey: activeReviewSub.section_id,
+          title: notifTitle,
+          summaryPreview: preview,
+          requiresRedo: redoRequired,
+        })
+        .catch(() => {});
       try {
         window.localStorage.removeItem(getReadingGradeDraftKey(activeReviewSub.id));
       } catch {
@@ -921,6 +952,14 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                               audit?.state === 'ungraded_open' ||
                               audit?.state === 'unreviewed_section';
                             const isFullyGraded = audit?.state === 'fully_graded';
+                            const receipt = sub
+                              ? feedbackReceipts.find(
+                                  (r) =>
+                                    r.module_type === 'reading' &&
+                                    r.student_id === stu.id &&
+                                    r.source_id === sub.id
+                                ) ?? null
+                              : null;
 
                             let cellClass =
                               'bg-white border-slate-200 text-slate-500 hover:border-slate-400';
@@ -979,6 +1018,12 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                                   <span className="px-1 py-0.2 rounded bg-orange-500 text-white text-[9px] font-extrabold leading-tight">
                                     Còn {audit?.ungradedOpenCount}
                                   </span>
+                                ) : null}
+                                {receipt ? (
+                                  <FeedbackReceiptBadge
+                                    receipt={receipt}
+                                    mode="compact"
+                                  />
                                 ) : null}
                                 {isUngraded || isResubmitted ? (
                                   <span
@@ -1224,6 +1269,17 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
           section={activeReviewSection}
           student={activeReviewStudent}
           submission={activeReviewSub}
+          feedbackReceipt={
+            activeReviewSub
+              ? feedbackReceipts.find(
+                  (r) =>
+                    r.module_type === 'reading' &&
+                    r.student_id === activeReviewStudent.id &&
+                    r.source_id === activeReviewSub.id
+                ) ?? null
+              : null
+          }
+          onMarkFollowupSeen={onMarkFollowupSeen}
           activities={activeReviewActivities}
           initialFocusActivityId={reviewCell.focusActivityId ?? null}
           feedbackDraft={feedbackDraft}

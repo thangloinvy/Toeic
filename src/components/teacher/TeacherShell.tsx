@@ -38,6 +38,7 @@ const UnifiedGradingInbox = React.lazy(() =>
 );
 import { StudentAiReportModal } from './StudentAiReportModal';
 import { dataService } from '../../services/dataService';
+import { feedbackReceiptService } from '../../services/modules/feedbackReceiptService';
 import {
   exportDemoSnapshotJson,
   importDemoSnapshotJson,
@@ -245,6 +246,9 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
     allInboxItems,
     openIssueReports,
     openIssuesCount: inboxOpenIssuesCount,
+    feedbackReceipts,
+    unseenFollowupQuestions,
+    markFollowupSeen,
     globalNeedsActionCount,
     pendingReadingActionCount,
     pendingCountByStudentId,
@@ -423,6 +427,24 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
     await dataService.markSubmissionReviewed(subId, teacherFeedback);
     const cleanFb = teacherFeedback?.trim();
     const nowIso = new Date().toISOString();
+    const matchedSub = workspace?.submissions.find((s) => s.id === subId);
+    const matchedAsg = matchedSub
+      ? workspace?.assignments.find((a) => a.id === matchedSub.assignment_id)
+      : null;
+    if (matchedSub && cleanFb) {
+      void feedbackReceiptService
+        .notifyStudentOfTeacherFeedback({
+          studentId: matchedSub.student_id,
+          moduleType: 'exam',
+          sourceId: matchedSub.id,
+          containerId: matchedSub.assignment_id,
+          sectionKey: matchedAsg?.code ?? matchedSub.assignment_id,
+          title: matchedAsg?.title ?? 'Bài tập / Đề thi',
+          summaryPreview: cleanFb,
+          requiresRedo: matchedSub.status === 'needs_redo',
+        })
+        .catch(() => {});
+    }
     setWorkspace((prev) =>
       prev
         ? {
@@ -781,6 +803,38 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
           pendingGradingCount={sidebarInboxBadge}
           pendingGroupsByStudent={pendingGroupsByStudent}
           openIssueReports={openIssueReports}
+          unseenFollowupQuestions={unseenFollowupQuestions.map((r) => ({
+            receipt: r,
+            studentName:
+              workspace?.students.find((s) => s.id === r.student_id)?.name ??
+              'Học sinh',
+          }))}
+          onOpenFollowupQuestion={(receipt) => {
+            handleClearGlobalFilters();
+            if (receipt.module_type === 'reading' && receipt.container_id && receipt.section_key) {
+              setReadingFocusTarget({
+                studentId: receipt.student_id,
+                bookId: receipt.container_id,
+                sectionId: receipt.section_key,
+              });
+              setActiveTab('reading');
+              return;
+            }
+            if (receipt.module_type === 'writing') {
+              setWritingInitialSubTab('grading');
+              setWritingFocusSubId(receipt.source_id);
+              setActiveTab('writing');
+              return;
+            }
+            if (receipt.module_type === 'speaking') {
+              setSpeakingFocusSubId(receipt.source_id);
+              setActiveTab('speaking');
+              return;
+            }
+            setInboxFocusStudentId(receipt.student_id);
+            setActiveTab('submissions');
+          }}
+          onMarkFollowupSeen={markFollowupSeen}
           pendingVocabCount={pendingVocabRequestsCount}
           openIssueCount={openIssuesCount || inboxOpenIssuesCount}
           onNavigateTab={setActiveTab}
@@ -951,6 +1005,7 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
                   onMarkReviewed={handleMarkReviewed}
                   onMarkItemReviewed={markItemReviewed}
                   onBatchMarkReviewed={batchMarkReviewed}
+                  onMarkFollowupSeen={markFollowupSeen}
                   initialExamSubmissionId={inboxFocusExamSubId}
                   onInitialExamSubmissionConsumed={() => setInboxFocusExamSubId(null)}
                   initialStudentFilterId={inboxFocusStudentId}
@@ -1270,6 +1325,8 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
                 initialFocusTarget={readingFocusTarget}
                 onInitialFocusConsumed={() => setReadingFocusTarget(null)}
                 onClearFilters={handleClearGlobalFilters}
+                feedbackReceipts={feedbackReceipts}
+                onMarkFollowupSeen={markFollowupSeen}
                 onReloadWorkspace={loadWorkspace}
                 onSaveVocabCard={handleSaveVocabCard}
                 onNotify={(m, t) => onNotify(m, t)}

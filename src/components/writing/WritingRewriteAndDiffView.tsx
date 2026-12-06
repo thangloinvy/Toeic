@@ -31,6 +31,7 @@ import {
   checkUnresolvedAnnotations,
   computeWordLevelDiff,
 } from '../../utils/writingDiffEngine';
+import { FeedbackReadTracker } from '../student/FeedbackReadTracker';
 
 interface WritingRewriteAndDiffViewProps {
   task: WritingTaskRecord;
@@ -379,6 +380,15 @@ export const WritingRewriteAndDiffView: React.FC<
                 <b>Nhận xét chung của Giáo viên:</b>{' '}
                 {submission.teacher_overall_feedback}
               </div>
+            )}
+            {viewerRole === 'student' && (
+              <FeedbackReadTracker
+                studentId={studentId}
+                moduleType="writing"
+                sourceId={submission.id}
+                isPreviewMode={isPreviewMode}
+                onNotify={onNotify}
+              />
             )}
           </div>
 

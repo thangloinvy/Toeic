@@ -34,6 +34,7 @@ import {
   ListeningRedoWithSubmission,
   PROGRESS_STATUS_META,
   ScoreCheckpointRecord,
+  StudentFeedbackNotificationRecord,
   VocabCardRecord,
   WorkspaceSnapshot,
 } from '../../../types';
@@ -43,6 +44,10 @@ import { issueReportService } from '../../../services/modules/issueReportService
 import type { TeacherInboxModuleData } from '../../../hooks/useTeacherInboxData';
 import type { ReviewableInboxModule } from '../../../services/modules/inboxReviewService';
 import { evaluateTaskForClassMatrix } from '../../../services/modules/classTrackService';
+import {
+  extractReadingFeedbackPreview,
+  feedbackReceiptService,
+} from '../../../services/modules/feedbackReceiptService';
 import { summarizeListeningRedoStats } from '../../../services/modules/listeningRedoService';
 import {
   INBOX_REVIEW_STATE_META,
@@ -72,6 +77,7 @@ import {
   getReadingGradeDraftKey,
 } from '../reading/TeacherReadingGradingModal';
 import { TeacherIssueReportsPanel } from './TeacherIssueReportsPanel';
+import { FeedbackReceiptBadge } from '../FeedbackReceiptBadge';
 import {
   LucianBreadcrumb,
   LucianElasticTabs,
@@ -122,6 +128,7 @@ interface UnifiedGradingInboxProps {
   initialStudentFilterId?: string | null;
   onInitialStudentFilterConsumed?: () => void;
   onOpenIssuesCountChange?: (count: number) => void;
+  onMarkFollowupSeen?: (notificationId: string) => Promise<void> | void;
   onNotify: (msg: string, type?: 'success' | 'info' | 'error') => void;
 }
 
@@ -198,6 +205,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
   initialStudentFilterId,
   onInitialStudentFilterConsumed,
   onOpenIssuesCountChange,
+  onMarkFollowupSeen,
   onNotify,
 }) => {
   const {
@@ -211,6 +219,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
     clinicSubs,
     listeningRedos,
     errorRedos = [],
+    feedbackReceipts = [],
   } = moduleData;
 
   const [viewMode, setViewMode] = useState<'inbox' | 'matrix' | 'issues'>(
@@ -237,6 +246,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
 
   const [statusTab, setStatusTab] = useState<InboxStatusTab>('needs_action');
   const [skillFilter, setSkillFilter] = useState<InboxSkillFilter>('all');
+  const [onlyUnseenFeedback, setOnlyUnseenFeedback] = useState<boolean>(false);
   const [selectedStudentId, setSelectedStudentId] = useState<string | null>(null);
   const [showDemoItems, setShowDemoItems] = useState<boolean>(false);
   const [inboxPage, setInboxPage] = useState(1);
@@ -496,17 +506,66 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
     return map;
   }, [studentScopedItems]);
 
-  // Final 2D Filtered Items (Tier 1 x Tier 2)
+  const findReceiptForItem = useMemo(() => {
+    return (item: UnifiedInboxItem): StudentFeedbackNotificationRecord | null => {
+      return (
+        feedbackReceipts.find((r) => {
+          if (r.student_id !== item.studentId) return false;
+          if (item.skill === 'reading') {
+            return (
+              r.module_type === 'reading' &&
+              (r.source_id === item.readingSubmission?.id ||
+                r.source_id === item.rawSubmissionId ||
+                (item.readingSection && r.section_key === item.readingSection.id))
+            );
+          }
+          if (item.skill === 'structure_clinic') {
+            return (
+              r.module_type === 'structure_clinic' &&
+              (r.section_key === item.rawSubmissionId ||
+                r.source_id === item.rawSubmissionId ||
+                r.source_id === item.clinicSubmissionId)
+            );
+          }
+          return (
+            r.module_type === item.skill &&
+            r.source_id === item.rawSubmissionId
+          );
+        }) ?? null
+      );
+    };
+  }, [feedbackReceipts]);
+
+  const unseenFeedbackCountInScope = useMemo(
+    () =>
+      studentScopedItems.filter((item) => {
+        const rec = findReceiptForItem(item);
+        return Boolean(rec && !rec.seen_at);
+      }).length,
+    [studentScopedItems, findReceiptForItem]
+  );
+
+  // Final 2D Filtered Items (Tier 1 x Tier 2 + optional unseen feedback filter)
   const filteredInboxItems = useMemo(() => {
     return studentScopedItems.filter((item) => {
       if (skillFilter !== 'all' && item.skill !== skillFilter) return false;
+      if (onlyUnseenFeedback) {
+        const rec = findReceiptForItem(item);
+        if (!rec || rec.seen_at) return false;
+      }
       if (statusTab === 'all') return true;
       if (statusTab === 'needs_action') {
         return isNeedsTeacherAction(item.reviewState);
       }
       return item.reviewState === statusTab;
     });
-  }, [studentScopedItems, statusTab, skillFilter]);
+  }, [
+    studentScopedItems,
+    statusTab,
+    skillFilter,
+    onlyUnseenFeedback,
+    findReceiptForItem,
+  ]);
 
   const splitNeedsActionBlocks = useMemo(() => {
     if (statusTab !== 'needs_action') {
@@ -589,6 +648,29 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
         teacherFeedback: readingFeedbackDraft,
         teacherItemNotes: nextNotes,
       });
+      const preview =
+        extractReadingFeedbackPreview(readingFeedbackDraft, nextNotes) ||
+        (redoRequired
+          ? 'Thầy/cô yêu cầu em xem sửa lỗi & viết lại câu chuẩn.'
+          : 'Thầy/cô đã chấm và nhận xét bài đọc mở rộng.');
+      const bookTitle = activeReadingGradeItem?.readingBookTitle;
+      const secTitle = activeReadingGradeItem?.readingSection?.title;
+      const notifTitle =
+        bookTitle && secTitle
+          ? `${bookTitle} · ${secTitle}`
+          : activeReadingGradeItem?.title || secTitle || bookTitle || 'Đọc mở rộng';
+      void feedbackReceiptService
+        .notifyStudentOfTeacherFeedback({
+          studentId: sub.student_id,
+          moduleType: 'reading',
+          sourceId: sub.id,
+          containerId: activeReadingGradeItem?.readingBookId ?? sub.book_id,
+          sectionKey: sub.section_id,
+          title: notifTitle,
+          summaryPreview: preview,
+          requiresRedo: redoRequired,
+        })
+        .catch(() => {});
       try {
         window.localStorage.removeItem(getReadingGradeDraftKey(sub.id));
       } catch {
@@ -1551,6 +1633,26 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
                   </button>
                 );
               })}
+
+              <button
+                type="button"
+                data-testid="inbox-unseen-feedback-filter"
+                onClick={() => {
+                  const next = !onlyUnseenFeedback;
+                  setOnlyUnseenFeedback(next);
+                  if (next && statusTab === 'needs_action') {
+                    setStatusTab('all');
+                  }
+                }}
+                className={`ml-auto inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border transition-all ${
+                  onlyUnseenFeedback
+                    ? 'bg-amber-500 text-white border-amber-500 shadow-2xs'
+                    : 'bg-amber-50/75 text-amber-950 border-amber-200 hover:bg-amber-100'
+                }`}
+                title="Lọc nhanh các bài đã gửi lời phê nhưng học sinh chưa mở xem"
+              >
+                <span>⚪ Nhận xét HS chưa đọc ({unseenFeedbackCountInScope})</span>
+              </button>
             </div>
           </div>
 
@@ -1615,6 +1717,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
               const isReadingPartial =
                 item.skill === 'reading' &&
                 item.readingAudit?.state === 'partially_graded';
+              const itemReceipt = findReceiptForItem(item);
 
               return (
                 <div
@@ -1665,6 +1768,14 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
                         <SkillIcon className="w-3 h-3" />
                         <span>{skillMeta.label}</span>
                       </span>
+
+                      {itemReceipt ? (
+                        <FeedbackReceiptBadge
+                          receipt={itemReceipt}
+                          studentName={item.studentName}
+                          mode="compact"
+                        />
+                      ) : null}
 
                       <span
                         className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold tabular-nums ${
@@ -2375,6 +2486,8 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
           section={activeReadingGradeItem.readingSection}
           student={studentMap.get(activeReadingGradeItem.studentId)!}
           submission={activeReadingGradeItem.readingSubmission}
+          feedbackReceipt={findReceiptForItem(activeReadingGradeItem)}
+          onMarkFollowupSeen={onMarkFollowupSeen}
           activities={(workspace.readingActivities ?? []).filter(
             (a) => a.section_id === activeReadingGradeItem.readingSection!.id
           )}

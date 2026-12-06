@@ -49,6 +49,7 @@ import {
   validateStudentSentence,
 } from '../../../utils/sentenceTrapValidator';
 import { StudentFontScaleControl } from '../../student/StudentFontScaleControl';
+import { FeedbackReadTracker } from '../../student/FeedbackReadTracker';
 import { formatCleanClinicTitle } from '../../../utils/studentUnifiedTasks';
 import {
   LucianQuestionFeedbackButton,
@@ -835,6 +836,13 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
               ))}
             </div>
           ) : null}
+          <FeedbackReadTracker
+            studentId={student.id}
+            moduleType="structure_clinic"
+            sourceId={clinic.id}
+            isPreviewMode={isPreviewMode}
+            onNotify={onNotify}
+          />
         </div>
       ) : null}
 

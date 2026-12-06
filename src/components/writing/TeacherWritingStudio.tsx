@@ -50,6 +50,7 @@ import {
   UpsertWritingTaskInput,
   writingService,
 } from '../../services/modules/writingService';
+import { feedbackReceiptService } from '../../services/modules/feedbackReceiptService';
 import { structureClinicService } from '../../services/modules/structureClinicService';
 import { SEED_IN_THE_BEST_INTERESTS_OF } from '../../data/structureClinicSeeds';
 import {
@@ -755,6 +756,24 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
         teacherFinalComment: teacherFinalComment.trim() || null,
       });
       setSubmissions((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
+      const fbSummary =
+        teacherOverallFeedback.trim() ||
+        teacherFinalComment.trim() ||
+        (draftAnnotations.length > 0
+          ? `Thầy/cô đã bôi màu sửa ${draftAnnotations.length} chi tiết trong bài viết.`
+          : 'Thầy/cô đã chấm & nhận xét bài IELTS Writing.');
+      void feedbackReceiptService
+        .notifyStudentOfTeacherFeedback({
+          studentId: updated.student_id,
+          moduleType: 'writing',
+          sourceId: updated.id,
+          containerId: updated.task_id,
+          sectionKey: updated.id,
+          title: activeTask?.title ?? 'IELTS Writing',
+          summaryPreview: fbSummary,
+          requiresRedo: outcome === 'needs_redo',
+        })
+        .catch(() => {});
       onGradingChanged?.();
       onNotify(
         outcome === 'completed'

@@ -39,6 +39,7 @@ import {
   UpsertSpeakingTaskInput,
   speakingService,
 } from '../../services/modules/speakingService';
+import { feedbackReceiptService } from '../../services/modules/feedbackReceiptService';
 import {
   BASE64_SPEAKING_BLOCK_MESSAGE,
   buildSpeakingZaloFeedbackMessage,
@@ -341,6 +342,23 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
         outcome,
       });
       setSubmissions((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
+      const spPreview =
+        teacherFeedback.trim() ||
+        (draftNotes.length > 0
+          ? `Thầy/cô đã ghi ${draftNotes.length} nhận xét mốc giây cho bài nói.`
+          : 'Thầy/cô đã chấm điểm & gửi nhận xét Speaking.');
+      void feedbackReceiptService
+        .notifyStudentOfTeacherFeedback({
+          studentId: updated.student_id,
+          moduleType: 'speaking',
+          sourceId: updated.id,
+          containerId: updated.task_id,
+          sectionKey: updated.id,
+          title: activeTask?.title ?? 'Speaking & Shadowing',
+          summaryPreview: spPreview,
+          requiresRedo: outcome === 'needs_redo',
+        })
+        .catch(() => {});
       onGradingChanged?.();
       onNotify(
         outcome === 'completed'
