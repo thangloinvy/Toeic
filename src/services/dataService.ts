@@ -1285,16 +1285,54 @@ export const dataService = {
   ): Promise<ErrorBankRecord> {
     if (!useLiveSupabase()) {
       const snap = loadDemoSnapshot();
+      const nowIso = new Date().toISOString();
+      if (item.question_id) {
+        const idx = snap.errorBank.findIndex(
+          (eb) =>
+            eb.student_id === item.student_id &&
+            eb.question_id === item.question_id
+        );
+        if (idx >= 0) {
+          const updated: ErrorBankRecord = {
+            ...snap.errorBank[idx],
+            ...item,
+            id: snap.errorBank[idx].id,
+            created_at: snap.errorBank[idx].created_at,
+            updated_at: nowIso,
+          };
+          snap.errorBank[idx] = updated;
+          saveDemoSnapshot(snap);
+          return updated;
+        }
+      }
       const created: ErrorBankRecord = {
         ...item,
         id: makeId('eb'),
-        created_at: new Date().toISOString(),
+        created_at: nowIso,
+        updated_at: nowIso,
       };
       snap.errorBank.unshift(created);
       saveDemoSnapshot(snap);
       return created;
     }
     const sb = getSupabaseClient()!;
+    if (item.question_id) {
+      const { data: upserted, error: upsertErr } = await sb
+        .from('error_bank')
+        .upsert(
+          { ...item, teacher_id: teacherId, updated_at: new Date().toISOString() },
+          { onConflict: 'student_id,question_id' }
+        )
+        .select()
+        .single();
+      if (!upsertErr && upserted) {
+        return upserted as ErrorBankRecord;
+      }
+      // Graceful fallback if DB migration 009 is not yet applied
+      if (upsertErr && !/unique|constraint|on conflict/i.test(upsertErr.message)) {
+        throw new Error(upsertErr.message);
+      }
+    }
     const { data, error } = await sb
       .from('error_bank')
       .insert({ ...item, teacher_id: teacherId })
@@ -2603,7 +2641,7 @@ export const dataService = {
         throw new Error(sErr?.message || 'Không tìm thấy hồ sơ học sinh.');
       }
 
-      const [ebRes, qRes, asgRes, subRes, saRes, vcRes, gsRes] = await Promise.all([
+      const [ebRes, qRes, asgRes, subRes, saRes, vcRes, gsRes, cmRes] = await Promise.all([
         sb
           .from('error_bank')
           .select('*')
@@ -2627,6 +2665,10 @@ export const dataService = {
           .eq('student_id', stuRow.id)
           .order('played_at', { ascending: false })
           .limit(20),
+        sb
+          .from('class_members')
+          .select('class_id')
+          .eq('student_id', stuRow.id),
       ]);
 
       const questions = (qRes.data ?? []) as QuestionRecord[];
@@ -2635,17 +2677,24 @@ export const dataService = {
       const asgById = new Map(assigns.map((a) => [a.id, a]));
       const subs = (subRes.data ?? []) as SubmissionRecord[];
       const subAnswers = (saRes.data ?? []) as WorkspaceSnapshot['submissionAnswers'];
+      const stuClassIds = new Set(
+        ((cmRes.data ?? []) as Array<{ class_id: string }>).map((c) => c.class_id)
+      );
 
       const errorItems: ErrorBankRecord[] = ((ebRes.data ?? []) as ErrorBankRecord[])
         .filter((eb) => {
+          if (eb.student_id !== stuRow.id) return false;
           const q = eb.question_id ? qById.get(eb.question_id) : undefined;
           const a = q ? asgById.get(q.assignment_id) : undefined;
           return !a || (a.status ?? 'published') === 'published';
         })
         .map((eb) => {
           const q = eb.question_id ? qById.get(eb.question_id) : undefined;
+          const a = q ? asgById.get(q.assignment_id) : undefined;
           return {
             ...eb,
+            assignment_id: q?.assignment_id ?? eb.assignment_id ?? null,
+            track: a?.track ?? eb.track ?? 'toeic',
             group_id: q?.group_id ?? null,
             audio_url: q?.audio_url ?? null,
             audio_script: q?.audio_script ?? eb.audio_script ?? null,
@@ -2687,12 +2736,20 @@ export const dataService = {
 
       const submittedIds = new Set(subs.map((s) => s.assignment_id));
       const pendingAssignments: StudentWeaknessPendingAssignment[] = assigns
-        .filter(
-          (a) =>
-            (a.status ?? 'published') === 'published' &&
-            (!a.student_id || a.student_id === stuRow.id) &&
-            !submittedIds.has(a.id)
-        )
+        .filter((a) => {
+          if ((a.status ?? 'published') !== 'published') return false;
+          if (submittedIds.has(a.id)) return false;
+          const directStu = a.student_id === stuRow.id;
+          const inAssignedList = (a.assigned_student_ids ?? []).includes(stuRow.id);
+          const inTargetClasses = (a.target_class_ids ?? []).some((cid) =>
+            stuClassIds.has(cid)
+          );
+          const isOpenAll =
+            !a.student_id &&
+            (a.target_class_ids ?? []).length === 0 &&
+            (a.assigned_student_ids ?? []).length === 0;
+          return directStu || inAssignedList || inTargetClasses || isOpenAll;
+        })
         .map((a) => {
           const aQs = questions.filter((q) => q.assignment_id === a.id);
           return {
@@ -2744,6 +2801,7 @@ export const dataService = {
     id: string;
     status: ErrorBankRecord['status'];
     self_practice_correct_count: number;
+    consecutive_correct_count?: number;
   }> {
     if (!useLiveSupabase()) {
       return demoRecordSelfPracticeAttempt(pin, errorBankId, isCorrect);
@@ -2759,6 +2817,7 @@ export const dataService = {
       id: string;
       status: ErrorBankRecord['status'];
       self_practice_correct_count: number;
+      consecutive_correct_count?: number;
     };
   },
 

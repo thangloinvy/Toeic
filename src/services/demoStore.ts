@@ -550,11 +550,9 @@ export function demoSubmitStudentExam(params: {
       audio_replay_count: replays,
     });
 
-    // Auto-sync error_bank với bộ máy Auto-Tagging 2 lớp + Bảo toàn nhãn GV đã duyệt
+    // Auto-sync error_bank strictly keyed by (student_id, question_id) + Bảo toàn nhãn GV đã duyệt
     const existingErrIdx = snap.errorBank.findIndex(
-      (eb) =>
-        eb.student_id === student.id &&
-        (eb.question_id === q.id || eb.source_label === q.source_label)
+      (eb) => eb.student_id === student.id && eb.question_id === q.id
     );
 
     if (!isCorrect || !selected || isLucky) {
@@ -700,9 +698,7 @@ export function demoSubmitStudentExam(params: {
 
     if (assign.show_result_immediately) {
       const latestErr = snap.errorBank.find(
-        (eb) =>
-          eb.student_id === student.id &&
-          (eb.question_id === q.id || eb.source_label === q.source_label)
+        (eb) => eb.student_id === student.id && eb.question_id === q.id
       );
       reviewItems.push({
         question_id: q.id,
@@ -2165,8 +2161,11 @@ export function demoGetStudentWeaknessProfile(
     })
     .map((eb) => {
       const q = eb.question_id ? qById.get(eb.question_id) : undefined;
+      const asg = q ? assignById.get(q.assignment_id) : undefined;
       return {
         ...eb,
+        assignment_id: q?.assignment_id ?? eb.assignment_id ?? null,
+        track: asg?.track ?? eb.track ?? 'toeic',
         group_id: q?.group_id ?? eb.group_id ?? null,
         audio_url: q?.audio_url ?? eb.audio_url ?? null,
         audio_script: q?.audio_script ?? eb.audio_script ?? null,
@@ -2259,7 +2258,12 @@ export function demoRecordSelfPracticeAttempt(
   pin: string,
   errorBankId: string,
   isCorrect: boolean
-): { id: string; status: ErrorBankRecord['status']; self_practice_correct_count: number } {
+): {
+  id: string;
+  status: ErrorBankRecord['status'];
+  self_practice_correct_count: number;
+  consecutive_correct_count: number;
+} {
   const snap = loadDemoSnapshot();
   const student = snap.students.find(
     (s) => s.pin_code.trim().toUpperCase() === pin.trim().toUpperCase()
@@ -2271,6 +2275,7 @@ export function demoRecordSelfPracticeAttempt(
     id: string;
     status: ErrorBankRecord['status'];
     self_practice_correct_count: number;
+    consecutive_correct_count: number;
   } | null = null;
 
   snap.errorBank = snap.errorBank.map((e) => {
@@ -2278,16 +2283,27 @@ export function demoRecordSelfPracticeAttempt(
       const nextSelfCount = isCorrect
         ? (e.self_practice_correct_count ?? 0) + 1
         : (e.self_practice_correct_count ?? 0);
-      const nextStatus =
-        isCorrect && e.status === 'new' ? 'reviewing' : e.status;
+      const nextConsecutive = isCorrect
+        ? (e.consecutive_correct_count ?? 0) + 1
+        : 0;
+      const nextStatus: ErrorBankRecord['status'] =
+        isCorrect && nextConsecutive >= 2
+          ? 'mastered'
+          : isCorrect && e.status === 'new'
+            ? 'reviewing'
+            : !isCorrect && e.status === 'mastered'
+              ? 'reviewing'
+              : e.status;
       result = {
         id: e.id,
         status: nextStatus,
         self_practice_correct_count: nextSelfCount,
+        consecutive_correct_count: nextConsecutive,
       };
       return {
         ...e,
         self_practice_correct_count: nextSelfCount,
+        consecutive_correct_count: nextConsecutive,
         status: nextStatus,
         updated_at: nowIso,
       };

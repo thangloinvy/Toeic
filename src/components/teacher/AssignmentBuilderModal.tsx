@@ -311,27 +311,51 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
       return;
     }
 
-    setStudentId(drillPreset?.studentId || students[0]?.id || '');
-    setTargetClassIds(defaultClassId ? [defaultClassId] : []);
+    const effectivePreIds =
+      drillPreset && drillPreset.errorBankIds.length > 0
+        ? drillPreset.errorBankIds
+        : preselectedErrorIds;
+
+    const pickedFromErrorBank =
+      effectivePreIds && effectivePreIds.length > 0
+        ? errorBank.filter((eb) => new Set(effectivePreIds).has(eb.id))
+        : [];
+    const presetAssignedIds =
+      drillPreset?.assignedStudentIds && drillPreset.assignedStudentIds.length > 0
+        ? Array.from(new Set(drillPreset.assignedStudentIds.filter(Boolean)))
+        : drillPreset?.studentId
+          ? [drillPreset.studentId]
+          : pickedFromErrorBank.length > 0
+            ? Array.from(
+                new Set(pickedFromErrorBank.map((eb) => eb.student_id).filter(Boolean))
+              )
+            : [];
+    const shouldLockToStudents =
+      Boolean(drillPreset?.lockToAssignedStudents) || presetAssignedIds.length > 0;
+
+    setStudentId(
+      presetAssignedIds[0] || drillPreset?.studentId || students[0]?.id || ''
+    );
+    setTargetClassIds(
+      shouldLockToStudents ? [] : defaultClassId ? [defaultClassId] : []
+    );
     setAssignedStudentIds(
-      drillPreset?.studentId
-        ? [drillPreset.studentId]
+      presetAssignedIds.length > 0
+        ? presetAssignedIds
         : !defaultClassId && students[0]?.id
           ? [students[0].id]
           : []
     );
     setTrack(
-      defaultTrack && defaultTrack !== 'speed_reading'
-        ? defaultTrack
-        : 'toeic'
+      drillPreset?.track && drillPreset.track !== 'speed_reading'
+        ? drillPreset.track
+        : defaultTrack && defaultTrack !== 'speed_reading'
+          ? defaultTrack
+          : 'toeic'
     );
     setModuleType('standard_exam');
     setDueAtLocal('');
     setGhAssetFilter('');
-    const effectivePreIds =
-      drillPreset && drillPreset.errorBankIds.length > 0
-        ? drillPreset.errorBankIds
-        : preselectedErrorIds;
 
     if (effectivePreIds && effectivePreIds.length > 0) {
       const idSet = new Set(effectivePreIds);

@@ -5,7 +5,7 @@ import { TeacherTopbar } from './layout/TeacherTopbar';
 import { TeacherCommandPalette } from './layout/TeacherCommandPalette';
 import { classTrackService } from '../../services/modules/classTrackService';
 import { clearStudentFontScaleFromDocument } from '../student/StudentFontScaleControl';
-import type { AssignmentTrack } from '../../types';
+import type { AssignmentTrack, StudentTrackId } from '../../types';
 
 const SIDEBAR_COLLAPSED_KEY = 'teacher_sidebar_collapsed_v1';
 
@@ -312,9 +312,52 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
   const pendingVocabRequestsCount =
     workspace?.vocabCards.filter((c) => c.status === 'pending').length ?? 0;
 
-  const pendingErrorTagReviewCount =
-    workspace?.errorBank.filter((e) => !e.tag_verified && e.status !== 'mastered')
-      .length ?? 0;
+  const pendingErrorTagReviewCount = useMemo(() => {
+    if (!workspace) return 0;
+    const realStudents = new Map(
+      workspace.students
+        .filter((s) => !s.is_demo_account)
+        .map((s) => [s.id, s])
+    );
+    const classMemberSet =
+      selectedClassId !== 'all'
+        ? new Set(
+            (workspace.classMembers ?? [])
+              .filter((m) => m.class_id === selectedClassId)
+              .map((m) => m.student_id)
+          )
+        : null;
+    const qAssignTrackById = new Map<string, AssignmentTrack>();
+    const assignTrackById = new Map(
+      workspace.assignments.map((a) => [a.id, a.track ?? 'toeic'])
+    );
+    for (const q of workspace.questions) {
+      const tr = assignTrackById.get(q.assignment_id);
+      if (tr) qAssignTrackById.set(q.id, tr);
+    }
+
+    return workspace.errorBank.filter((e) => {
+      if (e.tag_verified || e.status === 'mastered') return false;
+      const stu = realStudents.get(e.student_id);
+      if (!stu) return false;
+      if (classMemberSet && !classMemberSet.has(stu.id)) return false;
+      if (selectedTrack !== 'all' && selectedTrack !== 'speed_reading') {
+        const ebTrack =
+          e.track ??
+          (e.question_id ? qAssignTrackById.get(e.question_id) : undefined);
+        if (ebTrack) {
+          if (ebTrack !== selectedTrack) return false;
+        } else if (
+          !(stu.active_tracks ?? ['toeic']).includes(
+            selectedTrack as StudentTrackId
+          )
+        ) {
+          return false;
+        }
+      }
+      return true;
+    }).length;
+  }, [workspace, selectedClassId, selectedTrack]);
 
   const handleMarkReviewed = async (subId: string) => {
     await dataService.markSubmissionReviewed(subId);
@@ -787,6 +830,8 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
               <TeacherErrorBankTab
                 errorBank={workspace.errorBank}
                 students={workspace.students}
+                assignments={workspace.assignments}
+                questions={workspace.questions}
                 classes={workspace.classes ?? []}
                 classMembers={workspace.classMembers ?? []}
                 selectedClassId={selectedClassId}
@@ -797,11 +842,24 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
                 onReloadWorkspace={loadWorkspace}
                 onNotify={(m, t) => onNotify(m, t)}
                 onSaveVocabCard={handleSaveVocabCard}
+                onCreateDrillFromPreset={(preset) => {
+                  setDrillPreset(preset);
+                  setPreselectedErrorIds(preset.errorBankIds);
+                  setBuilderOpenFromErrorBank(true);
+                  setActiveTab('assignments');
+                }}
                 onAddErrorItem={async (item) => {
                   const created = await dataService.addErrorBankItem(teacher.id, item);
-                  setWorkspace((p) =>
-                    p ? { ...p, errorBank: [created, ...p.errorBank] } : p
-                  );
+                  setWorkspace((p) => {
+                    if (!p) return p;
+                    const exists = p.errorBank.some((e) => e.id === created.id);
+                    return {
+                      ...p,
+                      errorBank: exists
+                        ? p.errorBank.map((e) => (e.id === created.id ? created : e))
+                        : [created, ...p.errorBank],
+                    };
+                  });
                   onNotify('Đã thêm câu vào Kho Câu yếu.');
                 }}
                 onUpdateErrorItem={handleUpdateErrorItem}

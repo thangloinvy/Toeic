@@ -1,13 +1,24 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
+  BookOpen,
+  Check,
   CheckCheck,
+  Clock,
+  Eye,
+  EyeOff,
   FilterX,
   Flame,
+  MonitorPlay,
   Plus,
   Search,
   Sparkles,
+  Target,
   Trash2,
+  UserCheck,
+  Users,
   Wand2,
+  Zap,
 } from 'lucide-react';
 import {
   ALL_ERROR_TAG_IDS,
@@ -18,36 +29,47 @@ import {
 import { dataService } from '../../services/dataService';
 import {
   AnswerOption,
+  AssignmentRecord,
   AssignmentTrack,
   ClassMemberRecord,
   ClassRecord,
+  DrillPresetConfig,
   ErrorBankRecord,
   ErrorStatus,
   ErrorTag,
   getChoicesForPart,
+  QuestionRecord,
   StudentRecord,
   StudentTrackId,
   ToeicPart,
+  TRACK_META,
   VocabCardRecord,
 } from '../../types';
-import { FilteredEmptyBanner } from './layout/FilteredEmptyBanner';
-import { LucianPagination } from '../ui/lucian';
-import { ConfirmModal } from '../ui/ConfirmModal';
-import { Modal } from '../ui/Modal';
-import { HighlightVocabContainer } from '../vocab/HighlightVocabContainer';
-import { QuickAddVocabDraft, QuickAddVocabModal } from '../vocab/QuickAddVocabModal';
-import { ErrorTagBadgesAndActions } from './ErrorTagEditorPopover';
-import { GradingQuestionOptionsPanel } from './GradingQuestionOptionsPanel';
 import {
   AutoTagOutput,
   autoTagErrorQuestion,
   shouldAutoRefreshListeningDiagnosis,
 } from '../../utils/errorAutoTagger';
-import { resolveListeningScript } from '../../utils/listeningScriptParser';
+import {
+  isPlaceholderListeningQuestionText,
+  parsePart2Script,
+  resolveListeningScript,
+} from '../../utils/listeningScriptParser';
+import { rankStudentWeaknesses } from '../../utils/recommendationEngine';
+import { ConfirmModal } from '../ui/ConfirmModal';
+import { LucianElasticTabs, LucianPagination } from '../ui/lucian';
+import { Modal } from '../ui/Modal';
+import { HighlightVocabContainer } from '../vocab/HighlightVocabContainer';
+import { QuickAddVocabDraft, QuickAddVocabModal } from '../vocab/QuickAddVocabModal';
+import { ErrorTagBadgesAndActions } from './ErrorTagEditorPopover';
+import { GradingQuestionOptionsPanel } from './GradingQuestionOptionsPanel';
+import { FilteredEmptyBanner } from './layout/FilteredEmptyBanner';
 
 interface TeacherErrorBankTabProps {
   errorBank: ErrorBankRecord[];
   students: StudentRecord[];
+  assignments?: AssignmentRecord[];
+  questions?: QuestionRecord[];
   classes?: ClassRecord[];
   classMembers?: ClassMemberRecord[];
   selectedClassId?: string | 'all';
@@ -62,19 +84,48 @@ interface TeacherErrorBankTabProps {
   onUpdateErrorItem: (id: string, patch: Partial<ErrorBankRecord>) => Promise<void>;
   onDeleteErrorItem: (id: string) => Promise<void>;
   onBuildDrillFromErrorIds: (ids: string[]) => void;
+  onCreateDrillFromPreset?: (preset: DrillPresetConfig) => void;
   onReloadWorkspace?: () => Promise<void>;
   onNotify?: (msg: string, type?: 'success' | 'info' | 'error') => void;
 }
 
+type ErrorBankMode = 'individual' | 'class_hotspots';
+
+interface ClassHotspotGroup {
+  key: string;
+  questionId: string | null;
+  part: ToeicPart;
+  sourceLabel: string;
+  questionText: string;
+  options: Record<string, string>;
+  correctOption: string;
+  passageText?: string | null;
+  audioScript?: string | null;
+  audioUrl?: string | null;
+  explanation: string;
+  evidenceSentence?: string | null;
+  items: ErrorBankRecord[];
+  uniqueStudents: Array<{
+    student: StudentRecord;
+    pickedOption: string;
+    wrongCount: number;
+  }>;
+  topWrongOption: string | null;
+  topWrongCount: number;
+  totalMissCount: number;
+}
+
 const STATUS_BADGE: Record<ErrorStatus, { label: string; cls: string }> = {
   new: { label: 'Mới sai', cls: 'bg-rose-50 text-rose-700 border-rose-200' },
-  reviewing: { label: 'Đang luyện lại', cls: 'bg-amber-50 text-amber-700 border-amber-200' },
-  mastered: { label: 'Đã vượt qua', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+  reviewing: { label: 'Đang ôn tập', cls: 'bg-amber-50 text-amber-800 border-amber-200' },
+  mastered: { label: 'Đã làm chủ', cls: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
 };
 
 export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
   errorBank,
   students,
+  assignments = [],
+  questions = [],
   classes = [],
   classMembers = [],
   selectedClassId = 'all',
@@ -87,9 +138,17 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
   onUpdateErrorItem,
   onDeleteErrorItem,
   onBuildDrillFromErrorIds,
+  onCreateDrillFromPreset,
   onReloadWorkspace,
   onNotify,
 }) => {
+  const [viewMode, setViewMode] = useState<ErrorBankMode>('individual');
+  const [showDemoStudents, setShowDemoStudents] = useState(false);
+  const [selectedStudentId, setSelectedStudentId] = useState<string>('');
+  const [projectionHotspot, setProjectionHotspot] =
+    useState<ClassHotspotGroup | null>(null);
+  const [projectionShowAnswer, setProjectionShowAnswer] = useState(false);
+
   const [quickVocabDraft, setQuickVocabDraft] = useState<
     (QuickAddVocabDraft & { studentId?: string }) | null
   >(null);
@@ -113,7 +172,9 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
   const [deleteTarget, setDeleteTarget] = useState<ErrorBankRecord | null>(null);
 
   // Manual quick-add form
-  const [mStudentId, setMStudentId] = useState(students[0]?.id ?? '');
+  const [mStudentId, setMStudentId] = useState(
+    students.find((s) => !s.is_demo_account)?.id ?? students[0]?.id ?? ''
+  );
   const [mSource, setMSource] = useState('ETS 2022 – Test 2 – Q');
   const [mPart, setMPart] = useState<ToeicPart>(5);
   const [mQuestion, setMQuestion] = useState('');
@@ -128,34 +189,27 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
   const [mTags, setMTags] = useState<ErrorTag[]>(['rc_p56_broken_trick']);
   const [mNote, setMNote] = useState('');
 
-  const pendingReviewCount = useMemo(
-    () => errorBank.filter((e) => !e.tag_verified).length,
-    [errorBank]
-  );
-  const lowConfidenceCount = useMemo(
-    () =>
-      errorBank.filter(
-        (e) =>
-          !e.tag_verified &&
-          ((e.error_tags ?? []).length === 0 || Number(e.auto_confidence ?? 0) < 0.65)
-      ).length,
-    [errorBank]
-  );
-  const highConfidenceUnverifiedIds = useMemo(
-    () =>
-      errorBank
-        .filter(
-          (e) =>
-            !e.tag_verified &&
-            (e.error_tags ?? []).length > 0 &&
-            Number(e.auto_confidence ?? 0) >= 0.85
-        )
-        .map((e) => e.id),
-    [errorBank]
+  const hasDemoStudents = useMemo(
+    () => students.some((s) => Boolean(s.is_demo_account)),
+    [students]
   );
 
-  const scopedStudentIdSet = useMemo(() => {
-    if (selectedClassId === 'all' && selectedTrack === 'all') return null;
+  // Lookup map: question_id -> assignment track
+  const questionTrackMap = useMemo(() => {
+    const assignTrack = new Map<string, AssignmentTrack>();
+    for (const a of assignments) {
+      assignTrack.set(a.id, a.track ?? 'toeic');
+    }
+    const qTrack = new Map<string, AssignmentTrack>();
+    for (const q of questions) {
+      const t = assignTrack.get(q.assignment_id);
+      if (t) qTrack.set(q.id, t);
+    }
+    return qTrack;
+  }, [assignments, questions]);
+
+  // Scoped students matching Topbar class + track + demo filter
+  const scopedStudents = useMemo(() => {
     const classSet =
       selectedClassId !== 'all'
         ? new Set(
@@ -164,32 +218,144 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
               .map((m) => m.student_id)
           )
         : null;
-    return new Set(
-      students
-        .filter((s) => {
-          if (classSet && !classSet.has(s.id)) return false;
-          if (
-            selectedTrack !== 'all' &&
-            selectedTrack !== 'speed_reading' &&
-            !(s.active_tracks ?? ['toeic']).includes(
-              selectedTrack as StudentTrackId
-            )
-          ) {
-            return false;
-          }
-          return true;
-        })
-        .map((s) => s.id)
-    );
-  }, [students, classMembers, selectedClassId, selectedTrack]);
+
+    return students.filter((s) => {
+      if (!showDemoStudents && s.is_demo_account) return false;
+      if (classSet && !classSet.has(s.id)) return false;
+      if (
+        selectedTrack !== 'all' &&
+        selectedTrack !== 'speed_reading' &&
+        !(s.active_tracks ?? ['toeic']).includes(selectedTrack as StudentTrackId)
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [students, classMembers, selectedClassId, selectedTrack, showDemoStudents]);
+
+  const scopedStudentMap = useMemo(
+    () => new Map(scopedStudents.map((s) => [s.id, s])),
+    [scopedStudents]
+  );
+
+  // Scoped error bank strictly isolated to students & track in current Topbar selection
+  const scopedErrorBank = useMemo(() => {
+    return errorBank.filter((eb) => {
+      const stu = scopedStudentMap.get(eb.student_id);
+      if (!stu) return false;
+      if (selectedTrack !== 'all' && selectedTrack !== 'speed_reading') {
+        const resolvedTrack =
+          eb.track ??
+          (eb.question_id ? questionTrackMap.get(eb.question_id) : undefined);
+        if (resolvedTrack && resolvedTrack !== selectedTrack) {
+          return false;
+        }
+      }
+      return true;
+    });
+  }, [errorBank, scopedStudentMap, selectedTrack, questionTrackMap]);
+
+  // Count active (unmastered) errors per student in scope
+  const studentCountsMap = useMemo(() => {
+    const counts = new Map<string, { active: number; total: number }>();
+    for (const stu of scopedStudents) {
+      counts.set(stu.id, { active: 0, total: 0 });
+    }
+    for (const eb of scopedErrorBank) {
+      const cur = counts.get(eb.student_id);
+      if (!cur) continue;
+      cur.total += 1;
+      if (eb.status !== 'mastered') cur.active += 1;
+    }
+    return counts;
+  }, [scopedStudents, scopedErrorBank]);
+
+  const sortedScopedStudents = useMemo(() => {
+    return [...scopedStudents].sort((a, b) => {
+      const ca = studentCountsMap.get(a.id)?.active ?? 0;
+      const cb = studentCountsMap.get(b.id)?.active ?? 0;
+      if (cb !== ca) return cb - ca;
+      return a.name.localeCompare(b.name, 'vi');
+    });
+  }, [scopedStudents, studentCountsMap]);
+
+  // Ensure selectedStudentId always stays inside scopedStudents (default to first student with active errors)
+  useEffect(() => {
+    if (sortedScopedStudents.length === 0) {
+      if (selectedStudentId) setSelectedStudentId('');
+      return;
+    }
+    if (!selectedStudentId || !scopedStudentMap.has(selectedStudentId)) {
+      setSelectedStudentId(sortedScopedStudents[0].id);
+    }
+  }, [sortedScopedStudents, scopedStudentMap, selectedStudentId]);
+
+  useEffect(() => {
+    if (selectedStudentId) {
+      setMStudentId(selectedStudentId);
+    }
+  }, [selectedStudentId]);
+
+  const activeStudent = scopedStudentMap.get(selectedStudentId) ?? null;
+
+  // Errors strictly isolated to the selected student (Mode A)
+  const activeStudentErrors = useMemo(() => {
+    if (!activeStudent) return [];
+    return scopedErrorBank.filter((e) => e.student_id === activeStudent.id);
+  }, [scopedErrorBank, activeStudent]);
+
+  const studentStatusStats = useMemo(() => {
+    let newest = 0;
+    let reviewing = 0;
+    let mastered = 0;
+    for (const eb of activeStudentErrors) {
+      if (eb.status === 'mastered') mastered += 1;
+      else if (eb.status === 'reviewing') reviewing += 1;
+      else newest += 1;
+    }
+    return {
+      newest,
+      reviewing,
+      mastered,
+      active: newest + reviewing,
+    };
+  }, [activeStudentErrors]);
+
+  const studentTopWeaknesses = useMemo(
+    () => rankStudentWeaknesses(activeStudentErrors, 3),
+    [activeStudentErrors]
+  );
+
+  const pendingReviewCount = useMemo(
+    () => activeStudentErrors.filter((e) => !e.tag_verified).length,
+    [activeStudentErrors]
+  );
+  const lowConfidenceCount = useMemo(
+    () =>
+      activeStudentErrors.filter(
+        (e) =>
+          !e.tag_verified &&
+          ((e.error_tags ?? []).length === 0 || Number(e.auto_confidence ?? 0) < 0.65)
+      ).length,
+    [activeStudentErrors]
+  );
+  const highConfidenceUnverifiedIds = useMemo(
+    () =>
+      activeStudentErrors
+        .filter(
+          (e) =>
+            !e.tag_verified &&
+            (e.error_tags ?? []).length > 0 &&
+            Number(e.auto_confidence ?? 0) >= 0.85
+        )
+        .map((e) => e.id),
+    [activeStudentErrors]
+  );
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return errorBank
+    return activeStudentErrors
       .filter((item) => {
-        if (scopedStudentIdSet && !scopedStudentIdSet.has(item.student_id)) {
-          return false;
-        }
         if (partFilter !== 'all' && item.part !== partFilter) return false;
         if (statusFilter === 'untagged' && item.error_tags.length > 0) return false;
         if (
@@ -204,7 +370,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
           verifyFilter === 'low_confidence' &&
           (item.tag_verified ||
             ((item.error_tags ?? []).length > 0 &&
-              Number(item.auto_confidence ?? 0) >= 0.65))
+              Number(eConfidence(item)) >= 0.65))
         ) {
           return false;
         }
@@ -230,7 +396,14 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
           a.updated_at || a.created_at
         );
       });
-  }, [errorBank, scopedStudentIdSet, search, partFilter, statusFilter, verifyFilter, tagFilter]);
+  }, [
+    activeStudentErrors,
+    search,
+    partFilter,
+    statusFilter,
+    verifyFilter,
+    tagFilter,
+  ]);
 
   const ERROR_PAGE_SIZE = 20;
   const [errorPage, setErrorPage] = useState(1);
@@ -250,8 +423,104 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
 
   useEffect(() => {
     setErrorPage(1);
-  }, [scopedStudentIdSet, search, partFilter, statusFilter, verifyFilter, tagFilter]);
+    setSelectedIds({});
+  }, [selectedStudentId, selectedClassId, selectedTrack, search, partFilter, statusFilter, verifyFilter, tagFilter]);
 
+  // Mode B: Group active errors across scoped students to discover Class Common Traps
+  const classHotspots = useMemo<ClassHotspotGroup[]>(() => {
+    const qLower = search.trim().toLowerCase();
+    const groups = new Map<string, ErrorBankRecord[]>();
+
+    for (const eb of scopedErrorBank) {
+      if (eb.status === 'mastered') continue;
+      if (partFilter !== 'all' && eb.part !== partFilter) continue;
+      if (qLower) {
+        const hay = `${eb.source_label} ${eb.question_text} ${eb.explanation}`.toLowerCase();
+        if (!hay.includes(qLower)) continue;
+      }
+      const key =
+        eb.question_id ||
+        `txt::${eb.part}::${eb.question_text.trim().toLowerCase().slice(0, 120)}`;
+      const arr = groups.get(key) ?? [];
+      arr.push(eb);
+      groups.set(key, arr);
+    }
+
+    const out: ClassHotspotGroup[] = [];
+    for (const [key, items] of groups.entries()) {
+      const rep = items[0];
+      const byStu = new Map<
+        string,
+        { student: StudentRecord; pickedOption: string; wrongCount: number }
+      >();
+      const wrongOptFreq = new Map<string, number>();
+      let totalMissCount = 0;
+
+      for (const eb of items) {
+        const stu = scopedStudentMap.get(eb.student_id);
+        if (!stu) continue;
+        totalMissCount += Math.max(1, eb.wrong_count ?? 1);
+        const picked =
+          (eb.last_selected_option ?? eb.selected_option ?? '').trim() || '—';
+        if (picked !== '—' && picked !== eb.correct_option) {
+          wrongOptFreq.set(picked, (wrongOptFreq.get(picked) ?? 0) + 1);
+        }
+        if (!byStu.has(stu.id)) {
+          byStu.set(stu.id, {
+            student: stu,
+            pickedOption: picked,
+            wrongCount: Math.max(1, eb.wrong_count ?? 1),
+          });
+        }
+      }
+
+      const uniqueStudents = Array.from(byStu.values());
+      if (uniqueStudents.length === 0) continue;
+
+      let topWrongOption: string | null = null;
+      let topWrongCount = 0;
+      for (const [opt, cnt] of wrongOptFreq.entries()) {
+        if (cnt > topWrongCount) {
+          topWrongOption = opt;
+          topWrongCount = cnt;
+        }
+      }
+
+      out.push({
+        key,
+        questionId: rep.question_id ?? null,
+        part: rep.part,
+        sourceLabel: rep.source_label,
+        questionText: rep.question_text,
+        options: rep.options,
+        correctOption: rep.correct_option,
+        passageText: rep.passage_text ?? null,
+        audioScript: rep.audio_script ?? null,
+        audioUrl: rep.audio_url ?? null,
+        explanation: rep.explanation,
+        evidenceSentence: rep.evidence_sentence ?? null,
+        items,
+        uniqueStudents,
+        topWrongOption,
+        topWrongCount,
+        totalMissCount,
+      });
+    }
+
+    return out.sort((a, b) => {
+      if (b.uniqueStudents.length !== a.uniqueStudents.length) {
+        return b.uniqueStudents.length - a.uniqueStudents.length;
+      }
+      return b.totalMissCount - a.totalMissCount;
+    });
+  }, [scopedErrorBank, scopedStudentMap, partFilter, search]);
+
+  const multiStudentHotspotsCount = useMemo(
+    () => classHotspots.filter((h) => h.uniqueStudents.length >= 2).length,
+    [classHotspots]
+  );
+
+  // Auto-refresh stale Listening auto_tag_reason using latest parser/script
   const refreshedListeningMap = useMemo(() => {
     const map = new Map<
       string,
@@ -404,10 +673,110 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
     onNotify?.('Đã lưu Audio Script và phân tích lại lỗi câu này!');
   };
 
-  const untaggedCount = errorBank.filter((e) => e.error_tags.length === 0).length;
+  const untaggedCount = activeStudentErrors.filter(
+    (e) => e.error_tags.length === 0
+  ).length;
   const selectedIdList = Object.entries(selectedIds)
     .filter(([, v]) => v)
     .map(([k]) => k);
+
+  const launchLockedDrill = (preset: DrillPresetConfig) => {
+    if (onCreateDrillFromPreset) {
+      onCreateDrillFromPreset(preset);
+    } else {
+      onBuildDrillFromErrorIds(preset.errorBankIds);
+    }
+  };
+
+  const resolveActiveTrackForDrill = (
+    items: ErrorBankRecord[]
+  ): AssignmentTrack => {
+    if (selectedTrack !== 'all' && selectedTrack !== 'speed_reading') {
+      return selectedTrack;
+    }
+    const first = items[0];
+    const fromQ =
+      first?.track ??
+      (first?.question_id ? questionTrackMap.get(first.question_id) : undefined);
+    if (fromQ && fromQ !== 'speed_reading') return fromQ;
+    return 'toeic';
+  };
+
+  const handleBuildPersonalStudentDrill = () => {
+    if (!activeStudent) return;
+    const picked =
+      selectedIdList.length > 0
+        ? activeStudentErrors.filter((e) => selectedIdList.includes(e.id))
+        : filtered.filter((e) => e.status !== 'mastered');
+    const finalItems =
+      picked.length > 0
+        ? picked
+        : activeStudentErrors.filter((e) => e.status !== 'mastered');
+    if (finalItems.length === 0) {
+      onNotify?.(
+        `${activeStudent.name} hiện không còn câu yếu chưa làm chủ để tạo bài.`,
+        'info'
+      );
+      return;
+    }
+    launchLockedDrill({
+      title: `Chữa dứt điểm Câu yếu — Riêng cho ${activeStudent.name} (${finalItems.length} câu)`,
+      timeLimitMinutes: Math.max(10, finalItems.length * 2),
+      errorBankIds: finalItems.map((f) => f.id),
+      studentId: activeStudent.id,
+      assignedStudentIds: [activeStudent.id],
+      lockToAssignedStudents: true,
+      track: resolveActiveTrackForDrill(finalItems),
+    });
+  };
+
+  const handleBuildHotspotDrill = (hotspot: ClassHotspotGroup) => {
+    const stuIds = hotspot.uniqueStudents.map((u) => u.student.id);
+    if (stuIds.length === 0) return;
+    const stuNames = hotspot.uniqueStudents
+      .slice(0, 3)
+      .map((u) => u.student.name)
+      .join(', ');
+    const moreSuffix =
+      hotspot.uniqueStudents.length > 3
+        ? ` +${hotspot.uniqueStudents.length - 3} bạn`
+        : '';
+
+    launchLockedDrill({
+      title: `Ôn Điểm nóng (${hotspot.sourceLabel}) — Cho ${stuNames}${moreSuffix}`,
+      timeLimitMinutes: 10,
+      errorBankIds: [hotspot.items[0].id],
+      studentId: stuIds[0],
+      assignedStudentIds: stuIds,
+      lockToAssignedStudents: true,
+      track: resolveActiveTrackForDrill(hotspot.items),
+    });
+  };
+
+  const handleBuildAllMultiHotspotsDrill = () => {
+    const multi = classHotspots.filter((h) => h.uniqueStudents.length >= 2);
+    if (multi.length === 0) return;
+    const repIds = multi.map((h) => h.items[0].id);
+    const affectedStuIds = Array.from(
+      new Set(
+        multi.flatMap((h) => h.uniqueStudents.map((u) => u.student.id))
+      )
+    );
+    const clsName =
+      selectedClassId !== 'all'
+        ? classes.find((c) => c.id === selectedClassId)?.name ?? 'Lớp'
+        : 'Các bạn bị sai';
+
+    launchLockedDrill({
+      title: `Chữa Điểm nóng ${clsName} (${multi.length} câu hay sai chung)`,
+      timeLimitMinutes: Math.max(10, multi.length * 2),
+      errorBankIds: repIds,
+      studentId: affectedStuIds[0],
+      assignedStudentIds: affectedStuIds,
+      lockToAssignedStudents: true,
+      track: resolveActiveTrackForDrill(multi.flatMap((m) => m.items)),
+    });
+  };
 
   const handleVerifyItem = async (id: string) => {
     await dataService.verifyErrorBankItem(id, true);
@@ -450,11 +819,13 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
   const handleBackfillAutoTags = async () => {
     setBulkBusy(true);
     try {
-      const count = await dataService.backfillAutoTagsForStudent();
+      const count = await dataService.backfillAutoTagsForStudent(
+        activeStudent?.id
+      );
       if (onReloadWorkspace) await onReloadWorkspace();
       onNotify?.(
         count > 0
-          ? `Đã tự động gắn nhãn cho ${count} câu lỗi cũ.`
+          ? `Đã tự động gắn nhãn cho ${count} câu lỗi của ${activeStudent?.name ?? 'học sinh'}.`
           : 'Tất cả câu lỗi hiện có đều đã được duyệt hoặc gắn nhãn đầy đủ.'
       );
     } catch (err) {
@@ -471,6 +842,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
     setBulkBusy(true);
     try {
       const count = await dataService.reanalyzeListeningErrorsFromScript({
+        studentId: activeStudent?.id,
         includeLowConfidenceVerified: false,
       });
       if (onReloadWorkspace) await onReloadWorkspace();
@@ -492,8 +864,14 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
   const handleSaveManual = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!mQuestion.trim()) return;
+    const targetStu =
+      mStudentId || activeStudent?.id || sortedScopedStudents[0]?.id || students[0]?.id || '';
+    if (!targetStu) {
+      onNotify?.('Vui lòng chọn học sinh sở hữu câu yếu.', 'error');
+      return;
+    }
     await onAddErrorItem({
-      student_id: mStudentId || students[0]?.id || 'stu-01',
+      student_id: targetStu,
       question_id: null,
       source_label: mSource.trim() || 'ETS Manual',
       part: mPart,
@@ -525,40 +903,38 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold text-slate-900 tracking-tight">
-            Kho Câu yếu (Error Bank)
+          <h1 className="text-xl font-bold text-slate-900 tracking-tight">
+            Kho Câu yếu Cá nhân hóa &amp; Điểm nóng Lớp
           </h1>
           <p className="text-sm text-slate-500 mt-0.5">
-            Tự động đồng bộ từ bài nộp học sinh ({errorBank.length} câu •{' '}
-            <b className="text-blue-700">{untaggedCount} câu chờ gắn nhãn</b>)
+            Cô lập 100% theo từng học sinh ({scopedStudents.length} học viên trong phạm vi •{' '}
+            <b className="text-[var(--ux-accent)]">
+              {scopedErrorBank.filter((e) => e.status !== 'mastered').length} câu chưa làm chủ
+            </b>
+            )
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {selectedIdList.length > 0 ? (
+          {hasDemoStudents ? (
             <button
               type="button"
-              onClick={() => onBuildDrillFromErrorIds(selectedIdList)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700"
+              onClick={() => setShowDemoStudents((v) => !v)}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border transition-colors ${
+                showDemoStudents
+                  ? 'bg-amber-50 text-amber-900 border-amber-300'
+                  : 'bg-white text-slate-600 border-[var(--ux-line)] hover:border-slate-300'
+              }`}
+              title="Bật để kiểm tra các tài khoản Học sinh Thử nghiệm"
             >
-              <Flame className="w-3.5 h-3.5" />
-              <span>Tạo bài Weakness Drill ({selectedIdList.length} câu)</span>
-            </button>
-          ) : filtered.length > 0 ? (
-            <button
-              type="button"
-              onClick={() => onBuildDrillFromErrorIds(filtered.map((f) => f.id))}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded-lg hover:bg-blue-100"
-            >
-              <Flame className="w-3.5 h-3.5" />
-              <span>Tạo Drill từ {filtered.length} câu đang lọc</span>
+              <span>{showDemoStudents ? 'Đang hiện HS thử nghiệm' : 'Ẩn HS thử nghiệm'}</span>
             </button>
           ) : null}
 
           <button
             type="button"
             onClick={() => setAddModalOpen(true)}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700"
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-[var(--ux-accent)] rounded-xl hover:opacity-95 shadow-2xs"
           >
             <Plus className="w-4 h-4" />
             <span>Thêm câu yếu</span>
@@ -566,239 +942,346 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
         </div>
       </div>
 
-      {/* Filters */}
-      <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
-        {/* Verification Quick Filter Pills & Bulk Review Actions */}
-        <div className="flex flex-wrap items-center justify-between gap-2.5 pb-3 border-b border-slate-100">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {(
-              [
-                ['all', `Tất cả (${errorBank.length})`],
-                ['pending_review', `Chờ GV kiểm tra (${pendingReviewCount})`],
-                ['low_confidence', `Tin cậy thấp (${lowConfidenceCount})`],
-                ['verified', `Đã duyệt (${errorBank.length - pendingReviewCount})`],
-              ] as const
-            ).map(([k, lbl]) => (
-              <button
-                key={k}
-                type="button"
-                onClick={() => setVerifyFilter(k)}
-                className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-colors ${
-                  verifyFilter === k
-                    ? k === 'low_confidence'
-                      ? 'bg-amber-500 text-slate-950 border-amber-500'
-                      : k === 'pending_review'
-                        ? 'bg-indigo-600 text-white border-indigo-600'
-                        : 'bg-slate-900 text-white border-slate-900'
-                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-                }`}
-              >
-                {lbl}
-              </button>
-            ))}
-          </div>
+      {/* Mode Switcher (Lucian #270 Elastic Tabs) */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <LucianElasticTabs
+          value={viewMode}
+          onChange={setViewMode}
+          items={[
+            {
+              id: 'individual',
+              label: 'Hồ sơ Câu yếu Cá nhân',
+              icon: UserCheck,
+              badge: activeStudent ? studentStatusStats.active : 0,
+            },
+            {
+              id: 'class_hotspots',
+              label: 'Điểm nóng Câu sai theo Lớp',
+              icon: Flame,
+              badge: multiStudentHotspotsCount || classHotspots.length,
+            },
+          ]}
+        />
 
-          <div className="flex flex-wrap items-center gap-2">
-            {highConfidenceUnverifiedIds.length > 0 ? (
-              <button
-                type="button"
-                disabled={bulkBusy}
-                onClick={() => void handleBulkVerifyHighConfidence()}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50"
-              >
-                <CheckCheck className="w-3.5 h-3.5" />
-                <span>
-                  Duyệt nhanh tin cậy cao (≥85%) · {highConfidenceUnverifiedIds.length}
-                </span>
-              </button>
-            ) : null}
-
-            <button
-              type="button"
-              disabled={bulkBusy}
-              onClick={() => void handleReanalyzeListeningScript()}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-sky-800 bg-sky-50 border border-sky-200 hover:bg-sky-100 disabled:opacity-50"
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>Phân tích lại lỗi Listening bằng Script</span>
-            </button>
-
-            <button
-              type="button"
-              disabled={bulkBusy}
-              onClick={() => void handleBackfillAutoTags()}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 disabled:opacity-50"
-            >
-              <Wand2 className="w-3.5 h-3.5" />
-              <span>Tự động gắn nhãn câu cũ</span>
-            </button>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-          <div className="relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Tìm nguồn đề, câu hỏi, ghi chú..."
-              className="w-full pl-9 pr-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-          </div>
-
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as ErrorStatus | 'untagged' | 'all')}
-            className="px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg"
+        {viewMode === 'class_hotspots' && multiStudentHotspotsCount > 0 ? (
+          <button
+            type="button"
+            onClick={handleBuildAllMultiHotspotsDrill}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 shadow-2xs"
           >
-            <option value="all">Tất cả trạng thái</option>
-            <option value="untagged">Chưa có nhãn ({untaggedCount})</option>
-            <option value="new">Mới sai</option>
-            <option value="reviewing">Đang luyện lại</option>
-            <option value="mastered">Đã vượt qua</option>
-          </select>
-
-          <select
-            value={tagFilter}
-            onChange={(e) => setTagFilter(e.target.value as ErrorTag | 'all')}
-            className="px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg"
-          >
-            <option value="all">Tất cả nhãn lỗi</option>
-            {ALL_ERROR_TAG_IDS.map((t) => (
-              <option key={t} value={t}>
-                {ERROR_TAXONOMY[t].label}
-              </option>
-            ))}
-          </select>
-
-          <div className="flex items-center gap-1 overflow-x-auto">
-            <button
-              type="button"
-              onClick={() => setPartFilter('all')}
-              className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border ${
-                partFilter === 'all'
-                  ? 'bg-slate-900 text-white border-slate-900'
-                  : 'bg-white text-slate-600 border-slate-200'
-              }`}
-            >
-              All
-            </button>
-            {([1, 2, 3, 4, 5, 6, 7] as ToeicPart[]).map((p) => (
-              <button
-                key={p}
-                type="button"
-                onClick={() => setPartFilter(p)}
-                className={`px-2 py-1.5 rounded-lg text-xs font-medium border ${
-                  partFilter === p
-                    ? 'bg-blue-600 text-white border-blue-600'
-                    : 'bg-white text-slate-600 border-slate-200'
-                }`}
-              >
-                P{p}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {(search || partFilter !== 'all' || statusFilter !== 'all' || tagFilter !== 'all') ? (
-          <div className="flex justify-end">
-            <button
-              type="button"
-              onClick={() => {
-                setSearch('');
-                setPartFilter('all');
-                setStatusFilter('all');
-                setTagFilter('all');
-              }}
-              className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-slate-900"
-            >
-              <FilterX className="w-3.5 h-3.5" />
-              <span>Xóa bộ lọc</span>
-            </button>
-          </div>
+            <Target className="w-3.5 h-3.5" />
+            <span>
+              Giao bài tổng hợp {multiStudentHotspotsCount} Điểm nóng cho đúng các bạn bị sai
+            </span>
+          </button>
         ) : null}
       </div>
 
-      {/* Error Bank List */}
-      <HighlightVocabContainer
-        enabled={Boolean(onSaveVocabCard)}
-        onRequestQuickAdd={(draft) => setQuickVocabDraft(draft)}
-        className="space-y-3"
-      >
-        {filtered.length === 0 && (selectedClassId !== 'all' || selectedTrack !== 'all') ? (
-          <FilteredEmptyBanner
-            selectedClassId={selectedClassId}
-            selectedTrack={selectedTrack}
-            classes={classes}
-            entityLabel="câu lỗi"
-            onResetFilters={onClearFilters}
-          />
-        ) : null}
-        {pagedErrors.map((item) => {
-          const st = STATUS_BADGE[item.status];
-          const waitingTag = item.error_tags.length === 0;
-          const stu = students.find((s) => s.id === item.student_id);
+      {/* Student Selector Pills Strip (Always visible in Individual Mode) */}
+      {viewMode === 'individual' && sortedScopedStudents.length > 0 ? (
+        <div className="bg-[var(--ux-surface)] border border-[var(--ux-line)] rounded-2xl p-3 flex flex-wrap items-center gap-2">
+          <span className="text-xs font-extrabold uppercase tracking-wide text-slate-500 px-1.5 inline-flex items-center gap-1">
+            <Users className="w-3.5 h-3.5 text-[var(--ux-accent)]" />
+            <span>Chọn học viên:</span>
+          </span>
+          {sortedScopedStudents.map((stu) => {
+            const cnt = studentCountsMap.get(stu.id)?.active ?? 0;
+            const isSel = stu.id === activeStudent?.id;
+            return (
+              <button
+                key={stu.id}
+                type="button"
+                onClick={() => setSelectedStudentId(stu.id)}
+                className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-bold border transition-all ${
+                  isSel
+                    ? 'bg-[var(--ux-accent)] text-white border-[var(--ux-accent)] shadow-xs'
+                    : 'bg-white text-slate-700 border-[var(--ux-line)] hover:border-[var(--ux-accent)]/50'
+                }`}
+              >
+                <span>{stu.name}</span>
+                {stu.is_demo_account ? (
+                  <span
+                    className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                      isSel ? 'bg-white/20 text-white' : 'bg-amber-100 text-amber-800'
+                    }`}
+                  >
+                    Demo
+                  </span>
+                ) : null}
+                <span
+                  className={`px-1.5 py-0.5 rounded-full text-[11px] font-extrabold tabular-nums ${
+                    isSel
+                      ? 'bg-white/20 text-white'
+                      : cnt > 0
+                        ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                        : 'bg-emerald-50 text-emerald-700'
+                  }`}
+                >
+                  {cnt} câu yếu
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
 
-          return (
-            <div
-              key={item.id}
-              data-vocab-source={item.source_label}
-              className="bg-white border border-slate-200 rounded-xl p-4 space-y-3"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
+      {sortedScopedStudents.length === 0 ? (
+        <FilteredEmptyBanner
+          selectedClassId={selectedClassId}
+          selectedTrack={selectedTrack}
+          classes={classes}
+          entityLabel="học viên / câu lỗi"
+          onResetFilters={onClearFilters}
+        />
+      ) : viewMode === 'individual' && activeStudent ? (
+        <>
+          {/* Personal Diagnostic Summary Banner + 1-Click Personal Drill */}
+          <div className="rounded-2xl border border-[var(--ux-line)] bg-gradient-to-br from-white via-[#FAF9F7] to-[#F3F1FC] p-4 sm:p-5 space-y-4 shadow-2xs">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(selectedIds[item.id])}
-                    onChange={(e) =>
-                      setSelectedIds((p) => ({ ...p, [item.id]: e.target.checked }))
-                    }
-                    className="w-4 h-4 rounded border-slate-300 text-blue-600"
-                    title="Chọn câu này để tạo bài Weakness Drill"
-                  />
-                  <span className="px-2 py-0.5 text-xs font-bold bg-slate-900 text-white rounded">
-                    Part {item.part}
-                  </span>
-                  <span className="text-xs font-semibold text-slate-800">{item.source_label}</span>
-                  {stu ? (
-                    <span className="text-xs text-slate-500">• HS: {stu.name}</span>
-                  ) : null}
-                  {waitingTag ? (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-bold bg-blue-50 text-blue-700 border border-blue-200 rounded-full">
-                      <Sparkles className="w-3 h-3" /> Chờ gắn nhãn
+                  <h2 className="text-base sm:text-lg font-extrabold text-slate-900">
+                    Hồ sơ Câu yếu của {activeStudent.name}
+                  </h2>
+                  {(activeStudent.active_tracks ?? ['toeic']).map((tr) => (
+                    <span
+                      key={tr}
+                      className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-[var(--ux-accent)] border border-indigo-200"
+                    >
+                      {TRACK_META[tr]?.label ?? tr.toUpperCase()}
                     </span>
-                  ) : null}
-                  <span className="text-[11px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 tabular-nums">
-                    Đúng liên tiếp: {item.consecutive_correct_count}/2
-                  </span>
+                  ))}
                 </div>
-
-                <div className="flex items-center gap-2">
-                  <select
-                    value={item.status}
-                    onChange={(e) =>
-                      void onUpdateErrorItem(item.id, { status: e.target.value as ErrorStatus })
-                    }
-                    className={`text-xs font-semibold px-2.5 py-1 rounded-full border ${st.cls}`}
-                  >
-                    <option value="new">Mới sai</option>
-                    <option value="reviewing">Đang luyện lại</option>
-                    <option value="mastered">Đã vượt qua</option>
-                  </select>
-
-                  <button
-                    type="button"
-                    onClick={() => setDeleteTarget(item)}
-                    className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg"
-                    title="Xóa"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <span className="px-2.5 py-0.5 rounded-full bg-rose-50 border border-rose-200 text-rose-800 font-bold tabular-nums">
+                    Mới sai: {studentStatusStats.newest}
+                  </span>
+                  <span className="px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 font-bold tabular-nums">
+                    Đang ôn: {studentStatusStats.reviewing}
+                  </span>
+                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold tabular-nums">
+                    Đã làm chủ: {studentStatusStats.mastered}
+                  </span>
                 </div>
               </div>
 
-              {(() => {
+              <button
+                type="button"
+                disabled={studentStatusStats.active === 0}
+                onClick={handleBuildPersonalStudentDrill}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-45 shadow-xs transition-colors"
+              >
+                <Zap className="w-4 h-4" />
+                <span>
+                  Tạo bài Chữa Lỗi riêng cho {activeStudent.name} (
+                  {selectedIdList.length > 0
+                    ? selectedIdList.length
+                    : filtered.filter((f) => f.status !== 'mastered').length ||
+                      studentStatusStats.active}{' '}
+                  câu)
+                </span>
+              </button>
+            </div>
+
+            {studentTopWeaknesses.length > 0 ? (
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                {studentTopWeaknesses.map((w, idx) => (
+                  <div
+                    key={w.key}
+                    className="rounded-xl bg-white border border-[var(--ux-line)] px-3.5 py-2.5 flex items-start justify-between gap-2"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-[11px] font-extrabold text-[var(--ux-accent)] uppercase">
+                        Lỗ hổng #{idx + 1} · Part {w.part}
+                      </div>
+                      <div className="text-xs font-bold text-slate-900 mt-0.5 break-words">
+                        {w.prescription.weaknessTitle}
+                      </div>
+                    </div>
+                    <span className="shrink-0 px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 text-[11px] font-extrabold tabular-nums">
+                      {w.activeErrorCount} câu
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="rounded-xl bg-[#F2FBF7] border border-emerald-200 px-3.5 py-2.5 text-xs font-semibold text-emerald-900">
+                {activeStudent.name} chưa có câu yếu nào cần xử lý trong bộ lọc hiện tại.
+              </div>
+            )}
+          </div>
+
+          {/* Individual Filters */}
+          <div className="bg-[var(--ux-surface)] border border-[var(--ux-line)] rounded-2xl p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2.5 pb-3 border-b border-slate-100">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(
+                  [
+                    ['all', `Tất cả (${activeStudentErrors.length})`],
+                    ['pending_review', `Chờ GV kiểm tra (${pendingReviewCount})`],
+                    ['low_confidence', `Tin cậy thấp (${lowConfidenceCount})`],
+                    ['verified', `Đã duyệt (${activeStudentErrors.length - pendingReviewCount})`],
+                  ] as const
+                ).map(([k, lbl]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => setVerifyFilter(k)}
+                    className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-colors ${
+                      verifyFilter === k
+                        ? k === 'low_confidence'
+                          ? 'bg-amber-500 text-slate-950 border-amber-500'
+                          : k === 'pending_review'
+                            ? 'bg-[var(--ux-accent)] text-white border-[var(--ux-accent)]'
+                            : 'bg-slate-900 text-white border-slate-900'
+                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    {lbl}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {highConfidenceUnverifiedIds.length > 0 ? (
+                  <button
+                    type="button"
+                    disabled={bulkBusy}
+                    onClick={() => void handleBulkVerifyHighConfidence()}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50"
+                  >
+                    <CheckCheck className="w-3.5 h-3.5" />
+                    <span>
+                      Duyệt nhanh tin cậy cao (≥85%) · {highConfidenceUnverifiedIds.length}
+                    </span>
+                  </button>
+                ) : null}
+
+                <button
+                  type="button"
+                  disabled={bulkBusy}
+                  onClick={() => void handleReanalyzeListeningScript()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-sky-800 bg-sky-50 border border-sky-200 hover:bg-sky-100 disabled:opacity-50"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>Phân tích lại Listening bằng Script</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={bulkBusy}
+                  onClick={() => void handleBackfillAutoTags()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 disabled:opacity-50"
+                >
+                  <Wand2 className="w-3.5 h-3.5" />
+                  <span>Tự động gắn nhãn câu cũ</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+              <div className="relative">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Tìm nguồn đề, câu hỏi, ghi chú..."
+                  className="w-full pl-9 pr-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--ux-accent)]"
+                />
+              </div>
+
+              <select
+                value={statusFilter}
+                onChange={(e) =>
+                  setStatusFilter(e.target.value as ErrorStatus | 'untagged' | 'all')
+                }
+                className="px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg"
+              >
+                <option value="all">Tất cả trạng thái</option>
+                <option value="untagged">Chưa có nhãn ({untaggedCount})</option>
+                <option value="new">Mới sai</option>
+                <option value="reviewing">Đang ôn tập</option>
+                <option value="mastered">Đã làm chủ</option>
+              </select>
+
+              <select
+                value={tagFilter}
+                onChange={(e) => setTagFilter(e.target.value as ErrorTag | 'all')}
+                className="px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg"
+              >
+                <option value="all">Tất cả nhãn lỗi</option>
+                {ALL_ERROR_TAG_IDS.map((t) => (
+                  <option key={t} value={t}>
+                    {ERROR_TAXONOMY[t].label}
+                  </option>
+                ))}
+              </select>
+
+              <div className="flex items-center gap-1 overflow-x-auto">
+                <button
+                  type="button"
+                  onClick={() => setPartFilter('all')}
+                  className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border ${
+                    partFilter === 'all'
+                      ? 'bg-slate-900 text-white border-slate-900'
+                      : 'bg-white text-slate-600 border-slate-200'
+                  }`}
+                >
+                  All
+                </button>
+                {([1, 2, 3, 4, 5, 6, 7] as ToeicPart[]).map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    onClick={() => setPartFilter(p)}
+                    className={`px-2 py-1.5 rounded-lg text-xs font-medium border ${
+                      partFilter === p
+                        ? 'bg-[var(--ux-accent)] text-white border-[var(--ux-accent)]'
+                        : 'bg-white text-slate-600 border-slate-200'
+                    }`}
+                  >
+                    P{p}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {search || partFilter !== 'all' || statusFilter !== 'all' || tagFilter !== 'all' ? (
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearch('');
+                    setPartFilter('all');
+                    setStatusFilter('all');
+                    setTagFilter('all');
+                  }}
+                  className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-slate-900"
+                >
+                  <FilterX className="w-3.5 h-3.5" />
+                  <span>Xóa bộ lọc</span>
+                </button>
+              </div>
+            ) : null}
+          </div>
+
+          {/* Individual Error Bank List */}
+          <HighlightVocabContainer
+            enabled={Boolean(onSaveVocabCard)}
+            onRequestQuickAdd={(draft) =>
+              setQuickVocabDraft({ ...draft, studentId: activeStudent.id })
+            }
+            className="space-y-3"
+          >
+            {pagedErrors.length === 0 ? (
+              <div className="bg-white border border-[var(--ux-line)] rounded-2xl p-10 text-center text-sm text-slate-500">
+                Không có câu yếu nào khớp bộ lọc cho <b>{activeStudent.name}</b>.
+              </div>
+            ) : (
+              pagedErrors.map((item) => {
+                const st = STATUS_BADGE[item.status];
+                const waitingTag = item.error_tags.length === 0;
                 const rawScript =
                   scriptOverrides[item.id] !== undefined
                     ? scriptOverrides[item.id] || null
@@ -835,7 +1318,77 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                   : { ...item, audio_script: rawScript };
 
                 return (
-                  <>
+                  <div
+                    key={item.id}
+                    data-vocab-source={item.source_label}
+                    className="bg-white border border-[var(--ux-line)] rounded-2xl p-4 sm:p-5 space-y-3.5 shadow-2xs"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(selectedIds[item.id])}
+                          onChange={(e) =>
+                            setSelectedIds((p) => ({
+                              ...p,
+                              [item.id]: e.target.checked,
+                            }))
+                          }
+                          className="w-4 h-4 rounded border-slate-300 text-[var(--ux-accent)]"
+                          title="Chọn câu này để tạo bài chữa riêng"
+                        />
+                        <span className="px-2 py-0.5 text-xs font-bold bg-slate-900 text-white rounded">
+                          Part {item.part}
+                        </span>
+                        <span className="text-xs font-semibold text-slate-800">
+                          {item.source_label}
+                        </span>
+                        <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 tabular-nums">
+                          Sai {Math.max(1, item.wrong_count ?? 1)} lần
+                        </span>
+                        {typeof item.last_time_spent_seconds === 'number' &&
+                        item.last_time_spent_seconds > 0 ? (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 tabular-nums">
+                            <Clock className="w-3 h-3" />
+                            {item.last_time_spent_seconds}s
+                          </span>
+                        ) : null}
+                        {waitingTag ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-bold bg-blue-50 text-blue-700 border border-blue-200 rounded-full">
+                            <Sparkles className="w-3 h-3" /> Chờ gắn nhãn
+                          </span>
+                        ) : null}
+                        <span className="text-[11px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-semibold tabular-nums">
+                          Đúng liên tiếp: {item.consecutive_correct_count}/2
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <select
+                          value={item.status}
+                          onChange={(e) =>
+                            void onUpdateErrorItem(item.id, {
+                              status: e.target.value as ErrorStatus,
+                            })
+                          }
+                          className={`text-xs font-semibold px-2.5 py-1 rounded-full border ${st.cls}`}
+                        >
+                          <option value="new">Mới sai</option>
+                          <option value="reviewing">Đang ôn tập</option>
+                          <option value="mastered">Đã làm chủ</option>
+                        </select>
+
+                        <button
+                          type="button"
+                          onClick={() => setDeleteTarget(item)}
+                          className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg"
+                          title="Xóa"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+
                     <GradingQuestionOptionsPanel
                       part={item.part}
                       questionText={item.question_text}
@@ -868,29 +1421,329 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                         onSaveTags={handleSaveItemTags}
                       />
                     </div>
-                  </>
+
+                    {item.teacher_note ? (
+                      <p className="text-xs text-slate-600 bg-slate-50 border border-slate-100 rounded-lg px-3 py-2">
+                        <b>Ghi chú GV:</b> {item.teacher_note}
+                      </p>
+                    ) : null}
+                  </div>
                 );
-              })()}
+              })
+            )}
+          </HighlightVocabContainer>
 
-              {item.teacher_note ? (
-                <p className="text-xs text-slate-600 bg-slate-50 border border-slate-100 rounded-lg px-3 py-2">
-                  <b>Ghi chú GV:</b> {item.teacher_note}
-                </p>
-              ) : null}
+          {totalErrorPages > 1 ? (
+            <div className="flex justify-center pt-2">
+              <LucianPagination
+                currentPage={safeErrorPage}
+                totalPages={totalErrorPages}
+                onPageChange={setErrorPage}
+              />
             </div>
-          );
-        })}
-      </HighlightVocabContainer>
+          ) : null}
+        </>
+      ) : (
+        /* Mode B: Class Common Traps (Điểm nóng Câu sai theo Lớp) */
+        <div className="space-y-4">
+          <div className="bg-[var(--ux-surface)] border border-[var(--ux-line)] rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-700">
+              <Flame className="w-4 h-4 text-rose-600 shrink-0" />
+              <span>
+                Đang gom nhóm <b>{classHotspots.length} câu hỏi</b> từ{' '}
+                <b>{scopedStudents.length} học viên</b> (ưu tiên câu nhiều bạn cùng mắc bẫy nhất).
+              </span>
+            </div>
 
-      {totalErrorPages > 1 ? (
-        <div className="flex justify-center pt-2">
-          <LucianPagination
-            currentPage={safeErrorPage}
-            totalPages={totalErrorPages}
-            onPageChange={setErrorPage}
-          />
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Tìm câu điểm nóng..."
+                  className="pl-8 pr-3 py-1.5 text-xs border border-slate-200 rounded-lg bg-white"
+                />
+              </div>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setPartFilter('all')}
+                  className={`px-2 py-1 rounded-lg text-xs font-bold border ${
+                    partFilter === 'all'
+                      ? 'bg-slate-900 text-white border-slate-900'
+                      : 'bg-white text-slate-600 border-slate-200'
+                  }`}
+                >
+                  All
+                </button>
+                {([1, 2, 3, 4, 5, 6, 7] as ToeicPart[]).map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    onClick={() => setPartFilter(p)}
+                    className={`px-2 py-1 rounded-lg text-xs font-bold border ${
+                      partFilter === p
+                        ? 'bg-[var(--ux-accent)] text-white border-[var(--ux-accent)]'
+                        : 'bg-white text-slate-600 border-slate-200'
+                    }`}
+                  >
+                    P{p}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {classHotspots.length === 0 ? (
+            <div className="bg-white border border-[var(--ux-line)] rounded-2xl p-10 text-center text-sm text-slate-500">
+              Chưa ghi nhận điểm nóng câu sai chung nào trong lớp / hệ học đang chọn.
+            </div>
+          ) : (
+            <div className="space-y-3.5">
+              {classHotspots.map((hotspot, hIdx) => {
+                const isMulti = hotspot.uniqueStudents.length >= 2;
+                const resolved =
+                  hotspot.part <= 4
+                    ? resolveListeningScript({
+                        part: hotspot.part,
+                        question_text: hotspot.questionText,
+                        passage_text: hotspot.passageText,
+                        audio_script: hotspot.audioScript,
+                        audio_url: hotspot.audioUrl,
+                        explanation: hotspot.explanation,
+                        options: hotspot.options,
+                      })
+                    : { script: '', source: 'none' as const };
+
+                return (
+                  <div
+                    key={hotspot.key}
+                    className={`bg-white border rounded-2xl p-4 sm:p-5 space-y-3.5 shadow-2xs ${
+                      isMulti ? 'border-rose-300 bg-rose-50/15' : 'border-[var(--ux-line)]'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-2.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="px-2 py-0.5 rounded bg-slate-900 text-white text-xs font-bold">
+                          #{hIdx + 1} · Part {hotspot.part}
+                        </span>
+                        <span className="text-xs font-bold text-slate-800">
+                          {hotspot.sourceLabel}
+                        </span>
+                        <span
+                          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-extrabold border tabular-nums ${
+                            isMulti
+                              ? 'bg-rose-100 text-rose-800 border-rose-300'
+                              : 'bg-slate-100 text-slate-700 border-slate-200'
+                          }`}
+                        >
+                          <AlertTriangle className="w-3 h-3" />
+                          <span>{hotspot.uniqueStudents.length} HS cùng sai</span>
+                        </span>
+                        {hotspot.topWrongOption ? (
+                          <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-950 border border-amber-300">
+                            Bẫy phổ biến nhất: chọn ({hotspot.topWrongOption})
+                          </span>
+                        ) : null}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setProjectionShowAnswer(false);
+                            setProjectionHotspot(hotspot);
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-indigo-800 bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 transition-colors"
+                        >
+                          <MonitorPlay className="w-3.5 h-3.5" />
+                          <span>Chiếu chữa chung trên lớp</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleBuildHotspotDrill(hotspot)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 transition-colors"
+                        >
+                          <Target className="w-3.5 h-3.5" />
+                          <span>
+                            Giao bài ôn lại cho đúng {hotspot.uniqueStudents.length} bạn bị sai
+                          </span>
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Affected student chips */}
+                    <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                      <span className="font-bold text-slate-500 mr-1">
+                        Học viên mắc bẫy:
+                      </span>
+                      {hotspot.uniqueStudents.map((u) => (
+                        <span
+                          key={u.student.id}
+                          className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-rose-50 border border-rose-200 text-rose-900 font-semibold"
+                        >
+                          <span>{u.student.name}</span>
+                          <span className="text-[11px] font-extrabold text-rose-700">
+                            (chọn {u.pickedOption})
+                          </span>
+                        </span>
+                      ))}
+                    </div>
+
+                    <GradingQuestionOptionsPanel
+                      part={hotspot.part}
+                      questionText={hotspot.questionText}
+                      options={hotspot.options}
+                      correctOption={hotspot.correctOption}
+                      selectedOption={hotspot.topWrongOption}
+                      isCorrect={false}
+                      audioUrl={hotspot.audioUrl}
+                      audioScript={hotspot.audioScript}
+                      resolvedScript={resolved.script}
+                      passageText={hotspot.passageText}
+                      explanation={hotspot.explanation}
+                      evidenceSentence={hotspot.evidenceSentence}
+                      showDiagnosisCallout={false}
+                      canEditScript={false}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
-      ) : null}
+      )}
+
+      {/* Anonymous Classroom Projection Modal (Hides ALL student names) */}
+      <Modal
+        open={Boolean(projectionHotspot)}
+        onClose={() => setProjectionHotspot(null)}
+        title={`Chiếu chữa chung trên lớp · Part ${projectionHotspot?.part ?? ''}`}
+        subtitle={
+          projectionHotspot
+            ? `${projectionHotspot.sourceLabel} (Chế độ ẩn danh học sinh — chữ lớn dễ trình chiếu)`
+            : undefined
+        }
+        maxWidthClass="max-w-3xl"
+      >
+        {projectionHotspot ? (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-rose-50 text-rose-800 border border-rose-200">
+                <Flame className="w-3.5 h-3.5" />
+                <span>
+                  Câu hỏi cần thảo luận ({projectionHotspot.uniqueStudents.length} bạn mắc bẫy
+                  {projectionHotspot.topWrongOption
+                    ? ` · nhiều nhất chọn (${projectionHotspot.topWrongOption})`
+                    : ''}
+                  )
+                </span>
+              </span>
+
+              <button
+                type="button"
+                onClick={() => setProjectionShowAnswer((v) => !v)}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
+                  projectionShowAnswer
+                    ? 'bg-emerald-600 text-white border-emerald-600'
+                    : 'bg-white text-slate-800 border-slate-300 hover:bg-slate-50'
+                }`}
+              >
+                {projectionShowAnswer ? (
+                  <>
+                    <EyeOff className="w-3.5 h-3.5" />
+                    <span>Ẩn đáp án</span>
+                  </>
+                ) : (
+                  <>
+                    <Eye className="w-3.5 h-3.5" />
+                    <span>Hiện đáp án &amp; Giải thích</span>
+                  </>
+                )}
+              </button>
+            </div>
+
+            {projectionHotspot.passageText ? (
+              <div className="rounded-xl bg-[var(--ux-page)] border border-[var(--ux-line)] p-4 text-base leading-relaxed text-slate-800 whitespace-pre-line max-h-60 overflow-y-auto clean-scroll">
+                <div className="text-xs font-extrabold uppercase text-[var(--ux-accent)] mb-1 flex items-center gap-1">
+                  <BookOpen className="w-3.5 h-3.5" />
+                  <span>Ngữ cảnh / Đoạn văn</span>
+                </div>
+                {projectionHotspot.passageText}
+              </div>
+            ) : null}
+
+            {(() => {
+              const p2 =
+                projectionHotspot.part === 2
+                  ? parsePart2Script(
+                      resolveListeningScript({
+                        part: projectionHotspot.part,
+                        question_text: projectionHotspot.questionText,
+                        passage_text: projectionHotspot.passageText,
+                        audio_script: projectionHotspot.audioScript,
+                        audio_url: projectionHotspot.audioUrl,
+                        explanation: projectionHotspot.explanation,
+                        options: projectionHotspot.options,
+                      }).script
+                    )
+                  : null;
+              const stemText =
+                projectionHotspot.part === 2 && p2?.promptText
+                  ? p2.promptText
+                  : !isPlaceholderListeningQuestionText(
+                        projectionHotspot.questionText
+                      )
+                    ? projectionHotspot.questionText
+                    : 'Nghe và chọn phương án chính xác nhất:';
+
+              return (
+                <>
+                  <div className="text-lg sm:text-xl font-bold text-slate-900 leading-relaxed">
+                    {stemText}
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {getChoicesForPart(projectionHotspot.part).map((opt) => {
+                      const optText =
+                        projectionHotspot.part === 2 && opt !== 'D' && p2?.responses[opt]
+                          ? p2.responses[opt]
+                          : projectionHotspot.options[opt];
+                      const isCor =
+                        projectionShowAnswer && opt === projectionHotspot.correctOption;
+                      return (
+                        <div
+                          key={opt}
+                          className={`rounded-xl border px-4 py-3 text-base sm:text-lg leading-relaxed ${
+                            isCor
+                              ? 'bg-[#F2FBF7] border-2 border-[#119C72] text-[#0D6E50] font-bold'
+                              : 'bg-white border-slate-200 text-slate-800'
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <span>
+                              <b className="mr-1.5">({opt})</b>
+                              {optText || `Phương án ${opt}`}
+                            </span>
+                            {isCor ? <Check className="w-5 h-5 shrink-0 mt-0.5" /> : null}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </>
+              );
+            })()}
+
+            {projectionShowAnswer && projectionHotspot.explanation ? (
+              <div className="rounded-xl bg-emerald-50/70 border border-emerald-200 p-4 text-sm sm:text-base leading-relaxed text-emerald-950 whitespace-pre-line">
+                <b>Giải thích chuẩn:</b> {projectionHotspot.explanation}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+      </Modal>
 
       {/* Add Manual Modal */}
       <Modal
@@ -901,13 +1754,18 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
         <form onSubmit={handleSaveManual} className="space-y-4">
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">Học sinh</label>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Học sinh
+              </label>
               <select
                 value={mStudentId}
                 onChange={(e) => setMStudentId(e.target.value)}
                 className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg"
               >
-                {students.map((s) => (
+                {(sortedScopedStudents.length > 0
+                  ? sortedScopedStudents
+                  : students
+                ).map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.name}
                   </option>
@@ -915,7 +1773,9 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
               </select>
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">Nguồn đề</label>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Nguồn đề
+              </label>
               <input
                 type="text"
                 value={mSource}
@@ -926,7 +1786,9 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">Part</label>
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              Part
+            </label>
             <div className="grid grid-cols-7 gap-1">
               {([1, 2, 3, 4, 5, 6, 7] as ToeicPart[]).map((p) => (
                 <button
@@ -934,7 +1796,9 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                   type="button"
                   onClick={() => setMPart(p)}
                   className={`py-1.5 text-xs font-bold rounded border ${
-                    mPart === p ? 'bg-blue-600 text-white border-blue-600' : 'bg-white border-slate-200'
+                    mPart === p
+                      ? 'bg-blue-600 text-white border-blue-600'
+                      : 'bg-white border-slate-200'
                   }`}
                 >
                   P{p}
@@ -952,13 +1816,19 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
             className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
           />
 
-          <div className={`grid gap-2 ${mPart === 2 ? 'grid-cols-1 sm:grid-cols-3' : 'grid-cols-2'}`}>
+          <div
+            className={`grid gap-2 ${
+              mPart === 2 ? 'grid-cols-1 sm:grid-cols-3' : 'grid-cols-2'
+            }`}
+          >
             {getChoicesForPart(mPart).map((opt) => (
               <input
                 key={opt}
                 type="text"
                 value={mOptions[opt]}
-                onChange={(e) => setMOptions((p) => ({ ...p, [opt]: e.target.value }))}
+                onChange={(e) =>
+                  setMOptions((p) => ({ ...p, [opt]: e.target.value }))
+                }
                 placeholder={`Đáp án ${opt}`}
                 className="px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg"
               />
@@ -967,7 +1837,9 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">Đáp án đúng</label>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Đáp án đúng
+              </label>
               <select
                 value={mPart === 2 && mCorrect === 'D' ? 'A' : mCorrect}
                 onChange={(e) => setMCorrect(e.target.value as AnswerOption)}
@@ -981,7 +1853,9 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
               </select>
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">HS chọn</label>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                HS chọn
+              </label>
               <select
                 value={mPart === 2 && mSelected === 'D' ? 'A' : mSelected}
                 onChange={(e) => setMSelected(e.target.value as AnswerOption)}
@@ -997,7 +1871,9 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">Nhãn lỗi</label>
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              Nhãn lỗi
+            </label>
             <div className="flex flex-wrap gap-1.5">
               {ALL_ERROR_TAG_IDS.slice(0, 14).map((t) => {
                 const active = mTags.includes(t);
@@ -1007,7 +1883,9 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                     type="button"
                     onClick={() =>
                       setMTags((prev) =>
-                        prev.includes(t) ? prev.filter((x) => x !== t) : [...prev, t]
+                        prev.includes(t)
+                          ? prev.filter((x) => x !== t)
+                          : [...prev, t]
                       )
                     }
                     className={`px-2.5 py-1 rounded-full text-xs border ${
@@ -1054,7 +1932,9 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
         title="Xóa câu yếu?"
         message={
           deleteTarget
-            ? `Bạn chắc chắn muốn xóa câu "${deleteTarget.source_label}" khỏi Error Bank?`
+            ? `Bạn chắc chắn muốn xóa câu "${deleteTarget.source_label}" của ${
+                scopedStudentMap.get(deleteTarget.student_id)?.name ?? 'học sinh'
+              } khỏi Error Bank?`
             : ''
         }
         confirmLabel="Xóa"
@@ -1070,7 +1950,9 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
           open={Boolean(quickVocabDraft)}
           draft={quickVocabDraft}
           students={students}
-          defaultStudentId={students[0]?.id}
+          defaultStudentId={
+            activeStudent?.id ?? sortedScopedStudents[0]?.id ?? students[0]?.id
+          }
           existingVocabCards={vocabCards}
           onClose={() => setQuickVocabDraft(null)}
           onSave={onSaveVocabCard}
@@ -1079,3 +1961,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
     </div>
   );
 };
+
+function eConfidence(item: ErrorBankRecord): number {
+  return Number(item.auto_confidence ?? 0);
+}

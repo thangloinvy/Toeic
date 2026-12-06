@@ -209,6 +209,8 @@ export interface ErrorBankRecord {
   id: string;
   student_id: string;
   question_id?: string | null;
+  assignment_id?: string | null;
+  track?: AssignmentTrack | null;
   source_label: string;
   part: ToeicPart;
   question_text: string;
@@ -295,6 +297,9 @@ export interface DrillPresetConfig {
   timeLimitMinutes: number;
   errorBankIds: string[];
   studentId?: string | null;
+  assignedStudentIds?: string[];
+  lockToAssignedStudents?: boolean;
+  track?: AssignmentTrack | null;
   primaryTag?: ErrorTagId;
   preReadSeconds?: number | null;
 }

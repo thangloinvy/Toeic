@@ -40,7 +40,11 @@ interface SelfPracticeDrillProps {
   onBackToRecommendations: () => void;
   onAttemptRecorded?: (
     errorBankId: string,
-    isCorrect: boolean
+    isCorrect: boolean,
+    updated?: {
+      status: ErrorBankRecord['status'];
+      consecutive_correct_count: number;
+    }
   ) => void;
   onVocabProposed?: (card: VocabCardRecord) => void;
   onNotify?: (msg: string, type?: 'success' | 'info' | 'error') => void;
@@ -138,13 +142,61 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
     // Mặc định ẨN giải thích ngay sau khi kiểm tra đáp án
     setExplainOpenMap((prev) => ({ ...prev, [item.id]: false }));
 
+    const optimisticConsec = isCorrect
+      ? (item.consecutive_correct_count ?? 0) + 1
+      : 0;
+    const optimisticStatus: ErrorBankRecord['status'] =
+      isCorrect && optimisticConsec >= 2
+        ? 'mastered'
+        : isCorrect && item.status === 'new'
+          ? 'reviewing'
+          : !isCorrect && item.status === 'mastered'
+            ? 'reviewing'
+            : item.status;
+
+    setPracticeItems((prev) =>
+      prev.map((it) =>
+        it.id === item.id
+          ? {
+              ...it,
+              consecutive_correct_count: optimisticConsec,
+              status: optimisticStatus,
+            }
+          : it
+      )
+    );
+
     if (!isPreviewMode && pin.trim()) {
       try {
-        await dataService.recordSelfPracticeAttempt(pin, item.id, isCorrect);
-        onAttemptRecorded?.(item.id, isCorrect);
+        const res = await dataService.recordSelfPracticeAttempt(pin, item.id, isCorrect);
+        const finalConsec = res.consecutive_correct_count ?? optimisticConsec;
+        const finalStatus = res.status ?? optimisticStatus;
+        setPracticeItems((prev) =>
+          prev.map((it) =>
+            it.id === item.id
+              ? {
+                  ...it,
+                  consecutive_correct_count: finalConsec,
+                  status: finalStatus,
+                }
+              : it
+          )
+        );
+        onAttemptRecorded?.(item.id, isCorrect, {
+          status: finalStatus,
+          consecutive_correct_count: finalConsec,
+        });
       } catch {
-        // Không làm gián đoạn trải nghiệm luyện tập nếu mạng chập chờn
+        onAttemptRecorded?.(item.id, isCorrect, {
+          status: optimisticStatus,
+          consecutive_correct_count: optimisticConsec,
+        });
       }
+    } else {
+      onAttemptRecorded?.(item.id, isCorrect, {
+        status: optimisticStatus,
+        consecutive_correct_count: optimisticConsec,
+      });
     }
   };
 
@@ -333,6 +385,21 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
               Part {item.part} · Câu {qNum}
             </span>
             <span className="text-xs text-slate-500">({item.source_label})</span>
+            {(() => {
+              const remaining = Math.max(
+                0,
+                2 - (item.consecutive_correct_count ?? 0)
+              );
+              return remaining === 0 || item.status === 'mastered' ? (
+                <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-bold">
+                  Đã chinh phục! Đã xóa khỏi Kho câu yếu
+                </span>
+              ) : (
+                <span className="px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-900 border border-amber-200 text-[11px] font-bold tabular-nums">
+                  Cần làm đúng liên tiếp {remaining} lần nữa để xóa khỏi Kho câu yếu
+                </span>
+              );
+            })()}
           </div>
 
           {isChecked ? (

@@ -336,6 +336,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   const [srsFocusWords, setSrsFocusWords] = useState<string[] | null>(null);
   const [weaknessProfile, setWeaknessProfile] =
     useState<StudentWeaknessProfilePayload | null>(null);
+  const [insightsTrackFilter, setInsightsTrackFilter] = useState<'all' | StudentTrackId>('all');
   const [loadingWeakness, setLoadingWeakness] = useState(false);
   const [activeSelfPractice, setActiveSelfPractice] = useState<{
     title: string;
@@ -707,18 +708,34 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     );
   }, []);
 
+  // Strict frontend defense-in-depth: only expose error items belonging to current student & unmastered
+  const ownErrorItems = useMemo(() => {
+    const items = weaknessProfile?.error_items ?? [];
+    const curStuId = hubData?.student?.id;
+    return items.filter(
+      (it) => (!curStuId || it.student_id === curStuId) && it.status !== 'mastered'
+    );
+  }, [weaknessProfile, hubData?.student?.id]);
+
+  const filteredOwnErrorItems = useMemo(() => {
+    if (insightsTrackFilter === 'all') return ownErrorItems;
+    return ownErrorItems.filter(
+      (it) => !it.track || it.track === insightsTrackFilter
+    );
+  }, [ownErrorItems, insightsTrackFilter]);
+
   const partHealthScores = useMemo(() => {
     if (!weaknessProfile) return [];
     return computePartHealthScores(
       weaknessProfile.part_stats,
-      weaknessProfile.error_items
+      filteredOwnErrorItems
     );
-  }, [weaknessProfile]);
+  }, [weaknessProfile, filteredOwnErrorItems]);
 
   const rankedWeaknesses = useMemo(() => {
     if (!weaknessProfile) return [];
-    return rankStudentWeaknesses(weaknessProfile.error_items, 3);
-  }, [weaknessProfile]);
+    return rankStudentWeaknesses(filteredOwnErrorItems, 3);
+  }, [weaknessProfile, filteredOwnErrorItems]);
 
   const topWeakness = rankedWeaknesses[0] ?? null;
 
@@ -1551,6 +1568,34 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                 setActiveSelfPractice(null);
                 void loadWeaknessProfile(activePin, hubData.student.id);
               }}
+              onAttemptRecorded={(errorBankId, isCorrect, updated) => {
+                setWeaknessProfile((prev) => {
+                  if (!prev) return prev;
+                  return {
+                    ...prev,
+                    error_items: prev.error_items
+                      .map((it) => {
+                        if (it.id !== errorBankId) return it;
+                        const nextConsec =
+                          updated?.consecutive_correct_count ??
+                          (isCorrect ? (it.consecutive_correct_count ?? 0) + 1 : 0);
+                        const nextStatus =
+                          updated?.status ??
+                          (nextConsec >= 2
+                            ? 'mastered'
+                            : isCorrect && it.status === 'new'
+                              ? 'reviewing'
+                              : it.status);
+                        return {
+                          ...it,
+                          consecutive_correct_count: nextConsec,
+                          status: nextStatus,
+                        };
+                      })
+                      .filter((it) => it.status !== 'mastered'),
+                  };
+                });
+              }}
               onVocabProposed={(savedCard) =>
                 setHubData((prev) => {
                   if (!prev) return prev;
@@ -1572,6 +1617,39 @@ export const StudentHub: React.FC<StudentHubProps> = ({
             </div>
           ) : (
             <div className="space-y-5">
+              {(hubData.student.active_tracks ?? ['toeic']).length > 1 ? (
+                <div className="bg-white border border-slate-200 rounded-2xl p-3 flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-extrabold text-slate-600 px-1">
+                    Lọc phân tích theo hệ học:
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setInsightsTrackFilter('all')}
+                    className={`px-3 py-1 rounded-full text-xs font-bold border ${
+                      insightsTrackFilter === 'all'
+                        ? 'bg-slate-900 text-white border-slate-900'
+                        : 'bg-slate-50 text-slate-700 border-slate-200'
+                    }`}
+                  >
+                    Tất cả hệ học
+                  </button>
+                  {(hubData.student.active_tracks ?? ['toeic']).map((tr) => (
+                    <button
+                      key={tr}
+                      type="button"
+                      onClick={() => setInsightsTrackFilter(tr)}
+                      className={`px-3 py-1 rounded-full text-xs font-bold border ${
+                        insightsTrackFilter === tr
+                          ? 'bg-indigo-600 text-white border-indigo-600'
+                          : 'bg-slate-50 text-slate-700 border-slate-200'
+                      }`}
+                    >
+                      {TRACK_META[tr]?.label ?? tr.toUpperCase()}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+
               {/* Khối 1: Bản đồ kỹ năng của Em */}
               {(() => {
                 const testedParts = partHealthScores.filter((p) => p.level !== 'no_data');
@@ -1582,7 +1660,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
 
                 if (
                   testedParts.length === 0 &&
-                  (weaknessProfile?.error_items.length ?? 0) === 0
+                  filteredOwnErrorItems.length === 0
                 ) {
                   return (
                     <div className="bg-white border border-indigo-200 rounded-2xl p-8 text-center space-y-3">
@@ -1742,9 +1820,17 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                               weaknessProfile?.pending_assignments.find((a) =>
                                 a.parts.includes(w.part)
                               ) ?? null;
-                            const groupErrorItems = (
-                              weaknessProfile?.error_items ?? []
-                            ).filter((it) => w.errorBankIds.includes(it.id));
+                            const groupErrorItems = filteredOwnErrorItems.filter((it) =>
+                              w.errorBankIds.includes(it.id)
+                            );
+                            const maxRemaining =
+                              groupErrorItems.length > 0
+                                ? Math.max(
+                                    ...groupErrorItems.map((it) =>
+                                      Math.max(1, 2 - (it.consecutive_correct_count ?? 0))
+                                    )
+                                  )
+                                : 2;
 
                             return (
                               <div
@@ -1761,7 +1847,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                                     </span>
                                   </div>
                                   <span className="px-2.5 py-0.5 rounded-full bg-white border border-slate-200 text-xs font-bold text-slate-700 tabular-nums">
-                                    Còn {w.activeErrorCount} câu cần chinh phục
+                                    Còn {w.activeErrorCount} câu • Cần đúng liên tiếp {maxRemaining} lần để xóa
                                   </span>
                                 </div>
 
@@ -2095,7 +2181,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                     dueVocabCount={dueVocabCount}
                     totalVocabCount={hubData.vocab_cards.length}
                     vocabPreviewChips={bentoVocabChips}
-                    activeErrorCount={weaknessProfile?.error_items.length ?? 0}
+                    activeErrorCount={ownErrorItems.length}
                     topWeaknessTitle={topWeakness?.prescription.weaknessTitle ?? null}
                     onOpenSrs={() => setActiveTab('srs')}
                     onOpenArcade={() => setActiveTab('arcade')}

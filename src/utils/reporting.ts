@@ -62,11 +62,14 @@ export function analyzeSubmission(
   errorBank: ErrorBankRecord[]
 ): SubmissionDiagnostics {
   const answerByQ = new Map(answers.map((a) => [a.question_id, a]));
-  const errorByQ = new Map<string, ErrorBankRecord>();
+  const errorByCompositeKey = new Map<string, ErrorBankRecord>();
+  const errorByStudentLabelKey = new Map<string, ErrorBankRecord>();
   for (const eb of errorBank) {
-    if (eb.student_id === submission.student_id) {
-      if (eb.question_id) errorByQ.set(eb.question_id, eb);
-      errorByQ.set(eb.source_label, eb);
+    if (eb.student_id !== submission.student_id) continue;
+    if (eb.question_id) {
+      errorByCompositeKey.set(`${eb.student_id}__${eb.question_id}`, eb);
+    } else if (eb.source_label) {
+      errorByStudentLabelKey.set(`${eb.student_id}__label__${eb.source_label}`, eb);
     }
   }
 
@@ -82,7 +85,9 @@ export function analyzeSubmission(
       Boolean(ans.initial_option) &&
       ans.initial_option === q.correct_option &&
       !ans.is_correct;
-    const errorItem = errorByQ.get(q.id) ?? errorByQ.get(q.source_label);
+    const errorItem =
+      errorByCompositeKey.get(`${submission.student_id}__${q.id}`) ??
+      errorByStudentLabelKey.get(`${submission.student_id}__label__${q.source_label}`);
     const needsReview =
       !ans.is_correct || ans.is_lucky_guess || isSlowPart5 || isRushedPart5;
 
