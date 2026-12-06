@@ -39,6 +39,11 @@ interface Stage3ErrorDoctorProps {
   onUpdateResult: (itemId: string, result: Stage3ErrorFixResultState) => void;
   onRecordKeystroke: () => void;
   onBlockedPasteOrDrop: (e: React.ClipboardEvent | React.DragEvent) => void;
+  renderItemFeedbackButton?: (
+    item: ClinicErrorFixItem,
+    idx: number,
+    typedValue: string
+  ) => React.ReactNode;
 }
 
 export const Stage3ErrorDoctor: React.FC<Stage3ErrorDoctorProps> = ({
@@ -51,6 +56,7 @@ export const Stage3ErrorDoctor: React.FC<Stage3ErrorDoctorProps> = ({
   onUpdateResult,
   onRecordKeystroke,
   onBlockedPasteOrDrop,
+  renderItemFeedbackButton,
 }) => {
   const [activeIdx, setActiveIdx] = useState(0);
   const [selectedOptions, setSelectedOptions] = useState<
@@ -222,8 +228,13 @@ export const Stage3ErrorDoctor: React.FC<Stage3ErrorDoctorProps> = ({
                   return (
                     <div className="rounded-2xl border border-[var(--ux-line)] bg-[var(--ux-page)] p-4 md:p-5 space-y-4">
                       <div className="rounded-xl bg-[#FFF5F5] border border-rose-200 p-4 space-y-2">
-                        <div className="text-sm font-extrabold text-rose-900">
-                          Câu bệnh #{safeIdx + 1}
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="text-sm font-extrabold text-rose-900">
+                            Câu bệnh #{safeIdx + 1}
+                          </div>
+                          {renderItemFeedbackButton
+                            ? renderItemFeedbackButton(currentItem, safeIdx, typed)
+                            : null}
                         </div>
                         <div className="text-[18px] sm:text-[19px] font-semibold text-rose-950 leading-relaxed">
                           {currentItem.wrong_sentence}
@@ -340,7 +351,11 @@ export const Stage3ErrorDoctor: React.FC<Stage3ErrorDoctorProps> = ({
                         <span>Câu bệnh #{safeIdx + 1} / {errorFixes.length}</span>
                       </span>
 
-                      {hintText && !isPassed ? (
+                      <div className="flex flex-wrap items-center gap-2">
+                        {renderItemFeedbackButton
+                          ? renderItemFeedbackButton(currentItem, safeIdx, typed)
+                          : null}
+                        {hintText && !isPassed ? (
                         <button
                           type="button"
                           onClick={() =>
@@ -359,6 +374,7 @@ export const Stage3ErrorDoctor: React.FC<Stage3ErrorDoctorProps> = ({
                           <span>{hintVisible ? 'Ẩn gợi ý tư duy' : 'Gợi ý tư duy'}</span>
                         </button>
                       ) : null}
+                      </div>
                     </div>
 
                     {/* Subtle Hint Box (Hidden until toggled or first mistake; NEVER reveals answer) */}

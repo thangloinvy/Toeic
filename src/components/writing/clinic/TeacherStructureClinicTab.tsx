@@ -934,7 +934,23 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
                           <span className="text-xs font-extrabold text-indigo-700">
                             Câu #{idx + 1} · {entry.prompt_label || entry.prompt_id}
                           </span>
-                          <div className="flex items-center gap-1.5 text-[10px] font-bold">
+                          <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-bold">
+                            {(entry.revealed_scaffold_hints?.length ?? 0) === 0 ? (
+                              <span
+                                title="Học sinh không mở gợi ý tiếng Anh nào cho đề này"
+                                className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200"
+                              >
+                                Tự nhớ 100% từ vựng (0 gợi ý)
+                              </span>
+                            ) : (
+                              <span
+                                title={`Đã mở xem: ${(entry.revealed_scaffold_hints ?? []).join(', ')}`}
+                                className="px-2 py-0.5 rounded bg-indigo-50 text-indigo-800 border border-indigo-200"
+                              >
+                                Đã xem {entry.revealed_scaffold_hints?.length ?? 0} gợi ý:{' '}
+                                {(entry.revealed_scaffold_hints ?? []).join(', ')}
+                              </span>
+                            )}
                             {entry.trap_warnings_triggered > 0 ? (
                               <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-800">
                                 Máy nhắc bẫy {entry.trap_warnings_triggered} lần · Tự sửa:{' '}

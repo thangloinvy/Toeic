@@ -79,3 +79,5 @@ export { PedagogicalInkSpan } from './PedagogicalInkSpan';
 export type { PedagogicalInkStyle } from './PedagogicalInkSpan';
 
 export { LucianSentenceFocus } from './LucianSentenceFocus';
+export { LucianQuestionFeedbackButton } from './LucianQuestionFeedbackButton';
+export type { LucianQuestionFeedbackButtonProps } from './LucianQuestionFeedbackButton';

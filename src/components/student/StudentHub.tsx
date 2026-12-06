@@ -37,11 +37,14 @@ import { writingService } from '../../services/modules/writingService';
 import { structureClinicService } from '../../services/modules/structureClinicService';
 import { speakingService } from '../../services/modules/speakingService';
 import { speedReadingService } from '../../services/modules/speedReadingService';
+import { issueReportService } from '../../services/modules/issueReportService';
 import {
   ASSIGNMENT_TYPE_LABELS,
   AssignmentTrack,
   ErrorBankRecord,
+  ISSUE_MODULE_LABELS,
   PROGRESS_STATUS_META,
+  QuestionIssueReportRecord,
   SpeedReadingAttemptRecord,
   SpeedReadingTaskRecord,
   StudentHubAssignmentItem,
@@ -351,6 +354,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   const [speedTasks, setSpeedTasks] = useState<SpeedReadingTaskRecord[]>([]);
   const [speedAttempts, setSpeedAttempts] = useState<SpeedReadingAttemptRecord[]>([]);
   const [readingBooks, setReadingBooks] = useState<StudentReadingBookSummary[]>([]);
+  const [studentIssueReports, setStudentIssueReports] = useState<QuestionIssueReportRecord[]>([]);
 
   const loadUnifiedExtras = useCallback(
     async (pinToUse: string, stuId?: string | null) => {
@@ -376,9 +380,10 @@ export const StudentHub: React.FC<StudentHubProps> = ({
           isPreview: isPreviewMode,
           studentId: stuId,
         }),
+        stuId ? issueReportService.listStudentReports(stuId) : Promise.resolve([]),
       ]);
 
-      const [writingRes, clinicRes, speakingRes, speedRes, readingRes] = results;
+      const [writingRes, clinicRes, speakingRes, speedRes, readingRes, issueRes] = results;
 
       if (writingRes.status === 'fulfilled' && writingRes.value) {
         setWritingTasks(Array.isArray(writingRes.value.tasks) ? writingRes.value.tasks : []);
@@ -433,6 +438,12 @@ export const StudentHub: React.FC<StudentHubProps> = ({
           console.warn('[StudentHub] Reading books fallback:', readingRes.reason);
         }
         setReadingBooks([]);
+      }
+
+      if (issueRes.status === 'fulfilled' && Array.isArray(issueRes.value)) {
+        setStudentIssueReports(issueRes.value);
+      } else {
+        setStudentIssueReports([]);
       }
     },
     [isPreviewMode]
@@ -993,6 +1004,62 @@ export const StudentHub: React.FC<StudentHubProps> = ({
       });
     }
 
+    for (const r of studentIssueReports) {
+      const hasTeacherAction = r.status !== 'open' || Boolean(r.teacher_reply?.trim());
+      if (!hasTeacherAction) continue;
+      const categories: ('all' | 'redo' | 'exam' | 'writing' | 'speaking')[] =
+        r.module_type === 'writing' || r.module_type === 'structure_clinic'
+          ? ['writing']
+          : r.module_type === 'speaking'
+            ? ['speaking']
+            : r.module_type === 'exam' || r.module_type === 'weakness_drill'
+              ? ['exam']
+              : ['all'];
+      const sortIso = r.resolved_at ?? r.created_at;
+      items.push({
+        id: `tl-issue-${r.id}`,
+        categories,
+        title: `Phản hồi báo lỗi · ${r.container_title}`,
+        subtitle: `${ISSUE_MODULE_LABELS[r.module_type]} · ${r.item_label}`,
+        timestamp: new Date(sortIso).toLocaleDateString('vi-VN'),
+        badge:
+          r.status === 'resolved'
+            ? 'Thầy/Cô đã xử lý'
+            : r.status === 'dismissed'
+              ? 'Đã xem'
+              : 'Có phản hồi',
+        badgeClass:
+          r.status === 'resolved'
+            ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+            : 'bg-indigo-50 border-indigo-200 text-indigo-800',
+        isNew: r.status === 'resolved',
+        note: r.teacher_reply || 'Thầy/Cô đã kiểm tra và xử lý câu hỏi em báo lỗi.',
+        actionLabel: 'Mở xem',
+        onAction: () => {
+          if (r.module_type === 'structure_clinic') {
+            setWritingInitialSection('clinic');
+            setActiveTab('writing');
+          } else if (r.module_type === 'writing') {
+            setWritingInitialSection('essays');
+            setActiveTab('writing');
+          } else if (r.module_type === 'speaking') {
+            setActiveTab('speaking');
+          } else if (r.module_type === 'extensive_reading') {
+            setActiveTab('reading');
+          } else if (r.module_type === 'speed_reading') {
+            setActiveTab('speed-reading');
+          } else if (r.module_type === 'vocab_srs') {
+            setActiveTab('srs');
+          } else if (r.module_type === 'weakness_drill') {
+            setActiveTab('insights');
+          } else {
+            setActiveTab('assignments');
+          }
+        },
+        sortIso,
+      });
+    }
+
     return items
       .sort((a, b) => b.sortIso.localeCompare(a.sortIso))
       .slice(0, 20);
@@ -1001,6 +1068,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     writingTasks,
     structureClinics,
     speakingTasks,
+    studentIssueReports,
     onOpenExam,
     isPreviewMode,
   ]);
@@ -1575,6 +1643,8 @@ export const StudentHub: React.FC<StudentHubProps> = ({
               subtitle={activeSelfPractice.subtitle}
               items={activeSelfPractice.items}
               pin={activePin}
+              studentId={hubData.student.id}
+              studentName={hubData.student.name}
               isPreviewMode={isPreviewMode}
               onBackToRecommendations={() => {
                 setActiveSelfPractice(null);
@@ -2255,6 +2325,8 @@ export const StudentHub: React.FC<StudentHubProps> = ({
               <VocabArcadeTab
                 cards={hubData.vocab_cards}
                 pin={activePin}
+                studentId={hubData.student.id}
+                studentName={hubData.student.name}
                 isPreviewMode={isPreviewMode}
                 gameSessions={hubData.recent_game_sessions}
                 onSessionSaved={handleSessionSaved}

@@ -62,6 +62,7 @@ import { ExamQuestionFormatRenderer } from '../exam/question-types/ExamQuestionF
 import { SplitReadingAnnotator } from '../exam/question-types/SplitReadingAnnotator';
 import { ThptRichPassageRenderer } from '../exam/question-types/ThptRichPassageRenderer';
 import { StudentFontScaleControl } from './StudentFontScaleControl';
+import { LucianQuestionFeedbackButton } from '../ui/lucian';
 import {
   computeSectionBreakdown,
   computeSubmissionScaledScore,
@@ -1543,7 +1544,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                 </span>
               ) : null}
             </div>
-            <div className="flex items-center gap-2 text-[0.85em] font-bold">
+            <div className="flex flex-wrap items-center gap-2 text-[0.85em] font-bold">
               <span className="text-slate-500">
                 Chọn: {item.selected_option ?? '—'} → Đúng: {item.correct_option}
               </span>
@@ -1558,6 +1559,29 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                   <XCircle className="w-4 h-4" /> Sai
                 </span>
               )}
+              <LucianQuestionFeedbackButton
+                compact
+                moduleType="exam"
+                containerId={examPayload?.assignment.id ?? publicInfo?.id}
+                containerTitle={
+                  examPayload?.assignment.title ?? publicInfo?.title ?? `Bài tập TOEIC`
+                }
+                itemId={item.question_id}
+                itemLabel={`Câu ${extractQuestionNumber(item, item.order_index || idx + 1)} (Part ${item.part})`}
+                studentId={examPayload?.student.id ?? null}
+                studentName={examPayload?.student.name}
+                isPreviewMode={isPreviewMode}
+                contextSnapshot={{
+                  mode: 'review',
+                  part: item.part,
+                  questionNumber: extractQuestionNumber(item, item.order_index || idx + 1),
+                  questionText: item.question_text,
+                  passageExcerpt: (item.passage_text ?? '').slice(0, 400),
+                  selectedOption: item.selected_option,
+                  correctOption: item.correct_option,
+                  sourceLabel: item.source_label,
+                }}
+              />
             </div>
           </div>
 
@@ -1932,6 +1956,12 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                         unit={unit}
                         reviewFontPx={reviewFontPx}
                         isPreviewMode={isPreviewMode}
+                        assignmentId={examPayload?.assignment.id ?? publicInfo?.id}
+                        assignmentTitle={
+                          examPayload?.assignment.title ?? publicInfo?.title ?? 'Bài tập TOEIC'
+                        }
+                        studentId={examPayload?.student.id ?? null}
+                        studentName={examPayload?.student.name}
                         audioReplays={audioReplays}
                         timeSpentByQ={timeSpentByQ}
                         showAllExplanations={showAllExplanations}
@@ -2337,22 +2367,46 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
             ) : null}
           </div>
 
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              setLuckyGuesses((prev) => ({ ...prev, [q.id]: !prev[q.id] }));
-            }}
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border transition-colors ${
-              isLucky
-                ? 'bg-amber-100 text-amber-900 border-amber-400'
-                : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-amber-50 hover:text-amber-800'
-            }`}
-            title="Bấm nếu em không chắc chắn và đang đoán mò"
-          >
-            <Flag className="w-3 h-3" />
-            <span>{isLucky ? 'Đã đánh dấu: Không chắc / Khoanh đại' : 'Không chắc / Khoanh đại'}</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <LucianQuestionFeedbackButton
+              compact
+              moduleType="exam"
+              containerId={examPayload?.assignment.id ?? publicInfo?.id}
+              containerTitle={
+                examPayload?.assignment.title ?? publicInfo?.title ?? 'Bài tập TOEIC'
+              }
+              itemId={q.id}
+              itemLabel={`Câu ${displayNum} (Part ${q.part})`}
+              studentId={examPayload?.student.id ?? null}
+              studentName={examPayload?.student.name}
+              isPreviewMode={isPreviewMode}
+              contextSnapshot={{
+                mode: 'taking',
+                part: q.part,
+                questionNumber: displayNum,
+                questionText: q.question_text,
+                passageExcerpt: (q.passage_text ?? '').slice(0, 400),
+                selectedOption: picked ?? null,
+                sourceLabel: q.source_label,
+              }}
+            />
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setLuckyGuesses((prev) => ({ ...prev, [q.id]: !prev[q.id] }));
+              }}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border transition-colors ${
+                isLucky
+                  ? 'bg-amber-100 text-amber-900 border-amber-400'
+                  : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-amber-50 hover:text-amber-800'
+              }`}
+              title="Bấm nếu em không chắc chắn và đang đoán mò"
+            >
+              <Flag className="w-3 h-3" />
+              <span>{isLucky ? 'Đã đánh dấu: Không chắc / Khoanh đại' : 'Không chắc / Khoanh đại'}</span>
+            </button>
+          </div>
         </div>
 
         {/* Audio Player for standalone Listening Parts (1 & 2) */}

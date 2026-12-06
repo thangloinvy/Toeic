@@ -43,6 +43,7 @@ import {
   toConceptGateTelemetry,
 } from '../../../utils/adaptiveMasteryGate';
 import {
+  computeWordOverlapSimilarity,
   TrapValidationResult,
   shuffleChunksDeterministically,
   validateStudentSentence,
@@ -50,6 +51,7 @@ import {
 import { StudentFontScaleControl } from '../../student/StudentFontScaleControl';
 import { formatCleanClinicTitle } from '../../../utils/studentUnifiedTasks';
 import {
+  LucianQuestionFeedbackButton,
   LucianReadingProgressCard,
   LucianReadingSectionItem,
   LucianSelectionAction,
@@ -281,6 +283,18 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
     }
     return map;
   });
+  const [failedCheckCounts, setFailedCheckCounts] = useState<Record<string, number>>({});
+  const [revealedHintsByPrompt, setRevealedHintsByPrompt] = useState<
+    Record<string, string[]>
+  >(() => {
+    const map: Record<string, string[]> = {};
+    for (const entry of existingSub?.student_sentences ?? []) {
+      if (Array.isArray(entry.revealed_scaffold_hints) && entry.revealed_scaffold_hints.length > 0) {
+        map[entry.prompt_id] = entry.revealed_scaffold_hints;
+      }
+    }
+    return map;
+  });
 
   // Anti-cheat telemetry
   const [blockedPasteCount, setBlockedPasteCount] = useState(
@@ -383,6 +397,10 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
         ...prev,
         [promptId]: (prev[promptId] ?? 0) + 1,
       }));
+      setFailedCheckCounts((prev) => ({
+        ...prev,
+        [promptId]: (prev[promptId] ?? 0) + 1,
+      }));
     } else if (prevResult && !prevResult.isValid) {
       setSelfFixedCounts((prev) => ({
         ...prev,
@@ -404,6 +422,7 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
 
     const sentenceEntries: StudentClinicSentenceEntry[] = [];
     let hasInvalidPrompt = false;
+    let hasSampleCopy = false;
 
     for (const promptObj of productionPrompts) {
       const text = (sentences[promptObj.id] ?? '').trim();
@@ -413,6 +432,14 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
       });
       setTrapResults((prev) => ({ ...prev, [promptObj.id]: res }));
 
+      if (
+        prevRes?.isValid &&
+        promptObj.sample_answer_en?.trim() &&
+        computeWordOverlapSimilarity(text, promptObj.sample_answer_en) > 0.85
+      ) {
+        hasSampleCopy = true;
+      }
+
       let warnCount = trapWarningCounts[promptObj.id] ?? 0;
       let fixedCount = selfFixedCounts[promptObj.id] ?? 0;
 
@@ -420,6 +447,10 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
         hasInvalidPrompt = true;
         warnCount += 1;
         setTrapWarningCounts((prev) => ({ ...prev, [promptObj.id]: warnCount }));
+        setFailedCheckCounts((prev) => ({
+          ...prev,
+          [promptObj.id]: (prev[promptObj.id] ?? 0) + 1,
+        }));
       } else if (prevRes && !prevRes.isValid) {
         fixedCount += 1;
         setSelfFixedCounts((prev) => ({ ...prev, [promptObj.id]: fixedCount }));
@@ -432,12 +463,21 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
         trap_warnings_triggered: warnCount,
         self_fixed_traps: fixedCount,
         passed_local_validator: res.isValid,
+        revealed_scaffold_hints: revealedHintsByPrompt[promptObj.id] ?? [],
       });
+    }
+
+    if (hasSampleCopy) {
+      onNotify?.(
+        'Em hãy diễn đạt bằng ý và từ vựng của riêng em thay vì chép nguyên câu mẫu nhé!',
+        'error'
+      );
+      return;
     }
 
     if (hasInvalidPrompt) {
       onNotify?.(
-        'Một số câu tự đặt còn vướng bẫy cấu trúc (khung vàng/đỏ). Em hãy chỉnh sửa theo gợi ý của Trợ giảng nhé!',
+        'Một số câu tự đặt còn cần điều chỉnh thêm theo gợi ý bên dưới nhé!',
         'error'
       );
       return;
@@ -1163,11 +1203,40 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                             <span className="px-3 py-1 rounded-lg bg-indigo-100 text-indigo-900 text-sm font-bold">
                               {currentGateQuestion.construct_label_vi}
                             </span>
-                            {currentGateQuestion.scenario_en ? (
-                              <span className="text-sm font-mono font-semibold text-slate-700 bg-white px-3 py-1 rounded-lg border border-slate-200">
-                                Tình huống: {currentGateQuestion.scenario_en}
-                              </span>
-                            ) : null}
+                            <div className="flex flex-wrap items-center gap-2">
+                              {currentGateQuestion.scenario_en ? (
+                                <span className="text-sm font-mono font-semibold text-slate-700 bg-white px-3 py-1 rounded-lg border border-slate-200">
+                                  Tình huống: {currentGateQuestion.scenario_en}
+                                </span>
+                              ) : null}
+                              <LucianQuestionFeedbackButton
+                                moduleType="structure_clinic"
+                                containerId={clinic.id}
+                                containerTitle={clinic.title}
+                                itemId={currentGateQuestion.id}
+                                itemLabel={`Chặng 1 · Kiểm định (${currentGateQuestion.construct_label_vi})`}
+                                studentId={student.id}
+                                studentName={student.name}
+                                isPreviewMode={isPreviewMode}
+                                compact
+                                contextSnapshot={{
+                                  question_text: currentGateQuestion.prompt_vi,
+                                  options: currentGateQuestion.options.reduce<Record<string, string>>(
+                                    (acc, o, i) => ({
+                                      ...acc,
+                                      [OPTION_LETTERS[i] ?? String(i + 1)]: o,
+                                    }),
+                                    {}
+                                  ),
+                                  student_answer:
+                                    gateState.lastChosenOriginalIndex !== null
+                                      ? currentGateQuestion.options[
+                                          gateState.lastChosenOriginalIndex
+                                        ] ?? null
+                                      : null,
+                                }}
+                              />
+                            </div>
                           </div>
 
                           <div className="text-base md:text-lg font-bold text-slate-900 leading-relaxed">
@@ -1323,13 +1392,31 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                       key={item.id}
                       className="rounded-2xl border-2 border-slate-200 p-4 md:p-5 space-y-3.5 bg-slate-50/50"
                     >
-                      <div className="text-base md:text-lg font-semibold text-slate-900 leading-relaxed">
-                        <span className="font-extrabold text-indigo-700 mr-2">#{idx + 1}</span>
-                        {item.prompt_before ? <span>{item.prompt_before} </span> : null}
-                        <span className="inline-block min-w-[110px] px-3 py-1 rounded-lg border-2 border-dashed border-indigo-400 bg-white text-indigo-800 font-bold text-center">
-                          {chosen || '_______'}
-                        </span>
-                        {item.prompt_after ? <span> {item.prompt_after}</span> : null}
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="text-base md:text-lg font-semibold text-slate-900 leading-relaxed min-w-0 flex-1">
+                          <span className="font-extrabold text-indigo-700 mr-2">#{idx + 1}</span>
+                          {item.prompt_before ? <span>{item.prompt_before} </span> : null}
+                          <span className="inline-block min-w-[110px] px-3 py-1 rounded-lg border-2 border-dashed border-indigo-400 bg-white text-indigo-800 font-bold text-center">
+                            {chosen || '_______'}
+                          </span>
+                          {item.prompt_after ? <span> {item.prompt_after}</span> : null}
+                        </div>
+                        <LucianQuestionFeedbackButton
+                          moduleType="structure_clinic"
+                          containerId={clinic.id}
+                          containerTitle={clinic.title}
+                          itemId={item.id}
+                          itemLabel={`Chặng 2 · Lắp mảnh ghép #${idx + 1}`}
+                          studentId={student.id}
+                          studentName={student.name}
+                          isPreviewMode={isPreviewMode}
+                          compact
+                          contextSnapshot={{
+                            question_text: `${item.prompt_before} [___] ${item.prompt_after}`,
+                            student_answer: chosen ?? null,
+                            system_correct_answer: item.correct_option,
+                          }}
+                        />
                       </div>
 
                       <div className="flex flex-wrap gap-2.5">
@@ -1397,8 +1484,26 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                       key={item.id}
                       className="rounded-2xl border-2 border-slate-200 p-4 md:p-5 space-y-4 bg-slate-50/50"
                     >
-                      <div className="text-base md:text-[17px] font-bold text-slate-900 leading-relaxed">
-                        #{idx + 1} · {item.instruction_vi}
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="text-base md:text-[17px] font-bold text-slate-900 leading-relaxed min-w-0 flex-1">
+                          #{idx + 1} · {item.instruction_vi}
+                        </div>
+                        <LucianQuestionFeedbackButton
+                          moduleType="structure_clinic"
+                          containerId={clinic.id}
+                          containerTitle={clinic.title}
+                          itemId={item.id}
+                          itemLabel={`Chặng 2 · Sắp xếp câu #${idx + 1}`}
+                          studentId={student.id}
+                          studentName={student.name}
+                          isPreviewMode={isPreviewMode}
+                          compact
+                          contextSnapshot={{
+                            question_text: item.instruction_vi,
+                            student_answer: builtSentence || null,
+                            system_correct_answer: item.correct_sentence,
+                          }}
+                        />
                       </div>
 
                       {/* Target sentence tray */}
@@ -1540,6 +1645,24 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
               lastKeystrokeAtRef.current = Date.now();
             }}
             onBlockedPasteOrDrop={handleBlockedPasteOrDrop}
+            renderItemFeedbackButton={(ef, idx, typedVal) => (
+              <LucianQuestionFeedbackButton
+                moduleType="structure_clinic"
+                containerId={clinic.id}
+                containerTitle={clinic.title}
+                itemId={ef.id}
+                itemLabel={`Chặng 3 · Câu bệnh #${idx + 1}`}
+                studentId={student.id}
+                studentName={student.name}
+                isPreviewMode={isPreviewMode}
+                compact
+                contextSnapshot={{
+                  question_text: ef.marked_sentence || ef.wrong_sentence,
+                  student_answer: typedVal || null,
+                  system_correct_answer: ef.reference_answers?.[0] ?? null,
+                }}
+              />
+            )}
           />
 
           <div className="sticky bottom-0 z-20 bg-white/95 backdrop-blur-sm border-t border-slate-200 -mx-4 px-4 py-3 sm:mx-0 sm:rounded-2xl sm:border-2 sm:p-4 flex flex-wrap items-center justify-between gap-3">
@@ -1574,6 +1697,15 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
             trapRules={clinic.trap_rules}
             sentences={sentences}
             trapResults={trapResults}
+            failedCheckCounts={failedCheckCounts}
+            revealedHintsByPrompt={revealedHintsByPrompt}
+            onRevealScaffoldHint={(promptId, phraseEn) => {
+              setRevealedHintsByPrompt((prev) => {
+                const cur = prev[promptId] ?? [];
+                if (cur.includes(phraseEn)) return prev;
+                return { ...prev, [promptId]: [...cur, phraseEn] };
+              });
+            }}
             onChangeSentence={(promptId, value) => {
               setSentences((prev) => ({
                 ...prev,
@@ -1587,6 +1719,23 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
               lastKeystrokeAtRef.current = Date.now();
             }}
             onBlockedPasteOrDrop={handleBlockedPasteOrDrop}
+            renderPromptFeedbackButton={(promptObj, idx, currentSentence) => (
+              <LucianQuestionFeedbackButton
+                moduleType="structure_clinic"
+                containerId={clinic.id}
+                containerTitle={clinic.title}
+                itemId={promptObj.id}
+                itemLabel={`Chặng 4 · Câu #${idx + 1} (${promptObj.topic_label})`}
+                studentId={student.id}
+                studentName={student.name}
+                isPreviewMode={isPreviewMode}
+                compact
+                contextSnapshot={{
+                  question_text: promptObj.context_vi,
+                  student_answer: currentSentence || null,
+                }}
+              />
+            )}
           />
 
           <div className="sticky bottom-0 z-20 bg-white/95 backdrop-blur-sm border-t border-[var(--ux-line)] -mx-4 px-4 py-3 sm:mx-0 sm:rounded-2xl sm:border sm:p-4 flex flex-wrap items-center justify-between gap-3 shadow-xs">

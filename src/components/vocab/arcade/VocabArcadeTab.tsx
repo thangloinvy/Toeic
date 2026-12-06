@@ -24,6 +24,7 @@ import {
   isDueOrWeakCard,
   selectVocabPoolForGame,
 } from '../../../utils/vocabGames';
+import { LucianQuestionFeedbackButton } from '../../ui/lucian';
 const WordSearchGame = lazy(() =>
   import('./WordSearchGame').then((m) => ({ default: m.WordSearchGame }))
 );
@@ -44,6 +45,8 @@ const GameLoadingFallback = () => (
 interface VocabArcadeTabProps {
   cards: VocabCardRecord[];
   pin: string;
+  studentId?: string | null;
+  studentName?: string;
   isPreviewMode?: boolean;
   gameSessions: VocabGameSessionRecord[];
   onSessionSaved: (session: VocabGameSessionRecord) => void;
@@ -91,6 +94,8 @@ const GAME_META: Record<
 export const VocabArcadeTab: React.FC<VocabArcadeTabProps> = ({
   cards,
   pin,
+  studentId,
+  studentName,
   isPreviewMode = false,
   gameSessions,
   onSessionSaved,
@@ -195,22 +200,43 @@ export const VocabArcadeTab: React.FC<VocabArcadeTabProps> = ({
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setSoundEnabled((s) => !s)}
-          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition-colors ${
-            soundEnabled
-              ? 'bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100'
-              : 'bg-slate-100 text-slate-500 border-slate-200 hover:bg-slate-200'
-          }`}
-        >
-          {soundEnabled ? (
-            <Volume2 className="w-3.5 h-3.5" />
-          ) : (
-            <VolumeX className="w-3.5 h-3.5" />
-          )}
-          <span>Phát âm khi đúng: {soundEnabled ? 'BẬT' : 'TẮT'}</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <LucianQuestionFeedbackButton
+            compact
+            moduleType="vocab_srs"
+            containerId={activeGame ?? 'vocab-arcade'}
+            containerTitle={
+              activeGame ? `Vocab Arcade — ${GAME_META[activeGame].title}` : 'Vocab Arcade'
+            }
+            itemId={activeGame ?? 'arcade-setup'}
+            itemLabel={activeGame ? GAME_META[activeGame].title : 'Trò chơi Từ vựng'}
+            studentId={studentId}
+            studentName={studentName}
+            isPreviewMode={isPreviewMode}
+            contextSnapshot={{
+              mode: 'arcade',
+              activeGame,
+              sourceMode,
+              poolSize: poolCards.length,
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => setSoundEnabled((s) => !s)}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition-colors ${
+              soundEnabled
+                ? 'bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100'
+                : 'bg-slate-100 text-slate-500 border-slate-200 hover:bg-slate-200'
+            }`}
+          >
+            {soundEnabled ? (
+              <Volume2 className="w-3.5 h-3.5" />
+            ) : (
+              <VolumeX className="w-3.5 h-3.5" />
+            )}
+            <span>Phát âm khi đúng: {soundEnabled ? 'BẬT' : 'TẮT'}</span>
+          </button>
+        </div>
       </div>
 
       {/* Friendly Guard When Less Than 4 Unique Words */}

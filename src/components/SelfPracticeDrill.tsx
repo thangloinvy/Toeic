@@ -27,6 +27,7 @@ import {
   splitReadingPassages,
 } from '../utils/questionGrouping';
 import { InlineDiagnosticAudioPlayer } from './ui/InlineDiagnosticAudioPlayer';
+import { LucianQuestionFeedbackButton } from './ui/lucian';
 import { resolveAudioUrl } from '../services/audioUrlService';
 import { isRealHttpAudioUrl } from '../utils/questionAudioResolver';
 import { HighlightVocabContainer } from './vocab/HighlightVocabContainer';
@@ -38,6 +39,8 @@ interface SelfPracticeDrillProps {
   subtitle?: string;
   items: ErrorBankRecord[];
   pin: string;
+  studentId?: string;
+  studentName?: string;
   isPreviewMode?: boolean;
   onBackToRecommendations: () => void;
   onAttemptRecorded?: (
@@ -57,6 +60,8 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
   subtitle,
   items,
   pin,
+  studentId,
+  studentName,
   isPreviewMode = false,
   onBackToRecommendations,
   onAttemptRecorded,
@@ -404,19 +409,39 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
             })()}
           </div>
 
-          {isChecked ? (
-            isCorrect ? (
-              <span className="inline-flex items-center gap-1 text-xs font-extrabold text-emerald-700">
-                <CheckCircle2 className="w-4 h-4" /> Chính xác!
-              </span>
+          <div className="flex flex-wrap items-center gap-2">
+            {isChecked ? (
+              isCorrect ? (
+                <span className="inline-flex items-center gap-1 text-xs font-extrabold text-emerald-700">
+                  <CheckCircle2 className="w-4 h-4" /> Chính xác!
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 text-xs font-extrabold text-rose-700">
+                  <XCircle className="w-4 h-4" /> Chưa đúng (Đáp án: {item.correct_option})
+                </span>
+              )
             ) : (
-              <span className="inline-flex items-center gap-1 text-xs font-extrabold text-rose-700">
-                <XCircle className="w-4 h-4" /> Chưa đúng (Đáp án: {item.correct_option})
-              </span>
-            )
-          ) : (
-            <span className="text-xs text-slate-400">Chọn đáp án rồi bấm Kiểm tra</span>
-          )}
+              <span className="text-xs text-slate-400">Chọn đáp án rồi bấm Kiểm tra</span>
+            )}
+            <LucianQuestionFeedbackButton
+              moduleType="weakness_drill"
+              containerId={item.question_id ?? item.id}
+              containerTitle={title}
+              itemId={item.id}
+              itemLabel={`Part ${item.part} · Câu ${qNum} (${item.source_label})`}
+              studentId={studentId ?? item.student_id}
+              studentName={studentName}
+              isPreviewMode={isPreviewMode}
+              compact
+              contextSnapshot={{
+                question_text: item.question_text,
+                options: item.options as Record<string, string>,
+                student_answer: picked ?? null,
+                system_correct_answer: isChecked ? item.correct_option : null,
+                explanation: isChecked ? item.explanation : null,
+              }}
+            />
+          </div>
         </div>
 
         {/* Audio thật cho Part 1–2 riêng lẻ (cấm giọng AI tts://) */}

@@ -18,6 +18,7 @@ export interface TrapIssue {
   code: TrapIssueCode;
   severity: 'error' | 'warning';
   matchedText?: string;
+  socratic_hint_vi?: string;
   message_vi: string;
 }
 
@@ -25,6 +26,39 @@ export interface TrapValidationResult {
   isValid: boolean;
   wordCount: number;
   issues: TrapIssue[];
+}
+
+/**
+ * Tính độ trùng lặp từ vựng giữa 2 câu (0.0 -> 1.0) để tránh chép nguyên câu mẫu.
+ */
+export function computeWordOverlapSimilarity(
+  sentenceA: string,
+  sentenceB: string
+): number {
+  const tokenize = (s: string) =>
+    s
+      .toLowerCase()
+      .replace(/[^a-z0-9'\s]/g, ' ')
+      .split(/\s+/)
+      .filter(Boolean);
+
+  const wordsA = tokenize(sentenceA);
+  const wordsB = tokenize(sentenceB);
+  if (wordsA.length === 0 || wordsB.length === 0) return 0;
+
+  const freqB = new Map<string, number>();
+  for (const w of wordsB) freqB.set(w, (freqB.get(w) ?? 0) + 1);
+
+  let intersection = 0;
+  for (const w of wordsA) {
+    const cnt = freqB.get(w) ?? 0;
+    if (cnt > 0) {
+      intersection += 1;
+      freqB.set(w, cnt - 1);
+    }
+  }
+
+  return (2 * intersection) / (wordsA.length + wordsB.length);
 }
 
 const IRREGULAR_PAST_PARTICIPLES = new Set([
@@ -142,7 +176,10 @@ export function validateStudentSentence(
         {
           code: 'empty_sentence',
           severity: 'error',
-          message_vi: 'Em hãy tự gõ một câu tiếng Anh hoàn chỉnh vào ô bên dưới trước khi kiểm tra nhé.',
+          socratic_hint_vi:
+            'Em hãy tự gõ trọn vẹn một câu tiếng Anh vào khung viết trước nhé.',
+          message_vi:
+            'Em hãy tự gõ một câu tiếng Anh hoàn chỉnh vào ô bên dưới trước khi kiểm tra nhé.',
         },
       ],
     };
@@ -153,6 +190,8 @@ export function validateStudentSentence(
     issues.push({
       code: 'too_short',
       severity: 'error',
+      socratic_hint_vi:
+        'Câu của em còn hơi ngắn — thử bổ sung thêm chủ ngữ/tân ngữ hoặc mục đích rõ hơn xem sao?',
       message_vi: `Câu hiện có ${wordCount} từ, còn hơi ngắn. Em hãy phát triển đủ ý tối thiểu ${minWords} từ nhé.`,
     });
   }
@@ -175,6 +214,8 @@ export function validateStudentSentence(
       issues.push({
         code: 'missing_target_structure',
         severity: 'error',
+        socratic_hint_vi:
+          'Em thử kiểm tra xem đã đưa đúng cụm cấu trúc mục tiêu (và dạng số nhiều nếu cần) vào câu chưa nhé?',
         message_vi: `Câu chưa chứa cụm cấu trúc mục tiêu (${requiredPool.slice(0, 3).join(' / ')}). Em kiểm tra lại chính tả và số nhiều nếu có nhé!`,
       });
     }
@@ -196,7 +237,9 @@ export function validateStudentSentence(
         issues.push({
           code: 'double_be_verb',
           severity: 'error',
-          matchedText: matches.slice(0, 2).join(' ... '),
+          matchedText: matches[1],
+          socratic_hint_vi:
+            'Em thử đọc lại câu xem trong cùng một mệnh đề có đang lỡ xuất hiện 2 động từ chính không nhé?',
           message_vi: `Câu đang bị thừa 2 động từ chính (${matches[0]} ... ${matches[1]}). Khi mở đầu bằng 'It is in the best interests of [Ai đó]', theo sau phải là 'to + V nguyên mẫu'!`,
         });
         break;
@@ -218,6 +261,8 @@ export function validateStudentSentence(
         code: 'forbidden_phrase',
         severity: 'error',
         matchedText: match[0],
+        socratic_hint_vi:
+          'Em thử soi kỹ lại cụm từ vừa được đánh dấu xem nó có bị lặp lại nghĩa đã nằm sẵn trong cấu trúc mục tiêu không nhé?',
         message_vi: rule.reason_vi,
       });
     }
@@ -233,6 +278,8 @@ export function validateStudentSentence(
         code: 'passive_infinitive',
         severity: 'error',
         matchedText: `to be ${passiveMatch[1]}`,
+        socratic_hint_vi:
+          'Em thử kiểm tra lại chủ thể sau "of" và động từ phía sau xem đã ở dạng chủ động tự nhiên chưa nhé?',
         message_vi:
           "Hạn chế dùng bị động 'to be + V3/ed' gượng gạo ở đây. Hãy đổi đối tượng sau 'of' thành người chủ động ra quyết định (VD: employers / schools / the government) + 'to V chủ động', hoặc đưa 'V-ing' lên đầu câu!",
       });

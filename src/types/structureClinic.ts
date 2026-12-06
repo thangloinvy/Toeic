@@ -207,6 +207,7 @@ export interface StudentClinicSentenceEntry {
   trap_warnings_triggered: number;
   self_fixed_traps: number;
   passed_local_validator: boolean;
+  revealed_scaffold_hints?: string[];
 }
 
 export interface ClinicAntiCheatTelemetry {

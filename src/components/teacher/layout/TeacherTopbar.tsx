@@ -48,7 +48,9 @@ interface TeacherTopbarProps {
   onToggleSidebarTheme?: () => void;
   pendingGradingCount?: number;
   pendingVocabCount?: number;
+  openIssueCount?: number;
   onNavigateTab?: (tab: TeacherTab) => void;
+  onOpenIssuesTab?: () => void;
   classes: ClassRecord[];
   classMembers: ClassMemberRecord[];
   students: StudentRecord[];
@@ -94,7 +96,9 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
   onToggleSidebarTheme,
   pendingGradingCount = 0,
   pendingVocabCount = 0,
+  openIssueCount = 0,
   onNavigateTab,
+  onOpenIssuesTab,
   classes,
   classMembers,
   students,
@@ -349,8 +353,9 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
 
         {/* Right: Announcement + Command Palette + Morphing Quick Create + Student Portal + AI Report + Account */}
         <div className="flex items-center gap-2.5 shrink-0">
-          {(pendingGradingCount > 0 || pendingVocabCount > 0) && onNavigateTab ? (
-            <div className="hidden 2xl:block max-w-[320px]">
+          {(pendingGradingCount > 0 || pendingVocabCount > 0 || openIssueCount > 0) &&
+          onNavigateTab ? (
+            <div className="hidden 2xl:block max-w-[340px]">
               <LucianAnnouncementPill
                 items={[
                   ...(pendingGradingCount > 0
@@ -362,6 +367,21 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
                           actionLabel: 'Chấm',
                           tone: 'danger' as const,
                           onAction: () => onNavigateTab('submissions'),
+                        },
+                      ]
+                    : []),
+                  ...(openIssueCount > 0
+                    ? [
+                        {
+                          id: 'open-issues',
+                          tag: 'Báo lỗi đề',
+                          text: `${openIssueCount} phản hồi HS cần kiểm tra`,
+                          actionLabel: 'Xem',
+                          tone: 'warn' as const,
+                          onAction: () => {
+                            if (onOpenIssuesTab) onOpenIssuesTab();
+                            else onNavigateTab('submissions');
+                          },
                         },
                       ]
                     : []),

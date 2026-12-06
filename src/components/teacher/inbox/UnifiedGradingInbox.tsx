@@ -5,6 +5,7 @@ import {
   ClipboardCheck,
   Copy,
   FileCheck2,
+  Flag,
   Inbox,
   LayoutGrid,
   Mic,
@@ -38,6 +39,7 @@ import { speedReadingService } from '../../../services/modules/speedReadingServi
 import { writingService } from '../../../services/modules/writingService';
 import { speakingService } from '../../../services/modules/speakingService';
 import { structureClinicService } from '../../../services/modules/structureClinicService';
+import { issueReportService } from '../../../services/modules/issueReportService';
 import { evaluateTaskForClassMatrix } from '../../../services/modules/classTrackService';
 import { buildStudentHubLink } from '../../../utils/routing';
 import { formatScaledScoreLabel } from '../../../utils/examScoringEngine';
@@ -45,6 +47,7 @@ import { AnalyzedAnswerRow } from '../../../utils/reporting';
 import { formatDateVi } from '../../../utils/srs';
 import { ConfirmModal } from '../../ui/ConfirmModal';
 import { SubmissionReportView } from '../SubmissionReportView';
+import { TeacherIssueReportsPanel } from './TeacherIssueReportsPanel';
 import { FilteredEmptyBanner } from '../layout/FilteredEmptyBanner';
 import {
   LucianBreadcrumb,
@@ -76,6 +79,9 @@ interface UnifiedGradingInboxProps {
     card: Omit<VocabCardRecord, 'id' | 'created_at'> & { id?: string }
   ) => Promise<void>;
   onPendingTotalChange?: (count: number) => void;
+  initialViewMode?: 'inbox' | 'matrix' | 'issues';
+  onInitialViewModeConsumed?: () => void;
+  onOpenIssuesCountChange?: (count: number) => void;
   onNotify: (msg: string, type?: 'success' | 'info' | 'error') => void;
 }
 
@@ -136,9 +142,32 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
   onCreateErrorItemFromRow,
   onSaveVocabCard,
   onPendingTotalChange,
+  initialViewMode,
+  onInitialViewModeConsumed,
+  onOpenIssuesCountChange,
   onNotify,
 }) => {
-  const [viewMode, setViewMode] = useState<'inbox' | 'matrix'>('inbox');
+  const [viewMode, setViewMode] = useState<'inbox' | 'matrix' | 'issues'>(
+    initialViewMode ?? 'inbox'
+  );
+  const [openIssuesCount, setOpenIssuesCount] = useState<number>(0);
+
+  useEffect(() => {
+    if (initialViewMode) {
+      setViewMode(initialViewMode);
+      onInitialViewModeConsumed?.();
+    }
+  }, [initialViewMode, onInitialViewModeConsumed]);
+
+  useEffect(() => {
+    void issueReportService
+      .getOpenCount()
+      .then((count) => {
+        setOpenIssuesCount(count);
+        onOpenIssuesCountChange?.(count);
+      })
+      .catch(() => undefined);
+  }, [onOpenIssuesCountChange]);
   const [filterChip, setFilterChip] = useState<InboxFilterChip>('pending');
   const [inboxPage, setInboxPage] = useState(1);
   const [selectedExamSubmissionId, setSelectedExamSubmissionId] = useState<
@@ -1046,6 +1075,12 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
                 label: 'Ma trận Tiến độ Lớp',
                 icon: LayoutGrid,
               },
+              {
+                id: 'issues' as const,
+                label: 'Báo lỗi & Góp ý Đề',
+                icon: Flag,
+                badge: openIssuesCount > 0 ? openIssuesCount : null,
+              },
             ]}
             value={viewMode}
             onChange={(mode) => setViewMode(mode)}
@@ -1412,6 +1447,21 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
             </div>
           )}
         </div>
+      ) : null}
+
+      {/* ===================== VIEW 3: QUESTION ISSUE REPORTS INBOX ===================== */}
+      {viewMode === 'issues' ? (
+        <TeacherIssueReportsPanel
+          classes={workspace.classes ?? []}
+          classMembers={workspace.classMembers ?? []}
+          onNavigateTab={onNavigateTab}
+          onOpenWritingClinic={onOpenWritingClinic}
+          onOpenCountChange={(count) => {
+            setOpenIssuesCount(count);
+            onOpenIssuesCountChange?.(count);
+          }}
+          onNotify={onNotify}
+        />
       ) : null}
 
       <ConfirmModal

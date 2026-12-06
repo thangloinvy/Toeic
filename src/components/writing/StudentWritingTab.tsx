@@ -155,6 +155,7 @@ export const StudentWritingTab: React.FC<StudentWritingTabProps> = ({
         <StudentWritingRoom
           task={activeWriteTask}
           studentId={student.id}
+          studentName={student.name}
           pinCode={pin}
           isPreviewMode={isPreviewMode}
           onExit={() => setActiveWriteTask(null)}

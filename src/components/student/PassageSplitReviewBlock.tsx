@@ -16,7 +16,7 @@ import {
   extractQuestionNumber,
   splitReadingPassages,
 } from '../../utils/questionGrouping';
-import { LucianSentenceFocus } from '../ui/lucian';
+import { LucianQuestionFeedbackButton, LucianSentenceFocus } from '../ui/lucian';
 
 type ReviewItem = StudentSubmissionResult['review_items'][number];
 
@@ -24,6 +24,10 @@ interface PassageSplitReviewBlockProps {
   unit: QuestionDisplayUnit<ReviewItem>;
   reviewFontPx: string;
   isPreviewMode: boolean;
+  assignmentId?: string;
+  assignmentTitle?: string;
+  studentId?: string | null;
+  studentName?: string;
   audioReplays: Record<string, number>;
   timeSpentByQ: Record<string, number>;
   showAllExplanations: boolean;
@@ -35,6 +39,10 @@ export const PassageSplitReviewBlock: React.FC<PassageSplitReviewBlockProps> = (
   unit,
   reviewFontPx,
   isPreviewMode,
+  assignmentId,
+  assignmentTitle,
+  studentId,
+  studentName,
   audioReplays,
   timeSpentByQ,
   showAllExplanations,
@@ -357,7 +365,7 @@ export const PassageSplitReviewBlock: React.FC<PassageSplitReviewBlockProps> = (
                     ) : null}
                   </div>
 
-                  <div className="flex items-center gap-2 text-[0.82em] font-bold">
+                  <div className="flex flex-wrap items-center gap-2 text-[0.82em] font-bold">
                     <span className="text-slate-500">
                       Chọn: {item.selected_option ?? '—'} → Đúng: {item.correct_option}
                     </span>
@@ -372,6 +380,27 @@ export const PassageSplitReviewBlock: React.FC<PassageSplitReviewBlockProps> = (
                         <XCircle className="w-4 h-4" /> Sai
                       </span>
                     )}
+                    <LucianQuestionFeedbackButton
+                      compact
+                      moduleType="exam"
+                      containerId={assignmentId}
+                      containerTitle={assignmentTitle || `Bài tập TOEIC (Part ${item.part})`}
+                      itemId={item.question_id}
+                      itemLabel={`Câu ${qNum} (Part ${item.part})`}
+                      studentId={studentId}
+                      studentName={studentName}
+                      isPreviewMode={isPreviewMode}
+                      contextSnapshot={{
+                        mode: 'review',
+                        part: item.part,
+                        questionNumber: qNum,
+                        questionText: item.question_text,
+                        passageExcerpt: (item.passage_text ?? unit.sharedPassageText ?? '').slice(0, 400),
+                        selectedOption: item.selected_option,
+                        correctOption: item.correct_option,
+                        sourceLabel: item.source_label,
+                      }}
+                    />
                   </div>
                 </div>
 

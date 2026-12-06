@@ -31,7 +31,7 @@ import {
   isBlockedSpeakingUrl,
 } from '../../utils/speakingMediaResolver';
 import { TimestampedAudioReviewer } from './TimestampedAudioReviewer';
-import { LucianSentenceFocus } from '../ui/lucian';
+import { LucianQuestionFeedbackButton, LucianSentenceFocus } from '../ui/lucian';
 
 interface StudentSpeakingPortalProps {
   student: { id: string; name: string };
@@ -265,9 +265,28 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
         {/* Task Prompt + Mode-Specific Practice Timers */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
           <div className="lg:col-span-6 bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm space-y-4">
-            <h2 className="text-base font-bold text-slate-900">
-              {activeTask.title}
-            </h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-base font-bold text-slate-900">
+                {activeTask.title}
+              </h2>
+              <LucianQuestionFeedbackButton
+                moduleType="speaking"
+                containerId={activeTask.id}
+                containerTitle={activeTask.title}
+                itemId={activeTask.id}
+                itemLabel={`Speaking · ${activeTask.title}`}
+                studentId={student.id}
+                studentName={student.name}
+                isPreviewMode={isPreviewMode}
+                compact
+                contextSnapshot={{
+                  question_text:
+                    activeTask.prompts?.topic ||
+                    activeTask.prompts?.questions?.join(' | ') ||
+                    activeTask.title,
+                }}
+              />
+            </div>
 
             {activeTask.prompts?.topic ? (
               <div className="p-3.5 rounded-xl bg-indigo-50/70 border border-indigo-200 space-y-2">

@@ -40,6 +40,7 @@ import { StudyDirectionSelector } from '../vocab/StudyDirectionSelector';
 import { VocabMediaPreloader } from '../vocab/VocabMediaPreloader';
 import { VocabMediaPreview } from '../vocab/VocabMediaPreview';
 import { StudentFontScaleControl } from './StudentFontScaleControl';
+import { LucianQuestionFeedbackButton } from '../ui/lucian';
 
 interface StudentVocabPortalProps {
   studentId?: string | null;
@@ -780,13 +781,35 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
                 size="sm"
               />
 
-              <button
-                type="button"
-                onClick={() => setStudyMode('idle')}
-                className="font-medium text-slate-600 hover:underline"
-              >
-                Kết thúc phiên
-              </button>
+              <div className="flex items-center gap-2">
+                <LucianQuestionFeedbackButton
+                  compact
+                  moduleType="vocab_srs"
+                  containerId={currentCard.id}
+                  containerTitle={`Thẻ từ vựng SRS: ${currentCard.word}`}
+                  itemId={currentCard.id}
+                  itemLabel={currentCard.word}
+                  studentId={student?.id ?? studentId ?? null}
+                  studentName={student?.name}
+                  isPreviewMode={isPreviewMode}
+                  contextSnapshot={{
+                    mode: 'flashcard',
+                    word: currentCard.word,
+                    partOfSpeech: currentCard.part_of_speech,
+                    toeicMeaning: currentCard.toeic_meaning,
+                    commonTrapMeaning: currentCard.common_trap_meaning,
+                    exampleSentence: currentCard.example_sentence,
+                    studyDirection,
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={() => setStudyMode('idle')}
+                  className="font-medium text-slate-600 hover:underline"
+                >
+                  Kết thúc phiên
+                </button>
+              </div>
             </div>
 
             <div

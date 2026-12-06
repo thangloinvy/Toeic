@@ -22,11 +22,13 @@ import {
 } from '../../utils/writingAntiCheat';
 import { ConfirmModal } from '../ui/ConfirmModal';
 import { Modal } from '../ui/Modal';
+import { LucianQuestionFeedbackButton } from '../ui/lucian';
 import { StudentFontScaleControl } from '../student/StudentFontScaleControl';
 
 interface StudentWritingRoomProps {
   task: WritingTaskRecord;
   studentId: string;
+  studentName?: string;
   pinCode: string;
   isPreviewMode?: boolean;
   onExit: () => void;
@@ -41,6 +43,7 @@ function getWritingDraftKey(taskId: string, studentId: string): string {
 export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
   task,
   studentId,
+  studentName,
   pinCode,
   isPreviewMode = false,
   onExit,
@@ -310,9 +313,26 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
         <div className="lg:col-span-5 space-y-4 lg:sticky lg:top-[80px]">
           <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-4 max-h-[calc(100vh-140px)] overflow-y-auto clean-scroll">
             <div className="space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
               <div className="text-sm font-extrabold uppercase tracking-wide text-indigo-800">
                 Đề bài (Prompt)
               </div>
+              <LucianQuestionFeedbackButton
+                moduleType="writing"
+                containerId={task.id}
+                containerTitle={task.title}
+                itemId={task.id}
+                itemLabel={`Đề bài Writing · ${task.title}`}
+                studentId={studentId}
+                studentName={studentName}
+                isPreviewMode={isPreviewMode}
+                compact
+                contextSnapshot={{
+                  question_text: task.prompt_text,
+                  student_answer: essayText.slice(0, 500) || null,
+                }}
+              />
+            </div>
               <div className="text-base md:text-[17px] text-slate-900 leading-relaxed whitespace-pre-line font-medium">
                 {task.prompt_text}
               </div>

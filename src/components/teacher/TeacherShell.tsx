@@ -4,6 +4,7 @@ import { TeacherSidebar } from './layout/TeacherSidebar';
 import { TeacherTopbar } from './layout/TeacherTopbar';
 import { TeacherCommandPalette } from './layout/TeacherCommandPalette';
 import { classTrackService } from '../../services/modules/classTrackService';
+import { issueReportService } from '../../services/modules/issueReportService';
 import { clearStudentFontScaleFromDocument } from '../student/StudentFontScaleControl';
 import type { AssignmentTrack, StudentTrackId } from '../../types';
 
@@ -120,6 +121,10 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
   const [unifiedPendingCount, setUnifiedPendingCount] = useState<number | null>(
     null
   );
+  const [openIssuesCount, setOpenIssuesCount] = useState<number>(0);
+  const [inboxInitialViewMode, setInboxInitialViewMode] = useState<
+    'inbox' | 'matrix' | 'issues' | undefined
+  >(undefined);
   const [workspace, setWorkspace] = useState<WorkspaceSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -202,6 +207,10 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
       setLoadError('');
       const snap = await dataService.fetchWorkspace();
       setWorkspace(snap);
+      void issueReportService
+        .getOpenCount()
+        .then(setOpenIssuesCount)
+        .catch(() => undefined);
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : 'Không thể tải dữ liệu.');
     } finally {
@@ -654,7 +663,12 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
           onToggleSidebarTheme={handleToggleSidebarTheme}
           pendingGradingCount={sidebarInboxBadge}
           pendingVocabCount={pendingVocabRequestsCount}
+          openIssueCount={openIssuesCount}
           onNavigateTab={setActiveTab}
+          onOpenIssuesTab={() => {
+            setInboxInitialViewMode('issues');
+            setActiveTab('submissions');
+          }}
           classes={workspace?.classes ?? []}
           classMembers={workspace?.classMembers ?? []}
           students={workspace?.students ?? []}
@@ -793,6 +807,9 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
                   onCreateErrorItemFromRow={handleCreateErrorItemFromRow}
                   onSaveVocabCard={handleSaveVocabCard}
                   onPendingTotalChange={setUnifiedPendingCount}
+                  initialViewMode={inboxInitialViewMode}
+                  onInitialViewModeConsumed={() => setInboxInitialViewMode(undefined)}
+                  onOpenIssuesCountChange={setOpenIssuesCount}
                   onNotify={(m, t) => onNotify(m, t)}
                 />
               </Suspense>

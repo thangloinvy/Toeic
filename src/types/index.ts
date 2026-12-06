@@ -613,3 +613,5 @@ export const PART_TIME_TARGETS = [
     fullLabel: 'Part 7 Triple (11 phút cuối)',
   },
 ] as const;
+
+export * from './issueReport';

@@ -68,6 +68,7 @@ export const StudentSpeedReadingTab: React.FC<StudentSpeedReadingTabProps> = ({
       <SpeedReadingPlayer
         task={activeTask.task}
         studentId={student.id}
+        studentName={student.name}
         pinCode={pin}
         attemptContext={activeTask.context}
         isPreviewMode={isPreviewMode}

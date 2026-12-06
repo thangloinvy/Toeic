@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { LucianSentenceFocus } from '../ui/lucian';
+import { LucianQuestionFeedbackButton, LucianSentenceFocus } from '../ui/lucian';
 import {
   ArrowDown,
   ArrowUp,
@@ -61,6 +61,12 @@ interface ReadingActivityRendererProps {
   onBlockedPaste?: () => void;
   explanationOpen?: boolean;
   onToggleExplanation?: () => void;
+  bookId?: string;
+  bookTitle?: string;
+  sectionTitle?: string;
+  studentId?: string;
+  studentName?: string;
+  isPreviewMode?: boolean;
 }
 
 const PAIR_COLORS = [
@@ -119,6 +125,12 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
   onBlockedPaste,
   explanationOpen,
   onToggleExplanation,
+  bookId,
+  bookTitle,
+  sectionTitle,
+  studentId,
+  studentName,
+  isPreviewMode = false,
 }) => {
   const interactive = mode === 'taking' || mode === 'preview' || mode === 'key_editor';
   const isReview = mode === 'review' || (mode === 'preview' && showAnswerPreview);
@@ -1429,7 +1441,24 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
             </h3>
           )}
         </div>
-        {renderModeBadge()}
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <LucianQuestionFeedbackButton
+            moduleType="extensive_reading"
+            containerId={bookId ?? activity.section_id}
+            containerTitle={[bookTitle, sectionTitle].filter(Boolean).join(' · ') || 'Sách Đọc mở rộng'}
+            itemId={activity.id}
+            itemLabel={activity.title || `Hoạt động Đọc (${activity.activity_type})`}
+            studentId={studentId}
+            studentName={studentName}
+            isPreviewMode={isPreviewMode}
+            compact
+            contextSnapshot={{
+              question_text: activity.instruction,
+              student_answer: value ? JSON.stringify(value).slice(0, 400) : null,
+            }}
+          />
+          {renderModeBadge()}
+        </div>
       </div>
 
       {activity.activity_type === 'multi_select' ? renderMultiSelect() : null}

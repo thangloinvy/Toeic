@@ -1188,6 +1188,12 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                                 <ReadingActivityRenderer
                                   activity={act}
                                   mode={rendererMode}
+                                  bookId={bookDetail.book.id}
+                                  bookTitle={bookDetail.book.title}
+                                  sectionTitle={activeSection.title}
+                                  studentId={student.id}
+                                  studentName={student.name}
+                                  isPreviewMode={isPreviewMode}
                                   value={displayVal}
                                   onChange={(next) =>
                                     handleActivityAnswerChange(act.id, next)

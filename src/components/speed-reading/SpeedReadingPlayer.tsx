@@ -33,11 +33,17 @@ import {
   splitIntoSentences,
 } from '../../utils/speedReadingEngine';
 import { StudentFontScaleControl } from '../student/StudentFontScaleControl';
-import { LucianStepper, LucianStepItem, LucianSentenceFocus } from '../ui/lucian';
+import {
+  LucianQuestionFeedbackButton,
+  LucianSentenceFocus,
+  LucianStepper,
+  LucianStepItem,
+} from '../ui/lucian';
 
 interface SpeedReadingPlayerProps {
   task: SpeedReadingTaskRecord;
   studentId: string;
+  studentName?: string;
   pinCode: string;
   attemptContext?: SpeedReadingAttemptContext;
   isPreviewMode?: boolean;
@@ -52,6 +58,7 @@ type ScanPhase = 'preview_prompt' | 'scanning' | 'graded';
 export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
   task,
   studentId,
+  studentName,
   pinCode,
   attemptContext = 'homework',
   isPreviewMode = false,
@@ -404,6 +411,32 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <LucianQuestionFeedbackButton
+            compact
+            moduleType="speed_reading"
+            containerId={task.id}
+            containerTitle={task.title}
+            itemId={currentMode ?? 'overview'}
+            itemLabel={
+              completedAll
+                ? `${task.title} (Tổng kết)`
+                : currentMode === 'guided_pacer'
+                  ? `Chặng Pacer`
+                  : currentMode === 'timed_wpm'
+                    ? `Chặng Đo WPM (${timedPhase})`
+                    : `Chặng Skim & Scan (${scanItemIdx + 1}/${task.scan_items.length})`
+            }
+            studentId={studentId}
+            studentName={studentName}
+            isPreviewMode={isPreviewMode}
+            contextSnapshot={{
+              currentMode,
+              timedPhase,
+              scanItemIdx,
+              cefrLevel: task.cefr_level,
+              passageExcerpt: task.passage_text.slice(0, 400),
+            }}
+          />
           <StudentFontScaleControl compact />
         </div>
 
@@ -811,8 +844,28 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
                     key={q.id}
                     className="p-4 rounded-xl border border-slate-200 bg-slate-50/50 space-y-3"
                   >
-                    <div className="text-sm font-bold text-slate-900">
-                      Câu {qIdx + 1}: {q.question}
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="text-sm font-bold text-slate-900">
+                        Câu {qIdx + 1}: {q.question}
+                      </div>
+                      <LucianQuestionFeedbackButton
+                        compact
+                        moduleType="speed_reading"
+                        containerId={task.id}
+                        containerTitle={task.title}
+                        itemId={q.id}
+                        itemLabel={`Câu hiểu bài ${qIdx + 1}`}
+                        studentId={studentId}
+                        studentName={studentName}
+                        isPreviewMode={isPreviewMode}
+                        contextSnapshot={{
+                          stage: 'timed_wpm_quiz',
+                          questionNumber: qIdx + 1,
+                          question: q.question,
+                          options: q.options,
+                          selectedOption: quizAnswers[q.id] ?? null,
+                        }}
+                      />
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       {(['A', 'B', 'C', 'D'] as const).map((opt) => {
@@ -935,8 +988,29 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
                           : 'bg-rose-50 border-rose-200'
                       }`}
                     >
-                      <div className="font-bold text-slate-900">
-                        Câu {qIdx + 1}: {q.question}
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="font-bold text-slate-900">
+                          Câu {qIdx + 1}: {q.question}
+                        </div>
+                        <LucianQuestionFeedbackButton
+                          compact
+                          moduleType="speed_reading"
+                          containerId={task.id}
+                          containerTitle={task.title}
+                          itemId={q.id}
+                          itemLabel={`Câu hiểu bài ${qIdx + 1} (Đối chiếu)`}
+                          studentId={studentId}
+                          studentName={studentName}
+                          isPreviewMode={isPreviewMode}
+                          contextSnapshot={{
+                            stage: 'timed_wpm_result',
+                            questionNumber: qIdx + 1,
+                            question: q.question,
+                            selectedOption: chosen ?? null,
+                            correctOption: q.correct_option,
+                            explanation: q.explanation,
+                          }}
+                        />
                       </div>
                       <div>
                         Em chọn: <b>{chosen ?? '—'}</b> · Đáp án đúng:{' '}
@@ -993,16 +1067,35 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
                         <span className="text-xs font-bold text-amber-900">
                           Tìm câu chứa đáp án ({scanItemIdx + 1}/{task.scan_items.length}):
                         </span>
-                        <span
-                          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-extrabold tabular-nums ${
-                            scanRemainingSec <= 5
-                              ? 'bg-rose-600 text-white'
-                              : 'bg-amber-200 text-amber-950'
-                          }`}
-                        >
-                          <Timer className="w-3.5 h-3.5" />
-                          {scanRemainingSec}s
-                        </span>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <LucianQuestionFeedbackButton
+                            compact
+                            moduleType="speed_reading"
+                            containerId={task.id}
+                            containerTitle={task.title}
+                            itemId={item.id}
+                            itemLabel={`Skim & Scan ${scanItemIdx + 1}/${task.scan_items.length}`}
+                            studentId={studentId}
+                            studentName={studentName}
+                            isPreviewMode={isPreviewMode}
+                            contextSnapshot={{
+                              stage: 'skim_scan',
+                              scanIndex: scanItemIdx + 1,
+                              prompt: item.prompt,
+                              targetSentenceIndex: item.target_sentence_index,
+                            }}
+                          />
+                          <span
+                            className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-extrabold tabular-nums ${
+                              scanRemainingSec <= 5
+                                ? 'bg-rose-600 text-white'
+                                : 'bg-amber-200 text-amber-950'
+                            }`}
+                          >
+                            <Timer className="w-3.5 h-3.5" />
+                            {scanRemainingSec}s
+                          </span>
+                        </div>
                       </div>
                       <div className="text-sm sm:text-base font-extrabold text-slate-900">
                         {item.prompt}
