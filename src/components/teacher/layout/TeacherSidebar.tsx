@@ -347,7 +347,7 @@ export const TeacherSidebar: React.FC<TeacherSidebarProps> = ({
   const railFooterSlot = (
     <div
       ref={accountWrapRef}
-      className={`relative p-2.5 border-t shrink-0 ${
+      className={`relative px-2.5 pt-2.5 pb-4 border-t shrink-0 ${
         isLightRail
           ? 'border-[var(--ux-line)] bg-[var(--ux-surface-2)]/70'
           : 'border-white/10 bg-black/15'

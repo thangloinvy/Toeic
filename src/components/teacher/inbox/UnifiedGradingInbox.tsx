@@ -1143,6 +1143,17 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
     if (assignment && student) {
       const isAlreadyReviewed =
         selectedExamInboxItem?.reviewState === 'reviewed_completed';
+      const studentClassNames = (workspace.classMembers ?? [])
+        .filter((m) => m.student_id === student.id)
+        .map(
+          (m) =>
+            (workspace.classes ?? []).find((c) => c.id === m.class_id)?.name ?? ''
+        )
+        .filter(Boolean);
+      const studentAllSubmissions = workspace.submissions.filter(
+        (s) => s.student_id === student.id
+      );
+
       return (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1159,32 +1170,21 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
                 { id: `stu-${student.id}`, label: student.name, current: true },
               ]}
             />
-            {isAlreadyReviewed ? (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-800">
-                <Check className="w-3.5 h-3.5" />
-                <span>Đã duyệt bài này</span>
-              </span>
-            ) : (
-              <button
-                type="button"
-                onClick={async () => {
-                  await onMarkReviewed(selectedExamSub.id);
-                  onNotify(
-                    `Đã duyệt bài "${assignment.title}" của ${student.name}.`,
-                    'success'
-                  );
-                }}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-2xs"
-              >
-                <Check className="w-3.5 h-3.5" />
-                <span>Đã duyệt bài này</span>
-              </button>
-            )}
           </div>
           <SubmissionReportView
             submission={selectedExamSub}
             assignment={assignment}
             student={student}
+            studentClassNames={studentClassNames}
+            studentAllSubmissions={studentAllSubmissions}
+            isReviewed={isAlreadyReviewed}
+            onMarkReviewed={async () => {
+              await onMarkReviewed(selectedExamSub.id);
+              onNotify(
+                `Đã duyệt bài "${assignment.title}" của ${student.name}.`,
+                'success'
+              );
+            }}
             questions={workspace.questions.filter(
               (q) => q.assignment_id === selectedExamSub.assignment_id
             )}

@@ -3,8 +3,10 @@ import {
   AlertTriangle,
   ArrowLeft,
   Check,
+  CheckCircle2,
   Clock,
   Copy,
+  Download,
   FileSpreadsheet,
   Flag,
   Headphones,
@@ -14,17 +16,8 @@ import {
   Printer,
   Sparkles,
   Volume2,
+  X,
 } from 'lucide-react';
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Legend,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
 import {
   getTagShortLabel,
   getTagsForPart,
@@ -52,10 +45,15 @@ import {
   analyzeSubmission,
   buildZaloReportText,
   exportSubmissionCsv,
-  formatDurationVi,
+  formatSmartDuration,
 } from '../../utils/reporting';
 import { formatDateVi } from '../../utils/srs';
 import { Modal } from '../ui/Modal';
+import {
+  LucianRichDropdown,
+  type LucianRichDropdownItem,
+} from '../ui/lucian/LucianRichDropdown';
+import { AdaptiveSubmissionAnalytics } from './AdaptiveSubmissionAnalytics';
 import { HighlightVocabContainer } from '../vocab/HighlightVocabContainer';
 import { QuickAddVocabDraft, QuickAddVocabModal } from '../vocab/QuickAddVocabModal';
 import { ErrorTagBadgesAndActions } from './ErrorTagEditorPopover';
@@ -86,6 +84,10 @@ interface SubmissionReportViewProps {
   submission: SubmissionRecord;
   assignment: AssignmentRecord;
   student: StudentRecord;
+  studentClassNames?: string[];
+  studentAllSubmissions?: SubmissionRecord[];
+  isReviewed?: boolean;
+  onMarkReviewed?: () => Promise<void> | void;
   students?: StudentRecord[];
   questions: QuestionRecord[];
   workspaceQuestions?: QuestionRecord[];
@@ -106,6 +108,10 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
   submission,
   assignment,
   student,
+  studentClassNames = [],
+  studentAllSubmissions = [],
+  isReviewed,
+  onMarkReviewed,
   students = [],
   questions,
   workspaceQuestions,
@@ -119,7 +125,11 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
   onSaveVocabCard,
   onNotify,
 }) => {
-  const [tableFilter, setTableFilter] = useState<'focus' | 'all'>('focus');
+  const [tableFilter, setTableFilter] = useState<'all' | 'wrong' | 'switched' | 'correct'>('all');
+  const [selectedTrapKey, setSelectedTrapKey] = useState<string | null>(null);
+  const [highlightedQuestionId, setHighlightedQuestionId] = useState<string | null>(null);
+  const [markingReviewed, setMarkingReviewed] = useState(false);
+  const highlightTimerRef = useRef<number | null>(null);
   const [reanalyzingListening, setReanalyzingListening] = useState(false);
   const [zaloModalOpen, setZaloModalOpen] = useState(false);
   const [liveReviewOpen, setLiveReviewOpen] = useState(false);
@@ -247,8 +257,11 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
   );
 
   const diagnostics = useMemo(
-    () => analyzeSubmission(submission, effectiveQuestions, answers, errorBank),
-    [submission, effectiveQuestions, answers, errorBank]
+    () =>
+      analyzeSubmission(submission, effectiveQuestions, answers, errorBank, {
+        assignment,
+      }),
+    [submission, effectiveQuestions, answers, errorBank, assignment]
   );
 
   const liveListeningRefreshMap = useMemo(() => {
@@ -416,11 +429,57 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
     onNotify('Đã lưu Audio Script và phân tích lại lỗi câu này!');
   };
 
+  const activeTrapBucket = useMemo(
+    () =>
+      selectedTrapKey
+        ? diagnostics.listeningTrapBreakdown.find((t) => t.key === selectedTrapKey) ?? null
+        : null,
+    [diagnostics.listeningTrapBreakdown, selectedTrapKey]
+  );
+
   const visibleRows = useMemo(() => {
-    if (tableFilter === 'all') return diagnostics.rows;
-    const focus = diagnostics.rows.filter((r) => r.needsReview);
-    return focus.length > 0 ? focus : diagnostics.rows;
-  }, [diagnostics.rows, tableFilter]);
+    let list = diagnostics.rows;
+    if (tableFilter === 'wrong') {
+      list = list.filter((r) => !r.answer.is_correct);
+    } else if (tableFilter === 'switched') {
+      list = list.filter((r) => r.switchedCorrectToWrong);
+    } else if (tableFilter === 'correct') {
+      list = list.filter((r) => r.answer.is_correct);
+    }
+    if (activeTrapBucket) {
+      const idSet = new Set(activeTrapBucket.questionIds);
+      list = list.filter((r) => idSet.has(r.question.id));
+    }
+    return list;
+  }, [diagnostics.rows, tableFilter, activeTrapBucket]);
+
+  const jumpToQuestion = (questionId: string) => {
+    setTableFilter('all');
+    setSelectedTrapKey(null);
+    if (highlightTimerRef.current) {
+      window.clearTimeout(highlightTimerRef.current);
+    }
+    window.requestAnimationFrame(() => {
+      window.setTimeout(() => {
+        const el = document.getElementById(`question-card-${questionId}`);
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+        setHighlightedQuestionId(questionId);
+        highlightTimerRef.current = window.setTimeout(() => {
+          setHighlightedQuestionId(null);
+        }, 2200);
+      }, 40);
+    });
+  };
+
+  useEffect(() => {
+    return () => {
+      if (highlightTimerRef.current) {
+        window.clearTimeout(highlightTimerRef.current);
+      }
+    };
+  }, []);
 
   const wrongListeningCandidates = useMemo<ListeningRedoCandidateInput[]>(() => {
     const out: ListeningRedoCandidateInput[] = [];
@@ -508,87 +567,193 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
       ? Math.round((submission.score_correct / submission.score_total) * 100)
       : 0;
 
+  const wrongCount = Math.max(0, submission.score_total - submission.score_correct);
+  const switchedCount = diagnostics.redFlags.switchedCorrectToWrongRows.length;
+  const isListeningOnly = diagnostics.examSkillScope === 'listening_only';
+
+  const priorComparison = useMemo(() => {
+    const others = studentAllSubmissions.filter(
+      (s) => s.id !== submission.id && s.score_total > 0
+    );
+    if (others.length === 0) return null;
+    const avgPct = Math.round(
+      others.reduce((sum, s) => sum + (s.score_correct / s.score_total) * 100, 0) /
+        others.length
+    );
+    return {
+      priorCount: others.length,
+      avgPct,
+      deltaPct: pct - avgPct,
+    };
+  }, [studentAllSubmissions, submission.id, pct]);
+
+  const exportDropdownItems = useMemo<LucianRichDropdownItem[]>(() => {
+    const items: LucianRichDropdownItem[] = [
+      {
+        id: 'copy-zalo',
+        label: 'Copy báo cáo gửi Zalo',
+        description: 'Bản tóm tắt thân thiện gửi Phụ huynh / Học viên',
+        icon: MessageSquareShare,
+        pastel: 'mint',
+        onSelect: () => setZaloModalOpen(true),
+      },
+      {
+        id: 'print-pdf',
+        label: 'Xuất PDF / In báo cáo',
+        description: 'Mở bản in khổ A4 tối ưu 1 trang',
+        icon: Printer,
+        pastel: 'sky',
+        onSelect: () => window.print(),
+      },
+      {
+        id: 'export-csv',
+        label: 'Xuất CSV / Excel',
+        description: 'Tải bảng điểm & nhãn lỗi chuẩn UTF-8',
+        icon: FileSpreadsheet,
+        pastel: 'amber',
+        onSelect: () => {
+          exportSubmissionCsv(student, assignment, diagnostics.rows);
+          onNotify('Đã tải file CSV (mở chuẩn tiếng Việt trên Excel).');
+        },
+      },
+    ];
+
+    if (diagnostics.hasListening && wrongListeningCandidates.length > 0 && diagnostics.hasReading) {
+      items.push({
+        id: 'live-review-chunking',
+        label: 'Chữa bài trực tiếp (Chunking)',
+        description: 'Mở màn hình trình chiếu chữa bài 1-1',
+        icon: MonitorPlay,
+        pastel: 'violet',
+        dividerBefore: true,
+        onSelect: () => {
+          setLiveReviewStartIdx(0);
+          setLiveReviewOpen(true);
+        },
+      });
+    } else if (isListeningOnly) {
+      items.push({
+        id: 'live-review-listening',
+        label: 'Chế độ Trình chiếu Chữa Nghe',
+        description: 'Mở từng câu Listening để chữa trực tiếp',
+        icon: MonitorPlay,
+        pastel: 'violet',
+        dividerBefore: true,
+        onSelect: () => {
+          setLiveReviewStartIdx(0);
+          setLiveReviewOpen(true);
+        },
+      });
+    }
+    return items;
+  }, [
+    student,
+    assignment,
+    diagnostics.rows,
+    diagnostics.hasListening,
+    diagnostics.hasReading,
+    wrongListeningCandidates.length,
+    isListeningOnly,
+    onNotify,
+  ]);
+
+  const topListeningTrap = diagnostics.listeningTrapBreakdown[0] ?? null;
+
   return (
     <div className="space-y-5">
-      {/* Top Action Bar (hidden when printing A4) */}
-      <div className="no-print bg-white border border-slate-200 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
+      {/* Top Header & Prioritized Action Toolbar (hidden when printing A4) */}
+      <div className="no-print bg-white border border-slate-200/80 rounded-2xl px-4 sm:px-5 py-3.5 shadow-2xs flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-start sm:items-center gap-3 min-w-0">
           <button
             type="button"
             onClick={onBack}
-            className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 rounded-lg hover:bg-slate-200"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 rounded-xl hover:bg-slate-200 transition-colors shrink-0"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Danh sách bài nộp</span>
+            <span>Hộp thư</span>
           </button>
-          <div>
-            <div className="text-sm font-bold text-slate-900">{assignment.title}</div>
-            <div className="text-xs text-slate-500">
-              Học sinh: <b>{student.name}</b> • Nộp lúc{' '}
-              {formatDateVi(submission.submitted_at)}
+          <div className="min-w-0">
+            <h1 className="text-sm sm:text-base font-bold text-slate-900 truncate">
+              {assignment.title}
+            </h1>
+            <div className="text-xs text-slate-500 flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5">
+              <span>
+                Học sinh: <strong className="text-slate-800">{student.name}</strong>
+              </span>
+              {studentClassNames.length > 0 ? (
+                <>
+                  <span>·</span>
+                  <span>
+                    Lớp:{' '}
+                    <strong className="text-slate-700">
+                      {studentClassNames.join(', ')}
+                    </strong>
+                  </span>
+                </>
+              ) : null}
+              <span>·</span>
+              <span>Nộp lúc {formatDateVi(submission.submitted_at)}</span>
             </div>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              setLiveReviewStartIdx(0);
-              setLiveReviewOpen(true);
-            }}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700"
-          >
-            <MonitorPlay className="w-3.5 h-3.5" />
-            <span>Chữa bài trực tiếp (Chunking)</span>
-          </button>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {diagnostics.hasListening && wrongListeningCandidates.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => setListeningRedoModalOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-2xs transition-colors"
+              title="Giao bài Làm lại 2 bước (Chép chính tả câu chốt + Nghe làm lại câu sai)"
+            >
+              <Headphones className="w-3.5 h-3.5" />
+              <span>Giao Làm lại Câu Nghe sai ({wrongListeningCandidates.length})</span>
+            </button>
+          ) : diagnostics.hasReading ? (
+            <button
+              type="button"
+              onClick={() => {
+                setLiveReviewStartIdx(0);
+                setLiveReviewOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-2xs transition-colors"
+            >
+              <MonitorPlay className="w-3.5 h-3.5" />
+              <span>Chữa bài trực tiếp (Chunking)</span>
+            </button>
+          ) : null}
 
-          <button
-            type="button"
-            disabled={wrongListeningCandidates.length === 0}
-            onClick={() => setListeningRedoModalOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-extrabold text-white bg-[var(--ux-accent)] hover:opacity-95 disabled:opacity-45 rounded-lg shadow-2xs transition-opacity"
-            title={
-              wrongListeningCandidates.length === 0
-                ? 'Học sinh không có câu Listening sai nào trong bài nộp này'
-                : 'Giao bài Làm lại 2 bước (Chép chính tả câu chốt + Nghe làm lại câu sai)'
-            }
-          >
-            <Headphones className="w-3.5 h-3.5" />
-            <span>
-              Yêu cầu Làm lại Câu Nghe sai ({wrongListeningCandidates.length})
-            </span>
-          </button>
+          {onMarkReviewed ? (
+            isReviewed ? (
+              <span className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-700">
+                <Check className="w-3.5 h-3.5" />
+                <span>Đã duyệt</span>
+              </span>
+            ) : (
+              <button
+                type="button"
+                disabled={markingReviewed}
+                onClick={async () => {
+                  setMarkingReviewed(true);
+                  try {
+                    await onMarkReviewed();
+                  } finally {
+                    setMarkingReviewed(false);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-bold shadow-2xs transition-colors"
+              >
+                <Check className="w-3.5 h-3.5" />
+                <span>{markingReviewed ? 'Đang lưu...' : 'Đánh dấu Đã duyệt'}</span>
+              </button>
+            )
+          ) : null}
 
-          <button
-            type="button"
-            onClick={() => setZaloModalOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg hover:bg-emerald-100"
-          >
-            <MessageSquareShare className="w-3.5 h-3.5" />
-            <span>Copy báo cáo gửi Zalo</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => window.print()}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50"
-          >
-            <Printer className="w-3.5 h-3.5 text-slate-500" />
-            <span>Xuất PDF / In</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              exportSubmissionCsv(student, assignment, diagnostics.rows);
-              onNotify('Đã tải file CSV (mở chuẩn tiếng Việt trên Excel).');
-            }}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50"
-          >
-            <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
-            <span>Xuất CSV / Excel</span>
-          </button>
+          <LucianRichDropdown
+            align="right"
+            label="Xuất & Gửi báo cáo"
+            icon={Download}
+            items={exportDropdownItems}
+          />
         </div>
       </div>
 
@@ -603,15 +768,18 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
 
       {/* 1. Summary Metrics */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 print-break-inside-avoid">
-        <div className="bg-white border border-slate-200 rounded-xl p-4">
-          <div className="text-xs font-medium text-slate-500 uppercase tracking-wider">
+        {/* KPI 1: Điểm số bài làm + So sánh phong độ TB */}
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-2xs">
+          <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
             Điểm số bài làm
           </div>
           <div className="mt-2 flex items-baseline gap-2">
             <span className="text-3xl font-bold text-slate-900 tabular-nums">
               {submission.score_correct}/{submission.score_total}
             </span>
-            <span className="text-sm font-semibold text-blue-600 tabular-nums">({pct}%)</span>
+            <span className="text-sm font-bold text-indigo-600 tabular-nums">
+              {pct}%
+            </span>
             {(() => {
               const scaledLbl = formatScaledScoreLabel({
                 track: assignment.track,
@@ -621,20 +789,48 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
                 score_total: submission.score_total,
               });
               return scaledLbl ? (
-                <span className="ml-auto px-2.5 py-1 rounded-lg bg-indigo-600 text-white text-sm font-extrabold tabular-nums">
+                <span className="ml-auto px-2.5 py-1 rounded-lg bg-indigo-600 text-white text-xs font-extrabold tabular-nums">
                   {scaledLbl}
                 </span>
               ) : null;
             })()}
           </div>
-          <div className="text-xs text-slate-500 mt-2">
-            Điểm tích lũy: {student.current_listening + student.current_reading} /{' '}
-            {student.target_score}
+          <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+            <span className="font-semibold text-emerald-700 tabular-nums">
+              Đúng {submission.score_correct}
+            </span>
+            <span className="text-slate-300">·</span>
+            <span className="font-semibold text-rose-600 tabular-nums">
+              Sai {wrongCount}
+            </span>
+          </div>
+          <div className="text-xs text-slate-500 mt-1.5 tabular-nums">
+            {priorComparison ? (
+              <span>
+                Phong độ TB của {student.name}:{' '}
+                <strong className="text-slate-700">{priorComparison.avgPct}%</strong>{' '}
+                <span
+                  className={
+                    priorComparison.deltaPct > 0
+                      ? 'font-bold text-emerald-600'
+                      : priorComparison.deltaPct < 0
+                      ? 'font-bold text-rose-600'
+                      : 'font-semibold text-slate-500'
+                  }
+                >
+                  (Bài này {priorComparison.deltaPct >= 0 ? '+' : ''}
+                  {priorComparison.deltaPct}%)
+                </span>
+              </span>
+            ) : (
+              <span>Bài đầu tiên trong hệ học · Làm mốc theo dõi tiến độ</span>
+            )}
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-xl p-4">
-          <div className="text-xs font-medium text-slate-500 uppercase tracking-wider">
+        {/* KPI 2: Tỷ lệ chính xác từng Part / dạng bài */}
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-2xs">
+          <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
             {submission.section_breakdown &&
             Object.keys(submission.section_breakdown).length > 0 &&
             (assignment.track === 'ielts' || assignment.track === 'thptqg')
@@ -685,206 +881,331 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-xl p-4">
-          <div className="text-xs font-medium text-slate-500 uppercase tracking-wider">
-            Thời gian thực tế vs Mục tiêu
-          </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-2xl font-bold text-slate-900 tabular-nums">
-              {formatDurationVi(submission.total_seconds)}
-            </span>
-          </div>
-          <div className="mt-2 text-xs">
-            {submission.total_seconds > assignment.time_limit_minutes * 60 ? (
-              <span className="text-rose-700 font-semibold">
-                Vượt mục tiêu {assignment.time_limit_minutes} phút (+
-                {Math.round((submission.total_seconds - assignment.time_limit_minutes * 60) / 60)}{' '}
-                phút)
+        {/* KPI 3: Thích ứng theo kỹ năng (Nghe: Tâm lý & Điểm nghẽn; Đọc: Nhịp độ thực tế vs Mục tiêu) */}
+        {isListeningOnly ? (
+          <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-2xs">
+            <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+              Tâm lý & Điểm nghẽn Nghe hiểu
+            </div>
+            <div className="mt-2 flex flex-wrap items-baseline gap-2">
+              <span className="text-2xl font-bold text-slate-900 tabular-nums">
+                {wrongCount} câu sai
               </span>
-            ) : (
-              <span className="text-emerald-700 font-semibold">
-                Đạt chuẩn mục tiêu {assignment.time_limit_minutes} phút
-              </span>
-            )}
+              {switchedCount > 0 ? (
+                <span className="px-2 py-0.5 rounded-full bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold tabular-nums">
+                  {switchedCount} đổi Đúng → Sai
+                </span>
+              ) : null}
+            </div>
+            <div className="mt-2 text-xs text-slate-600">
+              {topListeningTrap ? (
+                <span>
+                  Bẫy chính:{' '}
+                  <strong className="text-indigo-700">
+                    {topListeningTrap.label}
+                  </strong>{' '}
+                  <span className="text-slate-500 tabular-nums">
+                    ({topListeningTrap.count} câu)
+                  </span>
+                </span>
+              ) : (
+                <span className="text-emerald-700 font-semibold">
+                  Không phát hiện bẫy nghe nổi bật
+                </span>
+              )}
+            </div>
           </div>
-        </div>
+        ) : (
+          <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-2xs">
+            <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+              {diagnostics.examSkillScope === 'mixed'
+                ? 'Thời gian Đọc vs Mục tiêu'
+                : 'Thời gian thực tế vs Mục tiêu'}
+            </div>
+            {(() => {
+              const actualSec =
+                diagnostics.examSkillScope === 'mixed' &&
+                diagnostics.readingTotalActualSeconds > 0
+                  ? diagnostics.readingTotalActualSeconds
+                  : submission.total_seconds;
+              const targetSec =
+                diagnostics.readingTotalTargetSeconds > 0
+                  ? diagnostics.readingTotalTargetSeconds
+                  : assignment.time_limit_minutes * 60;
+              const overSec = actualSec - targetSec;
+              return (
+                <>
+                  <div className="mt-2 flex items-baseline gap-2">
+                    <span className="text-2xl font-bold text-slate-900 tabular-nums">
+                      {formatSmartDuration(actualSec)}
+                    </span>
+                  </div>
+                  <div className="mt-2 text-xs tabular-nums">
+                    {overSec > 0 ? (
+                      <span className="text-rose-700 font-semibold">
+                        Vượt chuẩn {formatSmartDuration(targetSec)} (+
+                        {formatSmartDuration(overSec)})
+                      </span>
+                    ) : (
+                      <span className="text-emerald-700 font-semibold">
+                        Đạt chuẩn co giãn {formatSmartDuration(targetSec)}
+                      </span>
+                    )}
+                  </div>
+                </>
+              );
+            })()}
+          </div>
+        )}
       </div>
 
-      {/* 2. Red Flags Smart Warning Box + 3. Time-Log Chart */}
+      {/* 2. Smart Red Flags Box + 3. Adaptive Analytics Chart */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 print-break-inside-avoid">
-        {/* Red Flags (5 cols) */}
-        <div className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-5 space-y-3">
-          <div className="flex items-center gap-2">
-            <div className="p-1.5 rounded-lg bg-rose-50 text-rose-600">
-              <AlertTriangle className="w-4 h-4" />
+        {/* Red Flags (5 cols) — chỉ hiển thị cảnh báo thực sự phát sinh + thu gọn các chỉ số an toàn */}
+        <div className="lg:col-span-5 bg-white border border-slate-200/80 rounded-2xl p-5 shadow-2xs flex flex-col justify-between gap-3">
+          <div className="space-y-3">
+            <div className="flex items-center gap-2">
+              <div className="p-1.5 rounded-lg bg-rose-50 text-rose-600">
+                <AlertTriangle className="w-4 h-4" />
+              </div>
+              <div>
+                <h2 className="text-sm font-bold text-slate-900">
+                  Cảnh báo Hành vi & Lỗ hổng (Red Flags)
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Chỉ nổi bật các bất thường có thật — bấm thẻ câu để nhảy tới ngay
+                </p>
+              </div>
             </div>
-            <div>
-              <h2 className="text-sm font-bold text-slate-900">
-                Hộp Cảnh báo thông minh (Red Flags)
-              </h2>
-              <p className="text-xs text-slate-500">
-                Tự động trích xuất bất thường từ dữ liệu hành vi học sinh
-              </p>
-            </div>
+
+            {(() => {
+              const activeFlags: React.ReactNode[] = [];
+
+              if (diagnostics.redFlags.switchedCorrectToWrongRows.length > 0) {
+                activeFlags.push(
+                  <div
+                    key="switched"
+                    className="p-3 rounded-xl border bg-rose-50/70 border-rose-200 text-rose-950 space-y-1.5"
+                  >
+                    <div className="font-bold flex items-center justify-between text-xs">
+                      <span>Đổi đáp án từ Đúng → Sai</span>
+                      <span className="tabular-nums text-rose-700">
+                        {diagnostics.redFlags.switchedCorrectToWrongRows.length} câu
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {diagnostics.redFlags.switchedCorrectToWrongRows.map((r) => (
+                        <button
+                          key={r.question.id}
+                          type="button"
+                          onClick={() => jumpToQuestion(r.question.id)}
+                          className="inline-flex items-center px-2 py-0.5 rounded-md bg-white border border-rose-300 text-[11px] font-bold text-rose-800 hover:bg-rose-100 transition-colors cursor-pointer tabular-nums"
+                        >
+                          Câu {r.question.order_index}: {r.answer.initial_option} →{' '}
+                          {r.answer.selected_option ?? 'Bỏ trống'}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                );
+              }
+
+              if (diagnostics.redFlags.unansweredRows.length > 0) {
+                activeFlags.push(
+                  <div
+                    key="unanswered"
+                    className="p-3 rounded-xl border bg-rose-50/70 border-rose-200 text-rose-950 space-y-1.5"
+                  >
+                    <div className="font-bold flex items-center justify-between text-xs">
+                      <span>Câu bỏ trống chưa chọn đáp án</span>
+                      <span className="tabular-nums text-rose-700">
+                        {diagnostics.redFlags.unansweredRows.length} câu
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {diagnostics.redFlags.unansweredRows.map((r) => (
+                        <button
+                          key={r.question.id}
+                          type="button"
+                          onClick={() => jumpToQuestion(r.question.id)}
+                          className="inline-flex items-center px-2 py-0.5 rounded-md bg-white border border-rose-300 text-[11px] font-bold text-rose-800 hover:bg-rose-100 transition-colors cursor-pointer tabular-nums"
+                        >
+                          Câu {r.question.order_index}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                );
+              }
+
+              if (diagnostics.redFlags.maxWrongStreak.length >= 3) {
+                const firstRow = diagnostics.redFlags.maxWrongStreak.rows[0];
+                const lastRow =
+                  diagnostics.redFlags.maxWrongStreak.rows[
+                    diagnostics.redFlags.maxWrongStreak.rows.length - 1
+                  ];
+                activeFlags.push(
+                  <div
+                    key="streak"
+                    className="p-3 rounded-xl border bg-amber-50/80 border-amber-200 text-amber-950 space-y-1.5"
+                  >
+                    <div className="font-bold flex items-center justify-between text-xs">
+                      <span>Chuỗi câu sai liên tiếp (Mất tập trung)</span>
+                      <span className="tabular-nums text-amber-800">
+                        {diagnostics.redFlags.maxWrongStreak.length} câu liền
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-[11px] text-amber-800">
+                        Đoạn Câu {firstRow?.question.order_index}–
+                        {lastRow?.question.order_index}:
+                      </span>
+                      {diagnostics.redFlags.maxWrongStreak.rows.map((r) => (
+                        <button
+                          key={r.question.id}
+                          type="button"
+                          onClick={() => jumpToQuestion(r.question.id)}
+                          className="inline-flex items-center px-2 py-0.5 rounded-md bg-white border border-amber-300 text-[11px] font-bold text-amber-900 hover:bg-amber-100 transition-colors cursor-pointer tabular-nums"
+                        >
+                          Câu {r.question.order_index}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                );
+              }
+
+              if (diagnostics.redFlags.luckyGuessCorrectRows.length > 0) {
+                activeFlags.push(
+                  <div
+                    key="lucky"
+                    className="p-3 rounded-xl border bg-amber-50/80 border-amber-200 text-amber-950 space-y-1.5"
+                  >
+                    <div className="font-bold flex items-center justify-between text-xs">
+                      <span>Đúng nhưng tích &ldquo;Khoanh đại&rdquo;</span>
+                      <span className="tabular-nums text-amber-800">
+                        {diagnostics.redFlags.luckyGuessCorrectRows.length} câu
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {diagnostics.redFlags.luckyGuessCorrectRows.map((r) => (
+                        <button
+                          key={r.question.id}
+                          type="button"
+                          onClick={() => jumpToQuestion(r.question.id)}
+                          className="inline-flex items-center px-2 py-0.5 rounded-md bg-white border border-amber-300 text-[11px] font-bold text-amber-900 hover:bg-amber-100 transition-colors cursor-pointer tabular-nums"
+                        >
+                          Câu {r.question.order_index}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                );
+              }
+
+              if (diagnostics.redFlags.tabSwitchCount > 0) {
+                activeFlags.push(
+                  <div
+                    key="tabswitch"
+                    className="p-3 rounded-xl border bg-rose-50/70 border-rose-200 text-rose-950 flex items-center justify-between text-xs"
+                  >
+                    <span className="font-bold">Rời màn hình / Chuyển tab</span>
+                    <span className="font-bold tabular-nums text-rose-700">
+                      {diagnostics.redFlags.tabSwitchCount} lần
+                    </span>
+                  </div>
+                );
+              }
+
+              if (
+                diagnostics.hasReading &&
+                (diagnostics.redFlags.readingSlowRows.length > 0 ||
+                  diagnostics.redFlags.readingRushedRows.length > 0)
+              ) {
+                activeFlags.push(
+                  <div
+                    key="reading-pace"
+                    className="p-3 rounded-xl border bg-rose-50/70 border-rose-200 text-rose-950 space-y-1.5"
+                  >
+                    <div className="font-bold flex items-center justify-between text-xs">
+                      <span>Nhịp độ Đọc bất thường (Chậm / Khoanh vội)</span>
+                      <span className="tabular-nums text-rose-700">
+                        {diagnostics.redFlags.readingSlowRows.length +
+                          diagnostics.redFlags.readingRushedRows.length}{' '}
+                        câu
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {diagnostics.redFlags.readingSlowRows.map((r) => (
+                        <button
+                          key={`slow-${r.question.id}`}
+                          type="button"
+                          onClick={() => jumpToQuestion(r.question.id)}
+                          className="inline-flex items-center px-2 py-0.5 rounded-md bg-white border border-rose-300 text-[11px] font-bold text-rose-800 hover:bg-rose-100 transition-colors cursor-pointer tabular-nums"
+                        >
+                          Câu {r.question.order_index} ({r.answer.time_spent_seconds}s · Chậm)
+                        </button>
+                      ))}
+                      {diagnostics.redFlags.readingRushedRows.map((r) => (
+                        <button
+                          key={`rush-${r.question.id}`}
+                          type="button"
+                          onClick={() => jumpToQuestion(r.question.id)}
+                          className="inline-flex items-center px-2 py-0.5 rounded-md bg-white border border-amber-300 text-[11px] font-bold text-amber-900 hover:bg-amber-100 transition-colors cursor-pointer tabular-nums"
+                        >
+                          Câu {r.question.order_index} ({r.answer.time_spent_seconds}s · Vội)
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                );
+              }
+
+              if (activeFlags.length === 0) {
+                return (
+                  <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-4 text-xs font-medium text-emerald-800 flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <span>
+                      Không phát hiện dấu hiệu làm bài bất thường (không đổi sai, không khoanh đại, không chuyển tab).
+                    </span>
+                  </div>
+                );
+              }
+
+              return <div className="space-y-2.5 text-xs">{activeFlags}</div>;
+            })()}
           </div>
 
-          <div className="space-y-2.5 text-xs">
-            <div
-              className={`p-3 rounded-xl border ${
-                diagnostics.redFlags.luckyGuessCorrectRows.length > 0
-                  ? 'bg-amber-50 border-amber-200 text-amber-950'
-                  : 'bg-slate-50 border-slate-200 text-slate-600'
-              }`}
-            >
-              <div className="font-bold flex items-center justify-between">
-                <span>1. Đúng nhưng tích "Khoanh đại"</span>
-                <span className="tabular-nums">
-                  {diagnostics.redFlags.luckyGuessCorrectRows.length} câu
-                </span>
+          {/* 1 dòng xác nhận các chỉ số an toàn bằng 0 */}
+          {(() => {
+            const safeParts: string[] = [];
+            if (diagnostics.redFlags.tabSwitchCount === 0) safeParts.push('0 lần chuyển tab');
+            if (diagnostics.redFlags.unansweredRows.length === 0) safeParts.push('0 câu bỏ trống');
+            if (diagnostics.redFlags.switchedCorrectToWrongRows.length === 0)
+              safeParts.push('0 đổi Đúng → Sai');
+            if (diagnostics.redFlags.luckyGuessCorrectRows.length === 0)
+              safeParts.push('0 câu khoanh đại');
+            if (safeParts.length === 0) return null;
+            return (
+              <div className="pt-2 border-t border-slate-100 flex items-center gap-1.5 text-[11px] font-medium text-emerald-700">
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                <span>Làm bài nghiêm túc: {safeParts.join(' · ')}</span>
               </div>
-              {diagnostics.redFlags.luckyGuessCorrectRows.length > 0 ? (
-                <div className="mt-1 text-[11px]">
-                  Cần chữa như câu sai:{' '}
-                  <b>
-                    {diagnostics.redFlags.luckyGuessCorrectRows
-                      .map((r) => `Câu ${r.question.order_index} (${r.question.source_label})`)
-                      .join(', ')}
-                  </b>
-                </div>
-              ) : null}
-            </div>
-
-            <div
-              className={`p-3 rounded-xl border ${
-                diagnostics.redFlags.slowPart5Rows.length > 0 ||
-                diagnostics.redFlags.rushedPart5Rows.length > 0
-                  ? 'bg-rose-50 border-rose-200 text-rose-950'
-                  : 'bg-slate-50 border-slate-200 text-slate-600'
-              }`}
-            >
-              <div className="font-bold flex items-center justify-between">
-                <span>2. Part 5 quá chậm (&gt;35s) hoặc quá vội (&lt;5s)</span>
-                <span className="tabular-nums">
-                  {diagnostics.redFlags.slowPart5Rows.length +
-                    diagnostics.redFlags.rushedPart5Rows.length}{' '}
-                  câu
-                </span>
-              </div>
-              {diagnostics.redFlags.slowPart5Rows.length > 0 ? (
-                <div className="mt-1 text-[11px]">
-                  Kẹt tách cụm (&gt;35s):{' '}
-                  <b>
-                    {diagnostics.redFlags.slowPart5Rows
-                      .map((r) => `Câu ${r.question.order_index} (${r.answer.time_spent_seconds}s)`)
-                      .join(', ')}
-                  </b>
-                </div>
-              ) : null}
-              {diagnostics.redFlags.rushedPart5Rows.length > 0 ? (
-                <div className="mt-0.5 text-[11px]">
-                  Khoanh ẩu (&lt;5s):{' '}
-                  <b>
-                    {diagnostics.redFlags.rushedPart5Rows
-                      .map((r) => `Câu ${r.question.order_index} (${r.answer.time_spent_seconds}s)`)
-                      .join(', ')}
-                  </b>
-                </div>
-              ) : null}
-            </div>
-
-            <div
-              className={`p-3 rounded-xl border ${
-                diagnostics.redFlags.switchedCorrectToWrongRows.length > 0
-                  ? 'bg-rose-50 border-rose-200 text-rose-950'
-                  : 'bg-slate-50 border-slate-200 text-slate-600'
-              }`}
-            >
-              <div className="font-bold flex items-center justify-between">
-                <span>3. Đổi đáp án từ Đúng sang Sai</span>
-                <span className="tabular-nums">
-                  {diagnostics.redFlags.switchedCorrectToWrongRows.length} câu
-                </span>
-              </div>
-              {diagnostics.redFlags.switchedCorrectToWrongRows.length > 0 ? (
-                <div className="mt-1 text-[11px]">
-                  {diagnostics.redFlags.switchedCorrectToWrongRows
-                    .map(
-                      (r) =>
-                        `Câu ${r.question.order_index}: đổi ${r.answer.initial_option} → ${r.answer.selected_option}`
-                    )
-                    .join(', ')}
-                </div>
-              ) : null}
-            </div>
-
-            <div
-              className={`p-3 rounded-xl border ${
-                diagnostics.redFlags.tabSwitchCount > 0
-                  ? 'bg-amber-50 border-amber-200 text-amber-950'
-                  : 'bg-slate-50 border-slate-200 text-slate-600'
-              }`}
-            >
-              <div className="font-bold flex items-center justify-between">
-                <span>4. Số lần rời màn hình / chuyển tab</span>
-                <span className="tabular-nums">{diagnostics.redFlags.tabSwitchCount} lần</span>
-              </div>
-            </div>
-          </div>
+            );
+          })()}
         </div>
 
-        {/* Time-Log Chart (7 cols) */}
-        <div className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-5 flex flex-col">
-          <div className="mb-3">
-            <h2 className="text-sm font-bold text-slate-900">
-              Biểu đồ Time-Log theo từng Part (Thực tế vs Mục tiêu)
-            </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              So sánh thời gian ghi nhận (phút) với ngưỡng chuẩn Part 5 ≤14p, Part 6 ≤8p, Single ≤30p, Double ≤12p
-            </p>
-          </div>
-
-          <div className="h-[235px] w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart
-                data={diagnostics.timeLogComparison}
-                margin={{ top: 8, right: 12, left: -16, bottom: 0 }}
-              >
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
-                <XAxis
-                  dataKey="label"
-                  tick={{ fontSize: 11, fill: '#475569' }}
-                  axisLine={{ stroke: '#cbd5e1' }}
-                />
-                <YAxis
-                  tick={{ fontSize: 11, fill: '#64748b' }}
-                  axisLine={{ stroke: '#cbd5e1' }}
-                />
-                <Tooltip
-                  contentStyle={{ borderRadius: '10px', borderColor: '#e2e8f0', fontSize: '12px' }}
-                />
-                <Legend wrapperStyle={{ fontSize: '12px' }} />
-                <Bar
-                  dataKey="actualMinutes"
-                  name="Thực tế (phút)"
-                  fill="#e11d48"
-                  radius={[5, 5, 0, 0]}
-                  maxBarSize={28}
-                />
-                <Bar
-                  dataKey="targetMinutes"
-                  name="Mục tiêu (phút)"
-                  fill="#2563eb"
-                  radius={[5, 5, 0, 0]}
-                  maxBarSize={28}
-                />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
+        {/* Right 7 cols: Adaptive Analytics (Listening Trap Map vs Scaled Reading Time-Log) */}
+        <AdaptiveSubmissionAnalytics
+          diagnostics={diagnostics}
+          selectedTrapKey={selectedTrapKey}
+          onSelectTrap={setSelectedTrapKey}
+          examTrack={assignment.track}
+        />
       </div>
 
       {/* 4. Per-Question Breakdown & Auto Error Bank Sync */}
-      <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+      <div className="bg-white border border-slate-200/80 rounded-2xl p-5 space-y-4 shadow-2xs">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-sm font-bold text-slate-900">
@@ -971,32 +1292,52 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
               </button>
             ) : null}
 
-            <div className="inline-flex bg-slate-100 p-0.5 rounded-lg border border-slate-200">
-              <button
-                type="button"
-                onClick={() => setTableFilter('focus')}
-                className={`px-3 py-1 rounded-md text-xs font-medium ${
-                  tableFilter === 'focus'
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                Ưu tiên cần chữa ({diagnostics.rows.filter((r) => r.needsReview).length})
-              </button>
-              <button
-                type="button"
-                onClick={() => setTableFilter('all')}
-                className={`px-3 py-1 rounded-md text-xs font-medium ${
-                  tableFilter === 'all'
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                Tất cả câu ({diagnostics.rows.length})
-              </button>
+            {/* Filter Pills */}
+            <div className="inline-flex flex-wrap bg-slate-100 p-0.5 rounded-xl border border-slate-200 gap-0.5">
+              {(
+                [
+                  { id: 'all', label: `Tất cả (${diagnostics.rows.length})` },
+                  { id: 'wrong', label: `Câu sai (${wrongCount})` },
+                  { id: 'switched', label: `Đổi Đúng → Sai (${switchedCount})` },
+                  {
+                    id: 'correct',
+                    label: `Câu đúng (${diagnostics.rows.length - wrongCount})`,
+                  },
+                ] as const
+              ).map((pill) => (
+                <button
+                  key={pill.id}
+                  type="button"
+                  onClick={() => setTableFilter(pill.id)}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all tabular-nums ${
+                    tableFilter === pill.id
+                      ? 'bg-white text-slate-900 shadow-2xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {pill.label}
+                </button>
+              ))}
             </div>
           </div>
         </div>
+
+        {activeTrapBucket ? (
+          <div className="no-print flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-xl bg-indigo-50 border border-indigo-200 text-xs text-indigo-900">
+            <span>
+              Đang lọc theo bẫy:{' '}
+              <strong>{activeTrapBucket.label}</strong> ({visibleRows.length} câu hiển thị)
+            </span>
+            <button
+              type="button"
+              onClick={() => setSelectedTrapKey(null)}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-indigo-200 text-indigo-700 font-semibold hover:bg-indigo-100"
+            >
+              <X className="w-3 h-3" />
+              <span>Bỏ lọc bẫy</span>
+            </button>
+          </div>
+        ) : null}
 
         <HighlightVocabContainer
           enabled={Boolean(onSaveVocabCard)}
@@ -1004,11 +1345,27 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
           onAddChunkHighlight={(qId, hl) => void handleAddQuestionChunk(qId, hl)}
           className="space-y-3"
         >
+          {visibleRows.length === 0 ? (
+            <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-8 text-center text-xs text-slate-500">
+              Không có câu nào khớp bộ lọc hiện tại.{' '}
+              <button
+                type="button"
+                onClick={() => {
+                  setTableFilter('all');
+                  setSelectedTrapKey(null);
+                }}
+                className="font-bold text-indigo-600 hover:underline ml-1"
+              >
+                Xem tất cả {diagnostics.rows.length} câu
+              </button>
+            </div>
+          ) : null}
           {visibleRows.map((row) => {
             const q = row.question;
             const a = row.answer;
             const eb = row.errorItem;
             const waitingTag = eb && eb.error_tags.length === 0;
+            const isHighlighted = highlightedQuestionId === q.id;
             const rowIdxInAll = diagnostics.rows.findIndex(
               (r) => r.question.id === q.id
             );
@@ -1016,18 +1373,21 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
             return (
               <div
                 key={q.id}
+                id={`question-card-${q.id}`}
                 data-vocab-source={q.source_label}
-                className={`p-4 rounded-xl border space-y-3 print-break-inside-avoid ${
-                  !a.is_correct
+                className={`scroll-mt-20 p-4 rounded-xl border space-y-3 print-break-inside-avoid transition-all duration-300 ${
+                  isHighlighted
+                    ? 'ring-2 ring-indigo-500 ring-offset-2 border-indigo-400 bg-indigo-50/35'
+                    : !a.is_correct
                     ? 'border-rose-200 bg-rose-50/25'
                     : a.is_lucky_guess
-                      ? 'border-amber-200 bg-amber-50/25'
-                      : 'border-slate-200 bg-white'
+                    ? 'border-amber-200 bg-amber-50/25'
+                    : 'border-slate-200 bg-white'
                 }`}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="px-2 py-0.5 text-xs font-bold bg-slate-900 text-white rounded">
+                    <span className="px-2 py-0.5 text-xs font-bold bg-slate-900 text-white rounded tabular-nums">
                       Câu {q.order_index} • Part {q.part}
                     </span>
                     <span className="text-xs font-semibold text-slate-700">{q.source_label}</span>
@@ -1045,7 +1405,7 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
                           : q.correct_option;
                       return !a.is_correct ? (
                         <span className="px-2 py-0.5 text-[11px] font-bold bg-rose-100 text-rose-800 rounded-full">
-                          Sai: Trả lời "{stuDisplay}" (Đúng: {corDisplay})
+                          Sai: Trả lời &ldquo;{stuDisplay}&rdquo; (Đúng: {corDisplay})
                         </span>
                       ) : a.is_lucky_guess ? (
                         <span className="px-2 py-0.5 text-[11px] font-bold bg-amber-100 text-amber-900 rounded-full inline-flex items-center gap-1">
@@ -1069,18 +1429,20 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
                     ) : null}
                   </div>
 
-                  {/* Telemetry badges */}
+                  {/* Telemetry badges — ẨN hoàn toàn giây làm bài cho Listening (Part <= 4) */}
                   <div className="flex flex-wrap items-center gap-2 text-xs">
-                    <span
-                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded font-semibold tabular-nums ${
-                        row.isSlowPart5 || row.isRushedPart5
-                          ? 'bg-rose-100 text-rose-800'
-                          : 'bg-slate-100 text-slate-700'
-                      }`}
-                    >
-                      <Clock className="w-3 h-3" />
-                      {a.time_spent_seconds}s
-                    </span>
+                    {q.part >= 5 && a.time_spent_seconds > 0 ? (
+                      <span
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded font-semibold tabular-nums ${
+                          row.isReadingSlow || row.isReadingRushed
+                            ? 'bg-rose-100 text-rose-800'
+                            : 'bg-slate-100 text-slate-700'
+                        }`}
+                      >
+                        <Clock className="w-3 h-3" />
+                        {a.time_spent_seconds}s
+                      </span>
+                    ) : null}
 
                     {a.answer_change_count > 0 ? (
                       <span
@@ -1094,8 +1456,8 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
                       </span>
                     ) : null}
 
-                    {a.audio_replay_count > 0 ? (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-blue-50 text-blue-700 font-semibold">
+                    {q.part <= 4 && a.audio_replay_count > 0 ? (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-blue-50 text-blue-700 font-semibold tabular-nums">
                         <Volume2 className="w-3 h-3" /> Nghe lại {a.audio_replay_count}x
                       </span>
                     ) : null}

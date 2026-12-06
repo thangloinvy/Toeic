@@ -120,16 +120,18 @@ export const LiveReviewOverlay: React.FC<LiveReviewOverlayProps> = ({
 
         {/* Telemetry Summary Pills */}
         <div className="flex flex-wrap items-center gap-2">
-          <span
-            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold border tabular-nums ${
-              current.isSlowPart5 || current.isRushedPart5
-                ? 'bg-rose-50 text-rose-700 border-rose-200'
-                : 'bg-slate-100 text-slate-700 border-slate-200'
-            }`}
-          >
-            <Clock className="w-3.5 h-3.5" />
-            <span>{ans.time_spent_seconds} giây</span>
-          </span>
+          {q.part >= 5 && ans.time_spent_seconds > 0 ? (
+            <span
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold border tabular-nums ${
+                current.isSlowPart5 || current.isRushedPart5
+                  ? 'bg-rose-50 text-rose-700 border-rose-200'
+                  : 'bg-slate-100 text-slate-700 border-slate-200'
+              }`}
+            >
+              <Clock className="w-3.5 h-3.5" />
+              <span>{ans.time_spent_seconds} giây</span>
+            </span>
+          ) : null}
           {ans.is_lucky_guess ? (
             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-300">
               <Flag className="w-3 h-3" /> HS tích Khoanh đại

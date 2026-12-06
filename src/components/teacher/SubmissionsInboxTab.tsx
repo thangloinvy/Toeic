@@ -83,11 +83,26 @@ export const SubmissionsInboxTab: React.FC<SubmissionsInboxTabProps> = ({
     );
 
     if (assignment && student) {
+      const studentClassNames = (workspace.classMembers ?? [])
+        .filter((m) => m.student_id === student.id)
+        .map(
+          (m) =>
+            (workspace.classes ?? []).find((c) => c.id === m.class_id)?.name ?? ''
+        )
+        .filter(Boolean);
+      const studentAllSubmissions = workspace.submissions.filter(
+        (s) => s.student_id === student.id
+      );
+
       return (
         <SubmissionReportView
           submission={selectedSub}
           assignment={assignment}
           student={student}
+          studentClassNames={studentClassNames}
+          studentAllSubmissions={studentAllSubmissions}
+          isReviewed={selectedSub.status === 'reviewed'}
+          onMarkReviewed={() => onMarkReviewed(selectedSub.id)}
           questions={questions}
           workspaceQuestions={workspace.questions}
           answers={answers}

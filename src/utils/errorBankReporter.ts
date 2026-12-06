@@ -202,7 +202,8 @@ export function normalizeErrorBankItemsForReport(
       selectedOption: selKey,
       selectedFullText: formatFullOpt(selKey),
       wrongCount: Math.max(1, item.wrong_count ?? 1),
-      timeSpentSeconds: Math.max(0, Math.round(item.last_time_spent_seconds ?? 0)),
+      timeSpentSeconds:
+        item.part <= 4 ? 0 : Math.max(0, Math.round(item.last_time_spent_seconds ?? 0)),
       primaryTagLabel,
       subSkill: item.sub_skill || '',
       isDoubleTrap: Boolean(item.diagnostic_evidence?.is_double_trap),
@@ -239,7 +240,7 @@ export function buildErrorBankMarkdownReport(
 
   rows.forEach((r, idx) => {
     lines.push(`## Câu ${idx + 1} · ${r.sourceLabel} · ${r.partSkillLabel}`);
-    lines.push(`- **Trạng thái:** ${r.statusLabel} | **Số lần sai:** ${r.wrongCount} lần${r.timeSpentSeconds > 0 ? ` | **Thời gian làm:** ${r.timeSpentSeconds}s` : ''}`);
+    lines.push(`- **Trạng thái:** ${r.statusLabel} | **Số lần sai:** ${r.wrongCount} lần${r.part >= 5 && r.timeSpentSeconds > 0 ? ` | **Thời gian làm:** ${r.timeSpentSeconds}s` : ''}`);
     lines.push(`- **Câu hỏi / Nội dung gốc:** ${r.stemText}`);
     if (r.evidenceSentence) {
       lines.push(`- **Câu bằng chứng (Reading):** "${r.evidenceSentence}"`);
@@ -260,7 +261,7 @@ export function buildErrorBankMarkdownReport(
       }
     }
     lines.push(`- **Đáp án đúng:** ${r.correctFullText}`);
-    lines.push(`- **Học sinh chọn:** ${r.selectedFullText} — Sai ${r.wrongCount} lần${r.timeSpentSeconds > 0 ? `, ${r.timeSpentSeconds}s` : ''}`);
+    lines.push(`- **Học sinh chọn:** ${r.selectedFullText} — Sai ${r.wrongCount} lần${r.part >= 5 && r.timeSpentSeconds > 0 ? `, ${r.timeSpentSeconds}s` : ''}`);
     lines.push(`- **Phân loại lỗi:** ${r.primaryTagLabel}${r.isDoubleTrap && r.doubleTrapLabel ? ` [${r.doubleTrapLabel}]` : ''}`);
 
     if (r.hypotheses.length > 0) {
@@ -302,7 +303,7 @@ export function buildErrorBankZaloReport(
     lines.push(`${idx + 1}. [${r.sourceLabel} · ${r.partSkillLabel}]`);
     lines.push(`- Đề hỏi: ${r.stemText}`);
     lines.push(`- Đáp án chuẩn: ${r.correctFullText}`);
-    lines.push(`- Em đã chọn: ${r.selectedFullText} (sai ${r.wrongCount} lần${r.timeSpentSeconds > 0 ? `, ${r.timeSpentSeconds}s` : ''})`);
+    lines.push(`- Em đã chọn: ${r.selectedFullText} (sai ${r.wrongCount} lần${r.part >= 5 && r.timeSpentSeconds > 0 ? `, ${r.timeSpentSeconds}s` : ''})`);
     const coreDiagnosis =
       r.hypotheses[0]
         ? `${r.hypotheses[0].title_vi} — ${r.hypotheses[0].detail_vi}`
@@ -375,7 +376,7 @@ export function buildErrorBankCsv(
         r.correctFullText,
         r.selectedFullText,
         r.wrongCount,
-        r.timeSpentSeconds,
+        r.part >= 5 && r.timeSpentSeconds > 0 ? r.timeSpentSeconds : '',
         r.primaryTagLabel,
         diagnosisText,
         tipAndNote,

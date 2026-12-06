@@ -60,7 +60,7 @@ export function LucianCollapsibleSidebar<T extends string = string>({
   return (
     <aside
       style={{ width: collapsed ? '68px' : '256px' }}
-      className={`lucian-light-sidebar hidden lg:flex shrink-0 flex-col sticky top-0 h-screen select-none relative overflow-visible z-30 ${className}`}
+      className={`lucian-light-sidebar hidden lg:flex shrink-0 flex-col sticky top-0 h-[100dvh] select-none overflow-visible z-30 ${className}`}
     >
       {/* Border-straddling 26px round collapse toggle */}
       <button

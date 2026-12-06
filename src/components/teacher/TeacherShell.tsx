@@ -713,7 +713,7 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
           onSignOut={onSignOut}
         />
 
-        <main className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-5 sm:py-6">
+        <main className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 pt-6 pb-10">
         {loading ? (
           <div className="bg-white border border-slate-200 rounded-xl p-12 text-center text-sm text-slate-500">
             Đang tải dữ liệu Cổng Giáo viên...

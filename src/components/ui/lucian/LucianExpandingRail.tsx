@@ -66,7 +66,7 @@ export function LucianExpandingRail<T extends string = string>({
   return (
     <aside
       style={{ width: collapsed ? '76px' : '260px' }}
-      className={`lucian-rail hidden lg:flex shrink-0 flex-col sticky top-0 h-screen select-none border-r border-white/10 overflow-visible z-30 ${className}`}
+      className={`lucian-rail hidden lg:flex shrink-0 flex-col sticky top-0 h-[100dvh] select-none border-r border-white/10 overflow-visible z-30 ${className}`}
     >
       {headerSlot}
 

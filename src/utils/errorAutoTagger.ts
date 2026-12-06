@@ -284,7 +284,8 @@ export function autoTagErrorQuestion(input: AutoTagInput): AutoTagOutput {
   };
 
   const part = Math.max(1, Math.min(7, Math.round(input.part || 5)));
-  const timeSec = Math.max(0, Math.round(input.time_spent_seconds ?? 0));
+  const isListeningPart = part >= 1 && part <= 4;
+  const timeSec = isListeningPart ? 0 : Math.max(0, Math.round(input.time_spent_seconds ?? 0));
   const replays = Math.max(0, Math.round(input.audio_replay_count ?? 0));
 
   // =========================================================================
@@ -313,11 +314,17 @@ export function autoTagErrorQuestion(input: AutoTagInput): AutoTagOutput {
 
   if (!input.selected_option && !input.text_answer && !(input.multi_selected_options && input.multi_selected_options.length > 0)) {
     addCandidate('beh_rushed_or_blank', 0.95, 'HS bỏ trống câu hỏi');
-  } else if (part === 5 && timeSec > 0 && timeSec < 5 && !input.is_correct) {
+  } else if (!isListeningPart && part === 5 && timeSec > 0 && timeSec < 5 && !input.is_correct) {
     addCandidate(
       'beh_rushed_or_blank',
       0.88,
       `Làm câu Part 5 quá nhanh (${timeSec}s)`
+    );
+  } else if (!isListeningPart && part >= 6 && timeSec > 0 && timeSec < 4 && !input.is_correct) {
+    addCandidate(
+      'beh_rushed_or_blank',
+      0.85,
+      `Làm câu Part ${part} quá nhanh (${timeSec}s)`
     );
   }
 
@@ -406,18 +413,27 @@ export function autoTagErrorQuestion(input: AutoTagInput): AutoTagOutput {
     }
   }
 
-  if (part === 5 && timeSec > 35) {
-    addCandidate(
-      'beh_slow_processing',
-      0.9,
-      `Tốn ${timeSec}s (vượt chuẩn 30s/câu Part 5)`
-    );
-  } else if (part === 7 && timeSec > 90) {
-    addCandidate(
-      'beh_slow_processing',
-      0.85,
-      `Tốn ${timeSec}s cho 1 câu Part 7`
-    );
+  // Tốc độ làm bài CHỈ áp dụng cho Reading (Part >= 5). Tuyệt đối không gắn nhãn tốc độ cho Listening (Part 1–4).
+  if (part >= 5) {
+    if (part === 5 && timeSec > 35) {
+      addCandidate(
+        'beh_slow_processing',
+        0.9,
+        `Tốn ${timeSec}s (vượt chuẩn 30s/câu Part 5)`
+      );
+    } else if (part === 6 && timeSec > 50) {
+      addCandidate(
+        'beh_slow_processing',
+        0.85,
+        `Tốn ${timeSec}s cho 1 câu Part 6`
+      );
+    } else if (part === 7 && timeSec > 90) {
+      addCandidate(
+        'beh_slow_processing',
+        0.85,
+        `Tốn ${timeSec}s cho 1 câu Part 7`
+      );
+    }
   }
 
   if ((part === 2 || part === 3 || part === 4) && replays >= 2) {

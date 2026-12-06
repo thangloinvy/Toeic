@@ -1683,7 +1683,8 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                         <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 tabular-nums">
                           Sai {Math.max(1, item.wrong_count ?? 1)} lần
                         </span>
-                        {typeof item.last_time_spent_seconds === 'number' &&
+                        {item.part >= 5 &&
+                        typeof item.last_time_spent_seconds === 'number' &&
                         item.last_time_spent_seconds > 0 ? (
                           <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 tabular-nums">
                             <Clock className="w-3 h-3" />

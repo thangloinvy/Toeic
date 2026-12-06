@@ -259,16 +259,16 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
   ];
 
   return (
-    <header className="no-print sticky top-0 z-30 h-14 relative">
+    <header className="no-print sticky top-0 z-30 h-14 shrink-0">
       {/* Separated blur surface so fixed/absolute children are never trapped by backdrop-filter */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 bg-[var(--ux-surface)]/95 backdrop-blur-md border-b border-[var(--ux-border)]"
       />
 
-      <div className="relative z-10 h-full max-w-[1440px] mx-auto px-4 sm:px-6 flex items-center justify-between gap-2.5">
+      <div className="relative z-10 h-full max-w-[1440px] mx-auto px-4 sm:px-6 flex items-center justify-between gap-2 flex-nowrap">
         {/* Left: Mobile radial trigger + Class switcher + Track Switcher */}
-        <div className="flex items-center gap-2.5 min-w-0">
+        <div className="flex items-center gap-2 min-w-0 shrink">
           <button
             type="button"
             onClick={(e) => {
@@ -352,54 +352,86 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
         </div>
 
         {/* Right: Announcement + Command Palette + Morphing Quick Create + Student Portal + AI Report + Account */}
-        <div className="flex items-center gap-2.5 shrink-0">
+        <div className="flex items-center gap-2 shrink-0">
           {(pendingGradingCount > 0 || pendingVocabCount > 0 || openIssueCount > 0) &&
           onNavigateTab ? (
-            <div className="hidden xl:block max-w-[260px] 2xl:max-w-[340px]">
-              <LucianAnnouncementPill
-                items={[
-                  ...(pendingGradingCount > 0
-                    ? [
-                        {
-                          id: 'pending-grade',
-                          tag: 'Chờ chấm',
-                          text: `${pendingGradingCount} bài cần chấm / duyệt`,
-                          actionLabel: 'Chấm',
-                          tone: 'danger' as const,
-                          onAction: () => onNavigateTab('submissions'),
-                        },
-                      ]
-                    : []),
-                  ...(openIssueCount > 0
-                    ? [
-                        {
-                          id: 'open-issues',
-                          tag: 'Báo lỗi đề',
-                          text: `${openIssueCount} phản hồi HS cần kiểm tra`,
-                          actionLabel: 'Xem',
-                          tone: 'warn' as const,
-                          onAction: () => {
-                            if (onOpenIssuesTab) onOpenIssuesTab();
-                            else onNavigateTab('submissions');
+            <>
+              {/* Compact non-truncating badge button on xl (1280px–1535px) so text never squeezes to h... */}
+              <button
+                type="button"
+                onClick={() => {
+                  if (pendingGradingCount > 0) onNavigateTab('submissions');
+                  else if (openIssueCount > 0) {
+                    if (onOpenIssuesTab) onOpenIssuesTab();
+                    else onNavigateTab('submissions');
+                  } else {
+                    onNavigateTab('vocab');
+                  }
+                }}
+                className={`hidden xl:inline-flex 2xl:hidden items-center gap-1.5 h-8 px-2.5 rounded-full border text-xs font-semibold whitespace-nowrap transition-colors ${
+                  pendingGradingCount > 0
+                    ? 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
+                    : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'
+                }`}
+                title="Mở nhanh danh sách chờ xử lý"
+              >
+                <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                <span className="tabular-nums">
+                  {pendingGradingCount > 0
+                    ? `Chờ chấm · ${pendingGradingCount}`
+                    : openIssueCount > 0
+                    ? `Báo lỗi · ${openIssueCount}`
+                    : `Từ chờ duyệt · ${pendingVocabCount}`}
+                </span>
+              </button>
+
+              {/* Full rotating announcement pill on 2xl+ (>=1536px) */}
+              <div className="hidden 2xl:block max-w-[340px]">
+                <LucianAnnouncementPill
+                  items={[
+                    ...(pendingGradingCount > 0
+                      ? [
+                          {
+                            id: 'pending-grade',
+                            tag: 'Chờ chấm',
+                            text: `${pendingGradingCount} bài cần chấm / duyệt`,
+                            actionLabel: 'Chấm',
+                            tone: 'danger' as const,
+                            onAction: () => onNavigateTab('submissions'),
                           },
-                        },
-                      ]
-                    : []),
-                  ...(pendingVocabCount > 0
-                    ? [
-                        {
-                          id: 'pending-vocab',
-                          tag: 'Từ đề xuất',
-                          text: `${pendingVocabCount} từ HS chờ duyệt`,
-                          actionLabel: 'Duyệt',
-                          tone: 'warn' as const,
-                          onAction: () => onNavigateTab('vocab'),
-                        },
-                      ]
-                    : []),
-                ] as LucianAnnouncementItem[]}
-              />
-            </div>
+                        ]
+                      : []),
+                    ...(openIssueCount > 0
+                      ? [
+                          {
+                            id: 'open-issues',
+                            tag: 'Báo lỗi đề',
+                            text: `${openIssueCount} phản hồi HS cần kiểm tra`,
+                            actionLabel: 'Xem',
+                            tone: 'warn' as const,
+                            onAction: () => {
+                              if (onOpenIssuesTab) onOpenIssuesTab();
+                              else onNavigateTab('submissions');
+                            },
+                          },
+                        ]
+                      : []),
+                    ...(pendingVocabCount > 0
+                      ? [
+                          {
+                            id: 'pending-vocab',
+                            tag: 'Từ đề xuất',
+                            text: `${pendingVocabCount} từ HS chờ duyệt`,
+                            actionLabel: 'Duyệt',
+                            tone: 'warn' as const,
+                            onAction: () => onNavigateTab('vocab'),
+                          },
+                        ]
+                      : []),
+                  ] as LucianAnnouncementItem[]}
+                />
+              </div>
+            </>
           ) : null}
 
           {/* 1. Command Palette Trigger */}
