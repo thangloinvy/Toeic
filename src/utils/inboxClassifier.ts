@@ -1,0 +1,752 @@
+import type {
+  ClassMemberRecord,
+  ClassRecord,
+  ListeningRedoWithSubmission,
+  ReadingActivityRecord,
+  ReadingSectionRecord,
+  ReadingSubmissionRecord,
+  SpeakingSubmissionRecord,
+  SpeakingTaskRecord,
+  SpeedReadingAttemptRecord,
+  SpeedReadingTaskRecord,
+  StructureClinicRecord,
+  StructureClinicSubmissionRecord,
+  TeacherTab,
+  WorkspaceSnapshot,
+  WritingSubmissionRecord,
+  WritingTaskRecord,
+} from '../types';
+import type { ReviewableInboxModule } from '../services/modules/inboxReviewService';
+import { getReviewStorageKey } from '../services/modules/inboxReviewService';
+import { formatScaledScoreLabel } from './examScoringEngine';
+import {
+  hasAnyStructuredFeedback,
+  isSubmissionRedoPendingForStudent,
+  isSubmissionRedoResubmitted,
+} from './readingFeedbackCodec';
+import { summarizeListeningRedoStats } from '../services/modules/listeningRedoService';
+
+export type InboxSkillType =
+  | 'exam'
+  | 'reading'
+  | 'writing'
+  | 'structure_clinic'
+  | 'speaking'
+  | 'listening_redo'
+  | 'speed_reading';
+
+export type InboxReviewState =
+  | 'needs_manual_grading'
+  | 'needs_teacher_review'
+  | 'waiting_student_redo'
+  | 'reviewed_completed';
+
+export interface UnifiedInboxItem {
+  id: string;
+  rawSubmissionId: string;
+  skill: InboxSkillType;
+  reviewState: InboxReviewState;
+  reviewModule?: ReviewableInboxModule;
+  targetTab: TeacherTab;
+  studentId: string;
+  studentName: string;
+  isDemoStudent: boolean;
+  classIds: string[];
+  classNames: string[];
+  track: string;
+  title: string;
+  submittedAt: string;
+  waitHours: number;
+  scoreLabel: string;
+  previewSnippet?: string | null;
+  warningLabel?: string | null;
+  examSubmissionId?: string;
+  examRawStatus?: string;
+  readingSubmission?: ReadingSubmissionRecord;
+  readingBookTitle?: string;
+  readingSection?: ReadingSectionRecord;
+  writingSubmissionId?: string;
+  clinicSubmissionId?: string;
+  speakingSubmissionId?: string;
+  listeningRedoRecord?: ListeningRedoWithSubmission;
+}
+
+export interface BuildUnifiedInboxInput {
+  workspace: WorkspaceSnapshot;
+  writingTasks: WritingTaskRecord[];
+  writingSubs: WritingSubmissionRecord[];
+  clinics: StructureClinicRecord[];
+  clinicSubs: StructureClinicSubmissionRecord[];
+  speakingTasks: SpeakingTaskRecord[];
+  speakingSubs: SpeakingSubmissionRecord[];
+  speedTasks: SpeedReadingTaskRecord[];
+  speedAttempts: SpeedReadingAttemptRecord[];
+  listeningRedos: ListeningRedoWithSubmission[];
+  localReviewedMap?: Record<string, string>;
+}
+
+const REVIEW_STATE_PRIORITY: Record<InboxReviewState, number> = {
+  needs_manual_grading: 0,
+  needs_teacher_review: 1,
+  waiting_student_redo: 2,
+  reviewed_completed: 3,
+};
+
+export const INBOX_REVIEW_STATE_META: Record<
+  InboxReviewState,
+  { label: string; shortLabel: string; badgeClass: string; dotClass: string }
+> = {
+  needs_manual_grading: {
+    label: 'Chưa chấm nhận xét',
+    shortLabel: 'Chưa chấm tay',
+    badgeClass: 'bg-rose-50 border-rose-200 text-rose-800',
+    dotClass: 'bg-rose-500',
+  },
+  needs_teacher_review: {
+    label: 'Mới nộp · Chưa duyệt',
+    shortLabel: 'Chưa duyệt',
+    badgeClass: 'bg-amber-50 border-amber-200 text-amber-800',
+    dotClass: 'bg-amber-500',
+  },
+  waiting_student_redo: {
+    label: 'Chờ HS sửa lại',
+    shortLabel: 'Chờ HS làm lại',
+    badgeClass: 'bg-violet-50 border-violet-200 text-violet-800',
+    dotClass: 'bg-violet-500',
+  },
+  reviewed_completed: {
+    label: 'Đã chấm & Duyệt',
+    shortLabel: 'Đã duyệt',
+    badgeClass: 'bg-emerald-50 border-emerald-200 text-emerald-800',
+    dotClass: 'bg-emerald-500',
+  },
+};
+
+function truncateSnippet(raw: string | null | undefined, maxLen = 120): string | null {
+  const clean = (raw ?? '').replace(/\s+/g, ' ').trim();
+  if (!clean) return null;
+  if (clean.length <= maxLen) return clean;
+  return `${clean.slice(0, maxLen - 1)}…`;
+}
+
+function computeWaitHours(isoDate: string): number {
+  const ms = new Date(isoDate).getTime();
+  if (Number.isNaN(ms)) return 0;
+  return Math.max(0, (Date.now() - ms) / 3_600_000);
+}
+
+export function formatWaitDurationVi(isoDate: string): {
+  label: string;
+  isUrgent: boolean;
+} {
+  const hours = computeWaitHours(isoDate);
+  if (hours >= 48) {
+    return {
+      label: `Chờ ${Math.floor(hours / 24)} ngày`,
+      isUrgent: true,
+    };
+  }
+  if (hours >= 24) {
+    return {
+      label: `Chờ ${Math.floor(hours)} giờ`,
+      isUrgent: true,
+    };
+  }
+  if (hours >= 1) {
+    return {
+      label: `${Math.floor(hours)} giờ trước`,
+      isUrgent: false,
+    };
+  }
+  const mins = Math.max(1, Math.round(hours * 60));
+  return {
+    label: `${mins} phút trước`,
+    isUrgent: false,
+  };
+}
+
+function extractOpenEndedAnswerSnippet(
+  answers: Record<string, unknown> | null | undefined,
+  openActivities: readonly ReadingActivityRecord[]
+): string | null {
+  if (!answers || typeof answers !== 'object') return null;
+
+  const inspectAnswerVal = (val: unknown): string | null => {
+    if (!val) return null;
+    if (typeof val === 'string') return truncateSnippet(val);
+    if (typeof val !== 'object' || Array.isArray(val)) return null;
+    const obj = val as Record<string, unknown>;
+    if (typeof obj.text === 'string' && obj.text.trim()) {
+      return truncateSnippet(obj.text);
+    }
+    if (obj.responses && typeof obj.responses === 'object') {
+      for (const v of Object.values(obj.responses as Record<string, unknown>)) {
+        if (typeof v === 'string' && v.trim()) {
+          return truncateSnippet(v);
+        }
+      }
+    }
+    if (obj.redo_rewrites && typeof obj.redo_rewrites === 'object') {
+      for (const v of Object.values(obj.redo_rewrites as Record<string, unknown>)) {
+        if (typeof v === 'string' && v.trim()) {
+          return truncateSnippet(v);
+        }
+      }
+    }
+    return null;
+  };
+
+  for (const act of openActivities) {
+    const hit = inspectAnswerVal((answers as Record<string, unknown>)[act.id]);
+    if (hit) return hit;
+  }
+
+  for (const val of Object.values(answers)) {
+    if (val && typeof val === 'object' && !Array.isArray(val)) {
+      const obj = val as Record<string, unknown>;
+      if ('responses' in obj || 'text' in obj || 'redo_rewrites' in obj) {
+        const hit = inspectAnswerVal(obj);
+        if (hit) return hit;
+      }
+    }
+  }
+  return null;
+}
+
+export function buildUnifiedInboxItems(
+  input: BuildUnifiedInboxInput
+): UnifiedInboxItem[] {
+  const {
+    workspace,
+    writingTasks,
+    writingSubs,
+    clinics,
+    clinicSubs,
+    speakingTasks,
+    speakingSubs,
+    speedTasks,
+    speedAttempts,
+    listeningRedos,
+    localReviewedMap = {},
+  } = input;
+
+  const out: UnifiedInboxItem[] = [];
+  const studentMap = new Map(workspace.students.map((s) => [s.id, s]));
+  const classMap = new Map<string, ClassRecord>(
+    (workspace.classes ?? []).filter((c) => !c.is_archived).map((c) => [c.id, c])
+  );
+
+  const studentClassMap = new Map<string, ClassRecord[]>();
+  for (const cm of (workspace.classMembers ?? []) as ClassMemberRecord[]) {
+    const cls = classMap.get(cm.class_id);
+    if (!cls) continue;
+    const arr = studentClassMap.get(cm.student_id) ?? [];
+    if (!arr.some((x) => x.id === cls.id)) arr.push(cls);
+    studentClassMap.set(cm.student_id, arr);
+  }
+
+  const getStudentMeta = (studentId: string) => {
+    const stu = studentMap.get(studentId);
+    if (!stu) return null;
+    const classes = studentClassMap.get(studentId) ?? [];
+    return {
+      student: stu,
+      isDemoStudent: Boolean(stu.is_demo_account),
+      classIds: classes.map((c) => c.id),
+      classNames: classes.map((c) => c.name),
+    };
+  };
+
+  // Pre-index Questions, Answers & Unverified Error Bank items for Exam checks
+  const questionsByAssignment = new Map<string, typeof workspace.questions>();
+  const questionAssignmentMap = new Map<string, string>();
+  for (const q of workspace.questions ?? []) {
+    questionAssignmentMap.set(q.id, q.assignment_id);
+    const list = questionsByAssignment.get(q.assignment_id) ?? [];
+    list.push(q);
+    questionsByAssignment.set(q.assignment_id, list);
+  }
+
+  const answersBySubmission = new Map<string, typeof workspace.submissionAnswers>();
+  for (const sa of workspace.submissionAnswers ?? []) {
+    const list = answersBySubmission.get(sa.submission_id) ?? [];
+    list.push(sa);
+    answersBySubmission.set(sa.submission_id, list);
+  }
+
+  const unverifiedErrorAssignmentsByStudent = new Map<string, Set<string>>();
+  for (const eb of workspace.errorBank ?? []) {
+    if (eb.tag_verified || eb.status === 'mastered') continue;
+    const aid = eb.question_id ? questionAssignmentMap.get(eb.question_id) : null;
+    if (!aid) continue;
+    const set = unverifiedErrorAssignmentsByStudent.get(eb.student_id) ?? new Set<string>();
+    set.add(aid);
+    unverifiedErrorAssignmentsByStudent.set(eb.student_id, set);
+  }
+
+  // -------------------------------------------------------------------------
+  // 1. Standard Exams (submissions)
+  // -------------------------------------------------------------------------
+  const assignMap = new Map(workspace.assignments.map((a) => [a.id, a]));
+  for (const s of workspace.submissions ?? []) {
+    const meta = getStudentMeta(s.student_id);
+    if (!meta) continue;
+    const a = assignMap.get(s.assignment_id);
+    const assignQuestions = questionsByAssignment.get(s.assignment_id) ?? [];
+    const subAnswers = answersBySubmission.get(s.id) ?? [];
+
+    const hasUngradedOpenQuestion = assignQuestions.some((q) => {
+      if (q.question_format !== 'short_answer') return false;
+      if (Array.isArray(q.accepted_answers) && q.accepted_answers.length > 0) {
+        return false;
+      }
+      const sa = subAnswers.find((ans) => ans.question_id === q.id);
+      return Boolean(sa?.text_answer?.trim());
+    });
+
+    const hasUnverifiedError = Boolean(
+      unverifiedErrorAssignmentsByStudent.get(s.student_id)?.has(s.assignment_id)
+    );
+    const localRev = localReviewedMap[getReviewStorageKey('exam', s.id)];
+    const reviewedStamp = s.teacher_reviewed_at || localRev || null;
+    const hasFeedback = Boolean(s.teacher_feedback?.trim());
+
+    let reviewState: InboxReviewState;
+    if (s.status === 'needs_redo') {
+      reviewState = 'waiting_student_redo';
+    } else if (hasUngradedOpenQuestion && !reviewedStamp && !hasFeedback) {
+      reviewState = 'needs_manual_grading';
+    } else if (!reviewedStamp && !hasFeedback) {
+      reviewState = 'needs_teacher_review';
+    } else if (hasUnverifiedError && !reviewedStamp) {
+      reviewState = 'needs_teacher_review';
+    } else {
+      reviewState = 'reviewed_completed';
+    }
+
+    const scaledText = formatScaledScoreLabel({
+      track: a?.track,
+      score_scale_type: s.score_scale_type,
+      scaled_score: s.scaled_score,
+      score_correct: s.score_correct,
+      score_total: s.score_total,
+    });
+
+    const warnings: string[] = [];
+    if (s.tab_switch_count > 0) warnings.push(`Rời tab ${s.tab_switch_count}x`);
+    if (hasUnverifiedError && reviewState !== 'reviewed_completed') {
+      warnings.push('Còn câu sai chờ xác nhận nhãn lỗi');
+    }
+
+    out.push({
+      id: `exam-${s.id}`,
+      rawSubmissionId: s.id,
+      skill: 'exam',
+      reviewState,
+      reviewModule: 'exam',
+      targetTab: 'submissions',
+      studentId: meta.student.id,
+      studentName: meta.student.name,
+      isDemoStudent: meta.isDemoStudent,
+      classIds: meta.classIds,
+      classNames: meta.classNames,
+      track: a?.track ?? 'toeic',
+      title: a?.title ?? 'Bài kiểm tra',
+      submittedAt: s.submitted_at,
+      waitHours: computeWaitHours(s.submitted_at),
+      scoreLabel: `${s.score_correct}/${s.score_total} câu${
+        scaledText ? ` · ${scaledText}` : ''
+      }`,
+      previewSnippet: s.teacher_feedback
+        ? `Nhận xét: ${truncateSnippet(s.teacher_feedback, 100)}`
+        : s.redo_note
+          ? `Yêu cầu làm lại: ${truncateSnippet(s.redo_note, 100)}`
+          : null,
+      warningLabel: warnings.length > 0 ? warnings.join(' · ') : null,
+      examSubmissionId: s.id,
+      examRawStatus: s.status,
+    });
+  }
+
+  // -------------------------------------------------------------------------
+  // 2. Extensive Reading (reading_submissions)
+  // -------------------------------------------------------------------------
+  const rSecMap = new Map((workspace.readingSections ?? []).map((s) => [s.id, s]));
+  const rBookMap = new Map((workspace.readingBooks ?? []).map((b) => [b.id, b]));
+  const rActs = workspace.readingActivities ?? [];
+
+  for (const rsub of workspace.readingSubmissions ?? []) {
+    const meta = getStudentMeta(rsub.student_id);
+    const sec = rSecMap.get(rsub.section_id);
+    if (!meta || !sec) continue;
+    const book = rBookMap.get(sec.book_id);
+    const sectionActs = rActs.filter((a) => a.section_id === sec.id);
+    const openEndedActs = sectionActs.filter(
+      (a) =>
+        a.grading_mode === 'teacher_review' ||
+        a.activity_type === 'short_answer' ||
+        a.activity_type === 'writing_project'
+    );
+
+    const openSnippet = extractOpenEndedAnswerSnippet(rsub.answers, openEndedActs);
+    const hasOpenEndedAnswer = Boolean(openSnippet);
+    const rawMetaWorkflow = (rsub.teacher_item_notes as Record<string, unknown> | null)
+      ?.__meta_workflow;
+    const rawMetaPending =
+      rawMetaWorkflow === 'submitted_pending' || isSubmissionRedoResubmitted(rsub);
+    const hasTeacherFeedback =
+      Boolean(rsub.teacher_feedback?.trim()) ||
+      sectionActs.some((a) =>
+        hasAnyStructuredFeedback(rsub.teacher_item_notes, a.id)
+      );
+
+    const localRev = localReviewedMap[getReviewStorageKey('reading', rsub.id)];
+    const reviewedStamp = rsub.teacher_reviewed_at || localRev || null;
+
+    if (rsub.status === 'in_progress' && !hasOpenEndedAnswer && !rawMetaPending) {
+      continue;
+    }
+
+    let reviewState: InboxReviewState;
+    if (isSubmissionRedoPendingForStudent(rsub)) {
+      reviewState = 'waiting_student_redo';
+    } else if (
+      (rsub.status === 'submitted' || rawMetaPending) &&
+      (openEndedActs.length > 0 || hasOpenEndedAnswer)
+    ) {
+      reviewState = 'needs_manual_grading';
+    } else if (
+      hasOpenEndedAnswer &&
+      rsub.status !== 'reviewed' &&
+      !hasTeacherFeedback &&
+      !reviewedStamp
+    ) {
+      reviewState = 'needs_manual_grading';
+    } else if (
+      (rsub.status === 'submitted' || !reviewedStamp) &&
+      !hasTeacherFeedback &&
+      !rsub.reviewed_at &&
+      !reviewedStamp
+    ) {
+      reviewState = 'needs_teacher_review';
+    } else {
+      reviewState = 'reviewed_completed';
+    }
+
+    const submittedAt = rsub.submitted_at || rsub.updated_at;
+    out.push({
+      id: `read-${rsub.id}`,
+      rawSubmissionId: rsub.id,
+      skill: 'reading',
+      reviewState,
+      reviewModule: 'reading',
+      targetTab: 'reading',
+      studentId: meta.student.id,
+      studentName: meta.student.name,
+      isDemoStudent: meta.isDemoStudent,
+      classIds: meta.classIds,
+      classNames: meta.classNames,
+      track: 'general',
+      title: `${book?.title ?? 'Đọc mở rộng'} · ${sec.title}`,
+      submittedAt,
+      waitHours: computeWaitHours(submittedAt),
+      scoreLabel:
+        (rsub.auto_total ?? 0) > 0
+          ? `${rsub.auto_score ?? 0}/${rsub.auto_total} trắc nghiệm${
+              openEndedActs.length > 0 ? ` · ${openEndedActs.length} phần tự luận` : ''
+            }`
+          : openEndedActs.length > 0
+            ? `${openEndedActs.length} hoạt động tự luận`
+            : 'Đã hoàn thành phần đọc',
+      previewSnippet: openSnippet
+        ? `Trả lời HS: "${openSnippet}"`
+        : rsub.teacher_feedback
+          ? `Nhận xét: ${truncateSnippet(rsub.teacher_feedback, 100)}`
+          : null,
+      readingSubmission: rsub,
+      readingBookTitle: book?.title ?? 'Đọc mở rộng',
+      readingSection: sec,
+    });
+  }
+
+  // -------------------------------------------------------------------------
+  // 3. IELTS Writing Essays (writing_submissions)
+  // -------------------------------------------------------------------------
+  const wTaskMap = new Map(writingTasks.map((t) => [t.id, t]));
+  for (const w of writingSubs) {
+    const meta = getStudentMeta(w.student_id);
+    const task = wTaskMap.get(w.task_id);
+    if (!meta || !task) continue;
+    const hasSubmittedText =
+      Boolean(w.draft1_submitted_at || w.draft2_submitted_at) ||
+      Boolean(w.draft1_text?.trim());
+    if (w.workflow_status === 'not_started' && !hasSubmittedText) continue;
+
+    let reviewState: InboxReviewState;
+    if (w.workflow_status === 'needs_redo') {
+      reviewState = 'waiting_student_redo';
+    } else if (
+      w.workflow_status === 'submitted_pending' ||
+      (Boolean(w.draft1_submitted_at || w.draft2_submitted_at) && !w.graded_at)
+    ) {
+      reviewState = 'needs_manual_grading';
+    } else {
+      reviewState = 'reviewed_completed';
+    }
+
+    const submittedAt =
+      w.draft2_submitted_at || w.draft1_submitted_at || w.updated_at;
+    const risk = w.draft1_telemetry?.ai_risk_level;
+
+    out.push({
+      id: `writing-${w.id}`,
+      rawSubmissionId: w.id,
+      skill: 'writing',
+      reviewState,
+      targetTab: 'writing',
+      studentId: meta.student.id,
+      studentName: meta.student.name,
+      isDemoStudent: meta.isDemoStudent,
+      classIds: meta.classIds,
+      classNames: meta.classNames,
+      track: task.track,
+      title: task.title,
+      submittedAt,
+      waitHours: computeWaitHours(submittedAt),
+      scoreLabel:
+        typeof w.criteria_scores?.overall_band === 'number'
+          ? `Band ${w.criteria_scores.overall_band.toFixed(1)} · ${
+              w.draft2_word_count ?? w.draft1_word_count
+            } từ`
+          : `${w.draft2_word_count ?? w.draft1_word_count} từ`,
+      previewSnippet: truncateSnippet(w.draft2_text || w.draft1_text, 115),
+      warningLabel:
+        risk === 'high'
+          ? 'Cảnh báo AI Đỏ'
+          : risk === 'medium'
+            ? 'Nghi vấn AI Vàng'
+            : null,
+      writingSubmissionId: w.id,
+    });
+  }
+
+  // -------------------------------------------------------------------------
+  // 4. Structure Clinics (structure_clinic_submissions)
+  // -------------------------------------------------------------------------
+  const clinicMap = new Map(clinics.map((c) => [c.id, c]));
+  for (const cs of clinicSubs) {
+    const meta = getStudentMeta(cs.student_id);
+    const clinic = clinicMap.get(cs.clinic_id);
+    if (!meta || !clinic) continue;
+    const sentenceCount = cs.student_sentences?.length ?? 0;
+    if (
+      cs.workflow_status === 'not_started' &&
+      !cs.submitted_at &&
+      sentenceCount === 0
+    ) {
+      continue;
+    }
+
+    let reviewState: InboxReviewState;
+    if (cs.workflow_status === 'needs_redo') {
+      reviewState = 'waiting_student_redo';
+    } else if (
+      cs.workflow_status === 'submitted_pending' ||
+      (Boolean(cs.submitted_at) && !cs.graded_at)
+    ) {
+      reviewState = 'needs_manual_grading';
+    } else {
+      reviewState = 'reviewed_completed';
+    }
+
+    const submittedAt = cs.submitted_at || cs.updated_at;
+    const firstSentence = cs.student_sentences?.[0]?.sentence;
+
+    out.push({
+      id: `clinic-${cs.id}`,
+      rawSubmissionId: cs.id,
+      skill: 'structure_clinic',
+      reviewState,
+      targetTab: 'writing',
+      studentId: meta.student.id,
+      studentName: meta.student.name,
+      isDemoStudent: meta.isDemoStudent,
+      classIds: meta.classIds,
+      classNames: meta.classNames,
+      track: clinic.track,
+      title: `${clinic.target_structure} (${clinic.title})`,
+      submittedAt,
+      waitHours: computeWaitHours(submittedAt),
+      scoreLabel: `${sentenceCount} câu tự viết · Chặng 2-3: ${cs.guided_score_correct}/${cs.guided_score_total}`,
+      previewSnippet: firstSentence ? `Câu viết: "${truncateSnippet(firstSentence, 105)}"` : null,
+      warningLabel:
+        (cs.anti_cheat_telemetry?.blocked_paste_count ?? 0) > 0
+          ? `Chặn Paste ${cs.anti_cheat_telemetry.blocked_paste_count}x`
+          : null,
+      clinicSubmissionId: cs.id,
+    });
+  }
+
+  // -------------------------------------------------------------------------
+  // 5. Speaking & Shadowing (speaking_submissions)
+  // -------------------------------------------------------------------------
+  const spkTaskMap = new Map(speakingTasks.map((t) => [t.id, t]));
+  for (const sp of speakingSubs) {
+    const meta = getStudentMeta(sp.student_id);
+    const task = spkTaskMap.get(sp.task_id);
+    if (!meta || !task) continue;
+    const attemptCount = sp.attempts?.length ?? 0;
+    if (
+      sp.workflow_status === 'not_started' &&
+      !sp.latest_submitted_at &&
+      attemptCount === 0
+    ) {
+      continue;
+    }
+
+    let reviewState: InboxReviewState;
+    if (sp.workflow_status === 'needs_redo') {
+      reviewState = 'waiting_student_redo';
+    } else if (
+      sp.workflow_status === 'submitted_pending' ||
+      ((Boolean(sp.latest_submitted_at) || attemptCount > 0) && !sp.graded_at)
+    ) {
+      reviewState = 'needs_manual_grading';
+    } else {
+      reviewState = 'reviewed_completed';
+    }
+
+    const submittedAt = sp.latest_submitted_at || sp.updated_at;
+    out.push({
+      id: `speaking-${sp.id}`,
+      rawSubmissionId: sp.id,
+      skill: 'speaking',
+      reviewState,
+      targetTab: 'speaking',
+      studentId: meta.student.id,
+      studentName: meta.student.name,
+      isDemoStudent: meta.isDemoStudent,
+      classIds: meta.classIds,
+      classNames: meta.classNames,
+      track: task.track,
+      title: task.title,
+      submittedAt,
+      waitHours: computeWaitHours(submittedAt),
+      scoreLabel:
+        typeof sp.rubric_scores?.overall_band === 'number'
+          ? `Band ${sp.rubric_scores.overall_band.toFixed(1)}`
+          : typeof sp.rubric_scores?.shadowing_match_pct === 'number'
+            ? `${sp.rubric_scores.shadowing_match_pct}% Shadowing`
+            : `${attemptCount} lượt thu âm`,
+      previewSnippet: sp.teacher_overall_feedback
+        ? `Nhận xét: ${truncateSnippet(sp.teacher_overall_feedback, 100)}`
+        : null,
+      speakingSubmissionId: sp.id,
+    });
+  }
+
+  // -------------------------------------------------------------------------
+  // 6. Listening 2-Step Redos (listening_redo_tasks + submissions)
+  // -------------------------------------------------------------------------
+  for (const lr of listeningRedos) {
+    const meta = getStudentMeta(lr.task.student_id);
+    if (!meta) continue;
+    const st = summarizeListeningRedoStats(lr);
+    const isDone = lr.task.workflow_status === 'completed';
+    const reviewTargetId = lr.submission?.id ?? lr.task.id;
+    const localRev =
+      localReviewedMap[getReviewStorageKey('listening_redo', reviewTargetId)] ||
+      localReviewedMap[getReviewStorageKey('listening_redo', lr.task.id)];
+    const reviewedStamp = lr.submission?.teacher_reviewed_at || localRev || null;
+
+    let reviewState: InboxReviewState;
+    if (!isDone) {
+      reviewState = 'waiting_student_redo';
+    } else if (!reviewedStamp) {
+      reviewState = 'needs_teacher_review';
+    } else {
+      reviewState = 'reviewed_completed';
+    }
+
+    const submittedAt =
+      lr.submission?.submitted_at ||
+      lr.submission?.updated_at ||
+      lr.task.completed_at ||
+      lr.task.created_at;
+
+    out.push({
+      id: `lr-${lr.task.id}`,
+      rawSubmissionId: reviewTargetId,
+      skill: 'listening_redo',
+      reviewState,
+      reviewModule: isDone ? 'listening_redo' : undefined,
+      targetTab: 'submissions',
+      studentId: meta.student.id,
+      studentName: meta.student.name,
+      isDemoStudent: meta.isDemoStudent,
+      classIds: meta.classIds,
+      classNames: meta.classNames,
+      track: lr.task.track || 'toeic',
+      title: lr.task.title,
+      submittedAt,
+      waitHours: computeWaitHours(submittedAt),
+      scoreLabel: `${st.completedCount}/${st.totalCount} câu · Nghe TB ${st.avgAudioReplays}x · Đúng lần 1 B2: ${st.firstTryCorrectCount}/${st.totalCount}`,
+      warningLabel:
+        st.cleanRetryItemCount > 0
+          ? `${st.cleanRetryItemCount} câu chép lại tự lực`
+          : null,
+      listeningRedoRecord: lr,
+    });
+  }
+
+  // -------------------------------------------------------------------------
+  // 7. Speed Reading (speed_reading_attempts)
+  // -------------------------------------------------------------------------
+  const srTaskMap = new Map(speedTasks.map((t) => [t.id, t]));
+  for (const att of speedAttempts) {
+    const meta = getStudentMeta(att.student_id);
+    if (!meta) continue;
+    const task = srTaskMap.get(att.task_id);
+    const localRev = localReviewedMap[getReviewStorageKey('speed_reading', att.id)];
+    const reviewedStamp = att.teacher_reviewed_at || localRev || null;
+
+    const reviewState: InboxReviewState = reviewedStamp
+      ? 'reviewed_completed'
+      : 'needs_teacher_review';
+
+    out.push({
+      id: `sr-${att.id}`,
+      rawSubmissionId: att.id,
+      skill: 'speed_reading',
+      reviewState,
+      reviewModule: 'speed_reading',
+      targetTab: 'speed-reading',
+      studentId: meta.student.id,
+      studentName: meta.student.name,
+      isDemoStudent: meta.isDemoStudent,
+      classIds: meta.classIds,
+      classNames: meta.classNames,
+      track: task?.track ?? 'general',
+      title: att.task_title || task?.title || 'Bài Đọc nhanh',
+      submittedAt: att.created_at,
+      waitHours: computeWaitHours(att.created_at),
+      scoreLabel: `${att.wpm_score ?? '—'} WPM · ${att.comprehension_pct}% hiểu`,
+      warningLabel: att.is_suspicious_wpm ? 'WPM >600 nghi đọc lướt' : null,
+    });
+  }
+
+  return sortInboxItems(out);
+}
+
+export function sortInboxItems(items: readonly UnifiedInboxItem[]): UnifiedInboxItem[] {
+  return [...items].sort((a, b) => {
+    const pa = REVIEW_STATE_PRIORITY[a.reviewState];
+    const pb = REVIEW_STATE_PRIORITY[b.reviewState];
+    if (pa !== pb) return pa - pb;
+    return b.submittedAt.localeCompare(a.submittedAt);
+  });
+}
+
+export function isNeedsTeacherAction(state: InboxReviewState): boolean {
+  return state === 'needs_manual_grading' || state === 'needs_teacher_review';
+}

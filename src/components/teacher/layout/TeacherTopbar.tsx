@@ -323,8 +323,8 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
             ]}
           />
 
-          {/* Compact Track Dropdown on md–lg (1024px–1279px) so nothing ever collides */}
-          <div className="hidden md:inline-flex xl:hidden shrink-0">
+          {/* Compact Track Dropdown on md–xl (<1536px) so Topbar Announcement Pill never collides */}
+          <div className="hidden md:inline-flex 2xl:hidden shrink-0">
             <LucianRichDropdown
               align="left"
               label={`Hệ: ${TOPBAR_TRACKS.find((t) => t.id === activeTrackValue)?.label ?? 'Tất cả'}`}
@@ -340,8 +340,8 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
             />
           </div>
 
-          {/* Full Track Elastic Switcher (#416) on xl+ (>= 1280px) */}
-          <div className="hidden xl:inline-flex shrink-0">
+          {/* Full Track Elastic Switcher (#416) on 2xl+ (>= 1536px) */}
+          <div className="hidden 2xl:inline-flex shrink-0">
             <LucianElasticTabs
               size="sm"
               items={TOPBAR_TRACKS}
@@ -355,7 +355,7 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
         <div className="flex items-center gap-2.5 shrink-0">
           {(pendingGradingCount > 0 || pendingVocabCount > 0 || openIssueCount > 0) &&
           onNavigateTab ? (
-            <div className="hidden 2xl:block max-w-[340px]">
+            <div className="hidden xl:block max-w-[260px] 2xl:max-w-[340px]">
               <LucianAnnouncementPill
                 items={[
                   ...(pendingGradingCount > 0
@@ -363,7 +363,7 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
                         {
                           id: 'pending-grade',
                           tag: 'Chờ chấm',
-                          text: `${pendingGradingCount} bài nộp mới đang chờ`,
+                          text: `${pendingGradingCount} bài cần chấm / duyệt`,
                           actionLabel: 'Chấm',
                           tone: 'danger' as const,
                           onAction: () => onNavigateTab('submissions'),

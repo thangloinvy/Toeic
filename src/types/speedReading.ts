@@ -88,6 +88,7 @@ export interface SpeedReadingAttemptRecord {
   scan_avg_seconds: number;
   tab_switch_count: number;
   created_at: string;
+  teacher_reviewed_at?: string | null;
   task_title?: string;
 }
 

@@ -59,6 +59,7 @@ export interface ListeningRedoSubmissionRecord {
   total_count: number;
   updated_at: string;
   submitted_at?: string | null;
+  teacher_reviewed_at?: string | null;
 }
 
 export interface ListeningRedoWithSubmission {

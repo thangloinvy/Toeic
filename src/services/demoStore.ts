@@ -1923,6 +1923,7 @@ export function demoReviewReadingSubmission(params: {
     teacher_feedback: params.teacherFeedback.trim() || null,
     teacher_item_notes: params.teacherItemNotes,
     reviewed_at: nowIso,
+    teacher_reviewed_at: nowIso,
     updated_at: nowIso,
   };
   snap.readingSubmissions = list.map((s) => (s.id === params.submissionId ? updated : s));

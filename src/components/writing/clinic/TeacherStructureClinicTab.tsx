@@ -74,6 +74,9 @@ interface TeacherStructureClinicTabProps {
   selectedTrack?: AssignmentTrack | 'all';
   prefillDraft?: ClinicPrefillDraft | null;
   onPrefillConsumed?: () => void;
+  initialSubmissionId?: string | null;
+  onInitialSubmissionConsumed?: () => void;
+  onGradingChanged?: () => void;
   onPendingCountChange?: (count: number) => void;
   onNotify: (msg: string, type?: 'success' | 'info' | 'error') => void;
 }
@@ -179,6 +182,9 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
   selectedTrack = 'all',
   prefillDraft,
   onPrefillConsumed,
+  initialSubmissionId,
+  onInitialSubmissionConsumed,
+  onGradingChanged,
   onPendingCountChange,
   onNotify,
 }) => {
@@ -213,6 +219,13 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
     ClinicSentenceCorrection[]
   >([]);
   const [savingGrade, setSavingGrade] = useState(false);
+
+  useEffect(() => {
+    if (!initialSubmissionId) return;
+    setSubView('grading');
+    setSelectedSubId(initialSubmissionId);
+    onInitialSubmissionConsumed?.();
+  }, [initialSubmissionId, onInitialSubmissionConsumed]);
 
   const realStudents = useMemo(
     () => students.filter((s) => !s.is_demo_account),
@@ -624,6 +637,7 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
       setSubmissions((prev) =>
         prev.map((s) => (s.id === updated.id ? updated : s))
       );
+      onGradingChanged?.();
       onNotify(
         status === 'needs_redo'
           ? 'Đã gửi yêu cầu sửa lại câu Chặng 4 cho học sinh.'

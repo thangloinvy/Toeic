@@ -238,6 +238,7 @@ export interface ReadingSubmissionRecord {
   teacher_item_notes: ReadingTeacherItemNotesMap;
   submitted_at: string | null;
   reviewed_at: string | null;
+  teacher_reviewed_at?: string | null;
   updated_at: string;
 }
 

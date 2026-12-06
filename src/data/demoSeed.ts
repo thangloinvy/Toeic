@@ -749,5 +749,32 @@ export const INITIAL_DEMO_SNAPSHOT: WorkspaceSnapshot = {
   readingBooks: [{ ...ELLIS_SEED.book, assigned_student_ids: ['stu-01'] }],
   readingSections: ELLIS_SEED.sections,
   readingActivities: ELLIS_SEED.activities,
-  readingSubmissions: [],
+  readingSubmissions: [
+    {
+      id: 'rsub-demo-01',
+      student_id: 'stu-01',
+      book_id: ELLIS_SEED.book.id,
+      section_id: 'rs-ellis-01',
+      answers: {
+        'ra-ellis-01-1': ['1', '3', '4'],
+        'ra-ellis-01-2': {
+          responses: {
+            '1': 'I will miss my grandparents and all my childhood friends in my hometown.',
+            '2': 'I will pack old family photos and my mother silver necklace to remember home.',
+            '3': 'I will feel both nervous and excited because everything is huge and unfamiliar.',
+          },
+        },
+      },
+      auto_score: 4,
+      auto_total: 4,
+      status: 'submitted',
+      time_spent_seconds: 540,
+      teacher_feedback: null,
+      teacher_item_notes: {},
+      submitted_at: '2026-12-03T14:20:00.000Z',
+      reviewed_at: null,
+      teacher_reviewed_at: null,
+      updated_at: '2026-12-03T14:20:00.000Z',
+    },
+  ],
 };

@@ -1,10 +1,11 @@
-import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ClassManagerModal } from './classes/ClassManagerModal';
 import { TeacherSidebar } from './layout/TeacherSidebar';
 import { TeacherTopbar } from './layout/TeacherTopbar';
 import { TeacherCommandPalette } from './layout/TeacherCommandPalette';
 import { classTrackService } from '../../services/modules/classTrackService';
 import { issueReportService } from '../../services/modules/issueReportService';
+import { useTeacherInboxData } from '../../hooks/useTeacherInboxData';
 import { clearStudentFontScaleFromDocument } from '../student/StudentFontScaleControl';
 import type { AssignmentTrack, StudentTrackId } from '../../types';
 
@@ -125,6 +126,9 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
   const [inboxInitialViewMode, setInboxInitialViewMode] = useState<
     'inbox' | 'matrix' | 'issues' | undefined
   >(undefined);
+  const [writingFocusSubId, setWritingFocusSubId] = useState<string | null>(null);
+  const [clinicFocusSubId, setClinicFocusSubId] = useState<string | null>(null);
+  const [speakingFocusSubId, setSpeakingFocusSubId] = useState<string | null>(null);
   const [workspace, setWorkspace] = useState<WorkspaceSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -202,7 +206,7 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
   const [seedingCloud, setSeedingCloud] = useState(false);
   const importInputRef = useRef<HTMLInputElement | null>(null);
 
-  const loadWorkspace = async () => {
+  const loadWorkspace = useCallback(async () => {
     try {
       setLoadError('');
       const snap = await dataService.fetchWorkspace();
@@ -216,17 +220,28 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
+
+  const {
+    moduleData: inboxModuleData,
+    loadingModules: loadingInboxModules,
+    allInboxItems,
+    globalNeedsActionCount,
+    pendingReadingActionCount,
+    refreshModuleData,
+    markItemReviewed,
+    batchMarkReviewed,
+  } = useTeacherInboxData({
+    teacherId: teacher.id,
+    workspace,
+    onReloadWorkspace: loadWorkspace,
+    onNotify,
+  });
 
   useEffect(() => {
     clearStudentFontScaleFromDocument();
     void loadWorkspace();
-    const unsub = dataService.subscribeToSubmissions(() => {
-      void loadWorkspace();
-      onNotify('Có bài nộp mới từ học sinh vừa được đồng bộ!', 'info');
-    });
-    return unsub;
-  }, [teacher.id]);
+  }, [teacher.id, loadWorkspace]);
 
   const toggleSidebarCollapse = () => {
     setSidebarCollapsed((prev) => {
@@ -304,19 +319,10 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
     setWorkspace((prev) => (prev ? updater(prev) : prev));
   };
 
-  const unreadSubmissions =
-    workspace?.submissions.filter((s) => s.status === 'submitted').length ?? 0;
-
-  const pendingReadingReviews =
-    workspace?.readingSubmissions?.filter((sub) => {
-      if (sub.status !== 'submitted') return false;
-      return (workspace.readingActivities ?? []).some(
-        (a) => a.section_id === sub.section_id && a.grading_mode === 'teacher_review'
-      );
-    }).length ?? 0;
+  const pendingReadingReviews = pendingReadingActionCount;
 
   const sidebarInboxBadge =
-    unifiedPendingCount ?? unreadSubmissions + pendingReadingReviews;
+    workspace ? globalNeedsActionCount : unifiedPendingCount ?? 0;
 
   const pendingVocabRequestsCount =
     workspace?.vocabCards.filter((c) => c.status === 'pending').length ?? 0;
@@ -792,6 +798,9 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
                 <UnifiedGradingInbox
                   teacherId={teacher.id}
                   workspace={workspace}
+                  moduleData={inboxModuleData}
+                  inboxItems={allInboxItems}
+                  loadingModules={loadingInboxModules}
                   selectedClassId={selectedClassId}
                   selectedTrack={selectedTrack}
                   onClearFilters={handleClearGlobalFilters}
@@ -800,8 +809,27 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
                     setWritingInitialSubTab('clinic');
                     setActiveTab('writing');
                   }}
-                  onRefresh={() => void loadWorkspace()}
+                  onOpenWritingSubmission={(subId) => {
+                    setWritingInitialSubTab('grading');
+                    setWritingFocusSubId(subId);
+                    setActiveTab('writing');
+                  }}
+                  onOpenClinicSubmission={(subId) => {
+                    setWritingInitialSubTab('clinic');
+                    setClinicFocusSubId(subId);
+                    setActiveTab('writing');
+                  }}
+                  onOpenSpeakingSubmission={(subId) => {
+                    setSpeakingFocusSubId(subId);
+                    setActiveTab('speaking');
+                  }}
+                  onRefresh={() => {
+                    void loadWorkspace();
+                    void refreshModuleData();
+                  }}
                   onMarkReviewed={handleMarkReviewed}
+                  onMarkItemReviewed={markItemReviewed}
+                  onBatchMarkReviewed={batchMarkReviewed}
                   onDeleteSubmission={handleDeleteSingleSubmission}
                   onUpdateErrorItem={handleUpdateErrorItem}
                   onCreateErrorItemFromRow={handleCreateErrorItemFromRow}
@@ -1003,6 +1031,11 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
                   selectedTrack={selectedTrack}
                   initialSubTab={writingInitialSubTab}
                   onSubTabConsumed={() => setWritingInitialSubTab(undefined)}
+                  initialSubmissionId={writingFocusSubId}
+                  onInitialSubmissionConsumed={() => setWritingFocusSubId(null)}
+                  initialClinicSubmissionId={clinicFocusSubId}
+                  onInitialClinicSubmissionConsumed={() => setClinicFocusSubId(null)}
+                  onGradingChanged={() => void refreshModuleData()}
                   onNotify={(m, t) => onNotify(m, t)}
                 />
               </Suspense>
@@ -1023,6 +1056,9 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
                   students={workspace.students}
                   selectedClassId={selectedClassId}
                   selectedTrack={selectedTrack}
+                  initialSubmissionId={speakingFocusSubId}
+                  onInitialSubmissionConsumed={() => setSpeakingFocusSubId(null)}
+                  onGradingChanged={() => void refreshModuleData()}
                   onNotify={(m, t) => onNotify(m, t)}
                 />
               </Suspense>

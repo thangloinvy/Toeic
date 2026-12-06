@@ -59,6 +59,9 @@ interface TeacherSpeakingHubTabProps {
   students: StudentRecord[];
   selectedClassId?: string | 'all';
   selectedTrack?: AssignmentTrack | 'all';
+  initialSubmissionId?: string | null;
+  onInitialSubmissionConsumed?: () => void;
+  onGradingChanged?: () => void;
   onNotify: (msg: string, type?: 'success' | 'info' | 'error') => void;
 }
 
@@ -71,6 +74,9 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
   students,
   selectedClassId = 'all',
   selectedTrack = 'all',
+  initialSubmissionId,
+  onInitialSubmissionConsumed,
+  onGradingChanged,
   onNotify,
 }) => {
   const [subTab, setSubTab] = useState<SpeakingSubTab>('grading');
@@ -85,6 +91,13 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
   const [inboxQuery, setInboxQuery] = useState('');
   const [selectedSubId, setSelectedSubId] = useState<string | null>(null);
   const [activeAttemptNum, setActiveAttemptNum] = useState<number>(1);
+
+  useEffect(() => {
+    if (!initialSubmissionId) return;
+    setSubTab('grading');
+    setSelectedSubId(initialSubmissionId);
+    onInitialSubmissionConsumed?.();
+  }, [initialSubmissionId, onInitialSubmissionConsumed]);
 
   // Grading working copy
   const [draftNotes, setDraftNotes] = useState<SpeakingTimestampNote[]>([]);
@@ -328,6 +341,7 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
         outcome,
       });
       setSubmissions((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
+      onGradingChanged?.();
       onNotify(
         outcome === 'completed'
           ? 'Đã lưu điểm & chốt hoàn thành Speaking!'

@@ -112,6 +112,7 @@ import {
 } from './demoStore';
 import { assertNoBase64MediaUrl } from './audioUrlService';
 import { classTrackService } from './modules/classTrackService';
+import { setLocalReviewedAt } from './modules/inboxReviewService';
 import { getSupabaseClient, isSupabaseConfigured } from './supabaseClient';
 
 export function getExamDraftStorageKey(code: string): string {
@@ -535,10 +536,18 @@ export const dataService = {
   // SUBMISSIONS
   // --------------------------------------------------------------------------
   async markSubmissionReviewed(submissionId: string): Promise<void> {
+    const nowIso = new Date().toISOString();
+    setLocalReviewedAt('exam', submissionId, nowIso);
     if (!useLiveSupabase()) {
       const snap = loadDemoSnapshot();
       snap.submissions = snap.submissions.map((s) =>
-        s.id === submissionId ? { ...s, status: 'reviewed' } : s
+        s.id === submissionId
+          ? {
+              ...s,
+              status: s.status === 'submitted' ? 'reviewed' : s.status,
+              teacher_reviewed_at: nowIso,
+            }
+          : s
       );
       saveDemoSnapshot(snap);
       return;
@@ -546,8 +555,16 @@ export const dataService = {
     const sb = getSupabaseClient()!;
     const { error } = await sb
       .from('submissions')
-      .update({ status: 'reviewed' })
+      .update({ status: 'reviewed', teacher_reviewed_at: nowIso })
       .eq('id', submissionId);
+    if (error && /teacher_reviewed_at/i.test(error.message)) {
+      const { error: fallbackErr } = await sb
+        .from('submissions')
+        .update({ status: 'reviewed' })
+        .eq('id', submissionId);
+      if (fallbackErr) throw new Error(fallbackErr.message);
+      return;
+    }
     if (error) throw new Error(error.message);
   },
 
@@ -3898,11 +3915,12 @@ export const dataService = {
     teacherFeedback: string;
     teacherItemNotes: ReadingTeacherItemNotesMap;
   }): Promise<ReadingSubmissionRecord> {
+    const nowIso = new Date().toISOString();
+    setLocalReviewedAt('reading', params.submissionId, nowIso);
     if (!useLiveSupabase()) {
       return demoReviewReadingSubmission(params);
     }
     const sb = getSupabaseClient()!;
-    const nowIso = new Date().toISOString();
     const { data, error } = await sb
       .from('reading_submissions')
       .update({
@@ -3910,11 +3928,28 @@ export const dataService = {
         teacher_feedback: params.teacherFeedback.trim() || null,
         teacher_item_notes: params.teacherItemNotes,
         reviewed_at: nowIso,
+        teacher_reviewed_at: nowIso,
         updated_at: nowIso,
       })
       .eq('id', params.submissionId)
       .select()
       .single();
+    if (error && /teacher_reviewed_at/i.test(error.message)) {
+      const { data: fallbackData, error: fallbackErr } = await sb
+        .from('reading_submissions')
+        .update({
+          status: 'reviewed',
+          teacher_feedback: params.teacherFeedback.trim() || null,
+          teacher_item_notes: params.teacherItemNotes,
+          reviewed_at: nowIso,
+          updated_at: nowIso,
+        })
+        .eq('id', params.submissionId)
+        .select()
+        .single();
+      if (fallbackErr) throw new Error(fallbackErr.message);
+      return fallbackData as ReadingSubmissionRecord;
+    }
     if (error) throw new Error(error.message);
     return data as ReadingSubmissionRecord;
   },

@@ -208,6 +208,8 @@ export interface SubmissionRecord {
   time_log_by_part: TimeLogByPartSeconds;
   status: SubmissionStatus;
   redo_note?: string | null;
+  teacher_feedback?: string | null;
+  teacher_reviewed_at?: string | null;
   scaled_score?: number | null;
   score_scale_type?: ScoreScaleType;
   section_breakdown?: Record<string, SectionBreakdownItem>;

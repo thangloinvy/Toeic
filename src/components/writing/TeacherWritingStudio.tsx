@@ -85,6 +85,11 @@ interface TeacherWritingStudioProps {
   selectedTrack?: AssignmentTrack | 'all';
   initialSubTab?: StudioSubTab;
   onSubTabConsumed?: () => void;
+  initialSubmissionId?: string | null;
+  onInitialSubmissionConsumed?: () => void;
+  initialClinicSubmissionId?: string | null;
+  onInitialClinicSubmissionConsumed?: () => void;
+  onGradingChanged?: () => void;
   onNotify: (msg: string, type?: 'success' | 'info' | 'error') => void;
 }
 
@@ -215,6 +220,11 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
   selectedTrack = 'all',
   initialSubTab,
   onSubTabConsumed,
+  initialSubmissionId,
+  onInitialSubmissionConsumed,
+  initialClinicSubmissionId,
+  onInitialClinicSubmissionConsumed,
+  onGradingChanged,
   onNotify,
 }) => {
   const [subTab, setSubTab] = useState<StudioSubTab>(initialSubTab ?? 'grading');
@@ -340,6 +350,13 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
     setSubTab(initialSubTab);
     onSubTabConsumed?.();
   }, [initialSubTab, onSubTabConsumed]);
+
+  useEffect(() => {
+    if (!initialSubmissionId) return;
+    setSubTab('grading');
+    setSelectedSubId(initialSubmissionId);
+    onInitialSubmissionConsumed?.();
+  }, [initialSubmissionId, onInitialSubmissionConsumed]);
 
   useEffect(() => {
     structureClinicService
@@ -738,6 +755,7 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
         teacherFinalComment: teacherFinalComment.trim() || null,
       });
       setSubmissions((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
+      onGradingChanged?.();
       onNotify(
         outcome === 'completed'
           ? 'Đã chấm hoàn tất bài Writing!'
@@ -2031,6 +2049,9 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
             selectedTrack={selectedTrack}
             prefillDraft={clinicPrefillDraft}
             onPrefillConsumed={() => setClinicPrefillDraft(null)}
+            initialSubmissionId={initialClinicSubmissionId}
+            onInitialSubmissionConsumed={onInitialClinicSubmissionConsumed}
+            onGradingChanged={onGradingChanged}
             onPendingCountChange={setClinicPendingCount}
             onNotify={onNotify}
           />
