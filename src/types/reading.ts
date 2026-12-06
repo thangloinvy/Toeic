@@ -189,10 +189,12 @@ export interface ShortAnswerStudentResponse {
   choice?: string;
   responses?: Record<string, string>;
   checked?: boolean;
+  redo_rewrites?: Record<string, string>;
 }
 
 export interface WritingProjectStudentResponse {
   text: string;
+  redo_rewrite?: string;
 }
 
 export type ReadingStudentActivityAnswer =
@@ -202,6 +204,25 @@ export type ReadingStudentActivityAnswer =
   | ShortAnswerStudentResponse
   | WritingProjectStudentResponse
   | undefined;
+
+export interface ReadingQuestionFeedbackEntry {
+  comment?: string;
+  corrected_sentence?: string;
+  error_chips?: string[];
+  redo_required?: boolean;
+  original_snapshot?: string;
+}
+
+export interface ReadingWorkflowMeta {
+  redo_required: boolean;
+  requested_at?: string;
+  resolved_at?: string;
+}
+
+export type ReadingTeacherItemNotesMap = Record<
+  string,
+  string | ReadingQuestionFeedbackEntry | ReadingWorkflowMeta | unknown
+>;
 
 export interface ReadingSubmissionRecord {
   id: string;
@@ -214,7 +235,7 @@ export interface ReadingSubmissionRecord {
   status: ReadingSubmissionStatus;
   time_spent_seconds: number;
   teacher_feedback: string | null;
-  teacher_item_notes: Record<string, string>;
+  teacher_item_notes: ReadingTeacherItemNotesMap;
   submitted_at: string | null;
   reviewed_at: string | null;
   updated_at: string;
@@ -226,6 +247,9 @@ export interface StudentReadingBookSummary {
   completed_sections: number;
   reviewed_sections: number;
   in_progress_sections: number;
+  redo_sections?: number;
+  redo_section_titles?: string[];
+  latest_teacher_note?: string | null;
   section_progress: Array<{
     section_id: string;
     status: ReadingSubmissionStatus;

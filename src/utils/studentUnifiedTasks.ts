@@ -264,27 +264,43 @@ export function buildUnifiedStudentTasks(params: {
   // 6. Extensive Reading Books
   for (const rb of params.readingBooks) {
     if (rb.total_sections <= 0) continue;
-    const isDone = rb.completed_sections >= rb.total_sections;
-    const status: ClassroomProgressStatus = isDone ? 'completed' : 'not_started';
+    const hasRedo = (rb.redo_sections ?? 0) > 0;
+    const isDone = !hasRedo && rb.completed_sections >= rb.total_sections;
+    const status: ClassroomProgressStatus = hasRedo
+      ? 'needs_redo'
+      : isDone
+        ? 'completed'
+        : 'not_started';
+    const redoSubtitle =
+      hasRedo && (rb.redo_section_titles?.length ?? 0) > 0
+        ? `Cần sửa lại: ${rb.redo_section_titles?.join(', ')}`
+        : `Đọc mở rộng · Đã xong ${rb.completed_sections}/${rb.total_sections} mục`;
+
     tasks.push({
       id: `reading-${rb.book.id}`,
       kind: 'reading',
       title: rb.book.title,
-      subtitle: `Đọc mở rộng · Đã xong ${rb.completed_sections}/${rb.total_sections} mục`,
+      subtitle: redoSubtitle,
       track: 'ielts',
       status,
       dueAt: null,
       isOverdue: false,
-      teacherNote: null,
-      scoreLabel:
-        rb.reviewed_sections > 0
+      teacherNote: hasRedo
+        ? rb.latest_teacher_note ||
+          `Thầy/cô đã chấm và yêu cầu em viết lại câu cần chỉnh trong ${(rb.redo_section_titles ?? []).join(', ') || 'bài đọc'}.`
+        : null,
+      scoreLabel: hasRedo
+        ? `${rb.redo_sections} mục cần sửa`
+        : rb.reviewed_sections > 0
           ? `GV đã nhận xét ${rb.reviewed_sections} mục`
           : null,
-      actionLabel: isDone
-        ? 'Xem lại sách đã đọc'
-        : rb.completed_sections > 0
-          ? 'Tiếp tục làm bài đọc'
-          : 'Mở sách bắt đầu học',
+      actionLabel: hasRedo
+        ? 'Xem sửa lỗi & Viết lại'
+        : isDone
+          ? 'Xem lại sách đã đọc'
+          : rb.completed_sections > 0
+            ? 'Tiếp tục làm bài đọc'
+            : 'Mở sách bắt đầu học',
       targetId: rb.book.id,
     });
   }

@@ -1,5 +1,6 @@
 import { INITIAL_DEMO_SNAPSHOT } from '../data/demoSeed';
 import { buildEllisIslandSeedBundle } from '../data/ellisIslandSeed';
+import { isSubmissionRedoPendingForStudent } from '../utils/readingFeedbackCodec';
 import {
   normalizeErrorTagList,
   normalizeLegacyTag,
@@ -19,6 +20,7 @@ import {
   ReadingSectionRecord,
   ReadingStudentActivityAnswer,
   ReadingSubmissionRecord,
+  ReadingTeacherItemNotesMap,
   ResetAssignmentResult,
   ScoreCheckpointRecord,
   StudentAnswerSubmitItem,
@@ -3192,7 +3194,59 @@ export const dataService = {
       }
       throw new Error(error.message);
     }
-    return (data ?? []) as StudentReadingBookSummary[];
+    const summaries = ((data ?? []) as StudentReadingBookSummary[]).map((s) => ({
+      ...s,
+      redo_sections: s.redo_sections ?? 0,
+      redo_section_titles: s.redo_section_titles ?? [],
+      latest_teacher_note: s.latest_teacher_note ?? null,
+    }));
+
+    const booksWithReviewed = summaries.filter((b) => b.reviewed_sections > 0);
+    if (booksWithReviewed.length === 0) {
+      return summaries;
+    }
+
+    const detailResults = await Promise.allSettled(
+      booksWithReviewed.map((b) =>
+        sb.rpc('get_reading_book_detail', {
+          p_pin: pin.trim(),
+          p_book_id: b.book.id,
+        })
+      )
+    );
+
+    const redoMap = new Map<
+      string,
+      { count: number; titles: string[]; note: string | null }
+    >();
+    booksWithReviewed.forEach((b, idx) => {
+      const res = detailResults[idx];
+      if (res.status !== 'fulfilled' || res.value.error || !res.value.data) return;
+      const detail = res.value.data as StudentReadingBookDetailPayload;
+      const redoSubs = (detail.submissions ?? []).filter((sub) =>
+        isSubmissionRedoPendingForStudent(sub)
+      );
+      if (redoSubs.length > 0) {
+        const titles = redoSubs
+          .map((rs) => detail.sections.find((s) => s.id === rs.section_id)?.title)
+          .filter((t): t is string => Boolean(t));
+        const note =
+          redoSubs.find((rs) => rs.teacher_feedback?.trim())?.teacher_feedback ?? null;
+        redoMap.set(b.book.id, { count: redoSubs.length, titles, note });
+      }
+    });
+
+    return summaries.map((b) => {
+      const info = redoMap.get(b.book.id);
+      return info
+        ? {
+            ...b,
+            redo_sections: info.count,
+            redo_section_titles: info.titles,
+            latest_teacher_note: info.note,
+          }
+        : b;
+    });
   },
 
   async getReadingBookDetail(
@@ -3656,7 +3710,7 @@ export const dataService = {
   async reviewReadingSubmission(params: {
     submissionId: string;
     teacherFeedback: string;
-    teacherItemNotes: Record<string, string>;
+    teacherItemNotes: ReadingTeacherItemNotesMap;
   }): Promise<ReadingSubmissionRecord> {
     if (!useLiveSupabase()) {
       return demoReviewReadingSubmission(params);

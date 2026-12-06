@@ -17,6 +17,7 @@ import {
   ReadingSectionRecord,
   ReadingStudentActivityAnswer,
   ReadingSubmissionRecord,
+  ReadingTeacherItemNotesMap,
   StudentAnswerSubmitItem,
   StudentExamStartPayload,
   StudentHubAssignmentItem,
@@ -42,6 +43,7 @@ import {
 } from '../types';
 import { autoTagErrorQuestion } from '../utils/errorAutoTagger';
 import { evaluateReadingSection } from '../utils/readingEngine';
+import { isSubmissionRedoPendingForStudent } from '../utils/readingFeedbackCodec';
 import { computePartStatsFromWorkspace } from '../utils/recommendationEngine';
 import { getTodayDateString } from '../utils/srs';
 
@@ -1041,6 +1043,12 @@ export function demoGetStudentReadingBooks(
   return books.map((book) => {
     const bSections = allSections.filter((s) => s.book_id === book.id);
     const bSubs = allSubs.filter((sub) => sub.book_id === book.id);
+    const redoSubs = bSubs.filter((sub) => isSubmissionRedoPendingForStudent(sub));
+    const redoTitles = redoSubs
+      .map((rs) => bSections.find((s) => s.id === rs.section_id)?.title)
+      .filter((t): t is string => Boolean(t));
+    const latestRedoNote =
+      redoSubs.find((rs) => rs.teacher_feedback?.trim())?.teacher_feedback ?? null;
     return {
       book,
       total_sections: bSections.length,
@@ -1049,6 +1057,9 @@ export function demoGetStudentReadingBooks(
       ).length,
       reviewed_sections: bSubs.filter((sub) => sub.status === 'reviewed').length,
       in_progress_sections: bSubs.filter((sub) => sub.status === 'in_progress').length,
+      redo_sections: redoSubs.length,
+      redo_section_titles: redoTitles,
+      latest_teacher_note: latestRedoNote,
       section_progress: bSubs.map((sub) => ({
         section_id: sub.section_id,
         status: sub.status,
@@ -1853,7 +1864,7 @@ export function demoUpdateReadingActivityAnswerKey(
 export function demoReviewReadingSubmission(params: {
   submissionId: string;
   teacherFeedback: string;
-  teacherItemNotes: Record<string, string>;
+  teacherItemNotes: ReadingTeacherItemNotesMap;
 }): ReadingSubmissionRecord {
   const snap = loadDemoSnapshot();
   const list = snap.readingSubmissions ?? [];

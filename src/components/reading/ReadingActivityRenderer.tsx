@@ -12,10 +12,17 @@ import {
   Eye,
   EyeOff,
   GripVertical,
+  Lock,
   MessageSquareQuote,
+  RotateCcw,
   Sparkles,
   XCircle,
 } from 'lucide-react';
+import {
+  getActivityGeneralNote,
+  getQuestionFeedback,
+} from '../../utils/readingFeedbackCodec';
+import { WordDiffComparison } from './WordDiffComparison';
 import {
   FillWordBankPayload,
   InlineChoicePayload,
@@ -24,6 +31,7 @@ import {
   OrderingPayload,
   ReadingActivityRecord,
   ReadingStudentActivityAnswer,
+  ReadingTeacherItemNotesMap,
   ShortAnswerPayload,
   ShortAnswerStudentResponse,
   TextHighlightPayload,
@@ -47,6 +55,11 @@ interface ReadingActivityRendererProps {
   showAnswerPreview?: boolean;
   showTeacherSamples?: boolean;
   teacherItemNote?: string;
+  teacherItemNotes?: ReadingTeacherItemNotesMap;
+  isRedoRequired?: boolean;
+  redoDrafts?: Record<string, string>;
+  onRedoDraftChange?: (compositeKey: string, val: string) => void;
+  onBlockedPaste?: () => void;
   explanationOpen?: boolean;
   onToggleExplanation?: () => void;
 }
@@ -100,6 +113,11 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
   showAnswerPreview = false,
   showTeacherSamples = false,
   teacherItemNote,
+  teacherItemNotes,
+  isRedoRequired = false,
+  redoDrafts,
+  onRedoDraftChange,
+  onBlockedPaste,
   explanationOpen,
   onToggleExplanation,
 }) => {
@@ -1024,6 +1042,113 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
     );
   };
 
+  const renderStudentQuestionFeedbackCard = (params: {
+    itemKey: string;
+    itemIdx: number;
+    originalText: string;
+    existingRewrite?: string;
+  }) => {
+    const qFb = getQuestionFeedback(
+      teacherItemNotes,
+      activity.id,
+      params.itemKey,
+      params.itemIdx
+    );
+    if (!qFb) return null;
+
+    const compositeKey = `${activity.id}__${params.itemKey}`;
+    const needsRedoInput = Boolean(
+      isRedoRequired &&
+        onRedoDraftChange &&
+        (qFb.redo_required ||
+          qFb.corrected_sentence?.trim() ||
+          qFb.comment?.trim() ||
+          (qFb.error_chips && qFb.error_chips.length > 0))
+    );
+    const currentRewrite =
+      redoDrafts?.[compositeKey] ?? params.existingRewrite ?? '';
+
+    return (
+      <div className="mt-2.5 rounded-2xl bg-[#F4FBF8] border-2 border-[#119C72]/30 p-4 sm:p-5 space-y-3 shadow-2xs">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-extrabold uppercase tracking-wider text-[#0E7F5D]">
+            <MessageSquareQuote className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>Phản hồi của Thầy/Cô</span>
+          </span>
+          {qFb.error_chips && qFb.error_chips.length > 0 ? (
+            <div className="flex flex-wrap gap-1.5">
+              {qFb.error_chips.map((chip) => (
+                <span
+                  key={chip}
+                  className={`px-2.5 py-0.5 rounded-full text-xs font-bold border ${
+                    chip.includes('Ý tưởng')
+                      ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
+                      : 'bg-white text-rose-700 border-rose-200'
+                  }`}
+                >
+                  {chip}
+                </span>
+              ))}
+            </div>
+          ) : null}
+        </div>
+
+        {qFb.corrected_sentence?.trim() ? (
+          <WordDiffComparison
+            variant="student-two-line"
+            originalText={params.originalText}
+            correctedText={qFb.corrected_sentence.trim()}
+          />
+        ) : null}
+
+        {qFb.comment?.trim() ? (
+          <div className="text-[16.5px] sm:text-[18px] leading-[1.7] text-[#16151B] whitespace-pre-line font-medium">
+            {qFb.comment}
+          </div>
+        ) : null}
+
+        {needsRedoInput ? (
+          <div className="rounded-xl bg-amber-50/80 border-2 border-amber-300 p-3.5 sm:p-4 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-extrabold text-amber-950">
+                <RotateCcw className="w-4 h-4 text-[#D6731E]" aria-hidden="true" />
+                <span>Viết lại câu đúng để ghi nhớ</span>
+              </span>
+              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-800 bg-white/80 px-2 py-0.5 rounded-full border border-amber-200">
+                <Lock className="w-3 h-3" aria-hidden="true" />
+                <span>Khóa dán (Paste) — Em tự gõ tay nhé</span>
+              </span>
+            </div>
+            <textarea
+              rows={2}
+              value={currentRewrite}
+              onChange={(e) => onRedoDraftChange?.(compositeKey, e.target.value)}
+              onPaste={(e) => {
+                e.preventDefault();
+                onBlockedPaste?.();
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                onBlockedPaste?.();
+              }}
+              placeholder="Gõ lại câu diễn đạt chuẩn của thầy/cô bằng tay vào đây..."
+              className="w-full px-3.5 py-2.5 text-[16px] sm:text-[17px] leading-[1.6] bg-white border border-amber-300 rounded-xl text-[#16151B] focus:outline-none focus:ring-2 focus:ring-[var(--ux-accent)]"
+            />
+          </div>
+        ) : params.existingRewrite?.trim() ? (
+          <div className="rounded-xl bg-indigo-50/80 border border-indigo-200 px-3.5 py-2.5 space-y-1">
+            <div className="text-xs font-extrabold uppercase text-indigo-800">
+              ✓ Câu em đã viết lại để ghi nhớ:
+            </div>
+            <div className="text-[16px] leading-relaxed font-semibold text-indigo-950">
+              {params.existingRewrite}
+            </div>
+          </div>
+        ) : null}
+      </div>
+    );
+  };
+
   // ==========================================================================
   // 8. SHORT_ANSWER (Hội thoại / Reading Box / Trả lời câu hỏi mở / Thảo luận)
   // ==========================================================================
@@ -1115,31 +1240,54 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
 
         {/* Open Questions */}
         {p.questions && p.questions.length > 0 ? (
-          <div className="space-y-3">
-            {p.questions.map((q) => (
-              <div key={q.id} className="space-y-1.5">
-                <label className="block text-xs sm:text-sm font-semibold text-slate-800">
-                  {q.prompt}
-                </label>
-                <textarea
-                  rows={2}
-                  disabled={!interactive}
-                  value={responses[q.id] ?? ''}
-                  onChange={(e) =>
-                    updateAnswer({
-                      responses: { ...responses, [q.id]: e.target.value },
-                    })
-                  }
-                  placeholder={q.placeholder ?? 'Type your answer in English...'}
-                  className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:bg-slate-50"
-                />
-                {(showTeacherSamples || (isReview && isExplainVisible)) && q.sample_answer ? (
-                  <div className="text-xs text-emerald-700 font-medium">
-                    ✓ Đáp án tham khảo: <b>{q.sample_answer}</b>
-                  </div>
-                ) : null}
-              </div>
-            ))}
+          <div className="space-y-4">
+            {p.questions.map((q, qIdx) => {
+              const studentAnsText = responses[q.id] ?? '';
+              const existingRedoText = ans.redo_rewrites?.[q.id];
+              return (
+                <div key={q.id} className="space-y-2">
+                  <label className="block text-sm sm:text-base font-bold text-[#16151B]">
+                    {q.prompt}
+                  </label>
+                  {interactive ? (
+                    <textarea
+                      rows={2}
+                      value={studentAnsText}
+                      onChange={(e) =>
+                        updateAnswer({
+                          responses: { ...responses, [q.id]: e.target.value },
+                        })
+                      }
+                      placeholder={q.placeholder ?? 'Type your answer in English...'}
+                      className="w-full px-3.5 py-2.5 text-[16px] leading-relaxed bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                  ) : (
+                    <div className="rounded-2xl bg-[var(--ux-surface-2)] p-4 ring-1 ring-[var(--ux-line)] text-[17px] leading-relaxed font-medium text-[#16151B] whitespace-pre-wrap break-words">
+                      {studentAnsText.trim() ? (
+                        studentAnsText
+                      ) : (
+                        <span className="text-sm italic text-slate-400 font-normal">
+                          Chưa nhập câu trả lời.
+                        </span>
+                      )}
+                    </div>
+                  )}
+                  {(showTeacherSamples || (isReview && isExplainVisible)) && q.sample_answer ? (
+                    <div className="text-sm text-emerald-800 font-medium">
+                      ✓ Đáp án tham khảo: <b>{q.sample_answer}</b>
+                    </div>
+                  ) : null}
+                  {isReview
+                    ? renderStudentQuestionFeedbackCard({
+                        itemKey: q.id,
+                        itemIdx: qIdx,
+                        originalText: studentAnsText,
+                        existingRewrite: existingRedoText,
+                      })
+                    : null}
+                </div>
+              );
+            })}
           </div>
         ) : null}
 
@@ -1209,24 +1357,50 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
           <p className="text-xs text-slate-600 italic">{p.prompt_hint}</p>
         ) : null}
 
-        <div className="space-y-1.5">
-          <textarea
-            rows={6}
-            disabled={!interactive}
-            value={ans.text ?? ''}
-            onChange={(e) => {
-              if (!interactive || !onChange) return;
-              onChange({ text: e.target.value });
-            }}
-            placeholder={p.placeholder ?? 'Write your profile paragraph here...'}
-            className="w-full px-4 py-3 text-sm leading-relaxed bg-white border border-slate-200 rounded-2xl focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:bg-slate-50"
-          />
-          <div className="flex items-center justify-between text-xs text-slate-500 px-1">
-            <span>Viết đoạn văn hoàn chỉnh theo mẫu</span>
-            <span className="font-bold text-indigo-700 tabular-nums">
-              Số từ (Word Count): {wordCount} từ
-            </span>
-          </div>
+        <div className="space-y-2">
+          {interactive ? (
+            <>
+              <textarea
+                rows={6}
+                value={ans.text ?? ''}
+                onChange={(e) => {
+                  if (!onChange) return;
+                  onChange({ ...ans, text: e.target.value });
+                }}
+                placeholder={p.placeholder ?? 'Write your profile paragraph here...'}
+                className="w-full px-4 py-3 text-[16px] leading-relaxed bg-white border border-slate-200 rounded-2xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              />
+              <div className="flex items-center justify-between text-xs text-slate-500 px-1">
+                <span>Viết đoạn văn hoàn chỉnh theo mẫu</span>
+                <span className="font-bold text-indigo-700 tabular-nums">
+                  Số từ (Word Count): {wordCount} từ
+                </span>
+              </div>
+            </>
+          ) : (
+            <div className="space-y-2">
+              <div className="rounded-2xl bg-[var(--ux-surface-2)] p-4 sm:p-5 ring-1 ring-[var(--ux-line)] text-[17px] leading-relaxed font-medium text-[#16151B] whitespace-pre-wrap break-words">
+                {ans.text?.trim() ? (
+                  ans.text
+                ) : (
+                  <span className="text-sm italic text-slate-400 font-normal">
+                    Chưa nhập đoạn văn.
+                  </span>
+                )}
+              </div>
+              <div className="text-right text-xs font-bold text-indigo-700 tabular-nums px-1">
+                Số từ: {wordCount} từ
+              </div>
+              {isReview
+                ? renderStudentQuestionFeedbackCard({
+                    itemKey: 'project',
+                    itemIdx: 0,
+                    originalText: ans.text ?? '',
+                    existingRewrite: ans.redo_rewrite,
+                  })
+                : null}
+            </div>
+          )}
         </div>
       </div>
     );
@@ -1283,8 +1457,12 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
           shortP?.reference_note ||
             shortP?.questions?.some((q) => Boolean(q.sample_answer))
         );
-        const hasNote = Boolean(teacherItemNote?.trim());
-        const hasToggleableDetails = hasNote || (isReview && hasShortSamples);
+        const resolvedGeneralNote = (
+          teacherItemNote?.trim() ||
+          getActivityGeneralNote(teacherItemNotes, activity.id).trim()
+        );
+        const hasNote = Boolean(resolvedGeneralNote);
+        const hasToggleableDetails = Boolean(isReview && hasShortSamples);
 
         return (
           <>
@@ -1316,14 +1494,16 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
               </div>
             ) : null}
 
-            {hasNote && (!onToggleExplanation || isExplainVisible) ? (
-              <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 flex items-start gap-2.5 text-xs sm:text-sm text-emerald-950">
-                <MessageSquareQuote className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                <div>
-                  <span className="font-extrabold text-emerald-800">
-                    Nhận xét của Giáo viên:{' '}
-                  </span>
-                  <span>{teacherItemNote}</span>
+            {hasNote ? (
+              <div className="rounded-2xl bg-[#FFFDF9] border-2 border-amber-300/80 p-4 sm:p-5 flex items-start gap-3 shadow-2xs">
+                <MessageSquareQuote className="w-5 h-5 text-[var(--ux-accent)] shrink-0 mt-1" aria-hidden="true" />
+                <div className="space-y-1 min-w-0">
+                  <div className="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-[var(--ux-accent)]">
+                    Nhận xét của Thầy/Cô cho {activity.title || 'bài tập này'}
+                  </div>
+                  <p className="text-[16.5px] sm:text-[18px] leading-[1.7] text-[#16151B] whitespace-pre-line font-medium">
+                    {resolvedGeneralNote}
+                  </p>
                 </div>
               </div>
             ) : null}

@@ -25,12 +25,21 @@ import {
   ReadingSectionRecord,
   ReadingStudentActivityAnswer,
   ReadingSubmissionRecord,
+  ShortAnswerPayload,
+  ShortAnswerStudentResponse,
   StudentReadingBookDetailPayload,
   StudentReadingBookSummary,
   StudentRecord,
   VocabCardRecord,
+  WritingProjectStudentResponse,
 } from '../../types';
 import { evaluateReadingSection } from '../../utils/readingEngine';
+import {
+  getActivityGeneralNote,
+  getQuestionFeedback,
+  isSubmissionRedoPendingForStudent,
+  isSubmissionRedoResubmitted,
+} from '../../utils/readingFeedbackCodec';
 import { QuickAddVocabDraft, QuickAddVocabModal } from '../vocab/QuickAddVocabModal';
 import { StudentProposeVocabModal } from '../vocab/StudentProposeVocabModal';
 import { ReadingActivityRenderer } from './ReadingActivityRenderer';
@@ -87,6 +96,8 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
 
   const [savingDraft, setSavingDraft] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [submittingRedo, setSubmittingRedo] = useState(false);
+  const [redoDrafts, setRedoDrafts] = useState<Record<string, string>>({});
   const [lastAutoSavedAt, setLastAutoSavedAt] = useState<string | null>(null);
 
   // Highlight-to-Add Vocab & Evidence Snippets (#220)
@@ -185,7 +196,14 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
           const firstUnlocked =
             detail.sections.find((s) => s.is_unlocked || isPreviewMode) ??
             detail.sections[0];
-          // Ưu tiên mở mục đầu tiên chưa nộp
+          const subBySec = new Map(detail.submissions.map((s) => [s.section_id, s]));
+          // Ưu tiên hàng đầu: mở mục giáo viên yêu cầu sửa lại (Redo)
+          const firstRedo = detail.sections.find(
+            (s) =>
+              (s.is_unlocked || isPreviewMode) &&
+              isSubmissionRedoPendingForStudent(subBySec.get(s.id))
+          );
+          // Nếu không có Redo, mở mục đầu tiên chưa nộp
           const submittedIds = new Set(
             detail.submissions
               .filter((s) => s.status === 'submitted' || s.status === 'reviewed')
@@ -194,7 +212,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
           const firstTodo = detail.sections.find(
             (s) => (s.is_unlocked || isPreviewMode) && !submittedIds.has(s.id)
           );
-          setActiveSectionId((firstTodo ?? firstUnlocked)?.id ?? null);
+          setActiveSectionId((firstRedo ?? firstTodo ?? firstUnlocked)?.id ?? null);
         }
       } catch (err) {
         onNotify?.(
@@ -255,10 +273,129 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
   );
 
   const activeSub = activeSectionId ? submissionBySecId.get(activeSectionId) : undefined;
+  const isActiveRedoPending = isSubmissionRedoPendingForStudent(activeSub);
+  const isActiveRedoResubmitted = isSubmissionRedoResubmitted(activeSub);
   const isSubmittedView =
     Boolean(activeSub) &&
     (activeSub?.status === 'submitted' || activeSub?.status === 'reviewed') &&
     !(activeSectionId && retryingSections[activeSectionId]);
+
+  const handleSubmitRedoRewrites = async () => {
+    if (!activeBookId || !activeSectionId || !activeSection || !activeSub) return;
+    const missingItems: string[] = [];
+    const nextAnswers: Record<string, ReadingStudentActivityAnswer> = {
+      ...(activeSub.answers ?? {}),
+    };
+
+    for (const act of activeActivities) {
+      if (act.activity_type === 'short_answer') {
+        const p = act.payload as ShortAnswerPayload;
+        const currAns = (nextAnswers[act.id] ?? {}) as ShortAnswerStudentResponse;
+        const nextRewrites: Record<string, string> = { ...(currAns.redo_rewrites ?? {}) };
+        (p.questions ?? []).forEach((q, qIdx) => {
+          const qFb = getQuestionFeedback(
+            activeSub.teacher_item_notes,
+            act.id,
+            q.id,
+            qIdx
+          );
+          const compositeKey = `${act.id}__${q.id}`;
+          const typed = (redoDrafts[compositeKey] ?? nextRewrites[q.id] ?? '').trim();
+          const requires = Boolean(
+            qFb &&
+              (qFb.redo_required ||
+                qFb.corrected_sentence?.trim() ||
+                qFb.comment?.trim() ||
+                (qFb.error_chips && qFb.error_chips.length > 0))
+          );
+          if (requires) {
+            if (!typed) {
+              missingItems.push(`${act.title || 'Exercise'} · Câu ${qIdx + 1}`);
+            } else {
+              nextRewrites[q.id] = typed;
+            }
+          } else if (typed) {
+            nextRewrites[q.id] = typed;
+          }
+        });
+        nextAnswers[act.id] = {
+          ...currAns,
+          redo_rewrites: nextRewrites,
+        };
+      } else if (act.activity_type === 'writing_project') {
+        const currAns = (nextAnswers[act.id] ?? {
+          text: '',
+        }) as WritingProjectStudentResponse;
+        const qFb = getQuestionFeedback(
+          activeSub.teacher_item_notes,
+          act.id,
+          'project',
+          0
+        );
+        const compositeKey = `${act.id}__project`;
+        const typed = (redoDrafts[compositeKey] ?? currAns.redo_rewrite ?? '').trim();
+        const requires = Boolean(
+          qFb &&
+            (qFb.redo_required ||
+              qFb.corrected_sentence?.trim() ||
+              qFb.comment?.trim() ||
+              (qFb.error_chips && qFb.error_chips.length > 0))
+        );
+        if (requires && !typed) {
+          missingItems.push(act.title || 'Writing Project');
+        } else if (typed) {
+          nextAnswers[act.id] = {
+            ...currAns,
+            redo_rewrite: typed,
+          };
+        }
+      }
+    }
+
+    if (missingItems.length > 0) {
+      onNotify?.(
+        `Em hãy gõ lại câu chuẩn ở: ${missingItems[0]} trước khi gửi lại thầy/cô nhé!`,
+        'error'
+      );
+      return;
+    }
+
+    if (isPreviewMode) {
+      setPreviewSubsBySec((prev) => ({
+        ...prev,
+        [activeSectionId]: {
+          ...activeSub,
+          answers: nextAnswers,
+          status: 'submitted',
+          updated_at: new Date().toISOString(),
+        },
+      }));
+      onNotify?.('Đã mô phỏng gửi lại câu viết lại (Xem thử — không lưu CSDL).');
+      return;
+    }
+
+    setSubmittingRedo(true);
+    try {
+      await dataService.saveStudentReadingSection({
+        pin,
+        bookId: activeBookId,
+        sectionId: activeSectionId,
+        answers: nextAnswers,
+        status: 'submitted',
+        timeSpentSeconds: sectionElapsedRef.current[activeSectionId] ?? 0,
+      });
+      await loadBookDetail(activeBookId, true);
+      void loadBooks();
+      onNotify?.('Tuyệt vời! Đã gửi các câu em vừa viết lại cho Thầy/Cô duyệt.');
+    } catch (err) {
+      onNotify?.(
+        err instanceof Error ? err.message : 'Không thể gửi bản viết lại.',
+        'error'
+      );
+    } finally {
+      setSubmittingRedo(false);
+    }
+  };
 
   const currentSectionAnswers = useMemo(
     () => (activeSectionId ? draftAnswersBySec[activeSectionId] ?? {} : {}),
@@ -743,7 +880,27 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                       <span className="truncate">{sec.title}</span>
                     </div>
 
-                    {sub?.status === 'reviewed' ? (
+                    {isSubmissionRedoPendingForStudent(sub) ? (
+                      <span
+                        className={`px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${
+                          active
+                            ? 'bg-amber-400/30 text-amber-100'
+                            : 'bg-amber-100 text-amber-900'
+                        }`}
+                      >
+                        Cần sửa lại
+                      </span>
+                    ) : isSubmissionRedoResubmitted(sub) ? (
+                      <span
+                        className={`px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${
+                          active
+                            ? 'bg-rose-400/30 text-rose-100'
+                            : 'bg-rose-100 text-rose-800'
+                        }`}
+                      >
+                        Đã gửi lại
+                      </span>
+                    ) : sub?.status === 'reviewed' ? (
                       <span
                         className={`px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${
                           active
@@ -808,14 +965,22 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                     {activeActivities.some((a) => a.grading_mode === 'teacher_review') ? (
                       <span
                         className={`px-3 py-1 rounded-full text-xs font-bold border ${
-                          activeSub.status === 'reviewed'
-                            ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
-                            : 'bg-amber-50 border-amber-300 text-amber-800'
+                          isActiveRedoPending
+                            ? 'bg-amber-100 border-amber-300 text-amber-950'
+                            : isActiveRedoResubmitted
+                              ? 'bg-indigo-50 border-indigo-200 text-indigo-800'
+                              : activeSub.status === 'reviewed'
+                                ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
+                                : 'bg-amber-50 border-amber-300 text-amber-800'
                         }`}
                       >
-                        {activeSub.status === 'reviewed'
-                          ? '✓ Giáo viên đã nhận xét'
-                          : 'Đã gửi giáo viên chấm/nhận xét'}
+                        {isActiveRedoPending
+                          ? '↺ Thầy/Cô nhắc em gõ lại câu cần sửa'
+                          : isActiveRedoResubmitted
+                            ? '✓ Đã gửi câu sửa lại cho Thầy/Cô'
+                            : activeSub.status === 'reviewed'
+                              ? '✓ Giáo viên đã nhận xét'
+                              : 'Đã gửi giáo viên chấm/nhận xét'}
                       </span>
                     ) : null}
 
@@ -874,14 +1039,37 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                 )}
               </div>
 
-              {isSubmittedView && activeSub?.teacher_feedback ? (
-                <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-start gap-3">
-                  <MessageSquareQuote className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
-                  <div className="space-y-1 text-sm text-emerald-950">
-                    <div className="font-extrabold text-emerald-800">
-                      Nhận xét tổng kết của Giáo viên:
+              {isSubmittedView && isActiveRedoPending ? (
+                <div className="p-4 sm:p-5 rounded-2xl bg-amber-50/90 border-2 border-amber-300 flex flex-wrap items-center justify-between gap-3 shadow-2xs">
+                  <div className="space-y-1 min-w-0 flex-1">
+                    <div className="inline-flex items-center gap-1.5 text-sm sm:text-base font-extrabold text-amber-950">
+                      <RotateCcw className="w-4 h-4 text-[#D6731E] shrink-0" />
+                      <span>Thầy/cô yêu cầu em xem lỗi &amp; gõ lại câu đúng bên dưới</span>
                     </div>
-                    <p className="leading-relaxed whitespace-pre-line">
+                    <p className="text-sm text-amber-900 leading-relaxed">
+                      Hãy nhìn kỹ đối chiếu chữ sai (gạch đỏ) và câu chuẩn màu xanh ngọc ở từng câu rồi tự gõ lại bằng tay (đã khóa Paste để em nhớ lâu hơn).
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={submittingRedo}
+                    onClick={() => void handleSubmitRedoRewrites()}
+                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#D6731E] hover:brightness-110 text-white text-sm font-bold shadow-xs shrink-0 disabled:opacity-50 transition-all"
+                  >
+                    <Send className="w-4 h-4" />
+                    <span>{submittingRedo ? 'Đang gửi...' : 'Gửi lại bản sửa cho Thầy/Cô'}</span>
+                  </button>
+                </div>
+              ) : null}
+
+              {isSubmittedView && activeSub?.teacher_feedback ? (
+                <div className="p-5 sm:p-6 rounded-2xl bg-[#F4FBF8] border-2 border-[#119C72]/30 flex items-start gap-3.5 shadow-2xs">
+                  <MessageSquareQuote className="w-5 h-5 text-[#119C72] shrink-0 mt-1" />
+                  <div className="space-y-1.5 min-w-0">
+                    <div className="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-[#0E7F5D]">
+                      Nhận xét tổng kết của Thầy/Cô
+                    </div>
+                    <p className="text-[16.5px] sm:text-[18px] leading-[1.7] text-[#16151B] whitespace-pre-line font-medium">
                       {activeSub.teacher_feedback}
                     </p>
                   </div>
@@ -1008,8 +1196,24 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                                   showTeacherSamples={
                                     isPreviewMode && showPreviewAnswers
                                   }
-                                  teacherItemNote={
-                                    activeSub?.teacher_item_notes?.[act.id]
+                                  teacherItemNote={getActivityGeneralNote(
+                                    activeSub?.teacher_item_notes,
+                                    act.id
+                                  )}
+                                  teacherItemNotes={activeSub?.teacher_item_notes}
+                                  isRedoRequired={isActiveRedoPending}
+                                  redoDrafts={redoDrafts}
+                                  onRedoDraftChange={(compositeKey, val) =>
+                                    setRedoDrafts((prev) => ({
+                                      ...prev,
+                                      [compositeKey]: val,
+                                    }))
+                                  }
+                                  onBlockedPaste={() =>
+                                    onNotify?.(
+                                      'Chức năng Dán (Paste) đang khóa để em tự gõ lại câu chuẩn cho nhớ lâu!',
+                                      'info'
+                                    )
                                   }
                                   explanationOpen={
                                     isSubmittedView ? isActExplainOpen : undefined
@@ -1085,7 +1289,21 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                       <span>Chỉnh sửa / Nộp lại mục này</span>
                     </button>
 
-                    {nextUnlockedSection ? (
+                    {isActiveRedoPending ? (
+                      <button
+                        type="button"
+                        disabled={submittingRedo}
+                        onClick={() => void handleSubmitRedoRewrites()}
+                        className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#D6731E] hover:brightness-110 text-xs sm:text-sm font-extrabold text-white shadow-xs disabled:opacity-50"
+                      >
+                        <Send className="w-4 h-4" />
+                        <span>
+                          {submittingRedo
+                            ? 'Đang gửi bản sửa...'
+                            : 'Gửi lại bản sửa cho Thầy/Cô'}
+                        </span>
+                      </button>
+                    ) : nextUnlockedSection ? (
                       <button
                         type="button"
                         onClick={() => setActiveSectionId(nextUnlockedSection.id)}

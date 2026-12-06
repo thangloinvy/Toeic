@@ -8,16 +8,13 @@ import {
   Eye,
   Key,
   Lock,
-  MessageSquareQuote,
   Plus,
-  RotateCcw,
   Save,
   Settings2,
   Sparkles,
   Trash2,
   Unlock,
   Users,
-  X,
 } from 'lucide-react';
 import { dataService } from '../../services/dataService';
 import {
@@ -31,18 +28,28 @@ import {
   ReadingSectionRecord,
   ReadingStudentActivityAnswer,
   ReadingSubmissionRecord,
+  ReadingTeacherItemNotesMap,
   StudentTrackId,
   VocabCardRecord,
   WorkspaceSnapshot,
 } from '../../types';
 import { FilteredEmptyBanner } from './layout/FilteredEmptyBanner';
 import { buildStudentHubLink } from '../../utils/routing';
+import {
+  getReadingWorkflowMeta,
+  isSubmissionRedoPendingForStudent,
+  isSubmissionRedoResubmitted,
+  setReadingWorkflowMeta,
+} from '../../utils/readingFeedbackCodec';
 import { ReadingActivityRenderer } from '../reading/ReadingActivityRenderer';
 import { ConfirmModal } from '../ui/ConfirmModal';
 import { Modal } from '../ui/Modal';
-import { HighlightVocabContainer } from '../vocab/HighlightVocabContainer';
 import { QuickAddVocabDraft, QuickAddVocabModal } from '../vocab/QuickAddVocabModal';
 import { LucianBreadcrumb } from '../ui/lucian';
+import {
+  TeacherReadingGradingModal,
+  getReadingGradeDraftKey,
+} from './reading/TeacherReadingGradingModal';
 
 const SmartBulkImportModal = React.lazy(() =>
   import('../SmartBulkImportModal').then((m) => ({
@@ -142,7 +149,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
     sectionId: string;
   } | null>(null);
   const [feedbackDraft, setFeedbackDraft] = useState('');
-  const [itemNotesDraft, setItemNotesDraft] = useState<Record<string, string>>({});
+  const [itemNotesDraft, setItemNotesDraft] = useState<ReadingTeacherItemNotesMap>({});
   const [savingReview, setSavingReview] = useState(false);
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
 
@@ -407,17 +414,34 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
     [activities, reviewCell]
   );
 
-  const handleSaveTeacherReview = async () => {
+  const handleSaveTeacherReview = async (options?: { redoRequired?: boolean }) => {
     if (!activeReviewSub) return;
     setSavingReview(true);
+    const redoRequired = Boolean(options?.redoRequired);
+    const prevMeta = getReadingWorkflowMeta(itemNotesDraft);
+    const nowIso = new Date().toISOString();
+    const nextNotes = setReadingWorkflowMeta(itemNotesDraft, {
+      redo_required: redoRequired,
+      requested_at: redoRequired ? nowIso : prevMeta?.requested_at,
+      resolved_at: redoRequired ? undefined : nowIso,
+    });
     try {
       await dataService.reviewReadingSubmission({
         submissionId: activeReviewSub.id,
         teacherFeedback: feedbackDraft,
-        teacherItemNotes: itemNotesDraft,
+        teacherItemNotes: nextNotes,
       });
+      try {
+        window.localStorage.removeItem(getReadingGradeDraftKey(activeReviewSub.id));
+      } catch {
+        // ignore
+      }
       await onReloadWorkspace();
-      onNotify('Đã lưu nhận xét & đánh dấu Đã chấm!');
+      onNotify(
+        redoRequired
+          ? 'Đã đánh dấu Yêu cầu HS sửa lại câu sai & gửi phản hồi!'
+          : 'Đã hoàn tất chấm & gửi phản hồi cho học sinh!'
+      );
       setReviewCell(null);
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Lỗi lưu nhận xét.', 'error');
@@ -425,6 +449,62 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
       setSavingReview(false);
     }
   };
+
+  // Speed-Grading Queue across students & sections in the selected book
+  const gradingQueue = useMemo(() => {
+    if (!selectedBook) return [];
+    const list: Array<{ studentId: string; sectionId: string; needsReview: boolean }> = [];
+    for (const stu of students) {
+      for (const sec of bookSections) {
+        const sub = submissions.find(
+          (s) =>
+            s.book_id === selectedBook.id &&
+            s.student_id === stu.id &&
+            s.section_id === sec.id
+        );
+        if (!sub || (sub.status !== 'submitted' && sub.status !== 'reviewed')) continue;
+        const secActs = activities.filter((a) => a.section_id === sec.id);
+        const hasOpenReview = secActs.some((a) => a.grading_mode === 'teacher_review');
+        const needsReview =
+          sub.status === 'submitted' &&
+          (hasOpenReview || isSubmissionRedoResubmitted(sub));
+        list.push({ studentId: stu.id, sectionId: sec.id, needsReview });
+      }
+    }
+    return list;
+  }, [selectedBook, students, bookSections, submissions, activities]);
+
+  const currentQueueIdx = reviewCell
+    ? gradingQueue.findIndex(
+        (q) =>
+          q.studentId === reviewCell.studentId && q.sectionId === reviewCell.sectionId
+      )
+    : -1;
+
+  const prevQueueCell =
+    currentQueueIdx > 0 ? gradingQueue[currentQueueIdx - 1] : null;
+
+  const pendingQueueItems = gradingQueue.filter(
+    (q) =>
+      q.needsReview &&
+      !(
+        reviewCell &&
+        q.studentId === reviewCell.studentId &&
+        q.sectionId === reviewCell.sectionId
+      )
+  );
+  const nextPendingQueueCell =
+    (currentQueueIdx >= 0
+      ? gradingQueue
+          .slice(currentQueueIdx + 1)
+          .find((q) => q.needsReview) ??
+        gradingQueue
+          .slice(0, currentQueueIdx)
+          .find((q) => q.needsReview)
+      : pendingQueueItems[0]) ??
+    (currentQueueIdx >= 0 && currentQueueIdx < gradingQueue.length - 1
+      ? gradingQueue[currentQueueIdx + 1]
+      : null);
 
   const handleResetSubmission = async () => {
     if (!reviewCell) return;
@@ -760,12 +840,18 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                             const hasOpenReview = secActs.some(
                               (a) => a.grading_mode === 'teacher_review'
                             );
+                            const isRedoPending = isSubmissionRedoPendingForStudent(sub);
+                            const isResubmitted = isSubmissionRedoResubmitted(sub);
                             const needsReview =
-                              sub?.status === 'submitted' && hasOpenReview;
+                              (sub?.status === 'submitted' && hasOpenReview) ||
+                              isResubmitted;
 
                             let cellClass =
                               'bg-white border-slate-200 text-slate-500 hover:border-slate-400';
-                            if (sub?.status === 'reviewed') {
+                            if (isRedoPending) {
+                              cellClass =
+                                'bg-amber-100 border-amber-400 text-amber-950 font-bold';
+                            } else if (sub?.status === 'reviewed') {
                               cellClass =
                                 'bg-emerald-100 border-emerald-400 text-emerald-950 font-bold';
                             } else if (sub?.status === 'submitted') {
@@ -773,7 +859,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                                 'bg-blue-100 border-blue-400 text-blue-950 font-bold';
                             } else if (sub?.status === 'in_progress') {
                               cellClass =
-                                'bg-amber-100 border-amber-400 text-amber-950 font-semibold';
+                                'bg-amber-50 border-amber-300 text-amber-900 font-semibold';
                             }
 
                             return (
@@ -783,11 +869,15 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                                 onClick={() => openReviewDrawer(stu.id, sec.id)}
                                 title={`${sec.title} • ${
                                   sub
-                                    ? sub.status === 'reviewed'
-                                      ? 'Đã chấm'
-                                      : sub.status === 'submitted'
-                                        ? `Đã nộp (${sub.auto_score}/${sub.auto_total})`
-                                        : 'Đang làm dở'
+                                    ? isRedoPending
+                                      ? 'Đã chấm · Đang chờ HS sửa lại'
+                                      : isResubmitted
+                                        ? 'HS đã sửa lại · Chờ giáo viên duyệt'
+                                        : sub.status === 'reviewed'
+                                          ? 'Đã chấm'
+                                          : sub.status === 'submitted'
+                                            ? `Đã nộp (${sub.auto_score}/${sub.auto_total})`
+                                            : 'Đang làm dở'
                                     : 'Chưa làm'
                                 }`}
                                 className={`relative px-2.5 py-1.5 rounded-lg border text-[11px] transition-all ${cellClass}`}
@@ -800,8 +890,14 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                                 ) : null}
                                 {needsReview ? (
                                   <span
-                                    title="Đang chờ giáo viên nhận xét bài mở"
-                                    className="w-2.5 h-2.5 rounded-full bg-orange-500 ring-2 ring-white absolute -top-1 -right-1"
+                                    title={
+                                      isResubmitted
+                                        ? 'HS đã nộp bản sửa Redo, chờ giáo viên duyệt'
+                                        : 'Đang chờ giáo viên nhận xét bài mở'
+                                    }
+                                    className={`w-2.5 h-2.5 rounded-full ring-2 ring-white absolute -top-1 -right-1 ${
+                                      isResubmitted ? 'bg-rose-500' : 'bg-orange-500'
+                                    }`}
                                   />
                                 ) : null}
                               </button>
@@ -1028,163 +1124,45 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
       ) : null}
 
       {/* ==================================================================== */}
-      {/* REVIEW DRAWER / SLIDE-OVER FOR GRADING STUDENT SECTION               */}
+      {/* STUDIO GRADING MODAL FOR EXTENSIVE READING                           */}
       {/* ==================================================================== */}
       {reviewCell && activeReviewStudent && activeReviewSection ? (
-        <div className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-2xs flex justify-end">
-          <div className="w-full max-w-3xl bg-slate-50 h-full flex flex-col shadow-2xl border-l border-slate-200">
-            <div className="bg-white border-b border-slate-200 px-5 py-4 flex items-center justify-between gap-3">
-              <div>
-                <div className="text-xs font-bold uppercase text-indigo-600">
-                  Chấm bài &amp; Nhận xét Đọc mở rộng
-                </div>
-                <h3 className="text-base font-extrabold text-slate-900">
-                  {activeReviewStudent.name} • {activeReviewSection.title}
-                </h3>
-              </div>
-
-              <div className="flex items-center gap-2">
-                {activeReviewSub ? (
-                  <button
-                    type="button"
-                    onClick={() => setResetConfirmOpen(true)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 text-xs font-semibold text-rose-700"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    <span>Reset dữ liệu mục này</span>
-                  </button>
-                ) : null}
-                <button
-                  type="button"
-                  onClick={() => setReviewCell(null)}
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-900 hover:bg-slate-100"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-            </div>
-
-            <div className="flex-1 overflow-y-auto p-5 space-y-4">
-              {!activeReviewSub ? (
-                <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center text-sm text-slate-500">
-                  Học sinh <b>{activeReviewStudent.name}</b> chưa làm mục{' '}
-                  <b>{activeReviewSection.title}</b>.
-                </div>
-              ) : (
-                <>
-                  <div className="bg-white border border-slate-200 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <div className="flex flex-wrap items-center gap-3">
-                      <span>
-                        Trạng thái:{' '}
-                        <b className="text-indigo-700 uppercase">{activeReviewSub.status}</b>
-                      </span>
-                      {activeReviewSub.auto_total > 0 ? (
-                        <span>
-                          • Điểm tự động:{' '}
-                          <b className="text-emerald-700">
-                            {activeReviewSub.auto_score}/{activeReviewSub.auto_total}
-                          </b>
-                        </span>
-                      ) : null}
-                      <span>
-                        • Thời gian làm:{' '}
-                        <b>{Math.max(1, Math.round(activeReviewSub.time_spent_seconds / 60))} phút</b>
-                      </span>
-                    </div>
-
-                    <span className="text-slate-400">
-                      Tô đen từ bất kỳ để thêm nhanh vào SRS của {activeReviewStudent.name}
-                    </span>
-                  </div>
-
-                  <HighlightVocabContainer
-                    enabled
-                    onRequestQuickAdd={(draft) =>
-                      setQuickVocabDraft({
-                        ...draft,
-                        source_label: `${selectedBook?.title ?? 'Reading'} • ${activeReviewSection.title}`,
-                      })
-                    }
-                    className="space-y-4"
-                  >
-                    {activeReviewActivities.map((act) => (
-                      <div key={act.id} className="space-y-2">
-                        <ReadingActivityRenderer
-                          activity={act}
-                          mode="review"
-                          value={activeReviewSub.answers?.[act.id]}
-                          showTeacherSamples
-                        />
-
-                        {act.grading_mode !== 'auto' ? (
-                          <div className="px-4 py-3 rounded-xl bg-amber-50/60 border border-amber-200 space-y-1.5">
-                            <label className="block text-xs font-bold text-amber-900">
-                              Nhận xét riêng cho {act.title || 'bài tập mở này'}:
-                            </label>
-                            <input
-                              type="text"
-                              value={itemNotesDraft[act.id] ?? ''}
-                              onChange={(e) =>
-                                setItemNotesDraft((prev) => ({
-                                  ...prev,
-                                  [act.id]: e.target.value,
-                                }))
-                              }
-                              placeholder="VD: Ý tưởng rất tốt, chú ý chia thì quá khứ đơn..."
-                              className="w-full px-3 py-1.5 text-xs bg-white border border-amber-300 rounded-lg"
-                            />
-                          </div>
-                        ) : null}
-                      </div>
-                    ))}
-                  </HighlightVocabContainer>
-
-                  {/* Overall Feedback Box */}
-                  <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-2.5">
-                    <label className="flex items-center gap-1.5 text-xs font-extrabold uppercase text-slate-700">
-                      <MessageSquareQuote className="w-4 h-4 text-indigo-600" />
-                      <span>Nhận xét chung gửi học sinh cho mục {activeReviewSection.title}</span>
-                    </label>
-                    <textarea
-                      rows={3}
-                      value={feedbackDraft}
-                      onChange={(e) => setFeedbackDraft(e.target.value)}
-                      placeholder="Nhập nhận xét khích lệ hoặc góp ý diễn đạt tiếng Anh cho học sinh..."
-                      className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                    />
-                  </div>
-                </>
-              )}
-            </div>
-
-            {activeReviewSub ? (
-              <div className="bg-white border-t border-slate-200 px-5 py-3.5 flex flex-wrap items-center justify-between gap-2">
-                <button
-                  type="button"
-                  onClick={() => handleCopyZaloProgress(activeReviewStudent.id)}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700"
-                >
-                  <Copy className="w-3.5 h-3.5" />
-                  <span>Copy tóm tắt gửi Zalo</span>
-                </button>
-
-                <button
-                  type="button"
-                  disabled={savingReview}
-                  onClick={() => void handleSaveTeacherReview()}
-                  className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-xs sm:text-sm font-extrabold text-white disabled:opacity-50"
-                >
-                  <CheckCircle2 className="w-4 h-4" />
-                  <span>
-                    {savingReview
-                      ? 'Đang lưu...'
-                      : 'Đánh dấu đã chấm & Gửi phản hồi'}
-                  </span>
-                </button>
-              </div>
-            ) : null}
-          </div>
-        </div>
+        <TeacherReadingGradingModal
+          open={Boolean(reviewCell && activeReviewStudent && activeReviewSection)}
+          bookTitle={selectedBook?.title ?? 'Reading'}
+          section={activeReviewSection}
+          student={activeReviewStudent}
+          submission={activeReviewSub}
+          activities={activeReviewActivities}
+          feedbackDraft={feedbackDraft}
+          itemNotesDraft={itemNotesDraft}
+          savingReview={savingReview}
+          hasPrevInQueue={Boolean(prevQueueCell)}
+          hasNextPendingInQueue={Boolean(nextPendingQueueCell)}
+          pendingCountLabel={
+            pendingQueueItems.length > 0 ? String(pendingQueueItems.length) : undefined
+          }
+          onChangeFeedbackDraft={setFeedbackDraft}
+          onChangeItemNotesDraft={setItemNotesDraft}
+          onSaveReview={handleSaveTeacherReview}
+          onNavigatePrev={() => {
+            if (prevQueueCell) {
+              openReviewDrawer(prevQueueCell.studentId, prevQueueCell.sectionId);
+            }
+          }}
+          onNavigateNextPending={() => {
+            if (nextPendingQueueCell) {
+              openReviewDrawer(
+                nextPendingQueueCell.studentId,
+                nextPendingQueueCell.sectionId
+              );
+            }
+          }}
+          onRequestReset={() => setResetConfirmOpen(true)}
+          onRequestQuickVocab={(draft) => setQuickVocabDraft(draft)}
+          onNotify={onNotify}
+          onClose={() => setReviewCell(null)}
+        />
       ) : null}
 
       {/* Create Book Modal */}
