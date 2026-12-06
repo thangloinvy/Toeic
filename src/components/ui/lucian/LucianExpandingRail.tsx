@@ -6,6 +6,7 @@ export interface LucianRailItem<T extends string = string> {
   icon: React.ComponentType<{ className?: string }>;
   badge?: number;
   badgeTone?: 'mint' | 'danger' | 'warn';
+  tooltip?: string;
 }
 
 export interface LucianRailGroup<T extends string = string> {
@@ -112,7 +113,7 @@ export function LucianExpandingRail<T extends string = string>({
                     }}
                     type="button"
                     onClick={() => onSelect(item.id)}
-                    title={collapsed ? item.label : undefined}
+                    title={item.tooltip || (collapsed ? item.label : undefined)}
                     className={`relative z-10 group w-full h-[46px] flex items-center rounded-[15px] text-sm font-semibold transition-colors ${
                       collapsed ? 'justify-center px-0' : 'gap-3 px-3.5'
                     } ${
@@ -164,8 +165,7 @@ export function LucianExpandingRail<T extends string = string>({
 
                     {collapsed ? (
                       <span className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity absolute left-full ml-3 px-3 py-1.5 rounded-xl bg-[var(--ux-ink)] text-white text-xs font-bold whitespace-nowrap shadow-lg border border-white/15 z-50">
-                        {item.label}
-                        {count > 0 ? ` (${count})` : ''}
+                        {item.tooltip ? item.tooltip : `${item.label}${count > 0 ? ` (${count})` : ''}`}
                       </span>
                     ) : null}
                   </button>

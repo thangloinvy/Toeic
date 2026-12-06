@@ -325,8 +325,10 @@ export const GradingQuestionOptionsPanel: React.FC<
       part,
       parsedPart2,
       parsedPart1,
+      options,
+      correctOption,
     });
-  }, [explanation, cleanScript, part, parsedPart2, parsedPart1]);
+  }, [explanation, cleanScript, part, parsedPart2, parsedPart1, options, correctOption]);
 
   const hasLongContextDrawer =
     Boolean(passageText?.trim()) ||

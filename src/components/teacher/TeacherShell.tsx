@@ -327,8 +327,13 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
   const pendingVocabRequestsCount =
     workspace?.vocabCards.filter((c) => c.status === 'pending').length ?? 0;
 
-  const pendingErrorTagReviewCount = useMemo(() => {
-    if (!workspace) return 0;
+  const errorBankBadgeSummary = useMemo<{ count: number; tooltip: string }>(() => {
+    if (!workspace) {
+      return {
+        count: 0,
+        tooltip: 'Kho Câu yếu — Chưa có dữ liệu',
+      };
+    }
     const realStudents = new Map(
       workspace.students
         .filter((s) => !s.is_demo_account)
@@ -351,27 +356,46 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
       if (tr) qAssignTrackById.set(q.id, tr);
     }
 
-    return workspace.errorBank.filter((e) => {
-      if (e.tag_verified || e.status === 'mastered') return false;
+    const perStudentCounts = new Map<string, { name: string; count: number }>();
+    let totalCount = 0;
+
+    for (const e of workspace.errorBank) {
+      if (e.status === 'mastered') continue;
       const stu = realStudents.get(e.student_id);
-      if (!stu) return false;
-      if (classMemberSet && !classMemberSet.has(stu.id)) return false;
+      if (!stu) continue;
+      if (classMemberSet && !classMemberSet.has(stu.id)) continue;
       if (selectedTrack !== 'all' && selectedTrack !== 'speed_reading') {
         const ebTrack =
           e.track ??
           (e.question_id ? qAssignTrackById.get(e.question_id) : undefined);
         if (ebTrack) {
-          if (ebTrack !== selectedTrack) return false;
+          if (ebTrack !== selectedTrack) continue;
         } else if (
           !(stu.active_tracks ?? ['toeic']).includes(
             selectedTrack as StudentTrackId
           )
         ) {
-          return false;
+          continue;
         }
       }
-      return true;
-    }).length;
+      totalCount += 1;
+      const cur = perStudentCounts.get(stu.id) ?? { name: stu.name, count: 0 };
+      cur.count += 1;
+      perStudentCounts.set(stu.id, cur);
+    }
+
+    const sortedPerStudent = Array.from(perStudentCounts.values()).sort(
+      (a, b) => b.count - a.count || a.name.localeCompare(b.name, 'vi')
+    );
+
+    const tooltip =
+      totalCount > 0
+        ? `${totalCount} câu yếu học sinh chưa làm chủ · ${sortedPerStudent
+            .map((s) => `${s.name} (${s.count})`)
+            .join(', ')}`
+        : '0 câu yếu học sinh chưa làm chủ trong phạm vi đang chọn';
+
+    return { count: totalCount, tooltip };
   }, [workspace, selectedClassId, selectedTrack]);
 
   const handleMarkReviewed = async (subId: string) => {
@@ -648,9 +672,12 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
         onCloseMobile={() => setMobileSidebarOpen(false)}
         badges={{
           unreadSubmissions: sidebarInboxBadge,
-          pendingErrorTagReviewCount,
+          pendingErrorTagReviewCount: errorBankBadgeSummary.count,
           pendingVocabRequestsCount,
           pendingReadingReviews,
+        }}
+        badgeTooltips={{
+          pendingErrorTagReviewCount: errorBankBadgeSummary.tooltip,
         }}
         isLiveSupabase={dataService.isLiveSupabase()}
         onOpenSupabaseSettings={() => setSupabaseModalOpen(true)}
@@ -959,7 +986,7 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
                   setWorkspace((p) =>
                     p ? { ...p, errorBank: p.errorBank.filter((e) => e.id !== id) } : p
                   );
-                  onNotify('Đã xóa câu khỏi Kho Câu yếu.', 'info');
+                  onNotify('Đã gỡ câu khỏi danh sách câu yếu.', 'info');
                 }}
                 onBuildDrillFromErrorIds={(ids) => {
                   setPreselectedErrorIds(ids);

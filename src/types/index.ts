@@ -146,6 +146,8 @@ export interface ListeningDiagnosticEvidence {
   answer_position_bucket?: 'start_25' | 'middle_50' | 'end_25' | null;
   pivot_word?: string | null;
   script_highlights: ScriptHighlightSpan[];
+  taught_in_class?: boolean;
+  taught_at?: string | null;
 }
 
 export interface QuestionRecord {

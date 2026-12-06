@@ -295,7 +295,7 @@ function normalizeEchoComparable(raw: string): string {
   return (raw ?? '')
     .trim()
     .replace(/^(?:[→➜➔▶►✓✔✅💡⭐📌📝\-•*]|\->|=>)+\s*/g, '')
-    .replace(/^(?:Đáp\s*án|Key|Answer)\s*[:：\-–—]?\s*/i, '')
+    .replace(/^(?:Đáp\s*án(?:\s*đúng|\s*chuẩn)?|Correct\s*answer|Key|Answer)\s*[:：\-–—]?\s*/i, '')
     .replace(/^(?:\([A-D]\)|\[[A-D]\]|[A-D][.):])\s*/i, '')
     .replace(/^["'“”]+|["'“”]+$/g, '')
     .replace(/[.!?,\s]+/g, ' ')
@@ -987,19 +987,85 @@ export function parsePart2Script(rawScript: string): ParsedPart2Script {
  * Làm sạch hộp "Giải thích / Ghi chú": loại bỏ bản sao thô `Script: ... → (A) ... |`
  * vốn đã hiển thị trên lưới đáp án và khử trùng lặp giữa explanation với scriptTeacherNote.
  */
+function cleanPedagogicalSegment(
+  rawText: string,
+  knownOptionNorms: ReadonlySet<string>,
+  promptNorm: string
+): string {
+  const cleanedLines: string[] = [];
+  for (const line of (rawText ?? '').split(/\r?\n/)) {
+    const rawParts = line.split(/\s*(?:•|\|)\s*/);
+    const keptParts: string[] = [];
+
+    for (const rawPart of rawParts) {
+      const cleanPart = rawPart
+        .replace(/💡+/g, ' ')
+        .trim()
+        .replace(/^(?:[→➜➔▶►✓✔✅💡⭐📌📝\-•*]|\->|=>)+\s*/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (!cleanPart) continue;
+
+      // Bỏ chữ "(A)" / "(A)." đứng trơ trọi hoặc phần lặp lại y nguyên đáp án đã hiển thị phía trên
+      if (/^[\(\[]?[A-D][\)\].:\s]*$/i.test(cleanPart)) continue;
+
+      const normPart = normalizeEchoComparable(cleanPart);
+      if (!normPart) continue;
+      if (knownOptionNorms.has(normPart)) continue;
+      if (promptNorm && normPart === promptNorm) continue;
+
+      keptParts.push(cleanPart);
+    }
+
+    if (keptParts.length > 0) {
+      cleanedLines.push(keptParts.join(' • '));
+    }
+  }
+  return cleanedLines.join('\n').trim();
+}
+
 export function extractCleanPedagogicalExplanation(params: {
   explanation?: string | null;
   resolvedScript?: string | null;
   part?: number;
   parsedPart2?: ParsedPart2Script | null;
   parsedPart1?: readonly Part1Statement[];
+  options?: Record<string, string> | null;
+  correctOption?: string | null;
 }): string {
-  const { explanation, resolvedScript, part, parsedPart2, parsedPart1 } = params;
+  const {
+    explanation,
+    resolvedScript,
+    part,
+    parsedPart2,
+    parsedPart1,
+    options,
+  } = params;
   const outParts: string[] = [];
   const normSeen = new Set<string>();
 
+  const knownOptionNorms = new Set<string>();
+  if (parsedPart2?.responses) {
+    for (const val of Object.values(parsedPart2.responses)) {
+      const n = normalizeEchoComparable(val ?? '');
+      if (n) knownOptionNorms.add(n);
+    }
+  }
+  for (const st of parsedPart1 ?? []) {
+    const n = normalizeEchoComparable(st.text);
+    if (n) knownOptionNorms.add(n);
+  }
+  if (options) {
+    for (const val of Object.values(options)) {
+      if (!val || isPlaceholderOptionText(val)) continue;
+      const n = normalizeEchoComparable(splitPipeTeacherNote(val).englishText || val);
+      if (n) knownOptionNorms.add(n);
+    }
+  }
+  const promptNorm = normalizeEchoComparable(parsedPart2?.promptText ?? '');
+
   const pushUnique = (raw: string | undefined | null) => {
-    const clean = (raw ?? '').trim();
+    const clean = cleanPedagogicalSegment(raw ?? '', knownOptionNorms, promptNorm);
     if (!clean) return;
     const norm = clean.toLowerCase().replace(/\s+/g, ' ');
     if (normSeen.has(norm)) return;

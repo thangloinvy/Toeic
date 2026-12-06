@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   Check,
   CheckCircle2,
+  Circle,
   ClipboardPaste,
   Clock,
   Copy,
@@ -49,6 +50,15 @@ import {
   formatSmartDuration,
 } from '../../utils/reporting';
 import { formatDateVi } from '../../utils/srs';
+import {
+  formatTaughtAtVi,
+  getErrorTaughtState,
+  mergeTaughtIntoDiagnosticEvidence,
+  persistErrorTaughtLocal,
+  preserveTaughtOnEvidence,
+  readErrorTaughtMap,
+  type ErrorTaughtMap,
+} from '../../utils/errorTaughtStore';
 import { Modal } from '../ui/Modal';
 import {
   LucianRichDropdown,
@@ -152,7 +162,32 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
   const [scriptOverrides, setScriptOverrides] = useState<Record<string, string>>({});
   const [audioUrlOverrides, setAudioUrlOverrides] = useState<Record<string, string>>({});
   const [githubAssets, setGithubAssets] = useState<GitHubReleaseAsset[]>([]);
+  const [taughtMap, setTaughtMap] = useState<ErrorTaughtMap>(() => readErrorTaughtMap());
   const autoSyncedKeysRef = useRef<Set<string>>(new Set());
+
+  const handleToggleTaughtForError = async (eb: ErrorBankRecord) => {
+    const cur = getErrorTaughtState(eb, taughtMap);
+    const nextTaught = !cur.taught;
+    const nextAt = nextTaught ? new Date().toISOString() : null;
+    const nextMap = persistErrorTaughtLocal(eb, nextTaught, nextAt);
+    setTaughtMap(nextMap);
+
+    const nextEvidence = mergeTaughtIntoDiagnosticEvidence(
+      eb.diagnostic_evidence,
+      nextTaught,
+      nextAt
+    );
+    try {
+      await onUpdateErrorItem(eb.id, { diagnostic_evidence: nextEvidence });
+    } catch {
+      // Giữ trạng thái đã lưu an toàn tại localStorage
+    }
+    onNotify(
+      nextTaught
+        ? 'Đã đánh dấu: Đã giảng cho HS trên lớp.'
+        : 'Đã chuyển lại: Chưa giảng cho HS.'
+    );
+  };
   const [questionChunksMap, setQuestionChunksMap] = useState<
     Record<string, QuestionChunkHighlight[]>
   >(() => {
@@ -450,24 +485,23 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
         audio_replay_count: row.answer?.audio_replay_count ?? 0,
       });
 
-      const patch: Partial<ErrorBankRecord> = row.errorItem.tag_verified
-        ? {
-            audio_script: cleanScript || null,
-            auto_tags: diag.error_tags,
-            auto_confidence: diag.auto_confidence,
-            auto_tag_reason: diag.auto_tag_reason,
-            diagnostic_evidence: diag.diagnostic_evidence ?? null,
-          }
-        : {
-            audio_script: cleanScript || null,
-            error_tags: diag.error_tags,
-            auto_tags: diag.error_tags,
-            primary_tag: diag.primary_tag,
-            auto_confidence: diag.auto_confidence,
-            auto_tag_reason: diag.auto_tag_reason,
-            diagnostic_evidence: diag.diagnostic_evidence ?? null,
-            sub_skill: diag.sub_skill,
-          };
+      // BẮT BUỘC ghi đè làm sạch nhãn lỗi theo kết quả phân tích Script mới nhất
+      const mergedEvidence = preserveTaughtOnEvidence(
+        diag.diagnostic_evidence ?? null,
+        row.errorItem.diagnostic_evidence
+      );
+      const patch: Partial<ErrorBankRecord> = {
+        audio_script: cleanScript || null,
+        error_tags: diag.error_tags,
+        auto_tags: diag.error_tags,
+        primary_tag: diag.primary_tag,
+        auto_confidence: diag.auto_confidence,
+        auto_tag_reason: diag.auto_tag_reason,
+        diagnostic_evidence: mergedEvidence,
+        sub_skill: diag.sub_skill,
+        tag_source: 'auto',
+        tag_verified: false,
+      };
       await onUpdateErrorItem(row.errorItem.id, patch);
     }
 
@@ -1649,6 +1683,36 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
                         <Volume2 className="w-3 h-3" /> Nghe lại {a.audio_replay_count}x
                       </span>
                     ) : null}
+
+                    {eb ? (() => {
+                      const { taught, taughtAt } = getErrorTaughtState(eb, taughtMap);
+                      const formattedAt = formatTaughtAtVi(taughtAt);
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => void handleToggleTaughtForError(eb)}
+                          title={
+                            taught
+                              ? formattedAt
+                                ? `Đã giảng cho HS lúc ${formattedAt} · Bấm để chuyển lại Chưa giảng`
+                                : 'Đã giảng cho HS · Bấm để chuyển lại Chưa giảng'
+                              : 'Bấm để đánh dấu đã giảng câu này cho học sinh'
+                          }
+                          className={`no-print inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold transition-colors ${
+                            taught
+                              ? 'bg-[#EBFBF5] text-[#0D6E50] border border-[#119C72]/45 hover:bg-[#DCF7EC]'
+                              : 'border border-dashed border-amber-300 bg-amber-50/60 text-amber-800 hover:bg-amber-100/70'
+                          }`}
+                        >
+                          {taught ? (
+                            <CheckCircle2 className="w-3.5 h-3.5 text-[#119C72]" />
+                          ) : (
+                            <Circle className="w-3 h-3" />
+                          )}
+                          <span>{taught ? 'Đã giảng cho HS' : 'Chưa giảng cho HS'}</span>
+                        </button>
+                      );
+                    })() : null}
 
                     <button
                       type="button"

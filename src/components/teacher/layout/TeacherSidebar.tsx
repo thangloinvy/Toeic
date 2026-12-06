@@ -138,6 +138,7 @@ interface TeacherSidebarProps {
   mobileOrigin?: { x: number; y: number } | null;
   onCloseMobile: () => void;
   badges: TeacherSidebarBadges;
+  badgeTooltips?: Partial<Record<keyof TeacherSidebarBadges, string>>;
   isLiveSupabase: boolean;
   onOpenSupabaseSettings: () => void;
   onExportJson: () => void;
@@ -165,6 +166,7 @@ export const TeacherSidebar: React.FC<TeacherSidebarProps> = ({
   mobileOrigin = null,
   onCloseMobile,
   badges,
+  badgeTooltips,
   isLiveSupabase,
   onOpenSupabaseSettings,
   onExportJson,
@@ -236,6 +238,7 @@ export const TeacherSidebar: React.FC<TeacherSidebarProps> = ({
           icon: item.icon,
           badge: badgeCount > 0 ? badgeCount : undefined,
           badgeTone,
+          tooltip: item.badgeKey ? badgeTooltips?.[item.badgeKey] : undefined,
         };
       }),
     })

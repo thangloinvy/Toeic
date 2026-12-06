@@ -5,6 +5,8 @@ import {
   BookOpen,
   Check,
   CheckCheck,
+  CheckCircle2,
+  Circle,
   ClipboardPaste,
   Clock,
   Eye,
@@ -63,6 +65,15 @@ import {
   TRACK_META,
   VocabCardRecord,
 } from '../../types';
+import {
+  formatTaughtAtVi,
+  getErrorTaughtState,
+  mergeTaughtIntoDiagnosticEvidence,
+  persistErrorTaughtLocal,
+  preserveTaughtOnEvidence,
+  readErrorTaughtMap,
+  type ErrorTaughtMap,
+} from '../../utils/errorTaughtStore';
 import {
   AutoTagOutput,
   autoTagErrorQuestion,
@@ -196,6 +207,8 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
   const [bulkScriptRawText, setBulkScriptRawText] = useState('');
   const [savingBulkScripts, setSavingBulkScripts] = useState(false);
   const autoSyncedIdsRef = useRef<Set<string>>(new Set());
+  const [taughtMap, setTaughtMap] = useState<ErrorTaughtMap>(() => readErrorTaughtMap());
+  const [taughtFilter, setTaughtFilter] = useState<'all' | 'untaught' | 'taught'>('all');
 
   const workspaceQuestionLookup = useMemo(
     () => buildWorkspaceQuestionLookup(questions),
@@ -378,6 +391,75 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
     };
   }, [activeStudentErrors]);
 
+  const studentTeachingStats = useMemo(() => {
+    let untaught = 0;
+    let taught = 0;
+    for (const eb of activeStudentErrors) {
+      if (getErrorTaughtState(eb, taughtMap).taught) taught += 1;
+      else untaught += 1;
+    }
+    return { untaught, taught, total: activeStudentErrors.length };
+  }, [activeStudentErrors, taughtMap]);
+
+  const scopedSummaryBreakdown = useMemo(() => {
+    let totalActive = 0;
+    let totalMastered = 0;
+    const perStu = new Map<
+      string,
+      { student: StudentRecord; activeCount: number; untaughtCount: number }
+    >();
+    for (const eb of scopedErrorBank) {
+      if (eb.status === 'mastered') {
+        totalMastered += 1;
+        continue;
+      }
+      totalActive += 1;
+      const stu = scopedStudentMap.get(eb.student_id);
+      if (!stu) continue;
+      const cur = perStu.get(stu.id) ?? {
+        student: stu,
+        activeCount: 0,
+        untaughtCount: 0,
+      };
+      cur.activeCount += 1;
+      if (!getErrorTaughtState(eb, taughtMap).taught) {
+        cur.untaughtCount += 1;
+      }
+      perStu.set(stu.id, cur);
+    }
+    const studentChips = Array.from(perStu.values()).sort(
+      (a, b) =>
+        b.activeCount - a.activeCount ||
+        a.student.name.localeCompare(b.student.name, 'vi')
+    );
+    return { totalActive, totalMastered, studentChips };
+  }, [scopedErrorBank, scopedStudentMap, taughtMap]);
+
+  const handleToggleTaught = async (item: ErrorBankRecord) => {
+    const cur = getErrorTaughtState(item, taughtMap);
+    const nextTaught = !cur.taught;
+    const nextAt = nextTaught ? new Date().toISOString() : null;
+    const nextMap = persistErrorTaughtLocal(item, nextTaught, nextAt);
+    setTaughtMap(nextMap);
+
+    const nextEvidence = mergeTaughtIntoDiagnosticEvidence(
+      item.diagnostic_evidence,
+      nextTaught,
+      nextAt
+    );
+    try {
+      await onUpdateErrorItem(item.id, { diagnostic_evidence: nextEvidence });
+    } catch {
+      // Đã lưu localStorage an toàn ngay cả khi mạng hoặc RLS tạm thời lỗi
+    }
+    onNotify?.(
+      nextTaught
+        ? 'Đã đánh dấu: Đã giảng cho HS trên lớp.'
+        : 'Đã chuyển lại: Chưa giảng cho HS.',
+      'info'
+    );
+  };
+
   const studentTopWeaknesses = useMemo(
     () => rankStudentWeaknesses(activeStudentErrors, 3),
     [activeStudentErrors]
@@ -432,6 +514,11 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
           return false;
         }
         if (verifyFilter === 'verified' && !item.tag_verified) return false;
+        if (taughtFilter !== 'all') {
+          const isTaught = getErrorTaughtState(item, taughtMap).taught;
+          if (taughtFilter === 'taught' && !isTaught) return false;
+          if (taughtFilter === 'untaught' && isTaught) return false;
+        }
 
         if (tagFilter !== 'all') {
           const hasTag = (item.error_tags ?? []).some(
@@ -459,6 +546,8 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
     partFilter,
     statusFilter,
     verifyFilter,
+    taughtFilter,
+    taughtMap,
     tagFilter,
   ]);
 
@@ -481,7 +570,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
   useEffect(() => {
     setErrorPage(1);
     setSelectedIds({});
-  }, [selectedStudentId, selectedClassId, selectedTrack, search, partFilter, statusFilter, verifyFilter, tagFilter]);
+  }, [selectedStudentId, selectedClassId, selectedTrack, search, partFilter, statusFilter, verifyFilter, taughtFilter, tagFilter]);
 
   // Mode B: Group active errors across scoped students to discover Class Common Traps
   const classHotspots = useMemo<ClassHotspotGroup[]>(() => {
@@ -790,24 +879,23 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
       time_spent_seconds: item.part <= 4 ? 0 : item.last_time_spent_seconds ?? 0,
     });
 
-    const patch: Partial<ErrorBankRecord> = item.tag_verified
-      ? {
-          audio_script: cleanScript || null,
-          auto_tags: diag.error_tags,
-          auto_confidence: diag.auto_confidence,
-          auto_tag_reason: diag.auto_tag_reason,
-          diagnostic_evidence: diag.diagnostic_evidence ?? null,
-        }
-      : {
-          audio_script: cleanScript || null,
-          error_tags: diag.error_tags,
-          auto_tags: diag.error_tags,
-          primary_tag: diag.primary_tag,
-          auto_confidence: diag.auto_confidence,
-          auto_tag_reason: diag.auto_tag_reason,
-          diagnostic_evidence: diag.diagnostic_evidence ?? null,
-          sub_skill: diag.sub_skill,
-        };
+    // BẮT BUỘC ghi đè làm sạch nhãn lỗi theo kết quả phân tích Script mới nhất (kể cả câu từng chốt/sửa trước khi có Script)
+    const mergedEvidence = preserveTaughtOnEvidence(
+      diag.diagnostic_evidence ?? null,
+      item.diagnostic_evidence
+    );
+    const patch: Partial<ErrorBankRecord> = {
+      audio_script: cleanScript || null,
+      error_tags: diag.error_tags,
+      auto_tags: diag.error_tags,
+      primary_tag: diag.primary_tag,
+      auto_confidence: diag.auto_confidence,
+      auto_tag_reason: diag.auto_tag_reason,
+      diagnostic_evidence: mergedEvidence,
+      sub_skill: diag.sub_skill,
+      tag_source: 'auto',
+      tag_verified: false,
+    };
 
     await onUpdateErrorItem(item.id, patch);
     onNotify?.(
@@ -1313,6 +1401,66 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
         </div>
       </div>
 
+      {/* Transparent Sidebar Counter Summary Strip */}
+      <div className="bg-[var(--ux-surface)] border border-[var(--ux-line)] rounded-2xl px-4 py-3 flex flex-wrap items-center gap-2 shadow-2xs">
+        <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-slate-900 mr-1">
+          <span className="inline-flex items-center justify-center min-w-[22px] h-[22px] px-1.5 rounded-full bg-amber-100 text-amber-900 border border-amber-200 tabular-nums">
+            {scopedSummaryBreakdown.totalActive}
+          </span>
+          <span>
+            Tổng tồn đọng: {scopedSummaryBreakdown.totalActive} câu chưa làm chủ
+          </span>
+        </span>
+
+        {scopedSummaryBreakdown.studentChips.length > 0 ? (
+          <>
+            <span className="text-slate-300 select-none">→</span>
+            {scopedSummaryBreakdown.studentChips.map((sc) => {
+              const isSelected = viewMode === 'individual' && sc.student.id === activeStudent?.id;
+              return (
+                <button
+                  key={sc.student.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedStudentId(sc.student.id);
+                    setViewMode('individual');
+                  }}
+                  title={`Xem danh sách ${sc.activeCount} câu chưa làm chủ của ${sc.student.name}`}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold border transition-colors ${
+                    isSelected
+                      ? 'bg-[var(--ux-accent)] text-white border-[var(--ux-accent)] shadow-2xs'
+                      : 'bg-white text-slate-800 border-[var(--ux-line)] hover:border-[var(--ux-accent)]/60'
+                  }`}
+                >
+                  <span>
+                    {sc.student.name}: {sc.activeCount} câu
+                  </span>
+                  <span
+                    className={`text-[11px] font-semibold ${
+                      isSelected ? 'text-white/90' : 'text-amber-700'
+                    }`}
+                  >
+                    ({sc.untaughtCount} chưa giảng)
+                  </span>
+                </button>
+              );
+            })}
+          </>
+        ) : (
+          <span className="text-xs text-slate-500">
+            Không có câu yếu tồn đọng nào trong phạm vi lọc hiện tại.
+          </span>
+        )}
+
+        <span
+          title="Số câu học sinh đã tự làm đúng liên tiếp đủ 2/2 lần"
+          className="ml-auto inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-[#EBFBF5] text-[#0D6E50] border border-[#119C72]/30 tabular-nums"
+        >
+          <CheckCircle2 className="w-3.5 h-3.5 text-[#119C72]" />
+          <span>Đã làm chủ (Mastered): {scopedSummaryBreakdown.totalMastered} câu</span>
+        </span>
+      </div>
+
       {/* Mode Switcher (Lucian #270 Elastic Tabs) */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <LucianElasticTabs
@@ -1504,6 +1652,39 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
 
           {/* Individual Filters */}
           <div className="bg-[var(--ux-surface)] border border-[var(--ux-line)] rounded-2xl p-4 space-y-3">
+            {/* Quick Teaching Status Filter Pills */}
+            <div className="flex flex-wrap items-center justify-between gap-2.5 pb-3 border-b border-slate-100">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] font-extrabold uppercase tracking-wide text-slate-500 mr-1">
+                  Tiến độ giảng trên lớp:
+                </span>
+                {(
+                  [
+                    ['all', `Tất cả (${studentTeachingStats.total})`],
+                    ['untaught', `Chưa giảng cho HS (${studentTeachingStats.untaught})`],
+                    ['taught', `Đã giảng cho HS (${studentTeachingStats.taught})`],
+                  ] as const
+                ).map(([k, lbl]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => setTaughtFilter(k)}
+                    className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-colors ${
+                      taughtFilter === k
+                        ? k === 'untaught'
+                          ? 'bg-amber-500 text-slate-950 border-amber-500'
+                          : k === 'taught'
+                            ? 'bg-[#119C72] text-white border-[#119C72]'
+                            : 'bg-slate-900 text-white border-slate-900'
+                        : 'bg-white text-slate-700 border-[var(--ux-line)] hover:bg-slate-50'
+                    }`}
+                  >
+                    {lbl}
+                  </button>
+                ))}
+              </div>
+            </div>
+
             <div className="flex flex-wrap items-center justify-between gap-2.5 pb-3 border-b border-slate-100">
               <div className="flex flex-wrap items-center gap-1.5">
                 {(
@@ -1511,7 +1692,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                     ['all', `Tất cả (${activeStudentErrors.length})`],
                     ['pending_review', `Chờ GV kiểm tra (${pendingReviewCount})`],
                     ['low_confidence', `Tin cậy thấp (${lowConfidenceCount})`],
-                    ['verified', `Đã duyệt (${activeStudentErrors.length - pendingReviewCount})`],
+                    ['verified', `Đã chốt nhãn (${activeStudentErrors.length - pendingReviewCount})`],
                   ] as const
                 ).map(([k, lbl]) => (
                   <button
@@ -1780,7 +1961,37 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                         </span>
                       </div>
 
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {(() => {
+                          const { taught, taughtAt } = getErrorTaughtState(item, taughtMap);
+                          const formattedAt = formatTaughtAtVi(taughtAt);
+                          return (
+                            <button
+                              type="button"
+                              onClick={() => void handleToggleTaught(item)}
+                              title={
+                                taught
+                                  ? formattedAt
+                                    ? `Đã giảng cho HS lúc ${formattedAt} · Bấm để chuyển lại Chưa giảng`
+                                    : 'Đã giảng cho HS · Bấm để chuyển lại Chưa giảng'
+                                  : 'Bấm để đánh dấu đã giải thích câu này cho học sinh trong buổi học'
+                              }
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold transition-colors ${
+                                taught
+                                  ? 'bg-[#EBFBF5] text-[#0D6E50] border border-[#119C72]/45 hover:bg-[#DCF7EC]'
+                                  : 'border border-dashed border-amber-300 bg-amber-50/60 text-amber-800 hover:bg-amber-100/70'
+                              }`}
+                            >
+                              {taught ? (
+                                <CheckCircle2 className="w-3.5 h-3.5 text-[#119C72]" />
+                              ) : (
+                                <Circle className="w-3 h-3" />
+                              )}
+                              <span>{taught ? 'Đã giảng cho HS' : 'Chưa giảng cho HS'}</span>
+                            </button>
+                          );
+                        })()}
+
                         <select
                           value={item.status}
                           onChange={(e) =>
@@ -1788,6 +1999,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                               status: e.target.value as ErrorStatus,
                             })
                           }
+                          title="Trạng thái tự ôn của học sinh (đạt 2/2 lần đúng liên tiếp sẽ tự chuyển Đã làm chủ)"
                           className={`text-xs font-semibold px-2.5 py-1 rounded-full border ${st.cls}`}
                         >
                           <option value="new">Mới sai</option>
@@ -1795,13 +2007,16 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                           <option value="mastered">Đã làm chủ</option>
                         </select>
 
+                        <span className="h-4 w-px bg-slate-200 mx-0.5" aria-hidden="true" />
+
                         <button
                           type="button"
                           onClick={() => setDeleteTarget(item)}
-                          className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg"
-                          title="Xóa"
+                          className="inline-flex items-center gap-1 px-2 py-1 text-xs font-semibold text-slate-500 hover:text-rose-700 hover:bg-rose-50 border border-transparent hover:border-rose-200 rounded-lg transition-colors"
+                          title={`Gỡ khỏi danh sách câu yếu của ${activeStudent.name}`}
                         >
                           <Trash2 className="w-3.5 h-3.5" />
+                          <span>Gỡ</span>
                         </button>
                       </div>
                     </div>
@@ -2392,15 +2607,26 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
 
       <ConfirmModal
         open={Boolean(deleteTarget)}
-        title="Xóa câu yếu?"
+        title={
+          deleteTarget
+            ? `Gỡ câu này khỏi Kho câu yếu của ${
+                scopedStudentMap.get(deleteTarget.student_id)?.name ??
+                activeStudent?.name ??
+                'học sinh'
+              }?`
+            : 'Gỡ khỏi Kho câu yếu?'
+        }
         message={
           deleteTarget
-            ? `Bạn chắc chắn muốn xóa câu "${deleteTarget.source_label}" của ${
-                scopedStudentMap.get(deleteTarget.student_id)?.name ?? 'học sinh'
-              } khỏi Error Bank?`
+            ? `Chỉ bỏ câu này khỏi danh sách bắt buộc ôn lại của ${
+                scopedStudentMap.get(deleteTarget.student_id)?.name ??
+                activeStudent?.name ??
+                'học sinh'
+              } (dùng khi em làm sai do bấm nhầm hoặc không cần ôn lại nữa). Câu hỏi gốc trong Kho đề và điểm bài thi cũ vẫn được giữ nguyên 100%.`
             : ''
         }
-        confirmLabel="Xóa"
+        confirmLabel="Gỡ khỏi danh sách ôn"
+        cancelLabel="Hủy"
         onConfirm={() => {
           if (deleteTarget) void onDeleteErrorItem(deleteTarget.id);
           setDeleteTarget(null);

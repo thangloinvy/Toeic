@@ -389,4 +389,25 @@ runTest('18. Multi-question block detects & extracts Q7 cleanly + bulk parses al
   assert.equal(q7Parsed.responses.A, "Yes, I'll send feedback today.");
 });
 
-console.log('\nALL 18 PARSER, CODE SYNC & TAXONOMY TESTS PASSED!');
+runTest('19. Explanation cleaner strips redundant (A) option echo and 💡 emoji', () => {
+  const parsedPart2 = parsePart2Script(EXACT_USER_SAMPLE);
+  const cleaned = extractCleanPedagogicalExplanation({
+    explanation:
+      "💡 (A) Sure, I'll write my name down. • Bẫy (C) lặp từ 'sign'.",
+    resolvedScript: EXACT_USER_SAMPLE,
+    part: 2,
+    parsedPart2,
+    options: {
+      A: "Sure, I'll write my name down.",
+      B: 'Twenty people, maximum.',
+      C: 'Can I replace the sign?',
+    },
+    correctOption: 'A',
+  });
+
+  assert.equal(cleaned, "Bẫy (C) lặp từ 'sign'.");
+  assert.equal(cleaned.includes('💡'), false);
+  assert.equal(cleaned.includes("Sure, I'll write my name down"), false);
+});
+
+console.log('\nALL 19 PARSER, CODE SYNC, CLEANER & TAXONOMY TESTS PASSED!');

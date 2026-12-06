@@ -405,25 +405,32 @@ export const ErrorTagBadgesAndActions: React.FC<ErrorTagBadgesAndActionsProps> =
       <div className="flex flex-wrap items-center gap-1.5">
         {/* Status badge */}
         {item.tag_verified ? (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+          <span
+            title={
+              item.tag_source === 'teacher'
+                ? 'Giáo viên đã chỉnh và chốt nhãn lỗi'
+                : 'Giáo viên đã xác nhận chốt nhãn lỗi'
+            }
+            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200"
+          >
             <CheckCircle2 className="w-3 h-3" />
-            <span>{item.tag_source === 'teacher' ? 'GV đã sửa' : 'Đã duyệt'}</span>
+            <span>Đã chốt nhãn</span>
           </span>
         ) : isAutoUnverified && linguisticTags.length > 0 ? (
           conf >= 0.85 ? (
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-sky-50 text-sky-800 border border-sky-200">
               <Sparkles className="w-3 h-3" />
-              <span>Tự động · Tin cậy cao ({Math.round(conf * 100)}%)</span>
+              <span>Máy gợi ý nhãn · Tin cậy cao ({Math.round(conf * 100)}%)</span>
             </span>
           ) : conf >= 0.65 ? (
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-violet-50 text-violet-800 border border-violet-200">
               <Sparkles className="w-3 h-3" />
-              <span>Tự động · Nên kiểm tra ({Math.round(conf * 100)}%)</span>
+              <span>Máy gợi ý nhãn · Nên kiểm tra ({Math.round(conf * 100)}%)</span>
             </span>
           ) : (
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-900 border border-amber-300">
               <AlertTriangle className="w-3 h-3" />
-              <span>Tự động · Cần GV kiểm tra</span>
+              <span>Máy gợi ý nhãn · Cần GV kiểm tra</span>
             </span>
           )
         ) : (
@@ -455,6 +462,7 @@ export const ErrorTagBadgesAndActions: React.FC<ErrorTagBadgesAndActionsProps> =
             type="button"
             disabled={busy}
             onClick={() => void handleQuickVerify()}
+            title="Xác nhận chốt nhãn lỗi này"
             className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 text-white disabled:opacity-50 transition-colors"
           >
             <Check className="w-3 h-3" />
