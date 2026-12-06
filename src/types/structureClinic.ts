@@ -124,9 +124,23 @@ export interface ClinicChunkOrderingItem {
   explanation_vi: string;
 }
 
+export type ClinicErrorOptionKey = 'A' | 'B' | 'C' | 'D';
+
+export interface ClinicErrorSentencePart {
+  text: string;
+  option?: ClinicErrorOptionKey;
+}
+
 export interface ClinicErrorFixItem {
   id: string;
   wrong_sentence: string;
+  marked_sentence?: string;
+  sentence_parts?: ClinicErrorSentencePart[];
+  error_option?: ClinicErrorOptionKey;
+  accepted_replacements?: string[];
+  replacement_regex?: string;
+  distractor_notes?: Partial<Record<ClinicErrorOptionKey, string>>;
+  subtle_hint_vi?: string;
   trap_hint_vi: string;
   reference_answers: string[];
   explanation_vi: string;

@@ -29,7 +29,10 @@ import type {
   StructureClinicSubmissionRecord,
 } from '../../../types';
 import { PROGRESS_STATUS_META } from '../../../types';
-import { resolveConceptCheckPoolForClinic } from '../../../data/structureClinicSeeds';
+import {
+  resolveConceptCheckPoolForClinic,
+  resolveErrorFixesForClinic,
+} from '../../../data/structureClinicSeeds';
 import { structureClinicService } from '../../../services/modules/structureClinicService';
 import {
   MasteryGateState,
@@ -41,7 +44,6 @@ import {
 } from '../../../utils/adaptiveMasteryGate';
 import {
   TrapValidationResult,
-  evaluateErrorFixAttempt,
   shuffleChunksDeterministically,
   validateStudentSentence,
 } from '../../../utils/sentenceTrapValidator';
@@ -65,6 +67,10 @@ import {
 } from '../../../utils/xrayDiffHelper';
 
 import { LinguisticEquationCard } from './LinguisticEquationCard';
+import {
+  Stage3ErrorDoctor,
+  type Stage3ErrorFixResultState,
+} from './Stage3ErrorDoctor';
 import { SyntaxTokenText } from './SyntaxTokenText';
 
 interface StudentStructureClinicPlayerProps {
@@ -123,7 +129,7 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
   const existingSub = clinic.submission;
   const [stage, setStage] = useState<ClinicStage>(1);
   const [unlockedMaxStage, setUnlockedMaxStage] = useState<ClinicStage>(
-    existingSub?.concept_check_passed ? 4 : 1
+    isPreviewMode || existingSub?.concept_check_passed ? 4 : 1
   );
   const [drawerOpen, setDrawerOpen] = useState(false);
 
@@ -236,15 +242,15 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
   const [chunkPickedIndices, setChunkPickedIndices] = useState<Record<string, number[]>>({});
   const [chunkChecked, setChunkChecked] = useState<Record<string, boolean>>({});
 
-  // Stage 3: Error Doctor
-  const errorFixes = clinic.practice_steps.error_fixes ?? [];
+  // Stage 3: Error Doctor (auto-upgrades legacy DB clinics to A/B/C/D interactive mode)
+  const errorFixes = useMemo(() => resolveErrorFixesForClinic(clinic), [clinic]);
   const [errorFixTexts, setErrorFixTexts] = useState<Record<string, string>>(() => {
     const saved = (existingSub?.guided_answers as Record<string, unknown> | undefined)
       ?.errorFixTexts;
     return saved && typeof saved === 'object' ? (saved as Record<string, string>) : {};
   });
   const [errorFixResults, setErrorFixResults] = useState<
-    Record<string, { passed: boolean; message_vi: string; tries: number }>
+    Record<string, Stage3ErrorFixResultState>
   >({});
 
   // Stage 4: Production Prompts + Trap Assistant + Telemetry
@@ -623,7 +629,10 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
         <LucianStepper
           steps={stagesMeta.map((st): LucianStepItem => {
             const unlocked =
-              st.num === 1 || st.num <= unlockedMaxStage || allConstructsMastered;
+              isPreviewMode ||
+              st.num === 1 ||
+              st.num <= unlockedMaxStage ||
+              allConstructsMastered;
             return {
               id: `stage-${st.num}`,
               label: st.label,
@@ -637,6 +646,7 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
             const target = stagesMeta[idx];
             if (!target) return;
             const unlocked =
+              isPreviewMode ||
               target.num === 1 ||
               target.num <= unlockedMaxStage ||
               allConstructsMastered;
@@ -1456,111 +1466,23 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
       {/* ===================== STAGE 3: ERROR DOCTOR ===================== */}
       {stage === 3 ? (
         <div className="space-y-6">
-          <div className="bg-white border-2 border-slate-200 rounded-2xl p-5 md:p-7 space-y-5 shadow-xs">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h3 className="text-lg md:text-xl font-extrabold text-slate-900 flex items-center gap-2">
-                  <Stethoscope className="w-5 h-5 text-rose-600" />
-                  <span>Chặng 3 · Bác sĩ Bắt bệnh câu sai (Khóa Paste)</span>
-                </h3>
-                <p className="text-base text-slate-700 mt-1 leading-relaxed">
-                  Đọc câu mắc lỗi, đọc gợi ý bẫy và tự gõ lại một câu tiếng Anh đúng ngữ pháp.
-                </p>
-              </div>
-              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-rose-50 text-rose-800 text-sm font-bold border border-rose-200">
-                <Lock className="w-4 h-4" /> Chống Paste
-              </span>
-            </div>
-
-            {errorFixes.length === 0 ? (
-              <div className="p-6 text-center text-base text-slate-700 bg-slate-50 rounded-xl">
-                Phiếu này không có câu sửa lỗi riêng — em chuyển thẳng sang Chặng 4 nhé!
-              </div>
-            ) : (
-              <div className="space-y-5">
-                {errorFixes.map((item, idx) => {
-                  const text = errorFixTexts[item.id] ?? '';
-                  const res = errorFixResults[item.id];
-                  return (
-                    <div
-                      key={item.id}
-                      className="rounded-2xl border-2 border-slate-200 p-4 md:p-5 space-y-3.5 bg-slate-50/50"
-                    >
-                      <div className="rounded-xl bg-rose-50 border-2 border-rose-200 p-4 space-y-2">
-                        <div className="text-sm font-extrabold text-rose-800">
-                          ❌ Câu bệnh #{idx + 1}:
-                        </div>
-                        <div className="text-[17px] md:text-lg font-semibold text-rose-950 leading-relaxed">
-                          {item.wrong_sentence}
-                        </div>
-                        <div className="text-base text-rose-900 leading-relaxed">
-                          💡 Gợi ý bắt bệnh: {item.trap_hint_vi}
-                        </div>
-                      </div>
-
-                      <textarea
-                        rows={3}
-                        value={text}
-                        onPaste={handleBlockedPasteOrDrop}
-                        onDrop={handleBlockedPasteOrDrop}
-                        onChange={(e) => {
-                          lastKeystrokeAtRef.current = Date.now();
-                          setErrorFixTexts((prev) => ({
-                            ...prev,
-                            [item.id]: e.target.value,
-                          }));
-                        }}
-                        placeholder="Tự gõ lại câu hoàn chỉnh đã sửa vào đây..."
-                        className="w-full px-4 py-3 text-base md:text-[17px] leading-relaxed bg-white border-2 border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30 text-slate-900"
-                      />
-
-                      <div className="flex flex-wrap items-center justify-between gap-2.5">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const check = evaluateErrorFixAttempt(
-                              text,
-                              item,
-                              clinic.trap_rules
-                            );
-                            setErrorFixResults((prev) => ({
-                              ...prev,
-                              [item.id]: {
-                                passed: check.passed,
-                                message_vi: check.message_vi,
-                                tries: (prev[item.id]?.tries ?? 0) + 1,
-                              },
-                            }));
-                          }}
-                          className="min-h-[48px] px-5 py-2.5 rounded-xl bg-slate-900 text-white text-base font-bold hover:bg-slate-800"
-                        >
-                          Chẩn đoán câu sửa
-                        </button>
-                        {res && !res.passed && res.tries >= 2 && item.reference_answers[0] ? (
-                          <span className="text-sm md:text-base text-indigo-800 font-bold">
-                            Tham khảo mẫu: &quot;{item.reference_answers[0]}&quot;
-                          </span>
-                        ) : null}
-                      </div>
-
-                      {res ? (
-                        <div
-                          className={`text-base leading-relaxed rounded-xl p-4 border-2 ${
-                            res.passed
-                              ? 'bg-emerald-50 border-emerald-200 text-emerald-950'
-                              : 'bg-amber-50 border-amber-300 text-amber-950'
-                          }`}
-                        >
-                          {res.passed ? '✅ ' : '⚠️ '}
-                          {res.message_vi}
-                        </div>
-                      ) : null}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
+          <Stage3ErrorDoctor
+            clinicId={clinic.id}
+            errorFixes={errorFixes}
+            trapRules={clinic.trap_rules}
+            errorFixTexts={errorFixTexts}
+            errorFixResults={errorFixResults}
+            onChangeFixText={(itemId, value) =>
+              setErrorFixTexts((prev) => ({ ...prev, [itemId]: value }))
+            }
+            onUpdateResult={(itemId, result) =>
+              setErrorFixResults((prev) => ({ ...prev, [itemId]: result }))
+            }
+            onRecordKeystroke={() => {
+              lastKeystrokeAtRef.current = Date.now();
+            }}
+            onBlockedPasteOrDrop={handleBlockedPasteOrDrop}
+          />
 
           <div className="sticky bottom-0 z-20 bg-white/95 backdrop-blur-sm border-t border-slate-200 -mx-4 px-4 py-3 sm:mx-0 sm:rounded-2xl sm:border-2 sm:p-4 flex flex-wrap items-center justify-between gap-3">
             <button

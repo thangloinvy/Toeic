@@ -1,5 +1,7 @@
 import type {
   ClinicErrorFixItem,
+  ClinicErrorOptionKey,
+  ClinicErrorSentencePart,
   ClinicTrapRules,
   UpsertStructureClinicInput,
 } from '../types';
@@ -246,8 +248,268 @@ export function validateStudentSentence(
 }
 
 /**
+ * Parses "[A: ...] ... [B: ...] ... [C: ...] ... [D: ...]" into alternating plain text
+ * and underlined A/B/C/D chunks.
+ */
+export function parseMarkedErrorSentence(markup: string): ClinicErrorSentencePart[] {
+  const input = (markup ?? '').trim();
+  if (!input) return [];
+
+  const parts: ClinicErrorSentencePart[] = [];
+  const tagRe = /\[([A-D])\s*:\s*([^\]]+)\]/gi;
+  let cursor = 0;
+  let m: RegExpExecArray | null;
+
+  while ((m = tagRe.exec(input)) !== null) {
+    if (m.index > cursor) {
+      parts.push({ text: input.slice(cursor, m.index) });
+    }
+    const opt = m[1].toUpperCase() as ClinicErrorOptionKey;
+    const chunkText = m[2].trim();
+    if (chunkText) {
+      parts.push({ text: chunkText, option: opt });
+    }
+    cursor = tagRe.lastIndex;
+  }
+
+  if (cursor < input.length) {
+    parts.push({ text: input.slice(cursor) });
+  }
+
+  return parts;
+}
+
+export function stripErrorSentenceMarkup(markup: string): string {
+  const parts = parseMarkedErrorSentence(markup);
+  if (parts.length === 0) return (markup ?? '').trim();
+  return parts
+    .map((p) => p.text)
+    .join('')
+    .replace(/\s+([.,!?;:])/g, '$1')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
+export function serializeErrorSentenceParts(
+  parts: readonly ClinicErrorSentencePart[]
+): string {
+  return parts
+    .map((p) => (p.option ? `[${p.option}: ${p.text}]` : p.text))
+    .join('');
+}
+
+export function resolveErrorFixParts(
+  item: ClinicErrorFixItem
+): ClinicErrorSentencePart[] {
+  if (Array.isArray(item.sentence_parts) && item.sentence_parts.length > 0) {
+    return item.sentence_parts;
+  }
+  if (item.marked_sentence?.trim()) {
+    return parseMarkedErrorSentence(item.marked_sentence);
+  }
+  return [];
+}
+
+export function isInteractiveErrorFixItem(item: ClinicErrorFixItem): boolean {
+  if (!item.error_option || !/^[A-D]$/.test(item.error_option)) return false;
+  const parts = resolveErrorFixParts(item);
+  const opts = new Set(parts.map((p) => p.option).filter(Boolean));
+  return opts.has('A') && opts.has('B') && opts.has('C') && opts.has('D');
+}
+
+export function buildReconstructedErrorFixSentence(
+  parts: readonly ClinicErrorSentencePart[],
+  targetOption: ClinicErrorOptionKey,
+  replacement: string
+): string {
+  const cleanRepl = replacement.trim();
+  return parts
+    .map((p) => {
+      if (p.option === targetOption) {
+        return cleanRepl || p.text;
+      }
+      return p.text;
+    })
+    .join('')
+    .replace(/\s+([.,!?;:])/g, '$1')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
+export interface SpotAndFixEvaluation {
+  status: 'wrong_option' | 'right_option_wrong_fix' | 'passed';
+  passed: boolean;
+  message_vi: string;
+  revealHint: boolean;
+  fixedPhrase?: string;
+}
+
+/**
+ * Evaluates Stage 3 (Error Doctor) A/B/C/D spot-the-error + short replacement phrase.
+ */
+export function evaluateSpotAndFixAttempt(params: {
+  item: ClinicErrorFixItem;
+  selectedOption: ClinicErrorOptionKey | null;
+  replacementText: string;
+  rules: ClinicTrapRules;
+}): SpotAndFixEvaluation {
+  const { item, selectedOption, replacementText, rules } = params;
+  const parts = resolveErrorFixParts(item);
+  const errorOpt = item.error_option;
+
+  if (!selectedOption) {
+    return {
+      status: 'wrong_option',
+      passed: false,
+      message_vi: 'Em hãy chọn vị trí gạch chân (A, B, C hoặc D) chứa lỗi trước nhé.',
+      revealHint: false,
+    };
+  }
+
+  // Case 1: Student picked a distractor option (not the true error)
+  if (errorOpt && selectedOption !== errorOpt) {
+    const distractorNote =
+      item.distractor_notes?.[selectedOption]?.trim() ||
+      `Phần (${selectedOption}) thực chất đã đúng ngữ pháp trong câu này.`;
+    return {
+      status: 'wrong_option',
+      passed: false,
+      message_vi: `${distractorNote} Em hãy đọc kỹ gợi ý tư duy bên trên để tìm đúng vị trí sai nhé!`,
+      revealHint: true,
+    };
+  }
+
+  // Case 2: Right option selected -> validate short replacement phrase
+  const rawRepl = replacementText.trim();
+  const normRepl = normalizeForCompare(rawRepl);
+  const targetPartIdx = parts.findIndex((p) => p.option === selectedOption);
+  const origPhrase = targetPartIdx >= 0 ? parts[targetPartIdx].text : '';
+  const normOrig = normalizeForCompare(origPhrase);
+
+  if (!normRepl) {
+    return {
+      status: 'right_option_wrong_fix',
+      passed: false,
+      message_vi: `Em đã bắt đúng ổ bệnh ở vị trí (${selectedOption})! Giờ hãy gõ cụm từ ngắn để thay thế cho "${origPhrase}".`,
+      revealHint: false,
+    };
+  }
+
+  if (normRepl === normOrig) {
+    return {
+      status: 'right_option_wrong_fix',
+      passed: false,
+      message_vi: `Em đã chọn đúng vị trí (${selectedOption}), nhưng cụm gõ vào đang giống hệt cụm sai ban đầu ("${origPhrase}"). Hãy sửa lại cụm này nhé!`,
+      revealHint: true,
+    };
+  }
+
+  // Guard duplicate boundary word (e.g., typing "In the" when " the interest of" immediately follows [A: It is in])
+  const nextPartText =
+    targetPartIdx >= 0 && targetPartIdx + 1 < parts.length
+      ? parts[targetPartIdx + 1].text.trimStart()
+      : '';
+  const nextFirstWord = nextPartText.split(/\s+/)[0]?.toLowerCase() ?? '';
+  if (
+    nextFirstWord &&
+    normRepl.endsWith(` ${nextFirstWord}`) &&
+    !(item.accepted_replacements ?? []).some(
+      (acc) => normalizeForCompare(acc) === normRepl
+    )
+  ) {
+    const trimmedWithoutBoundary = rawRepl
+      .replace(new RegExp(`\\s+${escapeRegex(nextFirstWord)}\\s*$`, 'i'), '')
+      .trim();
+    return {
+      status: 'right_option_wrong_fix',
+      passed: false,
+      message_vi: `Em đã bắt đúng vị trí (${selectedOption})! Lưu ý ngay sau chỗ gạch chân đã có sẵn chữ "${nextFirstWord}" rồi — em bỏ chữ "${nextFirstWord}" ở cuối cụm sửa (chỉ gõ "${trimmedWithoutBoundary}") nhé!`,
+      revealHint: false,
+    };
+  }
+
+  const reconstructed = buildReconstructedErrorFixSentence(
+    parts,
+    selectedOption,
+    rawRepl
+  );
+
+  // Check trap rules on reconstructed sentence / phrase (passive infinitive, double be, forbidden words)
+  const trapCheck = validateStudentSentence(reconstructed, {
+    ...rules,
+    must_include_any: [],
+    min_words: 4,
+  });
+
+  if (!trapCheck.isValid && trapCheck.issues.length > 0) {
+    return {
+      status: 'right_option_wrong_fix',
+      passed: false,
+      message_vi: `Em đã bắt đúng ổ bệnh ở vị trí (${selectedOption})! Tuy nhiên cụm sửa này vẫn dính bẫy: ${trapCheck.issues[0].message_vi}`,
+      revealHint: true,
+    };
+  }
+
+  const matchesAccepted = (item.accepted_replacements ?? []).some(
+    (acc) => normalizeForCompare(acc) === normRepl
+  );
+
+  let matchesRegex = false;
+  if (!matchesAccepted && item.replacement_regex) {
+    try {
+      const rx = new RegExp(item.replacement_regex, 'i');
+      matchesRegex = rx.test(rawRepl.replace(/[.!?]+$/, '').trim());
+    } catch {
+      matchesRegex = false;
+    }
+  }
+
+  const matchesFullRef = item.reference_answers.some(
+    (ref) => normalizeForCompare(ref) === normalizeForCompare(reconstructed)
+  );
+
+  if (matchesAccepted || matchesRegex || matchesFullRef) {
+    return {
+      status: 'passed',
+      passed: true,
+      message_vi:
+        item.explanation_vi ||
+        'Chuẩn xác! Em đã bắt đúng vị trí lỗi và sửa cụm từ hoàn toàn tự nhiên.',
+      revealHint: false,
+      fixedPhrase: rawRepl.replace(/[.!?]+$/, '').trim(),
+    };
+  }
+
+  // Diagnostic hint for leftover passive or dummy "it"
+  if (/\bto\s+be\s+[a-z]+/i.test(rawRepl)) {
+    return {
+      status: 'right_option_wrong_fix',
+      passed: false,
+      message_vi: `Em đã bắt đúng ổ bệnh ở vị trí (${selectedOption})! Nhưng cụm sửa vẫn dùng bị động "to be + V3/ed" — hãy đổi sang chủ thể chủ động + "to V" nhé!`,
+      revealHint: true,
+    };
+  }
+
+  if (/\bit\s+is\b/i.test(rawRepl) && /\bit\b/i.test(origPhrase)) {
+    return {
+      status: 'right_option_wrong_fix',
+      passed: false,
+      message_vi: `Em đã bắt đúng vị trí (${selectedOption})! Hãy bỏ chữ "it" bị thừa hoặc cấu trúc chủ ngữ giả ở vị trí này đi nhé.`,
+      revealHint: true,
+    };
+  }
+
+  return {
+    status: 'right_option_wrong_fix',
+    passed: false,
+    message_vi: `Em đã bắt đúng ổ bệnh ở vị trí (${selectedOption})! Tuy nhiên cụm thay thế "${rawRepl}" chưa khớp cấu trúc chuẩn của câu này. Xem lại "Xem trước câu hoàn chỉnh" rồi điều chỉnh ngắn gọn nhé!`,
+    revealHint: true,
+  };
+}
+
+/**
  * Evaluates Stage 3 (Error Doctor) sentence fix attempt against reference answers
- * AND local trap rules so creative valid fixes are also accepted.
+ * AND local trap rules so creative valid fixes are also accepted (legacy fallback).
  */
 export function evaluateErrorFixAttempt(
   attempt: string,
@@ -400,7 +662,28 @@ export function parseQuickClinicInput(
             ? rawPractice.chunk_orderings
             : [],
           error_fixes: Array.isArray(rawPractice.error_fixes)
-            ? rawPractice.error_fixes
+            ? (rawPractice.error_fixes as ClinicErrorFixItem[]).map((ef, idx) => {
+                const marked = ef.marked_sentence?.trim();
+                const parts =
+                  Array.isArray(ef.sentence_parts) && ef.sentence_parts.length > 0
+                    ? ef.sentence_parts
+                    : marked
+                      ? parseMarkedErrorSentence(marked)
+                      : undefined;
+                const cleanWrong =
+                  ef.wrong_sentence?.trim() ||
+                  (marked ? stripErrorSentenceMarkup(marked) : '');
+                return {
+                  ...ef,
+                  id: ef.id || `ef-${idx + 1}`,
+                  wrong_sentence: cleanWrong,
+                  sentence_parts: parts,
+                  trap_hint_vi: ef.trap_hint_vi || ef.subtle_hint_vi || '',
+                  reference_answers: Array.isArray(ef.reference_answers)
+                    ? ef.reference_answers
+                    : [],
+                };
+              })
             : [],
           production_prompts: Array.isArray(rawPractice.production_prompts)
             ? rawPractice.production_prompts
@@ -467,6 +750,63 @@ export function parseQuickClinicInput(
       .join(':')
       .trim() ?? '';
 
+  // Optional Stage 3 lines:
+  // "Lỗi: [A: It is] in [B: the best interests] of [C: students to be given] more [D: career advice]. | Đáp án: C | Sửa: schools to give / universities to provide | Gợi ý: ... | Giải thích: ..."
+  const mdErrorFixes: ClinicErrorFixItem[] = lines
+    .filter((l) => /^(?:lỗi|error\s*fix|sửa\s*lỗi)\s*:/i.test(l))
+    .map((line, idx) => {
+      const body = line.split(':').slice(1).join(':').trim();
+      const chunks = body.split('|').map((s) => s.trim());
+      const markedSentence = chunks[0] ?? '';
+      let errorOption: ClinicErrorOptionKey = 'C';
+      let accepted: string[] = [];
+      let subtleHint = '';
+      let explanation = '';
+
+      for (const piece of chunks.slice(1)) {
+        if (/^(?:đáp án|lỗi|answer)\s*:/i.test(piece)) {
+          const ltr = piece.split(':').slice(1).join(':').trim().toUpperCase();
+          if (ltr === 'A' || ltr === 'B' || ltr === 'C' || ltr === 'D') {
+            errorOption = ltr;
+          }
+        } else if (/^(?:sửa|fix|thay)\s*:/i.test(piece)) {
+          accepted = piece
+            .split(':')
+            .slice(1)
+            .join(':')
+            .split('/')
+            .map((s) => s.trim())
+            .filter(Boolean);
+        } else if (/^(?:gợi ý|hint)\s*:/i.test(piece)) {
+          subtleHint = piece.split(':').slice(1).join(':').trim();
+        } else if (/^(?:giải thích|explain)\s*:/i.test(piece)) {
+          explanation = piece.split(':').slice(1).join(':').trim();
+        }
+      }
+
+      const parts = parseMarkedErrorSentence(markedSentence);
+      const wrongSentence = stripErrorSentenceMarkup(markedSentence);
+      const refAnswers =
+        parts.length > 0 && accepted[0]
+          ? [buildReconstructedErrorFixSentence(parts, errorOption, accepted[0])]
+          : [];
+
+      return {
+        id: `ef-md-${idx + 1}`,
+        wrong_sentence: wrongSentence,
+        marked_sentence: markedSentence,
+        sentence_parts: parts,
+        error_option: errorOption,
+        accepted_replacements: accepted,
+        subtle_hint_vi: subtleHint,
+        trap_hint_vi: subtleHint,
+        reference_answers: refAnswers,
+        explanation_vi:
+          explanation ||
+          `Sửa vị trí (${errorOption}) thành "${accepted[0] ?? ''}".`,
+      };
+    });
+
   if (!titleLine && !targetLine) {
     return {
       ok: false,
@@ -517,7 +857,7 @@ export function parseQuickClinicInput(
       practice_steps: {
         inline_choices: [],
         chunk_orderings: [],
-        error_fixes: [],
+        error_fixes: mdErrorFixes,
         production_prompts: [
           {
             id: 'prod-md-1',

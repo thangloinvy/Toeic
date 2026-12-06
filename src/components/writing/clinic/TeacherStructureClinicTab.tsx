@@ -3,6 +3,8 @@ import {
   AssignmentTrack,
   ClassMemberRecord,
   ClassRecord,
+  ClinicErrorFixItem,
+  ClinicErrorOptionKey,
   ClinicFormulaCard,
   ClinicPrefillDraft,
   ClinicProductionPrompt,
@@ -52,7 +54,13 @@ import {
   isoToDateTimeLocalInput,
   toIsoFromLocalInput,
 } from '../../../utils/dueDatePresets';
-import { parseQuickClinicInput } from '../../../utils/sentenceTrapValidator';
+import {
+  buildReconstructedErrorFixSentence,
+  parseMarkedErrorSentence,
+  parseQuickClinicInput,
+  serializeErrorSentenceParts,
+  stripErrorSentenceMarkup,
+} from '../../../utils/sentenceTrapValidator';
 import { formatDateVi } from '../../../utils/srs';
 import { ConfirmModal } from '../../ui/ConfirmModal';
 import { Modal } from '../../ui/Modal';
@@ -1310,6 +1318,267 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
             ) : null}
           </div>
 
+          {/* Stage 3: A/B/C/D Error Doctor Editor */}
+          <div className="rounded-2xl bg-rose-50/45 border border-rose-200 p-3.5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="text-xs font-extrabold text-rose-950">
+                  Chặng 3 · Bác sĩ Bắt bệnh (Chọn lỗi A/B/C/D &amp; Gõ cụm sửa)
+                </div>
+                <p className="text-[11px] text-rose-800 mt-0.5">
+                  Đánh dấu 4 vị trí ngay trong câu bằng cú pháp <code>[A: ...]</code> <code>[B: ...]</code> <code>[C: ...]</code> <code>[D: ...]</code> và nhập các cụm sửa đúng cách nhau bởi dấu <code>/</code>.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const newItem: ClinicErrorFixItem = {
+                    id: `ef-${Date.now().toString(36)}`,
+                    wrong_sentence: '',
+                    marked_sentence: '[A: ...] [B: ...] [C: ...] [D: ...].',
+                    sentence_parts: parseMarkedErrorSentence(
+                      '[A: ...] [B: ...] [C: ...] [D: ...].'
+                    ),
+                    error_option: 'C',
+                    accepted_replacements: [],
+                    subtle_hint_vi: '',
+                    trap_hint_vi: '',
+                    reference_answers: [],
+                    explanation_vi: '',
+                  };
+                  setDraft({
+                    ...draft,
+                    practice_steps: {
+                      ...draft.practice_steps,
+                      error_fixes: [...draft.practice_steps.error_fixes, newItem],
+                    },
+                  });
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-rose-200 text-[11px] font-bold text-rose-800 hover:bg-rose-100"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Thêm câu bệnh</span>
+              </button>
+            </div>
+
+            {draft.practice_steps.error_fixes.length === 0 ? (
+              <div className="text-xs text-slate-600 bg-white/80 rounded-xl border border-rose-100 p-3">
+                Chưa có câu bệnh nào cho Chặng 3. Bấm <b>+ Thêm câu bệnh</b> hoặc dùng mẫu A/B/C/D bên trên.
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {draft.practice_steps.error_fixes.map((ef, efIdx) => {
+                  const markupVal =
+                    ef.marked_sentence ??
+                    (ef.sentence_parts?.length
+                      ? serializeErrorSentenceParts(ef.sentence_parts)
+                      : ef.wrong_sentence);
+                  const parsedPreview = parseMarkedErrorSentence(markupVal).filter(
+                    (p) => Boolean(p.option)
+                  );
+
+                  const updateEf = (patch: Partial<ClinicErrorFixItem>) => {
+                    const nextFixes = draft.practice_steps.error_fixes.map((item, i) =>
+                      i === efIdx ? { ...item, ...patch } : item
+                    );
+                    setDraft({
+                      ...draft,
+                      practice_steps: {
+                        ...draft.practice_steps,
+                        error_fixes: nextFixes,
+                      },
+                    });
+                  };
+
+                  return (
+                    <div
+                      key={ef.id || `ef-edit-${efIdx}`}
+                      className="rounded-xl bg-white border border-rose-200/80 p-3 space-y-2"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-extrabold text-rose-900">
+                          Câu bệnh #{efIdx + 1}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const nextFixes = draft.practice_steps.error_fixes.filter(
+                              (_, i) => i !== efIdx
+                            );
+                            setDraft({
+                              ...draft,
+                              practice_steps: {
+                                ...draft.practice_steps,
+                                error_fixes: nextFixes,
+                              },
+                            });
+                          }}
+                          className="p-1 text-slate-400 hover:text-rose-600 rounded"
+                          title="Xóa câu này"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                          Câu có đánh dấu [A: ...] [B: ...] [C: ...] [D: ...]
+                        </label>
+                        <input
+                          type="text"
+                          value={markupVal}
+                          onChange={(e) => {
+                            const nextMarkup = e.target.value;
+                            const nextParts = parseMarkedErrorSentence(nextMarkup);
+                            const nextWrong = stripErrorSentenceMarkup(nextMarkup);
+                            const firstAccepted = ef.accepted_replacements?.[0] ?? '';
+                            const errOpt = ef.error_option ?? 'C';
+                            updateEf({
+                              marked_sentence: nextMarkup,
+                              sentence_parts: nextParts,
+                              wrong_sentence: nextWrong,
+                              reference_answers:
+                                nextParts.length > 0 && firstAccepted
+                                  ? [
+                                      buildReconstructedErrorFixSentence(
+                                        nextParts,
+                                        errOpt,
+                                        firstAccepted
+                                      ),
+                                    ]
+                                  : ef.reference_answers,
+                            });
+                          }}
+                          placeholder="[A: It is] in [B: the best interests] of [C: students to be given] more [D: career advice]."
+                          className="w-full px-3 py-1.5 rounded-lg border border-slate-200 text-xs bg-white font-mono"
+                        />
+                        {parsedPreview.length > 0 ? (
+                          <div className="flex flex-wrap gap-1.5 mt-1.5">
+                            {parsedPreview.map((p) => (
+                              <span
+                                key={`${ef.id}-pv-${p.option}`}
+                                className={`px-2 py-0.5 rounded text-[10.5px] font-semibold border ${
+                                  ef.error_option === p.option
+                                    ? 'bg-rose-50 border-rose-300 text-rose-800'
+                                    : 'bg-slate-50 border-slate-200 text-slate-700'
+                                }`}
+                              >
+                                <b>{p.option}:</b> {p.text}
+                              </span>
+                            ))}
+                          </div>
+                        ) : null}
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                        <div className="sm:col-span-3">
+                          <label className="block text-[11px] font-bold text-rose-800 mb-1">
+                            Vị trí chứa lỗi *
+                          </label>
+                          <select
+                            value={ef.error_option ?? 'C'}
+                            onChange={(e) => {
+                              const nextOpt = e.target.value as ClinicErrorOptionKey;
+                              const nextParts = parseMarkedErrorSentence(markupVal);
+                              const firstAccepted = ef.accepted_replacements?.[0] ?? '';
+                              updateEf({
+                                error_option: nextOpt,
+                                reference_answers:
+                                  nextParts.length > 0 && firstAccepted
+                                    ? [
+                                        buildReconstructedErrorFixSentence(
+                                          nextParts,
+                                          nextOpt,
+                                          firstAccepted
+                                        ),
+                                      ]
+                                    : ef.reference_answers,
+                              });
+                            }}
+                            className="w-full px-2.5 py-1.5 rounded-lg border border-rose-200 text-xs bg-white font-bold text-slate-900"
+                          >
+                            <option value="A">Đáp án lỗi: A</option>
+                            <option value="B">Đáp án lỗi: B</option>
+                            <option value="C">Đáp án lỗi: C</option>
+                            <option value="D">Đáp án lỗi: D</option>
+                          </select>
+                        </div>
+
+                        <div className="sm:col-span-9">
+                          <label className="block text-[11px] font-bold text-emerald-800 mb-1">
+                            Các cụm sửa được chấp nhận (cách nhau bằng dấu <code>/</code>)
+                          </label>
+                          <input
+                            type="text"
+                            value={(ef.accepted_replacements ?? []).join(' / ')}
+                            onChange={(e) => {
+                              const list = e.target.value
+                                .split('/')
+                                .map((s) => s.trim())
+                                .filter(Boolean);
+                              const nextParts = parseMarkedErrorSentence(markupVal);
+                              const errOpt = ef.error_option ?? 'C';
+                              updateEf({
+                                accepted_replacements: list,
+                                reference_answers:
+                                  nextParts.length > 0 && list[0]
+                                    ? [
+                                        buildReconstructedErrorFixSentence(
+                                          nextParts,
+                                          errOpt,
+                                          list[0]
+                                        ),
+                                      ]
+                                    : ef.reference_answers,
+                              });
+                            }}
+                            placeholder="schools to give / schools to give students / universities to provide"
+                            className="w-full px-3 py-1.5 rounded-lg border border-emerald-200 text-xs bg-white"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <div>
+                          <label className="block text-[11px] font-bold text-amber-800 mb-1">
+                            Gợi ý tư duy ẩn (Không lộ vị trí A–D hay đáp án)
+                          </label>
+                          <input
+                            type="text"
+                            value={ef.subtle_hint_vi ?? ef.trap_hint_vi ?? ''}
+                            onChange={(e) =>
+                              updateEf({
+                                subtle_hint_vi: e.target.value,
+                                trap_hint_vi: e.target.value,
+                              })
+                            }
+                            placeholder="Hãy kiểm tra chủ thể sau 'of' đang ở thể chủ động hay bị động..."
+                            className="w-full px-3 py-1.5 rounded-lg border border-amber-200 text-xs bg-white"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                            Giải thích sau khi HS làm xong
+                          </label>
+                          <input
+                            type="text"
+                            value={ef.explanation_vi}
+                            onChange={(e) =>
+                              updateEf({ explanation_vi: e.target.value })
+                            }
+                            placeholder="Giải thích ngắn gọn bản chất lỗi..."
+                            className="w-full px-3 py-1.5 rounded-lg border border-slate-200 text-xs bg-white"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
           {/* Stage 4 first production prompt + Trap rules */}
           <div className="rounded-2xl bg-amber-50/50 border border-amber-200 p-3.5 space-y-2.5">
             <div className="text-xs font-extrabold text-amber-900">
@@ -1549,6 +1818,15 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
               <Copy className="w-3.5 h-3.5" />
               <span>Copy Prompt AI mẫu</span>
             </button>
+          </div>
+
+          <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 text-[11.5px] text-slate-700 space-y-1">
+            <div className="font-bold text-slate-900">
+              Cú pháp soạn nhanh Chặng 3 (Markdown 1 dòng):
+            </div>
+            <div className="font-mono text-[11px] text-indigo-900 bg-white border border-slate-200 rounded-lg p-2 overflow-x-auto whitespace-nowrap">
+              Lỗi: [A: It is] in [B: the best interests] of [C: students to be given] more [D: career advice]. | Đáp án: C | Sửa: schools to give / universities to provide | Gợi ý: Kiểm tra thể chủ động sau &apos;of&apos;. | Giải thích: Sau &apos;of&apos; dùng chủ thể + to V chủ động.
+            </div>
           </div>
 
           <textarea

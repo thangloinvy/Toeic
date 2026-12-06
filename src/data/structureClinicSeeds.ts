@@ -1,8 +1,14 @@
 import type {
   ClinicConceptPoolQuestion,
+  ClinicErrorFixItem,
+  ClinicPracticeSteps,
   ClinicTheoryGuide,
   UpsertStructureClinicInput,
 } from '../types';
+import {
+  isInteractiveErrorFixItem,
+  parseMarkedErrorSentence,
+} from '../utils/sentenceTrapValidator';
 
 export const SEED_IN_THE_BEST_INTERESTS_OF: UpsertStructureClinicInput = {
   title: 'Phòng khám Cấu trúc #01 · be in the (best) interests of',
@@ -543,43 +549,126 @@ export const SEED_IN_THE_BEST_INTERESTS_OF: UpsertStructureClinicInput = {
       {
         id: 'ef-1',
         wrong_sentence:
-          'It is in the interest of students to be given more practical career advice.',
+          'It is in the best interests of students to be given more practical career advice.',
+        marked_sentence:
+          '[A: It is] in [B: the best interests] of [C: students to be given] more [D: practical career advice].',
+        sentence_parts: parseMarkedErrorSentence(
+          '[A: It is] in [B: the best interests] of [C: students to be given] more [D: practical career advice].'
+        ),
+        error_option: 'C',
+        accepted_replacements: [
+          'schools to give',
+          'schools to give students',
+          'schools to provide',
+          'schools to provide students',
+          'schools to offer',
+          'schools to offer students',
+          'universities to give',
+          'universities to give students',
+          'universities to provide',
+          'universities to provide students',
+          'teachers to give',
+          'teachers to give students',
+          'teachers to provide',
+          'teachers to offer',
+          'educators to give',
+          'educators to provide',
+        ],
+        replacement_regex:
+          '^(?:the\\s+)?(?:schools?|universities|university|colleges?|teachers?|educators?|institutions?|counselors?|mentors?|parents?|companies|employers?)\\s+to\\s+(?:give|provide|offer)(?:\\s+(?:students|them))?$',
+        distractor_notes: {
+          A: 'Phần (A) "It is" là chủ ngữ giả chuẩn xác mở đầu Mẫu 1.',
+          B: 'Phần (B) "the best interests" đã dùng số nhiều "interests" đi sau "in" là hoàn toàn chuẩn.',
+          D: 'Phần (D) "practical career advice" là cụm danh từ không đếm được chuẩn xác (advice không có -s).',
+        },
+        subtle_hint_vi:
+          "Hãy kiểm tra động từ sau 'of [Ai đó]' đang ở dạng chủ động hay bị động dịch từng chữ từ tiếng Việt.",
         trap_hint_vi:
-          'Bẫy bị động gượng ("students to be given"). Hãy đổi thành "schools to give..." (Mẫu 1) hoặc đưa "Giving..." lên đầu câu (Mẫu 2).',
+          "Hãy kiểm tra động từ sau 'of [Ai đó]' đang ở dạng chủ động hay bị động dịch từng chữ từ tiếng Việt.",
         reference_answers: [
           'It is in the best interests of schools to give students more practical career advice.',
-          'Giving students more practical career advice is in the best interests of students.',
-          'Offering students more practical career advice is in their best interests.',
+          'It is in the best interests of universities to provide students more practical career advice.',
         ],
         explanation_vi:
-          'Khi chuyển sang chủ động ("schools to give...") hoặc đưa V-ing làm chủ ngữ ("Giving ... is in the best interests of..."), câu hết hoàn toàn cảm giác dịch từng chữ.',
+          'Sau "of" trong Mẫu 1 phải là chủ thể chủ động thực hiện hành động ("schools to give / provide..."), tránh dịch bị động gượng kiểu "students to be given".',
       },
       {
         id: 'ef-2',
         wrong_sentence:
-          'It is in the interest of public health is beneficial for city residents.',
+          'It is in the best interests of the government is beneficial to invest heavily in public education.',
+        marked_sentence:
+          '[A: It is] in [B: the best interests] of [C: the government] [D: is beneficial to invest] heavily in public education.',
+        sentence_parts: parseMarkedErrorSentence(
+          '[A: It is] in [B: the best interests] of [C: the government] [D: is beneficial to invest] heavily in public education.'
+        ),
+        error_option: 'D',
+        accepted_replacements: ['to invest'],
+        distractor_notes: {
+          A: 'Phần (A) "It is" là động từ chính duy nhất hợp lệ cho chủ ngữ giả đầu câu.',
+          B: 'Phần (B) "the best interests" đúng chuẩn ngữ pháp số nhiều và collocation.',
+          C: 'Phần (C) "the government" là chủ thể có quyền quyết định đầu tư giáo dục, đặt sau "of" rất chuẩn.',
+        },
+        subtle_hint_vi:
+          "Đầu câu đã có 'It is in the best interests of...' rồi — hãy tìm chỗ bị dư thêm động từ chính và lặp lại nghĩa 'có lợi'.",
         trap_hint_vi:
-          'Bẫy kép: Dư 2 động từ "is ... is" + lặp nghĩa "is beneficial for". Hãy chọn Mẫu 1 (city councils to improve...) hoặc Mẫu 2 (Improving...).',
+          "Đầu câu đã có 'It is in the best interests of...' rồi — hãy tìm chỗ bị dư thêm động từ chính và lặp lại nghĩa 'có lợi'.",
         reference_answers: [
-          'It is in the best interests of city residents to protect public health.',
-          'Protecting public health is in the best interests of city residents.',
-          'It is in the best interests of the government to invest in public health for city residents.',
+          'It is in the best interests of the government to invest heavily in public education.',
         ],
         explanation_vi:
-          'Đã bỏ "is beneficial for" để hết lặp nghĩa và giữ đúng 1 động từ chính duy nhất.',
+          'Cụm "be in the best interests of" đã mang nghĩa "có lợi cho", nên không bao giờ gắn thêm "is beneficial" (vừa lặp nghĩa vừa thừa động từ chính "is ... is"); chỉ dùng "to invest".',
       },
       {
         id: 'ef-3',
         wrong_sentence:
-          'In the interest of road safety is all drivers must wear seatbelts.',
+          'Offering flexible working hours it is in the best interests of both companies and working parents.',
+        marked_sentence:
+          '[A: Offering] flexible working hours [B: it is in] [C: the best interests] of [D: both companies and working parents].',
+        sentence_parts: parseMarkedErrorSentence(
+          '[A: Offering] flexible working hours [B: it is in] [C: the best interests] of [D: both companies and working parents].'
+        ),
+        error_option: 'B',
+        accepted_replacements: ['is in'],
+        distractor_notes: {
+          A: 'Phần (A) "Offering" là danh động từ (V-ing) mở đầu cụm chủ ngữ rất tự nhiên cho Mẫu 2.',
+          C: 'Phần (C) "the best interests" dùng đúng dạng số nhiều chuẩn học thuật.',
+          D: 'Phần (D) "both companies and working parents" là đối tượng hưởng lợi đúng nghĩa sau "of".',
+        },
+        subtle_hint_vi:
+          'Khi cụm V-ing đứng đầu câu đã đóng vai trò làm chủ ngữ chính, hãy kiểm tra xem có từ nào bị lặp vai trò chủ ngữ không.',
         trap_hint_vi:
-          'Mẫu 3 là cụm trạng ngữ đầu câu, KHÔNG có động từ "is" ở giữa — chỉ cần dùng dấu phẩy (,) ngăn cách trước "all drivers..."!',
+          'Khi cụm V-ing đứng đầu câu đã đóng vai trò làm chủ ngữ chính, hãy kiểm tra xem có từ nào bị lặp vai trò chủ ngữ không.',
         reference_answers: [
-          'In the interest of road safety, all drivers must wear seatbelts.',
-          'In the interests of road safety, all drivers must wear seatbelts.',
+          'Offering flexible working hours is in the best interests of both companies and working parents.',
         ],
         explanation_vi:
-          'Với Mẫu 3: "In the interest(s) of [Danh từ], [Mệnh đề chính S + V]" -> bỏ "is" và thay bằng dấu phẩy.',
+          'Khi đưa cụm V-ing "Offering flexible working hours" lên làm chủ ngữ (Mẫu 2), ta nối thẳng với động từ "is in" — tuyệt đối không chèn thêm chủ ngữ giả "it".',
+      },
+      {
+        id: 'ef-4',
+        wrong_sentence:
+          'It is in the interest of road safety, the authorities should impose stricter fines on drunk drivers.',
+        marked_sentence:
+          '[A: It is in] the interest of [B: road safety,] the authorities [C: should impose] stricter fines on [D: drunk drivers].',
+        sentence_parts: parseMarkedErrorSentence(
+          '[A: It is in] the interest of [B: road safety,] the authorities [C: should impose] stricter fines on [D: drunk drivers].'
+        ),
+        error_option: 'A',
+        accepted_replacements: ['In'],
+        distractor_notes: {
+          B: 'Phần (B) "road safety," là danh từ mục tiêu chung đi kèm dấu phẩy tách mệnh đề chính — đúng chuẩn Mẫu 3.',
+          C: 'Phần (C) "should impose" là động từ khuyết thiếu + V nguyên mẫu chuẩn xác cho "the authorities".',
+          D: 'Phần (D) "drunk drivers" là tân ngữ đúng tự nhiên sau giới từ "impose ... on".',
+        },
+        subtle_hint_vi:
+          'Phía sau dấu phẩy đã có một mệnh đề hoàn chỉnh (S + should impose...) — đầu câu ở đây là cụm giới từ chỉ mục đích chứ không phải mẫu câu chủ ngữ giả.',
+        trap_hint_vi:
+          'Phía sau dấu phẩy đã có một mệnh đề hoàn chỉnh (S + should impose...) — đầu câu ở đây là cụm giới từ chỉ mục đích chứ không phải mẫu câu chủ ngữ giả.',
+        reference_answers: [
+          'In the interest of road safety, the authorities should impose stricter fines on drunk drivers.',
+        ],
+        explanation_vi:
+          'Vì vế sau dấu phẩy đã có S + V hoàn chỉnh ("the authorities should impose..."), đầu câu phải là cụm trạng ngữ giới từ "In the interest of road safety," chứ không dùng mệnh đề "It is in...".',
       },
     ],
     production_prompts: [
@@ -723,8 +812,15 @@ Yêu cầu trả về DUY NHẤT 1 khối JSON hợp lệ đúng cấu trúc sau
       {
         "id": "ef1",
         "wrong_sentence": "...",
-        "trap_hint_vi": "...",
-        "reference_answers": ["..."],
+        "marked_sentence": "[A: ...] ... [B: ...] ... [C: ...] ... [D: ...].",
+        "error_option": "C",
+        "accepted_replacements": ["cum sua chuan 1", "cum sua chuan 2"],
+        "distractor_notes": {
+          "A": "Phần (A) đúng vì...",
+          "B": "Phần (B) đúng vì...",
+          "D": "Phần (D) đúng vì..."
+        },
+        "subtle_hint_vi": "[Gợi ý tư duy ẩn — TUYỆT ĐỐI KHÔNG lộ vị trí A/B/C/D hay từ đáp án]",
         "explanation_vi": "..."
       }
     ],
@@ -810,4 +906,26 @@ export function resolveConceptCheckPoolForClinic(clinic: {
     ),
     theory_section_hint: 'xray_mistakes',
   }));
+}
+
+/**
+ * Resolves Stage 3 (Error Doctor) items:
+ * Automatically upgrades legacy Supabase clinics lacking A/B/C/D spot-the-error
+ * fields when their target_structure matches a curated seed.
+ */
+export function resolveErrorFixesForClinic(clinic: {
+  target_structure: string;
+  practice_steps: ClinicPracticeSteps;
+}): ClinicErrorFixItem[] {
+  const stored = clinic.practice_steps?.error_fixes ?? [];
+  if (stored.some((item) => isInteractiveErrorFixItem(item))) {
+    return stored;
+  }
+
+  const matchedSeed = findMatchingSeedForClinic(clinic.target_structure);
+  if (matchedSeed?.practice_steps.error_fixes?.length) {
+    return matchedSeed.practice_steps.error_fixes;
+  }
+
+  return stored;
 }
