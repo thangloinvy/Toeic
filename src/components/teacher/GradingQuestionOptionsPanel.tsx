@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   BookOpen,
@@ -26,6 +26,7 @@ import {
   ToeicPart,
 } from '../../types';
 import {
+  extractCleanPedagogicalExplanation,
   isPlaceholderListeningQuestionText,
   isPlaceholderOptionText,
   parsePart1Script,
@@ -196,9 +197,20 @@ export const GradingQuestionOptionsPanel: React.FC<
   );
   const [savingAudioUrl, setSavingAudioUrl] = useState(false);
 
+  const scriptTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+
   useEffect(() => {
     setScriptDraft(audioScript?.trim() || resolvedScript.trim() || '');
   }, [audioScript, resolvedScript]);
+
+  useEffect(() => {
+    if (!editingScript) return;
+    const el = scriptTextareaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    const minH = part === 2 ? 96 : 132;
+    el.style.height = `${Math.max(el.scrollHeight, minH)}px`;
+  }, [editingScript, scriptDraft, part]);
 
   useEffect(() => {
     setAudioUrlDraft(isRealHttpAudioUrl(audioUrl) ? String(audioUrl).trim() : '');
@@ -293,16 +305,14 @@ export const GradingQuestionOptionsPanel: React.FC<
 
   // Combine teacher notes / explanation cleanly without truncating or repeating raw script verbatim
   const pedagogicalNote = useMemo(() => {
-    const parts: string[] = [];
-    if (parsedPart2?.scriptTeacherNote) {
-      parts.push(parsedPart2.scriptTeacherNote);
-    }
-    const cleanExp = (explanation ?? '').trim();
-    if (cleanExp && cleanExp !== cleanScript) {
-      parts.push(cleanExp);
-    }
-    return parts.join('\n').trim();
-  }, [parsedPart2, explanation, cleanScript]);
+    return extractCleanPedagogicalExplanation({
+      explanation,
+      resolvedScript: cleanScript,
+      part,
+      parsedPart2,
+      parsedPart1,
+    });
+  }, [explanation, cleanScript, part, parsedPart2, parsedPart1]);
 
   const hasLongContextDrawer =
     Boolean(passageText?.trim()) ||
@@ -693,6 +703,7 @@ export const GradingQuestionOptionsPanel: React.FC<
                 </label>
               </div>
               <textarea
+                ref={scriptTextareaRef}
                 rows={part === 2 ? 4 : 6}
                 value={scriptDraft}
                 onChange={(e) => setScriptDraft(e.target.value)}
@@ -701,7 +712,7 @@ export const GradingQuestionOptionsPanel: React.FC<
                     ? "Would you like coffee or tea?\n(A) Yes, please.\n(B) The tea is hot.\n(C) I'm trying to avoid sugar. | Câu hỏi lựa chọn trả lời gián tiếp"
                     : 'Dán hoặc chỉnh sửa Audio Script của câu này...'
                 }
-                className="w-full px-3 py-2 text-xs sm:text-sm bg-[var(--ux-page)] border border-[var(--ux-line-2)] rounded-xl focus:outline-none focus:ring-2 focus:ring-[var(--ux-accent)] leading-relaxed"
+                className="w-full px-3 py-2 text-xs sm:text-sm bg-[var(--ux-page)] border border-[var(--ux-line-2)] rounded-xl focus:outline-none focus:ring-2 focus:ring-[var(--ux-accent)] leading-relaxed resize-none overflow-hidden"
               />
               <div className="flex flex-wrap items-center justify-end gap-2">
                 <button

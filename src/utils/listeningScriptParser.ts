@@ -49,6 +49,7 @@ export interface ParsedPart2Script {
   promptType: Part2PromptType;
   responses: Partial<Record<'A' | 'B' | 'C', string>>;
   optionNotes?: Partial<Record<'A' | 'B' | 'C', string>>;
+  generalNote?: string;
   scriptTeacherNote?: string;
   scriptCompleteness: 'full' | 'partial';
 }
@@ -69,6 +70,14 @@ const SPEAKER_PREFIX_RE =
 const SPEAKER_INLINE_RE =
   /(?:^|[\n\r]+|\s+)(M-(?:Au|Br|Cn|Am|US|UK|Ca)|W-(?:Au|Br|Cn|Am|US|UK|Ca)|M[1-9]|W[1-9]|Man|Woman|Male|Female|Speaker\s*\d+|Narrator)\s*:\s*/gi;
 
+const SCRIPT_HEADER_RE =
+  /^(?:\[?\b(?:audio\s*)?(?:transcript|script)\b\]?\s*:\s*)/i;
+
+const SUMMARY_OR_NOTE_LINE_RE =
+  /^(?:[→➜➔▶►✓✔✅💡⭐📌📝]|->|=>|(?:Đáp\s*án|Key|Answer|Giải\s*thích|Ghi\s*chú|Lưu\s*ý|Bẫy|Paraphrase|Tạm\s*dịch|Dịch|Nhận\s*xét|Phân\s*tích)\b\s*(?:[:：\-–—]|$))/i;
+
+const INLINE_ARROW_RE = /(?:→|->|=>|➜|➔)/;
+
 export function isPlaceholderOptionText(text?: string | null): boolean {
   const clean = (text ?? '').trim();
   if (!clean) return true;
@@ -83,7 +92,7 @@ export function isPlaceholderListeningQuestionText(text?: string | null): boolea
   const clean = (text ?? '').trim();
   if (!clean) return true;
   if (/^\[?\s*listening\s+part\s*[1-4]\s*\]?/i.test(clean)) return true;
-  if (/nghe\s+audio\s+.+chọn\s+đáp\s+án\s+đúng/i.test(clean)) return true;
+  if (/nghe\s+audio\s+.+chọn\s+đáp\s*án\s+đúng/i.test(clean)) return true;
   if (/^(?:question|q|câu)\s*\d{0,3}[.:)?!]*$/i.test(clean)) return true;
   if (/^part\s*[1-4]\s*(?:question|câu\s*hỏi)?[.:)?!]*$/i.test(clean)) return true;
   if (/^(?:mark your answer|select the best response|listen to the)/i.test(clean)) {
@@ -92,19 +101,55 @@ export function isPlaceholderListeningQuestionText(text?: string | null): boolea
   return false;
 }
 
+/**
+ * Tách nội dung tiếng Anh và ghi chú sau dấu `|` hoặc `//` (bỏ qua http://, https://)
+ * TRƯỚC khi quét mốc phương án để bảo vệ mọi ký hiệu (A)(B)(C) trong lời bình tiếng Việt.
+ */
 export function splitPipeTeacherNote(raw: string): {
   englishText: string;
   teacherNote: string;
 } {
   const trimmed = (raw ?? '').trim();
   if (!trimmed) return { englishText: '', teacherNote: '' };
+
   const pipeIdx = trimmed.indexOf('|');
-  if (pipeIdx < 0) {
+  // Find ` //` or `//` not preceded by `http:` / `https:` / `tts:`
+  let slashIdx = -1;
+  const slashRe = /(?<!:)\/\//g;
+  const sm = slashRe.exec(trimmed);
+  if (sm) slashIdx = sm.index;
+
+  let splitIdx = -1;
+  let sepLen = 1;
+  if (pipeIdx >= 0 && (slashIdx < 0 || pipeIdx <= slashIdx)) {
+    splitIdx = pipeIdx;
+    sepLen = 1;
+  } else if (slashIdx >= 0) {
+    splitIdx = slashIdx;
+    sepLen = 2;
+  }
+
+  if (splitIdx < 0) {
     return { englishText: trimmed, teacherNote: '' };
   }
+
   return {
-    englishText: trimmed.slice(0, pipeIdx).trim(),
-    teacherNote: trimmed.slice(pipeIdx + 1).trim(),
+    englishText: trimmed.slice(0, splitIdx).trim(),
+    teacherNote: trimmed.slice(splitIdx + sepLen).trim(),
+  };
+}
+
+function splitInlineArrow(line: string): {
+  contentPart: string;
+  arrowNotePart: string;
+} {
+  const m = INLINE_ARROW_RE.exec(line);
+  if (!m || m.index === undefined) {
+    return { contentPart: line.trim(), arrowNotePart: '' };
+  }
+  return {
+    contentPart: line.slice(0, m.index).trim(),
+    arrowNotePart: line.slice(m.index).trim(),
   };
 }
 
@@ -162,14 +207,12 @@ function findOptionMarkers<T extends 'A' | 'B' | 'C' | 'D'>(
     const end = markerRe.lastIndex;
     const afterChar = text[end] ?? '';
 
-    // For unparenthesized "A." / "B:" / "C)" require whitespace or end of string unless preceded by newline
     if (m[4]) {
       const hasSpaceAfter = !afterChar || /\s/.test(afterChar);
       const isAtLineStart = m.index === 0 || m[1] === '\n' || m[1] === '\r';
       if (!hasSpaceAfter && !(punct === ':' && isAtLineStart)) {
         continue;
       }
-      // Guard against mid-sentence false positives like "Grade A." or "Plan B." unless after line break / prompt punctuation
       const beforeSlice = text.slice(Math.max(0, markerStart - 16), markerStart);
       if (
         !isAtLineStart &&
@@ -192,24 +235,380 @@ function findOptionMarkers<T extends 'A' | 'B' | 'C' | 'D'>(
   return hits;
 }
 
+/**
+ * Filter hits to a strictly ascending sequence (e.g. A -> B -> C or A -> B -> C -> D)
+ * without repeating an already-collected option.
+ */
+function pickAscendingMarkers<T extends 'A' | 'B' | 'C' | 'D'>(
+  hits: Array<{ option: T; matchStart: number; markerStart: number; end: number }>,
+  allowedLetters: readonly T[],
+  alreadyCollected: Partial<Record<T, string>>
+): Array<{ option: T; matchStart: number; markerStart: number; end: number }> {
+  const orderMap = new Map<T, number>();
+  allowedLetters.forEach((l, idx) => orderMap.set(l, idx));
+
+  let maxSeenIdx = -1;
+  for (const l of allowedLetters) {
+    if (alreadyCollected[l]) {
+      maxSeenIdx = Math.max(maxSeenIdx, orderMap.get(l) ?? -1);
+    }
+  }
+
+  const out: Array<{ option: T; matchStart: number; markerStart: number; end: number }> = [];
+  for (const h of hits) {
+    const idx = orderMap.get(h.option);
+    if (idx === undefined) continue;
+    if (alreadyCollected[h.option]) continue;
+    if (idx > maxSeenIdx) {
+      out.push(h);
+      maxSeenIdx = idx;
+    }
+  }
+  return out;
+}
+
+function normalizeEchoComparable(raw: string): string {
+  return (raw ?? '')
+    .trim()
+    .replace(/^(?:[→➜➔▶►✓✔✅💡⭐📌📝\-•*]|\->|=>)+\s*/g, '')
+    .replace(/^(?:Đáp\s*án|Key|Answer)\s*[:：\-–—]?\s*/i, '')
+    .replace(/^(?:\([A-D]\)|\[[A-D]\]|[A-D][.):])\s*/i, '')
+    .replace(/^["'“”]+|["'“”]+$/g, '')
+    .replace(/[.!?,\s]+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
+function splitCommentarySegments(rawLine: string): string[] {
+  const cleaned = (rawLine ?? '')
+    .trim()
+    .replace(/^(?:[→➜➔▶►✓✔✅💡⭐📌📝\-•*]|\->|=>)+\s*/g, '')
+    .trim();
+  if (!cleaned) return [];
+
+  const segments: string[] = [];
+  let rest = cleaned;
+  while (rest.length > 0) {
+    const { englishText, teacherNote } = splitPipeTeacherNote(rest);
+    if (englishText) segments.push(englishText);
+    if (!teacherNote) break;
+    rest = teacherNote;
+  }
+  return segments;
+}
+
+function detectTargetedOptionInComment<T extends 'A' | 'B' | 'C' | 'D'>(
+  segment: string,
+  allowedLetters: readonly T[]
+): T | null {
+  const clean = segment.trim();
+  const group = allowedLetters.join('');
+  // 1. Explicit trap/elimination phrasing referring to a specific option: "Bẫy (C) ...", "Loại (B) ..."
+  const trapRe = new RegExp(
+    `^(?:bẫy|loại|nhiễu|sai|chọn\\s*nhầm|phương\\s*án|lựa\\s*chọn|đáp\\s*án)\\s*[\\(\\[]?([${group}])[\\)\\]]?(?=[\\s:.,—–\\-]|$)`,
+    'i'
+  );
+  const tm = clean.match(trapRe);
+  if (tm?.[1]) {
+    return tm[1].toUpperCase() as T;
+  }
+
+  // 2. Bracketed letter explicitly followed by trap/note punctuation or keyword: "(C): ...", "(B) - bẫy ..."
+  const leadRe = new RegExp(
+    `^[\\(\\[]([${group}])[\\)\\]]\\s*(?:[:\\-–—]|bẫy|sai|loại|nhiễu|lặp|đồng\\s*âm|cận\\s*âm|lệch|dịch|nói\\s*lái)`,
+    'i'
+  );
+  const lm = clean.match(leadRe);
+  if (lm?.[1]) {
+    return lm[1].toUpperCase() as T;
+  }
+
+  return null;
+}
+
+interface StructuredParseResult<T extends 'A' | 'B' | 'C' | 'D'> {
+  stemText: string;
+  options: Partial<Record<T, string>>;
+  optionNotes: Partial<Record<T, string>>;
+  generalNotes: string[];
+}
+
+/**
+ * State-machine line-by-line parser:
+ * 1. Isolates footer/summary/arrow commentary lines first (`→`, `->`, `=>`, `Đáp án`, `Bẫy`, ...)
+ * 2. Splits inline arrows mid-line (`(C) ... → (A) ... | Bẫy (C)...`)
+ * 3. Strips `|` and `//` notes BEFORE scanning `(A)/(B)/(C)/(D)` markers
+ * 4. Collects options in strictly ascending order; repeated `(A)` after A/B/C are collected is treated as summary/footer
+ */
+function parseStructuredOptions<T extends 'A' | 'B' | 'C' | 'D'>(
+  rawScript: string,
+  allowedLetters: readonly T[]
+): StructuredParseResult<T> {
+  const normalized = (rawScript ?? '')
+    .replace(/\r\n/g, '\n')
+    .replace(SCRIPT_HEADER_RE, '')
+    .trim();
+
+  if (!normalized) {
+    return {
+      stemText: '',
+      options: {},
+      optionNotes: {},
+      generalNotes: [],
+    };
+  }
+
+  const lines = normalized.split('\n');
+  let phase: 'stem' | 'options' | 'footer' = 'stem';
+  const stemLines: string[] = [];
+  const options: Partial<Record<T, string>> = {};
+  const optionNotes: Partial<Record<T, string>> = {};
+  const summaryLines: string[] = [];
+  const rawInlineNotes: Array<{ sourceOption: T; note: string }> = [];
+  let lastCollectedOption: T | null = null;
+
+  const isAllCollected = (): boolean =>
+    allowedLetters.every((l) => Boolean(options[l]));
+
+  const lineStartOptRe = new RegExp(
+    `^(?:[-•*]\\s*)?(?:\\*{1,2})?(?:${SPEAKER_PREFIX_RE.source})?(?:\\(([${allowedLetters.join('')}])\\)|\\[([${allowedLetters.join('')}])\\]|([${allowedLetters.join('')}])\\s*[.):])`,
+    'i'
+  );
+
+  for (const rawLine of lines) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) continue;
+
+    // 1. Explicit footer / summary / arrow / Vietnamese note line
+    if (SUMMARY_OR_NOTE_LINE_RE.test(trimmed)) {
+      summaryLines.push(trimmed);
+      if (lastCollectedOption) phase = 'footer';
+      continue;
+    }
+
+    // 2. If already in footer phase after collecting all options, preserve as summary commentary
+    if (phase === 'footer') {
+      summaryLines.push(trimmed);
+      continue;
+    }
+
+    // 3. Split inline arrow first (e.g., "(C) Can I replace the sign? → (A) ...")
+    const { contentPart, arrowNotePart } = splitInlineArrow(trimmed);
+    if (arrowNotePart) {
+      summaryLines.push(arrowNotePart);
+    }
+    if (!contentPart) {
+      if (lastCollectedOption) phase = 'footer';
+      continue;
+    }
+
+    // 4. Split `|` / `//` note BEFORE scanning option markers so `(A)(B)(C)` inside notes are protected
+    const { englishText: contentBeforePipe, teacherNote: linePipeNote } =
+      splitPipeTeacherNote(contentPart);
+
+    const startOptMatch = contentBeforePipe.match(lineStartOptRe);
+    const startOptLetter = (
+      startOptMatch?.[1] ||
+      startOptMatch?.[2] ||
+      startOptMatch?.[3] ||
+      ''
+    ).toUpperCase() as T | '';
+
+    // Repeated `(A)` after options are already collected is a summary line (e.g. missing `→` prefix)
+    if (
+      startOptLetter &&
+      options[startOptLetter] &&
+      (isAllCollected() || Object.keys(options).length >= 2)
+    ) {
+      summaryLines.push(contentPart);
+      phase = 'footer';
+      continue;
+    }
+
+    // Scan option markers inside `contentBeforePipe` ONLY
+    const rawHits = findOptionMarkers(contentBeforePipe, allowedLetters);
+    const ascendingHits = pickAscendingMarkers(rawHits, allowedLetters, options);
+
+    // Guard single-line inline format: "Question? (A) Opt1 (B) Opt2 (C) Opt3 | Note"
+    const isLineStartOption = Boolean(startOptLetter && ascendingHits.length > 0 && ascendingHits[0].option === startOptLetter);
+    const isSingleLineWithEmbeddedOptions =
+      phase === 'stem' &&
+      !isLineStartOption &&
+      ascendingHits.length >= 2 &&
+      ascendingHits[0].option === 'A';
+
+    if (isLineStartOption || isSingleLineWithEmbeddedOptions) {
+      if (isSingleLineWithEmbeddedOptions) {
+        const stemChunk = stripSpeakerAndNumberPrefix(
+          contentBeforePipe.slice(0, ascendingHits[0].matchStart)
+        )
+          .replace(/\s+/g, ' ')
+          .trim();
+        if (stemChunk) stemLines.push(stemChunk);
+      }
+
+      phase = 'options';
+      for (let i = 0; i < ascendingHits.length; i++) {
+        const cur = ascendingHits[i];
+        const nextStart =
+          i + 1 < ascendingHits.length
+            ? ascendingHits[i + 1].matchStart
+            : contentBeforePipe.length;
+        const body = stripSpeakerAndNumberPrefix(
+          contentBeforePipe.slice(cur.end, nextStart)
+        )
+          .replace(/\s+/g, ' ')
+          .trim();
+        if (body && !isPlaceholderOptionText(body) && !options[cur.option]) {
+          options[cur.option] = body;
+          lastCollectedOption = cur.option;
+        }
+      }
+
+      if (linePipeNote) {
+        if (ascendingHits.length === 1) {
+          rawInlineNotes.push({
+            sourceOption: ascendingHits[0].option,
+            note: linePipeNote,
+          });
+        } else {
+          summaryLines.push(linePipeNote);
+        }
+      }
+      if (arrowNotePart) phase = 'footer';
+      continue;
+    }
+
+    // Regular stem or option-continuation line
+    if (phase === 'stem') {
+      const cleanedStemLine = stripSpeakerAndNumberPrefix(contentBeforePipe)
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (cleanedStemLine) stemLines.push(cleanedStemLine);
+      if (linePipeNote) summaryLines.push(linePipeNote);
+    } else if (phase === 'options' && lastCollectedOption) {
+      const cleanedCont = stripSpeakerAndNumberPrefix(contentBeforePipe)
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (cleanedCont && !isPlaceholderOptionText(cleanedCont)) {
+        options[lastCollectedOption] = `${options[lastCollectedOption] ?? ''} ${cleanedCont}`.trim();
+      }
+      if (linePipeNote) {
+        rawInlineNotes.push({
+          sourceOption: lastCollectedOption,
+          note: linePipeNote,
+        });
+      }
+    }
+
+    if (arrowNotePart) {
+      phase = 'footer';
+    }
+  }
+
+  // Build normalized echo lookup from collected options to strip verbatim echoes in footer lines
+  const collectedOptionNorms = new Set<string>();
+  for (const letter of allowedLetters) {
+    const val = options[letter];
+    if (val) {
+      const norm = normalizeEchoComparable(val);
+      if (norm) collectedOptionNorms.add(norm);
+    }
+  }
+
+  const generalNotes: string[] = [];
+  const generalNormSet = new Set<string>();
+
+  const pushGeneralNote = (noteText: string) => {
+    const clean = noteText.trim();
+    if (!clean) return;
+    const norm = clean.toLowerCase().replace(/\s+/g, ' ');
+    if (generalNormSet.has(norm)) return;
+    generalNormSet.add(norm);
+    generalNotes.push(clean);
+  };
+
+  const assignOptionNote = (opt: T, noteText: string) => {
+    const clean = noteText.trim();
+    if (!clean) return;
+    if (!optionNotes[opt]) {
+      optionNotes[opt] = clean;
+    } else if (!optionNotes[opt]!.toLowerCase().includes(clean.toLowerCase())) {
+      optionNotes[opt] = `${optionNotes[opt]} • ${clean}`;
+    }
+  };
+
+  // Route inline notes from specific option lines (e.g. "(C) text | note")
+  for (const inlineItem of rawInlineNotes) {
+    const segs = splitCommentarySegments(inlineItem.note);
+    for (const seg of segs) {
+      const normSeg = normalizeEchoComparable(seg);
+      if (normSeg && collectedOptionNorms.has(normSeg)) continue;
+      const targeted = detectTargetedOptionInComment(seg, allowedLetters);
+      assignOptionNote(targeted ?? inlineItem.sourceOption, seg);
+      pushGeneralNote(seg);
+    }
+  }
+
+  // Route summary / footer / arrow lines without overwriting options or mangling (A)(B)(C) mentions
+  for (const sumLine of summaryLines) {
+    const segs = splitCommentarySegments(sumLine);
+    for (const seg of segs) {
+      const cleanSeg = seg
+        .replace(/^(?:Đáp\s*án|Key|Answer)\s*[:：\-–—]?\s*/i, '')
+        .trim();
+      if (!cleanSeg) continue;
+
+      const normSeg = normalizeEchoComparable(cleanSeg);
+      // Skip verbatim repetition of any option text (e.g. "→ (A) Sure, I'll write my name down.")
+      if (normSeg && collectedOptionNorms.has(normSeg)) {
+        continue;
+      }
+      // Also skip bare key indicators like "(A)" or "A" without commentary
+      if (/^[\(\[]?[A-D][\)\].:\s]*$/i.test(cleanSeg)) {
+        continue;
+      }
+
+      const targeted = detectTargetedOptionInComment(cleanSeg, allowedLetters);
+      if (targeted) {
+        assignOptionNote(targeted, cleanSeg);
+      }
+      pushGeneralNote(cleanSeg);
+    }
+  }
+
+  const rawStemJoined = stemLines.join(' ').replace(/\s+/g, ' ').trim();
+  const stemText = isPlaceholderListeningQuestionText(rawStemJoined)
+    ? ''
+    : rawStemJoined;
+
+  return {
+    stemText,
+    options,
+    optionNotes,
+    generalNotes,
+  };
+}
+
 function extractScriptFromExplanation(explanation?: string | null): string {
   const exp = (explanation ?? '').trim();
   if (!exp) return '';
 
   // 1. Explicit [Transcript] / Script: / Transcript: block
   const labeled = exp.match(
-    /(?:\[?\b(?:audio\s*)?(?:transcript|script)\b\]?\s*:?\s*)([\s\S]+)$/i
+    /(?:\[?\b(?:audio\s*)?(?:transcript|script)\b\]?\s*:\s*)([\s\S]+)$/i
   );
   if (labeled && labeled[1].trim().length >= 8) {
     return labeled[1].trim();
   }
 
-  // 2. Any script with >= 1 clear option marker in any supported notation (A), [A], A., A), A:
-  const markers = findOptionMarkers(exp, ['A', 'B', 'C', 'D']);
-  if (markers.length >= 2) {
+  // 2. Any script with >= 2 option markers BEFORE notes/arrows
+  const parsedP2 = parsePart2Script(exp);
+  if (Object.keys(parsedP2.responses).length >= 2) {
     return exp;
   }
-  if (markers.length === 1 && /\(\s*[A-D]\s*\)|\[\s*[A-D]\s*\]/i.test(exp)) {
+  const parsedP1 = parsePart1Script(exp);
+  if (parsedP1.length >= 2) {
     return exp;
   }
 
@@ -219,7 +618,8 @@ function extractScriptFromExplanation(explanation?: string | null): string {
 function buildSynthesizedPart2Script(
   promptText: string,
   responses: Partial<Record<'A' | 'B' | 'C', string>>,
-  optionNotes?: Partial<Record<'A' | 'B' | 'C', string>>
+  optionNotes?: Partial<Record<'A' | 'B' | 'C', string>>,
+  generalNote?: string
 ): string {
   const lines: string[] = [];
   if (promptText.trim()) lines.push(promptText.trim());
@@ -228,6 +628,15 @@ function buildSynthesizedPart2Script(
     if (!body) continue;
     const note = optionNotes?.[opt]?.trim();
     lines.push(note ? `(${opt}) ${body} | ${note}` : `(${opt}) ${body}`);
+  }
+  const noteTrim = (generalNote ?? '').trim();
+  if (noteTrim) {
+    const alreadyInOptionNotes = (['A', 'B', 'C'] as const).some(
+      (opt) => optionNotes?.[opt]?.trim().toLowerCase() === noteTrim.toLowerCase()
+    );
+    if (!alreadyInOptionNotes) {
+      lines.push(`Ghi chú: ${noteTrim}`);
+    }
   }
   return lines.join('\n').trim();
 }
@@ -271,7 +680,6 @@ export function resolveListeningScript(
     if (fromExp) sources.push({ text: fromExp, src: 'explanation_fallback' });
 
     if (sources.length === 0) {
-      // Thử ghép từ question_text + options nếu giáo viên nhập trực tiếp vào 2 ô này
       const stem = !isPlaceholderListeningQuestionText(question.question_text)
         ? (question.question_text ?? '').trim()
         : '';
@@ -289,6 +697,7 @@ export function resolveListeningScript(
     let mergedPrompt = '';
     const mergedResponses: Partial<Record<'A' | 'B' | 'C', string>> = {};
     const mergedNotes: Partial<Record<'A' | 'B' | 'C', string>> = {};
+    const mergedGeneralNotes: string[] = [];
 
     for (const s of sources) {
       const p = parsePart2Script(s.text);
@@ -302,6 +711,10 @@ export function resolveListeningScript(
         if (!mergedNotes[opt] && p.optionNotes?.[opt]) {
           mergedNotes[opt] = p.optionNotes[opt];
         }
+      }
+      const gNote = p.generalNote || p.scriptTeacherNote;
+      if (gNote && !mergedGeneralNotes.includes(gNote)) {
+        mergedGeneralNotes.push(gNote);
       }
     }
 
@@ -336,7 +749,8 @@ export function resolveListeningScript(
     const synthesized = buildSynthesizedPart2Script(
       mergedPrompt,
       mergedResponses,
-      mergedNotes
+      mergedNotes,
+      mergedGeneralNotes.join(' • ')
     );
     return {
       script: synthesized || sources[0].text,
@@ -403,12 +817,10 @@ export function resolveListeningScript(
     return { script: direct, source: 'audio_script' };
   }
 
-  // Nếu là Part 3–4, kiểm tra passage_text (nhiều bài cũ lưu transcript ở passage_text)
   if (passage) {
     return { script: passage, source: 'passage_text' };
   }
 
-  // Nếu là Part 3 hoặc Part 4, tìm câu cùng group_id hoặc cùng audio_url
   if ((question.part === 3 || question.part === 4) && Array.isArray(groupQuestions)) {
     for (const mate of groupQuestions) {
       if (mate === question) continue;
@@ -427,12 +839,10 @@ export function resolveListeningScript(
     }
   }
 
-  // Fallback tts:// trong audio_url
   if (ttsText) {
     return { script: ttsText, source: 'tts_url' };
   }
 
-  // Fallback từ explanation
   if (fromExp) {
     return { script: fromExp, source: 'explanation_fallback' };
   }
@@ -441,45 +851,34 @@ export function resolveListeningScript(
 }
 
 /**
- * Tách 4 phát biểu A–D cho Part 1 (hỗ trợ đa ký hiệu (A), [A], A., A), A:, - (A) và tách ghi chú sau |).
+ * Tách 4 phát biểu A–D cho Part 1 bằng State-Machine chống nhiễu.
  */
 export function parsePart1Script(rawScript: string): Part1Statement[] {
-  const clean = (rawScript ?? '').replace(/\r\n/g, '\n').trim();
-  if (!clean) return [];
-
-  const matches = findOptionMarkers(clean, ['A', 'B', 'C', 'D']);
-  if (matches.length === 0) return [];
-
+  const parsed = parseStructuredOptions<'A' | 'B' | 'C' | 'D'>(
+    rawScript,
+    ['A', 'B', 'C', 'D']
+  );
   const results: Part1Statement[] = [];
-  const seen = new Set<string>();
-  for (let i = 0; i < matches.length; i++) {
-    const cur = matches[i];
-    const nextStart = i + 1 < matches.length ? matches[i + 1].matchStart : clean.length;
-    const rawSlice = stripSpeakerAndNumberPrefix(clean.slice(cur.end, nextStart))
-      .replace(/\s+/g, ' ')
-      .trim();
-    const { englishText, teacherNote } = splitPipeTeacherNote(rawSlice);
-    if (englishText && !isPlaceholderOptionText(englishText) && !seen.has(cur.option)) {
-      seen.add(cur.option);
-      results.push({
-        option: cur.option,
-        text: englishText,
-        teacherNote: teacherNote || undefined,
-      });
-    }
+  for (const opt of ['A', 'B', 'C', 'D'] as const) {
+    const text = parsed.options[opt]?.trim();
+    if (!text) continue;
+    results.push({
+      option: opt,
+      text,
+      teacherNote: parsed.optionNotes[opt]?.trim() || undefined,
+    });
   }
   return results;
 }
 
 /**
- * Nhận diện 1 trong 14 dạng câu mở đầu của Part 2 (thuộc 7 nhóm lớn).
+ * Nhận diện 1 trong 14 dạng câu mở đầu của Part 2.
  */
 export function detectPart2PromptType(promptText: string): Part2PromptType {
   const clean = stripSpeakerAndNumberPrefix(promptText).replace(/\s+/g, ' ').trim();
   const lower = clean.toLowerCase();
   if (!lower) return 'statement';
 
-  // 1. Tag question: ends with ", don't you?" / ", isn't it?" / ", right?"
   if (
     /,\s*(?:don't|doesn't|didn't|isn't|aren't|wasn't|weren't|haven't|hasn't|hadn't|won't|wouldn't|can't|couldn't|shouldn't|do|does|did|is|are|was|were|have|has|will|would|can|could|should)\s+(?:you|we|they|he|she|it|there)\s*\??$/i.test(
       lower
@@ -489,8 +888,6 @@ export function detectPart2PromptType(promptText: string): Part2PromptType {
     return 'tag';
   }
 
-  // 2. Choice question: "... or ...?" (including "Would you like [A] or [B]?", "Do you prefer [A] or [B]?", "Should we [A] or [B]?")
-  // Guard against idioms like "or not?", "or anything?", "or something?", "or so?"
   if (
     /\bor\b/i.test(lower) &&
     !/\bor\s+(?:not|anything|something|so)\s*\??$/i.test(lower) &&
@@ -501,7 +898,6 @@ export function detectPart2PromptType(promptText: string): Part2PromptType {
     return 'choice';
   }
 
-  // 3. Wh- questions
   if (/^who(?:'s|\s|$)/i.test(lower) || /^whose\b/i.test(lower)) return 'wh_who';
   if (/^where(?:'s|\s|$)/i.test(lower)) return 'wh_where';
   if (/^when(?:'s|\s|$)/i.test(lower) || /^what\s+time\b/i.test(lower)) return 'wh_when';
@@ -512,7 +908,6 @@ export function detectPart2PromptType(promptText: string): Part2PromptType {
   if (/^how\b/i.test(lower)) return 'wh_how_method';
   if (/^(?:what|which)\b/i.test(lower)) return 'wh_what';
 
-  // 4. Negative questions
   if (
     /^(?:don't|doesn't|didn't|isn't|aren't|wasn't|weren't|haven't|hasn't|hadn't|won't|can't|couldn't|wouldn't|shouldn't)\b/i.test(
       lower
@@ -521,7 +916,6 @@ export function detectPart2PromptType(promptText: string): Part2PromptType {
     return 'negative';
   }
 
-  // 5. Yes/No questions
   if (
     /^(?:do|does|did|is|are|was|were|have|has|had|will|would|can|could|should|may|might)\b/i.test(
       lower
@@ -530,12 +924,11 @@ export function detectPart2PromptType(promptText: string): Part2PromptType {
     return 'yes_no';
   }
 
-  // 6. Statement (declarative prompt)
   return 'statement';
 }
 
 /**
- * Tách cấu trúc script Part 2 thành promptText, promptType, responses A/B/C, ghi chú sau | và độ đầy đủ.
+ * Tách cấu trúc script Part 2 theo State-Machine chống nhiễu mũi tên `→` và `(A)/(B)/(C)` trong ghi chú tiếng Việt.
  */
 export function parsePart2Script(rawScript: string): ParsedPart2Script {
   const clean = (rawScript ?? '').replace(/\r\n/g, '\n').trim();
@@ -548,40 +941,12 @@ export function parsePart2Script(rawScript: string): ParsedPart2Script {
     };
   }
 
-  // Match (A), [A], A., A), A:, - (A), • (A) (cả chữ hoa/thường & viết liền hay xuống dòng)
-  const matches = findOptionMarkers(clean, ['A', 'B', 'C']);
-
-  const promptRaw = matches.length > 0 ? clean.slice(0, matches[0].matchStart) : clean;
-  const promptCleaned = stripSpeakerAndNumberPrefix(promptRaw)
-    .replace(/\s+/g, ' ')
-    .trim();
-  const promptSplit = splitPipeTeacherNote(promptCleaned);
-  const promptText = isPlaceholderListeningQuestionText(promptSplit.englishText)
-    ? ''
-    : promptSplit.englishText;
-
-  const responses: Partial<Record<'A' | 'B' | 'C', string>> = {};
-  const optionNotes: Partial<Record<'A' | 'B' | 'C', string>> = {};
-  const collectedNotes: string[] = [];
-  if (promptSplit.teacherNote) {
-    collectedNotes.push(promptSplit.teacherNote);
-  }
-
-  for (let i = 0; i < matches.length; i++) {
-    const cur = matches[i];
-    const nextStart = i + 1 < matches.length ? matches[i + 1].matchStart : clean.length;
-    const rawSlice = stripSpeakerAndNumberPrefix(clean.slice(cur.end, nextStart))
-      .replace(/\s+/g, ' ')
-      .trim();
-    const { englishText, teacherNote } = splitPipeTeacherNote(rawSlice);
-    if (englishText && !isPlaceholderOptionText(englishText) && !responses[cur.option]) {
-      responses[cur.option] = englishText;
-    }
-    if (teacherNote && !optionNotes[cur.option]) {
-      optionNotes[cur.option] = teacherNote;
-      collectedNotes.push(`(${cur.option}) ${teacherNote}`);
-    }
-  }
+  const parsed = parseStructuredOptions<'A' | 'B' | 'C'>(clean, ['A', 'B', 'C']);
+  const promptText = parsed.stemText;
+  const responses = parsed.options;
+  const optionNotes = parsed.optionNotes;
+  const generalNote =
+    parsed.generalNotes.length > 0 ? parsed.generalNotes.join(' • ') : undefined;
 
   const hasAllThree = Boolean(responses.A && responses.B && responses.C);
   return {
@@ -589,10 +954,97 @@ export function parsePart2Script(rawScript: string): ParsedPart2Script {
     promptType: detectPart2PromptType(promptText),
     responses,
     optionNotes: Object.keys(optionNotes).length > 0 ? optionNotes : undefined,
-    scriptTeacherNote:
-      collectedNotes.length > 0 ? collectedNotes.join(' • ') : undefined,
+    generalNote,
+    scriptTeacherNote: generalNote,
     scriptCompleteness: promptText && hasAllThree ? 'full' : 'partial',
   };
+}
+
+/**
+ * Làm sạch hộp "Giải thích / Ghi chú": loại bỏ bản sao thô `Script: ... → (A) ... |`
+ * vốn đã hiển thị trên lưới đáp án và khử trùng lặp giữa explanation với scriptTeacherNote.
+ */
+export function extractCleanPedagogicalExplanation(params: {
+  explanation?: string | null;
+  resolvedScript?: string | null;
+  part?: number;
+  parsedPart2?: ParsedPart2Script | null;
+  parsedPart1?: readonly Part1Statement[];
+}): string {
+  const { explanation, resolvedScript, part, parsedPart2, parsedPart1 } = params;
+  const outParts: string[] = [];
+  const normSeen = new Set<string>();
+
+  const pushUnique = (raw: string | undefined | null) => {
+    const clean = (raw ?? '').trim();
+    if (!clean) return;
+    const norm = clean.toLowerCase().replace(/\s+/g, ' ');
+    if (normSeen.has(norm)) return;
+    for (const existing of normSeen) {
+      if (existing.includes(norm) || norm.includes(existing)) {
+        if (norm.length > existing.length) {
+          normSeen.delete(existing);
+          const idx = outParts.findIndex(
+            (p) => p.toLowerCase().replace(/\s+/g, ' ') === existing
+          );
+          if (idx >= 0) outParts[idx] = clean;
+          normSeen.add(norm);
+        }
+        return;
+      }
+    }
+    normSeen.add(norm);
+    outParts.push(clean);
+  };
+
+  if (parsedPart2?.generalNote || parsedPart2?.scriptTeacherNote) {
+    pushUnique(parsedPart2.generalNote || parsedPart2.scriptTeacherNote);
+  }
+
+  const rawExp = (explanation ?? '').replace(/\r\n/g, '\n').trim();
+  const cleanResolved = (resolvedScript ?? '').replace(/\r\n/g, '\n').trim();
+  if (rawExp && rawExp !== cleanResolved) {
+    // Strip any embedded Script: / Transcript: block while extracting real commentary from it
+    const scriptBlockMatch = rawExp.match(
+      /^([\s\S]*?)(\[?\b(?:audio\s*)?(?:transcript|script)\b\]?\s*:\s*[\s\S]+)$/i
+    );
+    const proseBeforeScript = scriptBlockMatch ? scriptBlockMatch[1].trim() : '';
+    const candidateBlock = scriptBlockMatch ? scriptBlockMatch[2] : rawExp;
+
+    if (proseBeforeScript) {
+      pushUnique(proseBeforeScript);
+    }
+
+    if (part === 2 || part === 1) {
+      // Check if candidateBlock looks like a repeated script dump
+      const looksLikeScriptDump =
+        SCRIPT_HEADER_RE.test(candidateBlock.trim()) ||
+        Boolean(parsedPart2?.promptText && candidateBlock.includes(parsedPart2.promptText)) ||
+        findOptionMarkers(candidateBlock, ['A', 'B', 'C', 'D']).length >= 2;
+
+      if (looksLikeScriptDump) {
+        if (part === 2) {
+          const parsedFromExp = parsePart2Script(candidateBlock);
+          pushUnique(parsedFromExp.generalNote || parsedFromExp.scriptTeacherNote);
+        } else {
+          const parsedExpStruct = parseStructuredOptions<'A' | 'B' | 'C' | 'D'>(
+            candidateBlock,
+            ['A', 'B', 'C', 'D']
+          );
+          for (const g of parsedExpStruct.generalNotes) pushUnique(g);
+          for (const st of parsedPart1 ?? []) {
+            if (st.teacherNote) pushUnique(`(${st.option}) ${st.teacherNote}`);
+          }
+        }
+      } else {
+        pushUnique(candidateBlock);
+      }
+    } else {
+      pushUnique(rawExp);
+    }
+  }
+
+  return outParts.join('\n').trim();
 }
 
 function classifySpeakerGender(speakerRaw: string): 'man' | 'woman' | 'unknown' {
@@ -641,7 +1093,6 @@ export function parsePart34Script(rawScript: string): ScriptTurn[] {
     });
   }
 
-  // Nếu có >= 2 lượt gắn nhãn người nói (chuẩn hội thoại Part 3)
   if (speakerHits.length >= 2) {
     const turns: ScriptTurn[] = [];
     const totalLen = Math.max(1, clean.length);
@@ -664,7 +1115,6 @@ export function parsePart34Script(rawScript: string): ScriptTurn[] {
     return turns;
   }
 
-  // Nếu là độc thoại Part 4 (0 hoặc 1 nhãn người nói duy nhất) → tách theo từng câu
   let body = clean;
   let speakerRaw = 'Speaker';
   let speakerGender: 'man' | 'woman' | 'unknown' = 'unknown';

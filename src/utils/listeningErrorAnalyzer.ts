@@ -583,6 +583,238 @@ interface VerbEchoTenseMismatch {
   pronounWord?: string;
 }
 
+interface PhrasalVerbPolysemyEntry {
+  base: string;
+  verbRe: string;
+  particleRe: string;
+  rootStemRe: string;
+  meaningVi: string;
+  paraphrases: RegExp[];
+}
+
+interface PhrasalVerbTrapMatch {
+  phrasalQuote: string;
+  trapWordQuote: string;
+  trapContextQuote: string;
+  meaningVi: string;
+  paraphraseQuote?: string;
+  usedAsDifferentPos: boolean;
+}
+
+const DETERMINER_PREFIX_RE_SRC =
+  '(?:a|an|the|my|your|his|her|our|their|this|that|these|those|some|any|one|no|new|old)';
+
+const PHRASAL_VERB_POLYSEMY_BANK: readonly PhrasalVerbPolysemyEntry[] = [
+  {
+    base: 'sign up',
+    verbRe: 'sign|signs|signed|signing',
+    particleRe: 'up',
+    rootStemRe: 'sign|signs|signed|signing',
+    meaningVi: 'đăng ký tham gia',
+    paraphrases: [
+      /\b(?:write|put)\s+(?:my|our|his|her|your)\s+name\s+down\b/i,
+      /\bregister(?:ed|s|ing)?\b/i,
+      /\bjoin(?:ed|ing|s)?\b/i,
+      /\bcount\s+me\s+in\b/i,
+    ],
+  },
+  {
+    base: 'turn down',
+    verbRe: 'turn|turns|turned|turning',
+    particleRe: 'down',
+    rootStemRe: 'turn|turns|turned|turning',
+    meaningVi: 'từ chối / giảm âm lượng',
+    paraphrases: [
+      /\b(?:refuse|decline|reject)(?:d|ed|s)?\b/i,
+      /\blower(?:ed|s)?\b/i,
+      /\bdidn't\s+accept\b/i,
+    ],
+  },
+  {
+    base: 'pick up',
+    verbRe: 'pick|picks|picked|picking',
+    particleRe: 'up',
+    rootStemRe: 'pick|picks|picked|picking',
+    meaningVi: 'đón ai / lấy đồ',
+    paraphrases: [
+      /\b(?:collect|fetch|grab)(?:ed|s|ing)?\b/i,
+      /\bgive\s+(?:you|him|her|them|me)\s+a\s+(?:ride|lift)\b/i,
+    ],
+  },
+  {
+    base: 'look into',
+    verbRe: 'look|looks|looked|looking',
+    particleRe: 'into',
+    rootStemRe: 'look|looks|looked|looking',
+    meaningVi: 'điều tra / xem xét kỹ',
+    paraphrases: [
+      /\b(?:investigate|examine|inspect|research)(?:d|ed|s|ing)?\b/i,
+      /\bcheck\s+(?:it\s+)?on\b/i,
+    ],
+  },
+  {
+    base: 'check out',
+    verbRe: 'check|checks|checked|checking',
+    particleRe: 'out',
+    rootStemRe: 'check|checks|checked|checking|cheque',
+    meaningVi: 'trả phòng / xem thử / mượn',
+    paraphrases: [
+      /\bsettle\s+the\s+bill\b/i,
+      /\bleave\s+the\s+hotel\b/i,
+      /\btake\s+a\s+look\b/i,
+    ],
+  },
+  {
+    base: 'put off',
+    verbRe: 'put|puts|putting',
+    particleRe: 'off',
+    rootStemRe: 'put|puts|putting',
+    meaningVi: 'trì hoãn',
+    paraphrases: [
+      /\b(?:postpone|delay|reschedule)(?:d|ed|s|ing)?\b/i,
+      /\bpush\s+(?:it\s+)?back\b/i,
+    ],
+  },
+  {
+    base: 'call off',
+    verbRe: 'call|calls|called|calling',
+    particleRe: 'off',
+    rootStemRe: 'call|calls|called|calling',
+    meaningVi: 'hủy bỏ',
+    paraphrases: [/\bcancel(?:ed|led|s|ing)?\b/i],
+  },
+  {
+    base: 'bring up',
+    verbRe: 'bring|brings|brought|bringing',
+    particleRe: 'up',
+    rootStemRe: 'bring|brings|brought|bringing',
+    meaningVi: 'đề cập / nêu vấn đề',
+    paraphrases: [/\b(?:mention|raise)(?:d|ed|s|ing)?\b/i],
+  },
+  {
+    base: 'run out',
+    verbRe: 'run|runs|ran|running',
+    particleRe: 'out',
+    rootStemRe: 'run|runs|ran|running',
+    meaningVi: 'hết sạch / cạn kiệt',
+    paraphrases: [
+      /\b(?:none|nothing|no\s+more)\s+left\b/i,
+      /\ball\s+gone\b/i,
+      /\border\s+more\b/i,
+    ],
+  },
+  {
+    base: 'take over',
+    verbRe: 'take|takes|took|taken|taking',
+    particleRe: 'over',
+    rootStemRe: 'take|takes|took|taken|taking',
+    meaningVi: 'tiếp quản / đảm nhiệm',
+    paraphrases: [
+      /\bbe\s+in\s+charge\b/i,
+      /\b(?:replace|manage|handle)(?:d|s|ing)?\b/i,
+    ],
+  },
+  {
+    base: 'work out',
+    verbRe: 'work|works|worked|working',
+    particleRe: 'out',
+    rootStemRe: 'work|works|worked|working',
+    meaningVi: 'giải quyết / tính toán / tập luyện',
+    paraphrases: [
+      /\b(?:solve|resolve|arrange|exercise)(?:d|s|ing)?\b/i,
+      /\bfigure\s+(?:it\s+)?out\b/i,
+    ],
+  },
+  {
+    base: 'set up',
+    verbRe: 'set|sets|setting',
+    particleRe: 'up',
+    rootStemRe: 'set|sets|setting',
+    meaningVi: 'thiết lập / sắp xếp',
+    paraphrases: [/\b(?:arrange|install|organize|schedule|prepare)(?:d|s|ing)?\b/i],
+  },
+  {
+    base: 'drop off',
+    verbRe: 'drop|drops|dropped|dropping',
+    particleRe: 'off',
+    rootStemRe: 'drop|drops|dropped|dropping',
+    meaningVi: 'giao đồ / cho ai xuống xe',
+    paraphrases: [/\b(?:deliver|leave)(?:d|ed|s|ing)?\b/i],
+  },
+  {
+    base: 'fill out',
+    verbRe: 'fill|fills|filled|filling',
+    particleRe: 'out',
+    rootStemRe: 'fill|fills|filled|filling',
+    meaningVi: 'điền vào biểu mẫu',
+    paraphrases: [/\bcomplete\s+(?:the|this|a)\s+form\b/i],
+  },
+  {
+    base: 'hand in',
+    verbRe: 'hand|hands|handed|handing',
+    particleRe: 'in',
+    rootStemRe: 'hand|hands|handed|handing',
+    meaningVi: 'nộp bài / nộp tài liệu',
+    paraphrases: [/\b(?:submit|turn\s+in)(?:ted|s|ing)?\b/i],
+  },
+];
+
+function detectPhrasalVerbPolysemyTrap(
+  promptText: string,
+  selText: string,
+  corText: string
+): PhrasalVerbTrapMatch | null {
+  if (!promptText || !selText) return null;
+
+  for (const entry of PHRASAL_VERB_POLYSEMY_BANK) {
+    // Allow optional object pronoun between verb & particle, e.g. "put it off"
+    const pvRe = new RegExp(
+      `\\b(?:${entry.verbRe})(?:\\s+(?:it|them|this|that))?\\s+(?:${entry.particleRe})\\b`,
+      'i'
+    );
+    const qMatch = pvRe.exec(promptText);
+    if (!qMatch) continue;
+
+    // Ensure selText does NOT use the same phrasal verb meaning, only echoes root stem
+    if (pvRe.test(selText)) continue;
+
+    const detTrapRe = new RegExp(
+      `\\b(${DETERMINER_PREFIX_RE_SRC})\\s+(${entry.rootStemRe})\\b`,
+      'i'
+    );
+    const detMatch = detTrapRe.exec(selText);
+    const bareTrapRe = new RegExp(`\\b(${entry.rootStemRe})\\b`, 'i');
+    const bareMatch = bareTrapRe.exec(selText);
+
+    if (!detMatch && !bareMatch) continue;
+
+    const trapWordQuote = detMatch ? detMatch[2] : bareMatch![1];
+    const trapContextQuote = detMatch ? detMatch[0] : trapWordQuote;
+
+    let paraphraseQuote: string | undefined;
+    if (corText) {
+      for (const pRe of entry.paraphrases) {
+        const pm = pRe.exec(corText);
+        if (pm) {
+          paraphraseQuote = pm[0];
+          break;
+        }
+      }
+    }
+
+    return {
+      phrasalQuote: qMatch[0],
+      trapWordQuote,
+      trapContextQuote,
+      meaningVi: entry.meaningVi,
+      paraphraseQuote,
+      usedAsDifferentPos: Boolean(detMatch),
+    };
+  }
+
+  return null;
+}
+
 const TRAP_VERB_FAMILIES: Array<{
   lemma: string;
   presentForms: string[];
@@ -1123,7 +1355,11 @@ function analyzePart2(
         }
       );
 
-      remediationTipVi = `Khóa chặt 3 từ đầu câu ("${anchorHighlight}...") trong 1.5 giây đầu để phân biệt câu Hỏi tình trạng với câu Nhờ vả ("Can/Could you...?"), và luôn nghe hết (C) trước khi chốt các câu lịch sự quen tai.`;
+      const readinessTip =
+        selKey === 'C'
+          ? 'và kiểm tra kỹ xem câu trả lời có khớp đúng chức năng câu hỏi hay không.'
+          : 'và luôn nghe hết (C) trước khi chốt các câu lịch sự quen tai.';
+      remediationTipVi = `Khóa chặt 3 từ đầu câu ("${anchorHighlight}...") trong 1.5 giây đầu để phân biệt câu Hỏi tình trạng với câu Nhờ vả ("Can/Could you...?"), ${readinessTip}`;
     }
 
     // ------------------------------------------------------------------------
@@ -1261,43 +1497,96 @@ function analyzePart2(
     }
 
     // ------------------------------------------------------------------------
-    // 2. Bẫy lặp từ / cùng gốc từ chung (có trong Q & selText nhưng KHÔNG lặp ở corText)
+    // 2. Bẫy cụm động từ / từ đa nghĩa & Bẫy lặp từ chung (Phrasal Verb vs Literal / Exact Repeat)
     // ------------------------------------------------------------------------
-    const corStems = new Set(extractContentTokens(corText).map((t) => t.stem));
-    const exactRepeats = findExactOrStemRepeats(Q, selText).filter(
-      (r) => !corStems.has(stemEnglishWord(r.from))
-    );
-    if (exactRepeats.length > 0 && !verbEchoMismatch) {
-      const top = exactRepeats[0];
-      matchedTrapPairs.push({ from: top.from, to: top.to, type: 'repeat' });
-      const repeatReason = `Phương án (${selKey}) HS chọn lặp lại từ '${top.to}' (cùng gốc với '${top.from}' trong câu hỏi).`;
+    const phrasalTrap = detectPhrasalVerbPolysemyTrap(Q, selText, corText);
+    if (phrasalTrap) {
+      matchedTrapPairs.push({
+        from: phrasalTrap.phrasalQuote,
+        to: phrasalTrap.trapWordQuote,
+        type: 'repeat',
+      });
+      const paraphraseClause = phrasalTrap.paraphraseQuote
+        ? ` Đáp án đúng (${corKey}) diễn đạt tương đương bằng '${phrasalTrap.paraphraseQuote}'.`
+        : '';
+      const posNote = phrasalTrap.usedAsDifferentPos
+        ? ` dùng '${phrasalTrap.trapContextQuote}' như danh từ/nghĩa khác`
+        : ` dùng từ '${phrasalTrap.trapContextQuote}' với nghĩa khác`;
+      const phrasalReason =
+        `Sập bẫy lặp âm nhưng khác nghĩa/từ loại: Câu hỏi dùng cụm động từ '${phrasalTrap.phrasalQuote}' (${phrasalTrap.meaningVi}), còn phương án (${selKey})${posNote} để gài người nghe bắt từ đơn lẻ.${paraphraseClause}`;
+
       pushScored(
         'lc_p2_exact_repeat',
-        0.95,
-        repeatReason,
-        'Bẫy lặp từ / cùng gốc từ'
+        0.97,
+        phrasalReason,
+        'Bẫy cụm động từ / Từ đa nghĩa'
       );
       hypotheses.push({
         rank: hypotheses.length + 1,
         layer: 'COMPREHENSION / FORM',
-        likelihood: hypotheses.length === 0 ? 'highest' : 'high',
-        title_vi: `Sập bẫy lặp từ ('${top.from}' ↔ '${top.to}')`,
-        detail_vi: repeatReason,
+        likelihood: 'highest',
+        title_vi: `Bẫy lặp âm khác nghĩa ('${phrasalTrap.phrasalQuote}' vs '${phrasalTrap.trapContextQuote}')`,
+        detail_vi: phrasalReason,
       });
       highlights.push(
         {
-          quote: top.from,
+          quote: phrasalTrap.phrasalQuote,
           turnIndex: 'Q',
           kind: 'trap',
-          tooltip: `Từ bị lặp lại ở phương án (${selKey})`,
+          tooltip: `Cụm động từ '${phrasalTrap.phrasalQuote}' (${phrasalTrap.meaningVi})`,
         },
         {
-          quote: top.to,
+          quote: phrasalTrap.trapWordQuote,
           turnIndex: selKey,
           kind: 'trap',
-          tooltip: `Lặp từ '${top.from}' trong câu hỏi`,
+          tooltip: `Lặp âm '${phrasalTrap.trapWordQuote}' nhưng khác nghĩa / khác từ loại`,
         }
       );
+      if (phrasalTrap.paraphraseQuote && corKey) {
+        highlights.push({
+          quote: phrasalTrap.paraphraseQuote,
+          turnIndex: corKey,
+          kind: 'answer',
+          tooltip: `Diễn đạt tương đương (Paraphrase) của '${phrasalTrap.phrasalQuote}'`,
+        });
+      }
+    } else {
+      const corStems = new Set(extractContentTokens(corText).map((t) => t.stem));
+      const exactRepeats = findExactOrStemRepeats(Q, selText).filter(
+        (r) => !corStems.has(stemEnglishWord(r.from))
+      );
+      if (exactRepeats.length > 0 && !verbEchoMismatch) {
+        const top = exactRepeats[0];
+        matchedTrapPairs.push({ from: top.from, to: top.to, type: 'repeat' });
+        const repeatReason = `Phương án (${selKey}) HS chọn lặp lại từ '${top.to}' (cùng gốc với '${top.from}' trong câu hỏi).`;
+        pushScored(
+          'lc_p2_exact_repeat',
+          0.95,
+          repeatReason,
+          'Bẫy lặp từ / cùng gốc từ'
+        );
+        hypotheses.push({
+          rank: hypotheses.length + 1,
+          layer: 'COMPREHENSION / FORM',
+          likelihood: hypotheses.length === 0 ? 'highest' : 'high',
+          title_vi: `Sập bẫy lặp từ ('${top.from}' ↔ '${top.to}')`,
+          detail_vi: repeatReason,
+        });
+        highlights.push(
+          {
+            quote: top.from,
+            turnIndex: 'Q',
+            kind: 'trap',
+            tooltip: `Từ bị lặp lại ở phương án (${selKey})`,
+          },
+          {
+            quote: top.to,
+            turnIndex: selKey,
+            kind: 'trap',
+            tooltip: `Lặp từ '${top.from}' trong câu hỏi`,
+          }
+        );
+      }
     }
 
     // ------------------------------------------------------------------------
@@ -1558,13 +1847,27 @@ function analyzePart2(
 
   const rankedHypotheses = hypotheses.map((h, idx) => ({ ...h, rank: idx + 1 }));
   if (!remediationTipVi) {
-    if (isAllThreeFull && corText) {
+    if (
+      top.tag === 'lc_p2_exact_repeat' ||
+      top.tag === 'lc_p2_similar_sound'
+    ) {
+      remediationTipVi =
+        'Trong Part 2, phương án lặp lại y nguyên từ/âm vừa nghe trong câu hỏi thường là bẫy gài nghĩa khác. Hãy nắm ý cả cụm từ (như cụm động từ) và ưu tiên phương án diễn đạt lại bằng từ đồng nghĩa/hành động tương ứng!';
+    } else if (top.tag === 'lc_p2_wh_yesno_trap') {
+      remediationTipVi =
+        'Với câu hỏi Wh- hoặc câu lựa chọn có "or", hãy loại ngay mọi phương án mở đầu bằng Yes/No/Sure.';
+    } else if (top.tag === 'lc_p2_wh_type_mismatch') {
+      remediationTipVi =
+        'Khóa chặt từ để hỏi trong 1 giây đầu tiên (Who/Where/When/Why/How) để loại nhanh các phương án trả lời lệch loại thông tin.';
+    } else if (isAllThreeFull && corText) {
       remediationTipVi =
         parsed.promptType === 'choice'
           ? 'Tập bắt liên từ "or" ở giữa câu và loại ngay mọi đáp án mở đầu Yes/No hoặc lặp từ gốc câu hỏi.'
           : isIndirectPart2Answer(parsed.promptType, corText)
             ? 'Khi không nghe thấy câu trả lời trực diện, hãy loại thẳng 2 câu bẫy lặp từ/sai loại hỏi — phương án gián tiếp hợp ngữ cảnh còn lại là đáp án đúng.'
-            : 'Khóa chặt 2–3 từ đầu câu hỏi (Wh- / trợ động từ) và nghe hết cả 3 lựa chọn (A)-(B)-(C) trước khi chốt.';
+            : selKey === 'A' || selKey === 'B'
+              ? 'Khóa chặt 2–3 từ đầu câu hỏi (Wh- / trợ động từ) và tránh chốt vội ở (A)/(B) trước khi nghe hết (C).'
+              : 'Khóa chặt 2–3 từ đầu câu hỏi (Wh- / trợ động từ) và đối chiếu ý nghĩa trọn câu thay vì bám vào từ lặp quen tai.';
     }
   }
 
