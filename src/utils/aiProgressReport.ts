@@ -25,6 +25,11 @@ import {
   computePartStatsFromWorkspace,
   rankStudentWeaknesses,
 } from './recommendationEngine';
+import {
+  buildMilestoneMarkdownSection,
+  buildStudentProgressSummaryFromWorkspace,
+  calculateStudentProgress,
+} from './progressEngine';
 import { aggregateTopMissedWords } from './vocabGames';
 
 export type HomeworkStatus = 'done_100' | 'late' | 'not_done' | 'unknown';
@@ -498,6 +503,8 @@ export function buildStudentProgressReport(
   // ---------------- Dựng JSON ----------------
   const targetText = `${student.current_listening + student.current_reading} → ${student.target_score}`;
   const sessionLabel = manual.sessionNumber.trim() || '[Số]';
+  const progressSummary = buildStudentProgressSummaryFromWorkspace(ws, studentId);
+  const milestoneProgress = progressSummary ? calculateStudentProgress(progressSummary) : null;
 
   const json: Record<string, unknown> = {
     report_type: 'toeic_student_progress_report',
@@ -525,6 +532,19 @@ export function buildStudentProgressReport(
       current_reading: student.current_reading,
       target_score: student.target_score,
     },
+    milestone_progress: milestoneProgress
+      ? {
+          total_percent: milestoneProgress.totalPercent,
+          raw_total_percent: milestoneProgress.rawTotalPercent,
+          current_milestone: milestoneProgress.currentMilestone.title,
+          next_milestone: milestoneProgress.nextMilestone?.title ?? null,
+          completed_sessions: milestoneProgress.summary.student_profile.completed_sessions,
+          total_sessions: milestoneProgress.summary.student_profile.total_sessions,
+          pillars: milestoneProgress.pillars,
+          red_flags: milestoneProgress.redFlags,
+          is_milestone_held: milestoneProgress.isMilestoneHeld,
+        }
+      : null,
     context: {
       session_number: manual.sessionNumber || null,
       total_sessions: manual.totalSessions || null,
@@ -584,6 +604,10 @@ export function buildStudentProgressReport(
 
   L.push(`# BÁO CÁO TIẾN ĐỘ SAU BUỔI ${sessionLabel} – HỌC SINH: ${student.name}`);
   L.push('');
+  if (milestoneProgress) {
+    L.push(buildMilestoneMarkdownSection(milestoneProgress));
+    L.push('');
+  }
   L.push('## 1. Bối cảnh & Ngữ liệu');
   L.push(
     `- Mục tiêu: ${targetText} (LC hiện ${student.current_listening} / RC hiện ${student.current_reading}) | Đã học: ${manual.sessionNumber || '?'}/${manual.totalSessions || '?'} buổi`

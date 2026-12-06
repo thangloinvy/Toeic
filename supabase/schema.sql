@@ -3107,6 +3107,313 @@ grant execute on function public.verify_or_edit_error_tags(
   uuid[], text[], text, text, text, boolean
 ) to authenticated;
 
+-- ============================================================================
+-- Migration 016: Hệ thống Theo dõi Tiến trình 0% -> 100% (5 Cột mốc, 4 Trọng số & 3 Cờ đỏ)
+-- ============================================================================
+alter table public.students
+  add column if not exists baseline_listening int not null default 300,
+  add column if not exists baseline_reading int not null default 160,
+  add column if not exists buffer_target_score int,
+  add column if not exists target_listening int not null default 395,
+  add column if not exists target_reading int not null default 255,
+  add column if not exists completed_sessions int not null default 0,
+  add column if not exists total_sessions int not null default 30,
+  add column if not exists vocab_goal_count int not null default 200;
+
+update public.students
+set buffer_target_score = coalesce(target_score, 600) + 50
+where buffer_target_score is null;
+
+create table if not exists public.student_score_checkpoints (
+  id uuid primary key default gen_random_uuid(),
+  student_id uuid not null references public.students(id) on delete cascade,
+  checkpoint_type text not null check (checkpoint_type in ('baseline', 'mini_test', 'half_test', 'full_test', 'teacher_eval')),
+  session_number int,
+  title text not null,
+  listening_score int not null check (listening_score >= 5 and listening_score <= 495),
+  reading_score int not null check (reading_score >= 5 and reading_score <= 495),
+  total_score int generated always as (listening_score + reading_score) stored,
+  lucky_guess_rate numeric(5,2),
+  is_official_full_test boolean not null default false,
+  note text,
+  recorded_at timestamptz not null default now()
+);
+
+create index if not exists idx_score_checkpoints_student_date
+  on public.student_score_checkpoints (student_id, recorded_at desc);
+
+alter table public.student_score_checkpoints enable row level security;
+
+grant select, insert, update, delete on public.student_score_checkpoints to authenticated;
+
+drop policy if exists "Teacher manages score checkpoints of own students" on public.student_score_checkpoints;
+create policy "Teacher manages score checkpoints of own students"
+  on public.student_score_checkpoints for all to authenticated
+  using (
+    exists (
+      select 1 from public.students st
+      where st.id = student_score_checkpoints.student_id
+        and st.teacher_id = auth.uid()
+    )
+  )
+  with check (
+    exists (
+      select 1 from public.students st
+      where st.id = student_score_checkpoints.student_id
+        and st.teacher_id = auth.uid()
+    )
+  );
+
+create or replace function public.get_student_progress_summary(p_pin text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_student record;
+  v_checkpoints jsonb;
+  v_parts jsonb;
+  v_part5_avg_seconds numeric;
+  v_part5_count int := 0;
+  v_part7_avg_seconds numeric;
+  v_total_answered int := 0;
+  v_total_submissions int := 0;
+  v_global_lucky_rate numeric := 0;
+  v_recent_lucky_rate numeric := 0;
+  v_last_submission_at timestamptz;
+  v_submissions_14d int := 0;
+  v_err_total int := 0;
+  v_err_mastered int := 0;
+  v_err_active int := 0;
+  v_err_verified int := 0;
+  v_err_repeat int := 0;
+  v_vocab_approved int := 0;
+  v_vocab_mastered int := 0;
+  v_vocab_overdue int := 0;
+  v_gravity_recent_acc numeric;
+  v_gravity_games_count int := 0;
+  v_reading_total_sections int := 0;
+  v_reading_completed_sections int := 0;
+begin
+  if p_pin is null or length(trim(p_pin)) = 0 then
+    raise exception 'Thiếu mã PIN học sinh.';
+  end if;
+
+  select * into v_student
+  from public.students
+  where trim(upper(pin_code)) = trim(upper(p_pin))
+  order by created_at asc
+  limit 1;
+
+  if v_student is null then
+    raise exception 'Không tìm thấy học sinh với mã PIN này.';
+  end if;
+
+  select coalesce(jsonb_agg(
+    jsonb_build_object(
+      'id', cp.id,
+      'student_id', cp.student_id,
+      'checkpoint_type', cp.checkpoint_type,
+      'session_number', cp.session_number,
+      'title', cp.title,
+      'listening_score', cp.listening_score,
+      'reading_score', cp.reading_score,
+      'total_score', cp.total_score,
+      'lucky_guess_rate', cp.lucky_guess_rate,
+      'is_official_full_test', cp.is_official_full_test,
+      'note', cp.note,
+      'recorded_at', cp.recorded_at
+    ) order by cp.recorded_at desc
+  ), '[]'::jsonb)
+  into v_checkpoints
+  from public.student_score_checkpoints cp
+  where cp.student_id = v_student.id;
+
+  with part_stats as (
+    select
+      q.part,
+      count(*)::int as answered,
+      count(*) filter (where sa.is_correct)::int as raw_correct,
+      coalesce(sum(
+        case
+          when sa.is_correct and coalesce(sa.is_lucky_guess, false) then 0.5
+          when sa.is_correct then 1.0
+          else 0.0
+        end
+      ), 0)::numeric as real_correct_credits,
+      count(*) filter (where coalesce(sa.is_lucky_guess, false))::int as lucky_guess_count,
+      avg(sa.time_spent_seconds) filter (where sa.time_spent_seconds is not null and sa.time_spent_seconds >= 0)::numeric as avg_seconds
+    from public.submission_answers sa
+    join public.submissions sub on sub.id = sa.submission_id
+    join public.questions q on q.id = sa.question_id
+    where sub.student_id = v_student.id
+      and q.part between 1 and 7
+    group by q.part
+  )
+  select coalesce(jsonb_object_agg(
+    ps.part::text,
+    jsonb_build_object(
+      'part', ps.part,
+      'answered', ps.answered,
+      'raw_correct', ps.raw_correct,
+      'real_correct_credits', round(ps.real_correct_credits, 2),
+      'lucky_guess_count', ps.lucky_guess_count,
+      'raw_accuracy', coalesce(round((ps.raw_correct * 100.0 / nullif(ps.answered, 0))::numeric, 2), 0),
+      'real_accuracy', coalesce(round((ps.real_correct_credits * 100.0 / nullif(ps.answered, 0))::numeric, 2), 0),
+      'avg_seconds', case when ps.avg_seconds is null then null else round(ps.avg_seconds, 2) end
+    )
+  ), '{}'::jsonb)
+  into v_parts
+  from part_stats ps;
+
+  select
+    count(*) filter (where q.part = 5)::int,
+    round(avg(sa.time_spent_seconds) filter (where q.part = 5 and sa.time_spent_seconds is not null and sa.time_spent_seconds >= 0)::numeric, 2),
+    round(avg(sa.time_spent_seconds) filter (where q.part = 7 and sa.time_spent_seconds is not null and sa.time_spent_seconds >= 0)::numeric, 2),
+    count(*)::int,
+    coalesce(round((count(*) filter (where coalesce(sa.is_lucky_guess, false)) * 100.0 / nullif(count(*), 0))::numeric, 2), 0)
+  into
+    v_part5_count,
+    v_part5_avg_seconds,
+    v_part7_avg_seconds,
+    v_total_answered,
+    v_global_lucky_rate
+  from public.submission_answers sa
+  join public.submissions sub on sub.id = sa.submission_id
+  join public.questions q on q.id = sa.question_id
+  where sub.student_id = v_student.id;
+
+  select
+    count(*)::int,
+    max(submitted_at),
+    count(*) filter (where submitted_at >= now() - interval '14 days')::int
+  into v_total_submissions, v_last_submission_at, v_submissions_14d
+  from public.submissions
+  where student_id = v_student.id;
+
+  with recent_subs as (
+    select id
+    from public.submissions
+    where student_id = v_student.id
+    order by submitted_at desc
+    limit 3
+  )
+  select coalesce(round((count(*) filter (where coalesce(sa.is_lucky_guess, false)) * 100.0 / nullif(count(*), 0))::numeric, 2), 0)
+  into v_recent_lucky_rate
+  from public.submission_answers sa
+  join recent_subs rs on rs.id = sa.submission_id;
+
+  select
+    count(*)::int,
+    count(*) filter (where status = 'mastered')::int,
+    count(*) filter (where status in ('new', 'reviewing'))::int,
+    count(*) filter (where coalesce(tag_verified, false) = true)::int,
+    count(*) filter (where coalesce(wrong_count, 1) >= 2)::int
+  into v_err_total, v_err_mastered, v_err_active, v_err_verified, v_err_repeat
+  from public.error_bank
+  where student_id = v_student.id;
+
+  select
+    count(*) filter (where coalesce(status, 'approved') = 'approved')::int,
+    count(*) filter (where coalesce(status, 'approved') = 'approved' and mastery_level >= 2)::int,
+    count(*) filter (where coalesce(status, 'approved') = 'approved' and next_review_at <= now())::int
+  into v_vocab_approved, v_vocab_mastered, v_vocab_overdue
+  from public.vocab_cards
+  where student_id = v_student.id;
+
+  select count(*)::int
+  into v_gravity_games_count
+  from public.vocab_game_sessions
+  where student_id = v_student.id
+    and game_type = 'gravity';
+
+  with recent_gravity as (
+    select accuracy
+    from public.vocab_game_sessions
+    where student_id = v_student.id
+      and game_type = 'gravity'
+      and accuracy is not null
+    order by played_at desc
+    limit 3
+  )
+  select case when count(*) > 0 then round(avg(accuracy)::numeric, 2) else null end
+  into v_gravity_recent_acc
+  from recent_gravity;
+
+  with assigned_books as (
+    select b.id
+    from public.reading_books b
+    where b.status = 'published'
+      and (b.teacher_id is null or b.teacher_id = v_student.teacher_id)
+      and (
+        jsonb_array_length(coalesce(b.assigned_student_ids, '[]'::jsonb)) = 0
+        or coalesce(b.assigned_student_ids, '[]'::jsonb) ? (v_student.id::text)
+      )
+  )
+  select
+    count(rs.id)::int,
+    count(distinct rsub.section_id) filter (where rsub.status in ('submitted', 'reviewed'))::int
+  into v_reading_total_sections, v_reading_completed_sections
+  from public.reading_sections rs
+  join assigned_books ab on ab.id = rs.book_id
+  left join public.reading_submissions rsub
+    on rsub.section_id = rs.id
+   and rsub.student_id = v_student.id;
+
+  return jsonb_build_object(
+    'student_profile', jsonb_build_object(
+      'id', v_student.id,
+      'name', v_student.name,
+      'baseline_listening', coalesce(v_student.baseline_listening, 300),
+      'baseline_reading', coalesce(v_student.baseline_reading, 160),
+      'current_listening', coalesce(v_student.current_listening, 300),
+      'current_reading', coalesce(v_student.current_reading, 160),
+      'target_score', coalesce(v_student.target_score, 600),
+      'buffer_target_score', coalesce(v_student.buffer_target_score, coalesce(v_student.target_score, 600) + 50),
+      'target_listening', coalesce(v_student.target_listening, 395),
+      'target_reading', coalesce(v_student.target_reading, 255),
+      'completed_sessions', coalesce(v_student.completed_sessions, 0),
+      'total_sessions', greatest(1, coalesce(v_student.total_sessions, 30)),
+      'vocab_goal_count', greatest(50, coalesce(v_student.vocab_goal_count, 200))
+    ),
+    'checkpoints', v_checkpoints,
+    'cbt_metrics', jsonb_build_object(
+      'parts', v_parts,
+      'part5_avg_seconds', v_part5_avg_seconds,
+      'part5_question_count', v_part5_count,
+      'part7_avg_seconds', v_part7_avg_seconds,
+      'total_answered_questions', v_total_answered,
+      'total_submissions', v_total_submissions,
+      'global_lucky_guess_rate', coalesce(v_global_lucky_rate, 0),
+      'recent_lucky_guess_rate', coalesce(v_recent_lucky_rate, 0),
+      'last_submission_at', v_last_submission_at,
+      'submissions_last_14_days', v_submissions_14d
+    ),
+    'error_bank_summary', jsonb_build_object(
+      'total_errors', v_err_total,
+      'mastered_count', v_err_mastered,
+      'active_count', v_err_active,
+      'verified_count', v_err_verified,
+      'repeat_error_count', v_err_repeat
+    ),
+    'vocab_habit_summary', jsonb_build_object(
+      'approved_total', v_vocab_approved,
+      'mastered_vocab_count', v_vocab_mastered,
+      'overdue_srs_count', v_vocab_overdue,
+      'gravity_recent_accuracy', v_gravity_recent_acc,
+      'gravity_games_count', v_gravity_games_count
+    ),
+    'reading_habit_summary', jsonb_build_object(
+      'total_assigned_sections', v_reading_total_sections,
+      'completed_sections_count', v_reading_completed_sections
+    )
+  );
+end;
+$$;
+
+grant execute on function public.get_student_progress_summary(text) to anon, authenticated;
+
 -- Làm mới PostgREST schema cache ngay sau khi chạy migration
 notify pgrst, 'reload schema';
 

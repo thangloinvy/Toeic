@@ -73,6 +73,10 @@ interface GradingQuestionOptionsPanelProps {
   onSaveQuickScript?: (newScript: string) => Promise<void>;
   onBulkSyncDetectedScripts?: (entries: ParsedBulkScriptEntry[]) => Promise<void>;
   onChangeCorrectOption?: (newCorrectOption: AnswerOption) => Promise<void>;
+  onChangeAcceptedAnswers?: (rawAcceptedInput: string) => Promise<void>;
+  externalKeyPickerOpen?: boolean;
+  onExternalKeyPickerOpenChange?: (open: boolean) => void;
+  showBottomKeyButton?: boolean;
   canEditAudioUrl?: boolean;
   onSaveQuickAudioUrl?: (newAudioUrl: string) => Promise<void>;
 }
@@ -194,13 +198,27 @@ export const GradingQuestionOptionsPanel: React.FC<
   onSaveQuickScript,
   onBulkSyncDetectedScripts,
   onChangeCorrectOption,
+  onChangeAcceptedAnswers,
+  externalKeyPickerOpen,
+  onExternalKeyPickerOpenChange,
+  showBottomKeyButton = true,
   canEditAudioUrl = false,
   onSaveQuickAudioUrl,
 }) => {
   const [contextExpanded, setContextExpanded] = useState(false);
   const [editingScript, setEditingScript] = useState(false);
   const [changingKeyOpt, setChangingKeyOpt] = useState<AnswerOption | null>(null);
-  const [keyPickerOpen, setKeyPickerOpen] = useState(false);
+  const [internalKeyPickerOpen, setInternalKeyPickerOpen] = useState(false);
+  const keyPickerOpen =
+    externalKeyPickerOpen !== undefined ? externalKeyPickerOpen : internalKeyPickerOpen;
+  const setKeyPickerOpen = (next: boolean) => {
+    setInternalKeyPickerOpen(next);
+    onExternalKeyPickerOpenChange?.(next);
+  };
+  const [draftKeyOpt, setDraftKeyOpt] = useState<AnswerOption | null>(null);
+  const [textKeyDraft, setTextKeyDraft] = useState('');
+  const [savingTextKey, setSavingTextKey] = useState(false);
+  const [keySaveError, setKeySaveError] = useState<string | null>(null);
   const [scriptDraft, setScriptDraft] = useState(
     audioScript?.trim() || resolvedScript.trim() || ''
   );
@@ -395,13 +413,57 @@ export const GradingQuestionOptionsPanel: React.FC<
   const handleQuickKeySwitch = async (nextOpt: AnswerOption) => {
     if (!onChangeCorrectOption || nextOpt === corUpper) return;
     setChangingKeyOpt(nextOpt);
+    setKeySaveError(null);
     try {
       await onChangeCorrectOption(nextOpt);
       setKeyPickerOpen(false);
+      setDraftKeyOpt(null);
+    } catch (err) {
+      setKeySaveError(
+        err instanceof Error ? err.message : 'Không thể đổi đáp án đề.'
+      );
     } finally {
       setChangingKeyOpt(null);
     }
   };
+
+  const handleSaveTextKey = async () => {
+    if (!onChangeAcceptedAnswers) return;
+    const clean = textKeyDraft.trim();
+    if (!clean) {
+      setKeySaveError('Vui lòng nhập đáp án đúng mới (nhiều đáp án cách nhau bởi dấu /).');
+      return;
+    }
+    setSavingTextKey(true);
+    setKeySaveError(null);
+    try {
+      await onChangeAcceptedAnswers(clean);
+      setKeyPickerOpen(false);
+    } catch (err) {
+      setKeySaveError(
+        err instanceof Error ? err.message : 'Không thể lưu đáp án điền từ mới.'
+      );
+    } finally {
+      setSavingTextKey(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!keyPickerOpen) {
+      setKeySaveError(null);
+      return;
+    }
+    const choices = getChoicesForPart(part);
+    const current = choices.includes(corUpper as AnswerOption)
+      ? (corUpper as AnswerOption)
+      : choices[0];
+    setDraftKeyOpt(current);
+    setTextKeyDraft(
+      acceptedAnswers && acceptedAnswers.length > 0
+        ? acceptedAnswers.join(' / ')
+        : correctOption || ''
+    );
+  }, [keyPickerOpen, part, corUpper, acceptedAnswers, correctOption]);
 
   const multiDetect = useMemo(
     () =>
@@ -717,11 +779,14 @@ export const GradingQuestionOptionsPanel: React.FC<
                       <button
                         type="button"
                         disabled={changingKeyOpt !== null}
-                        onClick={() => void handleQuickKeySwitch(opt)}
-                        className="no-print opacity-90 sm:opacity-0 sm:group-hover/opt:opacity-100 focus:opacity-100 inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10.5px] font-bold text-indigo-700 bg-white border border-indigo-200 hover:bg-indigo-600 hover:text-white hover:border-indigo-600 disabled:opacity-50 transition-all"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void handleQuickKeySwitch(opt);
+                        }}
+                        className="no-print inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[11px] font-bold text-indigo-700 bg-white border border-indigo-200 hover:bg-indigo-600 hover:text-white hover:border-indigo-600 disabled:opacity-50 transition-colors shadow-2xs"
                         title={`Đặt (${opt}) làm đáp án đúng chuẩn cho đề & chấm lại`}
                       >
-                        <KeyRound className="w-2.5 h-2.5" aria-hidden="true" />
+                        <KeyRound className="w-3 h-3" aria-hidden="true" />
                         <span>
                           {changingKeyOpt === opt
                             ? 'Đang đổi...'
@@ -763,47 +828,128 @@ export const GradingQuestionOptionsPanel: React.FC<
         </div>
       ) : null}
 
-      {/* Nút 1-click Đổi đáp án đề gọn gàng */}
-      {onChangeCorrectOption && !(Array.isArray(acceptedAnswers) && acceptedAnswers.length > 0) ? (
-        <div className="no-print flex flex-wrap items-center justify-end gap-1.5">
+      {/* Thanh Đổi Đáp Án Trực Quan ngay trên thẻ (MCQ & Tự gõ từ) */}
+      {(onChangeCorrectOption || onChangeAcceptedAnswers) && (keyPickerOpen || showBottomKeyButton) ? (
+        <div
+          className="no-print space-y-2"
+          onClick={(e) => e.stopPropagation()}
+        >
           {keyPickerOpen ? (
-            <div className="inline-flex items-center gap-1 px-2 py-1 rounded-xl bg-slate-50 border border-slate-200 text-xs">
-              <KeyRound className="w-3 h-3 text-indigo-600" aria-hidden="true" />
-              <span className="font-semibold text-slate-700 mr-1">Chọn đáp án đúng:</span>
-              {getChoicesForPart(part).map((opt) => (
+            <div className="rounded-xl bg-indigo-50/75 border border-indigo-200 p-3 space-y-2.5 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 font-extrabold text-indigo-950">
+                  <KeyRound className="w-4 h-4 text-indigo-600" aria-hidden="true" />
+                  <span>
+                    {isTextEntryFormat
+                      ? 'Sửa đáp án đúng câu Tự gõ từ / Điền khuyết'
+                      : 'Chọn đáp án chuẩn mới của đề & tự động chấm lại'}
+                  </span>
+                </div>
                 <button
-                  key={opt}
                   type="button"
-                  disabled={changingKeyOpt !== null || opt === corUpper}
-                  onClick={() => void handleQuickKeySwitch(opt)}
-                  className={`px-2 py-0.5 rounded-md font-extrabold border text-[11px] transition-colors ${
-                    opt === corUpper
-                      ? 'bg-emerald-600 text-white border-emerald-600'
-                      : 'bg-white text-slate-700 border-slate-300 hover:bg-indigo-600 hover:text-white hover:border-indigo-600'
-                  }`}
+                  onClick={() => setKeyPickerOpen(false)}
+                  className="text-xs font-semibold text-slate-500 hover:text-slate-900 px-2 py-0.5 rounded-md hover:bg-white"
                 >
-                  {opt}
+                  Đóng
                 </button>
-              ))}
+              </div>
+
+              {isTextEntryFormat ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="text"
+                    value={textKeyDraft}
+                    onChange={(e) => setTextKeyDraft(e.target.value)}
+                    placeholder="Nhập đáp án đúng (hỗ trợ nhiều đáp án cách nhau bởi /)..."
+                    className="flex-1 min-w-[220px] px-3 py-2 text-xs font-semibold bg-white border border-indigo-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                  <button
+                    type="button"
+                    disabled={savingTextKey || !textKeyDraft.trim()}
+                    onClick={() => void handleSaveTextKey()}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-extrabold bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50"
+                  >
+                    <Check className="w-3.5 h-3.5" />
+                    <span>{savingTextKey ? 'Đang lưu...' : '✓ Lưu & Chấm lại'}</span>
+                  </button>
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center justify-between gap-2.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {getChoicesForPart(part).map((opt) => {
+                      const isCurrentKey = opt === corUpper;
+                      const isPickedByStu =
+                        multiUpperSet.size > 0 ? multiUpperSet.has(opt) : opt === selUpper;
+                      const isDraftSelected = (draftKeyOpt ?? corUpper) === opt;
+                      return (
+                        <button
+                          key={opt}
+                          type="button"
+                          disabled={changingKeyOpt !== null}
+                          onClick={() => setDraftKeyOpt(opt)}
+                          className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl font-extrabold border text-xs transition-all ${
+                            isDraftSelected
+                              ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs ring-2 ring-indigo-500/20'
+                              : isCurrentKey
+                                ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
+                                : 'bg-white text-slate-800 border-slate-300 hover:border-indigo-400'
+                          }`}
+                        >
+                          <span>[ ({opt}) ]</span>
+                          {isCurrentKey ? (
+                            <span className="text-[10px] font-bold opacity-85">Đề</span>
+                          ) : null}
+                          {isPickedByStu ? (
+                            <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-amber-100 text-amber-900">
+                              HS chọn
+                            </span>
+                          ) : null}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={
+                      changingKeyOpt !== null ||
+                      !draftKeyOpt ||
+                      draftKeyOpt === corUpper
+                    }
+                    onClick={() => {
+                      if (draftKeyOpt) void handleQuickKeySwitch(draftKeyOpt);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-extrabold bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-45 shadow-xs transition-colors"
+                  >
+                    <Check className="w-3.5 h-3.5" />
+                    <span>
+                      {changingKeyOpt
+                        ? 'Đang lưu & chấm lại...'
+                        : '✓ Lưu đáp án mới & Chấm lại điểm'}
+                    </span>
+                  </button>
+                </div>
+              )}
+
+              {keySaveError ? (
+                <div className="rounded-lg bg-rose-50 border border-rose-200 px-3 py-1.5 text-xs font-semibold text-rose-700">
+                  {keySaveError}
+                </div>
+              ) : null}
+            </div>
+          ) : showBottomKeyButton ? (
+            <div className="flex flex-wrap items-center justify-end gap-1.5">
               <button
                 type="button"
-                onClick={() => setKeyPickerOpen(false)}
-                className="ml-1 text-[11px] text-slate-500 hover:text-slate-800 px-1"
+                onClick={() => setKeyPickerOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-indigo-800 bg-indigo-50/70 border border-indigo-200 hover:bg-indigo-100 transition-colors"
+                title="Đổi đáp án chuẩn của đề cho câu này & tự động chấm lại điểm"
               >
-                Đóng
+                <KeyRound className="w-3.5 h-3.5 text-indigo-600" aria-hidden="true" />
+                <span>🔑 Sửa đáp án đề (đang là: {corUpper || '?'})</span>
               </button>
             </div>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setKeyPickerOpen(true)}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-700 bg-slate-50 border border-slate-200 hover:border-indigo-300 hover:text-indigo-700 hover:bg-indigo-50/60 transition-colors"
-              title="Đổi đáp án chuẩn của đề cho câu này & tự động chấm lại điểm"
-            >
-              <KeyRound className="w-3 h-3 text-indigo-600" aria-hidden="true" />
-              <span>Đổi đáp án đề ({corUpper || '?'})</span>
-            </button>
-          )}
+          ) : null}
         </div>
       ) : null}
 

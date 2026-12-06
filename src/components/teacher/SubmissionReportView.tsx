@@ -399,7 +399,7 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
       newOpt,
       true
     );
-    applyLocalRegradeState(regradeRes.updatedQuestionIds, regradeRes.newCorrectOption);
+    applyLocalRegradeState(regradeRes.updatedQuestionIds, regradeRes.newCorrectOption as AnswerOption);
     await onReloadWorkspace?.();
     onNotify(
       `✓ Đã đổi đáp án chuẩn sang (${regradeRes.newCorrectOption}), chấm lại điểm cho học sinh và xóa lỗi oan khỏi Kho câu yếu!`

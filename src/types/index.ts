@@ -49,12 +49,248 @@ export interface StudentRecord {
   current_listening: number;
   current_reading: number;
   target_score: number;
+  baseline_listening?: number;
+  baseline_reading?: number;
+  buffer_target_score?: number | null;
+  target_listening?: number;
+  target_reading?: number;
+  completed_sessions?: number;
+  total_sessions?: number;
+  vocab_goal_count?: number;
   active_tracks?: StudentTrackId[];
   track_targets?: TrackTargets;
   baseline_scores?: Partial<Record<StudentTrackId, number | null>>;
   current_scores?: Partial<Record<StudentTrackId, number | null>>;
   is_demo_account?: boolean;
   created_at: string;
+}
+
+export type StudentScoreCheckpointType =
+  | 'baseline'
+  | 'mini_test'
+  | 'half_test'
+  | 'full_test'
+  | 'teacher_eval';
+
+export interface StudentScoreCheckpointRecord {
+  id: string;
+  student_id: string;
+  checkpoint_type: StudentScoreCheckpointType;
+  session_number: number | null;
+  title: string;
+  listening_score: number;
+  reading_score: number;
+  total_score: number;
+  lucky_guess_rate?: number | null;
+  is_official_full_test: boolean;
+  note?: string | null;
+  recorded_at: string;
+}
+
+export interface StudentRoadmapConfigInput {
+  baseline_listening?: number;
+  baseline_reading?: number;
+  current_listening?: number;
+  current_reading?: number;
+  target_score?: number;
+  buffer_target_score?: number | null;
+  target_listening?: number;
+  target_reading?: number;
+  completed_sessions?: number;
+  total_sessions?: number;
+  vocab_goal_count?: number;
+}
+
+export interface AddStudentScoreCheckpointInput {
+  checkpoint_type: StudentScoreCheckpointType;
+  session_number?: number | null;
+  title: string;
+  listening_score: number;
+  reading_score: number;
+  lucky_guess_rate?: number | null;
+  is_official_full_test?: boolean;
+  note?: string | null;
+  recorded_at?: string;
+  sync_current_score?: boolean;
+  completed_sessions?: number;
+}
+
+export type MilestoneId = 'M0' | 'M1' | 'M2' | 'M3' | 'M4' | 'M5';
+
+export interface ProgressPartMetric {
+  part: ToeicPart;
+  answered: number;
+  raw_correct: number;
+  real_correct_credits: number;
+  lucky_guess_count: number;
+  raw_accuracy: number;
+  real_accuracy: number;
+  avg_seconds: number | null;
+}
+
+export interface StudentProgressSummary {
+  student_profile: {
+    id: string;
+    name: string;
+    baseline_listening: number;
+    baseline_reading: number;
+    current_listening: number;
+    current_reading: number;
+    target_score: number;
+    buffer_target_score: number;
+    target_listening: number;
+    target_reading: number;
+    completed_sessions: number;
+    total_sessions: number;
+    vocab_goal_count: number;
+  };
+  checkpoints: StudentScoreCheckpointRecord[];
+  cbt_metrics: {
+    parts: Partial<Record<string, ProgressPartMetric>>;
+    part5_avg_seconds: number | null;
+    part5_question_count: number;
+    part7_avg_seconds: number | null;
+    total_answered_questions: number;
+    total_submissions: number;
+    global_lucky_guess_rate: number;
+    recent_lucky_guess_rate: number;
+    last_submission_at: string | null;
+    submissions_last_14_days: number;
+  };
+  error_bank_summary: {
+    total_errors: number;
+    mastered_count: number;
+    active_count: number;
+    verified_count: number;
+    repeat_error_count: number;
+  };
+  vocab_habit_summary: {
+    approved_total: number;
+    mastered_vocab_count: number;
+    overdue_srs_count: number;
+    gravity_recent_accuracy: number | null;
+    gravity_games_count: number;
+  };
+  reading_habit_summary: {
+    total_assigned_sections: number;
+    completed_sections_count: number;
+  };
+}
+
+export interface MilestoneDefinition {
+  id: MilestoneId;
+  shortName: string;
+  title: string;
+  thresholdPercent: number;
+  suggestedSessionLabel: string;
+  suggestedSessionNumber: number;
+  scoreRangeLabel: string;
+  targetScoreMin: number;
+  targetScoreMax: number;
+  targetListening: number;
+  targetReading: number;
+  breakthroughSummary: string;
+  studentFriendlySummary: string;
+}
+
+export interface MilestoneGateCriterion {
+  id: string;
+  label: string;
+  studentLabel: string;
+  passed: boolean;
+  currentText: string;
+  targetText: string;
+  actionTarget?: 'srs' | 'arcade' | 'insights' | 'reading' | 'error-bank' | 'vocab' | 'analytics';
+}
+
+export interface MilestoneRedFlag {
+  id: 'flag_high_lucky_guess' | 'flag_slow_part5' | 'flag_habit_drift';
+  severity: 'warning' | 'blocking';
+  title: string;
+  teacherMessage: string;
+  studentMessage: string;
+  actionLabel: string;
+  actionTarget: 'error-bank' | 'vocab' | 'srs' | 'insights';
+}
+
+export interface ProgressPillarBreakdown {
+  scorePillar: {
+    score: number;
+    max: 40;
+    effectiveScore: number;
+    baselineTotal: number;
+    targetScore: number;
+    bufferTargetScore: number;
+    effectiveSourceLabel: string;
+  };
+  cbtSkillsPillar: {
+    score: number;
+    max: 25;
+    part5SpeedScore: number;
+    part5SpeedMax: 8;
+    readingAccuracyScore: number;
+    readingAccuracyMax: 7;
+    listeningAccuracyScore: number;
+    listeningAccuracyMax: 6;
+    luckyGuessDisciplineScore: number;
+    luckyGuessDisciplineMax: 4;
+    part5AvgSeconds: number | null;
+    part5RealAccuracy: number | null;
+    part7RealAccuracy: number | null;
+    listeningRealAccuracy: number | null;
+    globalLuckyGuessRate: number;
+  };
+  errorBankPillar: {
+    score: number;
+    max: 20;
+    masteredCount: number;
+    totalErrors: number;
+    denominator: number;
+    rawMasteredRatio: string;
+  };
+  habitsPillar: {
+    score: number;
+    max: 15;
+    srsScore: number;
+    srsMax: number;
+    gravityScore: number;
+    gravityMax: 5;
+    readingScore: number;
+    readingMax: number;
+    masteredVocabCount: number;
+    vocabGoalCount: number;
+    overdueSrsCount: number;
+    gravityRecentAccuracy: number | null;
+    readingCompletedSections: number;
+    readingTotalSections: number;
+    readingMergedIntoSrs: boolean;
+  };
+}
+
+export interface StudentActionStep {
+  id: string;
+  title: string;
+  detail: string;
+  ctaLabel: string;
+  actionTarget: 'srs' | 'arcade' | 'insights' | 'reading';
+}
+
+export interface ProgressCalculationResult {
+  summary: StudentProgressSummary;
+  totalPercent: number;
+  rawTotalPercent: number;
+  pillars: ProgressPillarBreakdown;
+  milestones: MilestoneDefinition[];
+  currentMilestone: MilestoneDefinition;
+  nextMilestone: MilestoneDefinition | null;
+  gateChecklistsByMilestone: Record<MilestoneId, MilestoneGateCriterion[]>;
+  nextGateChecklist: MilestoneGateCriterion[];
+  redFlags: MilestoneRedFlag[];
+  isMilestoneHeld: boolean;
+  holdReason: string | null;
+  antiPrematureCapActive: boolean;
+  antiPrematureCapMessage: string | null;
+  qualifyingConsecutiveFullTests: number;
 }
 
 export interface ScoreCheckpointRecord {
@@ -575,6 +811,7 @@ export * from './speaking';
 export interface WorkspaceSnapshot {
   students: StudentRecord[];
   checkpoints: ScoreCheckpointRecord[];
+  studentScoreCheckpoints?: StudentScoreCheckpointRecord[];
   folders: AssignmentFolderRecord[];
   assignments: AssignmentRecord[];
   questions: QuestionRecord[];

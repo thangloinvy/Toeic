@@ -12,6 +12,7 @@ import {
   normalizeLegacyTag,
 } from '../constants/errorTaxonomy';
 import {
+  AddStudentScoreCheckpointInput,
   AnswerOption,
   AssignmentFolderRecord,
   AssignmentRecord,
@@ -19,6 +20,7 @@ import {
   AutoTagAnalysisSubmitItem,
   ErrorBankRecord,
   ErrorTag,
+  ProgressCalculationResult,
   QuestionChunkHighlight,
   QuestionRecord,
   ReadingActivityRecord,
@@ -34,10 +36,13 @@ import {
   StudentExamStartPayload,
   StudentHubAssignmentItem,
   StudentHubPayload,
+  StudentProgressSummary,
   StudentPublicExamInfo,
   StudentReadingBookDetailPayload,
   StudentReadingBookSummary,
   StudentRecord,
+  StudentRoadmapConfigInput,
+  StudentScoreCheckpointRecord,
   StudentSubmissionResult,
   StudentVocabDeckPayload,
   StudentVocabRequestResult,
@@ -57,6 +62,10 @@ import {
   VocabMediaType,
   WorkspaceSnapshot,
 } from '../types';
+import {
+  buildStudentProgressSummaryFromWorkspace,
+  calculateStudentProgress,
+} from '../utils/progressEngine';
 import { DraftQuestionInput, EditableQuestionDraft } from '../utils/bulkParser';
 import { ParsedReadingBookDraft } from '../utils/readingBulkParser';
 import { autoTagErrorQuestion } from '../utils/errorAutoTagger';
@@ -65,6 +74,7 @@ import { computePartStatsFromWorkspace } from '../utils/recommendationEngine';
 import { getTodayDateString } from '../utils/srs';
 import {
   DEMO_STORE_KEY,
+  demoAddScoreCheckpoint,
   demoAddStudentVocabByPin,
   demoApprovePendingVocabCard,
   demoAssignLibraryItemsToStudents,
@@ -74,15 +84,19 @@ import {
   demoBulkVerifyErrorBankItems,
   demoDeleteReadingBook,
   demoDeleteReadingSection,
+  demoDeleteScoreCheckpoint,
   demoDeleteSingleSubmission,
   demoDeleteVocabLibraryItem,
   demoGetAssignmentPublicInfo,
   demoGetReadingBookDetail,
+  demoGetStudentProgressByPin,
   demoGetStudentReadingBooks,
   demoGetStudentVocabDeck,
   demoGetStudentWeaknessProfile,
   demoGetTeacherStudentHubPreview,
+  demoGetTeacherStudentProgress,
   demoGetTeacherVocabPreview,
+  demoUpdateStudentRoadmapConfig,
   demoGradeStudentVocabCard,
   demoGradeVocabCardAsTeacher,
   demoLoginStudentHub,
@@ -395,6 +409,7 @@ export const dataService = {
     const [
       studentsRes,
       checkpointsRes,
+      studentScoreCheckpointsRes,
       foldersRes,
       assignmentsRes,
       questionsRes,
@@ -412,6 +427,7 @@ export const dataService = {
     ] = await Promise.all([
       sb.from('students').select('*').order('created_at', { ascending: true }),
       sb.from('score_checkpoints').select('*').order('recorded_at', { ascending: true }),
+      sb.from('student_score_checkpoints').select('*').order('recorded_at', { ascending: false }),
       sb.from('assignment_folders').select('*').order('sort_order', { ascending: true }),
       sb.from('assignments').select('*').order('created_at', { ascending: false }),
       sb.from('questions').select('*').order('order_index', { ascending: true }),
@@ -487,6 +503,24 @@ export const dataService = {
     return {
       students: (studentsRes.data ?? []) as StudentRecord[],
       checkpoints: (checkpointsRes.data ?? []) as ScoreCheckpointRecord[],
+      studentScoreCheckpoints: studentScoreCheckpointsRes.error
+        ? []
+        : ((studentScoreCheckpointsRes.data ?? []) as StudentScoreCheckpointRecord[]).map((cp) => ({
+            ...cp,
+            listening_score: Number(cp.listening_score),
+            reading_score: Number(cp.reading_score),
+            total_score:
+              cp.total_score !== undefined && cp.total_score !== null
+                ? Number(cp.total_score)
+                : Number(cp.listening_score) + Number(cp.reading_score),
+            lucky_guess_rate:
+              cp.lucky_guess_rate === null || cp.lucky_guess_rate === undefined
+                ? null
+                : Number(cp.lucky_guess_rate),
+            is_official_full_test: Boolean(
+              cp.is_official_full_test || cp.checkpoint_type === 'full_test'
+            ),
+          })),
       folders: foldersRes.error
         ? []
         : ((foldersRes.data ?? []) as AssignmentFolderRecord[]),
@@ -1449,11 +1483,13 @@ export const dataService = {
 
   async updateQuestionKeyAndRegrade(
     questionId: string,
-    newCorrectOption: AnswerOption,
-    syncSameCode = true
+    newCorrectOption: string,
+    syncSameCode = true,
+    options?: { isTextEntry?: boolean; acceptedAnswersInput?: string }
   ): Promise<{
     questionId: string;
-    newCorrectOption: AnswerOption;
+    newCorrectOption: string;
+    acceptedAnswers?: string[];
     canonicalCode: string | null;
     updatedQuestionIds: string[];
     updatedQuestions: number;
@@ -1461,19 +1497,43 @@ export const dataService = {
     updatedSubmissions: number;
     deletedFalseErrors: number;
     updatedErrorBank: number;
+    removedErrorBankIds?: string[];
+    usedFallback?: boolean;
   }> {
-    const newOpt = String(newCorrectOption ?? '').trim().toUpperCase() as AnswerOption;
-    if (!['A', 'B', 'C', 'D'].includes(newOpt)) {
+    const cleanId = String(questionId ?? '').trim();
+    if (!cleanId) {
+      throw new Error('Thiếu mã ID câu hỏi gốc (question_id) để cập nhật đáp án.');
+    }
+
+    const isTextEntry = Boolean(options?.isTextEntry);
+    const parsedAccepted = (options?.acceptedAnswersInput ?? newCorrectOption)
+      .split('/')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const newOptUpper = String(newCorrectOption ?? '').trim().toUpperCase();
+    const isMcqKey = !isTextEntry && ['A', 'B', 'C', 'D'].includes(newOptUpper);
+
+    if (!isTextEntry && !isMcqKey) {
       throw new Error('Đáp án chuẩn mới không hợp lệ (chỉ chấp nhận A, B, C hoặc D).');
     }
+    if (isTextEntry && parsedAccepted.length === 0) {
+      throw new Error('Vui lòng nhập ít nhất 1 đáp án đúng cho câu điền từ.');
+    }
+
+    const effectiveKeyValue = isTextEntry ? parsedAccepted[0] : newOptUpper;
+    const isStudentTextCorrect = (pickedRaw: string | null | undefined, textRaw?: string | null) => {
+      const candidate = String(textRaw ?? pickedRaw ?? '').trim().toLowerCase();
+      if (!candidate) return false;
+      return parsedAccepted.some((acc) => acc.trim().toLowerCase() === candidate);
+    };
 
     if (!useLiveSupabase()) {
       const snap = loadDemoSnapshot();
-      const targetQ = snap.questions.find((q) => q.id === questionId);
+      const targetQ = snap.questions.find((q) => q.id === cleanId);
       if (!targetQ) {
-        throw new Error('Không tìm thấy câu hỏi cần đổi đáp án.');
+        throw new Error('Không tìm thấy câu hỏi gốc trong đề để đổi đáp án.');
       }
-      if (targetQ.part === 2 && newOpt === 'D') {
+      if (!isTextEntry && targetQ.part === 2 && newOptUpper === 'D') {
         throw new Error('Listening Part 2 chỉ có 3 lựa chọn A, B, C.');
       }
 
@@ -1483,7 +1543,7 @@ export const dataService = {
         targetQ.audio_url
       );
       const canonicalCode = formatCanonicalCodeLabel(codeObj)?.toLowerCase() ?? null;
-      const targetIds = new Set<string>([questionId]);
+      const targetIds = new Set<string>([cleanId]);
 
       if (syncSameCode && canonicalCode) {
         for (const q of snap.questions) {
@@ -1500,7 +1560,13 @@ export const dataService = {
       snap.questions = snap.questions.map((q) => {
         if (!targetIds.has(q.id)) return q;
         updatedQuestions += 1;
-        return { ...q, correct_option: newOpt };
+        return isTextEntry
+          ? {
+              ...q,
+              correct_option: effectiveKeyValue,
+              accepted_answers: parsedAccepted,
+            }
+          : { ...q, correct_option: newOptUpper as AnswerOption };
       });
 
       let regradedAnswers = 0;
@@ -1509,10 +1575,12 @@ export const dataService = {
         if (!targetIds.has(sa.question_id)) return sa;
         regradedAnswers += 1;
         affectedSubIds.add(sa.submission_id);
-        const picked = String(sa.selected_option ?? '').trim().toUpperCase();
+        const nowCorrect = isTextEntry
+          ? isStudentTextCorrect(sa.selected_option, sa.text_answer)
+          : String(sa.selected_option ?? '').trim().toUpperCase() === newOptUpper;
         return {
           ...sa,
-          is_correct: Boolean(picked) && picked === newOpt,
+          is_correct: nowCorrect,
         };
       });
 
@@ -1539,6 +1607,7 @@ export const dataService = {
 
       let deletedFalseErrors = 0;
       let updatedErrorBank = 0;
+      const removedErrorBankIds: string[] = [];
       const nextErrorBank: ErrorBankRecord[] = [];
       for (const eb of snap.errorBank) {
         const matchesQuestion = eb.question_id ? targetIds.has(eb.question_id) : false;
@@ -1547,17 +1616,20 @@ export const dataService = {
         )?.toLowerCase();
         const matchesCode = Boolean(syncSameCode && canonicalCode && ebCode === canonicalCode);
         if (matchesQuestion || matchesCode) {
-          const lastSel = String(eb.last_selected_option ?? eb.selected_option ?? '')
-            .trim()
-            .toUpperCase();
-          if (lastSel === newOpt && !eb.last_is_lucky_guess) {
+          const isMatched = isTextEntry
+            ? isStudentTextCorrect(eb.last_selected_option ?? eb.selected_option)
+            : String(eb.last_selected_option ?? eb.selected_option ?? '')
+                .trim()
+                .toUpperCase() === newOptUpper;
+          if (isMatched && !eb.last_is_lucky_guess) {
             deletedFalseErrors += 1;
+            removedErrorBankIds.push(eb.id);
             continue;
           }
           updatedErrorBank += 1;
           nextErrorBank.push({
             ...eb,
-            correct_option: newOpt,
+            correct_option: effectiveKeyValue,
             updated_at: new Date().toISOString(),
           });
         } else {
@@ -1568,8 +1640,9 @@ export const dataService = {
       saveDemoSnapshot(snap);
 
       return {
-        questionId,
-        newCorrectOption: newOpt,
+        questionId: cleanId,
+        newCorrectOption: effectiveKeyValue,
+        acceptedAnswers: isTextEntry ? parsedAccepted : undefined,
         canonicalCode,
         updatedQuestionIds: Array.from(targetIds),
         updatedQuestions,
@@ -1577,50 +1650,249 @@ export const dataService = {
         updatedSubmissions,
         deletedFalseErrors,
         updatedErrorBank,
+        removedErrorBankIds,
       };
     }
 
     const sb = getSupabaseClient()!;
-    const { data, error } = await sb.rpc('update_question_key_and_regrade', {
-      p_question_id: questionId,
-      p_new_correct_option: newOpt,
-      p_sync_same_code: syncSameCode,
-    });
 
-    if (error) {
-      if (isMissingRpcError(error.message)) {
-        throw new Error(
-          'Hàm update_question_key_and_regrade chưa có trên Supabase. Hãy chạy file supabase/migrations/015_fix_answer_key_and_regrade.sql trong SQL Editor.'
-        );
+    // Lớp 1: Thử RPC chuẩn update_question_key_and_regrade (khi là câu MCQ A/B/C/D)
+    let rpcErrorMessage: string | null = null;
+    if (isMcqKey) {
+      const { data, error } = await sb.rpc('update_question_key_and_regrade', {
+        p_question_id: cleanId,
+        p_new_correct_option: newOptUpper,
+        p_sync_same_code: syncSameCode,
+      });
+
+      if (!error && data) {
+        const payload = data as {
+          question_id?: string;
+          new_correct_option?: string;
+          canonical_code?: string | null;
+          updated_question_ids?: string[];
+          updated_questions?: number;
+          regraded_answers?: number;
+          updated_submissions?: number;
+          deleted_false_errors?: number;
+          updated_error_bank?: number;
+        };
+
+        return {
+          questionId: payload.question_id ?? cleanId,
+          newCorrectOption: (payload.new_correct_option ?? newOptUpper) as AnswerOption,
+          canonicalCode: payload.canonical_code ?? null,
+          updatedQuestionIds: Array.isArray(payload.updated_question_ids)
+            ? payload.updated_question_ids
+            : [cleanId],
+          updatedQuestions: Number(payload.updated_questions ?? 1),
+          regradedAnswers: Number(payload.regraded_answers ?? 0),
+          updatedSubmissions: Number(payload.updated_submissions ?? 0),
+          deletedFalseErrors: Number(payload.deleted_false_errors ?? 0),
+          updatedErrorBank: Number(payload.updated_error_bank ?? 0),
+          usedFallback: false,
+        };
       }
-      throw new Error(error.message);
+      rpcErrorMessage = error?.message ?? 'RPC không trả kết quả';
     }
 
-    const payload = (data ?? {}) as {
-      question_id?: string;
-      new_correct_option?: string;
-      canonical_code?: string | null;
-      updated_question_ids?: string[];
-      updated_questions?: number;
-      regraded_answers?: number;
-      updated_submissions?: number;
-      deleted_false_errors?: number;
-      updated_error_bank?: number;
-    };
+    // Lớp 2: Fallback trực tiếp bằng Supabase Client (xử lý khi RPC lỗi hoặc khi đổi đáp án Tự gõ / Điền khuyết)
+    const { data: qRow, error: qFetchErr } = await sb
+      .from('questions')
+      .select('id, assignment_id, part, source_label, question_text, audio_url')
+      .eq('id', cleanId)
+      .maybeSingle();
+
+    if (qFetchErr) {
+      throw new Error(
+        `Không thể đọc câu hỏi để đổi đáp án: ${qFetchErr.message}${rpcErrorMessage ? ` (RPC: ${rpcErrorMessage})` : ''}`
+      );
+    }
+    if (!qRow) {
+      throw new Error(
+        `Không tìm thấy câu hỏi #${cleanId} trong bảng questions.${rpcErrorMessage ? ` (RPC: ${rpcErrorMessage})` : ''}`
+      );
+    }
+    if (!isTextEntry && Number(qRow.part) === 2 && newOptUpper === 'D') {
+      throw new Error('Listening Part 2 chỉ có 3 lựa chọn A, B, C.');
+    }
+
+    const codeObj = extractCanonicalQuestionCode(
+      String(qRow.source_label ?? ''),
+      String(qRow.question_text ?? ''),
+      qRow.audio_url ? String(qRow.audio_url) : null
+    );
+    const canonicalCode = formatCanonicalCodeLabel(codeObj)?.toLowerCase() ?? null;
+    const targetIds = new Set<string>([cleanId]);
+
+    if (syncSameCode && canonicalCode) {
+      const { data: candidateQs } = await sb
+        .from('questions')
+        .select('id, source_label, question_text, audio_url');
+      for (const mate of candidateQs ?? []) {
+        const mateCode = formatCanonicalCodeLabel(
+          extractCanonicalQuestionCode(
+            String(mate.source_label ?? ''),
+            String(mate.question_text ?? ''),
+            mate.audio_url ? String(mate.audio_url) : null
+          )
+        )?.toLowerCase();
+        if (mateCode && mateCode === canonicalCode) {
+          targetIds.add(String(mate.id));
+        }
+      }
+    }
+
+    const targetIdList = Array.from(targetIds);
+
+    // 2a. Cập nhật questions
+    const qPatch = isTextEntry
+      ? {
+          correct_option: effectiveKeyValue,
+          accepted_answers: parsedAccepted,
+        }
+      : { correct_option: newOptUpper };
+
+    const { error: qUpdErr } = await sb
+      .from('questions')
+      .update(qPatch)
+      .in('id', targetIdList);
+    if (qUpdErr) {
+      throw new Error(
+        `Không thể cập nhật đáp án trên bảng questions: ${qUpdErr.message}`
+      );
+    }
+
+    // 2b. Chấm lại submission_answers của các câu hỏi đó
+    const { data: affectedAnsRows, error: ansFetchErr } = await sb
+      .from('submission_answers')
+      .select('id, submission_id, question_id, selected_option, text_answer, is_correct')
+      .in('question_id', targetIdList);
+    if (ansFetchErr) {
+      throw new Error(`Lỗi đọc submission_answers để chấm lại: ${ansFetchErr.message}`);
+    }
+
+    let regradedAnswers = 0;
+    const affectedSubIds = new Set<string>();
+    for (const ans of affectedAnsRows ?? []) {
+      const shouldBeCorrect = isTextEntry
+        ? isStudentTextCorrect(ans.selected_option, ans.text_answer)
+        : String(ans.selected_option ?? '').trim().toUpperCase() === newOptUpper;
+      affectedSubIds.add(String(ans.submission_id));
+      if (Boolean(ans.is_correct) !== shouldBeCorrect) {
+        const { error: ansUpdErr } = await sb
+          .from('submission_answers')
+          .update({ is_correct: shouldBeCorrect })
+          .eq('id', ans.id);
+        if (ansUpdErr) {
+          throw new Error(`Lỗi chấm lại câu trả lời ${ans.id}: ${ansUpdErr.message}`);
+        }
+      }
+      regradedAnswers += 1;
+    }
+
+    // 2c. Tính lại score_correct cho từng submission bị ảnh hưởng
+    let updatedSubmissions = 0;
+    for (const subId of affectedSubIds) {
+      const { data: subAns, error: subAnsErr } = await sb
+        .from('submission_answers')
+        .select('is_correct')
+        .eq('submission_id', subId);
+      if (subAnsErr) {
+        throw new Error(`Lỗi đọc đáp án bài nộp ${subId}: ${subAnsErr.message}`);
+      }
+      const nextScore = (subAns ?? []).filter((r) => Boolean(r.is_correct)).length;
+      const { error: subUpdErr } = await sb
+        .from('submissions')
+        .update({ score_correct: nextScore })
+        .eq('id', subId);
+      if (subUpdErr) {
+        throw new Error(`Lỗi cập nhật tổng điểm bài nộp ${subId}: ${subUpdErr.message}`);
+      }
+      updatedSubmissions += 1;
+    }
+
+    // 2d. Dọn các câu lỗi oan khỏi error_bank & cập nhật correct_option cho câu vẫn sai
+    const { data: allEbRows, error: ebFetchErr } = await sb
+      .from('error_bank')
+      .select('id, question_id, source_label, question_text, audio_url, selected_option, last_selected_option, last_is_lucky_guess');
+    if (ebFetchErr) {
+      throw new Error(`Lỗi đọc Kho câu yếu khi chấm lại: ${ebFetchErr.message}`);
+    }
+
+    const removeIds: string[] = [];
+    const updateIds: string[] = [];
+    for (const eb of allEbRows ?? []) {
+      const matchesQ = eb.question_id ? targetIds.has(String(eb.question_id)) : false;
+      const ebCode = formatCanonicalCodeLabel(
+        extractCanonicalQuestionCode(
+          String(eb.source_label ?? ''),
+          String(eb.question_text ?? ''),
+          eb.audio_url ? String(eb.audio_url) : null
+        )
+      )?.toLowerCase();
+      const matchesCode = Boolean(syncSameCode && canonicalCode && ebCode === canonicalCode);
+      if (!matchesQ && !matchesCode) continue;
+
+      const isMatched = isTextEntry
+        ? isStudentTextCorrect(eb.last_selected_option ?? eb.selected_option)
+        : String(eb.last_selected_option ?? eb.selected_option ?? '')
+            .trim()
+            .toUpperCase() === newOptUpper;
+
+      if (isMatched && !eb.last_is_lucky_guess) {
+        removeIds.push(String(eb.id));
+      } else {
+        updateIds.push(String(eb.id));
+      }
+    }
+
+    if (removeIds.length > 0) {
+      const { error: delErr } = await sb
+        .from('error_bank')
+        .delete()
+        .in('id', removeIds);
+      if (delErr) {
+        throw new Error(`Lỗi xóa câu bị chấm oan khỏi Kho câu yếu: ${delErr.message}`);
+      }
+    }
+
+    if (updateIds.length > 0) {
+      const { error: ebUpdErr } = await sb
+        .from('error_bank')
+        .update({
+          correct_option: effectiveKeyValue,
+          updated_at: new Date().toISOString(),
+        })
+        .in('id', updateIds);
+      if (ebUpdErr) {
+        throw new Error(`Lỗi cập nhật đáp án trong Kho câu yếu: ${ebUpdErr.message}`);
+      }
+    }
 
     return {
-      questionId: payload.question_id ?? questionId,
-      newCorrectOption: ((payload.new_correct_option ?? newOpt) as AnswerOption),
-      canonicalCode: payload.canonical_code ?? null,
-      updatedQuestionIds: Array.isArray(payload.updated_question_ids)
-        ? payload.updated_question_ids
-        : [questionId],
-      updatedQuestions: Number(payload.updated_questions ?? 1),
-      regradedAnswers: Number(payload.regraded_answers ?? 0),
-      updatedSubmissions: Number(payload.updated_submissions ?? 0),
-      deletedFalseErrors: Number(payload.deleted_false_errors ?? 0),
-      updatedErrorBank: Number(payload.updated_error_bank ?? 0),
+      questionId: cleanId,
+      newCorrectOption: effectiveKeyValue,
+      acceptedAnswers: isTextEntry ? parsedAccepted : undefined,
+      canonicalCode,
+      updatedQuestionIds: targetIdList,
+      updatedQuestions: targetIdList.length,
+      regradedAnswers,
+      updatedSubmissions,
+      deletedFalseErrors: removeIds.length,
+      updatedErrorBank: updateIds.length,
+      removedErrorBankIds: removeIds,
+      usedFallback: true,
     };
+  },
+
+  async updateQuestionAnswerKeyAndRegrade(
+    questionId: string,
+    newKey: string,
+    syncSameCode = true,
+    options?: { isTextEntry?: boolean; acceptedAnswersInput?: string }
+  ) {
+    return this.updateQuestionKeyAndRegrade(questionId, newKey, syncSameCode, options);
   },
 
   async bulkUpdateQuestionKeysAndRegrade(
@@ -1650,7 +1922,7 @@ export const dataService = {
       regradedAnswersTotal += res.regradedAnswers;
       deletedFalseErrorsTotal += res.deletedFalseErrors;
       for (const qid of res.updatedQuestionIds) {
-        updatedMap[qid] = res.newCorrectOption;
+        updatedMap[qid] = res.newCorrectOption as AnswerOption;
       }
     }
 
@@ -4645,5 +4917,205 @@ export const dataService = {
         mastery_level: vc.mastery_level,
       }))
     );
+  },
+
+  // --------------------------------------------------------------------------
+  // MILESTONE PROGRESS TRACKER (0% -> 100%)
+  // --------------------------------------------------------------------------
+  async getTeacherStudentProgress(
+    studentId: string,
+    workspaceHint?: WorkspaceSnapshot
+  ): Promise<ProgressCalculationResult | null> {
+    if (!useLiveSupabase()) {
+      if (workspaceHint) {
+        const summary = buildStudentProgressSummaryFromWorkspace(workspaceHint, studentId);
+        return summary ? calculateStudentProgress(summary) : null;
+      }
+      return demoGetTeacherStudentProgress(studentId);
+    }
+    const ws = workspaceHint ?? (await this.fetchWorkspace());
+    const summary = buildStudentProgressSummaryFromWorkspace(ws, studentId);
+    return summary ? calculateStudentProgress(summary) : null;
+  },
+
+  async getStudentProgressByPin(
+    pin: string,
+    options?: { studentId?: string | null; isPreview?: boolean }
+  ): Promise<ProgressCalculationResult | null> {
+    if (!useLiveSupabase()) {
+      return demoGetStudentProgressByPin(pin, options?.studentId);
+    }
+
+    const sb = getSupabaseClient()!;
+    const trimmedPin = pin.trim();
+
+    // Preview mode vẫn giữ nguyên Zero-Write — chỉ đọc qua RPC (hoặc fallback từ workspace của giáo viên)
+    if (trimmedPin) {
+      const { data, error } = await sb.rpc('get_student_progress_summary', {
+        p_pin: trimmedPin,
+      });
+
+      if (!error && data) {
+        return calculateStudentProgress(data as StudentProgressSummary);
+      }
+    }
+
+    if (options?.isPreview && options.studentId) {
+      try {
+        const ws = await this.fetchWorkspace();
+        const summary = buildStudentProgressSummaryFromWorkspace(ws, options.studentId);
+        return summary ? calculateStudentProgress(summary) : null;
+      } catch {
+        return null;
+      }
+    }
+
+    return null;
+  },
+
+  async updateStudentRoadmapConfig(
+    studentId: string,
+    config: StudentRoadmapConfigInput
+  ): Promise<void> {
+    if (!useLiveSupabase()) {
+      demoUpdateStudentRoadmapConfig(studentId, config);
+      return;
+    }
+
+    const sb = getSupabaseClient()!;
+    const payload: Record<string, unknown> = {};
+    if (config.baseline_listening !== undefined) payload.baseline_listening = config.baseline_listening;
+    if (config.baseline_reading !== undefined) payload.baseline_reading = config.baseline_reading;
+    if (config.current_listening !== undefined) payload.current_listening = config.current_listening;
+    if (config.current_reading !== undefined) payload.current_reading = config.current_reading;
+    if (config.target_score !== undefined) payload.target_score = config.target_score;
+    if (config.buffer_target_score !== undefined) payload.buffer_target_score = config.buffer_target_score;
+    if (config.target_listening !== undefined) payload.target_listening = config.target_listening;
+    if (config.target_reading !== undefined) payload.target_reading = config.target_reading;
+    if (config.completed_sessions !== undefined) payload.completed_sessions = config.completed_sessions;
+    if (config.total_sessions !== undefined) payload.total_sessions = config.total_sessions;
+    if (config.vocab_goal_count !== undefined) payload.vocab_goal_count = config.vocab_goal_count;
+
+    if (Object.keys(payload).length === 0) return;
+    const { error } = await sb.from('students').update(payload).eq('id', studentId);
+    if (error) {
+      if (error.message.includes('column') || error.code === '42703' || error.code === 'PGRST204') {
+        throw new Error(
+          'Vui lòng chạy file migration 016_milestone_progress_tracker.sql trên Supabase để lưu cấu hình Lộ trình.'
+        );
+      }
+      throw new Error(error.message);
+    }
+  },
+
+  async addScoreCheckpoint(
+    studentId: string,
+    payload: AddStudentScoreCheckpointInput
+  ): Promise<StudentScoreCheckpointRecord> {
+    if (!useLiveSupabase()) {
+      return demoAddScoreCheckpoint(studentId, payload);
+    }
+
+    const sb = getSupabaseClient()!;
+    const listening = Math.max(5, Math.min(495, Math.round(payload.listening_score)));
+    const reading = Math.max(5, Math.min(495, Math.round(payload.reading_score)));
+
+    const { data, error } = await sb
+      .from('student_score_checkpoints')
+      .insert({
+        student_id: studentId,
+        checkpoint_type: payload.checkpoint_type,
+        session_number: payload.session_number ?? null,
+        title: payload.title.trim() || 'Kiểm tra chốt mốc',
+        listening_score: listening,
+        reading_score: reading,
+        lucky_guess_rate:
+          payload.lucky_guess_rate === undefined || payload.lucky_guess_rate === null
+            ? null
+            : Number(payload.lucky_guess_rate),
+        is_official_full_test: Boolean(
+          payload.is_official_full_test || payload.checkpoint_type === 'full_test'
+        ),
+        note: payload.note ?? null,
+        recorded_at: payload.recorded_at || new Date().toISOString(),
+      })
+      .select()
+      .single();
+
+    if (error) {
+      throw new Error(
+        error.message.includes('student_score_checkpoints')
+          ? 'Vui lòng chạy migration 016_milestone_progress_tracker.sql trên Supabase trước khi lưu Điểm Mốc.'
+          : error.message
+      );
+    }
+
+    const stuPatch: Record<string, unknown> = {};
+    if (payload.sync_current_score) {
+      stuPatch.current_listening = listening;
+      stuPatch.current_reading = reading;
+    }
+    if (payload.completed_sessions !== undefined) {
+      stuPatch.completed_sessions = Math.max(0, Math.round(payload.completed_sessions));
+    }
+    if (Object.keys(stuPatch).length > 0) {
+      await sb.from('students').update(stuPatch).eq('id', studentId);
+    }
+
+    const row = data as StudentScoreCheckpointRecord;
+    return {
+      ...row,
+      listening_score: Number(row.listening_score),
+      reading_score: Number(row.reading_score),
+      total_score:
+        row.total_score !== undefined && row.total_score !== null
+          ? Number(row.total_score)
+          : listening + reading,
+      lucky_guess_rate:
+        row.lucky_guess_rate === null || row.lucky_guess_rate === undefined
+          ? null
+          : Number(row.lucky_guess_rate),
+      is_official_full_test: Boolean(
+        row.is_official_full_test || row.checkpoint_type === 'full_test'
+      ),
+    };
+  },
+
+  async deleteScoreCheckpoint(checkpointId: string): Promise<void> {
+    if (!useLiveSupabase()) {
+      demoDeleteScoreCheckpoint(checkpointId);
+      return;
+    }
+    const sb = getSupabaseClient()!;
+    const { data: existing } = await sb
+      .from('student_score_checkpoints')
+      .select('student_id')
+      .eq('id', checkpointId)
+      .maybeSingle();
+
+    const { error } = await sb
+      .from('student_score_checkpoints')
+      .delete()
+      .eq('id', checkpointId);
+    if (error) throw new Error(error.message);
+
+    if (existing?.student_id) {
+      const { data: latest } = await sb
+        .from('student_score_checkpoints')
+        .select('listening_score, reading_score')
+        .eq('student_id', existing.student_id)
+        .order('recorded_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (latest) {
+        await sb
+          .from('students')
+          .update({
+            current_listening: Number(latest.listening_score),
+            current_reading: Number(latest.reading_score),
+          })
+          .eq('id', existing.student_id);
+      }
+    }
   },
 };

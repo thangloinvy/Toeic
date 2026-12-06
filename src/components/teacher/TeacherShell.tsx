@@ -1071,6 +1071,98 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
                       : prev
                   );
                 }}
+                onQuestionAnswerKeyUpdated={({
+                  updatedQuestionIds,
+                  newCorrectOption,
+                  acceptedAnswers,
+                  canonicalCode,
+                  removedErrorBankIds,
+                }) => {
+                  const targetQIdSet = new Set(updatedQuestionIds);
+                  const removedEbSet = new Set(removedErrorBankIds ?? []);
+                  const isText = Array.isArray(acceptedAnswers) && acceptedAnswers.length > 0;
+                  const newUpper = newCorrectOption.trim().toUpperCase();
+
+                  setWorkspace((prev) => {
+                    if (!prev) return prev;
+                    const affectedSubIds = new Set<string>();
+                    const nextAnswers = prev.submissionAnswers.map((sa) => {
+                      if (!targetQIdSet.has(sa.question_id)) return sa;
+                      affectedSubIds.add(sa.submission_id);
+                      const nowCorrect = isText
+                        ? acceptedAnswers!.some(
+                            (acc) =>
+                              acc.trim().toLowerCase() ===
+                              String(sa.text_answer ?? sa.selected_option ?? '')
+                                .trim()
+                                .toLowerCase()
+                          )
+                        : String(sa.selected_option ?? '').trim().toUpperCase() === newUpper;
+                      return { ...sa, is_correct: nowCorrect };
+                    });
+
+                    const correctBySub = new Map<string, number>();
+                    for (const sa of nextAnswers) {
+                      if (affectedSubIds.has(sa.submission_id) && sa.is_correct) {
+                        correctBySub.set(
+                          sa.submission_id,
+                          (correctBySub.get(sa.submission_id) ?? 0) + 1
+                        );
+                      }
+                    }
+
+                    const nextSubmissions = prev.submissions.map((sub) =>
+                      affectedSubIds.has(sub.id)
+                        ? { ...sub, score_correct: correctBySub.get(sub.id) ?? 0 }
+                        : sub
+                    );
+
+                    const nextErrorBank: typeof prev.errorBank = [];
+                    for (const eb of prev.errorBank) {
+                      if (removedEbSet.has(eb.id)) continue;
+                      const matchesQ = eb.question_id ? targetQIdSet.has(eb.question_id) : false;
+                      const ebCode = canonicalCode
+                        ? (eb.source_label || '').toLowerCase().includes(canonicalCode) ||
+                          (eb.question_text || '').toLowerCase().includes(canonicalCode)
+                        : false;
+                      if (matchesQ || ebCode) {
+                        const picked = String(
+                          eb.last_selected_option ?? eb.selected_option ?? ''
+                        ).trim();
+                        const matchedNow = isText
+                          ? acceptedAnswers!.some(
+                              (acc) => acc.trim().toLowerCase() === picked.toLowerCase()
+                            )
+                          : picked.toUpperCase() === newUpper;
+                        if (matchedNow && !eb.last_is_lucky_guess) {
+                          continue;
+                        }
+                        nextErrorBank.push({
+                          ...eb,
+                          correct_option: newCorrectOption,
+                        });
+                      } else {
+                        nextErrorBank.push(eb);
+                      }
+                    }
+
+                    return {
+                      ...prev,
+                      questions: prev.questions.map((q) =>
+                        targetQIdSet.has(q.id)
+                          ? {
+                              ...q,
+                              correct_option: newCorrectOption,
+                              ...(isText ? { accepted_answers: acceptedAnswers } : {}),
+                            }
+                          : q
+                      ),
+                      submissionAnswers: nextAnswers,
+                      submissions: nextSubmissions,
+                      errorBank: nextErrorBank,
+                    };
+                  });
+                }}
                 onNotify={(m, t) => onNotify(m, t)}
                 onSaveVocabCard={handleSaveVocabCard}
                 onCreateDrillFromPreset={(preset) => {
@@ -1137,6 +1229,7 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
                   setErrorBankPartFilter(part);
                   setActiveTab('error-bank');
                 }}
+                onNavigateTab={(tab) => setActiveTab(tab)}
                 onNotify={(m, t) => onNotify(m, t)}
               />
             ) : null}

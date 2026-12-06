@@ -41,11 +41,13 @@ import {
   ListeningRedoWithSubmission,
   StudentRecord,
   TRACK_META,
+  TeacherTab,
   ToeicPart,
   WorkspaceSnapshot,
   WritingSubmissionRecord,
   getClassColorOption,
 } from '../../types';
+import { dataService } from '../../services/dataService';
 import { speedReadingService } from '../../services/modules/speedReadingService';
 import { writingService } from '../../services/modules/writingService';
 import { speakingService } from '../../services/modules/speakingService';
@@ -58,7 +60,14 @@ import {
   buildStudentOverallZaloReport,
   computeGlobalErrorTagStats,
 } from '../../utils/reporting';
+import {
+  buildMilestoneZaloSummary,
+  buildStudentProgressSummaryFromWorkspace,
+  calculateStudentProgress,
+} from '../../utils/progressEngine';
 import { formatDateVi, getTodayDateString } from '../../utils/srs';
+import { MilestoneRoadmapCard } from '../MilestoneRoadmapCard';
+import { UpdateMilestoneModal } from '../UpdateMilestoneModal';
 import { Modal } from '../ui/Modal';
 import { WeaknessPrescriptionSection } from './WeaknessPrescriptionSection';
 import { StudentTrackProfileModal } from './classes/StudentTrackProfileModal';
@@ -76,6 +85,7 @@ interface TeacherAnalyticsTabProps {
   onAddCheckpoint: (cp: Omit<ScoreCheckpointRecord, 'id'>) => Promise<void>;
   onCreateDrillFromPreset?: (preset: DrillPresetConfig) => void;
   onInspectPartErrors?: (part: ToeicPart) => void;
+  onNavigateTab?: (tab: TeacherTab) => void;
   onNotify: (msg: string, type?: 'success' | 'info' | 'error') => void;
 }
 
@@ -90,6 +100,7 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
   onAddCheckpoint,
   onCreateDrillFromPreset,
   onInspectPartErrors,
+  onNavigateTab,
   onNotify,
 }) => {
   const realStudents = useMemo(() => {
@@ -137,6 +148,10 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
   }>({ open: false, student: null });
   const [cpModalOpen, setCpModalOpen] = useState(false);
   const [zaloModalOpen, setZaloModalOpen] = useState(false);
+  const [milestoneModal, setMilestoneModal] = useState<{
+    open: boolean;
+    tab: 'session' | 'config';
+  }>({ open: false, tab: 'session' });
   const [speedReadingAttempts, setSpeedReadingAttempts] = useState<
     SpeedReadingAttemptRecord[]
   >([]);
@@ -341,6 +356,12 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
       errorBank: workspace.errorBank,
     });
   }, [student, workspace.checkpoints, workspace.errorBank]);
+
+  const milestoneProgress = useMemo(() => {
+    if (!student) return null;
+    const summary = buildStudentProgressSummaryFromWorkspace(workspace, student.id);
+    return summary ? calculateStudentProgress(summary) : null;
+  }, [workspace, student]);
 
   const handleExportStudentCsv = () => {
     if (!student) return;
@@ -609,6 +630,61 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
           onNotify={onNotify}
         />
       )}
+
+      {/* Lộ trình Tiến độ Mục tiêu (0% -> 100%, 5 Cột mốc, 4 Trọng số & 3 Cờ đỏ) */}
+      {student && milestoneProgress ? (
+        <MilestoneRoadmapCard
+          result={milestoneProgress}
+          viewerRole="teacher"
+          onOpenUpdateModal={(tab) => setMilestoneModal({ open: true, tab })}
+          onCopyZalo={() => {
+            const txt = buildMilestoneZaloSummary(milestoneProgress);
+            navigator.clipboard?.writeText(txt).then(() => {
+              onNotify('Đã sao chép tóm tắt Tiến độ Lộ trình gửi Zalo!');
+            });
+          }}
+          onDeleteCheckpoint={async (cpId) => {
+            await dataService.deleteScoreCheckpoint(cpId);
+            await onReloadWorkspace?.();
+            onNotify('Đã xóa bản ghi Điểm Mốc.', 'info');
+          }}
+          onNavigateAction={(target) => {
+            if (!onNavigateTab) return;
+            if (target === 'vocab' || target === 'srs') {
+              onNavigateTab('vocab');
+            } else if (target === 'error-bank' || target === 'insights') {
+              onNavigateTab('error-bank');
+            }
+          }}
+        />
+      ) : null}
+
+      {student && milestoneProgress ? (
+        <UpdateMilestoneModal
+          open={milestoneModal.open}
+          initialTab={milestoneModal.tab}
+          student={student}
+          progress={milestoneProgress}
+          onClose={() => setMilestoneModal((prev) => ({ ...prev, open: false }))}
+          onSaveSessionOnly={async (completedSessions) => {
+            await dataService.updateStudentRoadmapConfig(student.id, {
+              completed_sessions: completedSessions,
+            });
+            await onReloadWorkspace?.();
+            onNotify(`Đã cập nhật số buổi học của ${student.name}: Buổi ${completedSessions}.`);
+          }}
+          onSaveCheckpoint={async (payload) => {
+            await dataService.addScoreCheckpoint(student.id, payload);
+            await onReloadWorkspace?.();
+            onNotify(`Đã ghi nhận Điểm Mốc "${payload.title}" (${payload.listening_score + payload.reading_score}đ).`);
+          }}
+          onSaveConfig={async (config) => {
+            await dataService.updateStudentRoadmapConfig(student.id, config);
+            await onReloadWorkspace?.();
+            onNotify(`Đã lưu cấu hình mục tiêu lộ trình của ${student.name}.`);
+          }}
+        />
+      ) : null}
 
       {/* 4 KPI Cards */}
       {student ? (

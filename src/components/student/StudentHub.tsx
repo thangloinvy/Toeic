@@ -47,6 +47,7 @@ import {
   ISSUE_MODULE_LABELS,
   ListeningRedoWithSubmission,
   PROGRESS_STATUS_META,
+  ProgressCalculationResult,
   QuestionIssueReportRecord,
   SpeedReadingAttemptRecord,
   SpeedReadingTaskRecord,
@@ -123,6 +124,7 @@ const StudentListeningRedoPlayer = React.lazy(() =>
 );
 import { StudentDailyReflexCards } from './StudentDailyReflexCards';
 import { StudentCockpitSidebar } from './StudentCockpitSidebar';
+import { MilestoneRoadmapCard } from '../MilestoneRoadmapCard';
 import type { StudentGoalTrackItem } from './StudentGoalProgressCard';
 
 export type StudentHubTabId =
@@ -377,6 +379,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   const [listeningRedos, setListeningRedos] = useState<ListeningRedoWithSubmission[]>([]);
   const [activeListeningRedo, setActiveListeningRedo] =
     useState<ListeningRedoWithSubmission | null>(null);
+  const [progressResult, setProgressResult] = useState<ProgressCalculationResult | null>(null);
 
   const loadUnifiedExtras = useCallback(
     async (pinToUse: string, stuId?: string | null) => {
@@ -497,6 +500,22 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     [isPreviewMode]
   );
 
+  const loadMilestoneProgress = useCallback(
+    async (pinToUse: string, stuId?: string | null) => {
+      if (!isPreviewMode && !pinToUse.trim()) return;
+      try {
+        const res = await dataService.getStudentProgressByPin(pinToUse, {
+          isPreview: isPreviewMode,
+          studentId: stuId,
+        });
+        setProgressResult(res);
+      } catch (err) {
+        console.warn('[StudentHub] Milestone progress fallback:', err);
+      }
+    },
+    [isPreviewMode]
+  );
+
   const fetchPreviewHub = useCallback(async () => {
     setLoading(true);
     setLoginError('');
@@ -520,6 +539,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
       });
       void loadWeaknessProfile('', data.student.id);
       void loadUnifiedExtras('', data.student.id);
+      void loadMilestoneProgress('', data.student.id);
     } catch (err) {
       setLoginError(
         err instanceof Error ? err.message : 'Không thể mở Xem thử Cổng Học sinh.'
@@ -527,7 +547,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     } finally {
       setLoading(false);
     }
-  }, [studentId, loadWeaknessProfile, loadUnifiedExtras]);
+  }, [studentId, loadWeaknessProfile, loadUnifiedExtras, loadMilestoneProgress]);
 
   const loginWithPin = useCallback(
     async (rawPin: string, silent = false) => {
@@ -560,6 +580,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         saveStudentSession(data.student.id, clean);
         void loadWeaknessProfile(clean, data.student.id);
         void loadUnifiedExtras(clean, data.student.id);
+        void loadMilestoneProgress(clean, data.student.id);
       } catch (err) {
         clearStudentSession();
         if (!silent) {
@@ -571,8 +592,14 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         setLoading(false);
       }
     },
-    [loadWeaknessProfile, loadUnifiedExtras]
+    [loadWeaknessProfile, loadUnifiedExtras, loadMilestoneProgress]
   );
+
+  useEffect(() => {
+    if (!hubData || activeTab !== 'assignments') return;
+    const pin = isPreviewMode ? '' : activePin;
+    void loadMilestoneProgress(pin, hubData.student.id);
+  }, [activeTab, hubData?.student.id, isPreviewMode, activePin, loadMilestoneProgress]);
 
   useEffect(() => {
     if (isPreviewMode) {
@@ -609,6 +636,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   const handleLogout = () => {
     clearStudentSession();
     setHubData(null);
+    setProgressResult(null);
     setActivePin('');
     setPinInput('');
     setLoginError('');
@@ -2266,6 +2294,25 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                   )}
                 </p>
               </div>
+
+              {/* Lộ trình Tiến độ 0% -> 100% của Học sinh */}
+              {progressResult ? (
+                <MilestoneRoadmapCard
+                  result={progressResult}
+                  viewerRole="student"
+                  isPreviewMode={isPreviewMode}
+                  onNavigateAction={(target) => {
+                    if (
+                      target === 'srs' ||
+                      target === 'arcade' ||
+                      target === 'insights' ||
+                      target === 'reading'
+                    ) {
+                      setActiveTab(target);
+                    }
+                  }}
+                />
+              ) : null}
 
               {/* Announcement Pill for Pending 2-Step Listening Redos */}
               {pendingListeningRedos.length > 0 ? (
