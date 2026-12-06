@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   ArrowRight,
   BookOpen,
+  Check,
   CheckCircle2,
   Copy,
   Eye,
@@ -22,7 +23,6 @@ import {
 } from 'lucide-react';
 import type {
   ClinicAntiCheatTelemetry,
-  ClinicFormulaToken,
   StudentClinicSentenceEntry,
   StudentStructureClinicItem,
   StructureClinicSubmissionRecord,
@@ -57,6 +57,9 @@ import {
   LucianStepItem,
 } from '../../ui/lucian';
 
+import { LinguisticEquationCard } from './LinguisticEquationCard';
+import { SyntaxTokenText } from './SyntaxTokenText';
+
 interface StudentStructureClinicPlayerProps {
   clinic: StudentStructureClinicItem;
   student: { id: string; name: string };
@@ -70,15 +73,6 @@ interface StudentStructureClinicPlayerProps {
 type ClinicStage = 1 | 2 | 3 | 4;
 
 const OPTION_LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
-
-const TOKEN_STYLE: Record<ClinicFormulaToken['role'], string> = {
-  anchor: 'bg-indigo-100 text-indigo-950 border-indigo-300',
-  subject: 'bg-sky-100 text-sky-950 border-sky-300',
-  verb: 'bg-emerald-100 text-emerald-950 border-emerald-300',
-  beneficiary: 'bg-amber-100 text-amber-950 border-amber-300',
-  modifier: 'bg-violet-100 text-violet-950 border-violet-300',
-  punctuation: 'bg-slate-200 text-slate-900 border-slate-300 font-mono',
-};
 
 function renderWrongSentenceWithStrike(
   sentence: string,
@@ -529,8 +523,10 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
   const [xrayInkStyle, setXrayInkStyle] = useState<LucianInkStyle>('strike');
   const [inkReplayKey, setInkReplayKey] = useState(0);
   const [savedHighlights, setSavedHighlights] = useState<string[]>([]);
+  const [copiedFormulaId, setCopiedFormulaId] = useState<string | null>(null);
   const [selectionToast, setSelectionToast] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
 
   const showSelectionToast = (msg: string) => {
     setSelectionToast(msg);
@@ -540,10 +536,33 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
     toastTimerRef.current = window.setTimeout(() => setSelectionToast(null), 2400);
   };
 
+  const handleCopyFormulaExample = (formulaId: string, exampleEn: string) => {
+    if (!exampleEn.trim()) return;
+    navigator.clipboard
+      ?.writeText(exampleEn)
+      .then(() => {
+        setCopiedFormulaId(formulaId);
+        if (copyTimerRef.current !== null) {
+          window.clearTimeout(copyTimerRef.current);
+        }
+        copyTimerRef.current = window.setTimeout(() => {
+          setCopiedFormulaId((curr) => (curr === formulaId ? null : curr));
+        }, 1800);
+        showSelectionToast('Đã copy câu ví dụ mẫu!');
+        onNotify?.('Đã copy câu ví dụ mẫu!', 'success');
+      })
+      .catch(() => {
+        showSelectionToast('Không thể truy cập clipboard.');
+      });
+  };
+
   useEffect(() => {
     return () => {
       if (toastTimerRef.current !== null) {
         window.clearTimeout(toastTimerRef.current);
+      }
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
       }
     };
   }, []);
@@ -772,31 +791,24 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                     id: 'core',
                     label: 'Bản chất',
                     content: (
-                      <div className="bg-linear-to-br from-indigo-50 via-white to-teal-50 border-2 border-indigo-200 rounded-2xl p-5 md:p-6 space-y-3.5 shadow-sm">
-                        <div className="text-sm font-extrabold uppercase tracking-wide text-indigo-800">
-                          Phương trình Nghĩa Cốt Lõi
-                        </div>
-                        <div className="text-lg md:text-xl font-bold text-slate-900 leading-relaxed">
-                          {clinic.theory_guide.core_meaning_vi}
-                        </div>
-                        {clinic.theory_guide.core_register_note_vi ? (
-                          <div className="text-base md:text-[17px] leading-relaxed text-slate-800 bg-white border border-indigo-200 rounded-xl p-4">
-                            💡 <b>Ghi nhớ bản chất:</b> {clinic.theory_guide.core_register_note_vi}
-                          </div>
-                        ) : null}
-                        {savedHighlights.length > 0 ? (
-                          <div className="flex flex-wrap gap-2 pt-1">
-                            {savedHighlights.map((snippet, idx) => (
-                              <span
-                                key={`${snippet}-${idx}`}
-                                className="lucian-hl-mark text-[14px] font-bold text-slate-900"
-                              >
-                                {snippet}
-                              </span>
-                            ))}
-                          </div>
-                        ) : null}
-                      </div>
+                      <LinguisticEquationCard
+                        coreMeaningVi={clinic.theory_guide.core_meaning_vi}
+                        registerNoteVi={clinic.theory_guide.core_register_note_vi}
+                        footerSlot={
+                          savedHighlights.length > 0 ? (
+                            <div className="flex flex-wrap gap-2 pt-2 border-t border-[var(--ux-line)]">
+                              {savedHighlights.map((snippet, idx) => (
+                                <span
+                                  key={`${snippet}-${idx}`}
+                                  className="lucian-hl-mark text-[14px] font-bold text-slate-900"
+                                >
+                                  {snippet}
+                                </span>
+                              ))}
+                            </div>
+                          ) : null
+                        }
+                      />
                     ),
                   },
                   {
@@ -805,49 +817,69 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                     content: (
                       <div className="space-y-4">
                         <h3 className="text-lg md:text-xl font-extrabold text-slate-900 flex items-center gap-2">
-                          <Sparkles className="w-5 h-5 text-indigo-600 shrink-0" />
+                          <Sparkles className="w-5 h-5 text-[var(--ux-accent)] shrink-0" />
                           <span>Công thức tách mảnh trực quan (Đừng dịch từng chữ!)</span>
                         </h3>
                         <div className="grid grid-cols-1 gap-4">
-                          {clinic.theory_guide.formulas.map((f) => (
-                            <div
-                              key={f.id}
-                              className="bg-white border-2 border-slate-200 rounded-2xl p-5 md:p-6 space-y-3.5 shadow-xs"
-                            >
-                              <div className="text-base md:text-lg font-extrabold text-indigo-800">
-                                {f.label}
-                              </div>
-                              {f.tokens && f.tokens.length > 0 ? (
-                                <div className="flex flex-wrap items-center gap-2">
-                                  {f.tokens.map((tok, idx) => (
-                                    <span
-                                      key={`${f.id}-tok-${idx}`}
-                                      className={`px-3.5 py-2 rounded-xl border-2 text-base md:text-lg font-bold ${
-                                        TOKEN_STYLE[tok.role] ?? TOKEN_STYLE.anchor
+                          {clinic.theory_guide.formulas.map((f) => {
+                            const isCopied = copiedFormulaId === f.id;
+                            return (
+                              <div
+                                key={f.id}
+                                className="rounded-2xl bg-white ring-1 ring-[var(--ux-line)] border border-[var(--ux-line)] p-5 md:p-6 space-y-3.5 shadow-[0_12px_30px_-20px_var(--ux-shadow)]"
+                              >
+                                <div className="text-base md:text-lg font-extrabold text-[var(--ux-accent)]">
+                                  {f.label}
+                                </div>
+                                <div className="rounded-xl bg-[#F8F7FC] border border-[#6A57F2]/15 px-4 py-3.5 text-base sm:text-lg font-bold text-[#16151B] leading-relaxed">
+                                  <SyntaxTokenText text={f.formula_pattern} mode="formula" />
+                                </div>
+                                <p className="text-sm sm:text-base leading-relaxed text-slate-700">
+                                  <SyntaxTokenText text={f.usage_note_vi} mode="note" />
+                                </p>
+                                <div className="rounded-xl bg-[#F4FBF8] border border-[#119C72]/25 p-4 space-y-2">
+                                  <div className="flex items-start justify-between gap-3">
+                                    <div className="flex items-start gap-2 min-w-0">
+                                      <CheckCircle2
+                                        className="w-5 h-5 text-[var(--ux-mint)] shrink-0 mt-0.5"
+                                        aria-hidden="true"
+                                      />
+                                      <span className="text-base sm:text-lg font-semibold text-emerald-950 leading-relaxed">
+                                        {f.good_example_en}
+                                      </span>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        handleCopyFormulaExample(f.id, f.good_example_en)
+                                      }
+                                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-xs font-bold shrink-0 transition-colors ${
+                                        isCopied
+                                          ? 'bg-emerald-600 text-white border-emerald-600'
+                                          : 'bg-white text-emerald-900 border-emerald-200 hover:bg-emerald-50'
                                       }`}
+                                      title="Copy câu ví dụ mẫu"
                                     >
-                                      {tok.text}
-                                    </span>
-                                  ))}
-                                </div>
-                              ) : (
-                                <div className="px-4 py-3 rounded-xl bg-slate-50 border-2 border-slate-200 font-mono text-lg md:text-xl font-semibold text-slate-900">
-                                  {f.formula_pattern}
-                                </div>
-                              )}
-                              <p className="text-base md:text-[17px] leading-relaxed text-slate-800">
-                                {f.usage_note_vi}
-                              </p>
-                              <div className="rounded-xl bg-emerald-50 border-2 border-emerald-200 p-4 space-y-1.5">
-                                <div className="text-lg md:text-xl font-semibold text-emerald-950 leading-relaxed">
-                                  ✅ {f.good_example_en}
-                                </div>
-                                <div className="text-base leading-relaxed text-emerald-900">
-                                  → {f.good_example_vi}
+                                      {isCopied ? (
+                                        <>
+                                          <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                                          <span>Đã copy</span>
+                                        </>
+                                      ) : (
+                                        <>
+                                          <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                                          <span>Copy ví dụ</span>
+                                        </>
+                                      )}
+                                    </button>
+                                  </div>
+                                  <div className="text-sm sm:text-base leading-relaxed text-emerald-900 pl-7">
+                                    → {f.good_example_vi}
+                                  </div>
                                 </div>
                               </div>
-                            </div>
-                          ))}
+                            );
+                          })}
                         </div>
                       </div>
                     ),
@@ -1711,24 +1743,29 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
               </button>
             </div>
             <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5 clean-scroll">
-              <div className="rounded-2xl bg-indigo-50 border-2 border-indigo-200 p-4 text-base md:text-[17px] leading-relaxed text-slate-900">
-                <div className="font-extrabold text-indigo-800 mb-1">
-                  Phương trình Nghĩa
-                </div>
-                <div className="font-bold">{clinic.theory_guide.core_meaning_vi}</div>
-              </div>
+              <LinguisticEquationCard
+                compact
+                coreMeaningVi={clinic.theory_guide.core_meaning_vi}
+                registerNoteVi={clinic.theory_guide.core_register_note_vi}
+              />
 
               {clinic.theory_guide.formulas.map((f) => (
                 <div
                   key={`drawer-${f.id}`}
-                  className="rounded-2xl border-2 border-slate-200 p-4 space-y-2.5 text-base leading-relaxed"
+                  className="rounded-2xl border border-[var(--ux-line)] bg-white p-4 space-y-2.5 text-base leading-relaxed"
                 >
-                  <div className="font-extrabold text-indigo-800">{f.label}</div>
-                  <div className="font-mono text-base font-semibold bg-slate-50 p-3 rounded-xl border border-slate-200 text-slate-900">
-                    {f.formula_pattern}
+                  <div className="font-extrabold text-[var(--ux-accent)]">{f.label}</div>
+                  <div className="rounded-xl bg-[#F8F7FC] border border-[#6A57F2]/15 px-3.5 py-2.5 text-sm sm:text-base font-bold text-[#16151B] leading-relaxed">
+                    <SyntaxTokenText text={f.formula_pattern} mode="formula" />
                   </div>
-                  <div className="text-emerald-950 font-bold">✅ {f.good_example_en}</div>
-                  <div className="text-slate-700">{f.good_example_vi}</div>
+                  <div className="flex items-start gap-2 text-emerald-950 font-bold text-sm sm:text-base">
+                    <CheckCircle2
+                      className="w-4 h-4 text-[var(--ux-mint)] shrink-0 mt-1"
+                      aria-hidden="true"
+                    />
+                    <span>{f.good_example_en}</span>
+                  </div>
+                  <div className="text-sm text-slate-700 pl-6">{f.good_example_vi}</div>
                 </div>
               ))}
 
@@ -1764,21 +1801,27 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
             </div>
 
             <div className="p-5 sm:p-6 overflow-y-auto space-y-4 clean-scroll text-base leading-relaxed">
-              <div className="rounded-xl bg-indigo-50 border border-indigo-200 p-4 text-slate-900 font-semibold">
-                {clinic.theory_guide.core_meaning_vi}
-              </div>
+              <LinguisticEquationCard
+                compact
+                coreMeaningVi={clinic.theory_guide.core_meaning_vi}
+                registerNoteVi={clinic.theory_guide.core_register_note_vi}
+              />
 
               {clinic.theory_guide.formulas.slice(0, 3).map((f) => (
                 <div
                   key={`lock-f-${f.id}`}
-                  className="rounded-xl border border-slate-200 p-4 space-y-1.5"
+                  className="rounded-xl border border-[var(--ux-line)] bg-white p-4 space-y-2"
                 >
-                  <div className="font-extrabold text-indigo-800">{f.label}</div>
-                  <div className="font-mono text-sm sm:text-base font-bold text-slate-900 bg-slate-50 p-2.5 rounded-lg">
-                    {f.formula_pattern}
+                  <div className="font-extrabold text-[var(--ux-accent)]">{f.label}</div>
+                  <div className="rounded-lg bg-[#F8F7FC] border border-[#6A57F2]/15 px-3 py-2 text-sm sm:text-base font-bold text-[#16151B] leading-relaxed">
+                    <SyntaxTokenText text={f.formula_pattern} mode="formula" />
                   </div>
-                  <div className="text-emerald-900 font-semibold">
-                    ✅ {f.good_example_en}
+                  <div className="flex items-start gap-2 text-emerald-900 font-semibold text-sm sm:text-base">
+                    <CheckCircle2
+                      className="w-4 h-4 text-[var(--ux-mint)] shrink-0 mt-1"
+                      aria-hidden="true"
+                    />
+                    <span>{f.good_example_en}</span>
                   </div>
                 </div>
               ))}
