@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCheck,
   FilterX,
@@ -37,7 +37,12 @@ import { Modal } from '../ui/Modal';
 import { HighlightVocabContainer } from '../vocab/HighlightVocabContainer';
 import { QuickAddVocabDraft, QuickAddVocabModal } from '../vocab/QuickAddVocabModal';
 import { ErrorTagBadgesAndActions } from './ErrorTagEditorPopover';
-import { AnnotatedScriptViewer } from '../AnnotatedScriptViewer';
+import { GradingQuestionOptionsPanel } from './GradingQuestionOptionsPanel';
+import {
+  AutoTagOutput,
+  autoTagErrorQuestion,
+  shouldAutoRefreshListeningDiagnosis,
+} from '../../utils/errorAutoTagger';
 import { resolveListeningScript } from '../../utils/listeningScriptParser';
 
 interface TeacherErrorBankTabProps {
@@ -97,6 +102,8 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
   const [tagFilter, setTagFilter] = useState<ErrorTag | 'all'>('all');
   const [selectedIds, setSelectedIds] = useState<Record<string, boolean>>({});
   const [bulkBusy, setBulkBusy] = useState(false);
+  const [scriptOverrides, setScriptOverrides] = useState<Record<string, string>>({});
+  const autoSyncedIdsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     setPartFilter(initialPartFilter);
@@ -244,6 +251,158 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
   useEffect(() => {
     setErrorPage(1);
   }, [scopedStudentIdSet, search, partFilter, statusFilter, verifyFilter, tagFilter]);
+
+  const refreshedListeningMap = useMemo(() => {
+    const map = new Map<
+      string,
+      { resolvedScript: string; rawScript: string | null; diag: AutoTagOutput }
+    >();
+    for (const item of pagedErrors) {
+      if (item.part > 4) continue;
+      const rawScript =
+        scriptOverrides[item.id] !== undefined
+          ? scriptOverrides[item.id] || null
+          : item.audio_script ?? null;
+      const resolved = resolveListeningScript({
+        part: item.part,
+        group_id: item.group_id,
+        question_text: item.question_text,
+        passage_text: item.passage_text,
+        audio_script: rawScript,
+        audio_url: item.audio_url,
+        explanation: item.explanation,
+        options: item.options,
+      });
+
+      if (
+        !shouldAutoRefreshListeningDiagnosis(
+          item.part,
+          item.auto_tag_reason,
+          item.diagnostic_evidence,
+          resolved.script
+        )
+      ) {
+        continue;
+      }
+
+      const diag = autoTagErrorQuestion({
+        part: item.part,
+        group_id: item.group_id,
+        question_text: item.question_text,
+        passage_text: item.passage_text,
+        audio_script: rawScript,
+        audio_url: item.audio_url,
+        options: item.options,
+        correct_option: item.correct_option,
+        explanation: item.explanation,
+        evidence_sentence: item.evidence_sentence,
+        source_label: item.source_label,
+        selected_option: item.last_selected_option ?? item.selected_option ?? null,
+        is_correct: false,
+        is_lucky_guess: Boolean(item.last_is_lucky_guess),
+        time_spent_seconds: item.last_time_spent_seconds ?? 0,
+      });
+      map.set(item.id, { resolvedScript: resolved.script, rawScript, diag });
+    }
+    return map;
+  }, [pagedErrors, scriptOverrides]);
+
+  useEffect(() => {
+    for (const item of pagedErrors) {
+      if (item.part > 4) continue;
+      const refreshed = refreshedListeningMap.get(item.id);
+      if (!refreshed) continue;
+
+      const { diag, resolvedScript, rawScript } = refreshed;
+      const changedReason = diag.auto_tag_reason !== (item.auto_tag_reason ?? '');
+      const changedMode =
+        (diag.diagnostic_evidence?.script_mode ?? null) !==
+        (item.diagnostic_evidence?.script_mode ?? null);
+      const improvedConfidence =
+        diag.auto_confidence > (item.auto_confidence ?? 0);
+
+      if (!changedReason && !changedMode && !improvedConfidence) continue;
+
+      const syncKey = `${item.id}::${resolvedScript}::${diag.auto_tag_reason}`;
+      if (autoSyncedIdsRef.current.has(syncKey)) continue;
+      autoSyncedIdsRef.current.add(syncKey);
+
+      const patch: Partial<ErrorBankRecord> = item.tag_verified
+        ? {
+            audio_script: rawScript,
+            auto_tags: diag.error_tags,
+            auto_confidence: diag.auto_confidence,
+            auto_tag_reason: diag.auto_tag_reason,
+            diagnostic_evidence: diag.diagnostic_evidence ?? null,
+          }
+        : {
+            audio_script: rawScript,
+            error_tags: diag.error_tags,
+            auto_tags: diag.error_tags,
+            primary_tag: diag.primary_tag,
+            auto_confidence: diag.auto_confidence,
+            auto_tag_reason: diag.auto_tag_reason,
+            diagnostic_evidence: diag.diagnostic_evidence ?? null,
+            sub_skill: diag.sub_skill,
+          };
+      void onUpdateErrorItem(item.id, patch).catch(() => undefined);
+    }
+  }, [pagedErrors, refreshedListeningMap, onUpdateErrorItem]);
+
+  const handleSaveErrorQuickScript = async (
+    item: ErrorBankRecord,
+    nextScript: string
+  ) => {
+    const cleanScript = nextScript.trim();
+    setScriptOverrides((prev) => ({ ...prev, [item.id]: cleanScript }));
+
+    if (item.question_id) {
+      await dataService.updateQuestionAudioScript(
+        item.question_id,
+        cleanScript || null
+      );
+    }
+
+    const diag = autoTagErrorQuestion({
+      part: item.part,
+      group_id: item.group_id,
+      question_text: item.question_text,
+      passage_text: item.passage_text,
+      audio_script: cleanScript || null,
+      audio_url: item.audio_url,
+      options: item.options,
+      correct_option: item.correct_option,
+      explanation: item.explanation,
+      evidence_sentence: item.evidence_sentence,
+      source_label: item.source_label,
+      selected_option: item.last_selected_option ?? item.selected_option ?? null,
+      is_correct: false,
+      is_lucky_guess: Boolean(item.last_is_lucky_guess),
+      time_spent_seconds: item.last_time_spent_seconds ?? 0,
+    });
+
+    const patch: Partial<ErrorBankRecord> = item.tag_verified
+      ? {
+          audio_script: cleanScript || null,
+          auto_tags: diag.error_tags,
+          auto_confidence: diag.auto_confidence,
+          auto_tag_reason: diag.auto_tag_reason,
+          diagnostic_evidence: diag.diagnostic_evidence ?? null,
+        }
+      : {
+          audio_script: cleanScript || null,
+          error_tags: diag.error_tags,
+          auto_tags: diag.error_tags,
+          primary_tag: diag.primary_tag,
+          auto_confidence: diag.auto_confidence,
+          auto_tag_reason: diag.auto_tag_reason,
+          diagnostic_evidence: diag.diagnostic_evidence ?? null,
+          sub_skill: diag.sub_skill,
+        };
+
+    await onUpdateErrorItem(item.id, patch);
+    onNotify?.('Đã lưu Audio Script và phân tích lại lỗi câu này!');
+  };
 
   const untaggedCount = errorBank.filter((e) => e.error_tags.length === 0).length;
   const selectedIdList = Object.entries(selectedIds)
@@ -639,54 +798,79 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                 </div>
               </div>
 
-              <p className="text-sm font-medium text-slate-900">{item.question_text}</p>
+              {(() => {
+                const rawScript =
+                  scriptOverrides[item.id] !== undefined
+                    ? scriptOverrides[item.id] || null
+                    : item.audio_script ?? null;
+                const resolved =
+                  item.part <= 4
+                    ? resolveListeningScript({
+                        part: item.part,
+                        group_id: item.group_id,
+                        question_text: item.question_text,
+                        passage_text: item.passage_text,
+                        audio_script: rawScript,
+                        audio_url: item.audio_url,
+                        explanation: item.explanation,
+                        options: item.options,
+                      })
+                    : { script: '', source: 'none' as const };
+                const refreshed = refreshedListeningMap.get(item.id)?.diag;
+                const effectiveItem: ErrorBankRecord = refreshed
+                  ? {
+                      ...item,
+                      audio_script: rawScript,
+                      primary_tag: item.tag_verified
+                        ? item.primary_tag
+                        : refreshed.primary_tag,
+                      error_tags: item.tag_verified
+                        ? item.error_tags
+                        : refreshed.error_tags,
+                      auto_tags: refreshed.error_tags,
+                      auto_confidence: refreshed.auto_confidence,
+                      auto_tag_reason: refreshed.auto_tag_reason,
+                      diagnostic_evidence: refreshed.diagnostic_evidence ?? null,
+                    }
+                  : { ...item, audio_script: rawScript };
 
-              <div className={`grid gap-2 text-xs ${item.part === 2 ? 'grid-cols-1 sm:grid-cols-3' : 'grid-cols-2 lg:grid-cols-4'}`}>
-                {getChoicesForPart(item.part).map((opt) => {
-                  const isCorrect = opt === item.correct_option;
-                  const isSel = opt === item.selected_option;
-                  return (
-                    <div
-                      key={opt}
-                      className={`px-2.5 py-1.5 rounded-lg border truncate ${
-                        isCorrect
-                          ? 'bg-emerald-50 border-emerald-300 text-emerald-900 font-semibold'
-                          : isSel
-                            ? 'bg-rose-50 border-rose-300 text-rose-900'
-                            : 'bg-slate-50 border-slate-200 text-slate-600'
-                      }`}
-                    >
-                      <b>{opt}.</b> {item.options[opt]}
-                    </div>
-                  );
-                })}
-              </div>
+                return (
+                  <>
+                    <GradingQuestionOptionsPanel
+                      part={item.part}
+                      questionText={item.question_text}
+                      options={item.options}
+                      correctOption={item.correct_option}
+                      selectedOption={
+                        item.last_selected_option ?? item.selected_option
+                      }
+                      isCorrect={false}
+                      audioUrl={item.audio_url}
+                      audioScript={rawScript}
+                      resolvedScript={resolved.script}
+                      passageText={item.passage_text}
+                      explanation={item.explanation}
+                      evidenceSentence={item.evidence_sentence}
+                      diagnosticEvidence={effectiveItem.diagnostic_evidence}
+                      primaryTag={effectiveItem.primary_tag}
+                      autoTagReason={effectiveItem.auto_tag_reason}
+                      showDiagnosisCallout={item.part <= 4}
+                      canEditScript={item.part <= 4}
+                      onSaveQuickScript={(nextScript) =>
+                        handleSaveErrorQuickScript(item, nextScript)
+                      }
+                    />
 
-              <div className="pt-1">
-                <ErrorTagBadgesAndActions
-                  item={item}
-                  onVerify={handleVerifyItem}
-                  onSaveTags={handleSaveItemTags}
-                />
-              </div>
-
-              {item.part <= 4
-                ? (() => {
-                    const resolved = resolveListeningScript(item);
-                    if (!resolved.script && !item.diagnostic_evidence) return null;
-                    return (
-                      <AnnotatedScriptViewer
-                        part={item.part}
-                        script={resolved.script}
-                        primaryTag={item.primary_tag}
-                        autoTagReason={item.auto_tag_reason}
-                        evidence={item.diagnostic_evidence}
-                        showCallout
-                        compact
+                    <div className="pt-1">
+                      <ErrorTagBadgesAndActions
+                        item={effectiveItem}
+                        onVerify={handleVerifyItem}
+                        onSaveTags={handleSaveItemTags}
                       />
-                    );
-                  })()
-                : null}
+                    </div>
+                  </>
+                );
+              })()}
 
               {item.teacher_note ? (
                 <p className="text-xs text-slate-600 bg-slate-50 border border-slate-100 rounded-lg px-3 py-2">

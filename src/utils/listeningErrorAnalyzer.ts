@@ -7,10 +7,13 @@ import {
   Part2PromptType,
   ScriptResolvableQuestion,
   ScriptTurn,
+  isPlaceholderListeningQuestionText,
+  isPlaceholderOptionText,
   parsePart1Script,
   parsePart2Script,
   parsePart34Script,
   resolveListeningScript,
+  splitPipeTeacherNote,
 } from './listeningScriptParser';
 
 export interface ListeningDiagnosis {
@@ -553,9 +556,12 @@ function analyzePart1(
   // Fallback to question.options if script didn't have A–D lines
   for (const opt of ['A', 'B', 'C', 'D'] as const) {
     if (!map[opt] && input.options?.[opt]) {
-      const val = String(input.options[opt]).trim();
-      if (val && val.length > 5 && !/^option\s+[a-d]$/i.test(val)) {
-        map[opt] = val;
+      const rawVal = String(input.options[opt]).trim();
+      if (!isPlaceholderOptionText(rawVal)) {
+        const cleanVal = splitPipeTeacherNote(rawVal).englishText;
+        if (cleanVal.length > 3) {
+          map[opt] = cleanVal;
+        }
       }
     }
   }
@@ -692,9 +698,33 @@ function analyzePart2(
   const selKey = (input.selected_option?.toUpperCase() ?? null) as 'A' | 'B' | 'C' | null;
   const corKey = (input.correct_option?.toUpperCase() ?? null) as 'A' | 'B' | 'C' | null;
 
-  const Q = parsed.promptText || (input.question_text ?? '').trim();
-  const selText = selKey ? parsed.responses[selKey] ?? '' : '';
-  const corText = corKey ? parsed.responses[corKey] ?? '' : '';
+  const fallbackPrompt = !isPlaceholderListeningQuestionText(input.question_text)
+    ? splitPipeTeacherNote((input.question_text ?? '').trim()).englishText
+    : '';
+  const Q = parsed.promptText || fallbackPrompt;
+
+  const mergedResponses: Partial<Record<'A' | 'B' | 'C', string>> = {
+    ...parsed.responses,
+  };
+  for (const opt of ['A', 'B', 'C'] as const) {
+    if (!mergedResponses[opt] && input.options?.[opt]) {
+      const rawOpt = String(input.options[opt]).trim();
+      if (!isPlaceholderOptionText(rawOpt)) {
+        mergedResponses[opt] = splitPipeTeacherNote(rawOpt).englishText;
+      }
+    }
+  }
+
+  const selText = selKey ? mergedResponses[selKey] ?? '' : '';
+  const corText = corKey ? mergedResponses[corKey] ?? '' : '';
+
+  const presentOpts = (['A', 'B', 'C'] as const).filter((k) => Boolean(mergedResponses[k]));
+  const missingOpts = (['A', 'B', 'C'] as const).filter((k) => !mergedResponses[k]);
+  const formatOptList = (list: readonly string[]): string => {
+    const wrapped = list.map((k) => `(${k})`);
+    if (wrapped.length <= 1) return wrapped[0] ?? '';
+    return `${wrapped.slice(0, -1).join(', ')} và ${wrapped[wrapped.length - 1]}`;
+  };
 
   const highlights: ScriptHighlightSpan[] = [];
   const matchedTrapPairs: Array<{ from: string; to: string; type: 'repeat' | 'phonetic' }> = [];
@@ -725,9 +755,10 @@ function analyzePart2(
     }
   };
 
-  const isFull = Boolean(Q && selText && corText);
+  const hasEnoughToCompare = Boolean(Q && selText && (corText || presentOpts.length >= 2));
+  const isAllThreeFull = Boolean(Q && presentOpts.length === 3);
 
-  if (isFull && selKey && corKey) {
+  if (hasEnoughToCompare && selKey) {
     // 1. Yes/No cho câu hỏi Wh- hoặc Choice
     const isWhOrChoice = parsed.promptType.startsWith('wh_') || parsed.promptType === 'choice';
     const yesNoMatch = selText.match(
@@ -829,7 +860,7 @@ function analyzePart2(
     }
 
     // 5. Bỏ lỡ câu trả lời gián tiếp
-    if (isIndirectPart2Answer(parsed.promptType, corText)) {
+    if (corText && isIndirectPart2Answer(parsed.promptType, corText)) {
       pushScored(
         'lc_p2_missed_indirect',
         0.9,
@@ -867,8 +898,10 @@ function analyzePart2(
       });
     }
   } else {
-    // Trường hợp 2: Partial script / fallback explanation
-    const exp = input.explanation ?? '';
+    // Trường hợp 2: Partial script / ghi chú sư phạm sau dấu | / fallback explanation
+    const exp = [input.explanation ?? '', parsed.scriptTeacherNote ?? '']
+      .filter(Boolean)
+      .join('\n');
     const expLower = exp.toLowerCase();
 
     if (corText && isIndirectPart2Answer(parsed.promptType, corText)) {
@@ -891,54 +924,69 @@ function analyzePart2(
       pushScored(
         'lc_p2_exact_repeat',
         0.86,
-        `Giải thích chỉ rõ phương án (${selKey ?? '?'}) dính bẫy lặp từ.`,
+        `Ghi chú Script chỉ rõ phương án (${selKey ?? '?'}) dính bẫy lặp từ.`,
         'Bẫy lặp từ'
       );
     } else if (/đồng âm|cận âm|phát âm giống|similar sound|homophone/.test(scopedLower)) {
       pushScored(
         'lc_p2_similar_sound',
         0.86,
-        `Giải thích chỉ rõ phương án (${selKey ?? '?'}) dính bẫy đồng âm/cận âm.`,
+        `Ghi chú Script chỉ rõ phương án (${selKey ?? '?'}) dính bẫy đồng âm/cận âm.`,
         'Bẫy đồng âm / cận âm'
       );
     } else if (/yes\/no|không dùng (?:yes|no)/.test(scopedLower)) {
       pushScored(
         'lc_p2_wh_yesno_trap',
         0.88,
-        `Giải thích chỉ rõ lỗi chọn Yes/No cho câu hỏi Wh-.`,
+        `Ghi chú Script chỉ rõ lỗi chọn Yes/No cho câu hỏi Wh-.`,
         'Bẫy Yes/No'
       );
     } else if (/sai wh|nhầm từ để hỏi|trả lời cho (?:when|where|who|why|how)/.test(scopedLower)) {
       pushScored(
         'lc_p2_wh_type_mismatch',
         0.85,
-        `Giải thích chỉ rõ lỗi nghe nhầm từ để hỏi Wh-.`,
+        `Ghi chú Script chỉ rõ lỗi nghe nhầm từ để hỏi Wh-.`,
         'Nghe nhầm từ để hỏi'
       );
-    } else if (/gián tiếp|vòng vo|ngụ ý|indirect/.test(expLower)) {
+    } else if (/gián tiếp|từ chối cả hai|vòng vo|ngụ ý|indirect/.test(expLower)) {
       pushScored(
         'lc_p2_missed_indirect',
-        0.84,
-        `Giải thích chỉ rõ đáp án đúng là câu trả lời gián tiếp.`,
+        0.86,
+        corText
+          ? `Đáp án đúng (${corKey ?? '?'}: "${corText}") là câu trả lời gián tiếp.`
+          : 'Ghi chú Script chỉ rõ đáp án đúng là câu trả lời gián tiếp.',
         'Câu trả lời gián tiếp'
       );
     }
 
     if (scored.length === 0) {
+      const honestMissingMsg =
+        presentOpts.length > 0 && missingOpts.length > 0
+          ? `Đã nhận diện được nội dung ${formatOptList(presentOpts)}, nhưng ô Script của câu này đang thiếu text của ${formatOptList(missingOpts)} để so sánh bẫy cận âm/lặp từ.`
+          : !Q && presentOpts.length === 3
+            ? 'Đã có 3 phương án (A), (B), (C), nhưng ô Script đang thiếu câu hỏi gốc (Stem) để đối chiếu bẫy với câu hỏi.'
+            : 'Ô Script của câu này chưa có nội dung của (A), (B) và (C) để so sánh bẫy cận âm/lặp từ.';
       pushScored(
         'lc_p2_topic_or_polarity',
         0.58,
-        'Chưa đủ dữ liệu text phương án sai trong script để xác định loại bẫy cụ thể.',
-        'Phản xạ Part 2 (thiếu full script)'
+        honestMissingMsg,
+        missingOpts.length > 0 ? 'Thiếu phương án trong Script' : 'Phản xạ Part 2'
       );
     }
   }
 
   scored.sort((a, b) => b.confidence - a.confidence);
   const top = scored[0];
+  const hasRealContentMissingNote =
+    missingOpts.length > 0 &&
+    !top.reason.includes('đang thiếu text của') &&
+    !top.reason.includes('chưa có nội dung của (A)');
+
   const noteMissing =
-    !isFull
-      ? ' (Script câu này chưa có nội dung của cả 3 phương án A–B–C; dán đủ script sẽ tăng độ chính xác chẩn đoán).'
+    hasRealContentMissingNote
+      ? presentOpts.length > 0
+        ? ` (Đã nhận diện ${formatOptList(presentOpts)}, nhưng ô Script đang thiếu text của ${formatOptList(missingOpts)} để đối chiếu đầy đủ bẫy cận âm/lặp từ).`
+        : ' (Ô Script đang thiếu nội dung (A), (B) và (C)).'
       : '';
 
   return {
@@ -948,7 +996,11 @@ function analyzePart2(
     auto_confidence: top.confidence,
     auto_tag_reason: `${top.reason}${noteMissing}`,
     diagnostic_evidence: {
-      script_mode: isFull ? 'full' : scriptMode === 'fallback_explanation' ? 'fallback_explanation' : 'partial',
+      script_mode: isAllThreeFull
+        ? 'full'
+        : scriptMode === 'fallback_explanation'
+          ? 'fallback_explanation'
+          : 'partial',
       selected_option: selKey,
       correct_option: corKey,
       matched_trap_pairs: matchedTrapPairs.length > 0 ? matchedTrapPairs : undefined,

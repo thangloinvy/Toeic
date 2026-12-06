@@ -2,7 +2,10 @@ import { ERROR_TAXONOMY, ErrorTagId } from '../constants/errorTaxonomy';
 import { ListeningDiagnosticEvidence, QuestionFormat } from '../types';
 import { validateWordLimitRule } from './examScoringEngine';
 import { analyzeListeningError } from './listeningErrorAnalyzer';
-import { ScriptResolvableQuestion } from './listeningScriptParser';
+import {
+  ScriptResolvableQuestion,
+  isStaleListeningMissingScriptReason,
+} from './listeningScriptParser';
 
 export interface AutoTagInput {
   part: number; // 1..7
@@ -752,4 +755,22 @@ export function autoTagErrorQuestion(input: AutoTagInput): AutoTagOutput {
     auto_tag_reason,
     diagnostic_evidence: listeningEvidence,
   };
+}
+
+/**
+ * Kiểm tra xem 1 câu lỗi Listening có cần tự động chạy lại chẩn đoán không
+ * (VD: trước đây bị gắn auto_tag_reason "Chưa đủ dữ liệu text..." nhưng nay Script/Explanation đã có dữ liệu mới).
+ */
+export function shouldAutoRefreshListeningDiagnosis(
+  part: number,
+  existingReason?: string | null,
+  existingEvidence?: ListeningDiagnosticEvidence | null,
+  resolvedScript?: string | null
+): boolean {
+  if (part > 4) return false;
+  if ((resolvedScript ?? '').trim().length === 0) return false;
+  if (!existingEvidence) return true;
+  if (existingEvidence.script_mode !== 'full') return true;
+  if (isStaleListeningMissingScriptReason(existingReason)) return true;
+  return false;
 }

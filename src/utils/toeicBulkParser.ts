@@ -7,6 +7,10 @@ import {
   detectInputFormat,
   safeParseLooseJson,
 } from './bulkInputNormalizer';
+import {
+  isPlaceholderOptionText,
+  splitPipeTeacherNote,
+} from './listeningScriptParser';
 
 export interface SmartToeicParseResult {
   format: DetectedBulkFormat;
@@ -162,39 +166,54 @@ function parseToeicLooseJson(
 }
 
 /**
- * Tách các phương án (A)/(B)/(C)/(D) viết trên cùng 1 dòng hoặc nhiều dòng.
+ * Tách các phương án (A)/(B)/(C)/(D), [A], A., A), A: viết trên cùng 1 dòng hoặc nhiều dòng,
+ * đồng thời tách phần ghi chú sau dấu "|" khỏi nội dung tiếng Anh.
  */
 function extractInlineOptions(line: string): Array<{
   letter: AnswerOption;
   text: string;
+  teacherNote: string;
   isMarkedCorrect: boolean;
 }> {
   const matches: Array<{
     letter: AnswerOption;
     isMarkedPrefix: boolean;
-    index: number;
+    matchStart: number;
     end: number;
   }> = [];
-  const re = /(?:^|\s)(\*{1,2})?(?:\(([A-D])\)|([A-D])[.)])(\*{1,2})?\s+/g;
+  const re =
+    /(^|[\s\n])(?:[-•*]\s*)?(\*{1,2})?(?:\(([A-D])\)|\[([A-D])\]|([A-D])\s*([.):]))(\*{1,2})?(?=\s|$|[A-Za-z0-9"'“])/gi;
   let m: RegExpExecArray | null;
   while ((m = re.exec(line)) !== null) {
-    const letter = (m[2] || m[3]).toUpperCase() as AnswerOption;
-    // Avoid false match on "A " without punctuation
+    const leadLen = m[1] ? m[1].length : 0;
+    const matchStart = m.index + leadLen;
+    const letter = (m[3] || m[4] || m[5]).toUpperCase() as AnswerOption;
+    const end = re.lastIndex;
+    const afterChar = line[end] ?? '';
+    if (m[5]) {
+      const hasSpaceAfter = !afterChar || /\s/.test(afterChar);
+      const isLineStart = m.index === 0;
+      if (!hasSpaceAfter && !(m[6] === ':' && isLineStart)) {
+        continue;
+      }
+    }
     matches.push({
       letter,
-      isMarkedPrefix: Boolean(m[1] || m[4]),
-      index: m.index,
-      end: re.lastIndex,
+      isMarkedPrefix: Boolean(m[2] || m[7]),
+      matchStart,
+      end,
     });
   }
   if (matches.length === 0) return [];
   return matches.map((cur, idx) => {
-    const nextStart = idx + 1 < matches.length ? matches[idx + 1].index : line.length;
+    const nextStart = idx + 1 < matches.length ? matches[idx + 1].matchStart : line.length;
     const rawBody = line.slice(cur.end, nextStart).trim();
     const cleaned = cleanOptionMarker(rawBody);
+    const { englishText, teacherNote } = splitPipeTeacherNote(cleaned.text);
     return {
       letter: cur.letter,
-      text: cleaned.text,
+      text: englishText,
+      teacherNote,
       isMarkedCorrect: cur.isMarkedPrefix || cleaned.isMarkedCorrect,
     };
   });
@@ -263,12 +282,29 @@ function parseToeicMarkdownText(
       );
     }
 
+    let resolvedAudioScript = currentQ.audio_script?.trim() || null;
+    if (part === 2 && !resolvedAudioScript) {
+      const hasRealOpt = (['A', 'B', 'C'] as const).some(
+        (k) => !isPlaceholderOptionText(currentQ?.options[k])
+      );
+      if (hasRealOpt) {
+        const stemLine = currentQ.question_text.trim();
+        const optLines = (['A', 'B', 'C'] as const)
+          .map((k) => {
+            const val = currentQ?.options[k]?.trim();
+            return val && !isPlaceholderOptionText(val) ? `(${k}) ${val}` : '';
+          })
+          .filter(Boolean);
+        resolvedAudioScript = [stemLine, ...optLines].filter(Boolean).join('\n') || null;
+      }
+    }
+
     questions.push({
       part,
       group_id: currentQ.group_id,
       source_label: currentQ.source_label,
       passage_text: currentQ.passage_text,
-      audio_script: currentQ.audio_script,
+      audio_script: resolvedAudioScript,
       audio_url: resolveAudioUrl(currentQ.audio_url, opts.defaultAudioBaseUrl),
       question_text:
         currentQ.question_text.trim() ||
@@ -388,12 +424,25 @@ function parseToeicMarkdownText(
       };
 
       // Check if options are inline on the same line after question text
-      const firstOptIdx = rest.search(/(?:^|\s)(?:\*{1,2})?(?:\([A-D]\)|[A-D][.)])/);
-      if (firstOptIdx >= 0 && rest.includes('(A)')) {
+      const inlineAtQuestion = extractInlineOptions(rest);
+      const firstOptIdx = rest.search(
+        /(?:^|\s)(?:[-•*]\s*)?(?:\*{1,2})?(?:\([A-D]\)|\[[A-D]\]|[A-D]\s*[.):])/i
+      );
+      if (firstOptIdx >= 0 && inlineAtQuestion.length >= 2) {
         currentQ.question_text = rest.slice(0, firstOptIdx).trim();
-        const inlineOpts = extractInlineOptions(rest.slice(firstOptIdx));
-        for (const o of inlineOpts) {
+        if (currentQ.part === 2) {
+          currentQ.audio_script = [currentQ.audio_script, rest].filter(Boolean).join('\n');
+        }
+        for (const o of inlineAtQuestion) {
           currentQ.options[o.letter] = o.text;
+          if (o.teacherNote) {
+            currentQ.explanation = [
+              currentQ.explanation,
+              `(${o.letter}) ${o.teacherNote}`,
+            ]
+              .filter(Boolean)
+              .join('\n');
+          }
           if (o.isMarkedCorrect) currentQ.correct_option = o.letter;
         }
       } else {
@@ -465,13 +514,31 @@ function parseToeicMarkdownText(
         currentQ.audio_script = [currentQ.audio_script, line].filter(Boolean).join('\n');
         if (currentQ.part <= 2) {
           for (const o of inlineOpts) {
-            if (!currentQ.options[o.letter]) currentQ.options[o.letter] = o.text;
+            if (!currentQ.options[o.letter] || isPlaceholderOptionText(currentQ.options[o.letter])) {
+              currentQ.options[o.letter] = o.text;
+            }
+            if (o.teacherNote) {
+              currentQ.explanation = [
+                currentQ.explanation,
+                `(${o.letter}) ${o.teacherNote}`,
+              ]
+                .filter(Boolean)
+                .join('\n');
+            }
             if (o.isMarkedCorrect) currentQ.correct_option = o.letter;
           }
         }
       } else {
         for (const o of inlineOpts) {
           currentQ.options[o.letter] = o.text;
+          if (o.teacherNote) {
+            currentQ.explanation = [
+              currentQ.explanation,
+              `(${o.letter}) ${o.teacherNote}`,
+            ]
+              .filter(Boolean)
+              .join('\n');
+          }
           if (o.isMarkedCorrect) currentQ.correct_option = o.letter;
         }
         currentQ.activeField = null;

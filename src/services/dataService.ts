@@ -1241,6 +1241,41 @@ export const dataService = {
     }
   },
 
+  async updateQuestionAudioScript(
+    questionId: string,
+    audioScript: string | null
+  ): Promise<void> {
+    const clean = audioScript && audioScript.trim() ? audioScript.trim() : null;
+    if (!useLiveSupabase()) {
+      const snap = loadDemoSnapshot();
+      snap.questions = snap.questions.map((q) =>
+        q.id === questionId ? { ...q, audio_script: clean } : q
+      );
+      snap.errorBank = snap.errorBank.map((eb) =>
+        eb.question_id === questionId ? { ...eb, audio_script: clean } : eb
+      );
+      saveDemoSnapshot(snap);
+      return;
+    }
+    const sb = getSupabaseClient()!;
+    const { error } = await sb
+      .from('questions')
+      .update({ audio_script: clean })
+      .eq('id', questionId);
+    if (error) {
+      throw new Error(error.message);
+    }
+    // Đồng bộ audio_script sang error_bank nếu bảng có cột audio_script
+    const { error: ebErr } = await sb
+      .from('error_bank')
+      .update({ audio_script: clean })
+      .eq('question_id', questionId);
+    if (ebErr && !/audio_script|column/i.test(ebErr.message)) {
+      // Non-fatal sync warning only
+      console.warn('[dataService] error_bank audio_script sync skipped:', ebErr.message);
+    }
+  },
+
   // --------------------------------------------------------------------------
   // ERROR BANK
   // --------------------------------------------------------------------------

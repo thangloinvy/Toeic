@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { LucianSentenceFocus } from './ui/lucian';
-import { Sparkles, Volume2 } from 'lucide-react';
+import { Pencil, Sparkles, Volume2 } from 'lucide-react';
 import { getTagLabel } from '../constants/errorTaxonomy';
 import {
   ErrorTag,
@@ -22,6 +22,8 @@ interface AnnotatedScriptViewerProps {
   evidence?: ListeningDiagnosticEvidence | null;
   showCallout?: boolean;
   compact?: boolean;
+  hideScriptBody?: boolean;
+  onRequestEditScript?: () => void;
 }
 
 interface HighlightSegment {
@@ -137,6 +139,8 @@ export const AnnotatedScriptViewer: React.FC<AnnotatedScriptViewerProps> = ({
   evidence,
   showCallout = true,
   compact = false,
+  hideScriptBody = false,
+  onRequestEditScript,
 }) => {
   const cleanScript = (script ?? '').trim();
   const highlights = evidence?.script_highlights ?? [];
@@ -146,13 +150,13 @@ export const AnnotatedScriptViewer: React.FC<AnnotatedScriptViewerProps> = ({
     if (!cleanScript) return { mode: 'empty' as const };
     if (part === 1) {
       const statements = parsePart1Script(cleanScript);
-      if (statements.length >= 2) {
+      if (statements.length >= 1) {
         return { mode: 'part1' as const, statements };
       }
     }
     if (part === 2) {
       const p2 = parsePart2Script(cleanScript);
-      if (p2.promptText && Object.keys(p2.responses).length > 0) {
+      if (p2.promptText || Object.keys(p2.responses).length > 0) {
         return { mode: 'part2' as const, p2 };
       }
     }
@@ -176,24 +180,36 @@ export const AnnotatedScriptViewer: React.FC<AnnotatedScriptViewerProps> = ({
     <div className={`rounded-xl border border-indigo-200 bg-indigo-50/40 overflow-hidden ${compact ? 'text-xs' : 'text-sm'}`}>
       {/* 1. Root-Cause Callout */}
       {showCallout && (primaryTag || autoTagReason) ? (
-        <div className="px-3.5 py-2.5 bg-gradient-to-r from-indigo-50 via-white to-amber-50/60 border-b border-indigo-100 flex items-start gap-2">
-          <Sparkles className="w-4 h-4 text-indigo-600 shrink-0 mt-0.5" />
-          <div className="space-y-0.5 leading-relaxed">
-            {primaryTag ? (
-              <div className="font-bold text-indigo-950">
-                Chẩn đoán tự động:{' '}
-                <span className="text-rose-700">{getTagLabel(primaryTag)}</span>
-              </div>
-            ) : null}
-            {autoTagReason ? (
-              <p className="text-slate-700">{autoTagReason}</p>
-            ) : null}
+        <div className="px-3.5 py-2.5 bg-gradient-to-r from-indigo-50 via-white to-amber-50/60 border-b border-indigo-100 flex flex-wrap items-start justify-between gap-2">
+          <div className="flex items-start gap-2 min-w-0 flex-1">
+            <Sparkles className="w-4 h-4 text-indigo-600 shrink-0 mt-0.5" />
+            <div className="space-y-0.5 leading-relaxed min-w-0">
+              {primaryTag ? (
+                <div className="font-bold text-indigo-950">
+                  Chẩn đoán tự động:{' '}
+                  <span className="text-rose-700">{getTagLabel(primaryTag)}</span>
+                </div>
+              ) : null}
+              {autoTagReason ? (
+                <p className="text-slate-700 break-words">{autoTagReason}</p>
+              ) : null}
+            </div>
           </div>
+          {onRequestEditScript ? (
+            <button
+              type="button"
+              onClick={onRequestEditScript}
+              className="no-print shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold text-indigo-700 bg-white border border-indigo-200 hover:bg-indigo-50 transition-colors"
+            >
+              <Pencil className="w-3 h-3" />
+              <span>Sửa nhanh Script câu này</span>
+            </button>
+          ) : null}
         </div>
       ) : null}
 
       {/* 2. Audio Script body */}
-      {cleanScript ? (
+      {cleanScript && !hideScriptBody ? (
         <div className="p-3.5 space-y-2.5 bg-white/80">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-indigo-900">
             <span className="inline-flex items-center gap-1.5">
@@ -247,6 +263,11 @@ export const AnnotatedScriptViewer: React.FC<AnnotatedScriptViewerProps> = ({
                   >
                     <span className="font-bold mr-1.5 text-slate-900">({st.option})</span>
                     <span>{renderHighlightedText(st.text, lineSpans)}</span>
+                    {st.teacherNote ? (
+                      <span className="ml-2 text-[11px] text-slate-500">
+                        · {st.teacherNote}
+                      </span>
+                    ) : null}
                     {isSelected && !isCorrect ? (
                       <span className="ml-2 text-[11px] font-semibold text-rose-700">
                         ← HS chọn
@@ -263,15 +284,17 @@ export const AnnotatedScriptViewer: React.FC<AnnotatedScriptViewerProps> = ({
             </div>
           ) : parsedView.mode === 'part2' ? (
             <div className="space-y-1.5 leading-relaxed text-slate-800">
-              <div className="px-2.5 py-1.5 rounded-lg bg-indigo-50/70 border border-indigo-200">
-                <span className="font-bold text-indigo-900 mr-1.5">Q:</span>
-                <span>
-                  {renderHighlightedText(
-                    parsedView.p2.promptText,
-                    highlights.filter((h) => h.turnIndex === 'Q' || h.turnIndex === undefined)
-                  )}
-                </span>
-              </div>
+              {parsedView.p2.promptText ? (
+                <div className="px-2.5 py-1.5 rounded-lg bg-indigo-50/70 border border-indigo-200">
+                  <span className="font-bold text-indigo-900 mr-1.5">Q:</span>
+                  <span>
+                    {renderHighlightedText(
+                      parsedView.p2.promptText,
+                      highlights.filter((h) => h.turnIndex === 'Q' || h.turnIndex === undefined)
+                    )}
+                  </span>
+                </div>
+              ) : null}
               {(['A', 'B', 'C'] as const).map((opt) => {
                 const txt = parsedView.p2.responses[opt];
                 if (!txt) return null;
@@ -293,6 +316,11 @@ export const AnnotatedScriptViewer: React.FC<AnnotatedScriptViewerProps> = ({
                   >
                     <span className="font-bold mr-1.5 text-slate-900">({opt})</span>
                     <span>{renderHighlightedText(txt, lineSpans)}</span>
+                    {parsedView.p2.optionNotes?.[opt] ? (
+                      <span className="ml-2 text-[11px] text-slate-500">
+                        · {parsedView.p2.optionNotes[opt]}
+                      </span>
+                    ) : null}
                     {isSelected && !isCorrect ? (
                       <span className="ml-2 text-[11px] font-semibold text-rose-700">
                         ← HS chọn

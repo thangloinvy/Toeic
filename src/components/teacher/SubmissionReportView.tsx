@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -58,8 +58,13 @@ import { Modal } from '../ui/Modal';
 import { HighlightVocabContainer } from '../vocab/HighlightVocabContainer';
 import { QuickAddVocabDraft, QuickAddVocabModal } from '../vocab/QuickAddVocabModal';
 import { ErrorTagBadgesAndActions } from './ErrorTagEditorPopover';
+import { GradingQuestionOptionsPanel } from './GradingQuestionOptionsPanel';
 import { LiveReviewOverlay } from './LiveReviewOverlay';
-import { AnnotatedScriptViewer } from '../AnnotatedScriptViewer';
+import {
+  AutoTagOutput,
+  autoTagErrorQuestion,
+  shouldAutoRefreshListeningDiagnosis,
+} from '../../utils/errorAutoTagger';
 import { analyzeListeningError } from '../../utils/listeningErrorAnalyzer';
 import { resolveListeningScript } from '../../utils/listeningScriptParser';
 
@@ -105,6 +110,8 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
   const [liveReviewStartIdx, setLiveReviewStartIdx] = useState(0);
   const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({});
   const [quickVocabDraft, setQuickVocabDraft] = useState<QuickAddVocabDraft | null>(null);
+  const [scriptOverrides, setScriptOverrides] = useState<Record<string, string>>({});
+  const autoSyncedKeysRef = useRef<Set<string>>(new Set());
   const [questionChunksMap, setQuestionChunksMap] = useState<
     Record<string, QuestionChunkHighlight[]>
   >(() => {
@@ -149,10 +156,185 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
     onNotify('Đã xóa toàn bộ màu của câu.');
   };
 
-  const diagnostics = useMemo(
-    () => analyzeSubmission(submission, questions, answers, errorBank),
-    [submission, questions, answers, errorBank]
+  const effectiveQuestions = useMemo(
+    () =>
+      questions.map((q) =>
+        scriptOverrides[q.id] !== undefined
+          ? { ...q, audio_script: scriptOverrides[q.id] || null }
+          : q
+      ),
+    [questions, scriptOverrides]
   );
+
+  const diagnostics = useMemo(
+    () => analyzeSubmission(submission, effectiveQuestions, answers, errorBank),
+    [submission, effectiveQuestions, answers, errorBank]
+  );
+
+  const liveListeningRefreshMap = useMemo(() => {
+    const map = new Map<
+      string,
+      { resolvedScript: string; diag: AutoTagOutput }
+    >();
+    for (const row of diagnostics.rows) {
+      const q = row.question;
+      if (q.part > 4) continue;
+      const groupMates = effectiveQuestions.filter(
+        (m) =>
+          (Boolean(q.group_id) && m.group_id === q.group_id) ||
+          (Boolean(q.audio_url) && m.audio_url === q.audio_url)
+      );
+      const orderInGroup = groupMates.findIndex((m) => m.id === q.id);
+      const resolved = resolveListeningScript(q, groupMates);
+      const eb = row.errorItem;
+      const shouldRefresh =
+        (row.needsReview && !eb) ||
+        Boolean(
+          eb &&
+            shouldAutoRefreshListeningDiagnosis(
+              q.part,
+              eb.auto_tag_reason,
+              eb.diagnostic_evidence,
+              resolved.script
+            )
+        );
+      if (!shouldRefresh) continue;
+
+      const diag = autoTagErrorQuestion({
+        part: q.part,
+        group_id: q.group_id,
+        question_text: q.question_text,
+        passage_text: q.passage_text,
+        audio_script: q.audio_script,
+        audio_url: q.audio_url,
+        options: q.options,
+        correct_option: q.correct_option,
+        explanation: q.explanation,
+        evidence_sentence: q.evidence_sentence,
+        source_label: q.source_label,
+        order_in_group: orderInGroup >= 0 ? orderInGroup : undefined,
+        groupQuestions: groupMates,
+        selected_option: row.answer?.selected_option ?? eb?.selected_option ?? null,
+        initial_option: row.answer?.initial_option ?? null,
+        is_correct: row.answer?.is_correct ?? false,
+        is_lucky_guess: row.answer?.is_lucky_guess ?? false,
+        time_spent_seconds: row.answer?.time_spent_seconds ?? 0,
+        answer_change_count: row.answer?.answer_change_count ?? 0,
+        audio_replay_count: row.answer?.audio_replay_count ?? 0,
+      });
+      map.set(q.id, { resolvedScript: resolved.script, diag });
+    }
+    return map;
+  }, [diagnostics.rows, effectiveQuestions]);
+
+  useEffect(() => {
+    for (const row of diagnostics.rows) {
+      const q = row.question;
+      const eb = row.errorItem;
+      if (!eb || q.part > 4) continue;
+      const refreshed = liveListeningRefreshMap.get(q.id);
+      if (!refreshed) continue;
+
+      const { diag, resolvedScript } = refreshed;
+      const changedReason = diag.auto_tag_reason !== (eb.auto_tag_reason ?? '');
+      const changedMode =
+        (diag.diagnostic_evidence?.script_mode ?? null) !==
+        (eb.diagnostic_evidence?.script_mode ?? null);
+      const improvedConfidence = diag.auto_confidence > (eb.auto_confidence ?? 0);
+
+      if (!changedReason && !changedMode && !improvedConfidence) continue;
+
+      const syncKey = `${eb.id}::${resolvedScript}::${diag.auto_tag_reason}`;
+      if (autoSyncedKeysRef.current.has(syncKey)) continue;
+      autoSyncedKeysRef.current.add(syncKey);
+
+      const patch: Partial<ErrorBankRecord> = eb.tag_verified
+        ? {
+            audio_script: q.audio_script ?? eb.audio_script ?? null,
+            auto_tags: diag.error_tags,
+            auto_confidence: diag.auto_confidence,
+            auto_tag_reason: diag.auto_tag_reason,
+            diagnostic_evidence: diag.diagnostic_evidence ?? null,
+          }
+        : {
+            audio_script: q.audio_script ?? eb.audio_script ?? null,
+            error_tags: diag.error_tags,
+            auto_tags: diag.error_tags,
+            primary_tag: diag.primary_tag,
+            auto_confidence: diag.auto_confidence,
+            auto_tag_reason: diag.auto_tag_reason,
+            diagnostic_evidence: diag.diagnostic_evidence ?? null,
+            sub_skill: diag.sub_skill,
+          };
+
+      void onUpdateErrorItem(eb.id, patch).catch(() => undefined);
+    }
+  }, [diagnostics.rows, liveListeningRefreshMap, onUpdateErrorItem]);
+
+  const handleSaveQuickScript = async (row: AnalyzedAnswerRow, nextScript: string) => {
+    const q = row.question;
+    const cleanScript = nextScript.trim();
+    setScriptOverrides((prev) => ({ ...prev, [q.id]: cleanScript }));
+    await dataService.updateQuestionAudioScript(q.id, cleanScript || null);
+
+    const updatedQ = { ...q, audio_script: cleanScript || null };
+    const updatedGroup = effectiveQuestions.map((m) =>
+      m.id === q.id ? updatedQ : m
+    );
+    const groupMates = updatedGroup.filter(
+      (m) =>
+        (Boolean(q.group_id) && m.group_id === q.group_id) ||
+        (Boolean(q.audio_url) && m.audio_url === q.audio_url)
+    );
+    const orderInGroup = groupMates.findIndex((m) => m.id === q.id);
+
+    if (row.errorItem) {
+      const diag = autoTagErrorQuestion({
+        part: q.part,
+        group_id: q.group_id,
+        question_text: q.question_text,
+        passage_text: q.passage_text,
+        audio_script: cleanScript || null,
+        audio_url: q.audio_url,
+        options: q.options,
+        correct_option: q.correct_option,
+        explanation: q.explanation,
+        evidence_sentence: q.evidence_sentence,
+        source_label: q.source_label,
+        order_in_group: orderInGroup >= 0 ? orderInGroup : undefined,
+        groupQuestions: groupMates,
+        selected_option: row.answer?.selected_option ?? row.errorItem.selected_option ?? null,
+        initial_option: row.answer?.initial_option ?? null,
+        is_correct: row.answer?.is_correct ?? false,
+        is_lucky_guess: row.answer?.is_lucky_guess ?? false,
+        time_spent_seconds: row.answer?.time_spent_seconds ?? 0,
+        answer_change_count: row.answer?.answer_change_count ?? 0,
+        audio_replay_count: row.answer?.audio_replay_count ?? 0,
+      });
+
+      const patch: Partial<ErrorBankRecord> = row.errorItem.tag_verified
+        ? {
+            audio_script: cleanScript || null,
+            auto_tags: diag.error_tags,
+            auto_confidence: diag.auto_confidence,
+            auto_tag_reason: diag.auto_tag_reason,
+            diagnostic_evidence: diag.diagnostic_evidence ?? null,
+          }
+        : {
+            audio_script: cleanScript || null,
+            error_tags: diag.error_tags,
+            auto_tags: diag.error_tags,
+            primary_tag: diag.primary_tag,
+            auto_confidence: diag.auto_confidence,
+            auto_tag_reason: diag.auto_tag_reason,
+            diagnostic_evidence: diag.diagnostic_evidence ?? null,
+            sub_skill: diag.sub_skill,
+          };
+      await onUpdateErrorItem(row.errorItem.id, patch);
+    }
+
+    onNotify('Đã lưu Audio Script và phân tích lại lỗi câu này!');
+  };
 
   const visibleRows = useMemo(() => {
     if (tableFilter === 'all') return diagnostics.rows;
@@ -596,7 +778,7 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
                       if (q.part > 4) continue;
                       const eb = row.errorItem;
                       if (!eb) continue;
-                      const groupMates = questions.filter(
+                      const groupMates = effectiveQuestions.filter(
                         (m) =>
                           (Boolean(q.group_id) && m.group_id === q.group_id) ||
                           (Boolean(q.audio_url) && m.audio_url === q.audio_url)
@@ -801,110 +983,150 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
                   </div>
                 </div>
 
-                <div className="space-y-1.5">
-                  <ChunkedTextRenderer
-                    text={q.question_text}
-                    questionId={q.id}
-                    targetField="question_text"
-                    highlights={questionChunksMap[q.id] ?? q.chunk_highlights ?? []}
-                    canEdit
-                    onRemoveHighlight={(hlId) => void handleRemoveQuestionChunk(q.id, hlId)}
-                    className="text-sm font-medium text-slate-900"
-                  />
-                  {(questionChunksMap[q.id]?.length ?? 0) > 0 ? (
-                    <button
-                      type="button"
-                      onClick={() => void handleClearQuestionChunks(q.id)}
-                      className="no-print text-[11px] font-medium text-slate-400 hover:text-rose-600 underline"
-                    >
-                      Xóa toàn bộ màu của câu
-                    </button>
-                  ) : null}
-                </div>
+                {/* Full Question Stem + Options A-D/A-C + Listening Script & Evidence Drawer */}
+                {(() => {
+                  const groupMates =
+                    q.part <= 4
+                      ? effectiveQuestions.filter(
+                          (m) =>
+                            (Boolean(q.group_id) && m.group_id === q.group_id) ||
+                            (Boolean(q.audio_url) && m.audio_url === q.audio_url)
+                        )
+                      : undefined;
+                  const resolved =
+                    q.part <= 4
+                      ? resolveListeningScript(q, groupMates)
+                      : { script: '', source: 'none' as const };
+                  const refreshed = liveListeningRefreshMap.get(q.id)?.diag;
+                  const displayPrimaryTag =
+                    (eb?.tag_verified ? eb.primary_tag : refreshed?.primary_tag ?? eb?.primary_tag) ??
+                    null;
+                  const displayAutoReason =
+                    refreshed?.auto_tag_reason ?? eb?.auto_tag_reason ?? null;
+                  const displayEvidence =
+                    refreshed?.diagnostic_evidence ?? eb?.diagnostic_evidence ?? null;
 
-                {/* Annotated Listening Script Viewer (Part 1–4) */}
-                {q.part <= 4
-                  ? (() => {
-                      const resolved = resolveListeningScript(q, questions);
-                      const liveDiag =
-                        row.needsReview && !eb?.diagnostic_evidence && resolved.script
-                          ? analyzeListeningError({
-                              part: q.part,
-                              group_id: q.group_id,
-                              audio_script: q.audio_script,
-                              passage_text: q.passage_text,
-                              audio_url: q.audio_url,
-                              question_text: q.question_text,
-                              options: q.options,
-                              correct_option: q.correct_option,
-                              selected_option: row.answer?.selected_option ?? null,
-                              explanation: q.explanation,
-                              evidence_sentence: q.evidence_sentence,
-                              audio_replay_count: row.answer?.audio_replay_count ?? 0,
-                              groupQuestions: questions,
-                            })
-                          : null;
-                      if (!resolved.script && !eb?.diagnostic_evidence && !liveDiag) {
-                        return null;
+                  const effectiveEbForBadges: ErrorBankRecord | undefined = eb
+                    ? {
+                        ...eb,
+                        primary_tag: displayPrimaryTag,
+                        error_tags: eb.tag_verified
+                          ? eb.error_tags
+                          : refreshed?.error_tags ?? eb.error_tags,
+                        auto_tags: refreshed?.error_tags ?? eb.auto_tags,
+                        auto_confidence:
+                          refreshed?.auto_confidence ?? eb.auto_confidence,
+                        auto_tag_reason: displayAutoReason,
+                        diagnostic_evidence: displayEvidence,
                       }
-                      return (
-                        <AnnotatedScriptViewer
-                          part={q.part}
-                          script={resolved.script}
-                          primaryTag={eb?.primary_tag ?? liveDiag?.primary_tag ?? null}
-                          autoTagReason={eb?.auto_tag_reason ?? liveDiag?.auto_tag_reason ?? null}
-                          evidence={eb?.diagnostic_evidence ?? liveDiag?.diagnostic_evidence ?? null}
-                          showCallout={row.needsReview}
-                          compact
-                        />
-                      );
-                    })()
-                  : null}
+                    : undefined;
 
-                {/* Quick Error Tagging (Auto-Tag Review + 1-click Verify / Edit) */}
-                <div className="space-y-2 pt-1">
-                  {eb ? (
-                    <ErrorTagBadgesAndActions
-                      item={eb}
-                      compact
-                      onVerify={async (id) => {
-                        await onUpdateErrorItem(id, {
-                          tag_verified: true,
-                          verified_at: new Date().toISOString(),
-                        });
-                        onNotify('Đã xác nhận nhãn lỗi!');
-                      }}
-                      onSaveTags={async (id, payload) => {
-                        await onUpdateErrorItem(id, {
-                          error_tags: payload.error_tags,
-                          primary_tag:
-                            payload.primary_tag ?? payload.error_tags[0] ?? null,
-                          tag_source: 'teacher',
-                          tag_verified: true,
-                          verified_at: new Date().toISOString(),
-                        });
-                        onNotify('Đã lưu nhãn lỗi giáo viên!');
-                      }}
-                    />
-                  ) : (
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-[11px] font-semibold text-slate-500 mr-1">
-                        Thêm vào Kho Câu yếu với nhãn:
-                      </span>
-                      {getTagsForPart(q.part)
-                        .slice(0, 6)
-                        .map((meta) => (
-                          <button
-                            key={meta.id}
-                            type="button"
-                            onClick={() => handleToggleTag(row, meta.id)}
-                            className="px-2 py-0.5 rounded-full text-[11px] font-medium border bg-white text-slate-600 border-slate-200 hover:bg-blue-50 hover:text-blue-700 hover:border-blue-300 transition-colors"
-                          >
-                            + {getTagShortLabel(meta.id)}
-                          </button>
-                        ))}
-                    </div>
-                  )}
+                  return (
+                    <>
+                      <GradingQuestionOptionsPanel
+                        part={q.part}
+                        questionFormat={q.question_format}
+                        questionText={q.question_text}
+                        customQuestionNode={
+                          <div className="space-y-1.5">
+                            <ChunkedTextRenderer
+                              text={q.question_text}
+                              questionId={q.id}
+                              targetField="question_text"
+                              highlights={questionChunksMap[q.id] ?? q.chunk_highlights ?? []}
+                              canEdit
+                              onRemoveHighlight={(hlId) =>
+                                void handleRemoveQuestionChunk(q.id, hlId)
+                              }
+                              className="text-sm sm:text-[15px] font-semibold text-slate-900"
+                            />
+                            {(questionChunksMap[q.id]?.length ?? 0) > 0 ? (
+                              <button
+                                type="button"
+                                onClick={() => void handleClearQuestionChunks(q.id)}
+                                className="no-print text-[11px] font-medium text-slate-400 hover:text-rose-600 underline"
+                              >
+                                Xóa toàn bộ màu của câu
+                              </button>
+                            ) : null}
+                          </div>
+                        }
+                        options={q.options}
+                        correctOption={q.correct_option}
+                        acceptedAnswers={q.accepted_answers}
+                        selectedOption={a.selected_option}
+                        textAnswer={a.text_answer}
+                        multiSelectedOptions={a.multi_selected_options}
+                        initialOption={a.initial_option}
+                        answerChangeCount={a.answer_change_count}
+                        isCorrect={a.is_correct}
+                        audioUrl={q.audio_url}
+                        audioScript={q.audio_script}
+                        resolvedScript={resolved.script}
+                        passageText={q.passage_text}
+                        explanation={q.explanation}
+                        evidenceSentence={q.evidence_sentence}
+                        diagnosticEvidence={displayEvidence}
+                        primaryTag={displayPrimaryTag}
+                        autoTagReason={displayAutoReason}
+                        showDiagnosisCallout={Boolean(
+                          q.part <= 4 &&
+                            (row.needsReview || displayAutoReason || displayEvidence)
+                        )}
+                        canEditScript={q.part <= 4}
+                        onSaveQuickScript={(nextScript) =>
+                          handleSaveQuickScript(row, nextScript)
+                        }
+                      />
+
+                      {/* Quick Error Tagging (Auto-Tag Review + 1-click Verify / Edit) */}
+                      <div className="space-y-2 pt-1">
+                        {effectiveEbForBadges ? (
+                          <ErrorTagBadgesAndActions
+                            item={effectiveEbForBadges}
+                            compact
+                            onVerify={async (id) => {
+                              await onUpdateErrorItem(id, {
+                                tag_verified: true,
+                                verified_at: new Date().toISOString(),
+                              });
+                              onNotify('Đã xác nhận nhãn lỗi!');
+                            }}
+                            onSaveTags={async (id, payload) => {
+                              await onUpdateErrorItem(id, {
+                                error_tags: payload.error_tags,
+                                primary_tag:
+                                  payload.primary_tag ?? payload.error_tags[0] ?? null,
+                                tag_source: 'teacher',
+                                tag_verified: true,
+                                verified_at: new Date().toISOString(),
+                              });
+                              onNotify('Đã lưu nhãn lỗi giáo viên!');
+                            }}
+                          />
+                        ) : (
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-[11px] font-semibold text-slate-500 mr-1">
+                              Thêm vào Kho Câu yếu với nhãn:
+                            </span>
+                            {getTagsForPart(q.part)
+                              .slice(0, 6)
+                              .map((meta) => (
+                                <button
+                                  key={meta.id}
+                                  type="button"
+                                  onClick={() => handleToggleTag(row, meta.id)}
+                                  className="px-2 py-0.5 rounded-full text-[11px] font-medium border bg-white text-slate-600 border-slate-200 hover:bg-blue-50 hover:text-blue-700 hover:border-blue-300 transition-colors"
+                                >
+                                  + {getTagShortLabel(meta.id)}
+                                </button>
+                              ))}
+                          </div>
+                        )}
+                      </div>
+                    </>
+                  );
+                })()}
 
                   {eb ? (
                     <div className="no-print flex items-center gap-2">
@@ -927,7 +1149,6 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
                       </button>
                     </div>
                   ) : null}
-                </div>
               </div>
             );
           })}

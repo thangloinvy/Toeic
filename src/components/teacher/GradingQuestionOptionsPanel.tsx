@@ -1,0 +1,711 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlertTriangle,
+  BookOpen,
+  Check,
+  ChevronDown,
+  Headphones,
+  Lightbulb,
+  Pencil,
+  Play,
+  Sparkles,
+  Square,
+  X,
+} from 'lucide-react';
+import { getTagLabel } from '../../constants/errorTaxonomy';
+import { resolveAudioUrl } from '../../services/audioUrlService';
+import {
+  AnswerOption,
+  ErrorTag,
+  getChoicesForPart,
+  ListeningDiagnosticEvidence,
+  QuestionFormat,
+  ScriptHighlightSpan,
+  ToeicPart,
+} from '../../types';
+import {
+  isPlaceholderListeningQuestionText,
+  isPlaceholderOptionText,
+  parsePart1Script,
+  parsePart2Script,
+  splitPipeTeacherNote,
+} from '../../utils/listeningScriptParser';
+import { AnnotatedScriptViewer } from '../AnnotatedScriptViewer';
+
+interface GradingQuestionOptionsPanelProps {
+  part: ToeicPart;
+  questionFormat?: QuestionFormat;
+  questionText: string;
+  customQuestionNode?: React.ReactNode;
+  options: Partial<Record<AnswerOption, string>>;
+  correctOption: string;
+  acceptedAnswers?: string[] | null;
+  selectedOption?: string | null;
+  textAnswer?: string | null;
+  multiSelectedOptions?: string[] | null;
+  initialOption?: string | null;
+  answerChangeCount?: number;
+  isCorrect?: boolean;
+  audioUrl?: string | null;
+  audioScript?: string | null;
+  resolvedScript?: string;
+  passageText?: string | null;
+  explanation?: string | null;
+  evidenceSentence?: string | null;
+  diagnosticEvidence?: ListeningDiagnosticEvidence | null;
+  primaryTag?: ErrorTag | null;
+  autoTagReason?: string | null;
+  showDiagnosisCallout?: boolean;
+  canEditScript?: boolean;
+  onSaveQuickScript?: (newScript: string) => Promise<void>;
+}
+
+function escapeRegExp(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function renderInlineEvidencePassage(
+  text: string,
+  evidenceSentence?: string | null
+): React.ReactNode {
+  const cleanText = text ?? '';
+  const needle = (evidenceSentence ?? '').trim();
+  if (!cleanText || needle.length < 4) return cleanText;
+
+  const lower = cleanText.toLowerCase();
+  const idx = lower.indexOf(needle.toLowerCase());
+  if (idx >= 0) {
+    return (
+      <>
+        {cleanText.slice(0, idx)}
+        <mark className="bg-amber-200/90 text-amber-950 font-semibold px-1 py-0.5 rounded">
+          {cleanText.slice(idx, idx + needle.length)}
+        </mark>
+        {cleanText.slice(idx + needle.length)}
+      </>
+    );
+  }
+  return cleanText;
+}
+
+function renderTrapAndAnswerHighlights(
+  text: string,
+  spans: ScriptHighlightSpan[]
+): React.ReactNode {
+  if (!text || spans.length === 0) return text;
+  const validSpans = spans.filter((s) => s.quote && s.quote.trim().length >= 2);
+  if (validSpans.length === 0) return text;
+
+  const ranges: Array<{ start: number; end: number; span: ScriptHighlightSpan }> = [];
+  for (const span of validSpans) {
+    const q = span.quote.trim();
+    const isWord = /^[A-Za-z0-9'-]+$/.test(q);
+    const re = new RegExp(
+      isWord ? `\\b${escapeRegExp(q)}\\b` : escapeRegExp(q),
+      'gi'
+    );
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(text)) !== null) {
+      const start = m.index;
+      const end = start + m[0].length;
+      if (!ranges.some((r) => !(end <= r.start || start >= r.end))) {
+        ranges.push({ start, end, span });
+      }
+    }
+  }
+  if (ranges.length === 0) return text;
+  ranges.sort((a, b) => a.start - b.start);
+
+  const out: React.ReactNode[] = [];
+  let cursor = 0;
+  ranges.forEach((r, idx) => {
+    if (r.start > cursor) {
+      out.push(<React.Fragment key={`t-${idx}`}>{text.slice(cursor, r.start)}</React.Fragment>);
+    }
+    const seg = text.slice(r.start, r.end);
+    out.push(
+      <span
+        key={`h-${idx}`}
+        title={r.span.tooltip}
+        className={
+          r.span.kind === 'trap' || r.span.kind === 'wrong_speaker'
+            ? 'bg-rose-200/70 text-rose-950 border-b border-dashed border-rose-600 px-0.5 rounded-xs'
+            : r.span.kind === 'pivot'
+              ? 'bg-amber-200 text-amber-950 font-semibold px-0.5 rounded-xs'
+              : 'bg-emerald-200/70 text-emerald-950 font-semibold px-0.5 rounded-xs'
+        }
+      >
+        {seg}
+      </span>
+    );
+    cursor = r.end;
+  });
+  if (cursor < text.length) {
+    out.push(<React.Fragment key="t-tail">{text.slice(cursor)}</React.Fragment>);
+  }
+  return out;
+}
+
+export const GradingQuestionOptionsPanel: React.FC<
+  GradingQuestionOptionsPanelProps
+> = ({
+  part,
+  questionFormat,
+  questionText,
+  customQuestionNode,
+  options,
+  correctOption,
+  acceptedAnswers,
+  selectedOption,
+  textAnswer,
+  multiSelectedOptions,
+  initialOption,
+  answerChangeCount = 0,
+  isCorrect,
+  audioUrl,
+  audioScript,
+  resolvedScript = '',
+  passageText,
+  explanation,
+  evidenceSentence,
+  diagnosticEvidence,
+  primaryTag,
+  autoTagReason,
+  showDiagnosisCallout = false,
+  canEditScript = false,
+  onSaveQuickScript,
+}) => {
+  const [contextExpanded, setContextExpanded] = useState(false);
+  const [editingScript, setEditingScript] = useState(false);
+  const [scriptDraft, setScriptDraft] = useState(
+    audioScript?.trim() || resolvedScript.trim() || ''
+  );
+  const [savingScript, setSavingScript] = useState(false);
+  const [isPlayingAudio, setIsPlayingAudio] = useState(false);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+
+  useEffect(() => {
+    setScriptDraft(audioScript?.trim() || resolvedScript.trim() || '');
+  }, [audioScript, resolvedScript]);
+
+  const stopAudio = () => {
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.currentTime = 0;
+      audioRef.current = null;
+    }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+    setIsPlayingAudio(false);
+  };
+
+  useEffect(() => {
+    return () => {
+      stopAudio();
+    };
+  }, [audioUrl, resolvedScript]);
+
+  const cleanScript = (resolvedScript || audioScript || '').trim();
+  const parsedPart2 = useMemo(
+    () => (part === 2 && cleanScript ? parsePart2Script(cleanScript) : null),
+    [part, cleanScript]
+  );
+  const parsedPart1 = useMemo(
+    () => (part === 1 && cleanScript ? parsePart1Script(cleanScript) : []),
+    [part, cleanScript]
+  );
+
+  // Audio playback handler for compact "Nghe câu này" button
+  const playableAudioSrc = resolveAudioUrl(audioUrl);
+  const ttsFallbackText = cleanScript || (!isPlaceholderListeningQuestionText(questionText) ? questionText : '');
+  const hasPlayableAudio =
+    part <= 4 && (Boolean(playableAudioSrc) || Boolean(ttsFallbackText));
+
+  const handleToggleAudio = () => {
+    if (isPlayingAudio) {
+      stopAudio();
+      return;
+    }
+
+    if (playableAudioSrc && !playableAudioSrc.startsWith('tts://')) {
+      try {
+        const audio = new Audio(playableAudioSrc);
+        audioRef.current = audio;
+        setIsPlayingAudio(true);
+        audio.onended = () => setIsPlayingAudio(false);
+        audio.onerror = () => setIsPlayingAudio(false);
+        void audio.play().catch(() => {
+          setIsPlayingAudio(false);
+        });
+        return;
+      } catch {
+        setIsPlayingAudio(false);
+      }
+    }
+
+    const speakText = playableAudioSrc?.startsWith('tts://')
+      ? playableAudioSrc.replace(/^tts:\/\//, '').trim()
+      : ttsFallbackText;
+    if (
+      speakText &&
+      typeof window !== 'undefined' &&
+      'speechSynthesis' in window &&
+      typeof SpeechSynthesisUtterance !== 'undefined'
+    ) {
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(speakText);
+      u.lang = 'en-US';
+      u.rate = 0.96;
+      u.onend = () => setIsPlayingAudio(false);
+      u.onerror = () => setIsPlayingAudio(false);
+      setIsPlayingAudio(true);
+      window.speechSynthesis.speak(u);
+    }
+  };
+
+  // Resolve display question stem (unpacking Part 2 stem when DB stored placeholder)
+  const displayPart2Stem =
+    part === 2
+      ? parsedPart2?.promptText ||
+        (!isPlaceholderListeningQuestionText(questionText)
+          ? splitPipeTeacherNote(questionText).englishText
+          : '')
+      : '';
+
+  // Resolve options map cleanly for Part 1 & Part 2 (overlaying parsed script statements)
+  const resolvedOptionEntries = useMemo(() => {
+    const choices = getChoicesForPart(part);
+    const p1Map = new Map(parsedPart1.map((s) => [s.option, s]));
+    const highlights = diagnosticEvidence?.script_highlights ?? [];
+
+    return choices.map((opt) => {
+      const rawDbOpt = (options?.[opt] ?? '').trim();
+      const splitDb = !isPlaceholderOptionText(rawDbOpt)
+        ? splitPipeTeacherNote(rawDbOpt)
+        : { englishText: '', teacherNote: '' };
+
+      let text = '';
+      let note = splitDb.teacherNote;
+      let isFromScript = false;
+
+      if (part === 2 && opt !== 'D') {
+        const fromScript = parsedPart2?.responses[opt]?.trim() ?? '';
+        if (fromScript) {
+          text = fromScript;
+          isFromScript = true;
+          if (parsedPart2?.optionNotes?.[opt]) {
+            note = parsedPart2.optionNotes[opt] ?? note;
+          }
+        } else if (splitDb.englishText) {
+          text = splitDb.englishText;
+        }
+      } else if (part === 1) {
+        const p1 = p1Map.get(opt as 'A' | 'B' | 'C' | 'D');
+        if (p1?.text) {
+          text = p1.text;
+          isFromScript = true;
+          if (p1.teacherNote) note = p1.teacherNote;
+        } else if (splitDb.englishText) {
+          text = splitDb.englishText;
+        }
+      } else {
+        text = rawDbOpt;
+      }
+
+      const optHighlights = highlights.filter(
+        (h) => h.turnIndex === opt || (h.turnIndex === undefined && part <= 4)
+      );
+
+      return { opt, text, note, isFromScript, optHighlights };
+    });
+  }, [part, options, parsedPart2, parsedPart1, diagnosticEvidence]);
+
+  const isTextEntryFormat =
+    questionFormat === 'gap_fill' || questionFormat === 'short_answer';
+  const corUpper = (correctOption ?? '').trim().toUpperCase();
+  const selUpper = (selectedOption ?? '').trim().toUpperCase();
+  const initUpper = (initialOption ?? '').trim().toUpperCase();
+  const multiUpperSet = useMemo(
+    () =>
+      new Set(
+        (multiSelectedOptions ?? [])
+          .map((m) => String(m).trim().toUpperCase())
+          .filter(Boolean)
+      ),
+    [multiSelectedOptions]
+  );
+
+  // Combine teacher notes / explanation cleanly without truncating or repeating raw script verbatim
+  const pedagogicalNote = useMemo(() => {
+    const parts: string[] = [];
+    if (parsedPart2?.scriptTeacherNote) {
+      parts.push(parsedPart2.scriptTeacherNote);
+    }
+    const cleanExp = (explanation ?? '').trim();
+    if (cleanExp && cleanExp !== cleanScript) {
+      parts.push(cleanExp);
+    }
+    return parts.join('\n').trim();
+  }, [parsedPart2, explanation, cleanScript]);
+
+  const hasLongContextDrawer =
+    Boolean(passageText?.trim()) ||
+    ((part === 3 || part === 4) && Boolean(cleanScript));
+
+  const stemHighlights = (diagnosticEvidence?.script_highlights ?? []).filter(
+    (h) => h.turnIndex === 'Q'
+  );
+
+  const handleSaveInlineScript = async () => {
+    if (!onSaveQuickScript) return;
+    setSavingScript(true);
+    try {
+      await onSaveQuickScript(scriptDraft.trim());
+      setEditingScript(false);
+    } finally {
+      setSavingScript(false);
+    }
+  };
+
+  return (
+    <div className="space-y-3">
+      {/* 1. Stem / Question header + inline Listening playback */}
+      <div className="flex flex-wrap items-start justify-between gap-2.5">
+        <div className="min-w-0 flex-1 space-y-1">
+          {part === 2 ? (
+            displayPart2Stem ? (
+              <div className="space-y-1">
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-[var(--ux-accent-soft)] text-[var(--ux-accent)] border border-[var(--ux-accent)]/20">
+                  <Headphones className="w-3 h-3" aria-hidden="true" />
+                  <span>Câu hỏi trong băng</span>
+                </span>
+                <p className="text-sm sm:text-[15px] font-semibold text-slate-900 leading-relaxed break-words">
+                  {renderTrapAndAnswerHighlights(displayPart2Stem, stemHighlights)}
+                </p>
+              </div>
+            ) : (
+              <p className="text-xs font-medium italic text-slate-500">
+                (Chưa có câu hỏi gốc trong Audio Script Part 2 — bấm Sửa nhanh Script để bổ sung)
+              </p>
+            )
+          ) : part === 1 && isPlaceholderListeningQuestionText(questionText) ? (
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-600">
+              <Headphones className="w-3.5 h-3.5 text-[var(--ux-accent)]" />
+              <span>Mô tả tranh TOEIC Part 1 (Đối chiếu 4 phát biểu A–D từ Audio Script)</span>
+            </div>
+          ) : customQuestionNode ? (
+            customQuestionNode
+          ) : (
+            <p className="text-sm sm:text-[15px] font-semibold text-slate-900 leading-relaxed break-words">
+              {questionText}
+            </p>
+          )}
+        </div>
+
+        {hasPlayableAudio ? (
+          <button
+            type="button"
+            onClick={handleToggleAudio}
+            className={`no-print shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border transition-colors ${
+              isPlayingAudio
+                ? 'bg-[var(--ux-accent)] text-white border-[var(--ux-accent)] shadow-xs'
+                : 'bg-[var(--ux-surface)] text-slate-800 border-[var(--ux-line-2)] hover:border-[var(--ux-accent)] hover:text-[var(--ux-accent)]'
+            }`}
+          >
+            {isPlayingAudio ? (
+              <>
+                <Square className="w-3 h-3 fill-current" aria-hidden="true" />
+                <span>Dừng nghe</span>
+              </>
+            ) : (
+              <>
+                <Play className="w-3 h-3 fill-current" aria-hidden="true" />
+                <span>Nghe câu này</span>
+              </>
+            )}
+          </button>
+        ) : null}
+      </div>
+
+      {/* 2. Full Options Grid (A–D / A–C) OR Gap-fill Comparison */}
+      {isTextEntryFormat ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 mt-2">
+          <div
+            className={`rounded-xl px-3.5 py-2.5 border text-sm leading-relaxed break-words ${
+              isCorrect
+                ? 'bg-[#F2FBF7] border-[#119C72]/40 text-[#0D6E50]'
+                : 'bg-[#FFF5F5] border-[#D93A55]/45 text-[#A61E36]'
+            }`}
+          >
+            <div className="text-[11px] font-bold uppercase tracking-wide opacity-85 mb-0.5 flex items-center gap-1">
+              {isCorrect ? (
+                <Check className="w-3.5 h-3.5" aria-hidden="true" />
+              ) : (
+                <X className="w-3.5 h-3.5" aria-hidden="true" />
+              )}
+              <span>Học sinh điền</span>
+            </div>
+            <div className="font-semibold">
+              &ldquo;{(textAnswer ?? selectedOption ?? '').trim() || 'Bỏ trống'}&rdquo;
+            </div>
+          </div>
+
+          <div className="rounded-xl px-3.5 py-2.5 border bg-[#F2FBF7] border-[#119C72]/40 text-[#0D6E50] text-sm leading-relaxed break-words">
+            <div className="text-[11px] font-bold uppercase tracking-wide opacity-85 mb-0.5 flex items-center gap-1">
+              <Check className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Đáp án chuẩn</span>
+            </div>
+            <div className="font-bold">
+              &ldquo;
+              {acceptedAnswers && acceptedAnswers.length > 0
+                ? acceptedAnswers.join(' / ')
+                : correctOption}
+              &rdquo;
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 mt-3">
+          {resolvedOptionEntries.map(({ opt, text, note, optHighlights }) => {
+            const isCorrectOpt = opt === corUpper;
+            const isStudentSel =
+              multiUpperSet.size > 0
+                ? multiUpperSet.has(opt)
+                : opt === selUpper;
+            const isRegrettableSwitchOrigin =
+              isCorrectOpt &&
+              !isStudentSel &&
+              Boolean(initUpper) &&
+              initUpper === corUpper &&
+              answerChangeCount > 0;
+
+            const cardCls = isCorrectOpt
+              ? 'bg-[#F2FBF7] border-[#119C72]/40 text-[#0D6E50]'
+              : isStudentSel
+                ? 'bg-[#FFF5F5] border-[#D93A55]/45 text-[#A61E36]'
+                : 'bg-[var(--ux-surface-2)]/70 border-[var(--ux-line)] text-slate-700';
+
+            return (
+              <div
+                key={opt}
+                className={`rounded-xl border px-3.5 py-2.5 text-sm leading-relaxed transition-colors ${cardCls}`}
+              >
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="min-w-0 flex-1 break-words whitespace-normal">
+                    <span className="inline-block font-extrabold mr-1.5">
+                      ({opt})
+                    </span>
+                    {text ? (
+                      <span className={isCorrectOpt || isStudentSel ? 'font-semibold' : ''}>
+                        {optHighlights.length > 0
+                          ? renderTrapAndAnswerHighlights(text, optHighlights)
+                          : text}
+                      </span>
+                    ) : (
+                      <span className="italic opacity-65 text-xs">
+                        {part <= 2
+                          ? `Chưa có text phương án (${opt}) trong Script`
+                          : 'Chưa có nội dung phương án'}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="shrink-0 flex flex-wrap items-center gap-1">
+                    {isCorrectOpt ? (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#119C72]/15 text-[#0D6E50]">
+                        <Check className="w-3 h-3" aria-hidden="true" />
+                        <span>Đáp án đúng</span>
+                      </span>
+                    ) : null}
+                    {isStudentSel && !isCorrectOpt ? (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#D93A55]/15 text-[#A61E36]">
+                        <X className="w-3 h-3" aria-hidden="true" />
+                        <span>HS chọn</span>
+                      </span>
+                    ) : null}
+                  </div>
+                </div>
+
+                {isRegrettableSwitchOrigin ? (
+                  <div className="mt-1.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-100 border border-amber-300 text-amber-950 text-[11px] font-bold">
+                    <AlertTriangle className="w-3.5 h-3.5 text-amber-700 shrink-0" aria-hidden="true" />
+                    <span>
+                      Ban đầu đã chọn đúng rồi lại đổi sang ({selUpper || 'bỏ trống'})!
+                    </span>
+                  </div>
+                ) : null}
+
+                {note ? (
+                  <div className="mt-1 text-xs text-slate-600/95 font-medium">
+                    ↳ {note}
+                  </div>
+                ) : null}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* 3. Full explanation / pipe pedagogical note (wrap cleanly, never cut off) */}
+      {pedagogicalNote ? (
+        <div className="rounded-xl bg-[#FAF9F7] border border-[var(--ux-line)] px-3.5 py-2.5 text-xs sm:text-[13px] leading-relaxed text-slate-700 whitespace-pre-line break-words flex items-start gap-2">
+          <Lightbulb className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" aria-hidden="true" />
+          <div className="min-w-0 flex-1">
+            <span className="font-bold text-slate-900 mr-1.5">Giải thích / Ghi chú:</span>
+            <span>{pedagogicalNote}</span>
+          </div>
+        </div>
+      ) : null}
+
+      {/* 4. Listening Diagnostic Callout + Inline Quick Script Editor */}
+      {part <= 4 && (showDiagnosisCallout || canEditScript) ? (
+        <div className="space-y-2">
+          {showDiagnosisCallout && (primaryTag || autoTagReason) ? (
+            <div className="rounded-xl border border-indigo-200 bg-gradient-to-r from-indigo-50/90 via-white to-amber-50/60 px-3.5 py-2.5 flex flex-wrap items-start justify-between gap-2 text-xs">
+              <div className="flex items-start gap-2 min-w-0 flex-1">
+                <Sparkles className="w-4 h-4 text-[var(--ux-accent)] shrink-0 mt-0.5" aria-hidden="true" />
+                <div className="space-y-0.5 leading-relaxed min-w-0">
+                  {primaryTag ? (
+                    <div className="font-bold text-indigo-950">
+                      Chẩn đoán tự động:{' '}
+                      <span className="text-[var(--ux-danger)]">
+                        {getTagLabel(primaryTag)}
+                      </span>
+                    </div>
+                  ) : null}
+                  {autoTagReason ? (
+                    <p className="text-slate-700 break-words">{autoTagReason}</p>
+                  ) : null}
+                </div>
+              </div>
+
+              {canEditScript && onSaveQuickScript ? (
+                <button
+                  type="button"
+                  onClick={() => setEditingScript((v) => !v)}
+                  className="no-print shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold text-indigo-700 bg-white border border-indigo-200 hover:bg-indigo-50 transition-colors"
+                >
+                  <Pencil className="w-3 h-3" aria-hidden="true" />
+                  <span>{editingScript ? 'Đóng khung Script' : 'Sửa nhanh Script câu này'}</span>
+                </button>
+              ) : null}
+            </div>
+          ) : canEditScript && onSaveQuickScript ? (
+            <div className="no-print flex justify-end">
+              <button
+                type="button"
+                onClick={() => setEditingScript((v) => !v)}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold text-indigo-700 bg-indigo-50/70 border border-indigo-200 hover:bg-indigo-100/70 transition-colors"
+              >
+                <Pencil className="w-3 h-3" aria-hidden="true" />
+                <span>{editingScript ? 'Đóng khung Script' : 'Sửa nhanh Script câu này'}</span>
+              </button>
+            </div>
+          ) : null}
+
+          {editingScript && onSaveQuickScript ? (
+            <div className="no-print rounded-xl border-2 border-indigo-300 bg-white p-3.5 space-y-2.5 shadow-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="text-xs font-extrabold text-indigo-950">
+                  Chỉnh sửa Audio Script (hỗ trợ 1 dòng hoặc nhiều dòng: (A) / [A] / A. / ghi chú sau dấu |)
+                </label>
+              </div>
+              <textarea
+                rows={part === 2 ? 4 : 6}
+                value={scriptDraft}
+                onChange={(e) => setScriptDraft(e.target.value)}
+                placeholder={
+                  part === 2
+                    ? "Would you like coffee or tea?\n(A) Yes, please.\n(B) The tea is hot.\n(C) I'm trying to avoid sugar. | Câu hỏi lựa chọn trả lời gián tiếp"
+                    : 'Dán hoặc chỉnh sửa Audio Script của câu này...'
+                }
+                className="w-full px-3 py-2 text-xs sm:text-sm bg-[var(--ux-page)] border border-[var(--ux-line-2)] rounded-xl focus:outline-none focus:ring-2 focus:ring-[var(--ux-accent)] leading-relaxed"
+              />
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <button
+                  type="button"
+                  disabled={savingScript}
+                  onClick={() => {
+                    setScriptDraft(audioScript?.trim() || resolvedScript.trim() || '');
+                    setEditingScript(false);
+                  }}
+                  className="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="button"
+                  disabled={savingScript}
+                  onClick={() => void handleSaveInlineScript()}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold text-white bg-[var(--ux-accent)] hover:opacity-95 disabled:opacity-50"
+                >
+                  <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>{savingScript ? 'Đang lưu...' : 'Lưu Script & Phân tích lại'}</span>
+                </button>
+              </div>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
+      {/* 5. Expandable Passage / Audio Script & Yellow Evidence Drawer */}
+      {hasLongContextDrawer ? (
+        <div className="no-print border border-[var(--ux-line)] rounded-xl overflow-hidden bg-[var(--ux-surface)]">
+          <button
+            type="button"
+            onClick={() => setContextExpanded((v) => !v)}
+            className="w-full px-3.5 py-2 bg-[var(--ux-surface-2)]/60 hover:bg-[var(--ux-surface-2)] flex items-center justify-between gap-2 text-xs font-bold text-slate-800 transition-colors"
+          >
+            <span className="inline-flex items-center gap-1.5">
+              <BookOpen className="w-3.5 h-3.5 text-[var(--ux-accent)]" aria-hidden="true" />
+              <span>Xem đoạn văn / Audio Script &amp; Câu bằng chứng</span>
+              {evidenceSentence?.trim() ? (
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300">
+                  Có câu bằng chứng
+                </span>
+              ) : null}
+            </span>
+            <ChevronDown
+              className={`w-4 h-4 text-slate-500 transition-transform ${
+                contextExpanded ? 'rotate-180' : ''
+              }`}
+              aria-hidden="true"
+            />
+          </button>
+
+          {contextExpanded ? (
+            <div className="p-3.5 space-y-3 border-t border-[var(--ux-line)] bg-white">
+              {evidenceSentence?.trim() ? (
+                <div className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-950 leading-relaxed">
+                  <b className="mr-1">Câu bằng chứng:</b>
+                  <span className="bg-amber-200/80 px-1 py-0.5 rounded font-semibold">
+                    {evidenceSentence.trim()}
+                  </span>
+                </div>
+              ) : null}
+
+              {passageText?.trim() ? (
+                <div className="text-xs sm:text-[13px] leading-relaxed text-slate-800 whitespace-pre-line break-words">
+                  {renderInlineEvidencePassage(passageText, evidenceSentence)}
+                </div>
+              ) : null}
+
+              {(part === 3 || part === 4) && cleanScript ? (
+                <AnnotatedScriptViewer
+                  part={part}
+                  script={cleanScript}
+                  primaryTag={primaryTag}
+                  autoTagReason={autoTagReason}
+                  evidence={diagnosticEvidence}
+                  showCallout={false}
+                  compact
+                />
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+};
