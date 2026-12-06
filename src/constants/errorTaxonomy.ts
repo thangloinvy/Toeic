@@ -26,6 +26,8 @@ export type ErrorTagId =
   | 'lc_p2_wh_type_mismatch'
   | 'lc_p2_missed_indirect'
   | 'lc_p2_topic_or_polarity'
+  | 'lc_p2_pragmatic_mismatch'
+  | 'lc_p2_double_trap_tense_echo'
   // PART 3 & PART 4 (7 nguyên nhân gốc)
   | 'lc_p34_wrong_speaker'
   | 'lc_p34_contrast_reversal'
@@ -239,6 +241,24 @@ export const ERROR_TAXONOMY: Record<ErrorTagId, ErrorTagMeta> = {
     parts: [2],
     colorToken: 'bg-cyan-50 text-cyan-900 border-cyan-200',
     severityWeight: 1.15,
+  },
+  lc_p2_pragmatic_mismatch: {
+    id: 'lc_p2_pragmatic_mismatch',
+    label: 'Part 2 · Nhầm chức năng giao tiếp câu hỏi (Sở hữu/Thông tin vs Nhờ vả)',
+    shortLabel: 'P2 Nhầm chức năng giao tiếp',
+    category: 'listening',
+    parts: [2],
+    colorToken: 'bg-violet-50 text-violet-900 border-violet-300',
+    severityWeight: 1.4,
+  },
+  lc_p2_double_trap_tense_echo: {
+    id: 'lc_p2_double_trap_tense_echo',
+    label: 'Part 2 · Dính bẫy kép (Sai chức năng câu hỏi + Lặp gốc từ lệch thì)',
+    shortLabel: 'P2 Bẫy kép Lặp từ & Lệch thì',
+    category: 'listening',
+    parts: [2],
+    colorToken: 'bg-rose-100 text-rose-950 border-rose-400',
+    severityWeight: 1.45,
   },
 
   // Part 3 & Part 4

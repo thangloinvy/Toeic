@@ -770,6 +770,7 @@ export function shouldAutoRefreshListeningDiagnosis(
   if (part > 4) return false;
   if ((resolvedScript ?? '').trim().length === 0) return false;
   if (!existingEvidence) return true;
+  if ((existingEvidence.engine_version ?? 1) < 2) return true;
   if (existingEvidence.script_mode !== 'full') return true;
   if (isStaleListeningMissingScriptReason(existingReason)) return true;
   return false;

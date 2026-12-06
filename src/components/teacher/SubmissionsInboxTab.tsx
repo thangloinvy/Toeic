@@ -89,6 +89,7 @@ export const SubmissionsInboxTab: React.FC<SubmissionsInboxTabProps> = ({
           assignment={assignment}
           student={student}
           questions={questions}
+          workspaceQuestions={workspace.questions}
           answers={answers}
           errorBank={workspace.errorBank}
           students={workspace.students}

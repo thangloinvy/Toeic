@@ -1,9 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  BarChart3,
   BookOpen,
   Check,
   CheckCheck,
+  ClipboardPaste,
   Clock,
   Eye,
   EyeOff,
@@ -11,6 +13,7 @@ import {
   Flame,
   MonitorPlay,
   Plus,
+  RefreshCw,
   Search,
   Sparkles,
   Target,
@@ -26,7 +29,19 @@ import {
   getTagLabel,
   normalizeLegacyTag,
 } from '../../constants/errorTaxonomy';
+import {
+  fetchGitHubReleaseAudioAssets,
+  getSavedAudioBaseUrl,
+  type GitHubReleaseAsset,
+} from '../../services/audioUrlService';
 import { dataService } from '../../services/dataService';
+import {
+  buildWorkspaceQuestionLookup,
+  extractCanonicalQuestionCode,
+  isRealHttpAudioUrl,
+  parseBulkListeningScriptsByQuestionNumber,
+  resolveQuestionRealAudioAndScript,
+} from '../../utils/questionAudioResolver';
 import {
   AnswerOption,
   AssignmentRecord,
@@ -61,6 +76,7 @@ import { LucianElasticTabs, LucianPagination } from '../ui/lucian';
 import { Modal } from '../ui/Modal';
 import { HighlightVocabContainer } from '../vocab/HighlightVocabContainer';
 import { QuickAddVocabDraft, QuickAddVocabModal } from '../vocab/QuickAddVocabModal';
+import { ErrorBankReportModal } from './ErrorBankReportModal';
 import { ErrorTagBadgesAndActions } from './ErrorTagEditorPopover';
 import { GradingQuestionOptionsPanel } from './GradingQuestionOptionsPanel';
 import { FilteredEmptyBanner } from './layout/FilteredEmptyBanner';
@@ -162,7 +178,38 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
   const [selectedIds, setSelectedIds] = useState<Record<string, boolean>>({});
   const [bulkBusy, setBulkBusy] = useState(false);
   const [scriptOverrides, setScriptOverrides] = useState<Record<string, string>>({});
+  const [audioUrlOverrides, setAudioUrlOverrides] = useState<Record<string, string>>({});
+  const [githubAssets, setGithubAssets] = useState<GitHubReleaseAsset[]>([]);
+  const [reportModalOpen, setReportModalOpen] = useState(false);
+  const [bulkScriptModalOpen, setBulkScriptModalOpen] = useState(false);
+  const [bulkScriptExamCode, setBulkScriptExamCode] = useState('');
+  const [bulkScriptRawText, setBulkScriptRawText] = useState('');
+  const [savingBulkScripts, setSavingBulkScripts] = useState(false);
   const autoSyncedIdsRef = useRef<Set<string>>(new Set());
+
+  const workspaceQuestionLookup = useMemo(
+    () => buildWorkspaceQuestionLookup(questions),
+    [questions]
+  );
+
+  useEffect(() => {
+    const baseUrl = getSavedAudioBaseUrl();
+    const hasUnresolvedListening = errorBank.some(
+      (eb) => eb.part <= 4 && !isRealHttpAudioUrl(eb.audio_url)
+    );
+    if (!baseUrl || !hasUnresolvedListening || githubAssets.length > 0) return;
+    let cancelled = false;
+    void fetchGitHubReleaseAudioAssets(baseUrl)
+      .then((res) => {
+        if (!cancelled && res.assets?.length) {
+          setGithubAssets(res.assets);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [errorBank, githubAssets.length]);
 
   useEffect(() => {
     setPartFilter(initialPartFilter);
@@ -520,35 +567,78 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
     [classHotspots]
   );
 
-  // Auto-refresh stale Listening auto_tag_reason using latest parser/script
-  const refreshedListeningMap = useMemo(() => {
+  // Auto-refresh stale Listening auto_tag_reason using latest parser/script & Tier 2/3 cross-lookup
+  const resolvedMediaById = useMemo(() => {
     const map = new Map<
       string,
-      { resolvedScript: string; rawScript: string | null; diag: AutoTagOutput }
+      { audioUrl: string | null; rawScript: string | null; resolvedScript: string }
     >();
     for (const item of pagedErrors) {
       if (item.part > 4) continue;
-      const rawScript =
+      const directOverrideScript =
         scriptOverrides[item.id] !== undefined
           ? scriptOverrides[item.id] || null
           : item.audio_script ?? null;
+      const directOverrideAudio =
+        audioUrlOverrides[item.id] !== undefined
+          ? audioUrlOverrides[item.id] || null
+          : item.audio_url ?? null;
+
+      const crossMedia = resolveQuestionRealAudioAndScript(
+        {
+          id: item.id,
+          question_id: item.question_id,
+          part: item.part,
+          source_label: item.source_label,
+          question_text: item.question_text,
+          audio_url: directOverrideAudio,
+          audio_script: directOverrideScript,
+        },
+        workspaceQuestionLookup,
+        githubAssets
+      );
+
+      const rawScript =
+        directOverrideScript?.trim() || crossMedia.inheritedScript || null;
+      const effectiveAudioUrl = crossMedia.audioUrl ?? directOverrideAudio ?? null;
+
       const resolved = resolveListeningScript({
         part: item.part,
         group_id: item.group_id,
         question_text: item.question_text,
         passage_text: item.passage_text,
         audio_script: rawScript,
-        audio_url: item.audio_url,
+        audio_url: effectiveAudioUrl,
         explanation: item.explanation,
         options: item.options,
       });
+      map.set(item.id, {
+        audioUrl: effectiveAudioUrl,
+        rawScript,
+        resolvedScript: resolved.script,
+      });
+    }
+    return map;
+  }, [pagedErrors, scriptOverrides, audioUrlOverrides, workspaceQuestionLookup, githubAssets]);
+
+  const refreshedListeningMap = useMemo(() => {
+    const map = new Map<
+      string,
+      { resolvedScript: string; rawScript: string | null; audioUrl: string | null; diag: AutoTagOutput }
+    >();
+    for (const item of pagedErrors) {
+      if (item.part > 4) continue;
+      const media = resolvedMediaById.get(item.id);
+      const rawScript = media?.rawScript ?? item.audio_script ?? null;
+      const effectiveAudioUrl = media?.audioUrl ?? item.audio_url ?? null;
+      const resolvedScript = media?.resolvedScript ?? '';
 
       if (
         !shouldAutoRefreshListeningDiagnosis(
           item.part,
           item.auto_tag_reason,
           item.diagnostic_evidence,
-          resolved.script
+          resolvedScript
         )
       ) {
         continue;
@@ -560,7 +650,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
         question_text: item.question_text,
         passage_text: item.passage_text,
         audio_script: rawScript,
-        audio_url: item.audio_url,
+        audio_url: effectiveAudioUrl,
         options: item.options,
         correct_option: item.correct_option,
         explanation: item.explanation,
@@ -571,10 +661,15 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
         is_lucky_guess: Boolean(item.last_is_lucky_guess),
         time_spent_seconds: item.last_time_spent_seconds ?? 0,
       });
-      map.set(item.id, { resolvedScript: resolved.script, rawScript, diag });
+      map.set(item.id, {
+        resolvedScript,
+        rawScript,
+        audioUrl: effectiveAudioUrl,
+        diag,
+      });
     }
     return map;
-  }, [pagedErrors, scriptOverrides]);
+  }, [pagedErrors, resolvedMediaById]);
 
   useEffect(() => {
     for (const item of pagedErrors) {
@@ -843,13 +938,14 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
     try {
       const count = await dataService.reanalyzeListeningErrorsFromScript({
         studentId: activeStudent?.id,
-        includeLowConfidenceVerified: false,
+        includeLowConfidenceVerified: true,
+        forceUpgradeEngineV2: true,
       });
       if (onReloadWorkspace) await onReloadWorkspace();
       onNotify?.(
         count > 0
-          ? `Đã phân tích chuyên sâu ${count} câu Listening từ Audio Script.`
-          : 'Không có câu lỗi Listening chưa duyệt nào cần phân tích lại.'
+          ? `Đã chẩn đoán lại ${count} câu Listening bằng Engine Ngữ dụng học đa tầng v2!`
+          : 'Không có câu lỗi Listening nào cần chẩn đoán lại.'
       );
     } catch (err) {
       onNotify?.(
@@ -858,6 +954,109 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
       );
     } finally {
       setBulkBusy(false);
+    }
+  };
+
+  // Bulk script matching by exam code + question number (Q1..Q31...)
+  const bulkMatchPreview = useMemo(() => {
+    const parsed = parseBulkListeningScriptsByQuestionNumber(bulkScriptRawText);
+    if (parsed.length === 0) return [];
+    const examFilter = bulkScriptExamCode.trim().toLowerCase();
+    const examCanonical = examFilter
+      ? extractCanonicalQuestionCode(`${examFilter}-Q1`, '', '')
+      : null;
+
+    const targetPool = activeStudentErrors.filter((eb) => eb.part <= 4);
+    const matchesCode = (sourceLabel?: string | null, questionText?: string | null) => {
+      if (!examFilter) return true;
+      const hay = `${sourceLabel ?? ''} ${questionText ?? ''}`.toLowerCase();
+      if (hay.includes(examFilter)) return true;
+      if (examCanonical?.year && examCanonical?.testNum) {
+        const c = extractCanonicalQuestionCode(sourceLabel, questionText);
+        return c.year === examCanonical.year && c.testNum === examCanonical.testNum;
+      }
+      return false;
+    };
+
+    return parsed.map((entry) => {
+      const matchedErrors = targetPool.filter((eb) => {
+        if (!matchesCode(eb.source_label, eb.question_text)) return false;
+        const c = extractCanonicalQuestionCode(
+          eb.source_label,
+          eb.question_text,
+          eb.audio_url
+        );
+        return c.qKey === entry.qKey;
+      });
+      const matchedQuestions = questions.filter((q) => {
+        if (q.part > 4) return false;
+        if (!matchesCode(q.source_label, q.question_text)) return false;
+        const c = extractCanonicalQuestionCode(q.source_label, q.question_text, q.audio_url);
+        return c.qKey === entry.qKey;
+      });
+      return {
+        ...entry,
+        matchedErrors,
+        matchedQuestions,
+      };
+    });
+  }, [bulkScriptRawText, bulkScriptExamCode, activeStudentErrors, questions]);
+
+  const handleSaveBulkScripts = async () => {
+    const actionable = bulkMatchPreview.filter(
+      (m) => m.matchedErrors.length > 0 || m.matchedQuestions.length > 0
+    );
+    if (actionable.length === 0) {
+      onNotify?.(
+        'Chưa khớp được câu hỏi nào trong danh sách Listening. Hãy kiểm tra lại mã đề hoặc đánh số câu (Q7, 7., Question 7...).',
+        'error'
+      );
+      return;
+    }
+
+    setSavingBulkScripts(true);
+    try {
+      const updatedQIds = new Set<string>();
+      const nextOverrides: Record<string, string> = {};
+
+      for (const match of actionable) {
+        for (const q of match.matchedQuestions) {
+          if (!updatedQIds.has(q.id)) {
+            await dataService.updateQuestionAudioScript(q.id, match.script);
+            updatedQIds.add(q.id);
+          }
+        }
+        for (const eb of match.matchedErrors) {
+          nextOverrides[eb.id] = match.script;
+          if (eb.question_id && !updatedQIds.has(eb.question_id)) {
+            await dataService.updateQuestionAudioScript(eb.question_id, match.script);
+            updatedQIds.add(eb.question_id);
+          } else {
+            await onUpdateErrorItem(eb.id, { audio_script: match.script });
+          }
+        }
+      }
+
+      setScriptOverrides((prev) => ({ ...prev, ...nextOverrides }));
+      const reanalyzedCount = await dataService.reanalyzeListeningErrorsFromScript({
+        studentId: activeStudent?.id,
+        includeLowConfidenceVerified: true,
+        forceUpgradeEngineV2: true,
+      });
+      if (onReloadWorkspace) await onReloadWorkspace();
+
+      setBulkScriptModalOpen(false);
+      setBulkScriptRawText('');
+      onNotify?.(
+        `Đã gắn Script cho ${actionable.length} câu hỏi và tự động chẩn đoán lại ${reanalyzedCount} câu yếu!`
+      );
+    } catch (err) {
+      onNotify?.(
+        err instanceof Error ? err.message : 'Không thể lưu Script hàng loạt.',
+        'error'
+      );
+    } finally {
+      setSavingBulkScripts(false);
     }
   };
 
@@ -930,6 +1129,25 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
               <span>{showDemoStudents ? 'Đang hiện HS thử nghiệm' : 'Ẩn HS thử nghiệm'}</span>
             </button>
           ) : null}
+
+          <button
+            type="button"
+            onClick={() => setReportModalOpen(true)}
+            disabled={
+              viewMode === 'individual'
+                ? filtered.length === 0
+                : classHotspots.length === 0
+            }
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-bold text-slate-900 bg-white border border-slate-300 hover:border-[var(--ux-accent)] hover:text-[var(--ux-accent)] rounded-xl shadow-2xs disabled:opacity-45 transition-colors"
+          >
+            <BarChart3 className="w-4 h-4 text-[var(--ux-accent)]" />
+            <span>
+              Xuất Báo cáo Câu yếu
+              {viewMode === 'individual' && selectedIdList.length > 0
+                ? ` (${selectedIdList.length} câu chọn)`
+                : ''}
+            </span>
+          </button>
 
           <button
             type="button"
@@ -1163,8 +1381,18 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                   onClick={() => void handleReanalyzeListeningScript()}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-sky-800 bg-sky-50 border border-sky-200 hover:bg-sky-100 disabled:opacity-50"
                 >
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>Phân tích lại Listening bằng Script</span>
+                  <RefreshCw className={`w-3.5 h-3.5 ${bulkBusy ? 'animate-spin' : ''}`} />
+                  <span>Chẩn đoán lại toàn bộ bằng Engine mới</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={bulkBusy}
+                  onClick={() => setBulkScriptModalOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-violet-800 bg-violet-50 border border-violet-200 hover:bg-violet-100 disabled:opacity-50"
+                >
+                  <ClipboardPaste className="w-3.5 h-3.5" />
+                  <span>Dán Script hàng loạt theo mã đề</span>
                 </button>
 
                 <button
@@ -1179,7 +1407,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               <div className="relative">
                 <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
@@ -1217,15 +1445,19 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                   </option>
                 ))}
               </select>
+            </div>
 
-              <div className="flex items-center gap-1 overflow-x-auto">
+            {/* Dedicated wrapped Part Filter Bar (fixes P6/P7 clipping on narrower grids) */}
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-xs font-bold text-slate-500 mr-1">Lọc Part:</span>
                 <button
                   type="button"
                   onClick={() => setPartFilter('all')}
-                  className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border ${
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors ${
                     partFilter === 'all'
                       ? 'bg-slate-900 text-white border-slate-900'
-                      : 'bg-white text-slate-600 border-slate-200'
+                      : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300'
                   }`}
                 >
                   All
@@ -1235,10 +1467,10 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                     key={p}
                     type="button"
                     onClick={() => setPartFilter(p)}
-                    className={`px-2 py-1.5 rounded-lg text-xs font-medium border ${
+                    className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-colors ${
                       partFilter === p
                         ? 'bg-[var(--ux-accent)] text-white border-[var(--ux-accent)]'
-                        : 'bg-white text-slate-600 border-slate-200'
+                        : 'bg-white text-slate-600 border-slate-200 hover:border-[var(--ux-accent)]/50'
                     }`}
                   >
                     P{p}
@@ -1282,27 +1514,29 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
               pagedErrors.map((item) => {
                 const st = STATUS_BADGE[item.status];
                 const waitingTag = item.error_tags.length === 0;
+                const mediaResolved = resolvedMediaById.get(item.id);
                 const rawScript =
-                  scriptOverrides[item.id] !== undefined
+                  mediaResolved?.rawScript ??
+                  (scriptOverrides[item.id] !== undefined
                     ? scriptOverrides[item.id] || null
-                    : item.audio_script ?? null;
+                    : item.audio_script ?? null);
+                const resolvedAudioUrl =
+                  mediaResolved?.audioUrl ??
+                  (audioUrlOverrides[item.id] !== undefined
+                    ? audioUrlOverrides[item.id] || null
+                    : item.audio_url ?? null);
                 const resolved =
                   item.part <= 4
-                    ? resolveListeningScript({
-                        part: item.part,
-                        group_id: item.group_id,
-                        question_text: item.question_text,
-                        passage_text: item.passage_text,
-                        audio_script: rawScript,
-                        audio_url: item.audio_url,
-                        explanation: item.explanation,
-                        options: item.options,
-                      })
+                    ? {
+                        script: mediaResolved?.resolvedScript ?? '',
+                        source: 'audio_script' as const,
+                      }
                     : { script: '', source: 'none' as const };
                 const refreshed = refreshedListeningMap.get(item.id)?.diag;
                 const effectiveItem: ErrorBankRecord = refreshed
                   ? {
                       ...item,
+                      audio_url: resolvedAudioUrl,
                       audio_script: rawScript,
                       primary_tag: item.tag_verified
                         ? item.primary_tag
@@ -1315,7 +1549,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                       auto_tag_reason: refreshed.auto_tag_reason,
                       diagnostic_evidence: refreshed.diagnostic_evidence ?? null,
                     }
-                  : { ...item, audio_script: rawScript };
+                  : { ...item, audio_url: resolvedAudioUrl, audio_script: rawScript };
 
                 return (
                   <div
@@ -1398,7 +1632,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                         item.last_selected_option ?? item.selected_option
                       }
                       isCorrect={false}
-                      audioUrl={item.audio_url}
+                      audioUrl={resolvedAudioUrl}
                       audioScript={rawScript}
                       resolvedScript={resolved.script}
                       passageText={item.passage_text}
@@ -1412,6 +1646,17 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                       onSaveQuickScript={(nextScript) =>
                         handleSaveErrorQuickScript(item, nextScript)
                       }
+                      canEditAudioUrl={item.part <= 4}
+                      onSaveQuickAudioUrl={async (nextUrl) => {
+                        const clean = nextUrl.trim();
+                        setAudioUrlOverrides((prev) => ({ ...prev, [item.id]: clean }));
+                        await dataService.updateQuestionAudioUrl(
+                          item.question_id ?? null,
+                          clean || null,
+                          item.id
+                        );
+                        onNotify?.('Đã lưu link MP3 gốc cho câu này!');
+                      }}
                     />
 
                     <div className="pt-1">
@@ -1466,7 +1711,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                   className="pl-8 pr-3 py-1.5 text-xs border border-slate-200 rounded-lg bg-white"
                 />
               </div>
-              <div className="flex items-center gap-1">
+              <div className="flex flex-wrap items-center gap-1">
                 <button
                   type="button"
                   onClick={() => setPartFilter('all')}
@@ -1504,14 +1749,36 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
             <div className="space-y-3.5">
               {classHotspots.map((hotspot, hIdx) => {
                 const isMulti = hotspot.uniqueStudents.length >= 2;
+                const crossHotspotMedia =
+                  hotspot.part <= 4
+                    ? resolveQuestionRealAudioAndScript(
+                        {
+                          id: hotspot.items[0]?.id,
+                          question_id: hotspot.questionId,
+                          part: hotspot.part,
+                          source_label: hotspot.sourceLabel,
+                          question_text: hotspot.questionText,
+                          audio_url: hotspot.audioUrl,
+                          audio_script: hotspot.audioScript,
+                        },
+                        workspaceQuestionLookup,
+                        githubAssets
+                      )
+                    : null;
+                const hotspotAudioUrl =
+                  crossHotspotMedia?.audioUrl ?? hotspot.audioUrl ?? null;
+                const hotspotRawScript =
+                  hotspot.audioScript?.trim() ||
+                  crossHotspotMedia?.inheritedScript ||
+                  null;
                 const resolved =
                   hotspot.part <= 4
                     ? resolveListeningScript({
                         part: hotspot.part,
                         question_text: hotspot.questionText,
                         passage_text: hotspot.passageText,
-                        audio_script: hotspot.audioScript,
-                        audio_url: hotspot.audioUrl,
+                        audio_script: hotspotRawScript,
+                        audio_url: hotspotAudioUrl,
                         explanation: hotspot.explanation,
                         options: hotspot.options,
                       })
@@ -1599,8 +1866,8 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                       correctOption={hotspot.correctOption}
                       selectedOption={hotspot.topWrongOption}
                       isCorrect={false}
-                      audioUrl={hotspot.audioUrl}
-                      audioScript={hotspot.audioScript}
+                      audioUrl={hotspotAudioUrl}
+                      audioScript={hotspotRawScript}
                       resolvedScript={resolved.script}
                       passageText={hotspot.passageText}
                       explanation={hotspot.explanation}
@@ -1958,6 +2225,147 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
           onSave={onSaveVocabCard}
         />
       ) : null}
+
+      {/* Bulk Script Paste Modal (Match Q1..Q31 by Exam Code & Reanalyze with Engine v2) */}
+      <Modal
+        open={bulkScriptModalOpen}
+        onClose={() => setBulkScriptModalOpen(false)}
+        title="Dán Audio Script hàng loạt theo mã đề"
+        subtitle="Dán nguyên Transcript của nhiều câu (VD: Q7..Q31 hoặc 7..31) — hệ thống tự ghép đúng câu hỏi Listening bị thiếu Script và chạy lại Engine chẩn đoán mới!"
+        maxWidthClass="max-w-3xl"
+      >
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Mã đề cần khớp (tùy chọn — VD: 2022-T1, ETS 2022 - Test 1)
+              </label>
+              <input
+                type="text"
+                value={bulkScriptExamCode}
+                onChange={(e) => setBulkScriptExamCode(e.target.value)}
+                placeholder="Để trống để tự khớp theo số câu Q7, Q21... của học sinh đang chọn"
+                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--ux-accent)]"
+              />
+            </div>
+            <div className="text-xs font-semibold text-slate-600 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
+              Nhận diện được: <b>{bulkMatchPreview.length}</b> đoạn • Khớp sẵn:{' '}
+              <b className="text-emerald-700">
+                {
+                  bulkMatchPreview.filter(
+                    (m) => m.matchedErrors.length > 0 || m.matchedQuestions.length > 0
+                  ).length
+                }
+              </b>{' '}
+              câu
+            </div>
+          </div>
+
+          <textarea
+            rows={10}
+            value={bulkScriptRawText}
+            onChange={(e) => setBulkScriptRawText(e.target.value)}
+            placeholder={`Ví dụ:\n7. Do you have the images from the graphics department?\n(A) OK, that won't be a problem.\n(B) I went to the photo lab.\n(C) Let me check my folder.\n\n21. Would you like ice cream or cake?\n(A) Yes, two scoops.\n(B) Yes, I liked it.\n(C) Either is fine with me.`}
+            className="w-full p-3 text-xs sm:text-sm font-mono bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[var(--ux-accent)] leading-relaxed"
+          />
+
+          {bulkMatchPreview.length > 0 ? (
+            <div className="max-h-40 overflow-y-auto clean-scroll rounded-xl border border-slate-200 divide-y divide-slate-100 text-xs">
+              {bulkMatchPreview.map((m, idx) => {
+                const hitCount = m.matchedErrors.length + m.matchedQuestions.length;
+                return (
+                  <div
+                    key={`${m.qKey}-${idx}`}
+                    className="px-3 py-2 flex items-center justify-between gap-2 bg-white"
+                  >
+                    <div className="min-w-0 truncate">
+                      <b className="text-indigo-800 mr-1.5">Q{m.qKey}</b>
+                      <span className="text-slate-600 truncate">
+                        {m.script.split('\n')[0]}
+                      </span>
+                    </div>
+                    <span
+                      className={`shrink-0 px-2 py-0.5 rounded-full font-bold ${
+                        hitCount > 0
+                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                          : 'bg-slate-100 text-slate-500'
+                      }`}
+                    >
+                      {hitCount > 0
+                        ? `Khớp ${m.matchedErrors.length} lỗi / ${m.matchedQuestions.length} câu`
+                        : 'Chưa thấy câu khớp'}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          ) : null}
+
+          <div className="flex justify-end gap-2 pt-1">
+            <button
+              type="button"
+              disabled={savingBulkScripts}
+              onClick={() => setBulkScriptModalOpen(false)}
+              className="px-4 py-2 rounded-lg text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200"
+            >
+              Đóng
+            </button>
+            <button
+              type="button"
+              disabled={savingBulkScripts || bulkMatchPreview.length === 0}
+              onClick={() => void handleSaveBulkScripts()}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold text-white bg-[var(--ux-accent)] hover:opacity-95 disabled:opacity-45"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>
+                {savingBulkScripts
+                  ? 'Đang ghép Script & Chẩn đoán...'
+                  : 'Lưu Script hàng loạt & Chẩn đoán Engine mới'}
+              </span>
+            </button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Full-Text Error Bank Report Export Modal (Markdown / Zalo / Print A4 / CSV) */}
+      <ErrorBankReportModal
+        open={reportModalOpen}
+        onClose={() => setReportModalOpen(false)}
+        items={
+          viewMode === 'individual'
+            ? selectedIdList.length > 0
+              ? activeStudentErrors.filter((e) => selectedIdList.includes(e.id))
+              : filtered
+            : classHotspots.map((h) => h.items[0]).filter(Boolean)
+        }
+        workspaceQuestions={questions}
+        scriptOverrides={scriptOverrides}
+        meta={{
+          title:
+            viewMode === 'individual' && activeStudent
+              ? `Báo cáo Câu yếu · ${activeStudent.name}`
+              : 'Báo cáo Điểm nóng Câu sai theo Lớp',
+          studentName:
+            viewMode === 'individual'
+              ? activeStudent?.name
+              : `Tổng hợp Lớp (${scopedStudents.length} học viên)`,
+          classLabel:
+            selectedClassId !== 'all'
+              ? classes.find((c) => c.id === selectedClassId)?.name
+              : undefined,
+          filterSummary: [
+            partFilter !== 'all' ? `Part ${partFilter}` : 'Tất cả các Part',
+            statusFilter !== 'all' ? `Trạng thái: ${statusFilter}` : null,
+            selectedIdList.length > 0
+              ? `Chọn thủ công ${selectedIdList.length} câu`
+              : null,
+          ]
+            .filter(Boolean)
+            .join(' • '),
+          generatedAtLabel: new Date().toLocaleDateString('vi-VN'),
+        }}
+        onNotify={onNotify}
+      />
     </div>
   );
 };

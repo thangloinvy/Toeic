@@ -67,6 +67,15 @@ import {
 } from '../../utils/errorAutoTagger';
 import { analyzeListeningError } from '../../utils/listeningErrorAnalyzer';
 import { resolveListeningScript } from '../../utils/listeningScriptParser';
+import {
+  fetchGitHubReleaseAudioAssets,
+  getSavedAudioBaseUrl,
+  type GitHubReleaseAsset,
+} from '../../services/audioUrlService';
+import {
+  buildWorkspaceQuestionLookup,
+  resolveQuestionRealAudioAndScript,
+} from '../../utils/questionAudioResolver';
 
 interface SubmissionReportViewProps {
   submission: SubmissionRecord;
@@ -74,6 +83,7 @@ interface SubmissionReportViewProps {
   student: StudentRecord;
   students?: StudentRecord[];
   questions: QuestionRecord[];
+  workspaceQuestions?: QuestionRecord[];
   answers: SubmissionAnswerRecord[];
   errorBank: ErrorBankRecord[];
   vocabCards?: VocabCardRecord[];
@@ -93,6 +103,7 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
   student,
   students = [],
   questions,
+  workspaceQuestions,
   answers,
   errorBank,
   vocabCards = [],
@@ -111,6 +122,8 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
   const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({});
   const [quickVocabDraft, setQuickVocabDraft] = useState<QuickAddVocabDraft | null>(null);
   const [scriptOverrides, setScriptOverrides] = useState<Record<string, string>>({});
+  const [audioUrlOverrides, setAudioUrlOverrides] = useState<Record<string, string>>({});
+  const [githubAssets, setGithubAssets] = useState<GitHubReleaseAsset[]>([]);
   const autoSyncedKeysRef = useRef<Set<string>>(new Set());
   const [questionChunksMap, setQuestionChunksMap] = useState<
     Record<string, QuestionChunkHighlight[]>
@@ -156,14 +169,75 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
     onNotify('Đã xóa toàn bộ màu của câu.');
   };
 
+  const workspaceLookup = useMemo(
+    () =>
+      buildWorkspaceQuestionLookup(
+        workspaceQuestions && workspaceQuestions.length > 0
+          ? workspaceQuestions
+          : questions
+      ),
+    [workspaceQuestions, questions]
+  );
+
+  useEffect(() => {
+    const baseUrl = getSavedAudioBaseUrl();
+    const hasUnresolvedListening = questions.some(
+      (q) => q.part <= 4 && (!q.audio_url || q.audio_url.startsWith('tts://') || !/^https?:\/\//i.test(q.audio_url))
+    );
+    if (!baseUrl || !hasUnresolvedListening || githubAssets.length > 0) return;
+    let cancelled = false;
+    void fetchGitHubReleaseAudioAssets(baseUrl)
+      .then((res) => {
+        if (!cancelled && res.assets?.length) {
+          setGithubAssets(res.assets);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [questions, githubAssets.length]);
+
   const effectiveQuestions = useMemo(
     () =>
-      questions.map((q) =>
-        scriptOverrides[q.id] !== undefined
-          ? { ...q, audio_script: scriptOverrides[q.id] || null }
-          : q
-      ),
-    [questions, scriptOverrides]
+      questions.map((q) => {
+        const overriddenScript =
+          scriptOverrides[q.id] !== undefined
+            ? scriptOverrides[q.id] || null
+            : q.audio_script;
+        const overriddenUrl =
+          audioUrlOverrides[q.id] !== undefined
+            ? audioUrlOverrides[q.id] || null
+            : q.audio_url;
+
+        if (q.part <= 4) {
+          const resolvedMedia = resolveQuestionRealAudioAndScript(
+            {
+              id: q.id,
+              question_id: q.id,
+              part: q.part,
+              source_label: q.source_label,
+              question_text: q.question_text,
+              audio_url: overriddenUrl,
+              audio_script: overriddenScript,
+            },
+            workspaceLookup,
+            githubAssets
+          );
+          return {
+            ...q,
+            audio_script: overriddenScript || resolvedMedia.inheritedScript || null,
+            audio_url: resolvedMedia.audioUrl ?? overriddenUrl,
+          };
+        }
+
+        return {
+          ...q,
+          audio_script: overriddenScript,
+          audio_url: overriddenUrl,
+        };
+      }),
+    [questions, scriptOverrides, audioUrlOverrides, workspaceLookup, githubAssets]
   );
 
   const diagnostics = useMemo(
@@ -1077,6 +1151,17 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
                         onSaveQuickScript={(nextScript) =>
                           handleSaveQuickScript(row, nextScript)
                         }
+                        canEditAudioUrl={q.part <= 4}
+                        onSaveQuickAudioUrl={async (nextUrl) => {
+                          const clean = nextUrl.trim();
+                          setAudioUrlOverrides((prev) => ({ ...prev, [q.id]: clean }));
+                          await dataService.updateQuestionAudioUrl(
+                            q.id,
+                            clean || null,
+                            eb?.id ?? null
+                          );
+                          onNotify('Đã lưu link MP3 gốc cho câu hỏi này!');
+                        }}
                       />
 
                       {/* Quick Error Tagging (Auto-Tag Review + 1-click Verify / Edit) */}

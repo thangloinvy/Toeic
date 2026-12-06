@@ -1,6 +1,7 @@
 import { ErrorTagId } from '../constants/errorTaxonomy';
 import {
   ListeningDiagnosticEvidence,
+  ListeningDiagnosticHypothesis,
   ScriptHighlightSpan,
 } from '../types';
 import {
@@ -541,6 +542,309 @@ function getCategoryLabelVi(cat: Part2AnswerCategory): string {
 }
 
 // ============================================================================
+// APPLIED LINGUISTICS MULTI-LAYER PART 2 CLASSIFIERS (PRAGMATICS & FORM)
+// ============================================================================
+
+type Part2StemSpeechAct =
+  | 'POSSESSION_AVAILABILITY'
+  | 'ACTION_REQUEST_COMMAND'
+  | 'CHOICE_ALTERNATIVE'
+  | 'OFFER_INVITATION_POLAR'
+  | 'WH_INFO'
+  | 'TAG_NEGATIVE_CHECK'
+  | 'STATEMENT_COMMENT';
+
+type Part2OptionSpeechAct =
+  | 'COMPLIANCE_PLEASER'
+  | 'YES_NO_POLAR'
+  | 'OTHER';
+
+interface ClassifiedStemSpeechAct {
+  act: Part2StemSpeechAct;
+  anchorPhrase: string;
+  choiceOptions?: [string, string];
+  isPoliteOfferChoice?: boolean;
+  trailingNounPhrase?: string;
+}
+
+interface ClassifiedOptionSpeechAct {
+  act: Part2OptionSpeechAct;
+  matchedPhrase?: string;
+  startsYesNo?: string;
+}
+
+interface VerbEchoTenseMismatch {
+  stemWord: string;
+  optionWord: string;
+  baseLemma: string;
+  stemIsNonPast: boolean;
+  optionIsPast: boolean;
+  hasAnaphoricPronoun: boolean;
+  pronounWord?: string;
+}
+
+const TRAP_VERB_FAMILIES: Array<{
+  lemma: string;
+  presentForms: string[];
+  pastForms: string[];
+}> = [
+  { lemma: 'like', presentForms: ['like', 'likes'], pastForms: ['liked'] },
+  { lemma: 'want', presentForms: ['want', 'wants'], pastForms: ['wanted'] },
+  { lemma: 'need', presentForms: ['need', 'needs'], pastForms: ['needed'] },
+  { lemma: 'prefer', presentForms: ['prefer', 'prefers'], pastForms: ['preferred'] },
+  { lemma: 'enjoy', presentForms: ['enjoy', 'enjoys'], pastForms: ['enjoyed'] },
+  { lemma: 'work', presentForms: ['work', 'works'], pastForms: ['worked'] },
+  { lemma: 'order', presentForms: ['order', 'orders'], pastForms: ['ordered'] },
+  { lemma: 'meet', presentForms: ['meet', 'meets'], pastForms: ['met'] },
+  { lemma: 'send', presentForms: ['send', 'sends'], pastForms: ['sent'] },
+  { lemma: 'go', presentForms: ['go', 'goes'], pastForms: ['went'] },
+  { lemma: 'take', presentForms: ['take', 'takes'], pastForms: ['took'] },
+  { lemma: 'make', presentForms: ['make', 'makes'], pastForms: ['made'] },
+  { lemma: 'buy', presentForms: ['buy', 'buys'], pastForms: ['bought'] },
+  { lemma: 'see', presentForms: ['see', 'sees'], pastForms: ['saw'] },
+  { lemma: 'eat', presentForms: ['eat', 'eats'], pastForms: ['ate'] },
+  { lemma: 'drink', presentForms: ['drink', 'drinks'], pastForms: ['drank'] },
+  { lemma: 'pay', presentForms: ['pay', 'pays'], pastForms: ['paid'] },
+  { lemma: 'write', presentForms: ['write', 'writes'], pastForms: ['wrote'] },
+  { lemma: 'leave', presentForms: ['leave', 'leaves'], pastForms: ['left'] },
+  { lemma: 'come', presentForms: ['come', 'comes'], pastForms: ['came'] },
+  { lemma: 'give', presentForms: ['give', 'gives'], pastForms: ['gave'] },
+  { lemma: 'bring', presentForms: ['bring', 'brings'], pastForms: ['brought'] },
+  { lemma: 'check', presentForms: ['check', 'checks'], pastForms: ['checked'] },
+  { lemma: 'book', presentForms: ['book', 'books'], pastForms: ['booked'] },
+  { lemma: 'reserve', presentForms: ['reserve', 'reserves'], pastForms: ['reserved'] },
+  { lemma: 'visit', presentForms: ['visit', 'visits'], pastForms: ['visited'] },
+  { lemma: 'attend', presentForms: ['attend', 'attends'], pastForms: ['attended'] },
+  { lemma: 'finish', presentForms: ['finish', 'finishes'], pastForms: ['finished'] },
+  { lemma: 'submit', presentForms: ['submit', 'submits'], pastForms: ['submitted'] },
+  { lemma: 'call', presentForms: ['call', 'calls'], pastForms: ['called'] },
+  { lemma: 'pick', presentForms: ['pick', 'picks'], pastForms: ['picked'] },
+  { lemma: 'choose', presentForms: ['choose', 'chooses'], pastForms: ['chose'] },
+  { lemma: 'find', presentForms: ['find', 'finds'], pastForms: ['found'] },
+  { lemma: 'get', presentForms: ['get', 'gets'], pastForms: ['got'] },
+  { lemma: 'try', presentForms: ['try', 'tries'], pastForms: ['tried'] },
+  { lemma: 'use', presentForms: ['use', 'uses'], pastForms: ['used'] },
+  { lemma: 'plan', presentForms: ['plan', 'plans'], pastForms: ['planned'] },
+  { lemma: 'review', presentForms: ['review', 'reviews'], pastForms: ['reviewed'] },
+  { lemma: 'prepare', presentForms: ['prepare', 'prepares'], pastForms: ['prepared'] },
+];
+
+function extractTrailingPhraseAfterAux(prompt: string): string | undefined {
+  const m = prompt.match(
+    /^(?:do|does|did|have|has|is|are)\s+(?:you|we|they|there)\s+(?:still\s+)?(?:have|got|a|an|any)?\s*(.+?)[?.!]*$/i
+  );
+  if (!m?.[1]) return undefined;
+  const cleaned = m[1].trim();
+  return cleaned.length >= 6 ? cleaned : undefined;
+}
+
+export function classifyPart2StemSpeechAct(
+  promptText: string,
+  promptType: Part2PromptType
+): ClassifiedStemSpeechAct {
+  const clean = (promptText ?? '').replace(/\s+/g, ' ').trim();
+  const lower = clean.toLowerCase();
+
+  if (!clean) {
+    return { act: 'STATEMENT_COMMENT', anchorPhrase: '' };
+  }
+
+  // 1. Choice / Alternative (priority over Would you like... polar check!)
+  if (
+    promptType === 'choice' ||
+    (/\bor\b/i.test(lower) &&
+      !/\bor\s+(?:not|anything|something|so)\s*\??$/i.test(lower) &&
+      /^(?:would you like|would you rather|do you prefer|do you want|should we|can we|can i|are we|did you|will you|which)\b/i.test(
+        lower
+      ))
+  ) {
+    const orSplit = clean.replace(/[?.!]+$/, '').match(
+      /(?:would you like|would you rather|do you prefer|do you want|should we|can we|can i|are we|did you|will you)\s+(.+?)\s+\bor\b\s+(.+)$/i
+    );
+    const anchorMatch = clean.match(/^(?:would you like|would you rather|do you prefer|do you want|should we|can we|can i|are we|did you|will you|which)/i);
+    return {
+      act: 'CHOICE_ALTERNATIVE',
+      anchorPhrase: anchorMatch?.[0] ?? clean.split(/\s+/).slice(0, 3).join(' '),
+      choiceOptions: orSplit ? [orSplit[1].trim(), orSplit[2].trim()] : undefined,
+      isPoliteOfferChoice: /^(?:would you like|do you want|would you rather)\b/i.test(lower),
+    };
+  }
+
+  // 2. Possession / Availability (Do you have...?, Have you got...?, Is there / Are there...?)
+  const possMatch = clean.match(
+    /^(?:(?:do|does|did)\s+(?:you|we|they)\s+(?:still\s+)?have|(?:have|has)\s+(?:you|we|they)\s+got|(?:is|are)\s+there(?:\s+any|\s+an?)?)/i
+  );
+  if (possMatch) {
+    return {
+      act: 'POSSESSION_AVAILABILITY',
+      anchorPhrase: possMatch[0].trim(),
+      trailingNounPhrase: extractTrailingPhraseAfterAux(clean),
+    };
+  }
+
+  // 3. Action Request / Command (Can/Could/Would/Will you + V, Please..., Why don't you..., Would you mind...)
+  const reqMatch = clean.match(
+    /^(?:(?:can|could|would|will)\s+you\s+(?!like\b|prefer\b|rather\b)[a-z]+|would you mind|why don't you|please)\b/i
+  );
+  if (reqMatch) {
+    return {
+      act: 'ACTION_REQUEST_COMMAND',
+      anchorPhrase: reqMatch[0].trim(),
+    };
+  }
+
+  // 4. Polar Offer / Invitation without OR (Would you like to...? / Would you like some...?)
+  const offerMatch = clean.match(
+    /^(?:would you like|can i get you|shall i|do you want)\b/i
+  );
+  if (offerMatch) {
+    return {
+      act: 'OFFER_INVITATION_POLAR',
+      anchorPhrase: offerMatch[0].trim(),
+    };
+  }
+
+  // 5. Wh- Info
+  if (promptType.startsWith('wh_')) {
+    return {
+      act: 'WH_INFO',
+      anchorPhrase: clean.split(/\s+/).slice(0, 2).join(' '),
+    };
+  }
+
+  // 6. Tag / Negative check
+  if (promptType === 'tag' || promptType === 'negative') {
+    return {
+      act: 'TAG_NEGATIVE_CHECK',
+      anchorPhrase: clean.split(/\s+/).slice(0, 3).join(' '),
+    };
+  }
+
+  // 7. Generic Yes/No or Statement
+  return {
+    act: promptType === 'yes_no' ? 'OFFER_INVITATION_POLAR' : 'STATEMENT_COMMENT',
+    anchorPhrase: clean.split(/\s+/).slice(0, 3).join(' '),
+  };
+}
+
+export function classifyPart2OptionSpeechAct(
+  optionText: string
+): ClassifiedOptionSpeechAct {
+  const clean = (optionText ?? '').replace(/\s+/g, ' ').trim();
+  if (!clean) return { act: 'OTHER' };
+
+  const pleaserMatch = clean.match(
+    /\b(?:that won't be a problem|no problem|won't be a problem|certainly,?\s*right away|right away|i'd be (?:happy|glad) to|happy to help|glad to help|i'll take care of (?:it|that)|take care of it right|yes,?\s*i can do that|sure thing|consider it done|of course,?\s*i will)\b/i
+  );
+  const yesNoMatch = clean.match(
+    /^(yes|no|yeah|nope|sure|of course|certainly|not really|ok|okay)\b/i
+  );
+
+  if (pleaserMatch) {
+    return {
+      act: 'COMPLIANCE_PLEASER',
+      matchedPhrase: pleaserMatch[0],
+      startsYesNo: yesNoMatch?.[1],
+    };
+  }
+
+  if (yesNoMatch) {
+    return {
+      act: 'YES_NO_POLAR',
+      startsYesNo: yesNoMatch[1],
+    };
+  }
+
+  return { act: 'OTHER' };
+}
+
+function detectLexicalEchoTenseMismatch(
+  promptText: string,
+  optionText: string
+): VerbEchoTenseMismatch | null {
+  const qLower = (promptText ?? '').toLowerCase();
+  const oLower = (optionText ?? '').toLowerCase();
+  if (!qLower || !oLower) return null;
+
+  const stemIsNonPast =
+    /^(?:would you like|do you want|do you have|will you|can we|should we|could we|are we going to|do you prefer)\b/i.test(
+      qLower
+    );
+  if (!stemIsNonPast) return null;
+
+  const pronounMatch = oLower.match(/\b(it|them|that)\b/);
+
+  // 1. Check explicit family map (captures 'like' -> 'liked' even though 'like' is a generic stopword)
+  for (const fam of TRAP_VERB_FAMILIES) {
+    let qHit: string | null = null;
+    for (const pf of fam.presentForms) {
+      const m = promptText.match(new RegExp(`\\b${pf}\\b`, 'i'));
+      if (m) {
+        qHit = m[0];
+        break;
+      }
+    }
+    if (!qHit) continue;
+
+    for (const past of fam.pastForms) {
+      const mPast = optionText.match(new RegExp(`\\b${past}\\b`, 'i'));
+      if (mPast) {
+        return {
+          stemWord: qHit,
+          optionWord: mPast[0],
+          baseLemma: fam.lemma,
+          stemIsNonPast: true,
+          optionIsPast: true,
+          hasAnaphoricPronoun: Boolean(pronounMatch),
+          pronounWord: pronounMatch?.[1],
+        };
+      }
+    }
+  }
+
+  // 2. Fallback: generic stem repeat where option uses regular -ed past form after I/we/he/she/they
+  const repeats = findExactOrStemRepeats(promptText, optionText);
+  for (const rep of repeats) {
+    if (
+      /\b(?:i|we|he|she|they)\s+\w+(?:ed|ied)\b/i.test(optionText) &&
+      rep.to.toLowerCase().endsWith('ed') &&
+      !rep.from.toLowerCase().endsWith('ed')
+    ) {
+      return {
+        stemWord: rep.from,
+        optionWord: rep.to,
+        baseLemma: stemEnglishWord(rep.from),
+        stemIsNonPast: true,
+        optionIsPast: true,
+        hasAnaphoricPronoun: Boolean(pronounMatch),
+        pronounWord: pronounMatch?.[1],
+      };
+    }
+  }
+
+  return null;
+}
+
+function getStemSpeechActLabelVi(act: Part2StemSpeechAct): string {
+  switch (act) {
+    case 'POSSESSION_AVAILABILITY':
+      return 'Hỏi tình trạng sở hữu / có sẵn (Do you have...? / Is there...?)';
+    case 'ACTION_REQUEST_COMMAND':
+      return 'Yêu cầu / Nhờ làm hành động (Can/Could/Would you + V...?)';
+    case 'CHOICE_ALTERNATIVE':
+      return 'Câu hỏi lựa chọn (A or B)';
+    case 'OFFER_INVITATION_POLAR':
+      return 'Lời mời / Đề nghị (Yes/No)';
+    case 'WH_INFO':
+      return 'Câu hỏi thông tin Wh-';
+    case 'TAG_NEGATIVE_CHECK':
+      return 'Câu hỏi đuôi / Phủ định';
+    default:
+      return 'Câu trần thuật / Mở đầu Part 2';
+  }
+}
+
+// ============================================================================
 // MAIN PART-SPECIFIC ANALYZERS
 // ============================================================================
 
@@ -680,6 +984,7 @@ function analyzePart1(
     auto_confidence: confidence,
     auto_tag_reason: reason,
     diagnostic_evidence: {
+      engine_version: 2,
       script_mode: selText && corText ? 'full' : scriptMode,
       selected_option: selKey,
       correct_option: corKey,
@@ -755,44 +1060,230 @@ function analyzePart2(
     }
   };
 
+  const stemSpeech = classifyPart2StemSpeechAct(Q, parsed.promptType);
+  const optSpeech = classifyPart2OptionSpeechAct(selText);
+  const hypotheses: ListeningDiagnosticHypothesis[] = [];
+  let isDoubleTrap = false;
+  let doubleTrapLabelVi: string | null = null;
+  let remediationTipVi: string | null = null;
+
   const hasEnoughToCompare = Boolean(Q && selText && (corText || presentOpts.length >= 2));
   const isAllThreeFull = Boolean(Q && presentOpts.length === 3);
 
   if (hasEnoughToCompare && selKey) {
-    // 1. Yes/No cho câu hỏi Wh- hoặc Choice
-    const isWhOrChoice = parsed.promptType.startsWith('wh_') || parsed.promptType === 'choice';
+    const verbEchoMismatch = detectLexicalEchoTenseMismatch(Q, selText);
     const yesNoMatch = selText.match(
       /^(yes|no|yeah|nope|sure|of course|certainly|not really)\b/i
     );
-    if (isWhOrChoice && yesNoMatch) {
+    const isChoicePrompt =
+      parsed.promptType === 'choice' || stemSpeech.act === 'CHOICE_ALTERNATIVE';
+    const isWhOrChoice = parsed.promptType.startsWith('wh_') || isChoicePrompt;
+
+    // ------------------------------------------------------------------------
+    // TẦNG 1: MA TRẬN CHỨC NĂNG GIAO TIẾP (COMPREHENSION / PRAGMATICS)
+    // Case điển hình: POSSESSION_AVAILABILITY ("Do you have...?") + COMPLIANCE_PLEASER ("OK, that won't be a problem.")
+    // ------------------------------------------------------------------------
+    if (
+      stemSpeech.act === 'POSSESSION_AVAILABILITY' &&
+      optSpeech.act === 'COMPLIANCE_PLEASER'
+    ) {
+      const tailHint = stemSpeech.trailingNounPhrase
+        ? ` ("${stemSpeech.trailingNounPhrase}")`
+        : '';
+      const anchorHighlight = stemSpeech.anchorPhrase || Q.split(/\s+/).slice(0, 3).join(' ');
+
+      const detailPrag = `Câu hỏi mở đầu bằng "${anchorHighlight}..." mang chức năng hỏi TÌNH TRẠNG SỞ HỮU / CÓ SẴN hay chưa. Phương án (${selKey}) "${selText}" lại là câu nhận lời một YÊU CẦU / NHỜ VẢ hành động (chỉ đúng nếu băng hỏi "Can/Could you get me...?" hoặc "Please send..."). Khả năng cao HS không giữ được 3 từ đầu câu hỏi mà chỉ bắt cụm danh từ cuối câu${tailHint} rồi tự suy diễn người nói đang nhờ làm việc.`;
+
+      pushScored(
+        'lc_p2_pragmatic_mismatch',
+        0.97,
+        detailPrag,
+        'Nhầm chức năng giao tiếp câu hỏi (Sở hữu vs Nhờ vả)'
+      );
+      hypotheses.push({
+        rank: hypotheses.length + 1,
+        layer: 'COMPREHENSION / PRAGMATICS',
+        likelihood: 'highest',
+        title_vi: 'Nhầm chức năng giao tiếp câu hỏi (Hỏi sở hữu/tình trạng vs Nhận lời nhờ vả)',
+        detail_vi: detailPrag,
+      });
+
+      highlights.push(
+        {
+          quote: anchorHighlight,
+          turnIndex: 'Q',
+          kind: 'answer',
+          tooltip: '3 từ đầu quyết định chức năng: Hỏi đã có/sẵn sàng hay chưa',
+        },
+        {
+          quote: optSpeech.matchedPhrase ?? selText,
+          turnIndex: selKey,
+          kind: 'trap',
+          tooltip: 'Câu nhận lời yêu cầu (lệch chức năng câu hỏi sở hữu)',
+        }
+      );
+
+      remediationTipVi = `Khóa chặt 3 từ đầu câu ("${anchorHighlight}...") trong 1.5 giây đầu để phân biệt câu Hỏi tình trạng với câu Nhờ vả ("Can/Could you...?"), và luôn nghe hết (C) trước khi chốt các câu lịch sự quen tai.`;
+    }
+
+    // ------------------------------------------------------------------------
+    // TẦNG 2: BẪY KÉP HÌNH THÁI, LỆCH THÌ & LỰA CHỌN A OR B (COMPREHENSION / FORM)
+    // Case điển hình: "Would you like ice cream or cake?" -> (B) "Yes, I liked it."
+    // ------------------------------------------------------------------------
+    if (isChoicePrompt && yesNoMatch && verbEchoMismatch) {
+      isDoubleTrap = true;
+      doubleTrapLabelVi =
+        'Dính bẫy kép (Sai chức năng câu hỏi + Lặp từ lệch thì)';
+
+      const choicePairText = stemSpeech.choiceOptions
+        ? `"${stemSpeech.choiceOptions[0]} or ${stemSpeech.choiceOptions[1]}"`
+        : 'A or B';
+      const pronounTxt = verbEchoMismatch.hasAnaphoricPronoun && verbEchoMismatch.pronounWord
+        ? ` + đại từ "${verbEchoMismatch.pronounWord}"`
+        : '';
+
+      const doubleDetail =
+        `(1) Sai chức năng câu hỏi: Câu chứa lựa chọn ${choicePairText}` +
+        `${stemSpeech.isPoliteOfferChoice ? ' (ẩn bên trong lời mời lịch sự "Would you like...")' : ''} buộc chọn 1 trong 2 hoặc từ chối cả hai, KHÔNG trả lời bằng "${yesNoMatch[1]}". ` +
+        `(2) Lặp gốc từ lệch thì: Phương án (${selKey}) lặp lại gốc từ '${verbEchoMismatch.stemWord}' ↔ '${verbEchoMismatch.optionWord}' ở Thì quá khứ đơn${pronounTxt} (mang nghĩa đã trải nghiệm trước đó), hoàn toàn lệch thì với lời mời hiện tại.`;
+
+      pushScored(
+        'lc_p2_double_trap_tense_echo',
+        0.99,
+        doubleDetail,
+        'Bẫy kép: Sai chức năng Or + Lặp từ lệch thì'
+      );
+      pushScored(
+        'lc_p2_wh_yesno_trap',
+        0.95,
+        `Câu hỏi lựa chọn ${choicePairText} không trả lời bằng '${yesNoMatch[1]}'.`,
+        'Bẫy Yes/No cho câu lựa chọn Or'
+      );
+      matchedTrapPairs.push({
+        from: verbEchoMismatch.stemWord,
+        to: verbEchoMismatch.optionWord,
+        type: 'repeat',
+      });
+
+      hypotheses.push({
+        rank: hypotheses.length + 1,
+        layer: 'COMPREHENSION / FORM',
+        likelihood: 'highest',
+        title_vi: 'Dính bẫy kép: Trả lời Yes/No cho câu lựa chọn A or B + Lặp gốc từ lệch thì quá khứ',
+        detail_vi: doubleDetail,
+      });
+
+      highlights.push(
+        {
+          quote: verbEchoMismatch.stemWord,
+          turnIndex: 'Q',
+          kind: 'trap',
+          tooltip: `Động từ gốc ở lời mời hiện tại (bị biến thành '${verbEchoMismatch.optionWord}')`,
+        },
+        {
+          quote: yesNoMatch[1],
+          turnIndex: selKey,
+          kind: 'trap',
+          tooltip: `Câu lựa chọn (${choicePairText}) không trả lời bằng Yes/No`,
+        },
+        {
+          quote: verbEchoMismatch.optionWord,
+          turnIndex: selKey,
+          kind: 'trap',
+          tooltip: 'Lặp gốc từ & lùi sang thì quá khứ đơn',
+        }
+      );
+
+      if (!remediationTipVi) {
+        remediationTipVi =
+          'Khi nghe "Would you like...", phải chờ nửa sau câu xem có "or" hay không: có "or" là câu Lựa chọn (gạch thẳng Yes/No). Đồng thời loại ngay phương án lặp gốc từ ở thì quá khứ ("liked it").';
+      }
+    } else if (isWhOrChoice && yesNoMatch) {
+      // Single Yes/No trap on Wh- or Choice
       pushScored(
         'lc_p2_wh_yesno_trap',
         0.98,
         `Câu hỏi dạng ${getPromptTypeLabelVi(parsed.promptType)} nhưng HS chọn phương án (${selKey}) mở đầu bằng '${yesNoMatch[1]}'.`,
         'Bẫy Yes/No cho câu hỏi Wh-/Choice'
       );
+      hypotheses.push({
+        rank: hypotheses.length + 1,
+        layer: 'COMPREHENSION / FORM',
+        likelihood: 'highest',
+        title_vi: isChoicePrompt
+          ? `Chọn '${yesNoMatch[1]}' cho câu hỏi lựa chọn 'A or B'`
+          : `Chọn '${yesNoMatch[1]}' cho câu hỏi thông tin Wh-`,
+        detail_vi: isChoicePrompt
+          ? `Câu hỏi yêu cầu chọn giữa hai phương án${stemSpeech.choiceOptions ? ` ("${stemSpeech.choiceOptions[0]}" hoặc "${stemSpeech.choiceOptions[1]}")` : ''}, không thể trả lời bằng '${yesNoMatch[1]}'.`
+          : `Câu hỏi ${getPromptTypeLabelVi(parsed.promptType)} đòi hỏi thông tin cụ thể, đáp án mở đầu '${yesNoMatch[1]}' ở (${selKey}) chắc chắn sai.`,
+      });
       highlights.push({
         quote: yesNoMatch[1],
         turnIndex: selKey,
         kind: 'trap',
         tooltip: `Câu hỏi ${getPromptTypeLabelVi(parsed.promptType)} không trả lời bằng '${yesNoMatch[1]}'`,
       });
+    } else if (verbEchoMismatch) {
+      // Lexical echo + tense/pronoun mismatch on non-Yes/No case
+      const echoDetail = `Bẫy lặp gốc từ kèm lệch thì: câu hỏi dùng '${verbEchoMismatch.stemWord}' (hiện tại/tương lai) nhưng (${selKey}) lặp lại '${verbEchoMismatch.optionWord}' ở thì quá khứ${verbEchoMismatch.pronounWord ? ` + '${verbEchoMismatch.pronounWord}'` : ''}.`;
+      matchedTrapPairs.push({
+        from: verbEchoMismatch.stemWord,
+        to: verbEchoMismatch.optionWord,
+        type: 'repeat',
+      });
+      pushScored(
+        'lc_p2_exact_repeat',
+        0.96,
+        echoDetail,
+        'Bẫy lặp gốc từ & lệch thì'
+      );
+      hypotheses.push({
+        rank: hypotheses.length + 1,
+        layer: 'COMPREHENSION / FORM',
+        likelihood: 'highest',
+        title_vi: `Bẫy lặp gốc từ lệch thì ('${verbEchoMismatch.stemWord}' → '${verbEchoMismatch.optionWord}')`,
+        detail_vi: echoDetail,
+      });
+      highlights.push(
+        {
+          quote: verbEchoMismatch.stemWord,
+          turnIndex: 'Q',
+          kind: 'trap',
+          tooltip: `Gốc từ bị lặp ở phương án (${selKey})`,
+        },
+        {
+          quote: verbEchoMismatch.optionWord,
+          turnIndex: selKey,
+          kind: 'trap',
+          tooltip: `Lặp từ gốc & lệch sang quá khứ`,
+        }
+      );
     }
 
-    // 2. Bẫy lặp từ / cùng gốc từ (có trong Q & selText nhưng KHÔNG lặp ở corText)
+    // ------------------------------------------------------------------------
+    // 2. Bẫy lặp từ / cùng gốc từ chung (có trong Q & selText nhưng KHÔNG lặp ở corText)
+    // ------------------------------------------------------------------------
     const corStems = new Set(extractContentTokens(corText).map((t) => t.stem));
     const exactRepeats = findExactOrStemRepeats(Q, selText).filter(
       (r) => !corStems.has(stemEnglishWord(r.from))
     );
-    if (exactRepeats.length > 0) {
+    if (exactRepeats.length > 0 && !verbEchoMismatch) {
       const top = exactRepeats[0];
       matchedTrapPairs.push({ from: top.from, to: top.to, type: 'repeat' });
+      const repeatReason = `Phương án (${selKey}) HS chọn lặp lại từ '${top.to}' (cùng gốc với '${top.from}' trong câu hỏi).`;
       pushScored(
         'lc_p2_exact_repeat',
         0.95,
-        `Phương án (${selKey}) HS chọn lặp lại từ '${top.to}' (cùng gốc với '${top.from}' trong câu hỏi).`,
+        repeatReason,
         'Bẫy lặp từ / cùng gốc từ'
       );
+      hypotheses.push({
+        rank: hypotheses.length + 1,
+        layer: 'COMPREHENSION / FORM',
+        likelihood: hypotheses.length === 0 ? 'highest' : 'high',
+        title_vi: `Sập bẫy lặp từ ('${top.from}' ↔ '${top.to}')`,
+        detail_vi: repeatReason,
+      });
       highlights.push(
         {
           quote: top.from,
@@ -809,17 +1300,27 @@ function analyzePart2(
       );
     }
 
+    // ------------------------------------------------------------------------
     // 3. Bẫy phát âm gần giống (đồng âm / cận âm)
+    // ------------------------------------------------------------------------
     const phoneticPairs = findPhoneticTrapPairs(Q, selText);
     if (phoneticPairs.length > 0) {
       const top = phoneticPairs[0];
       matchedTrapPairs.push({ from: top.sourceWord, to: top.trapWord, type: 'phonetic' });
+      const phonReason = `Bẫy phát âm gần giống: câu hỏi có '${top.sourceWord}', HS bị kéo sang '${top.trapWord}' ở phương án (${selKey}).`;
       pushScored(
         'lc_p2_similar_sound',
         0.93,
-        `Bẫy phát âm gần giống: câu hỏi có '${top.sourceWord}', HS bị kéo sang '${top.trapWord}' ở phương án (${selKey}).`,
+        phonReason,
         'Bẫy đồng âm / cận âm Part 2'
       );
+      hypotheses.push({
+        rank: hypotheses.length + 1,
+        layer: 'LISTENING / PROCESSING',
+        likelihood: hypotheses.length === 0 ? 'highest' : 'high',
+        title_vi: `Bẫy cận âm ('${top.sourceWord}' vs '${top.trapWord}')`,
+        detail_vi: phonReason,
+      });
       highlights.push(
         {
           quote: top.sourceWord,
@@ -836,7 +1337,9 @@ function analyzePart2(
       );
     }
 
+    // ------------------------------------------------------------------------
     // 4. Nghe nhầm loại câu hỏi Wh-
+    // ------------------------------------------------------------------------
     const selCat = detectAnswerCategory(selText);
     const isWhMismatch =
       (parsed.promptType === 'wh_why' && (selCat === 'place' || selCat === 'time' || selCat === 'person')) ||
@@ -845,12 +1348,20 @@ function analyzePart2(
       (parsed.promptType === 'wh_who' && (selCat === 'time' || selCat === 'place'));
 
     if (isWhMismatch) {
+      const whReason = `Câu hỏi hỏi ${getPromptTypeLabelVi(parsed.promptType)} nhưng HS chọn phương án (${selKey}) trả lời cho ${getCategoryLabelVi(selCat)} ('${selText}').`;
       pushScored(
         'lc_p2_wh_type_mismatch',
         0.92,
-        `Câu hỏi hỏi ${getPromptTypeLabelVi(parsed.promptType)} nhưng HS chọn phương án (${selKey}) trả lời cho ${getCategoryLabelVi(selCat)} ('${selText}').`,
+        whReason,
         'Nghe nhầm từ để hỏi Wh-'
       );
+      hypotheses.push({
+        rank: hypotheses.length + 1,
+        layer: 'LISTENING / PROCESSING',
+        likelihood: hypotheses.length === 0 ? 'highest' : 'high',
+        title_vi: `Nghe nhầm từ để hỏi (${getPromptTypeLabelVi(parsed.promptType)} → ${getCategoryLabelVi(selCat)})`,
+        detail_vi: whReason,
+      });
       highlights.push({
         quote: selText,
         turnIndex: selKey,
@@ -859,36 +1370,92 @@ function analyzePart2(
       });
     }
 
+    // ------------------------------------------------------------------------
     // 5. Bỏ lỡ câu trả lời gián tiếp
+    // ------------------------------------------------------------------------
     if (corText && isIndirectPart2Answer(parsed.promptType, corText)) {
       pushScored(
         'lc_p2_missed_indirect',
         0.9,
-        `Đáp án đúng (${corKey}) là câu trả lời gián tiếp ('${corText}'), HS chưa quen cách trả lời không đi thẳng vào Wh-.`,
+        `Đáp án đúng (${corKey}) là câu trả lời gián tiếp ('${corText}'), HS chưa quen cách trả lời không đi thẳng vào câu hỏi.`,
         'Câu trả lời gián tiếp / vòng vo'
       );
     }
 
-    // 6. Phủ định / Câu hỏi đuôi / Liên tưởng chủ đề
+    // ------------------------------------------------------------------------
+    // TẦNG 3 (LISTENING / PROCESSING): Nghe lướt mất liên từ 'or' không nhấn trọng âm
+    // ------------------------------------------------------------------------
+    if (
+      isChoicePrompt &&
+      yesNoMatch &&
+      (selKey === 'A' || selKey === 'B')
+    ) {
+      hypotheses.push({
+        rank: hypotheses.length + 1,
+        layer: 'LISTENING / PROCESSING',
+        likelihood: 'high',
+        title_vi: "Nghe lướt mất liên từ không nhấn trọng âm 'or' ở giữa câu",
+        detail_vi: `Với câu mở đầu lịch sự "${stemSpeech.anchorPhrase || 'Would you like'}...", liên từ 'or' thường được đọc lướt/yếu giọng. Nếu chỉ nghe đầu câu mà lỡ 'or', não bộ sẽ mặc định đây là câu mời Yes/No thông thường.`,
+      });
+    }
+
+    // ------------------------------------------------------------------------
+    // TẦNG 4 (PROCESS): Tâm lý chốt vội "đáp án vạn năng nghe thuận tai" ở (A)/(B)
+    // ------------------------------------------------------------------------
+    const isShortYesPhrase = /^(?:yes|no|sure|ok|okay),?\s+(?:i|we|it|that)\b/i.test(selText) && selText.split(/\s+/).length <= 6;
+    if (
+      (selKey === 'A' || selKey === 'B') &&
+      (optSpeech.act === 'COMPLIANCE_PLEASER' || isShortYesPhrase)
+    ) {
+      const targetLaterMsg =
+        corKey === 'C' || (selKey === 'A' && corKey === 'B')
+          ? ` trước khi kịp nghe và xử lý tới phương án (${corKey})`
+          : '';
+      hypotheses.push({
+        rank: hypotheses.length + 1,
+        layer: 'PROCESS',
+        likelihood: optSpeech.act === 'COMPLIANCE_PLEASER' ? 'high' : 'possible',
+        title_vi: `Chốt vội "đáp án vạn năng nghe thuận tai" ở ngay phương án (${selKey})`,
+        detail_vi: `Sập bẫy tâm lý khi thấy phương án lịch sự, quen tai ("${selText}") đặt ở (${selKey}): chốt vội đáp án${targetLaterMsg}, đặc biệt khi chưa khóa chặt 3 từ mở đầu câu hỏi.`,
+      });
+    }
+
+    // 6. Phủ định / Câu hỏi đuôi / Liên tưởng chủ đề (nếu chưa có thẻ nội dung nào)
     if (scored.length === 0) {
       if (
         parsed.promptType === 'negative' ||
         parsed.promptType === 'tag' ||
         parsed.promptType === 'statement'
       ) {
+        const polReason = `Câu mở đầu dạng ${getPromptTypeLabelVi(parsed.promptType)}; phương án (${selKey}) đánh lạc hướng theo ngữ cảnh/cực tính.`;
         pushScored(
           'lc_p2_topic_or_polarity',
           0.84,
-          `Câu mở đầu dạng ${getPromptTypeLabelVi(parsed.promptType)}; phương án (${selKey}) đánh lạc hướng theo ngữ cảnh/cực tính.`,
+          polReason,
           'Câu hỏi phủ định / đuôi / trần thuật'
         );
+        hypotheses.push({
+          rank: hypotheses.length + 1,
+          layer: 'COMPREHENSION / PRAGMATICS',
+          likelihood: 'high',
+          title_vi: `Nhiễu cực tính / ngữ cảnh (${getPromptTypeLabelVi(parsed.promptType)})`,
+          detail_vi: polReason,
+        });
       } else {
+        const assocReason = `Phương án (${selKey}) đánh lạc hướng theo ngữ cảnh/từ liên tưởng cùng chủ đề.`;
         pushScored(
           'lc_p2_topic_or_polarity',
           0.78,
-          `Phương án (${selKey}) đánh lạc hướng theo ngữ cảnh/từ liên tưởng cùng chủ đề.`,
+          assocReason,
           'Bẫy liên tưởng cùng chủ đề'
         );
+        hypotheses.push({
+          rank: hypotheses.length + 1,
+          layer: 'COMPREHENSION / PRAGMATICS',
+          likelihood: 'high',
+          title_vi: 'Bẫy từ liên tưởng cùng chủ đề',
+          detail_vi: assocReason,
+        });
       }
       highlights.push({
         quote: selText,
@@ -989,6 +1556,18 @@ function analyzePart2(
         : ' (Ô Script đang thiếu nội dung (A), (B) và (C)).'
       : '';
 
+  const rankedHypotheses = hypotheses.map((h, idx) => ({ ...h, rank: idx + 1 }));
+  if (!remediationTipVi) {
+    if (isAllThreeFull && corText) {
+      remediationTipVi =
+        parsed.promptType === 'choice'
+          ? 'Tập bắt liên từ "or" ở giữa câu và loại ngay mọi đáp án mở đầu Yes/No hoặc lặp từ gốc câu hỏi.'
+          : isIndirectPart2Answer(parsed.promptType, corText)
+            ? 'Khi không nghe thấy câu trả lời trực diện, hãy loại thẳng 2 câu bẫy lặp từ/sai loại hỏi — phương án gián tiếp hợp ngữ cảnh còn lại là đáp án đúng.'
+            : 'Khóa chặt 2–3 từ đầu câu hỏi (Wh- / trợ động từ) và nghe hết cả 3 lựa chọn (A)-(B)-(C) trước khi chốt.';
+    }
+  }
+
   return {
     error_tags: scored.slice(0, 3).map((s) => s.tag),
     primary_tag: top.tag,
@@ -996,6 +1575,7 @@ function analyzePart2(
     auto_confidence: top.confidence,
     auto_tag_reason: `${top.reason}${noteMissing}`,
     diagnostic_evidence: {
+      engine_version: 2,
       script_mode: isAllThreeFull
         ? 'full'
         : scriptMode === 'fallback_explanation'
@@ -1003,6 +1583,12 @@ function analyzePart2(
           : 'partial',
       selected_option: selKey,
       correct_option: corKey,
+      stem_speech_act: Q ? getStemSpeechActLabelVi(stemSpeech.act) : null,
+      selected_speech_act: selText ? optSpeech.act : null,
+      is_double_trap: isDoubleTrap,
+      double_trap_label_vi: doubleTrapLabelVi,
+      hypotheses: rankedHypotheses.length > 0 ? rankedHypotheses : undefined,
+      remediation_tip_vi: remediationTipVi,
       matched_trap_pairs: matchedTrapPairs.length > 0 ? matchedTrapPairs : undefined,
       script_highlights: highlights,
     },
@@ -1334,6 +1920,7 @@ function analyzePart34(
     auto_confidence: top.confidence,
     auto_tag_reason: top.reason,
     diagnostic_evidence: {
+      engine_version: 2,
       script_mode: turns.length > 0 ? 'full' : scriptMode,
       selected_option: selKey,
       correct_option: corKey,

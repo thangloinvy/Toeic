@@ -1,5 +1,9 @@
 import { INITIAL_DEMO_SNAPSHOT } from '../data/demoSeed';
 import { buildEllisIslandSeedBundle } from '../data/ellisIslandSeed';
+import {
+  buildWorkspaceQuestionLookup,
+  resolveQuestionRealAudioAndScript,
+} from '../utils/questionAudioResolver';
 import { isSubmissionRedoPendingForStudent } from '../utils/readingFeedbackCodec';
 import {
   normalizeErrorTagList,
@@ -1276,6 +1280,60 @@ export const dataService = {
     }
   },
 
+  async updateQuestionAudioUrl(
+    questionId: string | null | undefined,
+    audioUrl: string | null,
+    errorBankId?: string | null
+  ): Promise<void> {
+    const clean = audioUrl && audioUrl.trim() ? audioUrl.trim() : null;
+    if (clean) {
+      assertNoBase64MediaUrl(clean);
+      if (clean.startsWith('tts://')) {
+        throw new Error('Không dùng link tts:// giọng AI cho câu Listening. Hãy gắn link MP3 gốc (https://...).');
+      }
+    }
+    if (!useLiveSupabase()) {
+      const snap = loadDemoSnapshot();
+      if (questionId) {
+        snap.questions = snap.questions.map((q) =>
+          q.id === questionId ? { ...q, audio_url: clean } : q
+        );
+      }
+      snap.errorBank = snap.errorBank.map((eb) =>
+        (questionId && eb.question_id === questionId) ||
+        (errorBankId && eb.id === errorBankId)
+          ? { ...eb, audio_url: clean }
+          : eb
+      );
+      saveDemoSnapshot(snap);
+      return;
+    }
+
+    const sb = getSupabaseClient()!;
+    if (questionId) {
+      const { error } = await sb
+        .from('questions')
+        .update({ audio_url: clean })
+        .eq('id', questionId);
+      if (error) {
+        throw new Error(error.message);
+      }
+      await sb
+        .from('error_bank')
+        .update({ audio_url: clean })
+        .eq('question_id', questionId);
+    }
+    if (errorBankId) {
+      const { error: ebErr } = await sb
+        .from('error_bank')
+        .update({ audio_url: clean })
+        .eq('id', errorBankId);
+      if (ebErr && !/audio_url|column/i.test(ebErr.message)) {
+        console.warn('[dataService] error_bank audio_url update skipped:', ebErr.message);
+      }
+    }
+  },
+
   // --------------------------------------------------------------------------
   // ERROR BANK
   // --------------------------------------------------------------------------
@@ -1577,6 +1635,7 @@ export const dataService = {
   async reanalyzeListeningErrorsFromScript(options?: {
     studentId?: string;
     includeLowConfidenceVerified?: boolean;
+    forceUpgradeEngineV2?: boolean;
   }): Promise<number> {
     if (!useLiveSupabase()) {
       return demoReanalyzeListeningErrorsFromScript(options);
@@ -1593,7 +1652,7 @@ export const dataService = {
     if (errRes.error) throw new Error(errRes.error.message);
 
     const allQuestions = (qRes.data ?? []) as QuestionRecord[];
-    const qById = new Map(allQuestions.map((q) => [q.id, q]));
+    const lookup = buildWorkspaceQuestionLookup(allQuestions);
     const knownVocabWords = (
       (libRes.data ?? []) as Array<{ word: string }>
     ).map((l) => l.word);
@@ -1602,18 +1661,42 @@ export const dataService = {
     let updatedCount = 0;
 
     for (const eb of (errRes.data ?? []) as ErrorBankRecord[]) {
-      const q = eb.question_id ? qById.get(eb.question_id) : undefined;
+      const q = eb.question_id ? lookup.byId.get(eb.question_id) : undefined;
       const part = q?.part ?? eb.part;
       if (part > 4) continue;
 
-      const isLowConfOrNoEvidence =
-        !eb.diagnostic_evidence || (eb.auto_confidence ?? 0) < 0.75;
+      const isLowConfOrV1 =
+        !eb.diagnostic_evidence ||
+        (eb.diagnostic_evidence.engine_version ?? 1) < 2 ||
+        (eb.auto_confidence ?? 0) < 0.75;
       if (
         eb.tag_verified &&
-        !(options?.includeLowConfidenceVerified && isLowConfOrNoEvidence)
+        !options?.forceUpgradeEngineV2 &&
+        !(options?.includeLowConfidenceVerified && isLowConfOrV1)
       ) {
         continue;
       }
+
+      const crossResolved = resolveQuestionRealAudioAndScript(
+        {
+          id: eb.id,
+          question_id: eb.question_id,
+          part,
+          source_label: q?.source_label || eb.source_label,
+          question_text: q?.question_text || eb.question_text,
+          audio_url: q?.audio_url ?? eb.audio_url ?? null,
+          audio_script: q?.audio_script ?? eb.audio_script ?? null,
+        },
+        lookup
+      );
+
+      const effectiveAudioUrl =
+        crossResolved.audioUrl ?? q?.audio_url ?? eb.audio_url ?? null;
+      const effectiveAudioScript =
+        q?.audio_script?.trim() ||
+        crossResolved.inheritedScript ||
+        eb.audio_script?.trim() ||
+        null;
 
       const groupMates = q
         ? allQuestions.filter(
@@ -1628,8 +1711,8 @@ export const dataService = {
       const tagged = autoTagErrorQuestion({
         part,
         group_id: q?.group_id ?? eb.group_id ?? null,
-        audio_script: q?.audio_script ?? eb.audio_script ?? null,
-        audio_url: q?.audio_url ?? eb.audio_url ?? null,
+        audio_script: effectiveAudioScript,
+        audio_url: effectiveAudioUrl,
         question_text: q?.question_text || eb.question_text,
         passage_text: q?.passage_text ?? eb.passage_text,
         options: q?.options ?? eb.options,
@@ -1648,6 +1731,8 @@ export const dataService = {
 
       const updatePayload: Record<string, unknown> = eb.tag_verified
         ? {
+            ...(effectiveAudioScript ? { audio_script: effectiveAudioScript } : {}),
+            ...(effectiveAudioUrl ? { audio_url: effectiveAudioUrl } : {}),
             auto_tags: tagged.error_tags,
             auto_confidence: tagged.auto_confidence,
             auto_tag_reason: tagged.auto_tag_reason,
@@ -1655,6 +1740,8 @@ export const dataService = {
             updated_at: nowIso,
           }
         : {
+            ...(effectiveAudioScript ? { audio_script: effectiveAudioScript } : {}),
+            ...(effectiveAudioUrl ? { audio_url: effectiveAudioUrl } : {}),
             error_tags: tagged.error_tags,
             auto_tags: tagged.error_tags,
             primary_tag: tagged.primary_tag,
@@ -1671,8 +1758,13 @@ export const dataService = {
         .from('error_bank')
         .update(updatePayload)
         .eq('id', eb.id);
-      if (uErr && /diagnostic_evidence/i.test(uErr.message)) {
-        const { diagnostic_evidence: _de, ...fallbackUpd } = updatePayload;
+      if (uErr && /diagnostic_evidence|audio_script|audio_url/i.test(uErr.message)) {
+        const {
+          diagnostic_evidence: _de,
+          audio_script: _as,
+          audio_url: _au,
+          ...fallbackUpd
+        } = updatePayload;
         const retry = await sb
           .from('error_bank')
           .update(fallbackUpd)

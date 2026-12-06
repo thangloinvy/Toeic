@@ -2,6 +2,10 @@ import { DEMO_TEACHER_ACCOUNT, INITIAL_DEMO_SNAPSHOT } from '../data/demoSeed';
 import { buildEllisIslandSeedBundle } from '../data/ellisIslandSeed';
 import { ParsedReadingBookDraft } from '../utils/readingBulkParser';
 import {
+  buildWorkspaceQuestionLookup,
+  resolveQuestionRealAudioAndScript,
+} from '../utils/questionAudioResolver';
+import {
   normalizeErrorTagList,
   normalizeLegacyTag,
 } from '../constants/errorTaxonomy';
@@ -2050,24 +2054,51 @@ export function demoBackfillAutoTagsForStudent(studentId?: string): number {
 export function demoReanalyzeListeningErrorsFromScript(options?: {
   studentId?: string;
   includeLowConfidenceVerified?: boolean;
+  forceUpgradeEngineV2?: boolean;
 }): number {
   const snap = loadDemoSnapshot();
-  const qById = new Map(snap.questions.map((q) => [q.id, q]));
+  const lookup = buildWorkspaceQuestionLookup(snap.questions);
   const knownVocabWords = (snap.vocabLibrary ?? []).map((v) => v.word);
   const nowIso = new Date().toISOString();
   let updatedCount = 0;
 
   snap.errorBank = snap.errorBank.map((e) => {
     if (options?.studentId && e.student_id !== options.studentId) return e;
-    const q = e.question_id ? qById.get(e.question_id) : undefined;
+    const q = e.question_id ? lookup.byId.get(e.question_id) : undefined;
     const part = q?.part ?? e.part;
     if (part > 4) return e;
 
-    const isLowConfOrNoEvidence =
-      !e.diagnostic_evidence || (e.auto_confidence ?? 0) < 0.75;
-    if (e.tag_verified && !(options?.includeLowConfidenceVerified && isLowConfOrNoEvidence)) {
+    const isLowConfOrV1 =
+      !e.diagnostic_evidence ||
+      (e.diagnostic_evidence.engine_version ?? 1) < 2 ||
+      (e.auto_confidence ?? 0) < 0.75;
+    if (
+      e.tag_verified &&
+      !options?.forceUpgradeEngineV2 &&
+      !(options?.includeLowConfidenceVerified && isLowConfOrV1)
+    ) {
       return e;
     }
+
+    const crossResolved = resolveQuestionRealAudioAndScript(
+      {
+        id: e.id,
+        question_id: e.question_id,
+        part,
+        source_label: q?.source_label || e.source_label,
+        question_text: q?.question_text || e.question_text,
+        audio_url: q?.audio_url ?? e.audio_url ?? null,
+        audio_script: q?.audio_script ?? e.audio_script ?? null,
+      },
+      lookup
+    );
+
+    const effectiveAudioUrl = crossResolved.audioUrl ?? q?.audio_url ?? e.audio_url ?? null;
+    const effectiveAudioScript =
+      q?.audio_script?.trim() ||
+      crossResolved.inheritedScript ||
+      e.audio_script?.trim() ||
+      null;
 
     const groupMates = q
       ? snap.questions.filter(
@@ -2082,8 +2113,8 @@ export function demoReanalyzeListeningErrorsFromScript(options?: {
     const tagged = autoTagErrorQuestion({
       part,
       group_id: q?.group_id ?? e.group_id ?? null,
-      audio_script: q?.audio_script ?? e.audio_script ?? null,
-      audio_url: q?.audio_url ?? e.audio_url ?? null,
+      audio_script: effectiveAudioScript,
+      audio_url: effectiveAudioUrl,
       question_text: q?.question_text || e.question_text,
       passage_text: q?.passage_text ?? e.passage_text,
       options: q?.options ?? e.options,
@@ -2104,7 +2135,8 @@ export function demoReanalyzeListeningErrorsFromScript(options?: {
     if (e.tag_verified) {
       return {
         ...e,
-        audio_script: q?.audio_script ?? e.audio_script ?? null,
+        audio_url: effectiveAudioUrl,
+        audio_script: effectiveAudioScript,
         auto_tags: tagged.error_tags,
         auto_confidence: tagged.auto_confidence,
         auto_tag_reason: tagged.auto_tag_reason,
@@ -2115,7 +2147,8 @@ export function demoReanalyzeListeningErrorsFromScript(options?: {
 
     return {
       ...e,
-      audio_script: q?.audio_script ?? e.audio_script ?? null,
+      audio_url: effectiveAudioUrl,
+      audio_script: effectiveAudioScript,
       error_tags: tagged.error_tags,
       auto_tags: tagged.error_tags,
       primary_tag: tagged.primary_tag,

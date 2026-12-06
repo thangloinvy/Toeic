@@ -26,7 +26,9 @@ import {
   groupQuestionsForDisplay,
   splitReadingPassages,
 } from '../utils/questionGrouping';
-import { AudioPlayer } from './student/AudioPlayer';
+import { InlineDiagnosticAudioPlayer } from './ui/InlineDiagnosticAudioPlayer';
+import { resolveAudioUrl } from '../services/audioUrlService';
+import { isRealHttpAudioUrl } from '../utils/questionAudioResolver';
 import { HighlightVocabContainer } from './vocab/HighlightVocabContainer';
 import { QuickAddVocabDraft } from './vocab/QuickAddVocabModal';
 import { StudentProposeVocabModal } from './vocab/StudentProposeVocabModal';
@@ -417,15 +419,17 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
           )}
         </div>
 
-        {/* Audio cho Part 1–2 riêng lẻ */}
-        {item.audio_url && item.part <= 2 ? (
-          <AudioPlayer
-            audioUrl={item.audio_url}
-            replayCount={0}
-            onIncrementReplay={() => {}}
-            reviewMode
-          />
-        ) : null}
+        {/* Audio thật cho Part 1–2 riêng lẻ (cấm giọng AI tts://) */}
+        {item.part <= 2 ? (() => {
+          const resolved = resolveAudioUrl(item.audio_url);
+          return isRealHttpAudioUrl(resolved) && resolved ? (
+            <InlineDiagnosticAudioPlayer src={resolved} compact />
+          ) : (
+            <div className="rounded-lg bg-slate-50 border border-slate-200 px-3 py-2 text-xs text-slate-500">
+              Câu Listening này chưa gắn file MP3 gốc — hãy đối chiếu Audio Script sau khi kiểm tra đáp án.
+            </div>
+          );
+        })() : null}
 
         <p className="text-[1.02em] leading-relaxed font-medium text-slate-900">
           {item.question_text}
@@ -700,18 +704,22 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
           </div>
         ) : (
           <div style={{ fontSize: reviewFontPx }} className="max-w-3xl mx-auto space-y-4">
-            {/* Shared Audio cho cụm Part 3–4 */}
-            {(currentUnit.part === 3 || currentUnit.part === 4) &&
-            currentUnit.sharedAudioUrl ? (
-              <div className="bg-white border border-slate-200 rounded-xl p-4">
-                <AudioPlayer
-                  audioUrl={currentUnit.sharedAudioUrl}
-                  replayCount={0}
-                  onIncrementReplay={() => {}}
-                  reviewMode
-                />
-              </div>
-            ) : null}
+            {/* Shared Audio thật cho cụm Part 3–4 */}
+            {(currentUnit.part === 3 || currentUnit.part === 4) ? (() => {
+              const resolvedShared = resolveAudioUrl(currentUnit.sharedAudioUrl);
+              if (isRealHttpAudioUrl(resolvedShared) && resolvedShared) {
+                return (
+                  <div className="bg-white border border-slate-200 rounded-xl p-3">
+                    <InlineDiagnosticAudioPlayer src={resolvedShared} />
+                  </div>
+                );
+              }
+              return currentUnit.sharedAudioUrl ? (
+                <div className="bg-white border border-slate-200 rounded-xl px-4 py-3 text-xs text-slate-500">
+                  Đoạn hội thoại/bài nói này chưa gắn file MP3 gốc — xem Audio Script bên dưới sau khi trả lời.
+                </div>
+              ) : null;
+            })() : null}
 
             {currentUnit.questions.map((q, idx) => renderQuestionBlock(q, idx))}
           </div>

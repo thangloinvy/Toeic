@@ -113,10 +113,31 @@ export interface ScriptHighlightSpan {
   tooltip: string;
 }
 
+export type DiagnosticHypothesisLayer =
+  | 'COMPREHENSION / PRAGMATICS'
+  | 'COMPREHENSION / FORM'
+  | 'LISTENING / PROCESSING'
+  | 'PROCESS';
+
+export interface ListeningDiagnosticHypothesis {
+  rank: number;
+  layer: DiagnosticHypothesisLayer;
+  likelihood: 'highest' | 'high' | 'possible';
+  title_vi: string;
+  detail_vi: string;
+}
+
 export interface ListeningDiagnosticEvidence {
+  engine_version?: number;
   script_mode: 'full' | 'partial' | 'fallback_explanation';
   selected_option: string | null;
   correct_option: string | null;
+  stem_speech_act?: string | null;
+  selected_speech_act?: string | null;
+  is_double_trap?: boolean;
+  double_trap_label_vi?: string | null;
+  hypotheses?: ListeningDiagnosticHypothesis[];
+  remediation_tip_vi?: string | null;
   matched_trap_pairs?: Array<{ from: string; to: string; type: 'repeat' | 'phonetic' }>;
   target_speaker?: 'man' | 'woman' | null;
   selected_found_in_speaker?: 'man' | 'woman' | null;

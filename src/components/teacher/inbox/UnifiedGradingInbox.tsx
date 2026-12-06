@@ -991,6 +991,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
             questions={workspace.questions.filter(
               (q) => q.assignment_id === selectedExamSub.assignment_id
             )}
+            workspaceQuestions={workspace.questions}
             answers={workspace.submissionAnswers.filter(
               (sa) => sa.submission_id === selectedExamSub.id
             )}

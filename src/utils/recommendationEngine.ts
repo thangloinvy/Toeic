@@ -211,6 +211,30 @@ export const PRESCRIPTION_MAP: Record<ErrorTagId, PrescriptionMeta> = {
       'Với câu hỏi phủ định/đuôi, hãy bỏ qua "not" và trả lời theo sự thật: Có làm → Yes, Không làm → No.',
     studentActionKind: 'self_practice_drill',
   },
+  lc_p2_pragmatic_mismatch: {
+    weaknessTitle: 'Part 2 · Nhầm chức năng giao tiếp câu hỏi (Hỏi tình trạng vs Nhờ vả)',
+    recommendedDrillTitle: 'Drill vá lỗi: Part 2 – Khóa 3 từ đầu & Chức năng giao tiếp',
+    recommendedDrillType:
+      'Drill 10 câu Part 2 đối chiếu câu hỏi tình trạng/sở hữu ("Do you have...?", "Is there...?") với câu nhờ vả ("Can/Could you...?") để loại bẫy câu nhận lời vạn năng ("No problem", "Right away")',
+    suggestedTimeMinutes: 6,
+    teacherActionHint:
+      'Tập cho học sinh bắt chết 3 từ mở đầu câu hỏi và nhận diện bẫy "đáp án vạn năng nghe thuận tai" đặt ở (A)/(B).',
+    studentQuickTip:
+      'Câu hỏi "Do you have...?" hỏi ĐÃ CÓ hay CHƯA, không phải câu nhờ làm việc — gặp đáp án "OK, no problem / Right away" là bẫy lệch chức năng giao tiếp!',
+    studentActionKind: 'self_practice_drill',
+  },
+  lc_p2_double_trap_tense_echo: {
+    weaknessTitle: 'Part 2 · Dính bẫy kép (Sai chức năng câu lựa chọn Or + Lặp từ lệch thì)',
+    recommendedDrillTitle: 'Drill vá lỗi: Part 2 – Bắt từ nối "or" & Soi thì động từ',
+    recommendedDrillType:
+      'Drill 10 câu Part 2 chứa lựa chọn ẩn trong lời mời ("Would you like A or B?") và các đáp án lặp gốc từ ở thì quá khứ ("Yes, I liked it")',
+    suggestedTimeMinutes: 6,
+    teacherActionHint:
+      'Luyện nghe nhận diện liên từ "or" không nhấn trọng âm ở giữa câu "Would you like..." và tập loại bỏ đáp án lệch thì quá khứ + đại từ it/them.',
+    studentQuickTip:
+      'Nghe "Would you like..." nhớ chờ xem có "or" ở giữa câu không! Có "or" thì gạch thẳng mọi đáp án Yes/No, đồng thời soi bẫy lặp từ quá khứ (-ed).',
+    studentActionKind: 'self_practice_drill',
+  },
 
   // Part 3 & Part 4
   lc_p34_wrong_speaker: {

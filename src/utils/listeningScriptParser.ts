@@ -82,6 +82,8 @@ export function isPlaceholderOptionText(text?: string | null): boolean {
 export function isPlaceholderListeningQuestionText(text?: string | null): boolean {
   const clean = (text ?? '').trim();
   if (!clean) return true;
+  if (/^\[?\s*listening\s+part\s*[1-4]\s*\]?/i.test(clean)) return true;
+  if (/nghe\s+audio\s+.+chọn\s+đáp\s+án\s+đúng/i.test(clean)) return true;
   if (/^(?:question|q|câu)\s*\d{0,3}[.:)?!]*$/i.test(clean)) return true;
   if (/^part\s*[1-4]\s*(?:question|câu\s*hỏi)?[.:)?!]*$/i.test(clean)) return true;
   if (/^(?:mark your answer|select the best response|listen to the)/i.test(clean)) {
@@ -487,11 +489,12 @@ export function detectPart2PromptType(promptText: string): Part2PromptType {
     return 'tag';
   }
 
-  // 2. Choice question: "... or ...?" (not "or anything / or something")
+  // 2. Choice question: "... or ...?" (including "Would you like [A] or [B]?", "Do you prefer [A] or [B]?", "Should we [A] or [B]?")
+  // Guard against idioms like "or not?", "or anything?", "or something?", "or so?"
   if (
     /\bor\b/i.test(lower) &&
     !/\bor\s+(?:not|anything|something|so)\s*\??$/i.test(lower) &&
-    /^(?:do|does|did|is|are|was|were|will|would|should|can|could|have|has|which|would you like|would you rather|are we|should we|did you)\b/i.test(
+    /^(?:do|does|did|is|are|was|were|will|would|should|can|could|have|has|which|would you like|would you rather|do you prefer|are we|should we|did you)\b/i.test(
       lower
     )
   ) {

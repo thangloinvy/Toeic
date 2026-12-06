@@ -81,6 +81,19 @@
     break-inside: avoid;
     page-break-inside: avoid;
   }
+
+  /* Isolated A4 printing when ErrorBankReportModal triggers window.print() */
+  body.printing-error-report > #root {
+    display: none !important;
+  }
+
+  body.printing-error-report > .error-bank-print-portal {
+    display: block !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
 }
 
 /* Global Student Font Scale System (scales rem typography cleanly without altering Teacher Portal) */
