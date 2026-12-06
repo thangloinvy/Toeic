@@ -7,6 +7,7 @@ import {
   Layers,
   Sparkles,
 } from 'lucide-react';
+import { toStudentActionableTip } from '../../utils/studentCopyFormatter';
 
 export interface VocabPreviewChip {
   id: string;
@@ -22,6 +23,7 @@ interface StudentDailyReflexCardsProps {
   topWeaknessTitle?: string | null;
   onOpenSrs: () => void;
   onOpenArcade: () => void;
+  onStartQuickFive?: () => void;
   onOpenInsights: () => void;
 }
 
@@ -33,8 +35,14 @@ export const StudentDailyReflexCards: React.FC<StudentDailyReflexCardsProps> = (
   topWeaknessTitle,
   onOpenSrs,
   onOpenArcade,
+  onStartQuickFive,
   onOpenInsights,
 }) => {
+  const packSize = Math.min(5, activeErrorCount);
+  const estPackMins = Math.max(2, Math.round(packSize * 0.8));
+  const actionableTip = topWeaknessTitle
+    ? toStudentActionableTip(topWeaknessTitle)
+    : null;
   return (
     <section className="space-y-3">
       <div className="flex items-center justify-between gap-2">
@@ -142,19 +150,27 @@ export const StudentDailyReflexCards: React.FC<StudentDailyReflexCardsProps> = (
               </span>
               {activeErrorCount > 0 ? (
                 <span className="text-xs font-extrabold text-rose-700 tabular-nums">
-                  {activeErrorCount} câu
+                  {packSize} câu / ngày
                 </span>
               ) : null}
             </div>
 
             {activeErrorCount > 0 ? (
-              <div className="space-y-1">
+              <div className="space-y-1.5">
                 <p className="text-sm text-[var(--ux-ink)] font-semibold leading-snug">
-                  Còn <span className="font-extrabold text-rose-700">{activeErrorCount} câu yếu</span> cần em rèn lại để tránh lặp lỗi cũ.
+                  <span className="font-extrabold text-rose-700">
+                    Gói rèn hôm nay: {packSize} câu (~{estPackMins} phút)
+                  </span>{' '}
+                  <span className="text-xs font-medium text-[var(--ux-ink-2)]">
+                    (nhặt ưu tiên từ {activeErrorCount} câu cần củng cố)
+                  </span>
                 </p>
-                {topWeaknessTitle ? (
-                  <p className="text-xs text-[var(--ux-ink-2)] truncate">
-                    Ưu tiên #1: <span className="font-semibold text-[var(--ux-ink)]">{topWeaknessTitle}</span>
+                {actionableTip ? (
+                  <p
+                    title={actionableTip}
+                    className="text-xs text-[var(--ux-ink-2)] line-clamp-2 leading-relaxed"
+                  >
+                    {actionableTip}
                   </p>
                 ) : null}
               </div>
@@ -176,16 +192,26 @@ export const StudentDailyReflexCards: React.FC<StudentDailyReflexCardsProps> = (
             )}
           </div>
 
-          <div className="flex items-center justify-between pt-1 border-t border-[var(--ux-line)]">
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[var(--ux-line)]">
             {activeErrorCount > 0 ? (
-              <button
-                type="button"
-                onClick={onOpenInsights}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#16151B] hover:bg-slate-800 text-white text-xs font-bold transition-colors"
-              >
-                <span>Luyện lại ngay</span>
-                <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={onStartQuickFive ?? onOpenInsights}
+                  data-testid="quick-5-drill-btn"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#16151B] hover:bg-slate-800 text-white text-xs font-bold transition-colors"
+                >
+                  <span>Rèn nhanh {packSize} câu</span>
+                  <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  onClick={onOpenInsights}
+                  className="text-xs font-semibold text-[var(--ux-ink-2)] hover:text-[var(--ux-accent)] transition-colors"
+                >
+                  Xem tất cả ({activeErrorCount})
+                </button>
+              </>
             ) : (
               <button
                 type="button"

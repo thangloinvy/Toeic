@@ -42,6 +42,8 @@ interface SelfPracticeDrillProps {
   studentId?: string;
   studentName?: string;
   isPreviewMode?: boolean;
+  remainingErrorCount?: number;
+  onPracticeNextBatch?: () => void;
   onBackToRecommendations: () => void;
   onAttemptRecorded?: (
     errorBankId: string,
@@ -63,6 +65,8 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
   studentId,
   studentName,
   isPreviewMode = false,
+  remainingErrorCount = 0,
+  onPracticeNextBatch,
   onBackToRecommendations,
   onAttemptRecorded,
   onVocabProposed,
@@ -86,6 +90,16 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
       return 'md';
     }
   });
+  useEffect(() => {
+    setPracticeItems(items);
+    setUnitIdx(0);
+    setSelectedMap({});
+    setCheckedMap({});
+    setExplainOpenMap({});
+    setActiveEvidenceQId(null);
+    setShowSummary(false);
+  }, [items]);
+
   const reviewFontPx =
     reviewFont === 'sm' ? '16px' : reviewFont === 'lg' ? '20px' : '18px';
   const changeReviewFont = (k: 'sm' | 'md' | 'lg') => {
@@ -268,6 +282,17 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
             >
               <RotateCcw className="w-4 h-4" />
               <span>Luyện lại {stillWrongItems.length} câu vẫn còn sai</span>
+            </button>
+          ) : null}
+
+          {remainingErrorCount > 0 && onPracticeNextBatch ? (
+            <button
+              type="button"
+              onClick={onPracticeNextBatch}
+              className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-sm font-extrabold shadow-xs"
+            >
+              <Sparkles className="w-4 h-4" />
+              <span>⚡ Làm thêm {Math.min(5, remainingErrorCount)} câu nữa</span>
             </button>
           ) : null}
 

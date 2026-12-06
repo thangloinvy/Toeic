@@ -61,6 +61,7 @@ import {
   VocabBulkImportResult,
   VocabCardRecord,
   WorkspaceSnapshot,
+  isReadingFeedbackModule,
 } from '../../types';
 import { DraftQuestionInput, EditableQuestionDraft } from '../../utils/bulkParser';
 import { AnalyzedAnswerRow } from '../../utils/reporting';
@@ -811,7 +812,7 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
           }))}
           onOpenFollowupQuestion={(receipt) => {
             handleClearGlobalFilters();
-            if (receipt.module_type === 'reading' && receipt.container_id && receipt.section_key) {
+            if (isReadingFeedbackModule(receipt.module_type) && receipt.container_id && receipt.section_key) {
               setReadingFocusTarget({
                 studentId: receipt.student_id,
                 bookId: receipt.container_id,

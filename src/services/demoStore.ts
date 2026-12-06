@@ -1202,8 +1202,32 @@ export function demoGetStudentReadingBooks(
   const allSections = snap.readingSections ?? [];
 
   return books.map((book) => {
-    const bSections = allSections.filter((s) => s.book_id === book.id);
+    const bSections = allSections
+      .filter((s) => s.book_id === book.id)
+      .sort((a, b) => a.sort_order - b.sort_order);
     const bSubs = allSubs.filter((sub) => sub.book_id === book.id);
+    const completedSet = new Set(
+      bSubs
+        .filter((sub) => sub.status === 'submitted' || sub.status === 'reviewed')
+        .map((sub) => sub.section_id)
+    );
+    const nextIdxRaw = bSections.findIndex((s) => !completedSet.has(s.id));
+    const nextSec = nextIdxRaw >= 0 ? bSections[nextIdxRaw] : null;
+    const sectionTitlesById: Record<string, string> = {};
+    bSections.forEach((s) => {
+      sectionTitlesById[s.id] = s.title;
+    });
+    const teacherNotesBySubId: NonNullable<
+      StudentReadingBookSummary['teacher_notes_by_submission_id']
+    > = {};
+    bSubs.forEach((sub) => {
+      teacherNotesBySubId[sub.id] = {
+        section_id: sub.section_id,
+        section_title: sectionTitlesById[sub.section_id] ?? '',
+        teacher_feedback: sub.teacher_feedback ?? null,
+        teacher_item_notes: (sub.teacher_item_notes ?? null) as Record<string, unknown> | null,
+      };
+    });
     const redoSubs = bSubs.filter((sub) => isSubmissionRedoPendingForStudent(sub));
     const redoTitles = redoSubs
       .map((rs) => bSections.find((s) => s.id === rs.section_id)?.title)
@@ -1221,6 +1245,10 @@ export function demoGetStudentReadingBooks(
       redo_sections: redoSubs.length,
       redo_section_titles: redoTitles,
       latest_teacher_note: latestRedoNote,
+      next_section_index: nextIdxRaw >= 0 ? nextIdxRaw + 1 : null,
+      next_section_title: nextSec?.title ?? null,
+      section_titles_by_id: sectionTitlesById,
+      teacher_notes_by_submission_id: teacherNotesBySubId,
       section_progress: bSubs.map((sub) => ({
         section_id: sub.section_id,
         status: sub.status,

@@ -1,5 +1,6 @@
 import type {
   AssignmentTrack,
+  AssignmentType,
   ClassroomProgressStatus,
   ErrorRedoTaskRecord,
   SpeedReadingAttemptRecord,
@@ -11,6 +12,10 @@ import type {
   StudentStructureClinicItem,
   StudentWritingHubTaskItem,
 } from '../types';
+import {
+  cleanStudentTaskTitle,
+  parsePedagogicalTaskOrder,
+} from './studentCopyFormatter';
 
 export type UnifiedStudentTaskKind =
   | 'error_redo'
@@ -35,9 +40,22 @@ export interface UnifiedStudentTask {
   scoreLabel: string | null;
   actionLabel: string;
   examCode?: string;
+  rawCode?: string;
+  assignmentType?: AssignmentType;
+  sourceTag?: string | null;
   targetId?: string;
   questionCount?: number;
   timeLimitMinutes?: number;
+  estimatedMinutes?: number;
+  readingProgress?: {
+    bookId: string;
+    completed: number;
+    total: number;
+    pct: number;
+    nextSectionIndex: number | null;
+    nextSectionTitle: string | null;
+    reviewedCount: number;
+  };
 }
 
 export interface UnifiedStudentTasksSummary {
@@ -170,11 +188,15 @@ export function buildUnifiedStudentTasks(params: {
     if ((a.status ?? 'published') !== 'published') continue;
     const status = getHubAssignmentProgressStatus(a);
     const sub = a.latest_submission;
+    const cleaned = cleanStudentTaskTitle(a.title, a.code);
+    const estMins = Math.max(2, Number(a.time_limit_minutes || 10));
     tasks.push({
       id: `exam-${a.id}`,
       kind: 'exam',
-      title: a.title,
-      subtitle: `Mã đề ${a.code} · ${a.question_count} câu · ${a.time_limit_minutes} phút`,
+      title: cleaned.title,
+      subtitle: `${a.question_count} câu · Khoảng ${estMins} phút${
+        cleaned.sourceTag ? ` · ${cleaned.sourceTag}` : ''
+      }`,
       track: (a.track ?? 'toeic') as AssignmentTrack,
       status,
       dueAt: a.due_at ?? null,
@@ -189,9 +211,13 @@ export function buildUnifiedStudentTasks(params: {
             ? 'Làm bài ngay'
             : 'Làm lại / Xem bài',
       examCode: a.code,
+      rawCode: a.code,
+      assignmentType: a.type,
+      sourceTag: cleaned.sourceTag,
       targetId: a.id,
       questionCount: a.question_count,
       timeLimitMinutes: a.time_limit_minutes,
+      estimatedMinutes: estMins,
     });
   }
 
@@ -337,21 +363,32 @@ export function buildUnifiedStudentTasks(params: {
     if (rb.total_sections <= 0) continue;
     const hasRedo = (rb.redo_sections ?? 0) > 0;
     const isDone = !hasRedo && rb.completed_sections >= rb.total_sections;
+    const pct =
+      rb.total_sections > 0
+        ? Math.min(100, Math.round((rb.completed_sections / rb.total_sections) * 100))
+        : 0;
     const status: ClassroomProgressStatus = hasRedo
       ? 'needs_redo'
       : isDone
         ? 'completed'
         : 'not_started';
-    const redoSubtitle =
+
+    const subtitle =
       hasRedo && (rb.redo_section_titles?.length ?? 0) > 0
         ? `Cần sửa lại: ${rb.redo_section_titles?.join(', ')}`
-        : `Đọc mở rộng · Đã xong ${rb.completed_sections}/${rb.total_sections} mục`;
+        : rb.completed_sections > 0 && !isDone
+          ? rb.next_section_title
+            ? `Tiếp theo: Mục ${rb.next_section_index ?? rb.completed_sections + 1} · ${rb.next_section_title}`
+            : `Đã hoàn thành ${rb.completed_sections}/${rb.total_sections} mục`
+          : rb.next_section_title
+            ? `Bắt đầu: Mục 1 · ${rb.next_section_title}`
+            : `Sách gồm ${rb.total_sections} mục đọc hiểu`;
 
     tasks.push({
       id: `reading-${rb.book.id}`,
       kind: 'reading',
       title: rb.book.title,
-      subtitle: redoSubtitle,
+      subtitle,
       track: 'ielts',
       status,
       dueAt: null,
@@ -362,7 +399,7 @@ export function buildUnifiedStudentTasks(params: {
         : null,
       scoreLabel: hasRedo
         ? `${rb.redo_sections} mục cần sửa`
-        : rb.reviewed_sections > 0
+        : isDone && rb.reviewed_sections > 0
           ? `GV đã nhận xét ${rb.reviewed_sections} mục`
           : null,
       actionLabel: hasRedo
@@ -370,25 +407,70 @@ export function buildUnifiedStudentTasks(params: {
         : isDone
           ? 'Xem lại sách đã đọc'
           : rb.completed_sections > 0
-            ? 'Tiếp tục làm bài đọc'
+            ? rb.next_section_index
+              ? `Đọc tiếp Mục ${rb.next_section_index}`
+              : 'Đọc tiếp'
             : 'Mở sách bắt đầu học',
       targetId: rb.book.id,
+      estimatedMinutes: 15,
+      readingProgress: {
+        bookId: rb.book.id,
+        completed: rb.completed_sections,
+        total: rb.total_sections,
+        pct,
+        nextSectionIndex: rb.next_section_index ?? null,
+        nextSectionTitle: rb.next_section_title ?? null,
+        reviewedCount: rb.reviewed_sections,
+      },
     });
   }
 
-  // Sort cleanly: needs_redo -> not_started (dueAt asc) -> submitted_pending -> completed
+  // Sort cleanly:
+  // 1) Status rank (needs_redo -> not_started -> submitted_pending -> completed)
+  // 2) Within todo items: Targeted Redo / Listening Redo first; Urgent deadlines (<48h or overdue) next;
+  //    then Pedagogical session order (Session asc -> Practice/Drill BEFORE Exit/MiniTest -> Seq asc)
   const statusRank: Record<ClassroomProgressStatus, number> = {
     needs_redo: 0,
     not_started: 1,
     submitted_pending: 2,
     completed: 3,
   };
+  const soonCutoff = nowMs + 48 * 3600 * 1000;
+  const isUrgentTask = (t: UnifiedStudentTask): boolean => {
+    if (t.isOverdue) return true;
+    if (!t.dueAt) return false;
+    const ms = new Date(t.dueAt).getTime();
+    return !Number.isNaN(ms) && ms <= soonCutoff;
+  };
+
   tasks.sort((a, b) => {
     const rDiff = statusRank[a.status] - statusRank[b.status];
     if (rDiff !== 0) return rDiff;
-    const aIsLr = a.kind === 'listening_redo' || a.kind === 'error_redo' ? 0 : 1;
-    const bIsLr = b.kind === 'listening_redo' || b.kind === 'error_redo' ? 0 : 1;
-    if (aIsLr !== bIsLr) return aIsLr - bIsLr;
+
+    const aIsRedoType = a.kind === 'listening_redo' || a.kind === 'error_redo' ? 0 : 1;
+    const bIsRedoType = b.kind === 'listening_redo' || b.kind === 'error_redo' ? 0 : 1;
+    if (aIsRedoType !== bIsRedoType) return aIsRedoType - bIsRedoType;
+
+    const aUrgent = isUrgentTask(a) ? 0 : 1;
+    const bUrgent = isUrgentTask(b) ? 0 : 1;
+    if (aUrgent !== bUrgent) return aUrgent - bUrgent;
+
+    const oa = parsePedagogicalTaskOrder(a.title, a.rawCode ?? a.examCode, a.assignmentType);
+    const ob = parsePedagogicalTaskOrder(b.title, b.rawCode ?? b.examCode, b.assignmentType);
+
+    if (oa.sessionNum !== ob.sessionNum) {
+      return oa.sessionNum - ob.sessionNum;
+    }
+
+    // Practice/Drills MUST precede Exit/MiniTests in the same session!
+    if (oa.isExitTest !== ob.isExitTest) {
+      return oa.isExitTest ? 1 : -1;
+    }
+
+    if (oa.seqNum !== ob.seqNum) {
+      return oa.seqNum - ob.seqNum;
+    }
+
     if (a.dueAt && b.dueAt) return a.dueAt.localeCompare(b.dueAt);
     if (a.dueAt) return -1;
     if (b.dueAt) return 1;

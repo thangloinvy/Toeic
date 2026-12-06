@@ -251,6 +251,18 @@ export interface StudentReadingBookSummary {
   redo_sections?: number;
   redo_section_titles?: string[];
   latest_teacher_note?: string | null;
+  next_section_index?: number | null;
+  next_section_title?: string | null;
+  section_titles_by_id?: Record<string, string>;
+  teacher_notes_by_submission_id?: Record<
+    string,
+    {
+      section_id: string;
+      section_title: string;
+      teacher_feedback?: string | null;
+      teacher_item_notes?: Record<string, unknown> | null;
+    }
+  >;
   section_progress: Array<{
     section_id: string;
     status: ReadingSubmissionStatus;

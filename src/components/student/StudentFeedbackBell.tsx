@@ -32,6 +32,7 @@ const MODULE_ICON: Record<
   React.ComponentType<{ className?: string }>
 > = {
   reading: BookOpen,
+  extensive_reading: BookOpen,
   exam: ClipboardCheck,
   writing: PenTool,
   structure_clinic: Stethoscope,
@@ -42,6 +43,7 @@ const MODULE_ICON: Record<
 
 const MODULE_LABEL: Record<FeedbackNotificationModuleType, string> = {
   reading: 'Đọc mở rộng',
+  extensive_reading: 'Đọc mở rộng',
   exam: 'Đề thi / BTVN',
   writing: 'IELTS Writing',
   structure_clinic: 'Phòng khám Cấu trúc',

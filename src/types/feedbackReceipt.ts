@@ -1,11 +1,16 @@
 export type FeedbackNotificationModuleType =
   | 'reading'
+  | 'extensive_reading'
   | 'exam'
   | 'writing'
   | 'structure_clinic'
   | 'speaking'
   | 'issue_report'
   | 'error_redo';
+
+export function isReadingFeedbackModule(moduleType: string | null | undefined): boolean {
+  return moduleType === 'reading' || moduleType === 'extensive_reading';
+}
 
 export type StudentFeedbackReaction = 'understood' | 'has_question';
 

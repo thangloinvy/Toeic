@@ -11,7 +11,7 @@ create table if not exists public.student_feedback_notifications (
   teacher_id uuid default auth.uid(),
   student_id uuid not null references public.students(id) on delete cascade,
   module_type text not null
-    check (module_type in ('reading', 'exam', 'writing', 'structure_clinic', 'speaking', 'issue_report', 'error_redo')),
+    check (module_type in ('reading', 'extensive_reading', 'exam', 'writing', 'structure_clinic', 'speaking', 'issue_report', 'error_redo')),
   source_id text not null,
   container_id text null,
   section_key text null,

@@ -37,6 +37,7 @@ import {
   StudentFeedbackNotificationRecord,
   VocabCardRecord,
   WorkspaceSnapshot,
+  isReadingFeedbackModule,
 } from '../../../types';
 import type { ClassroomProgressStatus, TeacherTab } from '../../../types';
 import { dataService } from '../../../services/dataService';
@@ -513,7 +514,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
           if (r.student_id !== item.studentId) return false;
           if (item.skill === 'reading') {
             return (
-              r.module_type === 'reading' &&
+              isReadingFeedbackModule(r.module_type) &&
               (r.source_id === item.readingSubmission?.id ||
                 r.source_id === item.rawSubmissionId ||
                 (item.readingSection && r.section_key === item.readingSection.id))

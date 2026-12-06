@@ -45,7 +45,9 @@ import { listeningRedoService } from '../../services/modules/listeningRedoServic
 import { errorRedoService } from '../../services/modules/errorRedoService';
 import { feedbackReceiptService } from '../../services/modules/feedbackReceiptService';
 import {
-  ASSIGNMENT_TYPE_LABELS,
+  extractReadingFeedbackPreview,
+} from '../../services/modules/feedbackReceiptService';
+import {
   AssignmentTrack,
   ErrorBankRecord,
   ErrorRedoTaskRecord,
@@ -69,7 +71,15 @@ import {
   VocabCardRecord,
   VocabGameSessionRecord,
   getClassColorOption,
+  isReadingFeedbackModule,
 } from '../../types';
+import {
+  STUDENT_ASSIGNMENT_TYPE_META,
+  cleanStudentTaskTitle,
+  formatChartAxisLabel,
+  isGenericFeedbackPlaceholder,
+  toStudentActionableTip,
+} from '../../utils/studentCopyFormatter';
 import {
   buildUnifiedStudentTasks,
   UnifiedStudentTask,
@@ -394,6 +404,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     title: string;
     subtitle?: string;
     items: ErrorBankRecord[];
+    batchEndIndex?: number;
   } | null>(null);
 
   // Unified 6-module payloads
@@ -747,7 +758,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
 
   const handleOpenFeedbackNotification = useCallback(
     (notif: StudentFeedbackNotificationRecord) => {
-      if (notif.module_type === 'reading') {
+      if (isReadingFeedbackModule(notif.module_type)) {
         if (notif.container_id) {
           setReadingFocusBookId(notif.container_id);
         }
@@ -1157,21 +1168,44 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   }, [hubData, activeTracks, hasToeicTrack, currentTotalScore]);
 
   const practiceRecentBars: LucianBentoMiniBar[] = useMemo(() => {
-    const bars: LucianBentoMiniBar[] = [];
-    for (const a of publishedAssignments) {
-      const s = a.latest_submission;
-      if (!s || !s.score_total) continue;
+    const completedList = publishedAssignments
+      .filter((a) => a.latest_submission && a.latest_submission.score_total > 0)
+      .sort((a, b) =>
+        (a.latest_submission?.submitted_at ?? '').localeCompare(
+          b.latest_submission?.submitted_at ?? ''
+        )
+      )
+      .slice(-6);
+
+    const rawDates = completedList.map((a) =>
+      formatChartAxisLabel(a.title, a.code, a.latest_submission?.submitted_at)
+    );
+    const dateCounts = new Map<string, number>();
+    rawDates.forEach((d) => dateCounts.set(d, (dateCounts.get(d) ?? 0) + 1));
+
+    return completedList.map((a, idx) => {
+      const s = a.latest_submission!;
       const pct = Math.round((s.score_correct / s.score_total) * 100);
-      bars.push({
-        label: a.code,
+      const cleaned = cleanStudentTaskTitle(a.title, a.code);
+      const dateStr = rawDates[idx];
+      const skillShort = formatChartAxisLabel(cleaned.title, a.code, null);
+      const axisLabel =
+        (dateCounts.get(dateStr) ?? 0) > 1 && skillShort !== dateStr
+          ? skillShort
+          : dateStr;
+      const fullDate = s.submitted_at
+        ? new Date(s.submitted_at).toLocaleDateString('vi-VN')
+        : '';
+
+      return {
+        label: axisLabel,
         value: pct,
         max: 100,
         display: `${pct}%`,
-        tooltip: `${a.title} (${a.code}) · Đúng ${s.score_correct}/${s.score_total} câu (${pct}%)`,
-      });
-      if (bars.length >= 6) break;
-    }
-    return bars;
+        isLatest: idx === completedList.length - 1,
+        tooltip: `${cleaned.title} · Đúng ${s.score_correct}/${s.score_total} câu (${pct}%)${fullDate ? ` · ${fullDate}` : ''}`,
+      };
+    });
   }, [publishedAssignments]);
 
   const speedWpmBars: LucianBentoMiniBar[] = useMemo(() => {
@@ -1236,239 +1270,355 @@ export const StudentHub: React.FC<StudentHubProps> = ({
       });
   }, [unifiedSummary.tasks, trackFilter, kanbanOverrides, handleOpenUnifiedTask]);
 
-  const feedbackTimelineItems: LucianTimelineItem<
-    'all' | 'redo' | 'exam' | 'writing' | 'speaking'
-  >[] = useMemo(() => {
-    const items: Array<
-      LucianTimelineItem<'all' | 'redo' | 'exam' | 'writing' | 'speaking'> & {
+  const { writtenFeedbackItems, collapsedAutoGradedItems, unreadWrittenCount } =
+    useMemo(() => {
+      type TimelineRow = LucianTimelineItem<
+        'all' | 'redo' | 'exam' | 'writing' | 'speaking'
+      > & {
         sortIso: string;
-      }
-    > = [];
+        isUnread?: boolean;
+      };
 
-    // 0. 2-way Teacher Feedback Notifications (Reading, Writing, Clinic, Speaking, Exam, Issue)
-    for (const n of feedbackNotifications) {
-      const isUnread = !n.seen_at;
-      const cats: Array<'all' | 'redo' | 'exam' | 'writing' | 'speaking'> =
-        n.module_type === 'writing' || n.module_type === 'structure_clinic'
-          ? n.requires_redo
-            ? ['writing', 'redo']
-            : ['writing']
-          : n.module_type === 'speaking'
+      const written: TimelineRow[] = [];
+      const autoCollapsed: TimelineRow[] = [];
+
+      // Helper to resolve real Reading book/section title & actual written teacher comment
+      const resolveReadingNotificationMeta = (
+        n: StudentFeedbackNotificationRecord
+      ): { title: string; subtitle: string; realQuote: string | null } => {
+        const matchedBook =
+          readingBooks.find((b) => b.book.id === n.container_id) ??
+          readingBooks.find(
+            (b) =>
+              Boolean(b.teacher_notes_by_submission_id?.[n.source_id]) ||
+              Boolean(
+                n.section_key && b.section_titles_by_id?.[n.section_key]
+              )
+          ) ??
+          null;
+
+        const subNotes = matchedBook?.teacher_notes_by_submission_id?.[n.source_id];
+        const bookName =
+          matchedBook?.book.title ||
+          (n.title.includes('·') ? n.title.split('·')[0].trim() : n.title);
+        const secTitle =
+          subNotes?.section_title ||
+          (n.section_key
+            ? matchedBook?.section_titles_by_id?.[n.section_key]
+            : undefined) ||
+          (n.title.includes('·') ? n.title.split('·').slice(1).join('·').trim() : '');
+
+        let quote = n.summary_preview?.trim() || '';
+        if (isGenericFeedbackPlaceholder(quote)) {
+          const extracted = subNotes
+            ? extractReadingFeedbackPreview(
+                subNotes.teacher_feedback,
+                subNotes.teacher_item_notes
+              )
+            : '';
+          quote = extracted || matchedBook?.latest_teacher_note?.trim() || '';
+        }
+
+        const displayTitle = secTitle ? `${bookName} · ${secTitle}` : bookName;
+        const displaySubtitle = secTitle
+          ? `📖 Đọc mở rộng · ${bookName} (${secTitle})`
+          : `📖 Đọc mở rộng · ${bookName}`;
+
+        return {
+          title: displayTitle,
+          subtitle: displaySubtitle,
+          realQuote: quote || null,
+        };
+      };
+
+      // 0. 2-way Teacher Feedback Notifications (Reading / Extensive Reading, Writing, Clinic, Speaking, Exam, Issue)
+      for (const n of feedbackNotifications) {
+        const isUnread = !n.seen_at;
+        const cats: Array<'all' | 'redo' | 'exam' | 'writing' | 'speaking'> =
+          n.module_type === 'writing' || n.module_type === 'structure_clinic'
             ? n.requires_redo
-              ? ['speaking', 'redo']
-              : ['speaking']
-            : n.module_type === 'exam' || n.module_type === 'error_redo'
+              ? ['writing', 'redo']
+              : ['writing']
+            : n.module_type === 'speaking'
               ? n.requires_redo
-                ? ['exam', 'redo']
-                : ['exam']
-              : n.requires_redo
-                ? ['all', 'redo']
-                : ['all'];
+                ? ['speaking', 'redo']
+                : ['speaking']
+              : n.module_type === 'exam' || n.module_type === 'error_redo'
+                ? n.requires_redo
+                  ? ['exam', 'redo']
+                  : ['exam']
+                : n.requires_redo
+                  ? ['all', 'redo']
+                  : ['all'];
 
-      const moduleSubtitle =
-        n.module_type === 'reading'
-          ? 'Đọc mở rộng'
-          : n.module_type === 'writing'
-            ? 'IELTS Writing'
-            : n.module_type === 'structure_clinic'
-              ? 'Phòng khám Cấu trúc'
-              : n.module_type === 'speaking'
-                ? 'Speaking'
-                : n.module_type === 'error_redo'
-                  ? 'Làm lại câu yếu'
-                  : n.module_type === 'issue_report'
-                    ? 'Phản hồi báo lỗi'
-                    : 'Bài thi / BTVN';
+        let cleanTitle = n.title;
+        let moduleSubtitle = '💬 Phản hồi từ Thầy/Cô';
+        let noteText: string | null = n.summary_preview || null;
 
-      items.push({
-        id: `tl-notif-${n.id}`,
-        categories: cats,
-        title: n.title,
-        subtitle: moduleSubtitle,
-        timestamp: new Date(n.sent_at).toLocaleDateString('vi-VN'),
-        badge: isUnread
-          ? '💬 Mới chưa xem'
-          : n.student_reaction === 'understood'
-            ? '✓ Đã hiểu'
-            : n.student_reaction === 'has_question'
-              ? '❓ Đã hỏi thêm'
-              : 'Đã xem',
-        badgeClass: isUnread
-          ? 'bg-violet-600 border-violet-600 text-white'
-          : n.student_reaction === 'understood'
-            ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-            : 'bg-white border-slate-200 text-slate-600',
-        isNew: isUnread,
-        note: n.summary_preview || null,
-        actionLabel: 'Mở xem ngay',
-        onAction: () => handleOpenFeedbackNotification(n),
-        sortIso: n.sent_at,
-      });
-    }
+        if (isReadingFeedbackModule(n.module_type)) {
+          const resolved = resolveReadingNotificationMeta(n);
+          cleanTitle = resolved.title;
+          moduleSubtitle = resolved.subtitle;
+          noteText = resolved.realQuote;
+        } else if (n.module_type === 'writing') {
+          moduleSubtitle = '✍️ IELTS Writing';
+        } else if (n.module_type === 'structure_clinic') {
+          moduleSubtitle = '🩺 Phòng khám Cấu trúc';
+        } else if (n.module_type === 'speaking') {
+          moduleSubtitle = '🎙️ Speaking';
+        } else if (n.module_type === 'error_redo') {
+          moduleSubtitle = '↺ Làm lại câu yếu';
+        } else if (n.module_type === 'issue_report') {
+          moduleSubtitle = '🚩 Phản hồi báo lỗi';
+        } else {
+          cleanTitle = cleanStudentTaskTitle(n.title).title;
+          moduleSubtitle = '📝 Bài tập / Đề thi';
+        }
 
-    for (const a of publishedAssignments) {
-      const sub = a.latest_submission;
-      if (!sub) continue;
-      const isRedo = sub.status === 'needs_redo';
-      items.push({
-        id: `tl-exam-${a.id}`,
-        categories: isRedo ? ['exam', 'redo'] : ['exam'],
-        title: a.title,
-        subtitle: `Đề ${a.code} · Đúng ${sub.score_correct}/${sub.score_total} câu`,
-        timestamp: new Date(sub.submitted_at).toLocaleDateString('vi-VN'),
-        badge: isRedo ? 'Cần sửa Redo' : sub.status === 'reviewed' ? 'GV đã duyệt' : 'Đã nộp',
-        badgeClass: isRedo
-          ? 'bg-rose-50 border-rose-200 text-rose-800'
-          : 'bg-emerald-50 border-emerald-200 text-emerald-800',
-        isNew: isRedo,
-        note: sub.redo_note || null,
-        actionLabel: isRedo ? 'Làm lại ngay' : 'Xem lại',
-        onAction: () => onOpenExam(a.code, { preview: isPreviewMode }),
-        sortIso: sub.submitted_at,
-      });
-    }
+        written.push({
+          id: `tl-notif-${n.id}`,
+          categories: cats,
+          title: cleanTitle,
+          subtitle: moduleSubtitle,
+          timestamp: new Date(n.sent_at).toLocaleDateString('vi-VN'),
+          badge: isUnread
+            ? '💬 Mới chưa xem'
+            : n.student_reaction === 'understood'
+              ? '✓ Đã hiểu'
+              : n.student_reaction === 'has_question'
+                ? '❓ Đã hỏi thêm'
+                : 'Đã xem',
+          badgeClass: isUnread
+            ? 'bg-violet-600 border-violet-600 text-white'
+            : n.student_reaction === 'understood'
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+              : 'bg-white border-slate-200 text-slate-600',
+          isNew: isUnread,
+          isUnread,
+          note: noteText,
+          actionLabel: 'Mở xem ngay',
+          onAction: () => handleOpenFeedbackNotification(n),
+          sortIso: n.sent_at,
+        });
+      }
 
-    for (const w of writingTasks) {
-      const sub = w.submission;
-      if (!sub) continue;
-      const isRedo = sub.workflow_status === 'needs_redo';
-      const band = sub.criteria_scores?.overall_band;
-      items.push({
-        id: `tl-writing-${w.id}`,
-        categories: isRedo ? ['writing', 'redo'] : ['writing'],
-        title: w.title,
-        subtitle:
-          typeof band === 'number'
-            ? `IELTS Writing · Band ${band.toFixed(1)}`
-            : 'IELTS Writing',
-        timestamp: new Date(sub.updated_at).toLocaleDateString('vi-VN'),
-        badge: isRedo ? 'Viết lại Bản 2' : PROGRESS_STATUS_META[sub.workflow_status].shortLabel,
-        badgeClass: PROGRESS_STATUS_META[sub.workflow_status].badgeClass,
-        isNew: isRedo,
-        note: sub.teacher_overall_feedback || null,
-        actionLabel: 'Mở Writing',
-        onAction: () => {
-          setWritingInitialSection('essays');
-          setActiveTab('writing');
-        },
-        sortIso: sub.updated_at,
-      });
-    }
+      const notifExamSubIds = new Set(
+        feedbackNotifications
+          .filter((n) => n.module_type === 'exam')
+          .map((n) => n.source_id)
+      );
 
-    for (const sc of structureClinics) {
-      const sub = sc.submission;
-      if (!sub) continue;
-      const isRedo = sub.workflow_status === 'needs_redo';
-      items.push({
-        id: `tl-clinic-${sc.id}`,
-        categories: isRedo ? ['writing', 'redo'] : ['writing'],
-        title: sc.title,
-        subtitle: `Phòng khám Cấu trúc · ${sc.target_structure}`,
-        timestamp: new Date(sub.updated_at).toLocaleDateString('vi-VN'),
-        badge: PROGRESS_STATUS_META[sub.workflow_status].shortLabel,
-        badgeClass: PROGRESS_STATUS_META[sub.workflow_status].badgeClass,
-        isNew: isRedo,
-        note: sub.teacher_feedback || null,
-        actionLabel: 'Mở Clinic',
-        onAction: () => {
-          setWritingInitialSection('clinic');
-          setWritingInitialClinicId(sc.id);
-          setActiveTab('writing');
-        },
-        sortIso: sub.updated_at,
-      });
-    }
+      for (const a of publishedAssignments) {
+        const sub = a.latest_submission;
+        if (!sub || notifExamSubIds.has(sub.id)) continue;
+        const isRedo = sub.status === 'needs_redo';
+        const cleaned = cleanStudentTaskTitle(a.title, a.code);
+        const teacherWritten = (sub.redo_note || '').trim();
 
-    for (const sp of speakingTasks) {
-      const sub = sp.submission;
-      if (!sub) continue;
-      const isRedo = sub.workflow_status === 'needs_redo';
-      items.push({
-        id: `tl-speaking-${sp.id}`,
-        categories: isRedo ? ['speaking', 'redo'] : ['speaking'],
-        title: sp.title,
-        subtitle: `Speaking & Shadowing (${sub.timestamp_notes?.length ?? 0} mốc góp ý)`,
-        timestamp: new Date(sub.updated_at).toLocaleDateString('vi-VN'),
-        badge: PROGRESS_STATUS_META[sub.workflow_status].shortLabel,
-        badgeClass: PROGRESS_STATUS_META[sub.workflow_status].badgeClass,
-        isNew: isRedo,
-        note: sub.teacher_overall_feedback || null,
-        actionLabel: 'Nghe góp ý',
-        onAction: () => setActiveTab('speaking'),
-        sortIso: sub.updated_at,
-      });
-    }
+        const row: TimelineRow = {
+          id: `tl-exam-${a.id}`,
+          categories: isRedo ? ['exam', 'redo'] : ['exam'],
+          title: cleaned.title,
+          subtitle: `Đúng ${sub.score_correct}/${sub.score_total} câu`,
+          timestamp: new Date(sub.submitted_at).toLocaleDateString('vi-VN'),
+          badge: isRedo ? 'Cần sửa lại' : sub.status === 'reviewed' ? 'GV đã duyệt' : 'Đã nộp',
+          badgeClass: isRedo
+            ? 'bg-rose-50 border-rose-200 text-rose-800'
+            : 'bg-emerald-50 border-emerald-200 text-emerald-800',
+          isNew: isRedo,
+          note: teacherWritten || null,
+          actionLabel: isRedo ? 'Làm lại ngay' : 'Xem lại',
+          onAction: () => onOpenExam(a.code, { preview: isPreviewMode }),
+          sortIso: sub.submitted_at,
+        };
 
-    for (const r of studentIssueReports) {
-      const hasTeacherAction = r.status !== 'open' || Boolean(r.teacher_reply?.trim());
-      if (!hasTeacherAction) continue;
-      const categories: ('all' | 'redo' | 'exam' | 'writing' | 'speaking')[] =
-        r.module_type === 'writing' || r.module_type === 'structure_clinic'
-          ? ['writing']
-          : r.module_type === 'speaking'
-            ? ['speaking']
-            : r.module_type === 'exam' || r.module_type === 'weakness_drill'
-              ? ['exam']
-              : ['all'];
-      const sortIso = r.resolved_at ?? r.created_at;
-      items.push({
-        id: `tl-issue-${r.id}`,
-        categories,
-        title: `Phản hồi báo lỗi · ${r.container_title}`,
-        subtitle: `${ISSUE_MODULE_LABELS[r.module_type]} · ${r.item_label}`,
-        timestamp: new Date(sortIso).toLocaleDateString('vi-VN'),
-        badge:
-          r.status === 'resolved'
-            ? 'Thầy/Cô đã xử lý'
-            : r.status === 'dismissed'
-              ? 'Đã xem'
-              : 'Có phản hồi',
-        badgeClass:
-          r.status === 'resolved'
-            ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-            : 'bg-indigo-50 border-indigo-200 text-indigo-800',
-        isNew: r.status === 'resolved',
-        note: r.teacher_reply || 'Thầy/Cô đã kiểm tra và xử lý câu hỏi em báo lỗi.',
-        actionLabel: 'Mở xem',
-        onAction: () => {
-          if (r.module_type === 'structure_clinic') {
-            setWritingInitialSection('clinic');
-            setActiveTab('writing');
-          } else if (r.module_type === 'writing') {
+        if (isRedo || Boolean(teacherWritten)) {
+          written.push(row);
+        } else {
+          autoCollapsed.push(row);
+        }
+      }
+
+      for (const w of writingTasks) {
+        const sub = w.submission;
+        if (!sub) continue;
+        if (feedbackNotifications.some((n) => n.module_type === 'writing' && n.source_id === sub.id)) {
+          continue;
+        }
+        const isRedo = sub.workflow_status === 'needs_redo';
+        const hasWritten = Boolean(sub.teacher_overall_feedback?.trim());
+        if (!isRedo && !hasWritten) continue;
+        const band = sub.criteria_scores?.overall_band;
+        written.push({
+          id: `tl-writing-${w.id}`,
+          categories: isRedo ? ['writing', 'redo'] : ['writing'],
+          title: w.title,
+          subtitle:
+            typeof band === 'number'
+              ? `IELTS Writing · Band ${band.toFixed(1)}`
+              : 'IELTS Writing',
+          timestamp: new Date(sub.updated_at).toLocaleDateString('vi-VN'),
+          badge: isRedo ? 'Viết lại Bản 2' : PROGRESS_STATUS_META[sub.workflow_status].shortLabel,
+          badgeClass: PROGRESS_STATUS_META[sub.workflow_status].badgeClass,
+          isNew: isRedo,
+          note: sub.teacher_overall_feedback || null,
+          actionLabel: 'Mở Writing',
+          onAction: () => {
             setWritingInitialSection('essays');
             setActiveTab('writing');
-          } else if (r.module_type === 'speaking') {
-            setActiveTab('speaking');
-          } else if (r.module_type === 'extensive_reading') {
-            setActiveTab('reading');
-          } else if (r.module_type === 'speed_reading') {
-            setActiveTab('speed-reading');
-          } else if (r.module_type === 'vocab_srs') {
-            setActiveTab('srs');
-          } else if (r.module_type === 'weakness_drill') {
-            setActiveTab('insights');
-          } else {
-            setActiveTab('assignments');
-          }
-        },
-        sortIso,
-      });
-    }
+          },
+          sortIso: sub.updated_at,
+        });
+      }
 
-    return items
-      .sort((a, b) => b.sortIso.localeCompare(a.sortIso))
-      .slice(0, 20);
-  }, [
-    publishedAssignments,
-    writingTasks,
-    structureClinics,
-    speakingTasks,
-    studentIssueReports,
-    feedbackNotifications,
-    handleOpenFeedbackNotification,
-    onOpenExam,
-    isPreviewMode,
-  ]);
+      for (const sc of structureClinics) {
+        const sub = sc.submission;
+        if (!sub) continue;
+        if (
+          feedbackNotifications.some(
+            (n) =>
+              n.module_type === 'structure_clinic' &&
+              (n.source_id === sc.id || n.section_key === sub.id)
+          )
+        ) {
+          continue;
+        }
+        const isRedo = sub.workflow_status === 'needs_redo';
+        const hasWritten = Boolean(sub.teacher_feedback?.trim());
+        if (!isRedo && !hasWritten) continue;
+        written.push({
+          id: `tl-clinic-${sc.id}`,
+          categories: isRedo ? ['writing', 'redo'] : ['writing'],
+          title: sc.title,
+          subtitle: `Phòng khám Cấu trúc · ${sc.target_structure}`,
+          timestamp: new Date(sub.updated_at).toLocaleDateString('vi-VN'),
+          badge: PROGRESS_STATUS_META[sub.workflow_status].shortLabel,
+          badgeClass: PROGRESS_STATUS_META[sub.workflow_status].badgeClass,
+          isNew: isRedo,
+          note: sub.teacher_feedback || null,
+          actionLabel: 'Mở Clinic',
+          onAction: () => {
+            setWritingInitialSection('clinic');
+            setWritingInitialClinicId(sc.id);
+            setActiveTab('writing');
+          },
+          sortIso: sub.updated_at,
+        });
+      }
+
+      for (const sp of speakingTasks) {
+        const sub = sp.submission;
+        if (!sub) continue;
+        if (feedbackNotifications.some((n) => n.module_type === 'speaking' && n.source_id === sub.id)) {
+          continue;
+        }
+        const isRedo = sub.workflow_status === 'needs_redo';
+        const hasWritten =
+          Boolean(sub.teacher_overall_feedback?.trim()) ||
+          (sub.timestamp_notes?.length ?? 0) > 0;
+        if (!isRedo && !hasWritten) continue;
+        written.push({
+          id: `tl-speaking-${sp.id}`,
+          categories: isRedo ? ['speaking', 'redo'] : ['speaking'],
+          title: sp.title,
+          subtitle: `Speaking & Shadowing (${sub.timestamp_notes?.length ?? 0} mốc góp ý)`,
+          timestamp: new Date(sub.updated_at).toLocaleDateString('vi-VN'),
+          badge: PROGRESS_STATUS_META[sub.workflow_status].shortLabel,
+          badgeClass: PROGRESS_STATUS_META[sub.workflow_status].badgeClass,
+          isNew: isRedo,
+          note: sub.teacher_overall_feedback || null,
+          actionLabel: 'Nghe góp ý',
+          onAction: () => setActiveTab('speaking'),
+          sortIso: sub.updated_at,
+        });
+      }
+
+      for (const r of studentIssueReports) {
+        const hasTeacherAction = r.status !== 'open' || Boolean(r.teacher_reply?.trim());
+        if (!hasTeacherAction) continue;
+        if (feedbackNotifications.some((n) => n.module_type === 'issue_report' && n.source_id === r.id)) {
+          continue;
+        }
+        const categories: ('all' | 'redo' | 'exam' | 'writing' | 'speaking')[] =
+          r.module_type === 'writing' || r.module_type === 'structure_clinic'
+            ? ['writing']
+            : r.module_type === 'speaking'
+              ? ['speaking']
+              : r.module_type === 'exam' || r.module_type === 'weakness_drill'
+                ? ['exam']
+                : ['all'];
+        const sortIso = r.resolved_at ?? r.created_at;
+        written.push({
+          id: `tl-issue-${r.id}`,
+          categories,
+          title: `Phản hồi báo lỗi · ${r.container_title}`,
+          subtitle: `${ISSUE_MODULE_LABELS[r.module_type]} · ${r.item_label}`,
+          timestamp: new Date(sortIso).toLocaleDateString('vi-VN'),
+          badge:
+            r.status === 'resolved'
+              ? 'Thầy/Cô đã xử lý'
+              : r.status === 'dismissed'
+                ? 'Đã xem'
+                : 'Có phản hồi',
+          badgeClass:
+            r.status === 'resolved'
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+              : 'bg-indigo-50 border-indigo-200 text-indigo-800',
+          isNew: false,
+          note: r.teacher_reply || 'Thầy/Cô đã kiểm tra và xử lý câu hỏi em báo lỗi.',
+          actionLabel: 'Mở xem',
+          onAction: () => {
+            if (r.module_type === 'structure_clinic') {
+              setWritingInitialSection('clinic');
+              setActiveTab('writing');
+            } else if (r.module_type === 'writing') {
+              setWritingInitialSection('essays');
+              setActiveTab('writing');
+            } else if (r.module_type === 'speaking') {
+              setActiveTab('speaking');
+            } else if (r.module_type === 'extensive_reading') {
+              setActiveTab('reading');
+            } else if (r.module_type === 'speed_reading') {
+              setActiveTab('speed-reading');
+            } else if (r.module_type === 'vocab_srs') {
+              setActiveTab('srs');
+            } else if (r.module_type === 'weakness_drill') {
+              setActiveTab('insights');
+            } else {
+              setActiveTab('assignments');
+            }
+          },
+          sortIso,
+        });
+      }
+
+      // Unread notifications MUST always rank at the very top
+      written.sort((a, b) => {
+        const ua = a.isUnread ? 0 : 1;
+        const ub = b.isUnread ? 0 : 1;
+        if (ua !== ub) return ua - ub;
+        return b.sortIso.localeCompare(a.sortIso);
+      });
+
+      autoCollapsed.sort((a, b) => b.sortIso.localeCompare(a.sortIso));
+
+      return {
+        writtenFeedbackItems: written.slice(0, 15),
+        collapsedAutoGradedItems: autoCollapsed.slice(0, 10),
+        unreadWrittenCount: written.filter((x) => x.isUnread).length,
+      };
+    }, [
+      publishedAssignments,
+      writingTasks,
+      structureClinics,
+      speakingTasks,
+      studentIssueReports,
+      readingBooks,
+      feedbackNotifications,
+      handleOpenFeedbackNotification,
+      onOpenExam,
+      isPreviewMode,
+    ]);
 
   const primaryNavItems: readonly LucianPillTabItem<PrimaryNavTab>[] = useMemo(
     () => [
@@ -2120,6 +2270,28 @@ export const StudentHub: React.FC<StudentHubProps> = ({
               studentId={hubData.student.id}
               studentName={hubData.student.name}
               isPreviewMode={isPreviewMode}
+              remainingErrorCount={
+                activeSelfPractice.batchEndIndex !== undefined
+                  ? Math.max(0, ownErrorItems.length - activeSelfPractice.batchEndIndex)
+                  : 0
+              }
+              onPracticeNextBatch={
+                activeSelfPractice.batchEndIndex !== undefined
+                  ? () => {
+                      const start = activeSelfPractice.batchEndIndex ?? 0;
+                      const nextSlice = ownErrorItems.slice(start, start + 5);
+                      if (nextSlice.length === 0) return;
+                      setActiveSelfPractice({
+                        title: `Gói rèn phản xạ nhanh · ${nextSlice.length} câu tiếp theo`,
+                        subtitle: topWeakness?.prescription.weaknessTitle
+                          ? toStudentActionableTip(topWeakness.prescription.weaknessTitle)
+                          : 'Rèn tập trung 5 câu hay sai để xóa lỗi tận gốc',
+                        items: nextSlice,
+                        batchEndIndex: start + nextSlice.length,
+                      });
+                    }
+                  : undefined
+              }
               onBackToRecommendations={() => {
                 setActiveSelfPractice(null);
                 void loadWeaknessProfile(activePin, hubData.student.id);
@@ -2691,7 +2863,35 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                     </div>
                   ) : (
                     <div className="space-y-4">
-                      {filteredUnifiedTasks.map((task) => {
+                      {assignFilter === 'todo' && filteredUnifiedTasks.length > 0 ? (() => {
+                        const totalEstimatedMinutes = filteredUnifiedTasks.reduce(
+                          (acc, t) =>
+                            acc + (t.estimatedMinutes ?? t.timeLimitMinutes ?? 10),
+                          0
+                        );
+                        return (
+                          <div
+                            data-testid="today-duration-summary"
+                            className="rounded-xl bg-slate-50 border border-slate-200/90 px-4 py-2.5 text-xs sm:text-sm font-semibold text-slate-700 flex flex-wrap items-center justify-between gap-2"
+                          >
+                            <span>
+                              🎯 Hôm nay em có{' '}
+                              <strong className="text-slate-900 font-extrabold">
+                                {filteredUnifiedTasks.length} nhiệm vụ
+                              </strong>{' '}
+                              · Tổng thời gian khoảng{' '}
+                              <strong className="text-violet-700 font-extrabold">
+                                {totalEstimatedMinutes} phút
+                              </strong>
+                            </span>
+                            <span className="text-[11px] font-bold text-slate-500">
+                              Sắp xếp theo thứ tự luyện từ cơ bản → kiểm tra chốt buổi
+                            </span>
+                          </div>
+                        );
+                      })() : null}
+
+                      {filteredUnifiedTasks.map((task, idx) => {
                         const examItem =
                           task.kind === 'exam' && task.targetId
                             ? examById.get(task.targetId)
@@ -2700,40 +2900,82 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                           !isPreviewMode &&
                           Boolean(task.examCode && hasBrowserDraftForCode(task.examCode));
                         const statusMeta = PROGRESS_STATUS_META[task.status];
-                        const kindMeta = COCKPIT_KIND_META[task.kind] ?? {
-                          label: TASK_KIND_BADGE_META[task.kind].label,
-                          badgeClass: TASK_KIND_BADGE_META[task.kind].badgeClass,
-                          icon: FileText,
-                        };
+                        const examMeta = examItem
+                          ? STUDENT_ASSIGNMENT_TYPE_META[examItem.type]
+                          : null;
+                        const kindMeta = examMeta
+                          ? {
+                              label: examMeta.fullLabel,
+                              badgeClass: examMeta.badgeClass,
+                              icon: null as React.ComponentType<{ className?: string }> | null,
+                            }
+                          : COCKPIT_KIND_META[task.kind] ?? {
+                              label: TASK_KIND_BADGE_META[task.kind].label,
+                              badgeClass: TASK_KIND_BADGE_META[task.kind].badgeClass,
+                              icon: FileText,
+                            };
                         const KindIcon = kindMeta.icon;
                         const dueBadge = task.dueAt
                           ? formatSmartDueBadge(task.dueAt, task.isOverdue)
                           : null;
 
+                        const isPriorityFirst =
+                          assignFilter === 'todo' &&
+                          (idx === 0 || task.status === 'needs_redo');
+                        const isReadingInProgress =
+                          task.kind === 'reading' &&
+                          Boolean(task.readingProgress) &&
+                          (task.readingProgress?.completed ?? 0) > 0 &&
+                          task.status !== 'completed';
+                        const unreadBookNotifs =
+                          task.kind === 'reading' && task.readingProgress
+                            ? feedbackNotifications.filter(
+                                (n) =>
+                                  isReadingFeedbackModule(n.module_type) &&
+                                  !n.seen_at &&
+                                  n.container_id === task.readingProgress!.bookId
+                              )
+                            : [];
+
                         return (
                           <div
                             key={task.id}
-                            className={`bg-white rounded-[22px] p-5 sm:p-6 shadow-[0_2px_10px_-3px_rgba(22,21,27,0.06)] ring-1 transition-all duration-200 hover:-translate-y-0.5 space-y-4 ${
+                            data-testid={`student-task-card-${idx}`}
+                            className={`bg-white rounded-[22px] p-5 sm:p-6 shadow-[0_2px_10px_-3px_rgba(22,21,27,0.06)] transition-all duration-200 hover:-translate-y-0.5 space-y-4 ${
                               task.status === 'needs_redo'
-                                ? 'ring-rose-300 hover:ring-rose-400'
-                                : 'ring-[var(--ux-line)] hover:ring-[var(--ux-accent)]/40'
+                                ? 'ring-2 ring-rose-300 hover:ring-rose-400'
+                                : isPriorityFirst
+                                  ? 'ring-2 ring-violet-300 hover:ring-violet-400'
+                                  : 'ring-1 ring-[var(--ux-line)] hover:ring-[var(--ux-accent)]/40'
                             }`}
                           >
-                            {/* Row 1: Kind Pill + Status Pill | Smart Due Badge */}
+                            {/* Row 1: Priority + Kind Pill + Status Pill | Smart Due Badge */}
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <div className="flex flex-wrap items-center gap-2">
+                                {isPriorityFirst && idx === 0 && task.status !== 'needs_redo' ? (
+                                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-violet-600 text-white text-[11px] font-extrabold shadow-2xs">
+                                    ★ Ưu tiên làm trước
+                                  </span>
+                                ) : null}
+
                                 <span
                                   className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-bold ${kindMeta.badgeClass}`}
                                 >
-                                  <KindIcon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                                  <span>
-                                    {examItem
-                                      ? ASSIGNMENT_TYPE_LABELS[examItem.type] ?? kindMeta.label
-                                      : kindMeta.label}
-                                  </span>
+                                  {KindIcon ? (
+                                    <KindIcon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                                  ) : null}
+                                  <span>{kindMeta.label}</span>
                                 </span>
 
-                                {hasDraft && task.status === 'not_started' ? (
+                                {isReadingInProgress && task.readingProgress ? (
+                                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs font-bold tabular-nums">
+                                    <span>
+                                      Đang đọc · {task.readingProgress.completed}/
+                                      {task.readingProgress.total} mục (
+                                      {task.readingProgress.pct}%)
+                                    </span>
+                                  </span>
+                                ) : hasDraft && task.status === 'not_started' ? (
                                   <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-amber-100 border border-amber-300 text-xs font-bold text-amber-900">
                                     Đang làm dở
                                   </span>
@@ -2753,6 +2995,20 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                                     </span>
                                   </span>
                                 ) : null}
+
+                                {unreadBookNotifs.length > 0 ? (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleOpenFeedbackNotification(unreadBookNotifs[0]);
+                                    }}
+                                    data-testid="reading-card-unread-feedback-btn"
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-violet-600 hover:bg-violet-700 text-white text-xs font-extrabold shadow-2xs transition-colors"
+                                  >
+                                    <span>💬 Xem {unreadBookNotifs.length} nhận xét mới</span>
+                                  </button>
+                                ) : null}
                               </div>
 
                               {dueBadge ? (
@@ -2771,6 +3027,18 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                               ) : null}
                             </div>
 
+                            {/* Reading Linear Progress Bar */}
+                            {task.kind === 'reading' && task.readingProgress ? (
+                              <div className="space-y-1">
+                                <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
+                                  <div
+                                    style={{ width: `${task.readingProgress.pct}%` }}
+                                    className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-500 transition-all duration-500"
+                                  />
+                                </div>
+                              </div>
+                            ) : null}
+
                             {/* Row 2: Main Title + Subtitle + CTA */}
                             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                               <div className="min-w-0 space-y-1">
@@ -2785,21 +3053,27 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                               <button
                                 type="button"
                                 onClick={() => handleOpenUnifiedTask(task)}
-                                className={`inline-flex items-center justify-center gap-2 px-5 h-11 rounded-xl text-sm font-semibold shadow-sm shrink-0 transition-all ${
+                                className={`inline-flex items-center justify-center gap-2 px-5 h-11 rounded-xl text-sm font-semibold shrink-0 transition-all ${
                                   task.status === 'needs_redo'
-                                    ? 'bg-rose-600 hover:bg-rose-700 text-white'
+                                    ? 'bg-rose-600 hover:bg-rose-700 text-white shadow-sm'
                                     : hasDraft && task.status === 'not_started'
-                                      ? 'bg-amber-500 hover:bg-amber-600 text-slate-950'
+                                      ? 'bg-amber-500 hover:bg-amber-600 text-slate-950 shadow-sm'
                                       : task.status === 'completed' ||
                                           task.status === 'submitted_pending'
                                         ? 'bg-[var(--ux-surface-2)] hover:bg-[var(--ux-surface-3)] text-[#16151B] border border-[var(--ux-line)] shadow-none'
-                                        : 'bg-[var(--ux-accent)] hover:brightness-110 text-white'
+                                        : isPriorityFirst
+                                          ? 'bg-[var(--ux-accent)] hover:brightness-110 text-white shadow-sm'
+                                          : 'bg-white hover:bg-violet-50 text-violet-700 border border-violet-300 shadow-none'
                                 }`}
                               >
                                 <span>
                                   {hasDraft && task.status === 'not_started'
                                     ? 'Tiếp tục làm bài'
-                                    : task.actionLabel}
+                                    : isPriorityFirst && task.kind === 'exam' && task.status === 'not_started'
+                                      ? 'Bắt đầu làm ngay'
+                                      : !isPriorityFirst && task.kind === 'exam' && task.status === 'not_started'
+                                        ? 'Làm tiếp theo'
+                                        : task.actionLabel}
                                 </span>
                                 <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
                               </button>
@@ -2833,6 +3107,22 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                     topWeaknessTitle={topWeakness?.prescription.weaknessTitle ?? null}
                     onOpenSrs={() => setActiveTab('srs')}
                     onOpenArcade={() => setActiveTab('arcade')}
+                    onStartQuickFive={() => {
+                      const batch = ownErrorItems.slice(0, 5);
+                      if (batch.length === 0) {
+                        setActiveTab('insights');
+                        return;
+                      }
+                      setActiveSelfPractice({
+                        title: `Gói rèn phản xạ nhanh · ${batch.length} câu`,
+                        subtitle: topWeakness?.prescription.weaknessTitle
+                          ? toStudentActionableTip(topWeakness.prescription.weaknessTitle)
+                          : 'Rèn tập trung 5 câu hay sai để xóa lỗi tận gốc',
+                        items: batch,
+                        batchEndIndex: batch.length,
+                      });
+                      setActiveTab('insights');
+                    }}
                     onOpenInsights={() => setActiveTab('insights')}
                   />
                 </div>
@@ -2845,7 +3135,9 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                   cumulativeAccuracyPct={cumulativeAccuracyPct}
                   recentBars={practiceRecentBars}
                   speedBars={speedWpmBars}
-                  feedbackItems={feedbackTimelineItems}
+                  feedbackItems={writtenFeedbackItems}
+                  collapsedAutoGradedItems={collapsedAutoGradedItems}
+                  unreadFeedbackCount={unreadWrittenCount}
                   onOpenInsights={() => setActiveTab('insights')}
                 />
               </div>

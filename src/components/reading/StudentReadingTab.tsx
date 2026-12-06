@@ -41,6 +41,7 @@ import {
   isSubmissionRedoPendingForStudent,
   isSubmissionRedoResubmitted,
 } from '../../utils/readingFeedbackCodec';
+import { isReadingFeedbackModule } from '../../types';
 import {
   extractReadingFeedbackPreview,
 } from '../../services/modules/feedbackReceiptService';
@@ -735,7 +736,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                     ) : null}
                     {feedbackNotifications.some(
                       (n) =>
-                        n.module_type === 'reading' &&
+                        isReadingFeedbackModule(n.module_type) &&
                         !n.seen_at &&
                         n.container_id === item.book.id
                     ) ? (
@@ -955,7 +956,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                     <div className="flex items-center gap-1 shrink-0">
                       {feedbackNotifications.some(
                         (n) =>
-                          n.module_type === 'reading' &&
+                          isReadingFeedbackModule(n.module_type) &&
                           !n.seen_at &&
                           (n.section_key === sec.id ||
                             (sub && n.source_id === sub.id))
@@ -1158,7 +1159,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                 const activeNotif = activeSub
                   ? feedbackNotifications.find(
                       (n) =>
-                        n.module_type === 'reading' &&
+                        isReadingFeedbackModule(n.module_type) &&
                         (n.source_id === activeSub.id ||
                           n.section_key === activeSection.id)
                     ) ?? null

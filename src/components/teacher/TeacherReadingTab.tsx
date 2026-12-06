@@ -37,6 +37,7 @@ import {
   StudentTrackId,
   VocabCardRecord,
   WorkspaceSnapshot,
+  isReadingFeedbackModule,
 } from '../../types';
 import { FilteredEmptyBanner } from './layout/FilteredEmptyBanner';
 import { FeedbackReceiptBadge } from './FeedbackReceiptBadge';
@@ -952,10 +953,10 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                               audit?.state === 'ungraded_open' ||
                               audit?.state === 'unreviewed_section';
                             const isFullyGraded = audit?.state === 'fully_graded';
-                            const receipt = sub
+                              const receipt = sub
                               ? feedbackReceipts.find(
                                   (r) =>
-                                    r.module_type === 'reading' &&
+                                    isReadingFeedbackModule(r.module_type) &&
                                     r.student_id === stu.id &&
                                     r.source_id === sub.id
                                 ) ?? null
@@ -1273,7 +1274,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
             activeReviewSub
               ? feedbackReceipts.find(
                   (r) =>
-                    r.module_type === 'reading' &&
+                    isReadingFeedbackModule(r.module_type) &&
                     r.student_id === activeReviewStudent.id &&
                     r.source_id === activeReviewSub.id
                 ) ?? null
