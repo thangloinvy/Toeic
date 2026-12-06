@@ -12,6 +12,7 @@ import {
   normalizeLegacyTag,
 } from '../constants/errorTaxonomy';
 import {
+  AnswerOption,
   AssignmentFolderRecord,
   AssignmentRecord,
   AssignmentStatus,
@@ -1429,6 +1430,221 @@ export const dataService = {
       syncedQuestionIds: Array.from(syncedSet),
       canonicalCode: questionCode ?? null,
       audioScript: clean,
+    };
+  },
+
+  async updateQuestionKeyAndRegrade(
+    questionId: string,
+    newCorrectOption: AnswerOption,
+    syncSameCode = true
+  ): Promise<{
+    questionId: string;
+    newCorrectOption: AnswerOption;
+    canonicalCode: string | null;
+    updatedQuestionIds: string[];
+    updatedQuestions: number;
+    regradedAnswers: number;
+    updatedSubmissions: number;
+    deletedFalseErrors: number;
+    updatedErrorBank: number;
+  }> {
+    const newOpt = String(newCorrectOption ?? '').trim().toUpperCase() as AnswerOption;
+    if (!['A', 'B', 'C', 'D'].includes(newOpt)) {
+      throw new Error('Đáp án chuẩn mới không hợp lệ (chỉ chấp nhận A, B, C hoặc D).');
+    }
+
+    if (!useLiveSupabase()) {
+      const snap = loadDemoSnapshot();
+      const targetQ = snap.questions.find((q) => q.id === questionId);
+      if (!targetQ) {
+        throw new Error('Không tìm thấy câu hỏi cần đổi đáp án.');
+      }
+      if (targetQ.part === 2 && newOpt === 'D') {
+        throw new Error('Listening Part 2 chỉ có 3 lựa chọn A, B, C.');
+      }
+
+      const codeObj = extractCanonicalQuestionCode(
+        targetQ.source_label,
+        targetQ.question_text,
+        targetQ.audio_url
+      );
+      const canonicalCode = formatCanonicalCodeLabel(codeObj)?.toLowerCase() ?? null;
+      const targetIds = new Set<string>([questionId]);
+
+      if (syncSameCode && canonicalCode) {
+        for (const q of snap.questions) {
+          const mateCode = formatCanonicalCodeLabel(
+            extractCanonicalQuestionCode(q.source_label, q.question_text, q.audio_url)
+          )?.toLowerCase();
+          if (mateCode && mateCode === canonicalCode) {
+            targetIds.add(q.id);
+          }
+        }
+      }
+
+      let updatedQuestions = 0;
+      snap.questions = snap.questions.map((q) => {
+        if (!targetIds.has(q.id)) return q;
+        updatedQuestions += 1;
+        return { ...q, correct_option: newOpt };
+      });
+
+      let regradedAnswers = 0;
+      const affectedSubIds = new Set<string>();
+      snap.submissionAnswers = snap.submissionAnswers.map((sa) => {
+        if (!targetIds.has(sa.question_id)) return sa;
+        regradedAnswers += 1;
+        affectedSubIds.add(sa.submission_id);
+        const picked = String(sa.selected_option ?? '').trim().toUpperCase();
+        return {
+          ...sa,
+          is_correct: Boolean(picked) && picked === newOpt,
+        };
+      });
+
+      let updatedSubmissions = 0;
+      if (affectedSubIds.size > 0) {
+        const correctCountBySub = new Map<string, number>();
+        for (const sa of snap.submissionAnswers) {
+          if (affectedSubIds.has(sa.submission_id) && sa.is_correct) {
+            correctCountBySub.set(
+              sa.submission_id,
+              (correctCountBySub.get(sa.submission_id) ?? 0) + 1
+            );
+          }
+        }
+        snap.submissions = snap.submissions.map((sub) => {
+          if (!affectedSubIds.has(sub.id)) return sub;
+          updatedSubmissions += 1;
+          return {
+            ...sub,
+            score_correct: correctCountBySub.get(sub.id) ?? 0,
+          };
+        });
+      }
+
+      let deletedFalseErrors = 0;
+      let updatedErrorBank = 0;
+      const nextErrorBank: ErrorBankRecord[] = [];
+      for (const eb of snap.errorBank) {
+        const matchesQuestion = eb.question_id ? targetIds.has(eb.question_id) : false;
+        const ebCode = formatCanonicalCodeLabel(
+          extractCanonicalQuestionCode(eb.source_label, eb.question_text, eb.audio_url)
+        )?.toLowerCase();
+        const matchesCode = Boolean(syncSameCode && canonicalCode && ebCode === canonicalCode);
+        if (matchesQuestion || matchesCode) {
+          const lastSel = String(eb.last_selected_option ?? eb.selected_option ?? '')
+            .trim()
+            .toUpperCase();
+          if (lastSel === newOpt && !eb.last_is_lucky_guess) {
+            deletedFalseErrors += 1;
+            continue;
+          }
+          updatedErrorBank += 1;
+          nextErrorBank.push({
+            ...eb,
+            correct_option: newOpt,
+            updated_at: new Date().toISOString(),
+          });
+        } else {
+          nextErrorBank.push(eb);
+        }
+      }
+      snap.errorBank = nextErrorBank;
+      saveDemoSnapshot(snap);
+
+      return {
+        questionId,
+        newCorrectOption: newOpt,
+        canonicalCode,
+        updatedQuestionIds: Array.from(targetIds),
+        updatedQuestions,
+        regradedAnswers,
+        updatedSubmissions,
+        deletedFalseErrors,
+        updatedErrorBank,
+      };
+    }
+
+    const sb = getSupabaseClient()!;
+    const { data, error } = await sb.rpc('update_question_key_and_regrade', {
+      p_question_id: questionId,
+      p_new_correct_option: newOpt,
+      p_sync_same_code: syncSameCode,
+    });
+
+    if (error) {
+      if (isMissingRpcError(error.message)) {
+        throw new Error(
+          'Hàm update_question_key_and_regrade chưa có trên Supabase. Hãy chạy file supabase/migrations/015_fix_answer_key_and_regrade.sql trong SQL Editor.'
+        );
+      }
+      throw new Error(error.message);
+    }
+
+    const payload = (data ?? {}) as {
+      question_id?: string;
+      new_correct_option?: string;
+      canonical_code?: string | null;
+      updated_question_ids?: string[];
+      updated_questions?: number;
+      regraded_answers?: number;
+      updated_submissions?: number;
+      deleted_false_errors?: number;
+      updated_error_bank?: number;
+    };
+
+    return {
+      questionId: payload.question_id ?? questionId,
+      newCorrectOption: ((payload.new_correct_option ?? newOpt) as AnswerOption),
+      canonicalCode: payload.canonical_code ?? null,
+      updatedQuestionIds: Array.isArray(payload.updated_question_ids)
+        ? payload.updated_question_ids
+        : [questionId],
+      updatedQuestions: Number(payload.updated_questions ?? 1),
+      regradedAnswers: Number(payload.regraded_answers ?? 0),
+      updatedSubmissions: Number(payload.updated_submissions ?? 0),
+      deletedFalseErrors: Number(payload.deleted_false_errors ?? 0),
+      updatedErrorBank: Number(payload.updated_error_bank ?? 0),
+    };
+  },
+
+  async bulkUpdateQuestionKeysAndRegrade(
+    updates: Array<{
+      questionId: string;
+      newCorrectOption: AnswerOption;
+      syncSameCode?: boolean;
+    }>
+  ): Promise<{
+    updatedQuestionsCount: number;
+    regradedAnswersTotal: number;
+    deletedFalseErrorsTotal: number;
+    updatedMap: Record<string, AnswerOption>;
+  }> {
+    let updatedQuestionsCount = 0;
+    let regradedAnswersTotal = 0;
+    let deletedFalseErrorsTotal = 0;
+    const updatedMap: Record<string, AnswerOption> = {};
+
+    for (const u of updates) {
+      const res = await this.updateQuestionKeyAndRegrade(
+        u.questionId,
+        u.newCorrectOption,
+        u.syncSameCode ?? true
+      );
+      updatedQuestionsCount += res.updatedQuestions;
+      regradedAnswersTotal += res.regradedAnswers;
+      deletedFalseErrorsTotal += res.deletedFalseErrors;
+      for (const qid of res.updatedQuestionIds) {
+        updatedMap[qid] = res.newCorrectOption;
+      }
+    }
+
+    return {
+      updatedQuestionsCount,
+      regradedAnswersTotal,
+      deletedFalseErrorsTotal,
+      updatedMap,
     };
   },
 

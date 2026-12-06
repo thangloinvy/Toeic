@@ -5,6 +5,7 @@ import {
   Check,
   ChevronDown,
   Headphones,
+  KeyRound,
   Lightbulb,
   Link2,
   Pencil,
@@ -25,6 +26,7 @@ import {
   ScriptHighlightSpan,
   ToeicPart,
 } from '../../types';
+import { detectSuspiciousKeyConflict } from '../../utils/listeningErrorAnalyzer';
 import {
   extractCleanPedagogicalExplanation,
   isPlaceholderListeningQuestionText,
@@ -70,6 +72,7 @@ interface GradingQuestionOptionsPanelProps {
   questionNumber?: string | number | null;
   onSaveQuickScript?: (newScript: string) => Promise<void>;
   onBulkSyncDetectedScripts?: (entries: ParsedBulkScriptEntry[]) => Promise<void>;
+  onChangeCorrectOption?: (newCorrectOption: AnswerOption) => Promise<void>;
   canEditAudioUrl?: boolean;
   onSaveQuickAudioUrl?: (newAudioUrl: string) => Promise<void>;
 }
@@ -190,11 +193,14 @@ export const GradingQuestionOptionsPanel: React.FC<
   questionNumber = null,
   onSaveQuickScript,
   onBulkSyncDetectedScripts,
+  onChangeCorrectOption,
   canEditAudioUrl = false,
   onSaveQuickAudioUrl,
 }) => {
   const [contextExpanded, setContextExpanded] = useState(false);
   const [editingScript, setEditingScript] = useState(false);
+  const [changingKeyOpt, setChangingKeyOpt] = useState<AnswerOption | null>(null);
+  const [keyPickerOpen, setKeyPickerOpen] = useState(false);
   const [scriptDraft, setScriptDraft] = useState(
     audioScript?.trim() || resolvedScript.trim() || ''
   );
@@ -343,6 +349,60 @@ export const GradingQuestionOptionsPanel: React.FC<
     [editingScript, part, scriptDraft]
   );
 
+  const activeKeyConflict = useMemo(() => {
+    if (
+      diagnosticEvidence?.suspicious_key_conflict &&
+      diagnosticEvidence.suspicious_key_conflict.currentKey === corUpper
+    ) {
+      return diagnosticEvidence.suspicious_key_conflict;
+    }
+    if (part !== 2 || !displayPart2Stem) return null;
+    const responsesMap: Partial<Record<'A' | 'B' | 'C' | 'D', string>> = {
+      A:
+        parsedPart2?.responses.A ||
+        (!isPlaceholderOptionText(options.A)
+          ? splitPipeTeacherNote(String(options.A ?? '')).englishText
+          : ''),
+      B:
+        parsedPart2?.responses.B ||
+        (!isPlaceholderOptionText(options.B)
+          ? splitPipeTeacherNote(String(options.B ?? '')).englishText
+          : ''),
+      C:
+        parsedPart2?.responses.C ||
+        (!isPlaceholderOptionText(options.C)
+          ? splitPipeTeacherNote(String(options.C ?? '')).englishText
+          : ''),
+    };
+    return detectSuspiciousKeyConflict({
+      part: 2,
+      promptText: displayPart2Stem,
+      promptType: parsedPart2?.promptType,
+      responses: responsesMap,
+      currentKey: corUpper,
+      selectedOption: selUpper,
+    });
+  }, [
+    diagnosticEvidence,
+    part,
+    displayPart2Stem,
+    parsedPart2,
+    options,
+    corUpper,
+    selUpper,
+  ]);
+
+  const handleQuickKeySwitch = async (nextOpt: AnswerOption) => {
+    if (!onChangeCorrectOption || nextOpt === corUpper) return;
+    setChangingKeyOpt(nextOpt);
+    try {
+      await onChangeCorrectOption(nextOpt);
+      setKeyPickerOpen(false);
+    } finally {
+      setChangingKeyOpt(null);
+    }
+  };
+
   const multiDetect = useMemo(
     () =>
       editingScript
@@ -422,6 +482,42 @@ export const GradingQuestionOptionsPanel: React.FC<
 
   return (
     <div className="space-y-3">
+      {/* 0. Cảnh báo đỏ nổi bật khi phát hiện nghi vấn lệch Đáp án Gốc (không đổ lỗi cho HS) */}
+      {activeKeyConflict ? (
+        <div className="rounded-xl border-2 border-rose-500 bg-rose-50 px-3.5 py-3 space-y-2 text-xs text-rose-950 shadow-2xs">
+          <div className="flex items-start gap-2">
+            <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" aria-hidden="true" />
+            <div className="space-y-1 min-w-0 flex-1 leading-relaxed">
+              <div className="font-extrabold text-rose-900">
+                🚨 CẢNH BÁO NGHI VẤN LỆCH ĐÁP ÁN GỐC: {activeKeyConflict.reason_vi}
+              </div>
+              {activeKeyConflict.studentPickedSuggested ? (
+                <div className="text-[11px] font-semibold text-rose-800">
+                  Học sinh đã chọn đúng phương án ({activeKeyConflict.suggestedOption}) — khả năng rất cao câu này đang bị chấm oan do gán sai đáp án đề!
+                </div>
+              ) : null}
+            </div>
+          </div>
+          {onChangeCorrectOption ? (
+            <div className="flex flex-wrap items-center gap-2 pl-6">
+              <button
+                type="button"
+                disabled={changingKeyOpt !== null}
+                onClick={() => void handleQuickKeySwitch(activeKeyConflict.suggestedOption)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-extrabold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 shadow-2xs transition-colors"
+              >
+                <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>
+                  {changingKeyOpt === activeKeyConflict.suggestedOption
+                    ? 'Đang đổi key & chấm lại...'
+                    : `✓ Đổi đáp án chuẩn sang (${activeKeyConflict.suggestedOption}) & Chấm đúng lại cho HS`}
+                </span>
+              </button>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
       {/* 1. Stem / Question header + Real Original Audio Mini-Player */}
       <div className="flex flex-wrap items-start justify-between gap-2.5">
         <div className="min-w-0 flex-1 space-y-1">
@@ -580,7 +676,7 @@ export const GradingQuestionOptionsPanel: React.FC<
             return (
               <div
                 key={opt}
-                className={`rounded-xl border px-3.5 py-2.5 text-sm leading-relaxed transition-colors ${cardCls}`}
+                className={`group/opt rounded-xl border px-3.5 py-2.5 text-sm leading-relaxed transition-colors ${cardCls}`}
               >
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="min-w-0 flex-1 break-words whitespace-normal">
@@ -606,7 +702,9 @@ export const GradingQuestionOptionsPanel: React.FC<
                     {isCorrectOpt ? (
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#119C72]/15 text-[#0D6E50]">
                         <Check className="w-3 h-3" aria-hidden="true" />
-                        <span>Đáp án đúng</span>
+                        <span>
+                          {isStudentSel ? 'Đáp án đúng (HS chọn đúng!)' : 'Đáp án đúng'}
+                        </span>
                       </span>
                     ) : null}
                     {isStudentSel && !isCorrectOpt ? (
@@ -614,6 +712,22 @@ export const GradingQuestionOptionsPanel: React.FC<
                         <X className="w-3 h-3" aria-hidden="true" />
                         <span>HS chọn</span>
                       </span>
+                    ) : null}
+                    {!isCorrectOpt && onChangeCorrectOption ? (
+                      <button
+                        type="button"
+                        disabled={changingKeyOpt !== null}
+                        onClick={() => void handleQuickKeySwitch(opt)}
+                        className="no-print opacity-90 sm:opacity-0 sm:group-hover/opt:opacity-100 focus:opacity-100 inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10.5px] font-bold text-indigo-700 bg-white border border-indigo-200 hover:bg-indigo-600 hover:text-white hover:border-indigo-600 disabled:opacity-50 transition-all"
+                        title={`Đặt (${opt}) làm đáp án đúng chuẩn cho đề & chấm lại`}
+                      >
+                        <KeyRound className="w-2.5 h-2.5" aria-hidden="true" />
+                        <span>
+                          {changingKeyOpt === opt
+                            ? 'Đang đổi...'
+                            : `Đặt (${opt}) làm đáp án đúng`}
+                        </span>
+                      </button>
                     ) : null}
                   </div>
                 </div>
@@ -649,10 +763,54 @@ export const GradingQuestionOptionsPanel: React.FC<
         </div>
       ) : null}
 
+      {/* Nút 1-click Đổi đáp án đề gọn gàng */}
+      {onChangeCorrectOption && !(Array.isArray(acceptedAnswers) && acceptedAnswers.length > 0) ? (
+        <div className="no-print flex flex-wrap items-center justify-end gap-1.5">
+          {keyPickerOpen ? (
+            <div className="inline-flex items-center gap-1 px-2 py-1 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+              <KeyRound className="w-3 h-3 text-indigo-600" aria-hidden="true" />
+              <span className="font-semibold text-slate-700 mr-1">Chọn đáp án đúng:</span>
+              {getChoicesForPart(part).map((opt) => (
+                <button
+                  key={opt}
+                  type="button"
+                  disabled={changingKeyOpt !== null || opt === corUpper}
+                  onClick={() => void handleQuickKeySwitch(opt)}
+                  className={`px-2 py-0.5 rounded-md font-extrabold border text-[11px] transition-colors ${
+                    opt === corUpper
+                      ? 'bg-emerald-600 text-white border-emerald-600'
+                      : 'bg-white text-slate-700 border-slate-300 hover:bg-indigo-600 hover:text-white hover:border-indigo-600'
+                  }`}
+                >
+                  {opt}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => setKeyPickerOpen(false)}
+                className="ml-1 text-[11px] text-slate-500 hover:text-slate-800 px-1"
+              >
+                Đóng
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setKeyPickerOpen(true)}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-700 bg-slate-50 border border-slate-200 hover:border-indigo-300 hover:text-indigo-700 hover:bg-indigo-50/60 transition-colors"
+              title="Đổi đáp án chuẩn của đề cho câu này & tự động chấm lại điểm"
+            >
+              <KeyRound className="w-3 h-3 text-indigo-600" aria-hidden="true" />
+              <span>Đổi đáp án đề ({corUpper || '?'})</span>
+            </button>
+          )}
+        </div>
+      ) : null}
+
       {/* 4. Listening Diagnostic Callout + Inline Quick Script Editor */}
       {part <= 4 && (showDiagnosisCallout || canEditScript) ? (
         <div className="space-y-2">
-          {showDiagnosisCallout && (primaryTag || autoTagReason || hypotheses.length > 0) ? (
+          {!activeKeyConflict && showDiagnosisCallout && (primaryTag || autoTagReason || hypotheses.length > 0) ? (
             <div className="rounded-xl border border-indigo-200 bg-gradient-to-r from-indigo-50/90 via-white to-amber-50/50 px-3.5 py-3 space-y-2.5 text-xs">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="flex items-start gap-2 min-w-0 flex-1">

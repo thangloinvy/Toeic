@@ -56,6 +56,11 @@ import {
   parseAssignmentBulkJson,
   parseAssignmentBulkText,
 } from '../../utils/bulkParser';
+import {
+  getMaxConsecutiveOptionRun,
+  matchAnswerKeysToQuestions,
+  parseAnswerKeyString,
+} from '../../utils/answerKeyMatcher';
 import { Modal } from '../ui/Modal';
 import { AssignmentPreviewPane } from './AssignmentPreviewPane';
 
@@ -222,6 +227,8 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
   const [bulkRaw, setBulkRaw] = useState('');
   const [bulkDefaultPart, setBulkDefaultPart] = useState<ToeicPart | 'auto'>('auto');
   const [bulkMessage, setBulkMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [quickKeyInput, setQuickKeyInput] = useState('');
+  const [quickKeyMessage, setQuickKeyMessage] = useState<string | null>(null);
 
   // GitHub Releases Audio Importer state
   const [ghReleaseInput, setGhReleaseInput] = useState(() => getSavedAudioBaseUrl());
@@ -529,8 +536,8 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
         C: item.C.trim() || 'Option C',
         D: item.D.trim() || 'Option D',
       },
-      correct_option: item.correct_option ?? 'A',
-      correct_option_missing: !item.correct_option,
+      correct_option: item.correct_option ?? '',
+      correct_option_missing: !item.correct_option?.trim(),
       explanation: item.explanation.trim(),
       evidence_sentence: null,
     }));
@@ -749,7 +756,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                 C: 'Option C',
                 D: 'Option D',
               },
-              correct_option: 'A',
+              correct_option: '',
               correct_option_missing: true,
               explanation: '',
               evidence_sentence: null,
@@ -769,7 +776,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
               C: 'Option C',
               D: resolvedPart === 2 ? '' : 'Option D',
             },
-            correct_option: 'A',
+            correct_option: '',
             correct_option_missing: true,
             explanation: '',
             evidence_sentence: null,
@@ -943,10 +950,19 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
     setEditingDraft(null);
   };
 
+  const isQuestionMissingAnswer = (q: EditableQuestionDraft): boolean => {
+    if (q.correct_option_missing) return true;
+    const hasAccepted = Array.isArray(q.accepted_answers) && q.accepted_answers.length > 0;
+    const cur = String(q.correct_option ?? '').trim().toUpperCase();
+    if (hasAccepted) return false;
+    if (!cur) return true;
+    if (q.part === 2 && !['A', 'B', 'C'].includes(cur)) return true;
+    return !['A', 'B', 'C', 'D'].includes(cur);
+  };
+
   const preflightStats = useMemo(() => {
-    const missingAnswerCount = questions.filter(
-      (q) => q.correct_option_missing || !['A', 'B', 'C', 'D'].includes(q.correct_option)
-    ).length;
+    const missingAnswerCount = questions.filter((q) => isQuestionMissingAnswer(q)).length;
+    const consecutiveARun = getMaxConsecutiveOptionRun(questions, 'A');
     const invalidAudioCount = questions.filter((q) => {
       if (q.part < 1 || q.part > 4) return false;
       const url = q.audio_url?.trim() ?? '';
@@ -961,10 +977,44 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
     return {
       total: questions.length,
       missingAnswerCount,
+      consecutiveARun,
       invalidAudioCount,
       hasIssues: missingAnswerCount > 0 || invalidAudioCount > 0,
     };
   }, [questions]);
+
+  const handleApplyQuickAnswerKeys = () => {
+    const parsed = parseAnswerKeyString(quickKeyInput);
+    if (parsed.mode === 'empty') {
+      setQuickKeyMessage('Chưa nhận diện được đáp án hợp lệ (VD: 1.A 7.B 22.C hoặc Q7: B hoặc B C A).');
+      return;
+    }
+    const matched = matchAnswerKeysToQuestions(questions, parsed);
+    if (matched.matchedCount === 0) {
+      setQuickKeyMessage(
+        'Không có câu nào khớp số câu/mã câu trong bảng vừa dán. Hãy kiểm tra lại số thứ tự câu (VD: 7.B hoặc 2022-T1-Q7: B).'
+      );
+      return;
+    }
+    setFormError('');
+    setQuestions((prev) =>
+      prev.map((q, idx) => {
+        const opt = matched.matchedIndices.get(idx);
+        if (!opt) return q;
+        return {
+          ...q,
+          correct_option: opt,
+          correct_option_missing: false,
+        };
+      })
+    );
+    setQuickKeyMessage(
+      `✓ Đã khớp và cập nhật đáp án cho ${matched.matchedCount}/${questions.length} câu (${
+        matched.mode === 'numbered' ? 'khớp chính xác theo số/mã câu gốc' : 'khớp tuần tự'
+      }).`
+    );
+    setQuickKeyInput('');
+  };
 
   const handleSaveAssignmentSubmit = async (options?: { openPreviewAfter?: boolean }) => {
     if (!title.trim() || !code.trim()) {
@@ -975,11 +1025,11 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
       setFormError('Bài tập cần ít nhất 1 câu hỏi.');
       return;
     }
-    const missingAnsCount = questions.filter((q) => q.correct_option_missing).length;
+    const missingAnsCount = questions.filter((q) => isQuestionMissingAnswer(q)).length;
     if (missingAnsCount > 0) {
       setViewMode('edit');
       setFormError(
-        `Có ${missingAnsCount} câu hỏi chưa được chọn đáp án đúng (đánh dấu đỏ bên dưới). Vui lòng chọn đáp án A/B/C/D trước khi lưu!`
+        `Bị chặn phát hành: Có ${missingAnsCount} câu hỏi chưa có đáp án chuẩn (đánh dấu viền đỏ "⚠ Chưa chọn đáp án đúng" bên dưới). Vui lòng chọn đáp án A/B/C/D trước khi lưu!`
       );
       return;
     }
@@ -2623,12 +2673,57 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
               );
             })()}
 
+            {/* Thanh cảnh báo nếu có >= 4 câu liên tiếp mang đáp án A + Ô Dán nhanh Bảng đáp án */}
+            {questions.length > 0 ? (
+              <div className="space-y-2">
+                {preflightStats.consecutiveARun >= 4 ? (
+                  <div className="px-3.5 py-2.5 rounded-xl border border-amber-300 bg-amber-50 text-amber-950 text-xs flex items-start gap-2">
+                    <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                    <div>
+                      <b>Cảnh báo nghi vấn mặc định (A):</b> Bài đang có{' '}
+                      <b>{preflightStats.consecutiveARun}</b> câu liên tiếp cùng đáp án <b>(A)</b>.
+                      Vui lòng kiểm tra lại hoặc dán Bảng đáp án chuẩn bên dưới để hệ thống khớp
+                      theo đúng số câu (Q7, Q22...).
+                    </div>
+                  </div>
+                ) : null}
+
+                <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      type="text"
+                      value={quickKeyInput}
+                      onChange={(e) => {
+                        setQuickKeyInput(e.target.value);
+                        if (quickKeyMessage) setQuickKeyMessage(null);
+                      }}
+                      placeholder="Dán nhanh Bảng đáp án theo số câu (VD: 1.A 7.B 22.C hoặc Q7: B hoặc B C A...)"
+                      className="flex-1 min-w-[240px] px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+                    />
+                    <button
+                      type="button"
+                      disabled={!quickKeyInput.trim()}
+                      onClick={handleApplyQuickAnswerKeys}
+                      className="px-3 py-1.5 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-45 rounded-lg transition-colors shrink-0"
+                    >
+                      Khớp đáp án vào đề
+                    </button>
+                  </div>
+                  {quickKeyMessage ? (
+                    <div className="text-[11px] font-semibold text-indigo-800">{quickKeyMessage}</div>
+                  ) : null}
+                </div>
+              </div>
+            ) : null}
+
             <div className="max-h-56 overflow-y-auto clean-scroll divide-y divide-slate-100 border border-slate-200 rounded-xl">
-              {questions.map((q, idx) => (
+              {questions.map((q, idx) => {
+                const isMissingAns = isQuestionMissingAnswer(q);
+                return (
                 <div
                   key={q.id ?? `${q.source_label}-${idx}`}
                   className={`flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs ${
-                    q.correct_option_missing
+                    isMissingAns
                       ? 'bg-rose-50 border-l-4 border-l-rose-500'
                       : editingQuestionIdx === idx
                         ? 'bg-blue-50/70'
@@ -2638,8 +2733,8 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                   <div className="flex items-center gap-2 min-w-0 flex-1">
                     <span className="truncate">
                       <b>#{idx + 1} [P{q.part}]</b> {q.source_label} — {q.question_text}{' '}
-                      {q.correct_option_missing ? (
-                        <b className="text-rose-700">(⚠️ Chưa có đáp án!)</b>
+                      {isMissingAns ? (
+                        <b className="text-rose-700">⚠ Chưa chọn đáp án đúng</b>
                       ) : (
                         <>
                           (Đúng: <b className="text-emerald-700">{q.correct_option}</b>)
@@ -2657,7 +2752,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                     ) : null}
                   </div>
                   <div className="flex items-center gap-1 shrink-0">
-                    {q.correct_option_missing ? (
+                    {isMissingAns ? (
                       <div className="flex items-center gap-0.5 mr-1">
                         <span className="text-[10px] font-bold text-rose-700 mr-0.5">Chọn:</span>
                         {getChoicesForPart(q.part).map((opt) => (
@@ -2713,7 +2808,8 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                     </button>
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         ) : null}
@@ -2803,8 +2899,13 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
             ) : null}
             <button
               type="button"
-              disabled={saving || questions.length === 0}
+              disabled={saving || questions.length === 0 || preflightStats.missingAnswerCount > 0}
               onClick={() => void handleSaveAssignmentSubmit()}
+              title={
+                preflightStats.missingAnswerCount > 0
+                  ? `Cần chọn đáp án đúng cho ${preflightStats.missingAnswerCount} câu hỏi trước khi lưu/phát hành`
+                  : undefined
+              }
               className="inline-flex items-center gap-1.5 px-5 py-2 text-sm font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700 disabled:opacity-40"
             >
               <Check className="w-4 h-4" />

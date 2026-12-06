@@ -80,6 +80,7 @@ import {
   shouldAutoRefreshListeningDiagnosis,
 } from '../../utils/errorAutoTagger';
 import {
+  extractExplicitAnswerKeyFromScript,
   isPlaceholderListeningQuestionText,
   parsePart2Script,
   resolveListeningScript,
@@ -209,6 +210,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
   const autoSyncedIdsRef = useRef<Set<string>>(new Set());
   const [taughtMap, setTaughtMap] = useState<ErrorTaughtMap>(() => readErrorTaughtMap());
   const [taughtFilter, setTaughtFilter] = useState<'all' | 'untaught' | 'taught'>('all');
+  const [removedByRegradeIds, setRemovedByRegradeIds] = useState<Record<string, boolean>>({});
 
   const workspaceQuestionLookup = useMemo(
     () => buildWorkspaceQuestionLookup(questions),
@@ -371,8 +373,10 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
   // Errors strictly isolated to the selected student (Mode A)
   const activeStudentErrors = useMemo(() => {
     if (!activeStudent) return [];
-    return scopedErrorBank.filter((e) => e.student_id === activeStudent.id);
-  }, [scopedErrorBank, activeStudent]);
+    return scopedErrorBank.filter(
+      (e) => e.student_id === activeStudent.id && !removedByRegradeIds[e.id]
+    );
+  }, [scopedErrorBank, activeStudent, removedByRegradeIds]);
 
   const studentStatusStats = useMemo(() => {
     let newest = 0;
@@ -861,6 +865,36 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
       onQuestionsScriptsUpdated?.(patchByQId);
     }
 
+    let activeCorrectOpt = item.correct_option;
+    let autoKeyMsg = '';
+    const explicitKey = cleanScript ? extractExplicitAnswerKeyFromScript(cleanScript) : null;
+    if (
+      explicitKey &&
+      !(item.part === 2 && explicitKey === 'D') &&
+      explicitKey !== String(item.correct_option ?? '').trim().toUpperCase()
+    ) {
+      if (item.question_id) {
+        const regradeRes = await dataService.updateQuestionKeyAndRegrade(
+          item.question_id,
+          explicitKey,
+          true
+        );
+        activeCorrectOpt = regradeRes.newCorrectOption;
+        autoKeyMsg = ` · Tự động đổi key sang (${regradeRes.newCorrectOption}) & chấm lại điểm!`;
+        const picked = String(item.last_selected_option ?? item.selected_option ?? '')
+          .trim()
+          .toUpperCase();
+        if (picked === regradeRes.newCorrectOption && !item.last_is_lucky_guess) {
+          setRemovedByRegradeIds((prev) => ({ ...prev, [item.id]: true }));
+          await onReloadWorkspace?.();
+          onNotify?.(
+            `✓ Đã lưu Script, đổi đáp án chuẩn sang (${regradeRes.newCorrectOption}) và gỡ lỗi oan khỏi Kho câu yếu!`
+          );
+          return;
+        }
+      }
+    }
+
     const diag = autoTagErrorQuestion({
       part: item.part,
       group_id: item.group_id,
@@ -869,7 +903,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
       audio_script: cleanScript || null,
       audio_url: item.audio_url,
       options: item.options,
-      correct_option: item.correct_option,
+      correct_option: activeCorrectOpt,
       explanation: item.explanation,
       evidence_sentence: item.evidence_sentence,
       source_label: item.source_label,
@@ -886,6 +920,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
     );
     const patch: Partial<ErrorBankRecord> = {
       audio_script: cleanScript || null,
+      correct_option: activeCorrectOpt,
       error_tags: diag.error_tags,
       auto_tags: diag.error_tags,
       primary_tag: diag.primary_tag,
@@ -898,11 +933,41 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
     };
 
     await onUpdateErrorItem(item.id, patch);
+    if (autoKeyMsg) {
+      await onReloadWorkspace?.();
+    }
     onNotify?.(
-      syncedSet.size > 1
+      (syncedSet.size > 1
         ? `Đã lưu & đồng bộ Audio Script cho ${syncedSet.size} câu cùng mã!`
-        : 'Đã lưu Audio Script và phân tích lại lỗi câu này!'
+        : 'Đã lưu Audio Script và phân tích lại lỗi câu này!') + autoKeyMsg
     );
+  };
+
+  const handleChangeErrorCorrectOption = async (
+    item: ErrorBankRecord,
+    newOpt: AnswerOption
+  ) => {
+    if (item.question_id) {
+      const regradeRes = await dataService.updateQuestionKeyAndRegrade(
+        item.question_id,
+        newOpt,
+        true
+      );
+      const picked = String(item.last_selected_option ?? item.selected_option ?? '')
+        .trim()
+        .toUpperCase();
+      if (picked === regradeRes.newCorrectOption && !item.last_is_lucky_guess) {
+        setRemovedByRegradeIds((prev) => ({ ...prev, [item.id]: true }));
+      }
+      await onReloadWorkspace?.();
+      onNotify?.(
+        `✓ Đã đổi đáp án chuẩn sang (${regradeRes.newCorrectOption}), chấm lại điểm cho học sinh và xóa lỗi oan khỏi Kho câu yếu!`
+      );
+      return;
+    }
+
+    await onUpdateErrorItem(item.id, { correct_option: newOpt });
+    onNotify?.(`✓ Đã cập nhật đáp án chuẩn của câu yếu sang (${newOpt}).`);
   };
 
   const handleBulkSyncDetectedScripts = async (
@@ -2047,6 +2112,9 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                       }
                       onBulkSyncDetectedScripts={
                         item.part <= 4 ? handleBulkSyncDetectedScripts : undefined
+                      }
+                      onChangeCorrectOption={(newOpt) =>
+                        handleChangeErrorCorrectOption(item, newOpt)
                       }
                       canEditAudioUrl={item.part <= 4}
                       onSaveQuickAudioUrl={async (nextUrl) => {

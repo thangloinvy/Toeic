@@ -195,7 +195,7 @@ export function parseThptqgBulkInput(rawInput: string): ParsedThptqgBulkResult {
             C: String(opts.C ?? '').trim(),
             D: String(opts.D ?? '').trim(),
           },
-          correct_option: (['A', 'B', 'C', 'D'].includes(ans) ? ans : 'A') as 'A' | 'B' | 'C' | 'D',
+          correct_option: (['A', 'B', 'C', 'D'].includes(ans) ? ans : '') as string,
           correct_option_missing: !['A', 'B', 'C', 'D'].includes(ans),
           question_format: fmt === 'mcq_single' ? 'mcq_single' : fmt,
           skill_section: 'reading',
@@ -404,11 +404,7 @@ export function parseThptqgBulkInput(rawInput: string): ParsedThptqgBulkResult {
       audio_script: null,
       question_text: it.question_text,
       options: it.options,
-      correct_option: (['A', 'B', 'C', 'D'].includes(finalAns) ? finalAns : 'A') as
-        | 'A'
-        | 'B'
-        | 'C'
-        | 'D',
+      correct_option: (['A', 'B', 'C', 'D'].includes(finalAns) ? finalAns : '') as string,
       correct_option_missing: !['A', 'B', 'C', 'D'].includes(finalAns),
       question_format: it.format,
       skill_section: 'reading',

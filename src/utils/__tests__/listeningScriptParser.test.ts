@@ -1,5 +1,6 @@
 import {
   extractCleanPedagogicalExplanation,
+  extractExplicitAnswerKeyFromScript,
   parsePart1Script,
   parsePart2Script,
   previewParsedListeningScript,
@@ -11,7 +12,17 @@ import {
   extractCanonicalQuestionCode,
   parseBulkListeningScriptsByQuestionNumber,
 } from '../questionAudioResolver';
-import { analyzeListeningError } from '../listeningErrorAnalyzer';
+import {
+  analyzeListeningError,
+  detectSuspiciousKeyConflict,
+} from '../listeningErrorAnalyzer';
+import {
+  getMaxConsecutiveOptionRun,
+  matchAnswerKeysToQuestions,
+  parseAnswerKeyString,
+} from '../answerKeyMatcher';
+import { parseAssignmentBulkText } from '../bulkParser';
+import { parseToeicBulkSmart } from '../toeicBulkParser';
 import {
   getPartTagGroups,
   getTagsForPart,
@@ -410,4 +421,94 @@ runTest('19. Explanation cleaner strips redundant (A) option echo and 💡 emoji
   assert.equal(cleaned.includes("Sure, I'll write my name down"), false);
 });
 
-console.log('\nALL 19 PARSER, CODE SYNC, CLEANER & TAXONOMY TESTS PASSED!');
+runTest('20. Critical bug 2022-T1-Q7: Why...? + (A) Room 206 key + (B) Because... HS pick triggers RED key conflict & zero student blame', () => {
+  const q7Script = [
+    "Why was this afternoon's meeting canceled?",
+    '(A) Room 206, I think.',
+    '(B) Because the manager is out of the office.',
+    '(C) Yes, until tomorrow morning.',
+  ].join('\n');
+
+  const conflict = detectSuspiciousKeyConflict({
+    part: 2,
+    promptText: "Why was this afternoon's meeting canceled?",
+    responses: {
+      A: 'Room 206, I think.',
+      B: 'Because the manager is out of the office.',
+      C: 'Yes, until tomorrow morning.',
+    },
+    currentKey: 'A',
+    selectedOption: 'B',
+  });
+
+  assert.ok(conflict);
+  assert.equal(conflict?.currentKey, 'A');
+  assert.equal(conflict?.suggestedOption, 'B');
+  assert.equal(conflict?.studentPickedSuggested, true);
+
+  const diag = analyzeListeningError({
+    part: 2,
+    audio_script: q7Script,
+    correct_option: 'A',
+    selected_option: 'B',
+  });
+  assert.equal(diag.primary_tag, null);
+  assert.equal(diag.error_tags.length, 0);
+  assert.equal(diag.diagnostic_evidence.suspicious_key_conflict?.suggestedOption, 'B');
+  assert.equal(diag.diagnostic_evidence.hypotheses?.length ?? 0, 0);
+});
+
+runTest('21. extractExplicitAnswerKeyFromScript picks arrow/key line and ignores Bẫy (C)', () => {
+  const s1 = "Why?\n(A) Room 206.\n(B) Because he's away.\n(C) Next week.\n→ (B) Because he's away. | Bẫy (C) lệch thì";
+  assert.equal(extractExplicitAnswerKeyFromScript(s1), 'B');
+  assert.equal(parsePart2Script(s1).explicitAnswerKey, 'B');
+
+  const trapOnly = "When?\n(A) At 2 PM.\n(B) By train.\n(C) Yes, next door.\nBẫy (C) chọn nhầm Yes/No.";
+  assert.equal(extractExplicitAnswerKeyFromScript(trapOnly), null);
+});
+
+runTest('22. Key matcher maps 1.A ... 7.B ... 22.C strictly by exact question number (NOT array index)', () => {
+  const questions = [
+    { part: 2, source_label: '2022-T1-Q7', question_text: 'Question 7' },
+    { part: 2, source_label: 'ETS 2022 - Test 1 - Q22', question_text: 'Question 22' },
+  ];
+  const parsed = parseAnswerKeyString('1.A 2.D 7.B 22.C');
+  assert.equal(parsed.mode, 'numbered');
+  const res = matchAnswerKeysToQuestions(questions, parsed);
+  assert.equal(res.matchedIndices.get(0), 'B');
+  assert.equal(res.matchedIndices.get(1), 'C');
+});
+
+runTest('23. Bulk parsers NEVER default missing answer key to A & warn on >=4 consecutive A', () => {
+  const md = [
+    '## Part 2',
+    '7. Why did the flight get delayed?',
+    '(A) Terminal 3.',
+    '(B) Due to heavy fog.',
+    '(C) Yes, at 9 AM.',
+  ].join('\n');
+  const toeicRes = parseToeicBulkSmart(md);
+  assert.equal(toeicRes.questions.length, 1);
+  assert.equal(toeicRes.questions[0].correct_option, '');
+  assert.equal(toeicRes.questions[0].correct_option_missing, true);
+
+  const naturalText = [
+    '7. Who signed the memo?',
+    '(A) Ms. Lee did.',
+    '(B) Yesterday.',
+    '(C) On the desk.',
+  ].join('\n\n');
+  const bulkRes = parseAssignmentBulkText(naturalText);
+  assert.equal(bulkRes.valid[0].correct_option, '');
+  assert.equal(bulkRes.valid[0].correct_option_missing, true);
+
+  const fourA = [
+    { correct_option: 'A' },
+    { correct_option: 'A' },
+    { correct_option: 'A' },
+    { correct_option: 'A' },
+  ];
+  assert.equal(getMaxConsecutiveOptionRun(fourA, 'A'), 4);
+});
+
+console.log('\nALL 23 GRADING KEY AUDIT, CONFLICT GUARD & PARSER TESTS PASSED!');

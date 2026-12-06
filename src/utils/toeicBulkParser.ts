@@ -2,6 +2,11 @@ import { resolveAudioUrl } from '../services/audioUrlService';
 import { AnswerOption, ToeicPart } from '../types';
 import { DraftQuestionInput, BulkParseOptions } from './bulkParser';
 import {
+  matchAnswerKeysToQuestions,
+  parseAnswerKeyString,
+  type ParsedAnswerKeyResult,
+} from './answerKeyMatcher';
+import {
   DetectedBulkFormat,
   cleanOcrMarkdown,
   detectInputFormat,
@@ -152,7 +157,7 @@ function parseToeicLooseJson(
         C: optC || (part === 2 ? '(C)' : 'Option C'),
         D: part === 2 ? '' : optD || 'Option D',
       },
-      correct_option: correctOpt ?? 'A',
+      correct_option: correctOpt ?? '',
       correct_option_missing: !correctOpt,
       explanation: String(item.explanation ?? item.ruleNote ?? '').trim(),
       evidence_sentence:
@@ -263,6 +268,8 @@ function parseToeicMarkdownText(
   }
 
   let currentQ: DraftAccum | null = null;
+  const standaloneAnswerKeyBlocks: string[] = [];
+  let collectingStandaloneKeys = false;
 
   const finalizeCurrentQ = () => {
     if (!currentQ) return;
@@ -274,12 +281,6 @@ function parseToeicMarkdownText(
     if (!hasContent) {
       currentQ = null;
       return;
-    }
-
-    if (!currentQ.correct_option) {
-      warnings.push(
-        `Câu ${currentQ.source_label}: Chưa có đáp án đúng — vui lòng chọn A/B/C/D trong màn hình Xem trước.`
-      );
     }
 
     let resolvedAudioScript = currentQ.audio_script?.trim() || null;
@@ -315,7 +316,7 @@ function parseToeicMarkdownText(
         C: currentQ.options.C?.trim() || (part === 2 ? '(C)' : 'Option C'),
         D: part === 2 ? '' : currentQ.options.D?.trim() || 'Option D',
       },
-      correct_option: currentQ.correct_option ?? 'A',
+      correct_option: currentQ.correct_option ?? '',
       correct_option_missing: !currentQ.correct_option,
       explanation: currentQ.explanation.trim(),
       evidence_sentence: currentQ.evidence_sentence?.trim() || null,
@@ -328,10 +329,48 @@ function parseToeicMarkdownText(
     const line = rawLine.trim();
 
     if (!line || /^-{3,}$/.test(line)) {
+      collectingStandaloneKeys = false;
       if (collectingSharedBlock && activeGroupBuffer.length > 0) {
         activeGroupBuffer.push('');
       }
       continue;
+    }
+
+    // Detect standalone Answer Key sections (e.g. "Đáp án:\n7. B\n22. C" or "Answers: 1.A 7.B")
+    const looksLikeStandaloneKeyHeader =
+      /^(?:\*\*)?(?:answers?|answer\s*key|key|đáp\s*án(?:\s*đúng|\s*chuẩn)?)(?:\*\*)?\s*[:：\-]?/i.test(
+        line
+      ) && !/\([A-D]\)/i.test(line);
+    if (looksLikeStandaloneKeyHeader) {
+      const restAfterHeader = line
+        .replace(/^(?:\*\*)?(?:answers?|answer\s*key|key|đáp\s*án(?:\s*đúng|\s*chuẩn)?)(?:\*\*)?\s*[:：\-]?\s*/i, '')
+        .trim();
+      const singlePairOnly =
+        currentQ &&
+        !restAfterHeader.match(/\d{1,3}\s*[:.)\-=]?\s*\(?[A-D]\)?/i) &&
+        parseAnswerLetter(restAfterHeader);
+      if (singlePairOnly && !collectingStandaloneKeys && currentQ) {
+        currentQ.correct_option = singlePairOnly;
+        currentQ.activeField = null;
+        continue;
+      }
+      finalizeCurrentQ();
+      collectingSharedBlock = false;
+      collectingStandaloneKeys = true;
+      if (restAfterHeader) standaloneAnswerKeyBlocks.push(restAfterHeader);
+      continue;
+    }
+
+    if (
+      collectingStandaloneKeys &&
+      /(?:^|\s)(?:(?:question|câu|q)?\s*0?\d{1,3}\s*[:.)\-=]?\s*\(?[A-D]\)?|[A-D](?:\s+[A-D])+)\s*$/i.test(
+        line
+      )
+    ) {
+      standaloneAnswerKeyBlocks.push(line);
+      continue;
+    } else if (collectingStandaloneKeys) {
+      collectingStandaloneKeys = false;
     }
 
     // 1. Part heading: "## Part 2", "PART 5", "### Part 7 - Reading"
@@ -559,6 +598,30 @@ function parseToeicMarkdownText(
   }
 
   finalizeCurrentQ();
+
+  if (standaloneAnswerKeyBlocks.length > 0 && questions.length > 0) {
+    const parsedKeys: ParsedAnswerKeyResult = parseAnswerKeyString(
+      standaloneAnswerKeyBlocks.join('\n')
+    );
+    const matched = matchAnswerKeysToQuestions(questions, parsedKeys);
+    matched.matchedIndices.forEach((opt, qIdx) => {
+      if (questions[qIdx]?.correct_option_missing) {
+        questions[qIdx] = {
+          ...questions[qIdx],
+          correct_option: opt,
+          correct_option_missing: false,
+        };
+      }
+    });
+  }
+
+  for (const q of questions) {
+    if (q.correct_option_missing) {
+      warnings.push(
+        `Câu ${q.source_label}: Chưa có đáp án đúng — vui lòng chọn A/B/C/D trong màn hình Xem trước.`
+      );
+    }
+  }
 
   if (questions.length === 0 && errors.length === 0) {
     errors.push(

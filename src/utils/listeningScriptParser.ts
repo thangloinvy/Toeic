@@ -51,6 +51,7 @@ export interface ParsedPart2Script {
   optionNotes?: Partial<Record<'A' | 'B' | 'C', string>>;
   generalNote?: string;
   scriptTeacherNote?: string;
+  explicitAnswerKey?: 'A' | 'B' | 'C' | 'D';
   scriptCompleteness: 'full' | 'partial';
 }
 
@@ -951,6 +952,48 @@ export function detectPart2PromptType(promptText: string): Part2PromptType {
 }
 
 /**
+ * Trích xuất đáp án chuẩn được giáo viên ghi tường minh ngay trong Audio Script:
+ * VD: `→ (B) Because...`, `-> B`, `=> (C)`, `Đáp án: B`, `Key: B`, `Answer: (B)`.
+ * Tuyệt đối bỏ qua các chữ cái nhắc trong ghi chú bẫy như `Bẫy (C) lặp từ`.
+ */
+export function extractExplicitAnswerKeyFromScript(
+  rawScript: string
+): 'A' | 'B' | 'C' | 'D' | null {
+  const clean = normalizeScriptInputChars(rawScript).trim();
+  if (!clean) return null;
+
+  for (const rawLine of clean.split(/\n/)) {
+    const line = rawLine.trim();
+    if (!line) continue;
+
+    // 1) Mũi tên tổng kết đáp án (→ (B) ... / -> B / => (A)) — chỉ đọc phần TRƯỚC dấu `|` / `//`
+    const beforePipe = splitPipeTeacherNote(line).englishText || line;
+    const arrowMatch = beforePipe.match(
+      /(?:^|\s)(?:→|➜|➔|->|=>)\s*(?:Đáp\s*án(?:\s*đúng)?\s*[:：\-]?\s*)?(?:\(([A-D])\)|\[([A-D])\]|([A-D])(?=[.):\s]|$))/i
+    );
+    if (arrowMatch) {
+      const letter = (arrowMatch[1] || arrowMatch[2] || arrowMatch[3] || '').toUpperCase();
+      if (letter === 'A' || letter === 'B' || letter === 'C' || letter === 'D') {
+        return letter;
+      }
+    }
+
+    // 2) Dòng khai báo key tường minh: "Đáp án: B", "Answer: (B)", "Key: C"
+    const labelMatch = beforePipe.match(
+      /^(?:[-•*]\s*)?(?:\*\*)?(?:Đáp\s*án(?:\s*đúng|\s*chuẩn)?|Correct\s*answer|Answer\s*key|Key|Answer)(?:\*\*)?\s*[:：\-=]\s*(?:\(([A-D])\)|\[([A-D])\]|([A-D])(?=[.):\s]|$))/i
+    );
+    if (labelMatch) {
+      const letter = (labelMatch[1] || labelMatch[2] || labelMatch[3] || '').toUpperCase();
+      if (letter === 'A' || letter === 'B' || letter === 'C' || letter === 'D') {
+        return letter;
+      }
+    }
+  }
+
+  return null;
+}
+
+/**
  * Tách cấu trúc script Part 2 theo State-Machine chống nhiễu mũi tên `→` và `(A)/(B)/(C)` trong ghi chú tiếng Việt.
  */
 export function parsePart2Script(rawScript: string): ParsedPart2Script {
@@ -970,6 +1013,7 @@ export function parsePart2Script(rawScript: string): ParsedPart2Script {
   const optionNotes = parsed.optionNotes;
   const generalNote =
     parsed.generalNotes.length > 0 ? parsed.generalNotes.join(' • ') : undefined;
+  const explicitKey = extractExplicitAnswerKeyFromScript(clean);
 
   const hasAllThree = Boolean(responses.A && responses.B && responses.C);
   return {
@@ -979,6 +1023,10 @@ export function parsePart2Script(rawScript: string): ParsedPart2Script {
     optionNotes: Object.keys(optionNotes).length > 0 ? optionNotes : undefined,
     generalNote,
     scriptTeacherNote: generalNote,
+    explicitAnswerKey:
+      explicitKey === 'A' || explicitKey === 'B' || explicitKey === 'C'
+        ? explicitKey
+        : undefined,
     scriptCompleteness: promptText && hasAllThree ? 'full' : 'partial',
   };
 }

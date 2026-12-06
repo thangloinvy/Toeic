@@ -810,7 +810,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
           const picked = answers[q.id] ?? null;
           const txtAns = textAnswers[q.id] ?? null;
           const multiAns = multiAnswers[q.id] ?? null;
-          const correctOpt = q.correct_option ?? 'A';
+          const correctOpt = q.correct_option ?? '';
           const isCorrect = gradeQuestionAnswer(q, {
             selected_option: picked,
             text_answer: txtAns,

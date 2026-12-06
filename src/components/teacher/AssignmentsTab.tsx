@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import {
   clearAssignmentBrowserDraft,
+  dataService,
   getExamDraftStorageKey,
 } from '../../services/dataService';
 import {
@@ -51,6 +52,10 @@ import { ConfirmModal } from '../ui/ConfirmModal';
 import { Modal } from '../ui/Modal';
 import { AssignmentBuilderModal } from './AssignmentBuilderModal';
 import { ClassroomProgressMatrix } from './classes/ClassroomProgressMatrix';
+import {
+  QuickAnswerKeyAuditModal,
+  type QuickKeyChangeEntry,
+} from './QuickAnswerKeyAuditModal';
 import { FilteredEmptyBanner } from './layout/FilteredEmptyBanner';
 import {
   LucianBreadcrumb,
@@ -150,6 +155,7 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
     open: boolean;
     assignmentId: string | null;
   }>({ open: false, assignmentId: null });
+  const [keyAuditAssignment, setKeyAuditAssignment] = useState<AssignmentRecord | null>(null);
 
   const [publishModalTarget, setPublishModalTarget] = useState<{
     assignment: AssignmentRecord;
@@ -910,6 +916,15 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
                   <div className="flex items-center gap-1 shrink-0">
                     <button
                       type="button"
+                      onClick={() => setKeyAuditAssignment(assign)}
+                      className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-amber-800 bg-amber-50/70 hover:bg-amber-100 border border-amber-200 rounded-lg"
+                      title="Rà soát & sửa nhanh đáp án chuẩn cả đề + chấm lại điểm"
+                    >
+                      <KeyRound className="w-3.5 h-3.5" />
+                      <span>Đáp án</span>
+                    </button>
+                    <button
+                      type="button"
                       onClick={() =>
                         setEditingTarget({ assignment: assign, viewMode: 'preview' })
                       }
@@ -1518,6 +1533,24 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
         onReloadWorkspace={onReloadWorkspace ?? (async () => {})}
         onNotify={onNotify}
       />
+
+      {keyAuditAssignment ? (
+        <QuickAnswerKeyAuditModal
+          open
+          onClose={() => setKeyAuditAssignment(null)}
+          title={`${keyAuditAssignment.title} (${keyAuditAssignment.code})`}
+          questions={workspace.questions.filter(
+            (q) => q.assignment_id === keyAuditAssignment.id
+          )}
+          onApplyChanges={async (changes: QuickKeyChangeEntry[]) => {
+            const bulkRes = await dataService.bulkUpdateQuestionKeysAndRegrade(changes);
+            await onReloadWorkspace?.();
+            onNotify(
+              `✓ Đã cập nhật đáp án ${bulkRes.updatedQuestionsCount} câu, chấm lại ${bulkRes.regradedAnswersTotal} câu trả lời & xóa ${bulkRes.deletedFalseErrorsTotal} lỗi oan!`
+            );
+          }}
+        />
+      ) : null}
     </div>
   );
 };

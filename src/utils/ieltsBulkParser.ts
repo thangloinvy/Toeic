@@ -247,7 +247,7 @@ export function parseIeltsBulkInput(rawInput: string): ParsedIeltsBulkResult {
             finalCorrect,
             pool
           ),
-          correct_option: finalCorrect || 'A',
+          correct_option: finalCorrect || '',
           correct_option_missing: !finalCorrect,
           accepted_answers: acceptedArr,
           word_limit_rule:
@@ -534,7 +534,7 @@ export function parseIeltsBulkInput(rawInput: string): ParsedIeltsBulkResult {
         canonicalCorrect,
         it.pool
       ),
-      correct_option: canonicalCorrect || 'A',
+      correct_option: canonicalCorrect || '',
       correct_option_missing: !canonicalCorrect && accepted.length === 0,
       accepted_answers: accepted,
       word_limit_rule: it.word_limit_rule,

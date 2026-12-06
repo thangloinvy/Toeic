@@ -129,6 +129,16 @@ export interface ListeningDiagnosticHypothesis {
   detail_vi: string;
 }
 
+export interface SuspiciousKeyConflict {
+  currentKey: 'A' | 'B' | 'C' | 'D';
+  suggestedOption: 'A' | 'B' | 'C' | 'D';
+  promptText: string;
+  currentKeyText: string;
+  suggestedOptionText: string;
+  studentPickedSuggested: boolean;
+  reason_vi: string;
+}
+
 export interface ListeningDiagnosticEvidence {
   engine_version?: number;
   script_mode: 'full' | 'partial' | 'fallback_explanation';
@@ -148,6 +158,7 @@ export interface ListeningDiagnosticEvidence {
   script_highlights: ScriptHighlightSpan[];
   taught_in_class?: boolean;
   taught_at?: string | null;
+  suspicious_key_conflict?: SuspiciousKeyConflict | null;
 }
 
 export interface QuestionRecord {
@@ -277,7 +288,7 @@ export interface ErrorBankRecord {
 export interface AutoTagAnalysisSubmitItem {
   question_id: string;
   error_tags: ErrorTagId[];
-  primary_tag: ErrorTagId;
+  primary_tag: ErrorTagId | null;
   sub_skill: string;
   auto_confidence: number;
   auto_tag_reason: string;

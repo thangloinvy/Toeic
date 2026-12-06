@@ -40,9 +40,9 @@ export interface AutoTagInput {
 
 export interface AutoTagOutput {
   error_tags: ErrorTagId[]; // Tối đa 3 nhãn quan trọng nhất
-  primary_tag: ErrorTagId; // Nhãn gốc rễ chính để vẽ biểu đồ & đề xuất bài
+  primary_tag: ErrorTagId | null; // Nhãn gốc rễ chính (null khi nghi vấn sai đáp án gốc)
   sub_skill: string; // Tên tiểu kỹ năng ngắn gọn (tiếng Việt)
-  auto_confidence: number; // 0.45 – 0.98
+  auto_confidence: number; // 0.45 – 0.99
   auto_tag_reason: string; // 1–2 câu ngắn gọn giải thích bằng chứng máy đã đọc
   diagnostic_evidence?: ListeningDiagnosticEvidence | null;
 }
@@ -478,6 +478,16 @@ export function autoTagErrorQuestion(input: AutoTagInput): AutoTagOutput {
       groupQuestions: input.groupQuestions,
     });
     listeningEvidence = diag.diagnostic_evidence;
+    if (diag.diagnostic_evidence?.suspicious_key_conflict) {
+      return {
+        error_tags: [],
+        primary_tag: null,
+        sub_skill: diag.sub_skill,
+        auto_confidence: 0.99,
+        auto_tag_reason: diag.auto_tag_reason,
+        diagnostic_evidence: listeningEvidence,
+      };
+    }
     diag.error_tags.forEach((tagId, idx) => {
       const conf = idx === 0 ? diag.auto_confidence : Math.max(0.75, Number((diag.auto_confidence - 0.04 * idx).toFixed(2)));
       addCandidate(

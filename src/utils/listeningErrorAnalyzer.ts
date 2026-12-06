@@ -3,11 +3,13 @@ import {
   ListeningDiagnosticEvidence,
   ListeningDiagnosticHypothesis,
   ScriptHighlightSpan,
+  SuspiciousKeyConflict,
 } from '../types';
 import {
   Part2PromptType,
   ScriptResolvableQuestion,
   ScriptTurn,
+  detectPart2PromptType,
   isPlaceholderListeningQuestionText,
   isPlaceholderOptionText,
   parsePart1Script,
@@ -19,7 +21,7 @@ import {
 
 export interface ListeningDiagnosis {
   error_tags: ErrorTagId[];
-  primary_tag: ErrorTagId;
+  primary_tag: ErrorTagId | null;
   sub_skill: string;
   auto_confidence: number;
   auto_tag_reason: string;
@@ -1231,6 +1233,96 @@ function analyzePart1(
   };
 }
 
+export function detectSuspiciousKeyConflict(params: {
+  part?: number;
+  promptText: string;
+  promptType?: Part2PromptType;
+  responses: Partial<Record<'A' | 'B' | 'C' | 'D', string>>;
+  currentKey?: string | null;
+  selectedOption?: string | null;
+}): SuspiciousKeyConflict | null {
+  const { part = 2, promptText, responses, currentKey, selectedOption } = params;
+  if (part !== 2) return null;
+
+  const cleanPrompt = (promptText ?? '').trim();
+  if (!cleanPrompt || isPlaceholderListeningQuestionText(cleanPrompt)) return null;
+
+  const curKey = String(currentKey ?? '').trim().toUpperCase() as 'A' | 'B' | 'C' | 'D';
+  if (!['A', 'B', 'C'].includes(curKey)) return null;
+
+  const curText = (responses[curKey] ?? '').trim();
+  if (!curText || isPlaceholderOptionText(curText)) return null;
+
+  const pType = params.promptType ?? detectPart2PromptType(cleanPrompt);
+  const curCat = detectAnswerCategory(curText);
+  const isReasonText = (txt: string, cat: Part2AnswerCategory) =>
+    cat === 'reason' || /^(?:because|since|due to|to|in order to)\b/i.test(txt.trim());
+
+  const candidateOrder: Array<'A' | 'B' | 'C'> = ['A', 'B', 'C'];
+  const selUpper = String(selectedOption ?? '').trim().toUpperCase();
+  // Prioritize student's picked option if multiple candidates match
+  candidateOrder.sort((a, b) => (a === selUpper ? -1 : b === selUpper ? 1 : 0));
+
+  for (const cand of candidateOrder) {
+    if (cand === curKey) continue;
+    const candText = (responses[cand] ?? '').trim();
+    if (!candText || isPlaceholderOptionText(candText)) continue;
+    const candCat = detectAnswerCategory(candText);
+
+    let conflict = false;
+    if (
+      pType === 'wh_why' &&
+      isReasonText(candText, candCat) &&
+      (curCat === 'place' || curCat === 'time' || curCat === 'person' || curCat === 'yes_no')
+    ) {
+      conflict = true;
+    } else if (
+      pType === 'wh_where' &&
+      candCat === 'place' &&
+      (curCat === 'reason' || curCat === 'time' || curCat === 'yes_no')
+    ) {
+      conflict = true;
+    } else if (
+      pType === 'wh_when' &&
+      candCat === 'time' &&
+      (curCat === 'reason' || curCat === 'place' || curCat === 'yes_no')
+    ) {
+      conflict = true;
+    } else if (
+      pType === 'wh_who' &&
+      candCat === 'person' &&
+      (curCat === 'reason' || curCat === 'place' || curCat === 'time' || curCat === 'yes_no')
+    ) {
+      conflict = true;
+    } else if (
+      (pType === 'choice' || pType.startsWith('wh_')) &&
+      curCat === 'yes_no' &&
+      candCat !== 'yes_no' &&
+      !isEchoWordTrapOnly(cleanPrompt, candText)
+    ) {
+      conflict = true;
+    }
+
+    if (conflict) {
+      return {
+        currentKey: curKey,
+        suggestedOption: cand,
+        promptText: cleanPrompt,
+        currentKeyText: curText,
+        suggestedOptionText: candText,
+        studentPickedSuggested: selUpper === cand,
+        reason_vi: `Câu hỏi "${cleanPrompt}" khớp trực tiếp với phương án (${cand}) "${candText}", nhưng đề đang lưu đáp án đúng là (${curKey}) "${curText}".`,
+      };
+    }
+  }
+
+  return null;
+}
+
+function isEchoWordTrapOnly(prompt: string, option: string): boolean {
+  return findExactOrStemRepeats(prompt, option).length > 0 && detectAnswerCategory(option) === 'other';
+}
+
 function analyzePart2(
   input: ListeningAnalyzeInput,
   rawScript: string,
@@ -1306,6 +1398,52 @@ function analyzePart2(
 
   const hasEnoughToCompare = Boolean(Q && selText && (corText || presentOpts.length >= 2));
   const isAllThreeFull = Boolean(Q && presentOpts.length === 3);
+
+  // TẦNG 0 (GUARD): Phát hiện xung đột ngữ nghĩa Đáp án Gốc TRƯỚC khi đổ lỗi cho học sinh
+  const suspiciousConflict = detectSuspiciousKeyConflict({
+    part: 2,
+    promptText: Q,
+    promptType: parsed.promptType,
+    responses: mergedResponses,
+    currentKey: corKey,
+    selectedOption: selKey,
+  });
+
+  if (suspiciousConflict) {
+    const conflictHighlights: ScriptHighlightSpan[] = [
+      {
+        quote: suspiciousConflict.suggestedOptionText,
+        turnIndex: suspiciousConflict.suggestedOption,
+        kind: 'answer',
+        tooltip: `Khớp trực tiếp với câu hỏi (${suspiciousConflict.suggestedOption})`,
+      },
+      {
+        quote: suspiciousConflict.currentKeyText,
+        turnIndex: suspiciousConflict.currentKey,
+        kind: 'trap',
+        tooltip: `Key DB đang lưu (${suspiciousConflict.currentKey}) xung đột ngữ nghĩa`,
+      },
+    ];
+    return {
+      error_tags: [],
+      primary_tag: null,
+      sub_skill: 'Cảnh báo nghi vấn lệch đáp án gốc',
+      auto_confidence: 0.99,
+      auto_tag_reason: suspiciousConflict.reason_vi,
+      diagnostic_evidence: {
+        engine_version: 2,
+        script_mode: isAllThreeFull ? 'full' : scriptMode,
+        selected_option: selKey,
+        correct_option: corKey,
+        stem_speech_act: stemSpeech.act,
+        selected_speech_act: optSpeech.act,
+        hypotheses: [],
+        remediation_tip_vi: null,
+        script_highlights: conflictHighlights,
+        suspicious_key_conflict: suspiciousConflict,
+      },
+    };
+  }
 
   if (hasEnoughToCompare && selKey) {
     const verbEchoMismatch = detectLexicalEchoTenseMismatch(Q, selText);

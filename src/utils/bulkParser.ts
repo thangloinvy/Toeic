@@ -1,5 +1,10 @@
 import { resolveAudioUrl } from '../services/audioUrlService';
 import { AnswerOption, QuestionRecord, ToeicPart } from '../types';
+import {
+  matchAnswerKeysToQuestions,
+  parseAnswerKeyString,
+  type ParsedAnswerKeyResult,
+} from './answerKeyMatcher';
 import { classifyToeicQuestion } from './toeicClassifier';
 
 export type DraftQuestionInput = Omit<
@@ -225,7 +230,7 @@ export function parseAssignmentBulkJson(
           C: String(rawOpts.C ?? item.C ?? ''),
           D: String(rawOpts.D ?? item.D ?? ''),
         }),
-        correct_option: detectedCorrect ?? 'A',
+        correct_option: detectedCorrect ?? '',
         correct_option_missing: !detectedCorrect,
         explanation: String(item.explanation ?? item.ruleNote ?? '').trim(),
         evidence_sentence:
@@ -279,21 +284,16 @@ function extractDirectionRange(text: string): [number, number] | null {
  * Extracts trailing/standalone answer key lists such as:
  * "Answers:\n32. B\n33. C\n34. A" or "Đáp án: 32.B 33.C 34.A"
  */
-function extractAnswerKeyBlock(block: string): Map<number, AnswerOption> | null {
+function extractAnswerKeyBlock(block: string): ParsedAnswerKeyResult | null {
   const trimmed = block.trim();
   if (
-    !/^(?:answers?|answer\s*key|key|đáp\s*án(?:\s*đúng)?)\s*[:\-]?/i.test(trimmed) ||
+    !/^(?:answers?|answer\s*key|key|đáp\s*án(?:\s*đúng|\s*chuẩn)?)\s*[:：\-]?/i.test(trimmed) ||
     /\([A-D]\)|^[A-D][.):]\s+/m.test(trimmed)
   ) {
     return null;
   }
-  const pairs = Array.from(trimmed.matchAll(/\b(\d{1,3})\s*[:.)\-]?\s*\(?([A-D])\)?\b/gi));
-  if (pairs.length < 2) return null;
-  const map = new Map<number, AnswerOption>();
-  for (const p of pairs) {
-    map.set(Number(p[1]), p[2].toUpperCase() as AnswerOption);
-  }
-  return map;
+  const parsed = parseAnswerKeyString(trimmed);
+  return parsed.entryCount >= 1 ? parsed : null;
 }
 
 function parseNaturalBlock(
@@ -498,7 +498,7 @@ function parseNaturalBlock(
       audio_url: resolvedAudio,
       question_text: finalQ,
       options: buildOptionsForPart(part, optMap),
-      correct_option: correctOption ?? 'A',
+      correct_option: correctOption ?? '',
       correct_option_missing: !correctOption,
       explanation,
       evidence_sentence: evidence,
@@ -561,7 +561,7 @@ export function parseAssignmentBulkText(
 ): ParsedBulkQuestions {
   const valid: Array<{ q: DraftQuestionInput; num: number | null }> = [];
   const errors: string[] = [];
-  const answerKeyMap = new Map<number, AnswerOption>();
+  const answerKeyParts: ParsedAnswerKeyResult[] = [];
   const defaultPart: ToeicPart | 'auto' = opts.defaultPart ?? 'auto';
 
   const normalized = rawText.replace(/\r\n/g, '\n').trim();
@@ -589,10 +589,10 @@ export function parseAssignmentBulkText(
       const idx = globalIdx;
       globalIdx += 1;
 
-      // Support standalone answer key blocks (e.g. "Answers:\n32. B\n33. C\n34. A")
-      const maybeAnswerMap = extractAnswerKeyBlock(block);
-      if (maybeAnswerMap) {
-        maybeAnswerMap.forEach((opt, qn) => answerKeyMap.set(qn, opt));
+      // Support standalone answer key blocks (e.g. "Answers:\n32. B\n33. C\n34. A" or "7.B 22.C")
+      const maybeAnswerParsed = extractAnswerKeyBlock(block);
+      if (maybeAnswerParsed) {
+        answerKeyParts.push(maybeAnswerParsed);
         return;
       }
 
@@ -723,7 +723,7 @@ export function parseAssignmentBulkText(
               C: cParsed?.cleaned ?? fields['c'],
               D: dParsed?.cleaned ?? fields['d'],
             }),
-            correct_option: detectedCorrect ?? 'A',
+            correct_option: detectedCorrect ?? '',
             correct_option_missing: !detectedCorrect,
             explanation,
             evidence_sentence: (fields['evidence'] ?? '').trim() || null,
@@ -797,12 +797,58 @@ export function parseAssignmentBulkText(
     });
   });
 
-  // Apply bottom answer key list if present & report explicit warnings for any questions still missing an answer
-  const finalValid: DraftQuestionInput[] = valid.map(({ num, q }, i) => {
-    if (q.correct_option_missing && num !== null && answerKeyMap.has(num)) {
+  // Apply bottom answer key list STRICTLY by exact question number / canonical code (never by array index when numbered)
+  const mergedByNumber = new Map<number, AnswerOption>();
+  const mergedByCanonical = new Map<string, AnswerOption>();
+  const mergedSequential: AnswerOption[] = [];
+  let hasNumberedKeys = false;
+  for (const partRes of answerKeyParts) {
+    if (partRes.mode === 'numbered') {
+      hasNumberedKeys = true;
+      partRes.byNumber.forEach((opt, qn) => mergedByNumber.set(qn, opt));
+      partRes.byCanonicalCode.forEach((opt, code) => mergedByCanonical.set(code, opt));
+    } else if (partRes.mode === 'sequential') {
+      mergedSequential.push(...partRes.sequential);
+    }
+  }
+
+  const combinedParsedKeys: ParsedAnswerKeyResult = hasNumberedKeys
+    ? {
+        mode: 'numbered',
+        byNumber: mergedByNumber,
+        byCanonicalCode: mergedByCanonical,
+        sequential: [],
+        entryCount: Math.max(mergedByNumber.size, mergedByCanonical.size),
+      }
+    : mergedSequential.length > 0
+      ? {
+          mode: 'sequential',
+          byNumber: mergedByNumber,
+          byCanonicalCode: mergedByCanonical,
+          sequential: mergedSequential,
+          entryCount: mergedSequential.length,
+        }
+      : {
+          mode: 'empty',
+          byNumber: mergedByNumber,
+          byCanonicalCode: mergedByCanonical,
+          sequential: [],
+          entryCount: 0,
+        };
+
+  const missingQuestionSeeds = valid.map(({ num, q }) => ({
+    source_label: q.source_label,
+    question_text: num ? `${num}. ${q.question_text}` : q.question_text,
+    audio_url: q.audio_url,
+    part: q.part,
+  }));
+  const matchedKeys = matchAnswerKeysToQuestions(missingQuestionSeeds, combinedParsedKeys);
+
+  const finalValid: DraftQuestionInput[] = valid.map(({ q }, i) => {
+    if (q.correct_option_missing && matchedKeys.matchedIndices.has(i)) {
       return {
         ...q,
-        correct_option: answerKeyMap.get(num)!,
+        correct_option: matchedKeys.matchedIndices.get(i)!,
         correct_option_missing: false,
       };
     }

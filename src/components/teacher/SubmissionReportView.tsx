@@ -13,6 +13,7 @@ import {
   Flag,
   Headphones,
   Highlighter,
+  KeyRound,
   MessageSquareShare,
   MonitorPlay,
   Printer,
@@ -25,6 +26,7 @@ import {
   getTagsForPart,
 } from '../../constants/errorTaxonomy';
 import {
+  AnswerOption,
   AssignmentRecord,
   ErrorBankRecord,
   ErrorTag,
@@ -80,7 +82,14 @@ import {
   shouldAutoRefreshListeningDiagnosis,
 } from '../../utils/errorAutoTagger';
 import { analyzeListeningError } from '../../utils/listeningErrorAnalyzer';
-import { resolveListeningScript } from '../../utils/listeningScriptParser';
+import {
+  extractExplicitAnswerKeyFromScript,
+  resolveListeningScript,
+} from '../../utils/listeningScriptParser';
+import {
+  QuickAnswerKeyAuditModal,
+  type QuickKeyChangeEntry,
+} from './QuickAnswerKeyAuditModal';
 import {
   fetchGitHubReleaseAudioAssets,
   getSavedAudioBaseUrl,
@@ -118,6 +127,7 @@ interface SubmissionReportViewProps {
     card: Omit<VocabCardRecord, 'id' | 'created_at'> & { id?: string }
   ) => Promise<void>;
   onQuestionsScriptsUpdated?: (patchByQuestionId: Record<string, string>) => void;
+  onReloadWorkspace?: () => Promise<void> | void;
   onNotify: (msg: string) => void;
 }
 
@@ -141,6 +151,7 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
   onCreateErrorItemFromRow,
   onSaveVocabCard,
   onQuestionsScriptsUpdated,
+  onReloadWorkspace,
   onNotify,
 }) => {
   const [tableFilter, setTableFilter] = useState<'all' | 'wrong' | 'switched' | 'correct'>('all');
@@ -161,6 +172,9 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
   const [quickVocabDraft, setQuickVocabDraft] = useState<QuickAddVocabDraft | null>(null);
   const [scriptOverrides, setScriptOverrides] = useState<Record<string, string>>({});
   const [audioUrlOverrides, setAudioUrlOverrides] = useState<Record<string, string>>({});
+  const [correctOptionOverrides, setCorrectOptionOverrides] = useState<Record<string, AnswerOption>>({});
+  const [removedFalseErrorIds, setRemovedFalseErrorIds] = useState<Record<string, boolean>>({});
+  const [keyAuditModalOpen, setKeyAuditModalOpen] = useState(false);
   const [githubAssets, setGithubAssets] = useState<GitHubReleaseAsset[]>([]);
   const [taughtMap, setTaughtMap] = useState<ErrorTaughtMap>(() => readErrorTaughtMap());
   const autoSyncedKeysRef = useRef<Set<string>>(new Set());
@@ -264,6 +278,7 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
   const effectiveQuestions = useMemo(
     () =>
       questions.map((q) => {
+        const overriddenKey = correctOptionOverrides[q.id] ?? q.correct_option;
         const overriddenScript =
           scriptOverrides[q.id] !== undefined
             ? scriptOverrides[q.id] || null
@@ -302,6 +317,7 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
           );
           return {
             ...q,
+            correct_option: overriddenKey,
             audio_script:
               overriddenScript ||
               resolvedMedia.inheritedScript ||
@@ -313,19 +329,57 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
 
         return {
           ...q,
+          correct_option: overriddenKey,
           audio_script: overriddenScript,
           audio_url: overriddenUrl,
         };
       }),
-    [questions, scriptOverrides, audioUrlOverrides, workspaceLookup, githubAssets]
+    [questions, scriptOverrides, audioUrlOverrides, correctOptionOverrides, workspaceLookup, githubAssets]
   );
+
+  const effectiveAnswers = useMemo(
+    () =>
+      answers.map((sa) => {
+        const keyOverride = correctOptionOverrides[sa.question_id];
+        if (!keyOverride) return sa;
+        const picked = String(sa.selected_option ?? '').trim().toUpperCase();
+        return {
+          ...sa,
+          is_correct: Boolean(picked) && picked === keyOverride,
+        };
+      }),
+    [answers, correctOptionOverrides]
+  );
+
+  const effectiveSubmission = useMemo(() => {
+    if (Object.keys(correctOptionOverrides).length === 0) return submission;
+    const scoreCorrect = effectiveAnswers.filter((sa) => sa.is_correct).length;
+    return {
+      ...submission,
+      score_correct: scoreCorrect,
+    };
+  }, [submission, effectiveAnswers, correctOptionOverrides]);
+
+  const effectiveErrorBank = useMemo(() => {
+    const hasOverrides =
+      Object.keys(correctOptionOverrides).length > 0 ||
+      Object.keys(removedFalseErrorIds).length > 0;
+    if (!hasOverrides) return errorBank;
+    return errorBank
+      .filter((eb) => !removedFalseErrorIds[eb.id])
+      .map((eb) =>
+        eb.question_id && correctOptionOverrides[eb.question_id]
+          ? { ...eb, correct_option: correctOptionOverrides[eb.question_id] }
+          : eb
+      );
+  }, [errorBank, correctOptionOverrides, removedFalseErrorIds]);
 
   const diagnostics = useMemo(
     () =>
-      analyzeSubmission(submission, effectiveQuestions, answers, errorBank, {
+      analyzeSubmission(effectiveSubmission, effectiveQuestions, effectiveAnswers, effectiveErrorBank, {
         assignment,
       }),
-    [submission, effectiveQuestions, answers, errorBank, assignment]
+    [effectiveSubmission, effectiveQuestions, effectiveAnswers, effectiveErrorBank, assignment]
   );
 
   const liveListeningRefreshMap = useMemo(() => {
@@ -428,6 +482,62 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
     }
   }, [diagnostics.rows, liveListeningRefreshMap, onUpdateErrorItem]);
 
+  const applyLocalRegradeState = (
+    updatedQuestionIds: string[],
+    newOpt: AnswerOption
+  ) => {
+    const idSet = new Set(updatedQuestionIds);
+    setCorrectOptionOverrides((prev) => {
+      const next = { ...prev };
+      idSet.forEach((qid) => {
+        next[qid] = newOpt;
+      });
+      return next;
+    });
+    const nextRemoved: Record<string, boolean> = {};
+    for (const eb of errorBank) {
+      if (eb.question_id && idSet.has(eb.question_id)) {
+        const picked = String(eb.last_selected_option ?? eb.selected_option ?? '')
+          .trim()
+          .toUpperCase();
+        if (picked === newOpt && !eb.last_is_lucky_guess) {
+          nextRemoved[eb.id] = true;
+        }
+      }
+    }
+    if (Object.keys(nextRemoved).length > 0) {
+      setRemovedFalseErrorIds((prev) => ({ ...prev, ...nextRemoved }));
+    }
+  };
+
+  const handleChangeCorrectOption = async (
+    questionId: string,
+    newOpt: AnswerOption
+  ) => {
+    const regradeRes = await dataService.updateQuestionKeyAndRegrade(
+      questionId,
+      newOpt,
+      true
+    );
+    applyLocalRegradeState(regradeRes.updatedQuestionIds, regradeRes.newCorrectOption);
+    await onReloadWorkspace?.();
+    onNotify(
+      `✓ Đã đổi đáp án chuẩn sang (${regradeRes.newCorrectOption}), chấm lại điểm cho học sinh và xóa lỗi oan khỏi Kho câu yếu!`
+    );
+  };
+
+  const handleApplyAuditKeyChanges = async (changes: QuickKeyChangeEntry[]) => {
+    if (changes.length === 0) return;
+    const bulkRes = await dataService.bulkUpdateQuestionKeysAndRegrade(changes);
+    Object.entries(bulkRes.updatedMap).forEach(([qid, opt]) => {
+      applyLocalRegradeState([qid], opt);
+    });
+    await onReloadWorkspace?.();
+    onNotify(
+      `✓ Đã cập nhật đáp án cho ${bulkRes.updatedQuestionsCount} câu, chấm lại ${bulkRes.regradedAnswersTotal} câu trả lời & gỡ ${bulkRes.deletedFalseErrorsTotal} lỗi oan!`
+    );
+  };
+
   const handleSaveQuickScript = async (row: AnalyzedAnswerRow, nextScript: string) => {
     const q = row.question;
     const cleanScript = nextScript.trim();
@@ -450,7 +560,22 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
     setScriptOverrides((prev) => ({ ...prev, ...patchMap }));
     onQuestionsScriptsUpdated?.(patchMap);
 
-    const updatedQ = { ...q, audio_script: cleanScript || null };
+    // 2b) Tự đồng bộ đáp án chuẩn nếu Audio Script có dòng key tường minh (VD: "→ (B)", "Đáp án: B")
+    const explicitKey = cleanScript ? extractExplicitAnswerKeyFromScript(cleanScript) : null;
+    let activeKeyAfterSave = q.correct_option;
+    let autoRegradedNote = '';
+    if (
+      explicitKey &&
+      !(q.part === 2 && explicitKey === 'D') &&
+      explicitKey !== String(q.correct_option ?? '').trim().toUpperCase()
+    ) {
+      const regradeRes = await dataService.updateQuestionKeyAndRegrade(q.id, explicitKey, true);
+      applyLocalRegradeState(regradeRes.updatedQuestionIds, regradeRes.newCorrectOption);
+      activeKeyAfterSave = regradeRes.newCorrectOption;
+      autoRegradedNote = ` · Tự động sửa đáp án chuẩn sang (${regradeRes.newCorrectOption}) và chấm lại điểm!`;
+    }
+
+    const updatedQ = { ...q, audio_script: cleanScript || null, correct_option: activeKeyAfterSave };
     const updatedGroup = effectiveQuestions.map((m) =>
       m.id === q.id ? updatedQ : m
     );
@@ -461,7 +586,10 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
     );
     const orderInGroup = groupMates.findIndex((m) => m.id === q.id);
 
-    if (row.errorItem) {
+    const pickedUpper = String(row.answer?.selected_option ?? '').trim().toUpperCase();
+    const stillWrong = !(Boolean(pickedUpper) && pickedUpper === String(activeKeyAfterSave).trim().toUpperCase());
+
+    if (row.errorItem && stillWrong) {
       const diag = autoTagErrorQuestion({
         part: q.part,
         group_id: q.group_id,
@@ -470,7 +598,7 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
         audio_script: cleanScript || null,
         audio_url: q.audio_url,
         options: q.options,
-        correct_option: q.correct_option,
+        correct_option: activeKeyAfterSave,
         explanation: q.explanation,
         evidence_sentence: q.evidence_sentence,
         source_label: q.source_label,
@@ -492,6 +620,7 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
       );
       const patch: Partial<ErrorBankRecord> = {
         audio_script: cleanScript || null,
+        correct_option: activeKeyAfterSave,
         error_tags: diag.error_tags,
         auto_tags: diag.error_tags,
         primary_tag: diag.primary_tag,
@@ -505,10 +634,14 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
       await onUpdateErrorItem(row.errorItem.id, patch);
     }
 
+    if (autoRegradedNote) {
+      await onReloadWorkspace?.();
+    }
+
     onNotify(
-      res.updatedCount > 1
+      (res.updatedCount > 1
         ? `Đã lưu Audio Script và đồng bộ cho ${res.updatedCount} bản ghi cùng mã câu!`
-        : 'Đã lưu Audio Script và phân tích lại lỗi câu này!'
+        : 'Đã lưu Audio Script và phân tích lại lỗi câu này!') + autoRegradedNote
     );
   };
 
@@ -587,8 +720,22 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
     setScriptOverrides((prev) => ({ ...prev, ...patchMap }));
     onQuestionsScriptsUpdated?.(patchMap);
 
-    // Chẩn đoán lại ngay các câu trong errorBank tương ứng
+    // Chẩn đoán lại ngay & tự đồng bộ đáp án nếu Script ghi rõ key (VD: → (B))
+    let autoRegradedCount = 0;
     for (const m of matched) {
+      const explicitKey = extractExplicitAnswerKeyFromScript(m.entry.script);
+      let activeKey = m.question.correct_option;
+      if (
+        explicitKey &&
+        !(m.question.part === 2 && explicitKey === 'D') &&
+        explicitKey !== String(m.question.correct_option ?? '').trim().toUpperCase()
+      ) {
+        const rr = await dataService.updateQuestionKeyAndRegrade(m.question.id, explicitKey, true);
+        applyLocalRegradeState(rr.updatedQuestionIds, rr.newCorrectOption);
+        activeKey = rr.newCorrectOption;
+        autoRegradedCount += 1;
+      }
+
       const row = diagnostics.rows.find((r) => r.question.id === m.question.id);
       if (!row?.errorItem) continue;
       const diag = autoTagErrorQuestion({
@@ -599,7 +746,7 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
         audio_script: m.entry.script,
         audio_url: m.question.audio_url,
         options: m.question.options,
-        correct_option: m.question.correct_option,
+        correct_option: activeKey,
         explanation: m.question.explanation,
         evidence_sentence: m.question.evidence_sentence,
         source_label: m.question.source_label,
@@ -608,31 +755,33 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
         is_lucky_guess: row.answer?.is_lucky_guess ?? false,
         time_spent_seconds: 0,
       });
-      await onUpdateErrorItem(
-        row.errorItem.id,
-        row.errorItem.tag_verified
-          ? {
-              audio_script: m.entry.script,
-              auto_tags: diag.error_tags,
-              auto_confidence: diag.auto_confidence,
-              auto_tag_reason: diag.auto_tag_reason,
-              diagnostic_evidence: diag.diagnostic_evidence ?? null,
-            }
-          : {
-              audio_script: m.entry.script,
-              error_tags: diag.error_tags,
-              auto_tags: diag.error_tags,
-              primary_tag: diag.primary_tag,
-              auto_confidence: diag.auto_confidence,
-              auto_tag_reason: diag.auto_tag_reason,
-              diagnostic_evidence: diag.diagnostic_evidence ?? null,
-              sub_skill: diag.sub_skill,
-            }
-      );
+      await onUpdateErrorItem(row.errorItem.id, {
+        audio_script: m.entry.script,
+        correct_option: activeKey,
+        error_tags: diag.error_tags,
+        auto_tags: diag.error_tags,
+        primary_tag: diag.primary_tag,
+        auto_confidence: diag.auto_confidence,
+        auto_tag_reason: diag.auto_tag_reason,
+        diagnostic_evidence: preserveTaughtOnEvidence(
+          diag.diagnostic_evidence ?? null,
+          row.errorItem.diagnostic_evidence
+        ),
+        sub_skill: diag.sub_skill,
+        tag_source: 'auto',
+        tag_verified: false,
+      });
+    }
+
+    if (autoRegradedCount > 0) {
+      await onReloadWorkspace?.();
     }
 
     onNotify(
-      `Đã đồng bộ Audio Script cho ${Math.max(matched.length, res.updatedQuestions)} câu Listening!`
+      `Đã đồng bộ Audio Script cho ${Math.max(matched.length, res.updatedQuestions)} câu Listening!` +
+        (autoRegradedCount > 0
+          ? ` Tự động sửa key & chấm lại ${autoRegradedCount} câu.`
+          : '')
     );
   };
 
@@ -770,11 +919,11 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
   };
 
   const pct =
-    submission.score_total > 0
-      ? Math.round((submission.score_correct / submission.score_total) * 100)
+    effectiveSubmission.score_total > 0
+      ? Math.round((effectiveSubmission.score_correct / effectiveSubmission.score_total) * 100)
       : 0;
 
-  const wrongCount = Math.max(0, submission.score_total - submission.score_correct);
+  const wrongCount = Math.max(0, effectiveSubmission.score_total - effectiveSubmission.score_correct);
   const switchedCount = diagnostics.redFlags.switchedCorrectToWrongRows.length;
   const isListeningOnly = diagnostics.examSkillScope === 'listening_only';
 
@@ -944,6 +1093,16 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
             </button>
           ) : null}
 
+          <button
+            type="button"
+            onClick={() => setKeyAuditModalOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-amber-900 bg-amber-50 border border-amber-200 hover:bg-amber-100 rounded-xl transition-colors"
+            title="Rà soát & Sửa nhanh đáp án chuẩn cả đề và chấm lại toàn bộ bài nộp"
+          >
+            <KeyRound className="w-3.5 h-3.5 text-amber-700" />
+            <span>Rà soát Đáp án đề &amp; Chấm lại</span>
+          </button>
+
           {onMarkReviewed ? (
             isReviewed ? (
               <span className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-700">
@@ -997,7 +1156,7 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
           </div>
           <div className="mt-2 flex items-baseline gap-2">
             <span className="text-3xl font-bold text-slate-900 tabular-nums">
-              {submission.score_correct}/{submission.score_total}
+              {effectiveSubmission.score_correct}/{effectiveSubmission.score_total}
             </span>
             <span className="text-sm font-bold text-indigo-600 tabular-nums">
               {pct}%
@@ -1005,10 +1164,10 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
             {(() => {
               const scaledLbl = formatScaledScoreLabel({
                 track: assignment.track,
-                score_scale_type: submission.score_scale_type,
-                scaled_score: submission.scaled_score,
-                score_correct: submission.score_correct,
-                score_total: submission.score_total,
+                score_scale_type: effectiveSubmission.score_scale_type,
+                scaled_score: effectiveSubmission.scaled_score,
+                score_correct: effectiveSubmission.score_correct,
+                score_total: effectiveSubmission.score_total,
               });
               return scaledLbl ? (
                 <span className="ml-auto px-2.5 py-1 rounded-lg bg-indigo-600 text-white text-xs font-extrabold tabular-nums">
@@ -1019,7 +1178,7 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
           </div>
           <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
             <span className="font-semibold text-emerald-700 tabular-nums">
-              Đúng {submission.score_correct}
+              Đúng {effectiveSubmission.score_correct}
             </span>
             <span className="text-slate-300">·</span>
             <span className="font-semibold text-rose-600 tabular-nums">
@@ -1832,6 +1991,9 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
                         onBulkSyncDetectedScripts={(entries) =>
                           handleBulkSyncEntries(entries)
                         }
+                        onChangeCorrectOption={(newOpt) =>
+                          handleChangeCorrectOption(q.id, newOpt)
+                        }
                         canEditAudioUrl={q.part <= 4}
                         onSaveQuickAudioUrl={async (nextUrl) => {
                           const clean = nextUrl.trim();
@@ -1999,6 +2161,16 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
         sourceAssignmentId={assignment.id}
         candidates={wrongListeningCandidates}
         onNotify={(m) => onNotify(m)}
+      />
+
+      {/* Quick Answer Key Audit & Bulk Regrade Modal */}
+      <QuickAnswerKeyAuditModal
+        open={keyAuditModalOpen}
+        onClose={() => setKeyAuditModalOpen(false)}
+        title={`${assignment.title} (${assignment.code})`}
+        questions={effectiveQuestions}
+        answers={effectiveAnswers}
+        onApplyChanges={handleApplyAuditKeyChanges}
       />
 
       {/* Bulk Script Paste Modal */}

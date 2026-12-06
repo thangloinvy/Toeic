@@ -1205,6 +1205,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
             }
             onSaveVocabCard={onSaveVocabCard}
             onQuestionsScriptsUpdated={onQuestionsScriptsUpdated}
+            onReloadWorkspace={onRefresh}
             onNotify={(m) => onNotify(m)}
           />
         </div>
