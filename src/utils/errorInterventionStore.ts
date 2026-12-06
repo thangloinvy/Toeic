@@ -1,12 +1,14 @@
 import type {
   AssignmentRecord,
   ErrorBankRecord,
+  ErrorRedoTaskRecord,
   ListeningRedoWithSubmission,
 } from '../types';
 
 const STORAGE_KEY = 'toeic_error_interventions_v1';
 
 export type ErrorInterventionKind =
+  | 'targeted_redo'
   | 'listening_redo'
   | 'reading_redo'
   | 'booster_drill'
@@ -23,6 +25,7 @@ export interface ErrorInterventionRecord {
 export type ErrorInterventionMap = Record<string, ErrorInterventionRecord[]>;
 
 const KIND_LABELS_VI: Record<ErrorInterventionKind, string> = {
+  targeted_redo: 'Làm lại câu sai chọn lọc',
   listening_redo: 'Làm lại Nghe 2 bước',
   reading_redo: 'Làm lại Đọc 2 bước',
   booster_drill: 'Bài tập Bổ sung',
@@ -106,7 +109,8 @@ export function getErrorInterventionStatus(
   eb: ErrorBankRecord,
   map: ErrorInterventionMap,
   assignments: readonly AssignmentRecord[] = [],
-  listeningRedos: readonly ListeningRedoWithSubmission[] = []
+  listeningRedos: readonly ListeningRedoWithSubmission[] = [],
+  errorRedos: readonly ErrorRedoTaskRecord[] = []
 ): ErrorInterventionStatusResult {
   if (eb.status === 'mastered') {
     return {
@@ -114,6 +118,31 @@ export function getErrorInterventionStatus(
       badgeLabel: '✓ Đã làm chủ',
       detailLabel: 'Học sinh đã làm đúng & vượt qua câu này',
       latestRecord: null,
+    };
+  }
+
+  // Kiểm tra xem câu yếu này có đang nằm trong 1 phiếu Giao làm lại chọn lọc chưa hoàn thành hay không
+  const pendingTargeted = errorRedos.find(
+    (t) =>
+      t.student_id === eb.student_id &&
+      t.workflow_status !== 'completed' &&
+      t.items.some(
+        (it) =>
+          it.error_bank_id === eb.id ||
+          (eb.question_id && it.question_id === eb.question_id)
+      )
+  );
+  if (pendingTargeted) {
+    const rec: ErrorInterventionRecord = {
+      kind: 'targeted_redo',
+      title: pendingTargeted.title,
+      assignedAt: pendingTargeted.created_at,
+    };
+    return {
+      status: 'assigned',
+      badgeLabel: '⏳ Đang giao HS làm lại',
+      detailLabel: `${pendingTargeted.title} (${pendingTargeted.items.length} câu)`,
+      latestRecord: rec,
     };
   }
 

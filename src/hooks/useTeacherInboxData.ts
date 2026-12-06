@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
+  ErrorRedoTaskRecord,
   ListeningRedoWithSubmission,
   QuestionIssueReportRecord,
   SpeakingSubmissionRecord,
@@ -17,6 +18,7 @@ import { writingService } from '../services/modules/writingService';
 import { speakingService } from '../services/modules/speakingService';
 import { structureClinicService } from '../services/modules/structureClinicService';
 import { listeningRedoService } from '../services/modules/listeningRedoService';
+import { errorRedoService } from '../services/modules/errorRedoService';
 import { issueReportService } from '../services/modules/issueReportService';
 import {
   TEACHER_INBOX_REVIEW_EVENT,
@@ -42,6 +44,7 @@ export interface TeacherInboxModuleData {
   clinics: StructureClinicRecord[];
   clinicSubs: StructureClinicSubmissionRecord[];
   listeningRedos: ListeningRedoWithSubmission[];
+  errorRedos: ErrorRedoTaskRecord[];
 }
 
 const EMPTY_MODULE_DATA: TeacherInboxModuleData = {
@@ -54,6 +57,7 @@ const EMPTY_MODULE_DATA: TeacherInboxModuleData = {
   clinics: [],
   clinicSubs: [],
   listeningRedos: [],
+  errorRedos: [],
 };
 
 const TABLE_SKILL_LABELS: Record<string, string> = {
@@ -64,6 +68,7 @@ const TABLE_SKILL_LABELS: Record<string, string> = {
   speaking_submissions: 'Speaking',
   speed_reading_attempts: 'Đọc nhanh',
   listening_redo_submissions: 'Nghe 2 bước',
+  error_redo_tasks: 'Làm lại câu yếu',
 };
 
 export function useTeacherInboxData(params: {
@@ -107,7 +112,7 @@ export function useTeacherInboxData(params: {
   const refreshModuleData = useCallback(async () => {
     setLoadingModules(true);
     try {
-      const [wRes, spkRes, srTasks, srAtt, clinicRes, lrList, openIssues] =
+      const [wRes, spkRes, srTasks, srAtt, clinicRes, lrList, erList, openIssues] =
         await Promise.all([
           writingService.fetchTeacherWritingWorkspace(teacherId).catch(() => ({
             tasks: [],
@@ -128,6 +133,7 @@ export function useTeacherInboxData(params: {
               submissions: [],
             })),
           listeningRedoService.fetchTeacherTasks(teacherId).catch(() => []),
+          errorRedoService.fetchTeacherTasks(teacherId).catch(() => []),
           issueReportService
             .listTeacherReports({ statusFilter: 'open' })
             .catch(() => []),
@@ -142,6 +148,7 @@ export function useTeacherInboxData(params: {
         clinics: clinicRes.clinics,
         clinicSubs: clinicRes.submissions,
         listeningRedos: lrList,
+        errorRedos: erList,
       });
       setOpenIssueReports(openIssues);
       syncLocalMap();
@@ -250,6 +257,7 @@ export function useTeacherInboxData(params: {
       speedTasks: moduleData.speedTasks,
       speedAttempts: moduleData.speedAttempts,
       listeningRedos: moduleData.listeningRedos,
+      errorRedos: moduleData.errorRedos,
       localReviewedMap,
     });
   }, [workspace, moduleData, localReviewedMap]);
@@ -313,6 +321,13 @@ export function useTeacherInboxData(params: {
               : lr
           ),
         }));
+      } else if (module === 'error_redo') {
+        setModuleData((prev) => ({
+          ...prev,
+          errorRedos: prev.errorRedos.map((er) =>
+            er.id === submissionId ? { ...er, teacher_reviewed_at: nowIso } : er
+          ),
+        }));
       }
       await onReloadWorkspace();
     },
@@ -334,7 +349,10 @@ export function useTeacherInboxData(params: {
           .filter((i) => i.module === 'listening_redo')
           .map((i) => i.submissionId)
       );
-      if (srIds.size > 0 || lrIds.size > 0) {
+      const erIds = new Set(
+        items.filter((i) => i.module === 'error_redo').map((i) => i.submissionId)
+      );
+      if (srIds.size > 0 || lrIds.size > 0 || erIds.size > 0) {
         setModuleData((prev) => ({
           ...prev,
           speedAttempts: prev.speedAttempts.map((a) =>
@@ -350,6 +368,9 @@ export function useTeacherInboxData(params: {
                     : lr.submission,
                 }
               : lr
+          ),
+          errorRedos: prev.errorRedos.map((er) =>
+            erIds.has(er.id) ? { ...er, teacher_reviewed_at: nowIso } : er
           ),
         }));
       }

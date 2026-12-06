@@ -1,6 +1,7 @@
 import type {
   ClassMemberRecord,
   ClassRecord,
+  ErrorRedoTaskRecord,
   ListeningRedoWithSubmission,
   ReadingActivityRecord,
   ReadingSectionRecord,
@@ -42,6 +43,7 @@ export type InboxSkillType =
   | 'structure_clinic'
   | 'speaking'
   | 'listening_redo'
+  | 'error_redo'
   | 'speed_reading';
 
 export type InboxReviewState =
@@ -81,6 +83,7 @@ export interface UnifiedInboxItem {
   clinicSubmissionId?: string;
   speakingSubmissionId?: string;
   listeningRedoRecord?: ListeningRedoWithSubmission;
+  errorRedoRecord?: ErrorRedoTaskRecord;
 }
 
 export interface BuildUnifiedInboxInput {
@@ -94,6 +97,7 @@ export interface BuildUnifiedInboxInput {
   speedTasks: SpeedReadingTaskRecord[];
   speedAttempts: SpeedReadingAttemptRecord[];
   listeningRedos: ListeningRedoWithSubmission[];
+  errorRedos?: ErrorRedoTaskRecord[];
   localReviewedMap?: Record<string, string>;
 }
 
@@ -239,6 +243,7 @@ export function buildUnifiedInboxItems(
     speedTasks,
     speedAttempts,
     listeningRedos,
+    errorRedos = [],
     localReviewedMap = {},
   } = input;
 
@@ -753,6 +758,52 @@ export function buildUnifiedInboxItems(
           ? `${st.cleanRetryItemCount} câu chép lại tự lực`
           : null,
       listeningRedoRecord: lr,
+    });
+  }
+
+  // -------------------------------------------------------------------------
+  // 6b. Targeted Error Redo Tasks (error_redo_tasks)
+  // -------------------------------------------------------------------------
+  for (const er of errorRedos) {
+    const meta = getStudentMeta(er.student_id);
+    if (!meta) continue;
+    const isDone = er.workflow_status === 'completed';
+    const total = er.score_total || er.items.length;
+    const correct = er.score_correct ?? 0;
+    const localRev = localReviewedMap[getReviewStorageKey('error_redo', er.id)];
+    const reviewedStamp = er.teacher_reviewed_at || localRev || null;
+
+    let reviewState: InboxReviewState;
+    if (!isDone) {
+      reviewState = 'waiting_student_redo';
+    } else if (!reviewedStamp) {
+      reviewState = 'needs_homework_review';
+    } else {
+      reviewState = 'reviewed_completed';
+    }
+
+    const submittedAt = er.completed_at || er.created_at;
+    out.push({
+      id: `er-${er.id}`,
+      rawSubmissionId: er.id,
+      skill: 'error_redo',
+      reviewState,
+      reviewModule: isDone ? 'error_redo' : undefined,
+      targetTab: 'submissions',
+      studentId: meta.student.id,
+      studentName: meta.student.name,
+      isDemoStudent: meta.isDemoStudent,
+      classIds: meta.classIds,
+      classNames: meta.classNames,
+      track: er.track || 'toeic',
+      title: er.title,
+      submittedAt,
+      waitHours: computeWaitHours(submittedAt),
+      scoreLabel: isDone
+        ? `Làm lại chọn lọc · Đúng ${correct}/${total} câu`
+        : `Đang chờ HS làm (${er.items.length} câu)`,
+      previewSnippet: er.teacher_note || null,
+      errorRedoRecord: er,
     });
   }
 

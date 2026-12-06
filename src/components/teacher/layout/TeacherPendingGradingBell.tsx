@@ -10,6 +10,7 @@ import {
   Headphones,
   Mic,
   PenTool,
+  RotateCcw,
   Sparkles,
   Stethoscope,
   Zap,
@@ -38,6 +39,7 @@ const SKILL_ICON: Record<
   structure_clinic: Stethoscope,
   speaking: Mic,
   listening_redo: Headphones,
+  error_redo: RotateCcw,
   speed_reading: Zap,
 };
 
@@ -170,7 +172,8 @@ export const TeacherPendingGradingBell: React.FC<TeacherPendingGradingBellProps>
                           (item.reviewModule === 'exam' ||
                             item.reviewModule === 'reading' ||
                             item.reviewModule === 'speed_reading' ||
-                            item.reviewModule === 'listening_redo');
+                            item.reviewModule === 'listening_redo' ||
+                            item.reviewModule === 'error_redo');
 
                         return (
                           <div

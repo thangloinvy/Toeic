@@ -1030,6 +1030,7 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
                 submissions={workspace.submissions}
                 submissionAnswers={workspace.submissionAnswers}
                 listeningRedos={inboxModuleData.listeningRedos}
+                errorRedos={inboxModuleData.errorRedos}
                 structureClinics={inboxModuleData.clinics}
                 classes={workspace.classes ?? []}
                 classMembers={workspace.classMembers ?? []}

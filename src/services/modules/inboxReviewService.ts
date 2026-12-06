@@ -1,17 +1,19 @@
 import { getSupabaseClient, isSupabaseConfigured } from '../supabaseClient';
 import { loadDemoSnapshot, saveDemoSnapshot } from '../demoStore';
 import { HOMEWORK_REVIEWED_FALLBACK_NOTE } from '../../utils/pendingGradingAuditor';
-import type { ListeningRedoWithSubmission } from '../../types';
+import type { ErrorRedoTaskRecord, ListeningRedoWithSubmission } from '../../types';
 
 export type ReviewableInboxModule =
   | 'exam'
   | 'reading'
   | 'speed_reading'
-  | 'listening_redo';
+  | 'listening_redo'
+  | 'error_redo';
 
 export const TEACHER_REVIEWED_IDS_KEY = 'teacher_reviewed_ids_v1';
 export const TEACHER_INBOX_REVIEW_EVENT = 'teacher-inbox-review-updated';
 const DEMO_LISTENING_REDO_KEY = 'toeic_cbt_listening_redo_demo_v1';
+const DEMO_ERROR_REDO_KEY = 'toeic_cbt_error_redo_demo_v1';
 const DEMO_STORE_KEY = 'toeic_cbt_platform_demo_v1';
 const DEMO_CLINICS_KEY = 'toeic_cbt_structure_clinics_demo_v1';
 
@@ -135,6 +137,24 @@ function patchDemoModuleReviewed(
     } catch {
       // ignore demo storage error
     }
+    return;
+  }
+
+  if (module === 'error_redo' && typeof window !== 'undefined') {
+    try {
+      const raw = localStorage.getItem(DEMO_ERROR_REDO_KEY);
+      if (!raw) return;
+      const list = JSON.parse(raw) as ErrorRedoTaskRecord[];
+      if (!Array.isArray(list)) return;
+      const updated = list.map((item) =>
+        item.id === submissionId
+          ? { ...item, teacher_reviewed_at: nowIso }
+          : item
+      );
+      localStorage.setItem(DEMO_ERROR_REDO_KEY, JSON.stringify(updated));
+    } catch {
+      // ignore demo storage error
+    }
   }
 }
 
@@ -226,6 +246,11 @@ export const inboxReviewService = {
         .from('listening_redo_submissions')
         .update({ teacher_reviewed_at: nowIso })
         .or(`id.eq.${submissionId},redo_task_id.eq.${submissionId}`);
+    } else if (module === 'error_redo') {
+      await sb
+        .from('error_redo_tasks')
+        .update({ teacher_reviewed_at: nowIso })
+        .eq('id', submissionId);
     }
 
     return nowIso;
@@ -267,7 +292,8 @@ export const inboxReviewService = {
         if (
           e.key === DEMO_STORE_KEY ||
           e.key === DEMO_CLINICS_KEY ||
-          e.key === DEMO_LISTENING_REDO_KEY
+          e.key === DEMO_LISTENING_REDO_KEY ||
+          e.key === DEMO_ERROR_REDO_KEY
         ) {
           onEvent({
             table: e.key || 'demo',
@@ -291,6 +317,7 @@ export const inboxReviewService = {
       'speaking_submissions',
       'speed_reading_attempts',
       'listening_redo_submissions',
+      'error_redo_tasks',
     ] as const;
 
     const channel = sb.channel('teacher-unified-inbox-realtime');

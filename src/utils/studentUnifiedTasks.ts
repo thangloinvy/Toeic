@@ -1,6 +1,7 @@
 import type {
   AssignmentTrack,
   ClassroomProgressStatus,
+  ErrorRedoTaskRecord,
   SpeedReadingAttemptRecord,
   SpeedReadingTaskRecord,
   StudentHubAssignmentItem,
@@ -12,6 +13,7 @@ import type {
 } from '../types';
 
 export type UnifiedStudentTaskKind =
+  | 'error_redo'
   | 'listening_redo'
   | 'exam'
   | 'writing'
@@ -85,6 +87,7 @@ export function buildUnifiedStudentTasks(params: {
   speedAttempts: readonly SpeedReadingAttemptRecord[];
   readingBooks: readonly StudentReadingBookSummary[];
   listeningRedos?: readonly ListeningRedoWithSubmission[];
+  errorRedos?: readonly ErrorRedoTaskRecord[];
   nowMs?: number;
 }): UnifiedStudentTasksSummary {
   const nowMs = params.nowMs ?? Date.now();
@@ -127,6 +130,37 @@ export function buildUnifiedStudentTasks(params: {
           ? 'Tiếp tục làm lại Listening'
           : 'Bắt đầu Nghe 2 bước',
       targetId: t.id,
+      questionCount: total,
+    });
+  }
+
+  // 0b. Priority: Targeted Error Redo Tasks (Part 1–7, isolated context + shuffled options)
+  for (const er of params.errorRedos ?? []) {
+    const total = er.items?.length ?? 0;
+    const isCompleted = er.workflow_status === 'completed';
+    const status: ClassroomProgressStatus = isCompleted ? 'completed' : 'needs_redo';
+    const correct = er.score_correct ?? 0;
+
+    tasks.push({
+      id: `error-redo-${er.id}`,
+      kind: 'error_redo',
+      title: er.title,
+      subtitle: isCompleted
+        ? `Làm lại câu yếu chọn lọc · Đúng ${correct}/${er.score_total || total} câu`
+        : `Làm lại chọn lọc · ${total} câu yếu${er.shuffle_options ? ' · Xáo trộn A–D' : ''}`,
+      track: (er.track ?? 'toeic') as AssignmentTrack,
+      status,
+      dueAt: er.due_at ?? null,
+      isOverdue: isDateOverdue(er.due_at, status),
+      teacherNote: !isCompleted
+        ? er.teacher_note ||
+          'Chỉ hiển thị các câu thầy/cô giao làm lại cùng đoạn văn/ngữ cảnh gốc.'
+        : null,
+      scoreLabel: isCompleted
+        ? `${correct}/${er.score_total || total} câu`
+        : `${total} câu`,
+      actionLabel: isCompleted ? 'Xem lại giải thích chi tiết' : 'Làm lại ngay',
+      targetId: er.id,
       questionCount: total,
     });
   }
@@ -352,8 +386,8 @@ export function buildUnifiedStudentTasks(params: {
   tasks.sort((a, b) => {
     const rDiff = statusRank[a.status] - statusRank[b.status];
     if (rDiff !== 0) return rDiff;
-    const aIsLr = a.kind === 'listening_redo' ? 0 : 1;
-    const bIsLr = b.kind === 'listening_redo' ? 0 : 1;
+    const aIsLr = a.kind === 'listening_redo' || a.kind === 'error_redo' ? 0 : 1;
+    const bIsLr = b.kind === 'listening_redo' || b.kind === 'error_redo' ? 0 : 1;
     if (aIsLr !== bIsLr) return aIsLr - bIsLr;
     if (a.dueAt && b.dueAt) return a.dueAt.localeCompare(b.dueAt);
     if (a.dueAt) return -1;

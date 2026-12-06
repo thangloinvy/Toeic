@@ -20,6 +20,7 @@ import {
   Mic,
   PlayCircle,
   RefreshCw,
+  RotateCcw,
   PenTool,
   Sparkles,
   Stethoscope,
@@ -40,10 +41,12 @@ import { speakingService } from '../../services/modules/speakingService';
 import { speedReadingService } from '../../services/modules/speedReadingService';
 import { issueReportService } from '../../services/modules/issueReportService';
 import { listeningRedoService } from '../../services/modules/listeningRedoService';
+import { errorRedoService } from '../../services/modules/errorRedoService';
 import {
   ASSIGNMENT_TYPE_LABELS,
   AssignmentTrack,
   ErrorBankRecord,
+  ErrorRedoTaskRecord,
   ISSUE_MODULE_LABELS,
   ListeningRedoWithSubmission,
   PROGRESS_STATUS_META,
@@ -122,6 +125,11 @@ const StudentListeningRedoPlayer = React.lazy(() =>
     default: m.StudentListeningRedoPlayer,
   }))
 );
+const StudentTargetedRedoPlayer = React.lazy(() =>
+  import('./error-redo/StudentTargetedRedoPlayer').then((m) => ({
+    default: m.StudentTargetedRedoPlayer,
+  }))
+);
 import { StudentDailyReflexCards } from './StudentDailyReflexCards';
 import { StudentCockpitSidebar } from './StudentCockpitSidebar';
 import { MilestoneRoadmapCard } from '../MilestoneRoadmapCard';
@@ -147,6 +155,11 @@ const COCKPIT_KIND_META: Record<
     icon: React.ComponentType<{ className?: string }>;
   }
 > = {
+  error_redo: {
+    label: 'Làm lại câu yếu',
+    badgeClass: 'bg-violet-50 text-violet-800 border-violet-200/80',
+    icon: RotateCcw,
+  },
   listening_redo: {
     label: 'Nghe 2 bước (Redo)',
     badgeClass: 'bg-indigo-50 text-indigo-800 border-indigo-200/80',
@@ -257,6 +270,10 @@ const TASK_KIND_BADGE_META: Record<
   UnifiedStudentTaskKind,
   { label: string; badgeClass: string }
 > = {
+  error_redo: {
+    label: 'Làm lại câu yếu',
+    badgeClass: 'bg-violet-50 text-violet-800 border-violet-200',
+  },
   listening_redo: {
     label: 'Làm lại Listening',
     badgeClass: 'bg-indigo-50 text-indigo-800 border-indigo-200',
@@ -379,6 +396,10 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   const [listeningRedos, setListeningRedos] = useState<ListeningRedoWithSubmission[]>([]);
   const [activeListeningRedo, setActiveListeningRedo] =
     useState<ListeningRedoWithSubmission | null>(null);
+  const [errorRedos, setErrorRedos] = useState<ErrorRedoTaskRecord[]>([]);
+  const [activeErrorRedo, setActiveErrorRedo] = useState<ErrorRedoTaskRecord | null>(
+    null
+  );
   const [progressResult, setProgressResult] = useState<ProgressCalculationResult | null>(null);
 
   const loadUnifiedExtras = useCallback(
@@ -407,9 +428,10 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         }),
         stuId ? issueReportService.listStudentReports(stuId) : Promise.resolve([]),
         stuId ? listeningRedoService.fetchStudentRedos(stuId) : Promise.resolve([]),
+        stuId ? errorRedoService.fetchStudentTasks(stuId) : Promise.resolve([]),
       ]);
 
-      const [writingRes, clinicRes, speakingRes, speedRes, readingRes, issueRes, lrRes] = results;
+      const [writingRes, clinicRes, speakingRes, speedRes, readingRes, issueRes, lrRes, erRes] = results;
 
       if (writingRes.status === 'fulfilled' && writingRes.value) {
         setWritingTasks(Array.isArray(writingRes.value.tasks) ? writingRes.value.tasks : []);
@@ -476,6 +498,12 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         setListeningRedos(lrRes.value);
       } else {
         setListeningRedos([]);
+      }
+
+      if (erRes.status === 'fulfilled' && Array.isArray(erRes.value)) {
+        setErrorRedos(erRes.value);
+      } else {
+        setErrorRedos([]);
       }
     },
     [isPreviewMode]
@@ -753,6 +781,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         speedAttempts,
         readingBooks: scopedReadingBooks,
         listeningRedos,
+        errorRedos,
       }),
     [
       publishedAssignments,
@@ -763,6 +792,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
       speedAttempts,
       scopedReadingBooks,
       listeningRedos,
+      errorRedos,
     ]
   );
 
@@ -812,6 +842,14 @@ export const StudentHub: React.FC<StudentHubProps> = ({
 
   const handleOpenUnifiedTask = useCallback(
     (task: UnifiedStudentTask) => {
+      if (task.kind === 'error_redo' && task.targetId) {
+        const match =
+          errorRedos.find((r) => r.id === task.targetId) ?? null;
+        if (match) {
+          setActiveErrorRedo(match);
+        }
+        return;
+      }
       if (task.kind === 'listening_redo' && task.targetId) {
         const match =
           listeningRedos.find((r) => r.task.id === task.targetId) ?? null;
@@ -849,7 +887,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         setActiveTab('reading');
       }
     },
-    [isPreviewMode, onOpenExam, listeningRedos]
+    [isPreviewMode, onOpenExam, listeningRedos, errorRedos]
   );
 
   const handleCardsUpdated = useCallback((nextCards: VocabCardRecord[]) => {
@@ -1826,13 +1864,43 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         } ${
           activeTab === 'writing'
             ? 'max-w-[1380px] px-0 pt-0'
-            : activeSelfPractice || activeListeningRedo
-              ? 'max-w-[1360px] px-4 sm:px-6 pt-7'
-              : 'max-w-6xl px-4 sm:px-6 pt-7'
+            : activeErrorRedo
+              ? 'max-w-[1400px] px-4 sm:px-6 pt-7'
+              : activeSelfPractice || activeListeningRedo
+                ? 'max-w-[1360px] px-4 sm:px-6 pt-7'
+                : 'max-w-6xl px-4 sm:px-6 pt-7'
         }`}
       >
 
-        {activeListeningRedo ? (
+        {activeErrorRedo ? (
+          <StudentErrorBoundary key="error-redo" scope="Làm lại câu yếu chọn lọc" compact>
+            <Suspense
+              fallback={
+                <div className="lucian-card p-10 text-center text-sm text-[var(--ux-muted)]">
+                  Đang mở Phòng Làm lại câu yếu chọn lọc...
+                </div>
+              }
+            >
+              <StudentTargetedRedoPlayer
+                task={activeErrorRedo}
+                student={hubData.student}
+                isPreviewMode={isPreviewMode}
+                onCompleted={(res) => {
+                  setActiveErrorRedo(res.task);
+                  setErrorRedos((prev) =>
+                    prev.map((r) => (r.id === res.task.id ? res.task : r))
+                  );
+                }}
+                onExit={() => {
+                  setActiveErrorRedo(null);
+                  void loadUnifiedExtras(activePin, hubData.student.id);
+                  void loadWeaknessProfile(activePin, hubData.student.id);
+                }}
+                onNotify={onNotify}
+              />
+            </Suspense>
+          </StudentErrorBoundary>
+        ) : activeListeningRedo ? (
           <StudentErrorBoundary key="listening-redo" scope="Làm lại Listening 2 bước" compact>
             <Suspense
               fallback={

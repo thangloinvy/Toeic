@@ -57,6 +57,7 @@ import {
   ClinicPrefillDraft,
   DrillPresetConfig,
   ErrorBankRecord,
+  ErrorRedoTaskRecord,
   ErrorStatus,
   ErrorTag,
   getChoicesForPart,
@@ -112,7 +113,9 @@ import {
   type ListeningRedoCandidateInput,
 } from './listening-redo/AssignListeningRedoModal';
 import { AssignReadingRedoModal } from './AssignReadingRedoModal';
+import { AssignTargetedRedoModal } from './AssignTargetedRedoModal';
 import { TargetedBoosterModal } from './TargetedBoosterModal';
+import { errorRedoService } from '../../services/modules/errorRedoService';
 
 interface TeacherErrorBankTabProps {
   teacherId?: string;
@@ -123,6 +126,7 @@ interface TeacherErrorBankTabProps {
   submissions?: SubmissionRecord[];
   submissionAnswers?: SubmissionAnswerRecord[];
   listeningRedos?: ListeningRedoWithSubmission[];
+  errorRedos?: ErrorRedoTaskRecord[];
   structureClinics?: StructureClinicRecord[];
   classes?: ClassRecord[];
   classMembers?: ClassMemberRecord[];
@@ -201,6 +205,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
   submissions = [],
   submissionAnswers = [],
   listeningRedos = [],
+  errorRedos = [],
   structureClinics = [],
   classes = [],
   classMembers = [],
@@ -260,6 +265,8 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
   const [listeningRedoSeedIds, setListeningRedoSeedIds] = useState<string[] | null>(null);
   const [readingRedoModalOpen, setReadingRedoModalOpen] = useState(false);
   const [readingRedoSeedItems, setReadingRedoSeedItems] = useState<ErrorBankRecord[]>([]);
+  const [targetedRedoItems, setTargetedRedoItems] = useState<ErrorBankRecord[] | null>(null);
+  const [fetchedErrorRedos, setFetchedErrorRedos] = useState<ErrorRedoTaskRecord[]>([]);
   const [boosterTarget, setBoosterTarget] = useState<{
     part: ToeicPart;
     tag: string | null;
@@ -268,6 +275,28 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
   const [interventionsMap, setInterventionsMap] = useState<ErrorInterventionMap>(() =>
     readErrorInterventions()
   );
+
+  useEffect(() => {
+    let cancelled = false;
+    errorRedoService
+      .fetchTeacherTasks(teacherId || undefined)
+      .then((rows) => {
+        if (!cancelled) setFetchedErrorRedos(rows);
+      })
+      .catch(() => {
+        // Non-blocking fallback
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [teacherId, errorRedos]);
+
+  const effectiveErrorRedos = useMemo(() => {
+    const byId = new Map<string, ErrorRedoTaskRecord>();
+    fetchedErrorRedos.forEach((r) => byId.set(r.id, r));
+    errorRedos.forEach((r) => byId.set(r.id, r));
+    return Array.from(byId.values());
+  }, [errorRedos, fetchedErrorRedos]);
   const [bulkScriptModalOpen, setBulkScriptModalOpen] = useState(false);
   const [bulkScriptExamCode, setBulkScriptExamCode] = useState('');
   const [bulkScriptRawText, setBulkScriptRawText] = useState('');
@@ -1418,32 +1447,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
 
   const handleOpenClusterRedo = (itemsToRedo: ErrorBankRecord[]) => {
     if (!activeStudent || itemsToRedo.length === 0) return;
-    const listeningItems = itemsToRedo.filter((e) => e.part <= 4);
-    const readingItems = itemsToRedo.filter((e) => e.part >= 5);
-
-    if (listeningItems.length > 0 && readingItems.length === 0) {
-      setListeningRedoSeedIds(listeningItems.map((i) => i.id));
-      setListeningRedoModalOpen(true);
-      return;
-    }
-    if (readingItems.length > 0) {
-      if (!onCreateAssignment) {
-        launchLockedDrill({
-          title: `Làm lại Đọc hiểu · ${activeStudent.name}`,
-          timeLimitMinutes: Math.max(5, readingItems.length * 2),
-          errorBankIds: readingItems.map((i) => i.id),
-          studentId: activeStudent.id,
-          assignedStudentIds: [activeStudent.id],
-          lockToAssignedStudents: true,
-          track: resolveActiveTrackForDrill(readingItems),
-        });
-        return;
-      }
-      setReadingRedoSeedItems(readingItems);
-      setReadingRedoModalOpen(true);
-      return;
-    }
-    onNotify?.('Chưa chọn được câu hỏi hợp lệ để giao làm lại.', 'info');
+    setTargetedRedoItems(itemsToRedo);
   };
 
   const handleBuildPersonalStudentDrill = () => {
@@ -2307,6 +2311,34 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                   </button>
                 ))}
               </div>
+
+              {filtered.length > 0 ? (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next: Record<string, boolean> = {};
+                      filtered.forEach((e) => {
+                        next[e.id] = true;
+                      });
+                      setSelectedIds(next);
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-violet-50 hover:bg-violet-100 border border-violet-200 text-violet-800 text-xs font-bold transition-colors"
+                  >
+                    <CheckCheck className="w-3.5 h-3.5" />
+                    <span>Chọn tất cả câu đang lọc ({filtered.length})</span>
+                  </button>
+                  {selectedIdList.length > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedIds({})}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors"
+                    >
+                      Bỏ chọn ({selectedIdList.length})
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
             </div>
 
             {search || partFilter !== 'all' || statusFilter !== 'all' || tagFilter !== 'all' ? (
@@ -2360,11 +2392,11 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => handleOpenClusterRedo(selectedItems)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-500 hover:bg-indigo-600 text-white text-xs font-extrabold"
+                    onClick={() => setTargetedRedoItems(selectedItems)}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-extrabold shadow-xs"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
-                    <span>Làm lại câu sai ({selectedItems.length})</span>
+                    <span>↺ Giao Làm lại {selectedItems.length} câu đã chọn</span>
                   </button>
                   {firstItem ? (
                     <button
@@ -2510,7 +2542,8 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                             item,
                             interventionsMap,
                             assignments,
-                            listeningRedos
+                            listeningRedos,
+                            effectiveErrorRedos
                           );
                           return (
                             <span
@@ -3511,6 +3544,31 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
           onRefreshModules={onRefreshModules}
           onAssigned={() => {
             setInterventionsMap(readErrorInterventions());
+            onRefreshModules?.();
+          }}
+          onNotify={(m, t) => onNotify?.(m, t)}
+        />
+      ) : null}
+
+      {activeStudent && targetedRedoItems && targetedRedoItems.length > 0 ? (
+        <AssignTargetedRedoModal
+          open={true}
+          onClose={() => setTargetedRedoItems(null)}
+          teacherId={teacherId}
+          student={activeStudent}
+          selectedErrors={targetedRedoItems}
+          allAssignments={assignments}
+          allQuestions={questions}
+          existingErrorRedos={effectiveErrorRedos}
+          track={resolveActiveTrackForDrill(targetedRedoItems)}
+          onAssigned={(created) => {
+            setFetchedErrorRedos((prev) => [
+              created,
+              ...prev.filter((r) => r.id !== created.id),
+            ]);
+            setInterventionsMap(readErrorInterventions());
+            setSelectedIds({});
+            setTargetedRedoItems(null);
             onRefreshModules?.();
           }}
           onNotify={(m, t) => onNotify?.(m, t)}
