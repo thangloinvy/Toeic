@@ -276,7 +276,7 @@ export function autoTagErrorQuestion(input: AutoTagInput): AutoTagOutput {
     reason: string,
     subSkill?: string
   ) => {
-    const isContent = ERROR_TAXONOMY[id].category !== 'behavior';
+    const isContent = ERROR_TAXONOMY[id].dimension !== 'behavior_signal';
     const existing = candidates.get(id);
     if (!existing || confidence > existing.confidence) {
       candidates.set(id, { id, confidence, reason, subSkill, isContent });
@@ -313,16 +313,16 @@ export function autoTagErrorQuestion(input: AutoTagInput): AutoTagOutput {
   }
 
   if (!input.selected_option && !input.text_answer && !(input.multi_selected_options && input.multi_selected_options.length > 0)) {
-    addCandidate('beh_rushed_or_blank', 0.95, 'HS bỏ trống câu hỏi');
+    addCandidate('beh_blank', 0.95, 'HS bỏ trống câu hỏi');
   } else if (!isListeningPart && part === 5 && timeSec > 0 && timeSec < 5 && !input.is_correct) {
     addCandidate(
-      'beh_rushed_or_blank',
+      'beh_rushed_reading',
       0.88,
       `Làm câu Part 5 quá nhanh (${timeSec}s)`
     );
   } else if (!isListeningPart && part >= 6 && timeSec > 0 && timeSec < 4 && !input.is_correct) {
     addCandidate(
-      'beh_rushed_or_blank',
+      'beh_rushed_reading',
       0.85,
       `Làm câu Part ${part} quá nhanh (${timeSec}s)`
     );
@@ -368,7 +368,7 @@ export function autoTagErrorQuestion(input: AutoTagInput): AutoTagOutput {
     }
   } else if (qFormat === 'matching' && !input.is_correct) {
     addCandidate(
-      'ielts_matching_paraphrase',
+      'p7_paraphrase_miss',
       0.9,
       'Chưa khớp câu/đoạn diễn đạt lại (Paraphrase) ở dạng Matching',
       'Matching Paraphrase'
@@ -382,14 +382,14 @@ export function autoTagErrorQuestion(input: AutoTagInput): AutoTagOutput {
     );
   } else if (qFormat === 'thpt_clause_cloze' && !input.is_correct) {
     addCandidate(
-      'thpt_clause_participle',
+      'p56_clause_participle',
       0.92,
       'Sai cấu trúc mệnh đề quan hệ / rút gọn mệnh đề phân từ trong bài đọc điền',
       'Mệnh đề & Liên kết câu'
     );
   } else if (qFormat === 'thpt_leaflet_cloze' && !input.is_correct) {
     addCandidate(
-      'thpt_collocation_phrasal',
+      'p56_collocation_phrasal',
       0.88,
       'Sai collocation / cụm động từ / trật tự từ trong tờ rơi-thông báo THPT QG',
       'Collocation & Cụm từ'
@@ -398,14 +398,14 @@ export function autoTagErrorQuestion(input: AutoTagInput): AutoTagOutput {
     const qLower = (input.question_text ?? '').toLowerCase();
     if (/\[i\]|\[ii\]|\[iii\]|\[iv\]|where would the following sentence/i.test(qLower)) {
       addCandidate(
-        'thpt_sentence_insert_roman',
+        'p7_inference_insert',
         0.95,
         'Sai vị trí chèn câu [I]–[IV] trong đoạn đọc hiểu THPT QG',
         'Chèn câu [I]–[IV]'
       );
     } else {
       addCandidate(
-        'thpt_paraphrase_underline',
+        'p7_paraphrase_miss',
         0.9,
         'Nhầm câu paraphrase / từ quy chiếu / ý chi tiết trong đọc hiểu THPT QG',
         'Đọc hiểu Paraphrase'
@@ -503,7 +503,7 @@ export function autoTagErrorQuestion(input: AutoTagInput): AutoTagOutput {
     // 1. Part 6 sentence insertion
     if (part === 6 && (avgOptLen >= 28 || avgOptWords >= 5)) {
       addCandidate(
-        'rc_p6_sentence_insert',
+        'p6_sentence_insert',
         0.96,
         '4 phương án là câu hoàn chỉnh cần điền theo mạch đoạn văn Part 6',
         'Điền câu liên kết đoạn văn Part 6'
@@ -516,10 +516,10 @@ export function autoTagErrorQuestion(input: AutoTagInput): AutoTagOutput {
       const pronounHits = optLower.filter((o) => PRONOUN_SET.has(o)).length;
       if (pronounHits >= 3) {
         addCandidate(
-          'rc_p56_pronoun',
+          'p56_pronoun_relative',
           0.95,
           `${pronounHits}/4 phương án thuộc nhóm Đại từ / Tính từ sở hữu`,
-          'Đại từ & Tính từ sở hữu'
+          'Đại từ & Mệnh đề quan hệ'
         );
         matchedP56 = true;
       }
@@ -533,7 +533,7 @@ export function autoTagErrorQuestion(input: AutoTagInput): AutoTagOutput {
         /liên từ|giới từ|nối 2 mệnh đề|cụm danh từ.*mệnh đề/i.test(exp)
       ) {
         addCandidate(
-          'rc_p56_conj_prep',
+          'p56_conj_prep',
           0.92,
           conjPrepHits >= 2
             ? `${conjPrepHits}/4 phương án thuộc nhóm Liên từ / Giới từ`
@@ -542,10 +542,10 @@ export function autoTagErrorQuestion(input: AutoTagInput): AutoTagOutput {
         );
         if (timeSec > 30 || /mệnh đề|tách cụm/i.test(exp)) {
           addCandidate(
-            'rc_p56_chunking_svo',
+            'p56_clause_participle',
             0.84,
             'Cần tách rõ 2 mệnh đề S–V để phân biệt liên từ và giới từ',
-            'Tách cụm S–V–O'
+            'Tách cụm & Mệnh đề S–V–O'
           );
         }
         matchedP56 = true;
@@ -574,29 +574,29 @@ export function autoTagErrorQuestion(input: AutoTagInput): AutoTagOutput {
 
         if (hasBrokenTrickSignal) {
           addCandidate(
-            'rc_p56_broken_trick',
+            isVerbPattern ? 'p56_verb_tense_voice' : 'p56_word_form',
+            0.91,
+            isVerbPattern
+              ? 'Câu thuộc dạng chia thì / dạng động từ + bẫy mẹo nhìn 1 từ'
+              : 'Câu thuộc dạng biến thể Từ loại (Word Form) + bẫy mẹo nhìn 1 từ',
+            isVerbPattern ? 'Chia thì / Dạng động từ' : 'Từ loại (Word Form)'
+          );
+          addCandidate(
+            'p56_trap_one_word_trick',
             0.93,
             '4 đáp án cùng gốc từ + phát hiện bẫy mẹo nhìn 1 từ trước–sau',
             'Phá bẫy mẹo nhìn 1 từ trước–sau'
           );
-          if (!isVerbPattern) {
-            addCandidate(
-              'rc_p56_word_form',
-              0.84,
-              'Câu thuộc dạng biến thể Từ loại (Word Form)',
-              'Từ loại (N / Adj / Adv / V)'
-            );
-          }
         } else if (isVerbPattern) {
           addCandidate(
-            'rc_p56_verb_tense_voice',
+            'p56_verb_tense_voice',
             0.9,
             '4 đáp án chia thì / dạng động từ / bị động cùng gốc',
             'Thì, Dạng & Bị động của Động từ'
           );
         } else {
           addCandidate(
-            'rc_p56_word_form',
+            'p56_word_form',
             0.9,
             '4 phương án cùng gốc từ (Word Form)',
             'Từ loại (N / Adj / Adv / V)'
@@ -617,41 +617,49 @@ export function autoTagErrorQuestion(input: AutoTagInput): AutoTagOutput {
 
       if (matchesPolysemy) {
         addCandidate(
-          'rc_vocab_polysemy',
+          'p56_vocab_context',
           0.88,
           'Phát hiện từ đa nghĩa công sở TOEIC trong phương án / giải thích',
-          'Từ đa nghĩa công sở TOEIC'
+          'Từ đa nghĩa & Ngữ cảnh TOEIC'
         );
       } else {
         addCandidate(
-          'rc_vocab_context',
+          'p56_collocation_phrasal',
           0.84,
-          '4 phương án khác gốc từ — bài tập từ vựng theo ngữ cảnh',
-          'Từ vựng ngữ cảnh & Collocation'
+          '4 phương án khác gốc từ — kết hợp từ / cụm động từ theo ngữ cảnh',
+          'Collocation & Cụm động từ'
         );
       }
     }
 
-    // 6. Long sentence chunking check
+    // 6. Long sentence chunking / mệnh đề check
     const prepMatches = qText.match(PREPOSITION_COUNT_REGEX) ?? [];
     if (
       (prepMatches.length >= 2 && timeSec > 35) ||
       /tách cụm|khung câu|chủ ngữ chính/i.test(exp)
     ) {
       addCandidate(
-        'rc_p56_chunking_svo',
+        'p56_clause_participle',
         0.86,
         prepMatches.length >= 2 && timeSec > 35
           ? `Câu dài nhiều cụm giới từ và tốn ${timeSec}s`
-          : 'Giải thích yêu cầu tách cụm S–V–O',
-        'Tách cụm S–V–O'
+          : 'Giải thích yêu cầu tách cụm S–V–O / rút gọn mệnh đề',
+        'Tách cụm & Mệnh đề S–V–O'
       );
+      if (/tách cụm|khung câu|nhìn từ.*ngay trước|manager/i.test(exp)) {
+        addCandidate(
+          'p56_trap_one_word_trick',
+          0.85,
+          'Cụm giới từ chen giữa Chủ ngữ & Động từ dễ gây sập bẫy nhìn 1 từ',
+          'Mẹo nhìn 1 từ (bỏ khung S–V–O)'
+        );
+      }
     }
   } else if (part === 7) {
     let matchedP7 = false;
     if (/\bNOT\b|not mentioned|not indicated|not true|not stated/i.test(input.question_text ?? '')) {
       addCandidate(
-        'rc_p7_not_question',
+        'p7_not_true_question',
         0.96,
         'Câu hỏi dạng phủ định (NOT / TRUE)',
         'Câu hỏi phủ định (NOT)'
@@ -659,15 +667,15 @@ export function autoTagErrorQuestion(input: AutoTagInput): AutoTagOutput {
       matchedP7 = true;
     } else if (/closest in meaning/i.test(qText)) {
       addCandidate(
-        'rc_p7_synonym',
+        'p7_paraphrase_miss',
         0.96,
         'Câu hỏi tìm từ đồng nghĩa ngữ cảnh (closest in meaning)',
-        'Từ đồng nghĩa ngữ cảnh'
+        'Từ đồng nghĩa & Paraphrase'
       );
       matchedP7 = true;
     } else if (/positions marked|\[1\]|best belong/i.test(qText)) {
       addCandidate(
-        'rc_p7_sentence_pos',
+        'p7_inference_insert',
         0.96,
         'Câu hỏi chèn câu vào vị trí [1]–[4]',
         'Điền câu vị trí [1]–[4]'
@@ -675,7 +683,7 @@ export function autoTagErrorQuestion(input: AutoTagInput): AutoTagOutput {
       matchedP7 = true;
     } else if (/purpose of|mainly about|why (was|is|did).*written/i.test(qText)) {
       addCandidate(
-        'rc_p7_main_idea',
+        'p7_main_idea',
         0.93,
         'Câu hỏi ý chính & mục đích văn bản',
         'Ý chính & Mục đích văn bản'
@@ -685,7 +693,7 @@ export function autoTagErrorQuestion(input: AutoTagInput): AutoTagOutput {
 
     if (/paraphras|đồng nghĩa|=/i.test(exp)) {
       addCandidate(
-        'rc_p7_paraphrase',
+        'p7_paraphrase_miss',
         0.9,
         'Giải thích chỉ rõ bẫy diễn đạt lại (Paraphrasing) Part 7',
         'Bẫy Paraphrasing Part 7'
@@ -695,41 +703,53 @@ export function autoTagErrorQuestion(input: AutoTagInput): AutoTagOutput {
 
     if (/đoán bừa|suy diễn|ghép chữ|từ quen/i.test(exp) || !matchedP7) {
       const hasExpKeyword = /đoán bừa|suy diễn|ghép chữ|từ quen/i.test(exp);
+      if (!matchedP7) {
+        addCandidate(
+          'p7_scanning_miss',
+          0.74,
+          'Câu đọc hiểu chi tiết Part 7 — cần dò đúng vùng thông tin & câu bằng chứng',
+          'Dò vùng thông tin (Scanning)'
+        );
+      }
       addCandidate(
-        'rc_p7_guessing',
+        'p7_trap_over_inference',
         hasExpKeyword ? 0.88 : 0.65,
         hasExpKeyword
-          ? 'Giải thích chỉ rõ lỗi đoán bừa / suy diễn theo từ quen'
-          : 'Câu đọc hiểu chi tiết Part 7 — cần đối chiếu đúng câu bằng chứng',
-        'Đối chiếu bằng chứng Part 7'
+          ? 'Giải thích chỉ rõ lỗi đoán bừa / suy diễn quá đà không có trong bài'
+          : 'Cần đối chiếu trực tiếp câu bằng chứng để tránh suy diễn',
+        'Bẫy suy diễn quá đà'
       );
     }
   }
 
   // =========================================================================
-  // TỔNG HỢP: CHỌN PRIMARY_TAG + TỐI ĐA 3 NHÃN QUAN TRỌNG NHẤT
+  // TỔNG HỢP: ƯU TIÊN ROOT_CAUSE LÀM PRIMARY_TAG + ĐA BẪY THÀNH PHẦN (MAX 4)
   // =========================================================================
   const allList = Array.from(candidates.values());
-  const contentTags = allList
-    .filter((c) => c.isContent)
+  const rootCauseTags = allList
+    .filter((c) => ERROR_TAXONOMY[c.id].dimension === 'root_cause')
     .sort((a, b) => b.confidence - a.confidence);
-  const behaviorTags = allList
-    .filter((c) => !c.isContent)
+  const trapTags = allList
+    .filter((c) => ERROR_TAXONOMY[c.id].dimension === 'distractor_trap')
     .sort((a, b) => b.confidence - a.confidence);
+  const contentTags = [...rootCauseTags, ...trapTags];
 
-  // Mặc định: nhãn nội dung làm primary_tag; ngoại lệ: bỏ trống/làm ẩu <5s khi độ tin cậy nội dung thấp
-  let primaryCandidate: CandidateTag | undefined = contentTags[0] ?? behaviorTags[0];
-  if (
-    candidates.has('beh_rushed_or_blank') &&
-    (!contentTags[0] || contentTags[0].confidence < 0.75)
-  ) {
-    primaryCandidate = candidates.get('beh_rushed_or_blank');
-  }
+  // Tách sạch hành vi khỏi thẻ ngôn ngữ: CHỈ dùng beh_blank khi câu bị bỏ trống mà không có nhãn ngôn ngữ mạnh
+  let primaryCandidate: CandidateTag | undefined =
+    rootCauseTags[0] ?? trapTags[0] ?? candidates.get('beh_blank');
 
   if (!primaryCandidate) {
-    // Fallback an toàn tuyệt đối
     primaryCandidate = {
-      id: part <= 4 ? 'lc_p34_missed_opening_8s' : part === 7 ? 'rc_p7_guessing' : 'rc_vocab_context',
+      id:
+        part === 1
+          ? 'p1_wrong_action_gesture'
+          : part === 2
+          ? 'p2_indirect_response'
+          : part <= 4
+          ? 'p34_missed_opening'
+          : part === 7
+          ? 'p7_scanning_miss'
+          : 'p56_vocab_context',
       confidence: 0.55,
       reason: 'Chưa đủ dữ liệu phân tích sâu — cần giáo viên kiểm tra lại',
       subSkill: `Kỹ năng Part ${part}`,
@@ -738,8 +758,8 @@ export function autoTagErrorQuestion(input: AutoTagInput): AutoTagOutput {
   }
 
   const orderedSelected: CandidateTag[] = [primaryCandidate];
-  for (const c of [...contentTags, ...behaviorTags]) {
-    if (orderedSelected.length >= 3) break;
+  for (const c of contentTags) {
+    if (orderedSelected.length >= 4) break;
     if (!orderedSelected.some((x) => x.id === c.id)) {
       orderedSelected.push(c);
     }
@@ -747,17 +767,18 @@ export function autoTagErrorQuestion(input: AutoTagInput): AutoTagOutput {
 
   const error_tags = orderedSelected.map((c) => c.id);
   const primary_tag = primaryCandidate.id;
+  const bestDisplay =
+    allList.filter((c) => c.isContent).sort((a, b) => b.confidence - a.confidence)[0] ??
+    primaryCandidate;
   const sub_skill =
-    primaryCandidate.subSkill ||
-    contentTags[0]?.subSkill ||
+    bestDisplay.subSkill ||
     ERROR_TAXONOMY[primary_tag].shortLabel;
 
-  // Độ tin cậy tổng thể lấy theo nhãn nội dung mạnh nhất (hoặc primaryCandidate)
-  const rawConf = contentTags[0]?.confidence ?? primaryCandidate.confidence;
+  const rawConf = bestDisplay.confidence ?? primaryCandidate.confidence;
   const auto_confidence = Number(Math.max(0.45, Math.min(0.98, rawConf)).toFixed(2));
   const auto_tag_reason =
-    part <= 4 && primaryCandidate.reason
-      ? primaryCandidate.reason
+    part <= 4 && bestDisplay.reason
+      ? bestDisplay.reason
       : orderedSelected
           .slice(0, 2)
           .map((c) => c.reason)

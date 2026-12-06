@@ -372,7 +372,10 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
       setMaxAudioReplays(null);
       setPreReadSeconds(
         drillPreset?.preReadSeconds ??
-          (drillPreset?.primaryTag === 'lc_p34_missed_opening_8s' ? 10 : null)
+          (drillPreset?.primaryTag === 'p34_missed_opening' ||
+          drillPreset?.primaryTag === 'p34_weak_prereading'
+            ? 10
+            : null)
       );
       setFolderId(defaultFolderId ?? '');
       setQuestions(

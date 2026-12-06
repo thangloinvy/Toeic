@@ -2094,8 +2094,10 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                         <div className="space-y-3.5">
                           {rankedWeaknesses.map((w, idx) => {
                             const isVocabWeakness =
-                              w.tag === 'rc_vocab_polysemy' ||
-                              w.tag === 'rc_vocab_context';
+                              w.tag === 'p56_vocab_context' ||
+                              w.tag === 'p56_collocation_phrasal' ||
+                              w.tag === 'p1_key_vocab' ||
+                              w.tag === 'p2_key_vocab_phrasal';
                             const matchingPendingAsg =
                               weaknessProfile?.pending_assignments.find((a) =>
                                 a.parts.includes(w.part)

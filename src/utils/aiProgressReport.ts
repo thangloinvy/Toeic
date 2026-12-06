@@ -267,7 +267,7 @@ export function buildStudentProgressReport(
       ).length;
       const blank = pr.filter((r) => !r.answer.selected_option).length;
       const partErr = activeErrors.filter((e) => e.part === part);
-      const openingMiss = partErr.filter((e) => normalizeTag(e) === 'lc_p34_missed_opening_8s').length;
+      const openingMiss = partErr.filter((e) => normalizeTag(e) === 'p34_missed_opening').length;
       return {
         part,
         total: pr.length,

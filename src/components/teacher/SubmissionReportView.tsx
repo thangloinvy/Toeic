@@ -1589,6 +1589,16 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
                           <ErrorTagBadgesAndActions
                             item={effectiveEbForBadges}
                             compact
+                            resolvedScript={resolved.script}
+                            telemetry={{
+                              switchedCorrectToWrong: row.switchedCorrectToWrong,
+                              initialOption: a.initial_option,
+                              selectedOption: a.selected_option,
+                              isLuckyGuess: a.is_lucky_guess,
+                              isUnanswered: row.isUnanswered,
+                              audioReplayCount: a.audio_replay_count,
+                              timeSpentSeconds: q.part >= 5 ? a.time_spent_seconds : 0,
+                            }}
                             onVerify={async (id) => {
                               await onUpdateErrorItem(id, {
                                 tag_verified: true,

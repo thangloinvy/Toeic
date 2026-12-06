@@ -173,6 +173,7 @@ export const AnnotatedScriptViewer: React.FC<AnnotatedScriptViewerProps> = ({
 
   const hasPivot = highlights.some((h) => h.kind === 'pivot');
   const hasWrongSpeaker =
+    primaryTag === 'p34_wrong_speaker' ||
     primaryTag === 'lc_p34_wrong_speaker' ||
     highlights.some((h) => h.kind === 'wrong_speaker');
 

@@ -6,6 +6,11 @@ import {
   splitPipeTeacherNote,
 } from '../listeningScriptParser';
 import { analyzeListeningError } from '../listeningErrorAnalyzer';
+import {
+  getPartTagGroups,
+  getTagsForPart,
+  normalizeAndMigrateLegacyTags,
+} from '../../constants/errorTaxonomy';
 
 const assert = {
   equal<T>(actual: T, expected: T, message?: string) {
@@ -135,7 +140,11 @@ runTest('6. Phrasal Verb vs Noun Echo Trap (`sign up` vs `the sign`) + Remediati
     selected_option: 'C',
   });
 
-  assert.equal(diag.primary_tag, 'lc_p2_exact_repeat');
+  assert.equal(diag.primary_tag, 'p2_key_vocab_phrasal');
+  assert.ok(
+    diag.error_tags.includes('trap_lexical_echo'),
+    `Expected trap_lexical_echo in error_tags, got ${JSON.stringify(diag.error_tags)}`
+  );
   assert.equal(diag.diagnostic_evidence.script_mode, 'full');
   assert.equal(diag.diagnostic_evidence.selected_option, 'C');
   assert.equal(diag.diagnostic_evidence.correct_option, 'A');
@@ -202,4 +211,57 @@ runTest('8. Resolve script preserves partial + fallback merge cleanly', () => {
   assert.equal(parsed.optionNotes?.C, "Bẫy (C) lặp từ 'sign'.");
 });
 
-console.log('\nALL 8 LISTENING SCRIPT PARSER & ANALYZER TESTS PASSED!');
+runTest('9. Double-trap Part 2 emits 1 root_cause primary + multi distractor_traps cleanly', () => {
+  const doubleScript = [
+    'Would you like ice cream or cake for dessert?',
+    '(A) Just a slice of chocolate cake, please.',
+    '(B) Yes, I liked it very much.',
+    '(C) In the freezer section.',
+  ].join('\n');
+  const diag = analyzeListeningError({
+    part: 2,
+    audio_script: doubleScript,
+    correct_option: 'A',
+    selected_option: 'B',
+  });
+
+  assert.equal(diag.primary_tag, 'p2_complex_stem_type');
+  assert.ok(diag.error_tags.includes('p2_complex_stem_type'));
+  assert.ok(diag.error_tags.includes('trap_inappropriate_yes_no'));
+  assert.ok(diag.error_tags.includes('trap_lexical_echo'));
+  assert.ok(diag.error_tags.includes('trap_tense_pronoun_shift'));
+});
+
+runTest('10. Legacy migration splits double-trap & strips reading speed tags from Listening', () => {
+  const migrated = normalizeAndMigrateLegacyTags(
+    ['lc_p2_double_trap_tense_echo', 'beh_slow_processing', 'beh_rushed_or_blank'],
+    { part: 2, questionText: 'Would you like tea or coffee?' }
+  );
+
+  assert.ok(migrated.includes('p2_complex_stem_type'));
+  assert.ok(migrated.includes('trap_inappropriate_yes_no'));
+  assert.ok(migrated.includes('trap_lexical_echo'));
+  assert.ok(migrated.includes('trap_tense_pronoun_shift'));
+  assert.equal(migrated.includes('beh_slow_processing'), false);
+  assert.equal(migrated.includes('beh_rushed_reading'), false);
+
+  const splitNeg = normalizeAndMigrateLegacyTags(['lc_p2_topic_or_polarity'], {
+    part: 2,
+    questionText: "Didn't the supplier send the invoice?",
+  });
+  assert.equal(splitNeg[0], 'p2_complex_stem_type');
+});
+
+runTest('11. Strict Part isolation: Part 2 groups contain ZERO timing or cross-Part tags', () => {
+  const groups = getPartTagGroups(2);
+  assert.equal(groups.rootCauses.length, 5);
+  assert.equal(groups.distractorTraps.length, 6);
+  const allP2 = getTagsForPart(2);
+  assert.equal(allP2.length, 11);
+  assert.equal(
+    allP2.some((m) => m.dimension === 'behavior_signal' || !m.applicableParts.includes(2)),
+    false
+  );
+});
+
+console.log('\nALL 11 MECE TAXONOMY & LISTENING ANALYZER TESTS PASSED!');

@@ -1,31 +1,54 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Activity,
   AlertTriangle,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  Crosshair,
   Pencil,
   Plus,
   Sparkles,
   Star,
+  Zap,
 } from 'lucide-react';
 import {
   ALL_ERROR_TAG_IDS,
   ERROR_CATEGORY_META,
   ERROR_TAXONOMY,
   ErrorTagCategory,
+  getPartTagGroups,
   getTagColorToken,
+  getTagDimension,
   getTagLabel,
   getTagShortLabel,
-  getTagsForPart,
-  normalizeErrorTagList,
+  isBehaviorSignalTag,
+  isLinguisticTag,
+  normalizeAndMigrateLegacyTags,
   normalizeLegacyTag,
 } from '../../constants/errorTaxonomy';
 import { ErrorBankRecord, ErrorTag } from '../../types';
+import { autoTagErrorQuestion } from '../../utils/errorAutoTagger';
+import { analyzeListeningError } from '../../utils/listeningErrorAnalyzer';
+import { parsePart2Script } from '../../utils/listeningScriptParser';
 import { Modal } from '../ui/Modal';
+
+export interface QuestionBehaviorTelemetry {
+  switchedCorrectToWrong?: boolean;
+  initialOption?: string | null;
+  selectedOption?: string | null;
+  isLuckyGuess?: boolean;
+  isUnanswered?: boolean;
+  audioReplayCount?: number;
+  timeSpentSeconds?: number;
+}
 
 interface ErrorTagBadgesAndActionsProps {
   item: ErrorBankRecord;
   compact?: boolean;
+  resolvedScript?: string | null;
+  telemetry?: QuestionBehaviorTelemetry;
   onVerify: (id: string) => Promise<void>;
   onSaveTags: (
     id: string,
@@ -37,36 +60,77 @@ interface ErrorTagBadgesAndActionsProps {
   ) => Promise<void>;
 }
 
+interface SmartTagSuggestion {
+  tagId: string;
+  label: string;
+  rationale: string;
+  dimension: 'root_cause' | 'distractor_trap' | 'custom';
+}
+
 export const ErrorTagBadgesAndActions: React.FC<ErrorTagBadgesAndActionsProps> = ({
   item,
   compact = false,
+  resolvedScript,
+  telemetry,
   onVerify,
   onSaveTags,
 }) => {
   const [editorOpen, setEditorOpen] = useState(false);
+  const [showOtherCatalogs, setShowOtherCatalogs] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  const normalizedTags = useMemo(
-    () => normalizeErrorTagList(item.error_tags ?? [], item.part),
-    [item.error_tags, item.part]
-  );
-  const primaryTag = useMemo(
+  const migratedAllTags = useMemo(
     () =>
-      item.primary_tag
-        ? normalizeLegacyTag(item.primary_tag, item.part)
-        : (normalizedTags[0] ?? ''),
-    [item.primary_tag, item.part, normalizedTags]
+      normalizeAndMigrateLegacyTags(item.error_tags ?? [], {
+        part: item.part,
+        questionText: item.question_text,
+        explanation: item.explanation,
+      }),
+    [item.error_tags, item.part, item.question_text, item.explanation]
   );
 
-  const [draftTags, setDraftTags] = useState<string[]>(normalizedTags);
+  // Tách riêng thẻ ngôn ngữ và tín hiệu hành vi
+  const linguisticTags = useMemo(
+    () => migratedAllTags.filter((t) => isLinguisticTag(t)),
+    [migratedAllTags]
+  );
+
+  const primaryTag = useMemo(() => {
+    const raw = item.primary_tag
+      ? normalizeLegacyTag(item.primary_tag, item.part, {
+          questionText: item.question_text,
+        })
+      : '';
+    if (raw && isLinguisticTag(raw)) return raw;
+    return (
+      linguisticTags.find((t) => getTagDimension(t) === 'root_cause') ??
+      linguisticTags[0] ??
+      ''
+    );
+  }, [item.primary_tag, item.part, item.question_text, linguisticTags]);
+
+  const [draftTags, setDraftTags] = useState<string[]>(linguisticTags);
   const [draftPrimary, setDraftPrimary] = useState<string>(primaryTag);
   const [customInput, setCustomInput] = useState('');
 
   const openEditor = () => {
-    setDraftTags(normalizedTags);
-    setDraftPrimary(primaryTag || normalizedTags[0] || '');
+    setDraftTags(linguisticTags);
+    setDraftPrimary(
+      primaryTag ||
+        linguisticTags.find((t) => getTagDimension(t) === 'root_cause') ||
+        linguisticTags[0] ||
+        ''
+    );
     setCustomInput('');
+    setShowOtherCatalogs(false);
     setEditorOpen(true);
+  };
+
+  const promoteDefaultPrimary = (list: string[], currentPrimary: string) => {
+    if (currentPrimary && list.includes(currentPrimary)) return currentPrimary;
+    return (
+      list.find((t) => getTagDimension(t) === 'root_cause') ?? list[0] ?? ''
+    );
   };
 
   const toggleDraftTag = (tagId: string) => {
@@ -74,12 +138,20 @@ export const ErrorTagBadgesAndActions: React.FC<ErrorTagBadgesAndActionsProps> =
       if (prev.includes(tagId)) {
         const next = prev.filter((t) => t !== tagId);
         if (draftPrimary === tagId) {
-          setDraftPrimary(next[0] ?? '');
+          setDraftPrimary(promoteDefaultPrimary(next, ''));
         }
         return next;
       }
       const next = [...prev, tagId];
-      if (!draftPrimary) setDraftPrimary(tagId);
+      if (!draftPrimary) {
+        setDraftPrimary(tagId);
+      } else if (
+        getTagDimension(tagId) === 'root_cause' &&
+        getTagDimension(draftPrimary) !== 'root_cause'
+      ) {
+        // Tự động ưu tiên Nguyên nhân gốc làm nhãn chính nếu hiện tại đang tạm để Bẫy làm chính
+        setDraftPrimary(tagId);
+      }
       return next;
     });
   };
@@ -97,9 +169,14 @@ export const ErrorTagBadgesAndActions: React.FC<ErrorTagBadgesAndActionsProps> =
   const handleConfirmSave = async () => {
     setBusy(true);
     try {
+      const cleanTags = draftTags.filter((t) => !isBehaviorSignalTag(t));
+      const resolvedPrimary =
+        draftPrimary && cleanTags.includes(draftPrimary)
+          ? draftPrimary
+          : promoteDefaultPrimary(cleanTags, '');
       await onSaveTags(item.id, {
-        error_tags: draftTags,
-        primary_tag: draftPrimary || draftTags[0] || null,
+        error_tags: cleanTags,
+        primary_tag: resolvedPrimary || null,
       });
       setEditorOpen(false);
     } finally {
@@ -120,13 +197,200 @@ export const ErrorTagBadgesAndActions: React.FC<ErrorTagBadgesAndActionsProps> =
     (item.tag_source ?? 'auto') === 'auto' && !item.tag_verified;
   const conf = Number(item.auto_confidence ?? 0);
 
-  const recommendedForPart = useMemo(() => getTagsForPart(item.part), [item.part]);
+  // Tín hiệu hành vi tự động (Chỉ đọc — tách hoàn toàn khỏi thẻ ngôn ngữ)
+  const behaviorSignals = useMemo(() => {
+    const pills: Array<{ id: string; label: string; tone: 'rose' | 'amber' | 'sky' }> = [];
+    const seen = new Set<string>();
+    const addPill = (id: string, label: string, tone: 'rose' | 'amber' | 'sky') => {
+      if (seen.has(id)) return;
+      seen.add(id);
+      pills.push({ id, label, tone });
+    };
+
+    const switched =
+      telemetry?.switchedCorrectToWrong ||
+      migratedAllTags.includes('beh_changed_right_wrong');
+    if (switched) {
+      const arrow =
+        telemetry?.initialOption && telemetry?.selectedOption
+          ? ` (${telemetry.initialOption} → ${telemetry.selectedOption})`
+          : '';
+      addPill('switched', `Đổi đáp án Đúng → Sai${arrow}`, 'rose');
+    }
+
+    if (
+      telemetry?.isLuckyGuess ||
+      item.last_is_lucky_guess ||
+      migratedAllTags.includes('beh_lucky_guess')
+    ) {
+      addPill('lucky', 'HS tích Không chắc / Khoanh đại', 'amber');
+    }
+
+    const selOpt = telemetry?.selectedOption ?? item.selected_option;
+    if (telemetry?.isUnanswered || !selOpt || migratedAllTags.includes('beh_blank')) {
+      addPill('blank', 'Bỏ trống chưa chọn đáp án', 'amber');
+    }
+
+    if (item.part <= 4) {
+      const replays = telemetry?.audioReplayCount ?? 0;
+      if (replays >= 2 || migratedAllTags.includes('beh_multi_replay')) {
+        addPill(
+          'replay',
+          replays >= 2 ? `Nghe lại ${replays} lượt` : 'Nghe lại ≥2 lượt',
+          'sky'
+        );
+      }
+    } else {
+      // Tốc độ làm bài CHỈ hiển thị cho Reading (Part >= 5)
+      const sec = Math.round(
+        telemetry?.timeSpentSeconds ?? item.last_time_spent_seconds ?? 0
+      );
+      if (
+        (item.part === 5 && sec > 35) ||
+        (item.part === 6 && sec > 50) ||
+        (item.part === 7 && sec > 90) ||
+        migratedAllTags.includes('beh_slow_processing')
+      ) {
+        addPill('slow', sec > 0 ? `Xử lý chậm Reading (${sec}s)` : 'Xử lý chậm Reading', 'amber');
+      } else if (
+        (sec > 0 && sec < (item.part === 5 ? 5 : 4)) ||
+        migratedAllTags.includes('beh_rushed_reading')
+      ) {
+        addPill(
+          'rushed',
+          sec > 0 ? `Khoanh vội Reading (${sec}s)` : 'Khoanh vội Reading',
+          'rose'
+        );
+      }
+    }
+
+    return pills;
+  }, [telemetry, migratedAllTags, item.last_is_lucky_guess, item.selected_option, item.part, item.last_time_spent_seconds]);
+
+  // Ngữ cảnh câu hỏi gọn cho Modal (Prompt + Đáp án đúng + HS chọn)
+  const questionContext = useMemo(() => {
+    const rawScript = (resolvedScript || item.audio_script || '').trim();
+    const parsedP2 = item.part === 2 && rawScript ? parsePart2Script(rawScript) : null;
+    const stem =
+      (parsedP2?.promptText && parsedP2.promptText.trim()) ||
+      item.question_text ||
+      rawScript ||
+      '';
+    const mergedOptions: Record<string, string> = {
+      ...(item.options ?? {}),
+    };
+    if (parsedP2) {
+      if (parsedP2.responses.A && !mergedOptions.A) mergedOptions.A = parsedP2.responses.A;
+      if (parsedP2.responses.B && !mergedOptions.B) mergedOptions.B = parsedP2.responses.B;
+      if (parsedP2.responses.C && !mergedOptions.C) mergedOptions.C = parsedP2.responses.C;
+    }
+
+    const corKey = (item.correct_option ?? '').toUpperCase();
+    const selKey = (item.selected_option ?? '').toUpperCase();
+    const corText = corKey && mergedOptions[corKey] ? mergedOptions[corKey] : '';
+    const selText = selKey && mergedOptions[selKey] ? mergedOptions[selKey] : '';
+
+    return {
+      stem,
+      corKey,
+      corText,
+      selKey,
+      selText,
+      mergedOptions,
+      rawScript,
+    };
+  }, [item, resolvedScript]);
+
+  // Bộ 2 tầng MECE lọc CỨNG theo đúng Part của câu hỏi
+  const partTagGroups = useMemo(() => getPartTagGroups(item.part), [item.part]);
+
+  // Gợi ý thông minh cho riêng câu này (2–4 thẻ sát nhất kèm lý do ngắn)
+  const smartSuggestions = useMemo<SmartTagSuggestion[]>(() => {
+    if (!editorOpen) return [];
+    const results: SmartTagSuggestion[] = [];
+    const seen = new Set<string>();
+    const addSuggestion = (tagId: string, rationale: string) => {
+      if (!tagId || isBehaviorSignalTag(tagId) || seen.has(tagId)) return;
+      seen.add(tagId);
+      const dim = getTagDimension(tagId);
+      results.push({
+        tagId,
+        label: getTagLabel(tagId),
+        rationale,
+        dimension: dim === 'root_cause' || dim === 'distractor_trap' ? dim : 'custom',
+      });
+    };
+
+    if (item.part <= 4) {
+      const diag = analyzeListeningError({
+        part: item.part,
+        group_id: item.group_id,
+        audio_script: questionContext.rawScript || item.audio_script,
+        passage_text: item.passage_text,
+        audio_url: item.audio_url,
+        question_text: questionContext.stem,
+        options: questionContext.mergedOptions,
+        correct_option: item.correct_option,
+        selected_option: item.selected_option,
+        explanation: item.explanation,
+        evidence_sentence: item.evidence_sentence,
+        audio_replay_count: telemetry?.audioReplayCount ?? 0,
+      });
+      const hyps = diag.diagnostic_evidence?.hypotheses ?? [];
+      diag.error_tags.forEach((tagId, idx) => {
+        const hyp = hyps[idx];
+        const rationale =
+          idx === 0
+            ? diag.diagnostic_evidence?.matched_trap_pairs?.[0]
+              ? `Phát hiện '${diag.diagnostic_evidence.matched_trap_pairs[0].from}' ↔ '${diag.diagnostic_evidence.matched_trap_pairs[0].to}'`
+              : hyp?.title_vi || diag.sub_skill
+            : hyp?.title_vi || ERROR_TAXONOMY[tagId]?.hint || diag.sub_skill;
+        addSuggestion(tagId, rationale);
+      });
+    } else {
+      const diag = autoTagErrorQuestion({
+        part: item.part,
+        group_id: item.group_id,
+        question_text: item.question_text,
+        passage_text: item.passage_text,
+        options: questionContext.mergedOptions,
+        correct_option: item.correct_option,
+        explanation: item.explanation,
+        evidence_sentence: item.evidence_sentence,
+        source_label: item.source_label,
+        selected_option: item.selected_option,
+        initial_option: telemetry?.initialOption ?? null,
+        is_correct: false,
+        is_lucky_guess: telemetry?.isLuckyGuess ?? item.last_is_lucky_guess,
+        time_spent_seconds:
+          telemetry?.timeSpentSeconds ?? item.last_time_spent_seconds ?? 0,
+      });
+      diag.error_tags.forEach((tagId, idx) => {
+        const rationale =
+          idx === 0
+            ? diag.sub_skill
+            : ERROR_TAXONOMY[tagId]?.hint || ERROR_TAXONOMY[tagId]?.shortLabel || '';
+        addSuggestion(tagId, rationale);
+      });
+    }
+
+    return results.slice(0, 4);
+  }, [editorOpen, item, questionContext, telemetry]);
+
+  // Danh mục mở rộng (mặc định đóng) — KHÔNG bao giờ chứa behavior_signal
   const otherTagsByCategory = useMemo(() => {
-    const partSet = new Set(recommendedForPart.map((m) => m.id));
-    const grouped = new Map<ErrorTagCategory, typeof recommendedForPart>();
+    const currentSet = new Set([
+      ...partTagGroups.rootCauses.map((m) => m.id),
+      ...partTagGroups.distractorTraps.map((m) => m.id),
+    ]);
+    const grouped = new Map<
+      ErrorTagCategory,
+      (typeof partTagGroups.rootCauses)
+    >();
     for (const id of ALL_ERROR_TAG_IDS) {
-      if (partSet.has(id)) continue;
+      if (currentSet.has(id)) continue;
       const meta = ERROR_TAXONOMY[id];
+      if (meta.dimension === 'behavior_signal') continue;
       const list = grouped.get(meta.category) ?? [];
       list.push(meta);
       grouped.set(meta.category, list);
@@ -134,7 +398,7 @@ export const ErrorTagBadgesAndActions: React.FC<ErrorTagBadgesAndActionsProps> =
     return Array.from(grouped.entries()).sort(
       (a, b) => ERROR_CATEGORY_META[a[0]].order - ERROR_CATEGORY_META[b[0]].order
     );
-  }, [recommendedForPart]);
+  }, [partTagGroups]);
 
   return (
     <div className="space-y-1.5">
@@ -145,7 +409,7 @@ export const ErrorTagBadgesAndActions: React.FC<ErrorTagBadgesAndActionsProps> =
             <CheckCircle2 className="w-3 h-3" />
             <span>{item.tag_source === 'teacher' ? 'GV đã sửa' : 'Đã duyệt'}</span>
           </span>
-        ) : isAutoUnverified && normalizedTags.length > 0 ? (
+        ) : isAutoUnverified && linguisticTags.length > 0 ? (
           conf >= 0.85 ? (
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-sky-50 text-sky-800 border border-sky-200">
               <Sparkles className="w-3 h-3" />
@@ -168,8 +432,8 @@ export const ErrorTagBadgesAndActions: React.FC<ErrorTagBadgesAndActionsProps> =
           </span>
         )}
 
-        {/* Active tag chips */}
-        {normalizedTags.map((tagId) => {
+        {/* Active linguistic tag chips */}
+        {linguisticTags.map((tagId) => {
           const isPrimary = tagId === primaryTag;
           return (
             <span
@@ -179,7 +443,6 @@ export const ErrorTagBadgesAndActions: React.FC<ErrorTagBadgesAndActionsProps> =
               )}`}
               title={getTagLabel(tagId)}
             >
-              {isAutoUnverified ? <Sparkles className="w-2.5 h-2.5 opacity-70" /> : null}
               {isPrimary ? <Star className="w-2.5 h-2.5 fill-current" /> : null}
               <span>{compact ? getTagShortLabel(tagId) : getTagLabel(tagId)}</span>
             </span>
@@ -187,7 +450,7 @@ export const ErrorTagBadgesAndActions: React.FC<ErrorTagBadgesAndActionsProps> =
         })}
 
         {/* Quick 1-click Verify & Edit buttons */}
-        {!item.tag_verified && normalizedTags.length > 0 ? (
+        {!item.tag_verified && linguisticTags.length > 0 ? (
           <button
             type="button"
             disabled={busy}
@@ -205,7 +468,7 @@ export const ErrorTagBadgesAndActions: React.FC<ErrorTagBadgesAndActionsProps> =
           className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 transition-colors"
         >
           <Pencil className="w-3 h-3" />
-          <span>{item.tag_verified ? 'Sửa' : 'Sửa nhãn'}</span>
+          <span>{item.tag_verified ? 'Sửa nhãn' : 'Chẩn đoán & Sửa nhãn'}</span>
         </button>
       </div>
 
@@ -217,129 +480,316 @@ export const ErrorTagBadgesAndActions: React.FC<ErrorTagBadgesAndActionsProps> =
         </p>
       ) : null}
 
-      {/* Tag Editor Modal */}
+      {/* Modal Chẩn đoán & Gắn nhãn lỗi 2 tầng MECE */}
       <Modal
         open={editorOpen}
         onClose={() => setEditorOpen(false)}
-        title={`Chỉnh sửa nhãn lỗi · Part ${item.part}`}
-        subtitle={`Nguồn: ${item.source_label} • Bấm biểu tượng ★ để chọn nhãn gốc rễ chính (primary_tag)`}
-        maxWidthClass="max-w-2xl"
+        title={`Chẩn đoán & Gắn nhãn lỗi · Part ${item.part}`}
+        subtitle={`Nguồn: ${item.source_label} · Chọn 1 ★ Nguyên nhân gốc và tích kèm các 🎯 Bẫy đáp án liên quan`}
+        maxWidthClass="max-w-3xl"
+        bodyClassName="px-6 py-4 space-y-4"
+        footer={
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="text-xs text-slate-500">
+              {draftTags.length > 0 ? (
+                <span>
+                  Đã chọn <strong className="text-slate-800">{draftTags.length}</strong> nhãn
+                  {draftPrimary ? (
+                    <>
+                      {' · '}Chính:{' '}
+                      <strong className="text-indigo-700">
+                        {getTagShortLabel(draftPrimary)}
+                      </strong>
+                    </>
+                  ) : null}
+                </span>
+              ) : (
+                <span>Hãy chọn ít nhất 1 Nguyên nhân gốc hoặc Bẫy đáp án</span>
+              )}
+            </div>
+            <div className="flex items-center gap-2 ml-auto">
+              <button
+                type="button"
+                onClick={() => setEditorOpen(false)}
+                className="px-4 py-2 text-xs font-semibold text-slate-600 bg-white border border-slate-200 hover:bg-slate-50 rounded-xl transition-colors"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handleConfirmSave()}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-2xs disabled:opacity-50 transition-colors"
+              >
+                <Check className="w-3.5 h-3.5" />
+                <span>{busy ? 'Đang lưu...' : 'Lưu nhãn & Xác nhận'}</span>
+              </button>
+            </div>
+          </div>
+        }
       >
-        <div className="space-y-4">
-          {Array.isArray(item.auto_tags) && item.auto_tags.length > 0 ? (
-            <div className="p-2.5 rounded-xl bg-sky-50 border border-sky-200 text-xs text-sky-900">
-              <b>Nhãn máy đề xuất ban đầu:</b>{' '}
-              {item.auto_tags.map((t) => getTagShortLabel(t)).join(', ')}
-              {item.auto_tag_reason ? ` — ${item.auto_tag_reason}` : ''}
+        {/* 1. Compact Context Strip: Câu hỏi + Đúng / HS chọn */}
+        <div className="rounded-xl border border-slate-200/90 bg-slate-50/80 px-3.5 py-2.5 space-y-2">
+          {questionContext.stem ? (
+            <div className="text-xs font-semibold text-slate-800 leading-relaxed line-clamp-2">
+              {questionContext.stem}
             </div>
           ) : null}
+          <div className="flex flex-wrap items-center gap-2 text-[11px]">
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-800 font-semibold">
+              <Check className="w-3 h-3 shrink-0" />
+              <span>
+                Đúng:{' '}
+                <strong>
+                  ({questionContext.corKey || '?'})
+                </strong>
+                {questionContext.corText ? ` ${questionContext.corText}` : ''}
+              </span>
+            </span>
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-50 border border-rose-200 text-rose-800 font-semibold">
+              <span>
+                ✕ HS chọn:{' '}
+                <strong>
+                  {questionContext.selKey ? `(${questionContext.selKey})` : 'Bỏ trống'}
+                </strong>
+                {questionContext.selText ? ` ${questionContext.selText}` : ''}
+              </span>
+            </span>
+          </div>
+        </div>
 
-          {/* Selected tags with Primary Star selector */}
-          <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-            <div className="text-xs font-bold text-slate-700">
-              Nhãn đang chọn ({draftTags.length}) — Bấm ★ để đặt làm Nhãn chính:
-            </div>
-            {draftTags.length === 0 ? (
-              <div className="text-xs text-slate-400">Chưa chọn nhãn nào.</div>
-            ) : (
-              <div className="flex flex-wrap gap-1.5">
-                {draftTags.map((t) => {
-                  const isPrimary = t === draftPrimary;
-                  return (
-                    <div
-                      key={t}
-                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold border ${getTagColorToken(
-                        t
-                      )}`}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => setDraftPrimary(t)}
-                        title="Đặt làm nhãn gốc rễ chính"
-                        className="hover:scale-110 transition-transform"
-                      >
-                        <Star
-                          className={`w-3.5 h-3.5 ${
-                            isPrimary ? 'fill-amber-500 text-amber-600' : 'opacity-40'
-                          }`}
-                        />
-                      </button>
-                      <span>{getTagLabel(t)}</span>
-                      <button
-                        type="button"
-                        onClick={() => toggleDraftTag(t)}
-                        className="ml-0.5 opacity-60 hover:opacity-100 font-bold"
-                        title="Bỏ nhãn này"
-                      >
-                        ×
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
+        {/* 2. Dải Tín hiệu hành vi tự động (CHỈ đọc — chỉ hiện khi có tín hiệu thật) */}
+        {behaviorSignals.length > 0 ? (
+          <div className="rounded-xl border border-amber-200/80 bg-amber-50/50 px-3.5 py-2 flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-600 mr-1">
+              <Activity className="w-3.5 h-3.5 text-amber-600" />
+              <span>Tín hiệu hành vi ghi nhận tự động (chỉ đọc):</span>
+            </span>
+            {behaviorSignals.map((sig) => (
+              <span
+                key={sig.id}
+                className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border ${
+                  sig.tone === 'rose'
+                    ? 'bg-rose-50 text-rose-800 border-rose-200'
+                    : sig.tone === 'sky'
+                    ? 'bg-sky-50 text-sky-800 border-sky-200'
+                    : 'bg-amber-100/80 text-amber-900 border-amber-300'
+                }`}
+              >
+                {sig.label}
+              </span>
+            ))}
+          </div>
+        ) : null}
+
+        {/* 3. Khu vực Nhãn đang gắn cho câu này (trọn vẹn, không cắt xén) */}
+        <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2 shadow-2xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-bold text-slate-800">
+              Nhãn đang gắn cho câu này ({draftTags.length})
+            </span>
+            <span className="text-[11px] text-slate-500">
+              Bấm <Star className="w-3 h-3 inline text-amber-500 fill-amber-500 -mt-0.5" /> để đặt làm Nguyên nhân chính
+            </span>
           </div>
 
-          {/* Priority group: Tags matching this question's Part */}
-          <div className="space-y-2">
-            <div className="text-xs font-extrabold uppercase tracking-wide text-indigo-700">
-              Đề xuất phù hợp nhất cho Part {item.part}
+          {draftTags.length === 0 ? (
+            <div className="text-xs text-slate-400 italic py-1">
+              Chưa chọn nhãn nào — hãy chọn từ Gợi ý hoặc 2 nhóm bên dưới.
             </div>
-            <div className="flex flex-wrap gap-1.5">
-              {recommendedForPart.map((meta) => {
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              {draftTags.map((t) => {
+                const isPrimary = t === draftPrimary;
+                const dim = getTagDimension(t);
+                return (
+                  <div
+                    key={t}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border ${
+                      isPrimary
+                        ? 'ring-2 ring-amber-400/70 ' + getTagColorToken(t)
+                        : getTagColorToken(t)
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setDraftPrimary(t)}
+                      title="Đặt làm Nguyên nhân chính"
+                      className="hover:scale-110 transition-transform"
+                    >
+                      <Star
+                        className={`w-3.5 h-3.5 ${
+                          isPrimary ? 'fill-amber-500 text-amber-600' : 'opacity-40'
+                        }`}
+                      />
+                    </button>
+                    <span className="text-[10px] uppercase tracking-wide opacity-70 font-bold">
+                      {dim === 'root_cause'
+                        ? 'Gốc'
+                        : dim === 'distractor_trap'
+                        ? 'Bẫy'
+                        : 'GV'}
+                    </span>
+                    <span>{getTagLabel(t)}</span>
+                    <button
+                      type="button"
+                      onClick={() => toggleDraftTag(t)}
+                      className="ml-0.5 opacity-60 hover:opacity-100 font-bold leading-none"
+                      title="Bỏ nhãn này"
+                    >
+                      ×
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* 4. Gợi ý thông minh cho riêng câu này (2–4 thẻ sát nhất + giải thích) */}
+        {smartSuggestions.length > 0 ? (
+          <div className="rounded-xl border border-indigo-200/80 bg-indigo-50/45 p-3.5 space-y-2.5">
+            <div className="flex items-center gap-1.5 text-xs font-bold text-indigo-900">
+              <Zap className="w-3.5 h-3.5 text-indigo-600" />
+              <span>Gợi ý thông minh cho riêng câu này</span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {smartSuggestions.map((sug) => {
+                const active = draftTags.includes(sug.tagId);
+                return (
+                  <button
+                    key={sug.tagId}
+                    type="button"
+                    onClick={() => toggleDraftTag(sug.tagId)}
+                    className={`text-left rounded-xl border px-3 py-2 transition-all ${
+                      active
+                        ? 'border-indigo-600 bg-indigo-600 text-white shadow-2xs'
+                        : 'border-indigo-200/80 bg-white text-slate-800 hover:border-indigo-400 hover:bg-indigo-50/60'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1.5">
+                      <span className="text-xs font-bold leading-snug">
+                        {active ? '✓ ' : '+ '}
+                        {sug.label}
+                      </span>
+                      <span
+                        className={`text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0 ${
+                          active
+                            ? 'bg-white/20 text-white'
+                            : sug.dimension === 'root_cause'
+                            ? 'bg-indigo-100 text-indigo-700'
+                            : 'bg-rose-100 text-rose-700'
+                        }`}
+                      >
+                        {sug.dimension === 'root_cause' ? 'Gốc' : 'Bẫy'}
+                      </span>
+                    </div>
+                    {sug.rationale ? (
+                      <div
+                        className={`text-[11px] mt-1 line-clamp-1 ${
+                          active ? 'text-indigo-100' : 'text-slate-500'
+                        }`}
+                      >
+                        {sug.rationale}
+                      </div>
+                    ) : null}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ) : null}
+
+        {/* 5. Tầng 1 & Tầng 2 MECE lọc CỨNG đúng Part */}
+        <div className="space-y-4">
+          {/* Nhóm 1: Nguyên nhân gốc */}
+          <div className="space-y-2">
+            <div className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-indigo-800">
+              <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-500" />
+              <span>Nguyên nhân gốc ({partTagGroups.rootCauseHeading})</span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {partTagGroups.rootCauses.map((meta) => {
                 const active = draftTags.includes(meta.id);
+                const isPrimary = draftPrimary === meta.id;
                 return (
                   <button
                     key={meta.id}
                     type="button"
                     onClick={() => toggleDraftTag(meta.id)}
-                    className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-all ${
+                    className={`text-left rounded-xl border px-3 py-2.5 transition-all ${
                       active
-                        ? 'bg-indigo-600 text-white border-indigo-600 shadow-2xs'
-                        : 'bg-white text-slate-700 border-slate-200 hover:bg-indigo-50 hover:border-indigo-300'
+                        ? 'border-indigo-600 bg-indigo-50/90 text-indigo-950 ring-1 ring-indigo-500 shadow-2xs'
+                        : 'border-slate-200 bg-white text-slate-800 hover:border-indigo-300 hover:bg-slate-50'
                     }`}
                   >
-                    {active ? '✓ ' : '+ '}
-                    {meta.label}
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold leading-snug">
+                        {active ? '✓ ' : ''}
+                        {meta.label}
+                      </span>
+                      {isPrimary ? (
+                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold shrink-0">
+                          <Star className="w-2.5 h-2.5 fill-amber-500 text-amber-600" />
+                          Chính
+                        </span>
+                      ) : null}
+                    </div>
+                    <div className="text-[11px] text-slate-500 mt-0.5 leading-snug">
+                      {meta.hint}
+                    </div>
                   </button>
                 );
               })}
             </div>
           </div>
 
-          {/* Remaining categories */}
-          <div className="space-y-3 max-h-56 overflow-y-auto pr-1 border-t border-slate-100 pt-3">
-            {otherTagsByCategory.map(([cat, list]) => (
-              <div key={cat} className="space-y-1.5">
-                <div className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
-                  {ERROR_CATEGORY_META[cat].label}
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {list.map((meta) => {
-                    const active = draftTags.includes(meta.id);
-                    return (
-                      <button
-                        key={meta.id}
-                        type="button"
-                        onClick={() => toggleDraftTag(meta.id)}
-                        className={`px-2 py-1 rounded-lg text-[11px] font-medium border transition-colors ${
-                          active
-                            ? 'bg-slate-900 text-white border-slate-900'
-                            : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
-                        }`}
-                      >
-                        {active ? '✓ ' : '+ '}
-                        {meta.shortLabel}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            ))}
+          {/* Nhóm 2: Bẫy ở phương án sai */}
+          <div className="space-y-2">
+            <div className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-rose-700">
+              <Crosshair className="w-3.5 h-3.5 text-rose-600" />
+              <span>Bẫy ở phương án sai ({partTagGroups.trapHeading})</span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {partTagGroups.distractorTraps.map((meta) => {
+                const active = draftTags.includes(meta.id);
+                const isPrimary = draftPrimary === meta.id;
+                return (
+                  <button
+                    key={meta.id}
+                    type="button"
+                    onClick={() => toggleDraftTag(meta.id)}
+                    className={`text-left rounded-xl border px-3 py-2.5 transition-all ${
+                      active
+                        ? 'border-rose-500 bg-rose-50/85 text-rose-950 ring-1 ring-rose-400 shadow-2xs'
+                        : 'border-slate-200 bg-white text-slate-800 hover:border-rose-300 hover:bg-slate-50'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold leading-snug">
+                        {active ? '✓ ' : ''}
+                        {meta.label}
+                      </span>
+                      {isPrimary ? (
+                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold shrink-0">
+                          <Star className="w-2.5 h-2.5 fill-amber-500 text-amber-600" />
+                          Chính
+                        </span>
+                      ) : null}
+                    </div>
+                    <div className="text-[11px] text-slate-500 mt-0.5 leading-snug">
+                      {meta.hint}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
           </div>
+        </div>
 
-          {/* Custom tag input */}
-          <div className="flex items-center gap-2 pt-2 border-t border-slate-100">
+        {/* 6. Tạo nhãn tùy chỉnh nhanh + Mở rộng danh mục khác (mặc định ĐÓNG) */}
+        <div className="pt-2 border-t border-slate-100 space-y-3">
+          <div className="flex items-center gap-2">
             <input
               type="text"
               value={customInput}
@@ -350,36 +800,65 @@ export const ErrorTagBadgesAndActions: React.FC<ErrorTagBadgesAndActionsProps> =
                   handleAddCustomTag();
                 }
               }}
-              placeholder="Hoặc gõ thêm nhãn tùy chỉnh của giáo viên..."
-              className="flex-1 px-3 py-1.5 text-xs border border-slate-200 rounded-lg"
+              placeholder="+ Tạo nhãn tùy chỉnh nhanh cho câu này..."
+              className="flex-1 px-3 py-1.5 text-xs border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400"
             />
             <button
               type="button"
               onClick={handleAddCustomTag}
-              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg"
+              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Thêm</span>
             </button>
           </div>
 
-          <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+          <div>
             <button
               type="button"
-              onClick={() => setEditorOpen(false)}
-              className="px-4 py-2 text-xs font-medium text-slate-600 bg-white border border-slate-200 rounded-lg"
+              onClick={() => setShowOtherCatalogs((v) => !v)}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-slate-800 transition-colors"
             >
-              Hủy
+              {showOtherCatalogs ? (
+                <ChevronDown className="w-3.5 h-3.5" />
+              ) : (
+                <ChevronRight className="w-3.5 h-3.5" />
+              )}
+              <span>Mở rộng danh mục khác (IELTS, THPT QG & các Part khác)</span>
             </button>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void handleConfirmSave()}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg disabled:opacity-50"
-            >
-              <Check className="w-3.5 h-3.5" />
-              <span>{busy ? 'Đang lưu...' : 'Lưu nhãn & Xác nhận'}</span>
-            </button>
+
+            {showOtherCatalogs ? (
+              <div className="mt-2.5 rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-3">
+                {otherTagsByCategory.map(([cat, list]) => (
+                  <div key={cat} className="space-y-1.5">
+                    <div className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                      {ERROR_CATEGORY_META[cat].label}
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {list.map((meta) => {
+                        const active = draftTags.includes(meta.id);
+                        return (
+                          <button
+                            key={meta.id}
+                            type="button"
+                            onClick={() => toggleDraftTag(meta.id)}
+                            title={meta.hint}
+                            className={`px-2.5 py-1 rounded-lg text-[11px] font-medium border transition-colors ${
+                              active
+                                ? 'bg-slate-900 text-white border-slate-900'
+                                : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                            }`}
+                          >
+                            {active ? '✓ ' : '+ '}
+                            {meta.shortLabel}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : null}
           </div>
         </div>
       </Modal>

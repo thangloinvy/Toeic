@@ -2,6 +2,8 @@ import {
   ALL_ERROR_TAG_IDS,
   getTagLabel,
   getTagShortLabel,
+  isLinguisticTag,
+  normalizeAndMigrateLegacyTags,
   normalizeLegacyTag,
 } from '../constants/errorTaxonomy';
 import {
@@ -259,9 +261,17 @@ export function analyzeSubmission(
       customTone ??
       (key.startsWith('beh_changed')
         ? 'rose'
-        : key.includes('repeat') || key.includes('similar') || key.includes('yesno') || key.includes('wrong_speaker')
+        : key.includes('echo') ||
+          key.includes('similar') ||
+          key.includes('yes_no') ||
+          key.includes('wrong_speaker') ||
+          key.includes('polite_pleaser')
         ? 'amber'
-        : key.includes('indirect') || key.includes('paraphrase') || key.includes('contrast')
+        : key.includes('indirect') ||
+          key.includes('paraphrase') ||
+          key.includes('contrast') ||
+          key.includes('speech_act') ||
+          key.includes('complex_stem')
         ? 'indigo'
         : 'violet');
 
@@ -286,9 +296,11 @@ export function analyzeSubmission(
     const orderInGroup = groupMates.findIndex((m) => m.id === q.id);
     const resolved = resolveListeningScript(q, groupMates);
 
-    let normalizedTags = (eb?.error_tags ?? [])
-      .map((t) => normalizeLegacyTag(t, q.part))
-      .filter((id) => Boolean(id) && id !== 'beh_slow_processing');
+    let normalizedTags = normalizeAndMigrateLegacyTags(eb?.error_tags ?? [], {
+      part: q.part,
+      questionText: q.question_text,
+      explanation: q.explanation,
+    });
 
     const shouldLiveDiagnose =
       normalizedTags.length === 0 ||
@@ -324,7 +336,9 @@ export function analyzeSubmission(
         audio_replay_count: r.answer.audio_replay_count,
       });
       if (normalizedTags.length === 0 || (eb && !eb.tag_verified)) {
-        normalizedTags = autoRes.error_tags.filter((id) => id !== 'beh_slow_processing');
+        normalizedTags = autoRes.error_tags.filter(
+          (id) => id !== 'beh_slow_processing' && id !== 'beh_rushed_reading'
+        );
       }
     }
 
@@ -337,12 +351,12 @@ export function analyzeSubmission(
       );
     }
 
-    // Ưu tiên lấy 1–2 nhãn nội dung Listening chính xác cho thống kê trực quan
-    const contentOnly = normalizedTags.filter((id) => id.startsWith('lc_'));
-    const chosen = (contentOnly.length > 0 ? contentOnly : normalizedTags).slice(0, 2);
+    // Ưu tiên lấy 1–2 nhãn ngôn ngữ Listening chính xác cho thống kê trực quan
+    const linguisticOnly = normalizedTags.filter((id) => isLinguisticTag(id));
+    const chosen = (linguisticOnly.length > 0 ? linguisticOnly : normalizedTags).slice(0, 2);
     if (chosen.length === 0 && !r.answer.is_correct) {
       addTrapHit(
-        q.part === 2 ? 'lc_p2_missed_indirect' : 'lc_p34_paraphrase_miss',
+        q.part === 2 ? 'p2_indirect_response' : 'p34_paraphrase_miss',
         q.id
       );
     } else {

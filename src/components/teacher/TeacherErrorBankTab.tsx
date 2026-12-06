@@ -239,7 +239,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
   });
   const [mCorrect, setMCorrect] = useState<AnswerOption>('A');
   const [mSelected, setMSelected] = useState<AnswerOption>('B');
-  const [mTags, setMTags] = useState<ErrorTag[]>(['rc_p56_broken_trick']);
+  const [mTags, setMTags] = useState<ErrorTag[]>(['p56_trap_one_word_trick']);
   const [mNote, setMNote] = useState('');
 
   const hasDemoStudents = useMemo(
@@ -1766,6 +1766,15 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                     <div className="pt-1">
                       <ErrorTagBadgesAndActions
                         item={effectiveItem}
+                        resolvedScript={resolved.script}
+                        telemetry={{
+                          isLuckyGuess: effectiveItem.last_is_lucky_guess,
+                          isUnanswered: !effectiveItem.selected_option,
+                          timeSpentSeconds:
+                            effectiveItem.part >= 5
+                              ? effectiveItem.last_time_spent_seconds ?? 0
+                              : 0,
+                        }}
                         onVerify={handleVerifyItem}
                         onSaveTags={handleSaveItemTags}
                       />

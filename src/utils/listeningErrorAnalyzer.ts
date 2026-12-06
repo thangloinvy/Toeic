@@ -1,4 +1,4 @@
-import { ErrorTagId } from '../constants/errorTaxonomy';
+import { ERROR_TAXONOMY, ErrorTagId } from '../constants/errorTaxonomy';
 import {
   ListeningDiagnosticEvidence,
   ListeningDiagnosticHypothesis,
@@ -1118,7 +1118,7 @@ function analyzePart1(
   }
 
   const tags: ErrorTagId[] = [];
-  let primaryTag: ErrorTagId = 'lc_p1_wrong_verb_prep';
+  let primaryTag: ErrorTagId = 'p1_wrong_action_gesture';
   let subSkill = 'Mô tả tranh (Động từ & Vị trí)';
   let confidence = 0.72;
   let reason = 'Câu Part 1 mô tả tranh — cần đối chiếu chủ ngữ, động từ và vị trí vật thể.';
@@ -1131,8 +1131,8 @@ function analyzePart1(
     const corBeing = passiveBeingRe.exec(corText);
 
     if (Boolean(selBeing) !== Boolean(corBeing)) {
-      primaryTag = 'lc_p1_passive_being';
-      tags.push('lc_p1_passive_being');
+      primaryTag = 'p1_passive_being_confusion';
+      tags.push('p1_passive_being_confusion');
       subSkill = 'Bẫy bị động hành động (is being + V3)';
       confidence = 0.95;
       reason = `HS chọn (${selKey}) chứa cấu trúc đang được làm ('${selBeing ? selBeing[0] : 'trạng thái'}') trong khi đáp án đúng (${corKey}) mô tả ${corBeing ? 'hành động đang diễn ra' : 'trạng thái/hành động khác'}.`;
@@ -1149,11 +1149,11 @@ function analyzePart1(
     const phoneticPairs = findPhoneticTrapPairs(corText, selText);
     if (phoneticPairs.length > 0) {
       const top = phoneticPairs[0];
-      if (!tags.includes('lc_p1_similar_sound')) tags.push('lc_p1_similar_sound');
+      if (!tags.includes('p1_trap_similar_sound')) tags.push('p1_trap_similar_sound');
       matchedTrapPairs = [{ from: top.sourceWord, to: top.trapWord, type: 'phonetic' }];
       if (tags.length === 1) {
-        primaryTag = 'lc_p1_similar_sound';
-        subSkill = 'Bẫy cận âm Part 1';
+        primaryTag = 'p1_trap_similar_sound';
+        subSkill = 'Bẫy đồng âm / cận âm Part 1';
         confidence = 0.92;
         reason = `Bẫy cận âm giữa đáp án đúng '${top.sourceWord}' (${corKey}) và phương án HS chọn '${top.trapWord}' (${selKey}).`;
       }
@@ -1173,9 +1173,14 @@ function analyzePart1(
     const prepDiff = selPreps.join(',') !== corPreps.join(',');
 
     if (sharedNouns.length > 0 || prepDiff) {
-      if (!tags.includes('lc_p1_wrong_verb_prep')) tags.push('lc_p1_wrong_verb_prep');
-      if (tags.length === 1) {
-        primaryTag = 'lc_p1_wrong_verb_prep';
+      if (prepDiff && !tags.includes('p1_wrong_location_state')) {
+        tags.push('p1_wrong_location_state');
+      }
+      if (!tags.includes('p1_trap_right_noun_wrong_verb')) {
+        tags.push('p1_trap_right_noun_wrong_verb');
+      }
+      if (tags.length === 1 || primaryTag === 'p1_wrong_action_gesture') {
+        primaryTag = prepDiff ? 'p1_wrong_location_state' : 'p1_wrong_action_gesture';
         subSkill = 'Đúng vật thể nhưng sai động từ / giới từ';
         confidence = 0.88;
         const nounStr = sharedNouns[0]?.to ?? sharedNouns[0]?.from ?? 'vật thể trong tranh';
@@ -1193,24 +1198,24 @@ function analyzePart1(
   } else {
     const exp = (input.explanation ?? '').toLowerCase();
     if (/being|bị động|has been|have been/.test(exp)) {
-      primaryTag = 'lc_p1_passive_being';
-      tags.push('lc_p1_passive_being');
+      primaryTag = 'p1_passive_being_confusion';
+      tags.push('p1_passive_being_confusion');
       confidence = 0.85;
       reason = 'Giải thích Part 1 đề cập bẫy bị động hành động (is being + V3) vs trạng thái.';
     } else if (/cận âm|đồng âm|phát âm giống|similar sound/.test(exp)) {
-      primaryTag = 'lc_p1_similar_sound';
-      tags.push('lc_p1_similar_sound');
+      primaryTag = 'p1_trap_similar_sound';
+      tags.push('p1_trap_similar_sound');
       confidence = 0.85;
       reason = 'Giải thích Part 1 chỉ rõ bẫy phát âm gần giống.';
     } else {
-      tags.push('lc_p1_wrong_verb_prep');
+      tags.push('p1_wrong_action_gesture', 'p1_trap_right_noun_wrong_verb');
     }
   }
 
   if (tags.length === 0) tags.push(primaryTag);
 
   return {
-    error_tags: tags.slice(0, 3),
+    error_tags: tags.slice(0, 4),
     primary_tag: primaryTag,
     sub_skill: subSkill,
     auto_confidence: confidence,
@@ -1327,11 +1332,19 @@ function analyzePart2(
       const detailPrag = `Câu hỏi mở đầu bằng "${anchorHighlight}..." mang chức năng hỏi TÌNH TRẠNG SỞ HỮU / CÓ SẴN hay chưa. Phương án (${selKey}) "${selText}" lại là câu nhận lời một YÊU CẦU / NHỜ VẢ hành động (chỉ đúng nếu băng hỏi "Can/Could you get me...?" hoặc "Please send..."). Khả năng cao HS không giữ được 3 từ đầu câu hỏi mà chỉ bắt cụm danh từ cuối câu${tailHint} rồi tự suy diễn người nói đang nhờ làm việc.`;
 
       pushScored(
-        'lc_p2_pragmatic_mismatch',
+        'p2_speech_act_mismatch',
         0.97,
         detailPrag,
         'Nhầm chức năng giao tiếp câu hỏi (Sở hữu vs Nhờ vả)'
       );
+      if (selKey === 'A' || selKey === 'B') {
+        pushScored(
+          'trap_polite_pleaser_rush',
+          0.91,
+          `Chốt vội đáp án lịch sự quen tai ("${selText}") ở (${selKey}) trước khi nghe hết phương án sau.`,
+          'Chốt vội đáp án vạn năng'
+        );
+      }
       hypotheses.push({
         rank: hypotheses.length + 1,
         layer: 'COMPREHENSION / PRAGMATICS',
@@ -1384,16 +1397,28 @@ function analyzePart2(
         `(2) Lặp gốc từ lệch thì: Phương án (${selKey}) lặp lại gốc từ '${verbEchoMismatch.stemWord}' ↔ '${verbEchoMismatch.optionWord}' ở Thì quá khứ đơn${pronounTxt} (mang nghĩa đã trải nghiệm trước đó), hoàn toàn lệch thì với lời mời hiện tại.`;
 
       pushScored(
-        'lc_p2_double_trap_tense_echo',
+        'p2_complex_stem_type',
         0.99,
         doubleDetail,
-        'Bẫy kép: Sai chức năng Or + Lặp từ lệch thì'
+        'Câu hỏi lựa chọn A or B (sai chức năng) + Lặp gốc từ lệch thì'
       );
       pushScored(
-        'lc_p2_wh_yesno_trap',
-        0.95,
+        'trap_inappropriate_yes_no',
+        0.96,
         `Câu hỏi lựa chọn ${choicePairText} không trả lời bằng '${yesNoMatch[1]}'.`,
         'Bẫy Yes/No cho câu lựa chọn Or'
+      );
+      pushScored(
+        'trap_lexical_echo',
+        0.95,
+        `Phương án (${selKey}) lặp lại gốc từ '${verbEchoMismatch.stemWord}' → '${verbEchoMismatch.optionWord}'.`,
+        'Bẫy lặp gốc từ khác nghĩa / thì'
+      );
+      pushScored(
+        'trap_tense_pronoun_shift',
+        0.94,
+        `Lệch thì quá khứ '${verbEchoMismatch.optionWord}'${verbEchoMismatch.pronounWord ? ` và đại từ '${verbEchoMismatch.pronounWord}'` : ''} so với lời mời hiện tại.`,
+        'Bẫy lệch thì / sai đại từ'
       );
       matchedTrapPairs.push({
         from: verbEchoMismatch.stemWord,
@@ -1435,9 +1460,24 @@ function analyzePart2(
           'Khi nghe "Would you like...", phải chờ nửa sau câu xem có "or" hay không: có "or" là câu Lựa chọn (gạch thẳng Yes/No). Đồng thời loại ngay phương án lặp gốc từ ở thì quá khứ ("liked it").';
       }
     } else if (isWhOrChoice && yesNoMatch) {
-      // Single Yes/No trap on Wh- or Choice
+      // Yes/No trap on Wh- or Choice (kèm root_cause câu hỏi đặc biệt hoặc từ để hỏi)
+      if (isChoicePrompt) {
+        pushScored(
+          'p2_complex_stem_type',
+          0.95,
+          `Câu hỏi lựa chọn ${stemSpeech.choiceOptions ? `"${stemSpeech.choiceOptions[0]} or ${stemSpeech.choiceOptions[1]}"` : 'A or B'} nhưng chọn '${yesNoMatch[1]}'.`,
+          'Lúng túng câu lựa chọn A or B'
+        );
+      } else {
+        pushScored(
+          'p2_wh_misheard',
+          0.93,
+          `Lỡ từ để hỏi ${getPromptTypeLabelVi(parsed.promptType)} ở đầu câu nên bị kéo sang đáp án Yes/No.`,
+          'Lỡ từ để hỏi đầu câu Wh-'
+        );
+      }
       pushScored(
-        'lc_p2_wh_yesno_trap',
+        'trap_inappropriate_yes_no',
         0.98,
         `Câu hỏi dạng ${getPromptTypeLabelVi(parsed.promptType)} nhưng HS chọn phương án (${selKey}) mở đầu bằng '${yesNoMatch[1]}'.`,
         'Bẫy Yes/No cho câu hỏi Wh-/Choice'
@@ -1468,10 +1508,16 @@ function analyzePart2(
         type: 'repeat',
       });
       pushScored(
-        'lc_p2_exact_repeat',
+        'trap_lexical_echo',
         0.96,
         echoDetail,
         'Bẫy lặp gốc từ & lệch thì'
+      );
+      pushScored(
+        'trap_tense_pronoun_shift',
+        0.92,
+        `Đáp án (${selKey}) dùng '${verbEchoMismatch.optionWord}' lệch thì/chủ ngữ so với câu hỏi.`,
+        'Bẫy lệch thì / sai đại từ'
       );
       hypotheses.push({
         rank: hypotheses.length + 1,
@@ -1516,10 +1562,16 @@ function analyzePart2(
         `Sập bẫy lặp âm nhưng khác nghĩa/từ loại: Câu hỏi dùng cụm động từ '${phrasalTrap.phrasalQuote}' (${phrasalTrap.meaningVi}), còn phương án (${selKey})${posNote} để gài người nghe bắt từ đơn lẻ.${paraphraseClause}`;
 
       pushScored(
-        'lc_p2_exact_repeat',
-        0.97,
+        'p2_key_vocab_phrasal',
+        0.98,
         phrasalReason,
-        'Bẫy cụm động từ / Từ đa nghĩa'
+        'Hổng cụm động từ / Từ đa nghĩa then chốt'
+      );
+      pushScored(
+        'trap_lexical_echo',
+        0.95,
+        `Phương án (${selKey}) lặp lại từ đơn lẻ '${phrasalTrap.trapWordQuote}' từ cụm động từ '${phrasalTrap.phrasalQuote}'.`,
+        'Bẫy lặp từ khác nghĩa / từ loại'
       );
       hypotheses.push({
         rank: hypotheses.length + 1,
@@ -1560,7 +1612,7 @@ function analyzePart2(
         matchedTrapPairs.push({ from: top.from, to: top.to, type: 'repeat' });
         const repeatReason = `Phương án (${selKey}) HS chọn lặp lại từ '${top.to}' (cùng gốc với '${top.from}' trong câu hỏi).`;
         pushScored(
-          'lc_p2_exact_repeat',
+          'trap_lexical_echo',
           0.95,
           repeatReason,
           'Bẫy lặp từ / cùng gốc từ'
@@ -1598,7 +1650,7 @@ function analyzePart2(
       matchedTrapPairs.push({ from: top.sourceWord, to: top.trapWord, type: 'phonetic' });
       const phonReason = `Bẫy phát âm gần giống: câu hỏi có '${top.sourceWord}', HS bị kéo sang '${top.trapWord}' ở phương án (${selKey}).`;
       pushScored(
-        'lc_p2_similar_sound',
+        'trap_similar_sound',
         0.93,
         phonReason,
         'Bẫy đồng âm / cận âm Part 2'
@@ -1639,7 +1691,7 @@ function analyzePart2(
     if (isWhMismatch) {
       const whReason = `Câu hỏi hỏi ${getPromptTypeLabelVi(parsed.promptType)} nhưng HS chọn phương án (${selKey}) trả lời cho ${getCategoryLabelVi(selCat)} ('${selText}').`;
       pushScored(
-        'lc_p2_wh_type_mismatch',
+        'p2_wh_misheard',
         0.92,
         whReason,
         'Nghe nhầm từ để hỏi Wh-'
@@ -1664,7 +1716,7 @@ function analyzePart2(
     // ------------------------------------------------------------------------
     if (corText && isIndirectPart2Answer(parsed.promptType, corText)) {
       pushScored(
-        'lc_p2_missed_indirect',
+        'p2_indirect_response',
         0.9,
         `Đáp án đúng (${corKey}) là câu trả lời gián tiếp ('${corText}'), HS chưa quen cách trả lời không đi thẳng vào câu hỏi.`,
         'Câu trả lời gián tiếp / vòng vo'
@@ -1700,6 +1752,12 @@ function analyzePart2(
         corKey === 'C' || (selKey === 'A' && corKey === 'B')
           ? ` trước khi kịp nghe và xử lý tới phương án (${corKey})`
           : '';
+      pushScored(
+        'trap_polite_pleaser_rush',
+        optSpeech.act === 'COMPLIANCE_PLEASER' ? 0.89 : 0.82,
+        `Chốt vội đáp án lịch sự quen tai ("${selText}") ở (${selKey})${targetLaterMsg}.`,
+        'Bẫy chốt vội đáp án vạn năng'
+      );
       hypotheses.push({
         rank: hypotheses.length + 1,
         layer: 'PROCESS',
@@ -1709,7 +1767,7 @@ function analyzePart2(
       });
     }
 
-    // 6. Phủ định / Câu hỏi đuôi / Liên tưởng chủ đề (nếu chưa có thẻ nội dung nào)
+    // 6. Phủ định / Câu hỏi đuôi / Trần thuật (tách sạch khỏi Liên tưởng chủ đề)
     if (scored.length === 0) {
       if (
         parsed.promptType === 'negative' ||
@@ -1718,7 +1776,7 @@ function analyzePart2(
       ) {
         const polReason = `Câu mở đầu dạng ${getPromptTypeLabelVi(parsed.promptType)}; phương án (${selKey}) đánh lạc hướng theo ngữ cảnh/cực tính.`;
         pushScored(
-          'lc_p2_topic_or_polarity',
+          'p2_complex_stem_type',
           0.84,
           polReason,
           'Câu hỏi phủ định / đuôi / trần thuật'
@@ -1727,13 +1785,13 @@ function analyzePart2(
           rank: hypotheses.length + 1,
           layer: 'COMPREHENSION / PRAGMATICS',
           likelihood: 'high',
-          title_vi: `Nhiễu cực tính / ngữ cảnh (${getPromptTypeLabelVi(parsed.promptType)})`,
+          title_vi: `Lúng túng dạng câu hỏi đặc biệt (${getPromptTypeLabelVi(parsed.promptType)})`,
           detail_vi: polReason,
         });
       } else {
         const assocReason = `Phương án (${selKey}) đánh lạc hướng theo ngữ cảnh/từ liên tưởng cùng chủ đề.`;
         pushScored(
-          'lc_p2_topic_or_polarity',
+          'trap_topic_association',
           0.78,
           assocReason,
           'Bẫy liên tưởng cùng chủ đề'
@@ -1762,7 +1820,7 @@ function analyzePart2(
 
     if (corText && isIndirectPart2Answer(parsed.promptType, corText)) {
       pushScored(
-        'lc_p2_missed_indirect',
+        'p2_indirect_response',
         0.86,
         `Đáp án đúng (${corKey ?? '?'}) là câu trả lời gián tiếp ('${corText}').`,
         'Câu trả lời gián tiếp'
@@ -1778,35 +1836,35 @@ function analyzePart2(
 
     if (/lặp từ|lặp lại|repeat/.test(scopedLower)) {
       pushScored(
-        'lc_p2_exact_repeat',
+        'trap_lexical_echo',
         0.86,
         `Ghi chú Script chỉ rõ phương án (${selKey ?? '?'}) dính bẫy lặp từ.`,
         'Bẫy lặp từ'
       );
     } else if (/đồng âm|cận âm|phát âm giống|similar sound|homophone/.test(scopedLower)) {
       pushScored(
-        'lc_p2_similar_sound',
+        'trap_similar_sound',
         0.86,
         `Ghi chú Script chỉ rõ phương án (${selKey ?? '?'}) dính bẫy đồng âm/cận âm.`,
         'Bẫy đồng âm / cận âm'
       );
     } else if (/yes\/no|không dùng (?:yes|no)/.test(scopedLower)) {
       pushScored(
-        'lc_p2_wh_yesno_trap',
+        'trap_inappropriate_yes_no',
         0.88,
         `Ghi chú Script chỉ rõ lỗi chọn Yes/No cho câu hỏi Wh-.`,
         'Bẫy Yes/No'
       );
     } else if (/sai wh|nhầm từ để hỏi|trả lời cho (?:when|where|who|why|how)/.test(scopedLower)) {
       pushScored(
-        'lc_p2_wh_type_mismatch',
+        'p2_wh_misheard',
         0.85,
         `Ghi chú Script chỉ rõ lỗi nghe nhầm từ để hỏi Wh-.`,
         'Nghe nhầm từ để hỏi'
       );
     } else if (/gián tiếp|từ chối cả hai|vòng vo|ngụ ý|indirect/.test(expLower)) {
       pushScored(
-        'lc_p2_missed_indirect',
+        'p2_indirect_response',
         0.86,
         corText
           ? `Đáp án đúng (${corKey ?? '?'}: "${corText}") là câu trả lời gián tiếp.`
@@ -1823,7 +1881,11 @@ function analyzePart2(
             ? 'Đã có 3 phương án (A), (B), (C), nhưng ô Script đang thiếu câu hỏi gốc (Stem) để đối chiếu bẫy với câu hỏi.'
             : 'Ô Script của câu này chưa có nội dung của (A), (B) và (C) để so sánh bẫy cận âm/lặp từ.';
       pushScored(
-        'lc_p2_topic_or_polarity',
+        parsed.promptType === 'negative' ||
+          parsed.promptType === 'tag' ||
+          parsed.promptType === 'choice'
+          ? 'p2_complex_stem_type'
+          : 'trap_topic_association',
         0.58,
         honestMissingMsg,
         missingOpts.length > 0 ? 'Thiếu phương án trong Script' : 'Phản xạ Part 2'
@@ -1831,8 +1893,17 @@ function analyzePart2(
     }
   }
 
-  scored.sort((a, b) => b.confidence - a.confidence);
-  const top = scored[0];
+  // Ưu tiên 1 Nguyên nhân gốc (root_cause) mạnh nhất làm primary_tag ở vị trí đầu,
+  // các thẻ còn lại xếp thuần theo confidence giảm dần để không bị root_cause thứ yếu (0.90) đẩy bay các bẫy chính (0.94–0.96).
+  const byConfidenceDesc = [...scored].sort((a, b) => b.confidence - a.confidence);
+  const topRoot = byConfidenceDesc.find(
+    (s) => ERROR_TAXONOMY[s.tag]?.dimension === 'root_cause'
+  );
+  const top = topRoot ?? byConfidenceDesc[0];
+  const primaryDisplay = byConfidenceDesc[0];
+  const orderedScored = topRoot
+    ? [topRoot, ...byConfidenceDesc.filter((s) => s.tag !== topRoot.tag)]
+    : byConfidenceDesc;
   const hasRealContentMissingNote =
     missingOpts.length > 0 &&
     !top.reason.includes('đang thiếu text của') &&
@@ -1848,15 +1919,16 @@ function analyzePart2(
   const rankedHypotheses = hypotheses.map((h, idx) => ({ ...h, rank: idx + 1 }));
   if (!remediationTipVi) {
     if (
-      top.tag === 'lc_p2_exact_repeat' ||
-      top.tag === 'lc_p2_similar_sound'
+      scored.some(
+        (s) => s.tag === 'trap_lexical_echo' || s.tag === 'trap_similar_sound'
+      )
     ) {
       remediationTipVi =
         'Trong Part 2, phương án lặp lại y nguyên từ/âm vừa nghe trong câu hỏi thường là bẫy gài nghĩa khác. Hãy nắm ý cả cụm từ (như cụm động từ) và ưu tiên phương án diễn đạt lại bằng từ đồng nghĩa/hành động tương ứng!';
-    } else if (top.tag === 'lc_p2_wh_yesno_trap') {
+    } else if (scored.some((s) => s.tag === 'trap_inappropriate_yes_no')) {
       remediationTipVi =
         'Với câu hỏi Wh- hoặc câu lựa chọn có "or", hãy loại ngay mọi phương án mở đầu bằng Yes/No/Sure.';
-    } else if (top.tag === 'lc_p2_wh_type_mismatch') {
+    } else if (top.tag === 'p2_wh_misheard') {
       remediationTipVi =
         'Khóa chặt từ để hỏi trong 1 giây đầu tiên (Who/Where/When/Why/How) để loại nhanh các phương án trả lời lệch loại thông tin.';
     } else if (isAllThreeFull && corText) {
@@ -1872,11 +1944,11 @@ function analyzePart2(
   }
 
   return {
-    error_tags: scored.slice(0, 3).map((s) => s.tag),
+    error_tags: orderedScored.slice(0, 4).map((s) => s.tag),
     primary_tag: top.tag,
-    sub_skill: top.subSkill,
-    auto_confidence: top.confidence,
-    auto_tag_reason: `${top.reason}${noteMissing}`,
+    sub_skill: primaryDisplay.subSkill,
+    auto_confidence: primaryDisplay.confidence,
+    auto_tag_reason: `${primaryDisplay.reason}${noteMissing}`,
     diagnostic_evidence: {
       engine_version: 2,
       script_mode: isAllThreeFull
@@ -1938,7 +2010,7 @@ function analyzePart34(
     )
   ) {
     pushScored(
-      'lc_p34_graphic_or_implied',
+      'p34_graphic_or_implied',
       0.96,
       'Câu hỏi yêu cầu kết hợp thông tin nghe với bảng biểu/hình ảnh.',
       'Câu hỏi bảng biểu (Graphic)'
@@ -1950,7 +2022,7 @@ function analyzePart34(
     /imply when|mean when|why does the (?:man|woman|speaker) say/i.test(qLower)
   ) {
     pushScored(
-      'lc_p34_graphic_or_implied',
+      'p34_graphic_or_implied',
       0.96,
       'Câu hỏi ngụ ý (Implied Meaning): cần hiểu mục đích giao tiếp của câu trích dẫn thay vì dịch nghĩa đen.',
       'Câu hỏi ngụ ý (Implied Meaning)'
@@ -2025,7 +2097,7 @@ function analyzePart34(
             const otherVi = otherSpeaker === 'woman' ? 'Nữ' : 'Nam';
             const tokensStr = otherMatch.matchedTokens.slice(0, 4).join(', ');
             pushScored(
-              'lc_p34_wrong_speaker',
+              'p34_wrong_speaker',
               0.93,
               `Câu hỏi hỏi về người ${targetVi}, nhưng thông tin '${tokensStr}' trong phương án (${selKey}) HS chọn lại do người ${otherVi} (${otherMatch.bestTurn.speakerRaw}) nói ở lượt thoại #${otherMatch.bestTurn.turnIndex + 1}.`,
               'Nghe nhầm người nói (Nam/Nữ)'
@@ -2078,7 +2150,7 @@ function analyzePart34(
         pivotWord = detectedPivot.word;
         const tokensStr = selectedMatch.matchedTokens.slice(0, 3).join(', ');
         pushScored(
-          'lc_p34_contrast_reversal',
+          'p34_trap_contrast_pivot',
           0.92,
           `HS chọn phương án (${selKey}) nhắc tới '${tokensStr}' xuất hiện TRƯỚC từ đảo chiều '${detectedPivot.word}'; thông tin cuối cùng đã thay đổi ngay sau đó.`,
           'Bẫy đảo chiều (but / actually / instead)'
@@ -2117,11 +2189,11 @@ function analyzePart34(
       selectedMatch.bestTurn &&
       selectedMatch.overlapScore >= 0.35 &&
       selectedMatch.overlapScore > correctMatch.overlapScore + 0.12 &&
-      !scored.some((s) => s.tag === 'lc_p34_wrong_speaker' || s.tag === 'lc_p34_contrast_reversal')
+      !scored.some((s) => s.tag === 'p34_wrong_speaker' || s.tag === 'p34_trap_contrast_pivot')
     ) {
       const tokensStr = selectedMatch.matchedTokens.slice(0, 4).join(', ');
       pushScored(
-        'lc_p34_script_word_trap',
+        'p34_trap_verbatim_word',
         0.91,
         `HS bị hút theo từ nguyên văn '${tokensStr}' phát ra trong băng ở phương án (${selKey}), trong khi đáp án đúng (${corKey}) được diễn đạt lại (paraphrase).`,
         'Bẫy từ nguyên văn trong Script'
@@ -2138,7 +2210,7 @@ function analyzePart34(
 
     if (corText && correctMatch.overlapScore < 0.3) {
       pushScored(
-        'lc_p34_paraphrase_miss',
+        'p34_paraphrase_miss',
         0.88,
         `Đáp án đúng (${corKey}) sử dụng cách diễn đạt lại (paraphrase) khác với từ nguyên văn trong script.`,
         'Không bắt được Paraphrase'
@@ -2167,7 +2239,7 @@ function analyzePart34(
     if (isOpeningQuestion && (pos <= 0.3 || replays >= 2 || input.order_in_group === 0)) {
       const turnNum = (effectiveCorrectTurn?.turnIndex ?? 0) + 1;
       pushScored(
-        'lc_p34_missed_opening_8s',
+        'p34_missed_opening',
         replays >= 2 || !input.selected_option ? 0.86 : 0.82,
         `Đáp án nằm ở 25–30% đầu đoạn băng (lượt thoại #${turnNum}); HS có dấu hiệu chưa đọc xong câu hỏi trong 8 giây trước khi băng chạy.`,
         'Lỡ đầu băng (Đọc trước 8s chậm)'
@@ -2175,7 +2247,7 @@ function analyzePart34(
     } else if (isEndingQuestion) {
       const turnNum = (effectiveCorrectTurn?.turnIndex ?? Math.max(0, turns.length - 1)) + 1;
       pushScored(
-        'lc_p34_lost_track_ending',
+        'p34_lost_track_ending',
         0.85,
         `Đáp án nằm ở đoạn cuối bài nghe (lượt thoại #${turnNum}, câu hỏi hành động tiếp theo); HS bị mất tập trung hoặc đuối nhịp ở cuối đoạn.`,
         'Mất dấu đoạn cuối / Hành động tiếp theo'
@@ -2186,7 +2258,7 @@ function analyzePart34(
     const exp = (input.explanation ?? '').toLowerCase();
     if (/paraphras|đồng nghĩa|diễn đạt lại|=/.test(exp)) {
       pushScored(
-        'lc_p34_paraphrase_miss',
+        'p34_paraphrase_miss',
         0.84,
         'Giải thích chỉ rõ đáp án đúng sử dụng cách diễn đạt lại (paraphrase).',
         'Bẫy Paraphrasing Nghe'
@@ -2194,7 +2266,7 @@ function analyzePart34(
     }
     if (/(?:probably|likely)\s+do\s+next|offer\s+to\s+do/.test(qLower)) {
       pushScored(
-        'lc_p34_lost_track_ending',
+        'p34_lost_track_ending',
         0.78,
         'Câu hỏi về hành động tiếp theo ở cuối đoạn băng.',
         'Mất dấu đoạn cuối'
@@ -2204,7 +2276,7 @@ function analyzePart34(
 
   if (scored.length === 0) {
     pushScored(
-      'lc_p34_missed_opening_8s',
+      'p34_missed_opening',
       replays >= 2 ? 0.78 : 0.62,
       replays >= 2
         ? `Nghe lại ${replays} lượt — có dấu hiệu hụt nhịp đọc trước 8s.`
@@ -2213,15 +2285,23 @@ function analyzePart34(
     );
   }
 
-  scored.sort((a, b) => b.confidence - a.confidence);
-  const top = scored[0];
+  // Ưu tiên 1 Nguyên nhân gốc (root_cause) mạnh nhất làm primary_tag, giữ nguyên thứ tự confidence cho các bẫy thành phần
+  const byConfidenceDesc = [...scored].sort((a, b) => b.confidence - a.confidence);
+  const topRoot = byConfidenceDesc.find(
+    (s) => ERROR_TAXONOMY[s.tag]?.dimension === 'root_cause'
+  );
+  const top = topRoot ?? byConfidenceDesc[0];
+  const primaryDisplay = byConfidenceDesc[0];
+  const orderedScored = topRoot
+    ? [topRoot, ...byConfidenceDesc.filter((s) => s.tag !== topRoot.tag)]
+    : byConfidenceDesc;
 
   return {
-    error_tags: scored.slice(0, 3).map((s) => s.tag),
+    error_tags: orderedScored.slice(0, 4).map((s) => s.tag),
     primary_tag: top.tag,
-    sub_skill: top.subSkill,
-    auto_confidence: top.confidence,
-    auto_tag_reason: top.reason,
+    sub_skill: primaryDisplay.subSkill,
+    auto_confidence: primaryDisplay.confidence,
+    auto_tag_reason: primaryDisplay.reason,
     diagnostic_evidence: {
       engine_version: 2,
       script_mode: turns.length > 0 ? 'full' : scriptMode,
