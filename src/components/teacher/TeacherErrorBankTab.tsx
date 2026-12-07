@@ -63,6 +63,7 @@ import {
   getChoicesForPart,
   ListeningRedoWithSubmission,
   QuestionRecord,
+  SavedAnswerLoopRange,
   StructureClinicRecord,
   StudentRecord,
   StudentTrackId,
@@ -78,9 +79,11 @@ import {
   readErrorInterventions,
   type ErrorInterventionMap,
 } from '../../utils/errorInterventionStore';
+import { resolveQuestionAudioUrl } from '../../utils/audioSourceResolver';
 import {
   formatTaughtAtVi,
   getErrorTaughtState,
+  mergeAnswerLoopRangeIntoDiagnosticEvidence,
   mergeTaughtIntoDiagnosticEvidence,
   persistErrorTaughtLocal,
   preserveTaughtOnEvidence,
@@ -102,6 +105,7 @@ import { rankStudentWeaknesses } from '../../utils/recommendationEngine';
 import { ConfirmModal } from '../ui/ConfirmModal';
 import { LucianElasticTabs, LucianPagination } from '../ui/lucian';
 import { Modal } from '../ui/Modal';
+import { SmartAnswerLoopAudioPlayer } from '../ui/SmartAnswerLoopAudioPlayer';
 import { HighlightVocabContainer } from '../vocab/HighlightVocabContainer';
 import { QuickAddVocabDraft, QuickAddVocabModal } from '../vocab/QuickAddVocabModal';
 import { ErrorBankReportModal } from './ErrorBankReportModal';
@@ -244,6 +248,10 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
   const [projectionHotspot, setProjectionHotspot] =
     useState<ClassHotspotGroup | null>(null);
   const [projectionShowAnswer, setProjectionShowAnswer] = useState(false);
+  const [isCoSittingMode, setIsCoSittingMode] = useState(false);
+  const [loopRangeOverrides, setLoopRangeOverrides] = useState<
+    Record<string, SavedAnswerLoopRange | null>
+  >({});
 
   const [quickVocabDraft, setQuickVocabDraft] = useState<
     (QuickAddVocabDraft & { studentId?: string }) | null
@@ -852,7 +860,25 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
     [classHotspots]
   );
 
-  // Auto-refresh stale Listening auto_tag_reason using latest parser/script & Tier 2/3 cross-lookup
+  const handleSaveAnswerLoopRange = async (
+    item: ErrorBankRecord,
+    range: SavedAnswerLoopRange | null
+  ) => {
+    setLoopRangeOverrides((prev) => ({ ...prev, [item.id]: range }));
+    const nextEvidence = mergeAnswerLoopRangeIntoDiagnosticEvidence(
+      item.diagnostic_evidence,
+      range
+    );
+    try {
+      await onUpdateErrorItem(item.id, { diagnostic_evidence: nextEvidence });
+    } catch {
+      // Đã lưu an toàn vào localStorage (audio_loop_segments_v1)
+    }
+    if (range) {
+      onNotify?.('✓ Đã nhớ mốc câu đáp án cho câu nghe này.', 'info');
+    }
+  };
+  // Auto-refresh stale Listening auto_tag_reason using latest parser/script & Tier 1-4 cross-lookup
   const resolvedMediaById = useMemo(() => {
     const map = new Map<
       string,
@@ -883,9 +909,30 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
         githubAssets
       );
 
+      const resolvedTier4Audio = resolveQuestionAudioUrl(
+        {
+          id: item.id,
+          question_id: item.question_id,
+          assignment_id: item.assignment_id,
+          group_id: item.group_id,
+          part: item.part,
+          source_label: item.source_label,
+          question_text: item.question_text,
+          audio_url: directOverrideAudio ?? crossMedia.audioUrl,
+          audio_script: directOverrideScript,
+        },
+        assignments,
+        {
+          allQuestions: questions,
+          workspaceLookup: workspaceQuestionLookup,
+          githubAssets,
+        }
+      );
+
       const rawScript =
         directOverrideScript?.trim() || crossMedia.inheritedScript || null;
-      const effectiveAudioUrl = crossMedia.audioUrl ?? directOverrideAudio ?? null;
+      const effectiveAudioUrl =
+        resolvedTier4Audio ?? crossMedia.audioUrl ?? directOverrideAudio ?? null;
 
       const resolved = resolveListeningScript({
         part: item.part,
@@ -904,7 +951,15 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
       });
     }
     return map;
-  }, [pagedErrors, scriptOverrides, audioUrlOverrides, workspaceQuestionLookup, githubAssets]);
+  }, [
+    pagedErrors,
+    scriptOverrides,
+    audioUrlOverrides,
+    assignments,
+    questions,
+    workspaceQuestionLookup,
+    githubAssets,
+  ]);
 
   const refreshedListeningMap = useMemo(() => {
     const map = new Map<
@@ -976,13 +1031,17 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
       if (autoSyncedIdsRef.current.has(syncKey)) continue;
       autoSyncedIdsRef.current.add(syncKey);
 
+      const preservedEv = preserveTaughtOnEvidence(
+        diag.diagnostic_evidence ?? null,
+        item.diagnostic_evidence
+      );
       const patch: Partial<ErrorBankRecord> = item.tag_verified
         ? {
             audio_script: rawScript,
             auto_tags: diag.error_tags,
             auto_confidence: diag.auto_confidence,
             auto_tag_reason: diag.auto_tag_reason,
-            diagnostic_evidence: diag.diagnostic_evidence ?? null,
+            diagnostic_evidence: preservedEv,
           }
         : {
             audio_script: rawScript,
@@ -991,7 +1050,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
             primary_tag: diag.primary_tag,
             auto_confidence: diag.auto_confidence,
             auto_tag_reason: diag.auto_tag_reason,
-            diagnostic_evidence: diag.diagnostic_evidence ?? null,
+            diagnostic_evidence: preservedEv,
             sub_skill: diag.sub_skill,
           };
       void onUpdateErrorItem(item.id, patch).catch(() => undefined);
@@ -1402,9 +1461,28 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
         workspaceQuestionLookup,
         githubAssets
       );
+      const resolvedTier4 = resolveQuestionAudioUrl(
+        {
+          id: item.id,
+          question_id: item.question_id,
+          assignment_id: item.assignment_id,
+          group_id: item.group_id,
+          part: item.part,
+          source_label: item.source_label,
+          question_text: item.question_text,
+          audio_url: overrideAudio ?? crossMedia.audioUrl,
+          audio_script: overrideScript,
+        },
+        assignments,
+        {
+          allQuestions: questions,
+          workspaceLookup: workspaceQuestionLookup,
+          githubAssets,
+        }
+      );
       const rawScript =
         overrideScript?.trim() || crossMedia.inheritedScript || null;
-      const effectiveAudioUrl = crossMedia.audioUrl ?? overrideAudio ?? null;
+      const effectiveAudioUrl = resolvedTier4 ?? crossMedia.audioUrl ?? overrideAudio ?? null;
       const resolved = resolveListeningScript({
         part: item.part,
         group_id: item.group_id,
@@ -1768,6 +1846,25 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setIsCoSittingMode((v) => !v)}
+            aria-pressed={isCoSittingMode}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold border transition-colors ${
+              isCoSittingMode
+                ? 'bg-violet-600 text-white border-violet-700 shadow-xs'
+                : 'bg-white text-slate-800 border-slate-300 hover:border-violet-400 hover:text-violet-800'
+            }`}
+            title="Ẩn đáp án đúng, bài làm cũ & gợi ý chữ cái để ngồi giảng 1:1 trực tiếp cạnh học sinh"
+          >
+            <span>🙈 Chế độ Ngồi cạnh HS</span>
+            {isCoSittingMode ? (
+              <span className="px-1.5 py-0.2 rounded-full bg-white/20 text-[10px]">
+                ĐANG BẬT
+              </span>
+            ) : null}
+          </button>
+
           {hasDemoStudents ? (
             <button
               type="button"
@@ -1812,6 +1909,21 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
           </button>
         </div>
       </div>
+
+      {isCoSittingMode ? (
+        <div className="rounded-xl border border-violet-200 bg-violet-50/90 px-4 py-2.5 text-xs text-violet-950 flex flex-wrap items-center justify-between gap-2">
+          <span className="font-semibold">
+            🙈 <b>Chế độ Ngồi cạnh HS (1:1 Offline) đang bật:</b> Toàn bộ đáp án đúng, nút chọn đáp án và bẫy đã chọn đều được ẩn; trình nghe chỉ hiển thị nút <b>🔁 Lặp đoạn trọng tâm</b>.
+          </span>
+          <button
+            type="button"
+            onClick={() => setIsCoSittingMode(false)}
+            className="px-2.5 py-1 rounded-lg bg-white border border-violet-300 text-violet-800 font-bold hover:bg-violet-100"
+          >
+            Thoát ẩn đáp án
+          </button>
+        </div>
+      ) : null}
 
       {/* Transparent Sidebar Counter Summary Strip */}
       <div className="bg-[var(--ux-surface)] border border-[var(--ux-line)] rounded-2xl px-4 py-3 flex flex-wrap items-center gap-2 shadow-2xs">
@@ -2478,9 +2590,20 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                       auto_tags: refreshed.error_tags,
                       auto_confidence: refreshed.auto_confidence,
                       auto_tag_reason: refreshed.auto_tag_reason,
-                      diagnostic_evidence: refreshed.diagnostic_evidence ?? null,
+                      diagnostic_evidence: preserveTaughtOnEvidence(
+                        refreshed.diagnostic_evidence ?? null,
+                        item.diagnostic_evidence
+                      ),
                     }
                   : { ...item, audio_url: resolvedAudioUrl, audio_script: rawScript };
+
+                const effectiveDiagnosticEvidence =
+                  loopRangeOverrides[item.id] !== undefined
+                    ? mergeAnswerLoopRangeIntoDiagnosticEvidence(
+                        effectiveItem.diagnostic_evidence,
+                        loopRangeOverrides[item.id] ?? null
+                      )
+                    : effectiveItem.diagnostic_evidence;
 
                 const itemCanonical =
                   item.part <= 4
@@ -2608,24 +2731,26 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                           <option value="mastered">Đã làm chủ</option>
                         </select>
 
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setOpenKeyEditorById((prev) => ({
-                              ...prev,
-                              [item.id]: !prev[item.id],
-                            }));
-                          }}
-                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold border transition-colors ${
-                            openKeyEditorById[item.id]
-                              ? 'bg-indigo-600 text-white border-indigo-600'
-                              : 'bg-indigo-50 text-indigo-800 border-indigo-200 hover:bg-indigo-100'
-                          }`}
-                          title="Sửa đáp án chuẩn của câu hỏi này & tự động chấm lại điểm"
-                        >
-                          <span>🔑 Sửa đáp án đề (đang là: {item.correct_option || '?'})</span>
-                        </button>
+                        {!isCoSittingMode ? (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setOpenKeyEditorById((prev) => ({
+                                ...prev,
+                                [item.id]: !prev[item.id],
+                              }));
+                            }}
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold border transition-colors ${
+                              openKeyEditorById[item.id]
+                                ? 'bg-indigo-600 text-white border-indigo-600'
+                                : 'bg-indigo-50 text-indigo-800 border-indigo-200 hover:bg-indigo-100'
+                            }`}
+                            title="Sửa đáp án chuẩn của câu hỏi này & tự động chấm lại điểm"
+                          >
+                            <span>🔑 Sửa đáp án đề (đang là: {item.correct_option || '?'})</span>
+                          </button>
+                        ) : null}
 
                         <span className="h-4 w-px bg-slate-200 mx-0.5" aria-hidden="true" />
 
@@ -2661,12 +2786,21 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                           passageText={item.passage_text}
                           explanation={item.explanation}
                           evidenceSentence={item.evidence_sentence}
-                          diagnosticEvidence={effectiveItem.diagnostic_evidence}
+                          diagnosticEvidence={effectiveDiagnosticEvidence}
                           primaryTag={effectiveItem.primary_tag}
                           autoTagReason={effectiveItem.auto_tag_reason}
                           showDiagnosisCallout={item.part <= 4}
                           canEditScript={item.part <= 4}
                           questionNumber={itemCanonical?.qKey ?? null}
+                          isCoSittingMode={isCoSittingMode}
+                          questionId={item.question_id ?? null}
+                          errorItemId={item.id}
+                          canonicalCode={
+                            itemCanonical?.fullCode ?? itemCanonical?.testCode ?? null
+                          }
+                          onSaveAnswerLoopRange={(range) =>
+                            handleSaveAnswerLoopRange(item, range)
+                          }
                           onSaveQuickScript={(nextScript) =>
                             handleSaveErrorQuickScript(item, nextScript)
                           }
@@ -2820,8 +2954,34 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                         githubAssets
                       )
                     : null;
+                const repHotspotItem = hotspot.items[0];
+                const resolvedTier4HotspotAudio =
+                  hotspot.part <= 4
+                    ? resolveQuestionAudioUrl(
+                        {
+                          id: repHotspotItem?.id,
+                          question_id: hotspot.questionId,
+                          assignment_id: repHotspotItem?.assignment_id,
+                          group_id: repHotspotItem?.group_id,
+                          part: hotspot.part,
+                          source_label: hotspot.sourceLabel,
+                          question_text: hotspot.questionText,
+                          audio_url: crossHotspotMedia?.audioUrl ?? hotspot.audioUrl,
+                          audio_script: hotspot.audioScript,
+                        },
+                        assignments,
+                        {
+                          allQuestions: questions,
+                          workspaceLookup: workspaceQuestionLookup,
+                          githubAssets,
+                        }
+                      )
+                    : null;
                 const hotspotAudioUrl =
-                  crossHotspotMedia?.audioUrl ?? hotspot.audioUrl ?? null;
+                  resolvedTier4HotspotAudio ??
+                  crossHotspotMedia?.audioUrl ??
+                  hotspot.audioUrl ??
+                  null;
                 const hotspotRawScript =
                   hotspot.audioScript?.trim() ||
                   crossHotspotMedia?.inheritedScript ||
@@ -2935,6 +3095,11 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                     {(() => {
                       const repItem = hotspot.items[0];
                       const linkedHotspotQ = repItem ? resolveLinkedQuestion(repItem) : undefined;
+                      const hotspotCanonical = extractCanonicalQuestionCode(
+                        hotspot.sourceLabel,
+                        hotspot.questionText,
+                        hotspotAudioUrl
+                      );
                       return (
                         <GradingQuestionOptionsPanel
                           part={hotspot.part}
@@ -2953,6 +3118,17 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                           evidenceSentence={hotspot.evidenceSentence}
                           showDiagnosisCallout={false}
                           canEditScript={false}
+                          isCoSittingMode={isCoSittingMode}
+                          questionId={hotspot.questionId}
+                          errorItemId={repItem?.id ?? null}
+                          canonicalCode={
+                            hotspotCanonical.fullCode ?? hotspotCanonical.testCode ?? null
+                          }
+                          onSaveAnswerLoopRange={
+                            repItem
+                              ? (range) => handleSaveAnswerLoopRange(repItem, range)
+                              : undefined
+                          }
                           externalKeyPickerOpen={Boolean(openKeyEditorById[hotspot.key])}
                           onExternalKeyPickerOpenChange={(open) =>
                             setOpenKeyEditorById((prev) => ({
@@ -3073,8 +3249,63 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                     ? projectionHotspot.questionText
                     : 'Nghe và chọn phương án chính xác nhất:';
 
+              const projRep = projectionHotspot.items[0];
+              const projResolvedAudioUrl =
+                projectionHotspot.part <= 4
+                  ? resolveQuestionAudioUrl(
+                      {
+                        id: projRep?.id,
+                        question_id: projectionHotspot.questionId,
+                        assignment_id: projRep?.assignment_id,
+                        group_id: projRep?.group_id,
+                        part: projectionHotspot.part,
+                        source_label: projectionHotspot.sourceLabel,
+                        question_text: projectionHotspot.questionText,
+                        audio_url: projectionHotspot.audioUrl,
+                        audio_script: projectionHotspot.audioScript,
+                      },
+                      assignments,
+                      {
+                        allQuestions: questions,
+                        workspaceLookup: workspaceQuestionLookup,
+                        githubAssets,
+                      }
+                    )
+                  : null;
+              const projCanonical = extractCanonicalQuestionCode(
+                projectionHotspot.sourceLabel,
+                projectionHotspot.questionText,
+                projResolvedAudioUrl
+              );
+
               return (
                 <>
+                  {projectionHotspot.part <= 4 && projResolvedAudioUrl ? (
+                    <SmartAnswerLoopAudioPlayer
+                      src={projResolvedAudioUrl}
+                      part={projectionHotspot.part}
+                      audioScript={projectionHotspot.audioScript}
+                      options={projectionHotspot.options}
+                      correctOption={projectionHotspot.correctOption}
+                      selectedOption={projectionHotspot.topWrongOption}
+                      explanation={projectionHotspot.explanation}
+                      evidenceSentence={projectionHotspot.evidenceSentence}
+                      diagnosticEvidence={projRep?.diagnostic_evidence}
+                      questionId={projectionHotspot.questionId}
+                      errorItemId={projRep?.id ?? null}
+                      canonicalCode={
+                        projCanonical.fullCode ?? projCanonical.testCode ?? null
+                      }
+                      isCoSittingMode={!projectionShowAnswer}
+                      label="Trình nghe chữa bài trên lớp (hỗ trợ lặp A–B)"
+                      compact
+                      onSaveLoopRange={
+                        projRep
+                          ? (range) => handleSaveAnswerLoopRange(projRep, range)
+                          : undefined
+                      }
+                    />
+                  ) : null}
                   <div className="text-lg sm:text-xl font-bold text-slate-900 leading-relaxed">
                     {stemText}
                   </div>

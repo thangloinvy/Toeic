@@ -330,6 +330,7 @@ export interface AssignmentRecord {
   show_result_immediately: boolean;
   max_audio_replays?: number | null;
   pre_read_seconds?: number | null;
+  audio_url?: string | null;
   student_id: string | null;
   created_at: string;
 }
@@ -375,6 +376,13 @@ export interface SuspiciousKeyConflict {
   reason_vi: string;
 }
 
+export interface SavedAnswerLoopRange {
+  startSec: number;
+  endSec: number;
+  updatedAt: string;
+  source?: 'manual' | 'drag' | 'nudge';
+}
+
 export interface ListeningDiagnosticEvidence {
   engine_version?: number;
   script_mode: 'full' | 'partial' | 'fallback_explanation';
@@ -394,6 +402,7 @@ export interface ListeningDiagnosticEvidence {
   script_highlights: ScriptHighlightSpan[];
   taught_in_class?: boolean;
   taught_at?: string | null;
+  answer_loop_range?: SavedAnswerLoopRange | null;
   suspicious_key_conflict?: SuspiciousKeyConflict | null;
 }
 

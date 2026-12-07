@@ -23,6 +23,8 @@ interface AnnotatedScriptViewerProps {
   showCallout?: boolean;
   compact?: boolean;
   hideScriptBody?: boolean;
+  activeLoopSentence?: string | null;
+  hideAnswerBadges?: boolean;
   onRequestEditScript?: () => void;
 }
 
@@ -140,11 +142,46 @@ export const AnnotatedScriptViewer: React.FC<AnnotatedScriptViewerProps> = ({
   showCallout = true,
   compact = false,
   hideScriptBody = false,
+  activeLoopSentence = null,
+  hideAnswerBadges = false,
   onRequestEditScript,
 }) => {
   const cleanScript = (script ?? '').trim();
-  const highlights = evidence?.script_highlights ?? [];
+  const highlights = hideAnswerBadges ? [] : evidence?.script_highlights ?? [];
   const [sentenceFocusMode, setSentenceFocusMode] = useState(false);
+
+  const isLoopSentenceMatched = (candidateText: string): boolean => {
+    const needle = String(activeLoopSentence ?? '')
+      .replace(/^[MW](?:-[A-Za-z]+)?\s*:\s*/i, '')
+      .trim()
+      .toLowerCase();
+    if (needle.length < 6) return false;
+    const hay = candidateText.toLowerCase();
+    if (hay.includes(needle) || needle.includes(hay.trim())) return true;
+    // Also check normalized whitespace / core words >= 4 tokens
+    const nNorm = needle.replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+    const hNorm = hay.replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+    return Boolean(nNorm.length >= 8 && hNorm.includes(nNorm));
+  };
+
+  const renderRawWithLoopSentence = (text: string): React.ReactNode => {
+    const needle = String(activeLoopSentence ?? '').trim();
+    if (needle.length < 6) return renderHighlightedText(text, highlights);
+    const idx = text.toLowerCase().indexOf(needle.toLowerCase());
+    if (idx < 0) return renderHighlightedText(text, highlights);
+    const before = text.slice(0, idx);
+    const mid = text.slice(idx, idx + needle.length);
+    const after = text.slice(idx + needle.length);
+    return (
+      <>
+        {renderHighlightedText(before, highlights)}
+        <mark className="bg-violet-100 text-violet-950 ring-2 ring-violet-400/75 px-1.5 py-0.5 rounded font-semibold">
+          🔊 {mid}
+        </mark>
+        {renderHighlightedText(after, highlights)}
+      </>
+    );
+  };
 
   const parsedView = useMemo(() => {
     if (!cleanScript) return { mode: 'empty' as const };
@@ -249,8 +286,8 @@ export const AnnotatedScriptViewer: React.FC<AnnotatedScriptViewerProps> = ({
                 const lineSpans = highlights.filter(
                   (h) => h.turnIndex === st.option || h.turnIndex === undefined
                 );
-                const isSelected = evidence?.selected_option === st.option;
-                const isCorrect = evidence?.correct_option === st.option;
+                const isSelected = !hideAnswerBadges && evidence?.selected_option === st.option;
+                const isCorrect = !hideAnswerBadges && evidence?.correct_option === st.option;
                 return (
                   <div
                     key={st.option}
@@ -302,8 +339,8 @@ export const AnnotatedScriptViewer: React.FC<AnnotatedScriptViewerProps> = ({
                 const lineSpans = highlights.filter(
                   (h) => h.turnIndex === opt || h.turnIndex === undefined
                 );
-                const isSelected = evidence?.selected_option === opt;
-                const isCorrect = evidence?.correct_option === opt;
+                const isSelected = !hideAnswerBadges && evidence?.selected_option === opt;
+                const isCorrect = !hideAnswerBadges && evidence?.correct_option === opt;
                 return (
                   <div
                     key={opt}
@@ -342,25 +379,34 @@ export const AnnotatedScriptViewer: React.FC<AnnotatedScriptViewerProps> = ({
                 const turnSpans = highlights.filter(
                   (h) => h.turnIndex === turn.turnIndex || h.turnIndex === undefined
                 );
-                const isWrongSpeakerTurn = turnSpans.some(
-                  (h) => h.kind === 'wrong_speaker'
-                );
+                const isWrongSpeakerTurn =
+                  !hideAnswerBadges &&
+                  turnSpans.some((h) => h.kind === 'wrong_speaker');
                 const isTargetSpeaker =
+                  !hideAnswerBadges &&
                   hasWrongSpeaker &&
                   evidence?.target_speaker &&
                   turn.speakerGender === evidence.target_speaker;
+                const isLoopingTurn = isLoopSentenceMatched(turn.text);
 
                 return (
                   <div
                     key={turn.turnIndex}
-                    className={`px-2.5 py-1.5 rounded-lg border ${
-                      isWrongSpeakerTurn
-                        ? 'bg-fuchsia-50/60 border-fuchsia-300'
-                        : isTargetSpeaker
-                          ? 'bg-emerald-50/40 border-emerald-200'
-                          : 'bg-slate-50/50 border-slate-100'
+                    className={`px-2.5 py-1.5 rounded-lg border transition-all ${
+                      isLoopingTurn
+                        ? 'bg-violet-50 border-violet-400 ring-2 ring-violet-300/70 shadow-2xs'
+                        : isWrongSpeakerTurn
+                          ? 'bg-fuchsia-50/60 border-fuchsia-300'
+                          : isTargetSpeaker
+                            ? 'bg-emerald-50/40 border-emerald-200'
+                            : 'bg-slate-50/50 border-slate-100'
                     }`}
                   >
+                    {isLoopingTurn ? (
+                      <span className="inline-flex items-center gap-1 mr-2 px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-violet-600 text-white">
+                        🔊 Đang phát lặp
+                      </span>
+                    ) : null}
                     {part === 3 && turn.speakerRaw !== 'Speaker' ? (
                       <span className="inline-flex items-center gap-1.5 mr-2">
                         <span
@@ -398,7 +444,7 @@ export const AnnotatedScriptViewer: React.FC<AnnotatedScriptViewerProps> = ({
             </div>
           ) : (
             <p className="whitespace-pre-line leading-relaxed text-slate-800">
-              {renderHighlightedText(cleanScript, highlights)}
+              {renderRawWithLoopSentence(cleanScript)}
             </p>
           )}
 

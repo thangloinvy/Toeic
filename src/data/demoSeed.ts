@@ -245,8 +245,9 @@ export const INITIAL_DEMO_SNAPSHOT: WorkspaceSnapshot = {
       part: 2,
       source_label: 'ETS 2022 – Test 1 – Q15',
       passage_text: null,
-      audio_url:
-        'tts://Where did you put the revised budget proposal? ... A: We need to propose a new schedule. ... B: On Mister Hendersons desk this morning. ... C: Yes, the budget was approved.',
+      audio_url: '/audio/demo-2022-t1-q15.m4a',
+      audio_script:
+        "Where did you put the revised budget proposal?\n(A) We need to propose a new schedule.\n(B) On Mr. Henderson's desk this morning.\n(C) Yes, the budget was approved.",
       question_text:
         '[Listening Part 2] Nghe câu hỏi và 3 phương án phản hồi (A/B/C), chọn đáp án đúng:',
       options: {
@@ -1014,8 +1015,11 @@ export const INITIAL_DEMO_SNAPSHOT: WorkspaceSnapshot = {
       source_label: 'ETS 2022 – Test 1 – Q77',
       part: 4,
       question_text: 'Where can attendees obtain meal coupons?',
+      audio_url: '/audio/demo-2022-t1-q77.m4a',
+      audio_script:
+        'Welcome to the annual conference. Lunch vouchers can be picked up at the registration counter near the main lobby until 11:30 A.M. Sessions begin right after the keynote.',
       passage_text:
-        'Lunch vouchers can be picked up at the registration counter near the main lobby until 11:30 A.M.',
+        'Welcome to the annual conference. Lunch vouchers can be picked up at the registration counter near the main lobby until 11:30 A.M. Sessions begin right after the keynote.',
       options: {
         A: 'Inside Ballroom B',
         B: 'At the east entrance',

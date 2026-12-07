@@ -48,6 +48,8 @@ export function isRealHttpAudioUrl(url?: string | null): boolean {
   const clean = String(url ?? '').trim();
   if (!clean) return false;
   if (/^(?:tts:\/\/|data:(?:audio|video)\/)/i.test(clean)) return false;
+  if (/^blob:/i.test(clean)) return true;
+  if (/^\/audio\/.+\.(?:mp3|m4a|wav|ogg|aac|webm)(?:\?.*)?$/i.test(clean)) return true;
   return /^https?:\/\/.+/i.test(clean);
 }
 

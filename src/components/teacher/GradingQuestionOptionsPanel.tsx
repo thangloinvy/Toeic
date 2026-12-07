@@ -23,6 +23,7 @@ import {
   getChoicesForPart,
   ListeningDiagnosticEvidence,
   QuestionFormat,
+  SavedAnswerLoopRange,
   ScriptHighlightSpan,
   ToeicPart,
 } from '../../types';
@@ -42,7 +43,10 @@ import {
   type ParsedBulkScriptEntry,
 } from '../../utils/questionAudioResolver';
 import { AnnotatedScriptViewer } from '../AnnotatedScriptViewer';
-import { InlineDiagnosticAudioPlayer } from '../ui/InlineDiagnosticAudioPlayer';
+import {
+  SmartAnswerLoopAudioPlayer,
+  type SmartAudioLoopPlaybackState,
+} from '../ui/SmartAnswerLoopAudioPlayer';
 
 interface GradingQuestionOptionsPanelProps {
   part: ToeicPart;
@@ -79,6 +83,11 @@ interface GradingQuestionOptionsPanelProps {
   showBottomKeyButton?: boolean;
   canEditAudioUrl?: boolean;
   onSaveQuickAudioUrl?: (newAudioUrl: string) => Promise<void>;
+  isCoSittingMode?: boolean;
+  questionId?: string | null;
+  errorItemId?: string | null;
+  canonicalCode?: string | null;
+  onSaveAnswerLoopRange?: (range: SavedAnswerLoopRange | null) => Promise<void> | void;
 }
 
 function escapeRegExp(str: string): string {
@@ -204,8 +213,21 @@ export const GradingQuestionOptionsPanel: React.FC<
   showBottomKeyButton = true,
   canEditAudioUrl = false,
   onSaveQuickAudioUrl,
+  isCoSittingMode = false,
+  questionId = null,
+  errorItemId = null,
+  canonicalCode = null,
+  onSaveAnswerLoopRange,
 }) => {
   const [contextExpanded, setContextExpanded] = useState(false);
+  const [loopPlaybackState, setLoopPlaybackState] =
+    useState<SmartAudioLoopPlaybackState>({
+      isLooping: false,
+      loopMode: 'off',
+      activePhase: null,
+      matchedScriptSentence: null,
+      loopCount: 0,
+    });
   const [editingScript, setEditingScript] = useState(false);
   const [changingKeyOpt, setChangingKeyOpt] = useState<AnswerOption | null>(null);
   const [internalKeyPickerOpen, setInternalKeyPickerOpen] = useState(false);
@@ -253,7 +275,24 @@ export const GradingQuestionOptionsPanel: React.FC<
   useEffect(() => {
     setAudioUrlDraft(isRealHttpAudioUrl(audioUrl) ? String(audioUrl).trim() : '');
     setAudioDrawerOpen(false);
+    setLoopPlaybackState({
+      isLooping: false,
+      loopMode: 'off',
+      activePhase: null,
+      matchedScriptSentence: null,
+      loopCount: 0,
+    });
   }, [audioUrl]);
+
+  useEffect(() => {
+    if (
+      (part === 3 || part === 4) &&
+      loopPlaybackState.isLooping &&
+      loopPlaybackState.matchedScriptSentence
+    ) {
+      setContextExpanded(true);
+    }
+  }, [part, loopPlaybackState.isLooping, loopPlaybackState.matchedScriptSentence]);
 
   const cleanScript = (resolvedScript || audioScript || '').trim();
   const parsedPart2 = useMemo(
@@ -545,7 +584,7 @@ export const GradingQuestionOptionsPanel: React.FC<
   return (
     <div className="space-y-3">
       {/* 0. Cảnh báo đỏ nổi bật khi phát hiện nghi vấn lệch Đáp án Gốc (không đổ lỗi cho HS) */}
-      {activeKeyConflict ? (
+      {!isCoSittingMode && activeKeyConflict ? (
         <div className="rounded-xl border-2 border-rose-500 bg-rose-50 px-3.5 py-3 space-y-2 text-xs text-rose-950 shadow-2xs">
           <div className="flex items-start gap-2">
             <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" aria-hidden="true" />
@@ -585,13 +624,30 @@ export const GradingQuestionOptionsPanel: React.FC<
         <div className="min-w-0 flex-1 space-y-1">
           {part === 2 ? (
             displayPart2Stem ? (
-              <div className="space-y-1">
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-[var(--ux-accent-soft)] text-[var(--ux-accent)] border border-[var(--ux-accent)]/20">
-                  <Headphones className="w-3 h-3" aria-hidden="true" />
-                  <span>Câu hỏi trong băng</span>
-                </span>
+              <div
+                className={`space-y-1 rounded-xl transition-all ${
+                  loopPlaybackState.isLooping &&
+                  loopPlaybackState.activePhase === 'stem'
+                    ? 'p-2.5 bg-violet-50/90 border border-violet-300 ring-2 ring-violet-300/60'
+                    : ''
+                }`}
+              >
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-[var(--ux-accent-soft)] text-[var(--ux-accent)] border border-[var(--ux-accent)]/20">
+                    <Headphones className="w-3 h-3" aria-hidden="true" />
+                    <span>Câu hỏi trong băng</span>
+                  </span>
+                  {loopPlaybackState.isLooping &&
+                  loopPlaybackState.activePhase === 'stem' ? (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-violet-600 text-white animate-pulse">
+                      🔊 Đang phát lặp
+                    </span>
+                  ) : null}
+                </div>
                 <p className="text-sm sm:text-[15px] font-semibold text-slate-900 leading-relaxed break-words">
-                  {renderTrapAndAnswerHighlights(displayPart2Stem, stemHighlights)}
+                  {isCoSittingMode
+                    ? displayPart2Stem
+                    : renderTrapAndAnswerHighlights(displayPart2Stem, stemHighlights)}
                 </p>
               </div>
             ) : (
@@ -649,11 +705,25 @@ export const GradingQuestionOptionsPanel: React.FC<
       </div>
 
       {part <= 4 && audioDrawerOpen && realAudioUrl ? (
-        <InlineDiagnosticAudioPlayer
+        <SmartAnswerLoopAudioPlayer
           src={realAudioUrl}
+          part={part}
+          audioScript={cleanScript}
+          options={options}
+          correctOption={correctOption}
+          selectedOption={selectedOption}
+          explanation={explanation}
+          evidenceSentence={evidenceSentence}
+          diagnosticEvidence={diagnosticEvidence}
+          questionId={questionId}
+          errorItemId={errorItemId}
+          canonicalCode={canonicalCode}
+          isCoSittingMode={isCoSittingMode}
           autoPlay
-          label="Audio gốc của bài tập (Tua -3s & Chỉnh tốc độ 0.85x / 1x)"
+          label="Audio gốc của bài tập (Hỗ trợ lặp A–B & Phím tắt Space / L / [ / ])"
           compact
+          onSaveLoopRange={onSaveAnswerLoopRange}
+          onActiveLoopChange={setLoopPlaybackState}
         />
       ) : null}
 
@@ -679,6 +749,11 @@ export const GradingQuestionOptionsPanel: React.FC<
 
       {/* 2. Full Options Grid (A–D / A–C) OR Gap-fill Comparison */}
       {isTextEntryFormat ? (
+        isCoSittingMode ? (
+          <div className="rounded-xl px-3.5 py-2.5 border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 mt-2">
+            🙈 Đang bật Chế độ Ngồi cạnh HS — đáp án & bài làm cũ đã được ẩn.
+          </div>
+        ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 mt-2">
           <div
             className={`rounded-xl px-3.5 py-2.5 border text-sm leading-relaxed break-words ${
@@ -714,31 +789,51 @@ export const GradingQuestionOptionsPanel: React.FC<
             </div>
           </div>
         </div>
+        )
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 mt-3">
           {resolvedOptionEntries.map(({ opt, text, note, optHighlights }) => {
-            const isCorrectOpt = opt === corUpper;
+            const isCorrectOpt = !isCoSittingMode && opt === corUpper;
             const isStudentSel =
-              multiUpperSet.size > 0
+              !isCoSittingMode &&
+              (multiUpperSet.size > 0
                 ? multiUpperSet.has(opt)
-                : opt === selUpper;
+                : opt === selUpper);
             const isRegrettableSwitchOrigin =
+              !isCoSittingMode &&
               isCorrectOpt &&
               !isStudentSel &&
               Boolean(initUpper) &&
               initUpper === corUpper &&
               answerChangeCount > 0;
+            const isLoopingKeyCard =
+              !isCoSittingMode &&
+              part <= 2 &&
+              loopPlaybackState.isLooping &&
+              (loopPlaybackState.activePhase === 'key' ||
+                loopPlaybackState.activePhase === 'custom') &&
+              opt === corUpper;
+            const isLoopingDistractorCard =
+              !isCoSittingMode &&
+              part <= 2 &&
+              loopPlaybackState.isLooping &&
+              loopPlaybackState.activePhase === 'distractor' &&
+              opt === selUpper;
 
-            const cardCls = isCorrectOpt
-              ? 'bg-[#F2FBF7] border-[#119C72]/40 text-[#0D6E50]'
-              : isStudentSel
-                ? 'bg-[#FFF5F5] border-[#D93A55]/45 text-[#A61E36]'
-                : 'bg-[var(--ux-surface-2)]/70 border-[var(--ux-line)] text-slate-700';
+            const cardCls = isLoopingKeyCard
+              ? 'bg-violet-50/90 border-2 border-violet-500 text-violet-950 ring-2 ring-violet-300/60 shadow-2xs'
+              : isLoopingDistractorCard
+                ? 'bg-amber-50/90 border-2 border-amber-500 text-amber-950 ring-2 ring-amber-300/60 shadow-2xs'
+                : isCorrectOpt
+                  ? 'bg-[#F2FBF7] border-[#119C72]/40 text-[#0D6E50]'
+                  : isStudentSel
+                    ? 'bg-[#FFF5F5] border-[#D93A55]/45 text-[#A61E36]'
+                    : 'bg-[var(--ux-surface-2)]/70 border-[var(--ux-line)] text-slate-700';
 
             return (
               <div
                 key={opt}
-                className={`group/opt rounded-xl border px-3.5 py-2.5 text-sm leading-relaxed transition-colors ${cardCls}`}
+                className={`group/opt rounded-xl border px-3.5 py-2.5 text-sm leading-relaxed transition-all ${cardCls}`}
               >
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="min-w-0 flex-1 break-words whitespace-normal">
@@ -747,7 +842,7 @@ export const GradingQuestionOptionsPanel: React.FC<
                     </span>
                     {text ? (
                       <span className={isCorrectOpt || isStudentSel ? 'font-semibold' : ''}>
-                        {optHighlights.length > 0
+                        {!isCoSittingMode && optHighlights.length > 0
                           ? renderTrapAndAnswerHighlights(text, optHighlights)
                           : text}
                       </span>
@@ -761,6 +856,16 @@ export const GradingQuestionOptionsPanel: React.FC<
                   </div>
 
                   <div className="shrink-0 flex flex-wrap items-center gap-1">
+                    {isLoopingKeyCard ? (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-violet-600 text-white animate-pulse">
+                        🔊 Đang phát lặp
+                      </span>
+                    ) : null}
+                    {isLoopingDistractorCard ? (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-600 text-white animate-pulse">
+                        🔊 Đang phát câu bẫy
+                      </span>
+                    ) : null}
                     {isCorrectOpt ? (
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#119C72]/15 text-[#0D6E50]">
                         <Check className="w-3 h-3" aria-hidden="true" />
@@ -775,7 +880,7 @@ export const GradingQuestionOptionsPanel: React.FC<
                         <span>HS chọn</span>
                       </span>
                     ) : null}
-                    {!isCorrectOpt && onChangeCorrectOption ? (
+                    {!isCoSittingMode && !isCorrectOpt && onChangeCorrectOption ? (
                       <button
                         type="button"
                         disabled={changingKeyOpt !== null}
@@ -806,7 +911,7 @@ export const GradingQuestionOptionsPanel: React.FC<
                   </div>
                 ) : null}
 
-                {note ? (
+                {!isCoSittingMode && note ? (
                   <div className="mt-1 text-xs text-slate-600/95 font-medium">
                     ↳ {note}
                   </div>
@@ -818,7 +923,7 @@ export const GradingQuestionOptionsPanel: React.FC<
       )}
 
       {/* 3. Full explanation / pipe pedagogical note (wrap cleanly, never cut off) */}
-      {pedagogicalNote ? (
+      {!isCoSittingMode && pedagogicalNote ? (
         <div className="rounded-xl bg-[#FAF9F7] border border-[var(--ux-line)] px-3.5 py-2.5 text-xs sm:text-[13px] leading-relaxed text-slate-700 whitespace-pre-line break-words flex items-start gap-2">
           <Lightbulb className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" aria-hidden="true" />
           <div className="min-w-0 flex-1">
@@ -829,7 +934,7 @@ export const GradingQuestionOptionsPanel: React.FC<
       ) : null}
 
       {/* Thanh Đổi Đáp Án Trực Quan ngay trên thẻ (MCQ & Tự gõ từ) */}
-      {(onChangeCorrectOption || onChangeAcceptedAnswers) && (keyPickerOpen || showBottomKeyButton) ? (
+      {!isCoSittingMode && (onChangeCorrectOption || onChangeAcceptedAnswers) && (keyPickerOpen || showBottomKeyButton) ? (
         <div
           className="no-print space-y-2"
           onClick={(e) => e.stopPropagation()}
@@ -956,7 +1061,7 @@ export const GradingQuestionOptionsPanel: React.FC<
       {/* 4. Listening Diagnostic Callout + Inline Quick Script Editor */}
       {part <= 4 && (showDiagnosisCallout || canEditScript) ? (
         <div className="space-y-2">
-          {!activeKeyConflict && showDiagnosisCallout && (primaryTag || autoTagReason || hypotheses.length > 0) ? (
+          {!isCoSittingMode && !activeKeyConflict && showDiagnosisCallout && (primaryTag || autoTagReason || hypotheses.length > 0) ? (
             <div className="rounded-xl border border-indigo-200 bg-gradient-to-r from-indigo-50/90 via-white to-amber-50/50 px-3.5 py-3 space-y-2.5 text-xs">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="flex items-start gap-2 min-w-0 flex-1">
@@ -1210,7 +1315,7 @@ export const GradingQuestionOptionsPanel: React.FC<
 
           {contextExpanded ? (
             <div className="p-3.5 space-y-3 border-t border-[var(--ux-line)] bg-white">
-              {evidenceSentence?.trim() ? (
+              {!isCoSittingMode && evidenceSentence?.trim() ? (
                 <div className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-950 leading-relaxed">
                   <b className="mr-1">Câu bằng chứng:</b>
                   <span className="bg-amber-200/80 px-1 py-0.5 rounded font-semibold">
@@ -1221,7 +1326,10 @@ export const GradingQuestionOptionsPanel: React.FC<
 
               {passageText?.trim() ? (
                 <div className="text-xs sm:text-[13px] leading-relaxed text-slate-800 whitespace-pre-line break-words">
-                  {renderInlineEvidencePassage(passageText, evidenceSentence)}
+                  {renderInlineEvidencePassage(
+                    passageText,
+                    isCoSittingMode ? null : evidenceSentence
+                  )}
                 </div>
               ) : null}
 
@@ -1234,6 +1342,12 @@ export const GradingQuestionOptionsPanel: React.FC<
                   evidence={diagnosticEvidence}
                   showCallout={false}
                   compact
+                  activeLoopSentence={
+                    loopPlaybackState.isLooping
+                      ? loopPlaybackState.matchedScriptSentence
+                      : null
+                  }
+                  hideAnswerBadges={isCoSittingMode}
                 />
               ) : null}
             </div>

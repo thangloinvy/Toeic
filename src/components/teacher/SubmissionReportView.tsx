@@ -65,6 +65,7 @@ import {
   getSavedAudioBaseUrl,
   type GitHubReleaseAsset,
 } from '../../services/audioUrlService';
+import { resolveQuestionAudioUrl } from '../../utils/audioSourceResolver';
 import {
   buildWorkspaceQuestionLookup,
   extractCanonicalQuestionCode,
@@ -197,6 +198,18 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
             },
             workspaceLookup
           );
+          const resolvedTier4Audio = resolveQuestionAudioUrl(
+            q,
+            [{ ...assignment, questions }],
+            {
+              allQuestions:
+                workspaceQuestions && workspaceQuestions.length > 0
+                  ? workspaceQuestions
+                  : questions,
+              workspaceLookup,
+              githubAssets,
+            }
+          );
           return {
             ...q,
             correct_option: overriddenKey,
@@ -205,7 +218,7 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
               resolvedMedia.inheritedScript ||
               crossScript.script ||
               null,
-            audio_url: resolvedMedia.audioUrl ?? q.audio_url,
+            audio_url: resolvedTier4Audio ?? resolvedMedia.audioUrl ?? q.audio_url,
           };
         }
 
@@ -1348,6 +1361,15 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
                       showDiagnosisCallout={false}
                       canEditScript={false}
                       canEditAudioUrl={false}
+                      questionId={q.id}
+                      canonicalCode={(() => {
+                        const canon = extractCanonicalQuestionCode(
+                          q.source_label,
+                          q.question_text,
+                          q.audio_url
+                        );
+                        return canon.fullCode ?? canon.testCode ?? null;
+                      })()}
                       questionNumber={
                         extractCanonicalQuestionCode(
                           q.source_label,

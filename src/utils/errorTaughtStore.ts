@@ -1,4 +1,8 @@
-import type { ErrorBankRecord, ListeningDiagnosticEvidence } from '../types';
+import type {
+  ErrorBankRecord,
+  ListeningDiagnosticEvidence,
+  SavedAnswerLoopRange,
+} from '../types';
 
 const STORAGE_KEY = 'toeic_error_taught_state_v1';
 
@@ -113,18 +117,44 @@ export function mergeTaughtIntoDiagnosticEvidence(
   };
 }
 
+export function mergeAnswerLoopRangeIntoDiagnosticEvidence(
+  existing: ListeningDiagnosticEvidence | null | undefined,
+  range: SavedAnswerLoopRange | null
+): ListeningDiagnosticEvidence {
+  const base: ListeningDiagnosticEvidence = existing ?? {
+    script_mode: 'partial',
+    selected_option: null,
+    correct_option: null,
+    script_highlights: [],
+  };
+  return {
+    ...base,
+    answer_loop_range: range,
+  };
+}
+
 export function preserveTaughtOnEvidence(
   nextEvidence: ListeningDiagnosticEvidence | null | undefined,
   prevEvidence: ListeningDiagnosticEvidence | null | undefined
 ): ListeningDiagnosticEvidence | null {
-  if (typeof prevEvidence?.taught_in_class !== 'boolean') {
-    return nextEvidence ?? null;
+  let result: ListeningDiagnosticEvidence | null = nextEvidence ?? null;
+  if (typeof prevEvidence?.taught_in_class === 'boolean') {
+    result = mergeTaughtIntoDiagnosticEvidence(
+      result,
+      prevEvidence.taught_in_class,
+      prevEvidence.taught_at ?? null
+    );
   }
-  return mergeTaughtIntoDiagnosticEvidence(
-    nextEvidence,
-    prevEvidence.taught_in_class,
-    prevEvidence.taught_at ?? null
-  );
+  if (
+    prevEvidence?.answer_loop_range &&
+    !result?.answer_loop_range
+  ) {
+    result = mergeAnswerLoopRangeIntoDiagnosticEvidence(
+      result,
+      prevEvidence.answer_loop_range
+    );
+  }
+  return result;
 }
 
 export function formatTaughtAtVi(iso: string | null | undefined): string {

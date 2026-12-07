@@ -1191,8 +1191,15 @@ function classifySpeakerGender(speakerRaw: string): 'man' | 'woman' | 'unknown' 
   return 'unknown';
 }
 
-function splitIntoSentences(text: string): Array<{ text: string; start: number; end: number }> {
-  const out: Array<{ text: string; start: number; end: number }> = [];
+const ABBREV_TRAILING_RE =
+  /(?:^|[\s(\["'])(?:[Aa]|[Pp]|Mr|Mrs|Ms|Dr|Prof|Sr|Jr|St|No|Fig|Inc|Ltd|Corp|U\.S|e\.g|i\.e)\.$/;
+
+const MERIDIEM_TRAILING_RE = /(?:^|[\s(\["'])[AaPp]\.[Mm]\.$/;
+
+export function splitScriptIntoSentences(
+  text: string
+): Array<{ text: string; start: number; end: number }> {
+  const rawChunks: Array<{ text: string; start: number; end: number }> = [];
   const re = /[^.!?\n]+(?:[.!?]+|\n+|$)/g;
   let m: RegExpExecArray | null;
   while ((m = re.exec(text)) !== null) {
@@ -1202,9 +1209,30 @@ function splitIntoSentences(text: string): Array<{ text: string; start: number; 
     const leadWs = raw.length - raw.trimStart().length;
     const start = m.index + leadWs;
     const end = start + trimmed.length;
-    out.push({ text: trimmed, start, end });
+    rawChunks.push({ text: trimmed, start, end });
   }
-  return out;
+
+  const merged: Array<{ text: string; start: number; end: number }> = [];
+  for (const chunk of rawChunks) {
+    const prev = merged[merged.length - 1];
+    const isMeridiemTailAfterLetter =
+      Boolean(prev) &&
+      /(?:^|[\s(\["'])[AaPp]\.$/.test(prev!.text) &&
+      /^[Mm]\.\s*$/.test(chunk.text);
+    const shouldMerge =
+      Boolean(prev) &&
+      (ABBREV_TRAILING_RE.test(prev!.text) ||
+        isMeridiemTailAfterLetter ||
+        (MERIDIEM_TRAILING_RE.test(prev!.text) && /^[a-z]/.test(chunk.text)));
+
+    if (shouldMerge && prev) {
+      prev.text = text.slice(prev.start, chunk.end).trim();
+      prev.end = chunk.end;
+    } else {
+      merged.push({ ...chunk });
+    }
+  }
+  return merged;
 }
 
 /**
@@ -1264,7 +1292,7 @@ export function parsePart34Script(rawScript: string): ScriptTurn[] {
     body = clean.slice(baseOffset).trim();
   }
 
-  const sentences = splitIntoSentences(body);
+  const sentences = splitScriptIntoSentences(body);
   if (sentences.length === 0) return [];
 
   const totalSentences = sentences.length;
