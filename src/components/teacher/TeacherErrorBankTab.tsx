@@ -19,6 +19,7 @@ import {
   RefreshCw,
   RotateCcw,
   Search,
+  Send,
   Sparkles,
   Target,
   Trash2,
@@ -65,6 +66,9 @@ import {
   getChoicesForPart,
   ListeningRedoWithSubmission,
   QuestionRecord,
+  ReadingBookRecord,
+  ReadingSectionRecord,
+  ReadingSubmissionRecord,
   SavedAnswerLoopRange,
   StructureClinicRecord,
   StudentRecord,
@@ -119,6 +123,7 @@ import { SmartAnswerLoopAudioPlayer } from '../ui/SmartAnswerLoopAudioPlayer';
 import { HighlightVocabContainer } from '../vocab/HighlightVocabContainer';
 import { QuickAddVocabDraft, QuickAddVocabModal } from '../vocab/QuickAddVocabModal';
 import { ErrorBankReportModal } from './ErrorBankReportModal';
+import { StudentDiagnosticReportModal } from './StudentDiagnosticReportModal';
 import { ErrorTagBadgesAndActions } from './ErrorTagEditorPopover';
 import { GradingQuestionOptionsPanel } from './GradingQuestionOptionsPanel';
 import { FilteredEmptyBanner } from './layout/FilteredEmptyBanner';
@@ -150,6 +155,9 @@ interface TeacherErrorBankTabProps {
   studentTagMastery?: StudentTagMasteryRecord[];
   listeningRedos?: ListeningRedoWithSubmission[];
   errorRedos?: ErrorRedoTaskRecord[];
+  readingBooks?: ReadingBookRecord[];
+  readingSections?: ReadingSectionRecord[];
+  readingSubmissions?: ReadingSubmissionRecord[];
   structureClinics?: StructureClinicRecord[];
   classes?: ClassRecord[];
   classMembers?: ClassMemberRecord[];
@@ -265,6 +273,9 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
   studentTagMastery = [],
   listeningRedos = [],
   errorRedos = [],
+  readingBooks,
+  readingSections,
+  readingSubmissions,
   structureClinics = [],
   classes = [],
   classMembers = [],
@@ -340,6 +351,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
   const [audioUrlOverrides, setAudioUrlOverrides] = useState<Record<string, string>>({});
   const [githubAssets, setGithubAssets] = useState<GitHubReleaseAsset[]>([]);
   const [reportModalOpen, setReportModalOpen] = useState(false);
+  const [diagnosticReportOpen, setDiagnosticReportOpen] = useState(false);
   const [listeningRedoModalOpen, setListeningRedoModalOpen] = useState(false);
   const [listeningRedoSeedIds, setListeningRedoSeedIds] = useState<string[] | null>(null);
   const [readingRedoModalOpen, setReadingRedoModalOpen] = useState(false);
@@ -2097,6 +2109,17 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
               <span>{showDemoStudents ? 'Đang hiện HS thử nghiệm' : 'Ẩn HS thử nghiệm'}</span>
             </button>
           ) : null}
+
+          <button
+            type="button"
+            onClick={() => setDiagnosticReportOpen(true)}
+            disabled={viewMode !== 'individual' || !activeStudent}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-2xs disabled:opacity-45 transition-colors"
+            title="Mở bản dữ liệu thuần túy 5 lớp (không thêm lời khuyên) để gửi/copy/tải CSV-JSON"
+          >
+            <Send className="w-4 h-4" />
+            <span>Gửi báo cáo</span>
+          </button>
 
           <button
             type="button"
@@ -4132,6 +4155,27 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
             .join(' • '),
           generatedAtLabel: new Date().toLocaleDateString('vi-VN'),
         }}
+        onNotify={onNotify}
+      />
+
+      <StudentDiagnosticReportModal
+        open={diagnosticReportOpen}
+        onClose={() => setDiagnosticReportOpen(false)}
+        student={activeStudent}
+        allStudents={students}
+        errorBank={errorBank}
+        assignments={assignments}
+        questions={questions}
+        submissions={submissions}
+        submissionAnswers={submissionAnswers}
+        listeningRedos={listeningRedos}
+        errorRedos={effectiveErrorRedos}
+        readingBooks={readingBooks}
+        readingSections={readingSections}
+        readingSubmissions={readingSubmissions}
+        classes={classes}
+        classMembers={classMembers}
+        selectedErrorIds={selectedIdList.length > 0 ? selectedIdList : undefined}
         onNotify={onNotify}
       />
 

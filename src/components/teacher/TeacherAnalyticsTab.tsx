@@ -11,6 +11,7 @@ import {
   PenTool,
   Plus,
   Printer,
+  Send,
   Target,
   TrendingUp,
   UserPlus,
@@ -49,6 +50,7 @@ import {
 } from '../../types';
 import { dataService } from '../../services/dataService';
 import { speedReadingService } from '../../services/modules/speedReadingService';
+import { StudentDiagnosticReportModal } from './StudentDiagnosticReportModal';
 import { writingService } from '../../services/modules/writingService';
 import { speakingService } from '../../services/modules/speakingService';
 import {
@@ -148,6 +150,7 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
   }>({ open: false, student: null });
   const [cpModalOpen, setCpModalOpen] = useState(false);
   const [zaloModalOpen, setZaloModalOpen] = useState(false);
+  const [diagnosticReportOpen, setDiagnosticReportOpen] = useState(false);
   const [milestoneModal, setMilestoneModal] = useState<{
     open: boolean;
     tab: 'session' | 'config';
@@ -475,6 +478,16 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
         </div>
 
         <div className="no-print flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={!student}
+            onClick={() => setDiagnosticReportOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 disabled:opacity-45"
+            title="Xuất & gửi báo cáo 5 lớp dữ liệu thuần túy cho học sinh đang chọn"
+          >
+            <Send className="w-3.5 h-3.5" />
+            <span>Gửi báo cáo</span>
+          </button>
           <button
             type="button"
             onClick={() => setZaloModalOpen(true)}
@@ -1293,6 +1306,25 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
           </div>
         </div>
       </Modal>
+
+      <StudentDiagnosticReportModal
+        open={diagnosticReportOpen}
+        onClose={() => setDiagnosticReportOpen(false)}
+        student={student}
+        allStudents={workspace.students}
+        errorBank={workspace.errorBank}
+        assignments={workspace.assignments}
+        questions={workspace.questions}
+        submissions={workspace.submissions}
+        submissionAnswers={workspace.submissionAnswers}
+        listeningRedos={listeningRedos}
+        readingBooks={workspace.readingBooks}
+        readingSections={workspace.readingSections}
+        readingSubmissions={workspace.readingSubmissions}
+        classes={workspace.classes}
+        classMembers={workspace.classMembers}
+        onNotify={onNotify}
+      />
     </div>
   );
 };
