@@ -21,6 +21,7 @@ export const VocabMediaPreloader: React.FC<VocabMediaPreloaderProps> = ({
 
     for (const card of cards) {
       if (!card?.media_url) continue;
+      if (/^\s*data:/i.test(card.media_url)) continue;
       const norm = normalizeMediaUrl(card.media_url, 'full');
       if (!norm.url) continue;
       if (norm.type === 'video') {

@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
-  BookOpen,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -11,7 +10,6 @@ import {
   Layers,
   RotateCcw,
   Sparkles,
-  Volume2,
 } from 'lucide-react';
 import { dataService } from '../../services/dataService';
 import {
@@ -21,8 +19,13 @@ import {
 } from '../../utils/studentSessionStorage';
 import { VocabCardRecord } from '../../types';
 import {
+  FlashcardRevealStep,
+  cleanTargetVocabWord,
+  getNextRevealStep,
+  splitExampleAndTranslation,
+} from '../../utils/flashcardClozeMasker';
+import {
   AUTO_SPEAK_FLIP_STORAGE_KEY,
-  TYPING_CHECK_STORAGE_KEY,
   ResolvedCardDirection,
   VocabStudyDirection,
   buildMixedDirectionsForQueue,
@@ -35,15 +38,10 @@ import {
   saveStudyDirection,
   speakEnglishWord,
 } from '../../utils/vocabStudy';
-import {
-  ReverseRecallCardBack,
-  ReverseRecallCardFront,
-  TypingCheckResult,
-  renderHighlightedExampleSentence,
-} from '../vocab/ReverseRecallCard';
+import { TypingCheckResult } from '../vocab/ReverseRecallCard';
+import { ProgressiveFlashcardCard } from '../vocab/ProgressiveFlashcardCard';
 import { StudyDirectionSelector } from '../vocab/StudyDirectionSelector';
 import { VocabMediaPreloader } from '../vocab/VocabMediaPreloader';
-import { VocabMediaPreview } from '../vocab/VocabMediaPreview';
 import { StudentFontScaleControl } from './StudentFontScaleControl';
 import { LucianQuestionFeedbackButton } from '../ui/lucian';
 
@@ -106,7 +104,12 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
   const [studyQueue, setStudyQueue] = useState<VocabCardRecord[]>([]);
   const [studyMode, setStudyMode] = useState<'idle' | 'studying' | 'done'>('idle');
   const [currentIdx, setCurrentIdx] = useState(0);
-  const [flipped, setFlipped] = useState(false);
+  const [revealStep, setRevealStep] = useState<FlashcardRevealStep>(0);
+  const [openedHints, setOpenedHints] = useState<{ step1: boolean; step2: boolean }>({
+    step1: false,
+    step2: false,
+  });
+  const hintsUsed = (openedHints.step1 ? 1 : 0) + (openedHints.step2 ? 1 : 0);
   const [grading, setGrading] = useState(false);
   const [reviewedCount, setReviewedCount] = useState(0);
 
@@ -115,24 +118,19 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
     loadSavedStudyDirection()
   );
   const [mixedDirections, setMixedDirections] = useState<ResolvedCardDirection[]>([]);
-  const [showLetterHint, setShowLetterHint] = useState(false);
-  const [showContextHint, setShowContextHint] = useState(false);
-  const [typingCheckEnabled, setTypingCheckEnabled] = useState<boolean>(() =>
-    loadBooleanPref(TYPING_CHECK_STORAGE_KEY, false)
-  );
   const [typedAnswer, setTypedAnswer] = useState('');
   const [typingResult, setTypingResult] = useState<TypingCheckResult | null>(null);
   const [autoSpeakOnFlip, setAutoSpeakOnFlip] = useState<boolean>(() =>
-    loadBooleanPref(AUTO_SPEAK_FLIP_STORAGE_KEY, false)
+    loadBooleanPref(AUTO_SPEAK_FLIP_STORAGE_KEY, true)
   );
-  const prevFlippedRef = useRef(false);
+  const prevStepRef = useRef<FlashcardRevealStep>(0);
 
   const resetCardInteractionState = useCallback(() => {
-    setShowLetterHint(false);
-    setShowContextHint(false);
+    setRevealStep(0);
+    setOpenedHints({ step1: false, step2: false });
     setTypedAnswer('');
     setTypingResult(null);
-    prevFlippedRef.current = false;
+    prevStepRef.current = 0;
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try {
         window.speechSynthesis.cancel();
@@ -149,17 +147,8 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
       if (nextDir === 'mixed' && mixedDirections.length !== studyQueue.length) {
         setMixedDirections(buildMixedDirectionsForQueue(studyQueue));
       }
-      setFlipped(false);
       resetCardInteractionState();
     }
-  };
-
-  const handleToggleTypingCheck = () => {
-    setTypingCheckEnabled((prev) => {
-      const next = !prev;
-      saveBooleanPref(TYPING_CHECK_STORAGE_KEY, next);
-      return next;
-    });
   };
 
   const handleToggleAutoSpeakOnFlip = () => {
@@ -268,26 +257,30 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
   );
 
   const currentCard = studyQueue[currentIdx];
+  const currentCardHasImage = Boolean(currentCard?.media_url?.trim());
+  const currentCardHasExample = Boolean(
+    splitExampleAndTranslation(currentCard?.example_sentence ?? '').englishSentence
+  );
   const resolvedDirection: ResolvedCardDirection = useMemo(() => {
     if (studyDirection === 'en_to_vi') return 'en_to_vi';
     if (studyDirection === 'vi_media_to_en') return 'vi_media_to_en';
     return mixedDirections[currentIdx] ?? 'en_to_vi';
   }, [studyDirection, mixedDirections, currentIdx]);
 
-  // Tự động đọc đáp án tiếng Anh khi lật sang mặt sau ở chiều Việt + Ảnh -> Anh (nếu bật)
+  // Tự động đọc đáp án tiếng Anh khi mở tới Bước 3 ở chiều Việt -> Anh
   useEffect(() => {
     if (
       studyMode === 'studying' &&
       currentCard &&
       resolvedDirection === 'vi_media_to_en' &&
-      !prevFlippedRef.current &&
-      flipped &&
+      prevStepRef.current < 3 &&
+      revealStep === 3 &&
       autoSpeakOnFlip
     ) {
-      speakEnglishWord(currentCard.word, 0.95);
+      speakEnglishWord(cleanTargetVocabWord(currentCard.word) || currentCard.word, 0.95);
     }
-    prevFlippedRef.current = flipped;
-  }, [studyMode, currentCard, resolvedDirection, flipped, autoSpeakOnFlip]);
+    prevStepRef.current = revealStep;
+  }, [studyMode, currentCard, resolvedDirection, revealStep, autoSpeakOnFlip]);
 
   const handleLoadDeck = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -320,9 +313,8 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
       setStudyQueue(cardsToStudy);
       setMixedDirections(buildMixedDirectionsForQueue(cardsToStudy));
       setCurrentIdx(0);
-      setFlipped(false);
-      setReviewedCount(0);
       resetCardInteractionState();
+      setReviewedCount(0);
       setStudyMode('studying');
     },
     [resetCardInteractionState]
@@ -339,14 +331,30 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
     onClearFocusWords?.();
   }, [focusWords, allCards, startSession, onClearFocusWords]);
 
+  const handleAdvanceRevealStep = useCallback(() => {
+    if (revealStep >= 3) return;
+    const next = getNextRevealStep(revealStep, currentCardHasImage, currentCardHasExample);
+    setRevealStep(next);
+    if (next === 1) {
+      setOpenedHints((prev) => (prev.step1 ? prev : { ...prev, step1: true }));
+    } else if (next === 2) {
+      setOpenedHints((prev) => (prev.step2 ? prev : { ...prev, step2: true }));
+    }
+  }, [revealStep, currentCardHasImage, currentCardHasExample]);
+
+  const handleRevealAnswerNow = useCallback(() => {
+    setRevealStep(3);
+  }, []);
+
   const handleSubmitTypedAnswer = () => {
     if (!currentCard || !typedAnswer.trim()) return;
-    const isCorrect = checkTypedVocabAnswer(typedAnswer, currentCard.word);
+    const targetClean = cleanTargetVocabWord(currentCard.word) || currentCard.word;
+    const isCorrect = checkTypedVocabAnswer(typedAnswer, targetClean);
     setTypingResult({
       status: isCorrect ? 'correct' : 'incorrect',
       typed: typedAnswer.trim(),
     });
-    setFlipped(true);
+    setRevealStep(3);
   };
 
   const handleGrade = useCallback(
@@ -399,11 +407,9 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
             nextReviewIso
           );
         }
-        setAllCards((prev) => {
-          const next = prev.map((c) => (c.id === updated.id ? updated : c));
-          onCardsChange?.(next);
-          return next;
-        });
+        const nextCards = allCards.map((c) => (c.id === updated.id ? updated : c));
+        setAllCards(nextCards);
+        onCardsChange?.(nextCards);
         setReviewedCount((n) => n + 1);
 
         let nextQueue = [...studyQueue];
@@ -416,7 +422,6 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
 
         if (currentIdx + 1 < nextQueue.length) {
           setCurrentIdx((i) => i + 1);
-          setFlipped(false);
           resetCardInteractionState();
         } else {
           setStudyMode('done');
@@ -433,6 +438,7 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
       }
     },
     [
+      allCards,
       studyQueue,
       currentIdx,
       grading,
@@ -445,20 +451,26 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
     ]
   );
 
-  // Phím tắt tiện lợi: Space lật thẻ (khi không focus trong ô input) và 1/2/3/4 đánh giá SRS sau khi lật
+  // Phím tắt tiện lợi: Space mở gợi ý tiếp theo, Enter mở đáp án luôn, 1-4 chấm độ nhớ SRS
   useEffect(() => {
     if (studyMode !== 'studying') return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (isTypingKeyboardEventTarget(e.target)) return;
 
-      if (e.code === 'Space') {
+      if (e.code === 'Space' && revealStep < 3) {
         e.preventDefault();
-        setFlipped((f) => !f);
+        handleAdvanceRevealStep();
         return;
       }
 
-      if (flipped && !grading) {
+      if (e.key === 'Enter' && revealStep < 3) {
+        e.preventDefault();
+        handleRevealAnswerNow();
+        return;
+      }
+
+      if (revealStep >= 3 && !grading) {
         if (e.key === '1') {
           e.preventDefault();
           void handleGrade('forgot');
@@ -476,7 +488,14 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [studyMode, flipped, grading, handleGrade]);
+  }, [
+    studyMode,
+    revealStep,
+    grading,
+    handleAdvanceRevealStep,
+    handleRevealAnswerNow,
+    handleGrade,
+  ]);
 
   if (!student && loading) {
     return (
@@ -660,7 +679,7 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
                   Học Từ Vựng SRS • {student.name}
                 </div>
                 <div className="text-sm text-slate-700">
-                  Tổng {allCards.length} thẻ • Space lật thẻ • Phím 1–4 đánh giá nhanh
+                  Tổng {allCards.length} thẻ • Space mở gợi ý • Enter xem đáp án • Phím 1–4 đánh giá nhanh
                 </div>
               </div>
             </div>
@@ -889,207 +908,132 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
               </div>
             </div>
 
-            <div
-              onClick={() => setFlipped((f) => !f)}
-              role="button"
-              tabIndex={0}
-              onKeyDown={(e) => {
-                if (e.target === e.currentTarget && e.key === 'Enter') {
-                  setFlipped((f) => !f);
-                }
-              }}
-              className="bg-white border-2 border-slate-200 hover:border-indigo-300 rounded-2xl p-6 sm:p-8 min-h-[300px] flex flex-col justify-between cursor-pointer shadow-xs transition-all"
-            >
-              {resolvedDirection === 'vi_media_to_en' ? (
-                <>
-                  <ReverseRecallCardFront
-                    card={currentCard}
-                    flipped={flipped}
-                    showLetterHint={showLetterHint}
-                    onToggleLetterHint={() => setShowLetterHint((v) => !v)}
-                    showContextHint={showContextHint}
-                    onToggleContextHint={() => setShowContextHint((v) => !v)}
-                    typingCheckEnabled={typingCheckEnabled}
-                    onToggleTypingCheck={handleToggleTypingCheck}
-                    typedAnswer={typedAnswer}
-                    onTypedAnswerChange={setTypedAnswer}
-                    onSubmitTypedAnswer={handleSubmitTypedAnswer}
-                  />
+            <ProgressiveFlashcardCard
+              card={currentCard}
+              direction={resolvedDirection}
+              revealStep={revealStep}
+              hintsUsed={hintsUsed}
+              onAdvanceStep={handleAdvanceRevealStep}
+              onRevealAnswerNow={handleRevealAnswerNow}
+              typedAnswer={typedAnswer}
+              onTypedAnswerChange={setTypedAnswer}
+              typingResult={typingResult}
+              onSubmitTypedAnswer={handleSubmitTypedAnswer}
+              autoSpeakOnReveal={autoSpeakOnFlip}
+              onToggleAutoSpeakOnReveal={handleToggleAutoSpeakOnFlip}
+            />
 
-                  {!flipped ? (
-                    <div className="text-center text-xs text-slate-400 pt-6">
-                      Chạm vào thẻ hoặc nhấn phím <b>Space</b> để xem đáp án tiếng Anh
-                    </div>
+            {revealStep >= 3 ? (
+              <div className="space-y-2.5" data-testid="srs-grading-bar">
+                <div
+                  className={`px-3.5 py-2 rounded-xl border text-xs font-semibold flex flex-wrap items-center justify-between gap-2 ${
+                    hintsUsed >= 1
+                      ? 'bg-amber-50/90 border-amber-200 text-amber-900'
+                      : 'bg-blue-50/90 border-blue-200 text-blue-900'
+                  }`}
+                >
+                  {hintsUsed >= 1 ? (
+                    <span>
+                      💡 Em đã dùng <b>{hintsUsed}</b> gợi ý — đề xuất chọn{' '}
+                      <b>&ldquo;Nhớ nhờ gợi ý / Hơi khó&rdquo;</b> để SRS ôn kỹ hơn.
+                    </span>
                   ) : (
-                    <ReverseRecallCardBack
-                      card={currentCard}
-                      typingResult={typingResult}
-                      autoSpeakOnFlip={autoSpeakOnFlip}
-                      onToggleAutoSpeakOnFlip={handleToggleAutoSpeakOnFlip}
-                    />
+                    <span>
+                      ⚡ Em nhớ ngay không cần gợi ý — đề xuất chọn{' '}
+                      <b>&ldquo;Nhớ tốt / Nhớ ngay&rdquo;</b>!
+                    </span>
                   )}
-                </>
-              ) : (
-                <>
-                  {/* Chiều mặc định: Anh -> Việt */}
-                  <div className="text-center space-y-3">
-                    <div className="inline-flex items-center gap-2">
-                      <span className="text-3xl font-extrabold text-slate-900 tracking-tight">
-                        {currentCard.word}
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  <button
+                    type="button"
+                    disabled={grading}
+                    onClick={() => void handleGrade('forgot')}
+                    className="p-3 rounded-xl border border-rose-200 bg-rose-50 text-rose-900 hover:bg-rose-100 text-xs font-bold text-left sm:text-center transition-all"
+                  >
+                    <span className="inline-flex items-center gap-1.5">
+                      <kbd className="px-1.5 py-0.5 text-[10px] font-mono bg-white/80 border border-rose-200 rounded">
+                        1
+                      </kbd>
+                      <span>Quên</span>
+                    </span>
+                    <div className="text-[11px] font-normal text-rose-700 mt-0.5">
+                      Ôn lại sau 10 phút
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={grading}
+                    onClick={() => void handleGrade('hard')}
+                    className={`relative p-3 rounded-xl border text-xs font-bold text-left sm:text-center transition-all ${
+                      hintsUsed >= 1
+                        ? 'border-amber-400 bg-amber-100/90 text-amber-950 ring-2 ring-amber-400/80 shadow-sm'
+                        : 'border-amber-200 bg-amber-50 text-amber-900 hover:bg-amber-100'
+                    }`}
+                  >
+                    {hintsUsed >= 1 ? (
+                      <span className="inline-block mb-1 px-2 py-0.5 rounded-full bg-amber-600 text-white text-[10px] font-extrabold uppercase tracking-wide">
+                        Đề xuất ({hintsUsed} gợi ý)
                       </span>
-                      {currentCard.part_of_speech ? (
-                        <span className="px-2 py-0.5 text-xs font-semibold bg-slate-100 text-slate-600 rounded-md">
-                          {currentCard.part_of_speech}
-                        </span>
-                      ) : null}
+                    ) : null}
+                    <div className="inline-flex items-center gap-1.5">
+                      <kbd className="px-1.5 py-0.5 text-[10px] font-mono bg-white/80 border border-amber-200 rounded">
+                        2
+                      </kbd>
+                      <span>
+                        {hintsUsed >= 1 ? 'Nhớ nhờ gợi ý / Hơi khó' : 'Hơi khó'}
+                      </span>
                     </div>
-
-                    <div
-                      className="flex items-center justify-center gap-2 pt-1"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => speakEnglishWord(currentCard.word, 0.95)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-full hover:bg-indigo-100"
-                      >
-                        <Volume2 className="w-3.5 h-3.5" />
-                        <span>Phát âm chuẩn</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => speakEnglishWord(currentCard.word, 0.75)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-600 bg-slate-100 border border-slate-200 rounded-full hover:bg-slate-200"
-                      >
-                        <span>Nghe chậm 0.75x</span>
-                      </button>
+                    <div className="text-[11px] font-normal text-amber-800 mt-0.5">
+                      1 ngày sau
                     </div>
-                  </div>
+                  </button>
 
-                  {!flipped ? (
-                    <div className="text-center text-xs text-slate-400 pt-8">
-                      Chạm vào thẻ hoặc nhấn phím <b>Space</b> để xem nghĩa &amp; ví dụ ETS
+                  <button
+                    type="button"
+                    disabled={grading}
+                    onClick={() => void handleGrade('good')}
+                    className={`relative p-3 rounded-xl border text-xs font-bold text-left sm:text-center transition-all ${
+                      hintsUsed === 0
+                        ? 'border-blue-400 bg-blue-100/90 text-blue-950 ring-2 ring-blue-500/80 shadow-sm'
+                        : 'border-blue-200 bg-blue-50 text-blue-900 hover:bg-blue-100'
+                    }`}
+                  >
+                    {hintsUsed === 0 ? (
+                      <span className="inline-block mb-1 px-2 py-0.5 rounded-full bg-blue-600 text-white text-[10px] font-extrabold uppercase tracking-wide">
+                        Đề xuất · Nhớ ngay
+                      </span>
+                    ) : null}
+                    <div className="inline-flex items-center gap-1.5">
+                      <kbd className="px-1.5 py-0.5 text-[10px] font-mono bg-white/80 border border-blue-200 rounded">
+                        3
+                      </kbd>
+                      <span>Nhớ tốt / Nhớ ngay</span>
                     </div>
-                  ) : (
-                    <div
-                      className="mt-6 pt-5 border-t border-slate-100 space-y-3.5 text-left"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div className="p-3 rounded-xl bg-rose-50 border border-rose-200">
-                          <div className="text-[11px] font-bold text-rose-700 uppercase">
-                            Nghĩa phổ thông hay nhầm
-                          </div>
-                          <div className="text-sm font-medium text-rose-950 mt-1">
-                            {currentCard.common_trap_meaning || '—'}
-                          </div>
-                        </div>
-                        <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
-                          <div className="text-[11px] font-bold text-emerald-700 uppercase">
-                            Nghĩa công sở TOEIC chuẩn
-                          </div>
-                          <div className="text-sm font-bold text-emerald-950 mt-1">
-                            {currentCard.toeic_meaning}
-                          </div>
-                        </div>
-                      </div>
-
-                      {currentCard.media_url ? (
-                        <div className="flex justify-center">
-                          <VocabMediaPreview
-                            cardId={currentCard.id}
-                            variant="full"
-                            mediaUrl={currentCard.media_url}
-                            mediaType={currentCard.media_type}
-                            alt={currentCard.word}
-                            className="h-44 w-full max-w-sm rounded-xl border border-slate-200 object-contain bg-slate-50"
-                          />
-                        </div>
-                      ) : null}
-
-                      {currentCard.example_sentence ? (
-                        <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs sm:text-sm text-slate-700 flex items-start gap-2">
-                          <BookOpen className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
-                          <p className="leading-relaxed">
-                            {renderHighlightedExampleSentence(
-                              currentCard.example_sentence,
-                              currentCard.word
-                            )}
-                          </p>
-                        </div>
-                      ) : null}
+                    <div className="text-[11px] font-normal text-blue-800 mt-0.5">
+                      3 ngày sau
                     </div>
-                  )}
-                </>
-              )}
-            </div>
+                  </button>
 
-            {flipped ? (
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                <button
-                  type="button"
-                  disabled={grading}
-                  onClick={() => void handleGrade('forgot')}
-                  className="p-3 rounded-xl border border-rose-200 bg-rose-50 text-rose-900 hover:bg-rose-100 text-xs font-bold"
-                >
-                  <span className="inline-flex items-center gap-1.5">
-                    <kbd className="px-1.5 py-0.5 text-[10px] font-mono bg-white/80 border border-rose-200 rounded">
-                      1
-                    </kbd>
-                    <span>Quên</span>
-                  </span>
-                  <div className="text-[11px] font-normal text-rose-700 mt-0.5">
-                    Ôn lại sau 10 phút
-                  </div>
-                </button>
-                <button
-                  type="button"
-                  disabled={grading}
-                  onClick={() => void handleGrade('hard')}
-                  className="p-3 rounded-xl border border-amber-200 bg-amber-50 text-amber-900 hover:bg-amber-100 text-xs font-bold"
-                >
-                  <span className="inline-flex items-center gap-1.5">
-                    <kbd className="px-1.5 py-0.5 text-[10px] font-mono bg-white/80 border border-amber-200 rounded">
-                      2
-                    </kbd>
-                    <span>Khó</span>
-                  </span>
-                  <div className="text-[11px] font-normal text-amber-700 mt-0.5">
-                    1 ngày sau
-                  </div>
-                </button>
-                <button
-                  type="button"
-                  disabled={grading}
-                  onClick={() => void handleGrade('good')}
-                  className="p-3 rounded-xl border border-blue-200 bg-blue-50 text-blue-900 hover:bg-blue-100 text-xs font-bold"
-                >
-                  <span className="inline-flex items-center gap-1.5">
-                    <kbd className="px-1.5 py-0.5 text-[10px] font-mono bg-white/80 border border-blue-200 rounded">
-                      3
-                    </kbd>
-                    <span>Nhớ được</span>
-                  </span>
-                  <div className="text-[11px] font-normal text-blue-700 mt-0.5">
-                    3 ngày sau
-                  </div>
-                </button>
-                <button
-                  type="button"
-                  disabled={grading}
-                  onClick={() => void handleGrade('easy')}
-                  className="p-3 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-900 hover:bg-emerald-100 text-xs font-bold"
-                >
-                  <span className="inline-flex items-center gap-1.5">
-                    <kbd className="px-1.5 py-0.5 text-[10px] font-mono bg-white/80 border border-emerald-200 rounded">
-                      4
-                    </kbd>
-                    <span>Rất dễ</span>
-                  </span>
-                  <div className="text-[11px] font-normal text-emerald-700 mt-0.5">
-                    {currentCard.mastery_level >= 3 ? '14 ngày sau' : '7 ngày sau'}
-                  </div>
-                </button>
+                  <button
+                    type="button"
+                    disabled={grading}
+                    onClick={() => void handleGrade('easy')}
+                    className="p-3 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-900 hover:bg-emerald-100 text-xs font-bold text-left sm:text-center transition-all"
+                  >
+                    <span className="inline-flex items-center gap-1.5">
+                      <kbd className="px-1.5 py-0.5 text-[10px] font-mono bg-white/80 border border-emerald-200 rounded">
+                        4
+                      </kbd>
+                      <span>Rất dễ</span>
+                    </span>
+                    <div className="text-[11px] font-normal text-emerald-700 mt-0.5">
+                      {currentCard.mastery_level >= 3 ? '14 ngày sau' : '7 ngày sau'}
+                    </div>
+                  </button>
+                </div>
               </div>
             ) : null}
           </div>

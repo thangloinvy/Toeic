@@ -5,7 +5,9 @@ import { VocabMediaType } from '../../types';
 import {
   extractGiphyId,
   getGiphyFallbackUrls,
+  isValidDataImageUrl,
   isValidHttpUrl,
+  isValidVocabMediaUrl,
   needsRemoteMediaResolve,
   normalizeMediaUrl,
 } from '../../utils/vocabMedia';
@@ -44,7 +46,8 @@ export const VocabMediaViewer: React.FC<VocabMediaViewerProps> = ({
   const [activeUrl, setActiveUrl] = useState(initialUrl);
   const [activeType, setActiveType] = useState<VocabMediaType>(initialType);
   const [stage, setStage] = useState<RenderStage>(() => {
-    if (!initialUrl || !isValidHttpUrl(initialUrl)) return 'failed';
+    if (!initialUrl || !isValidVocabMediaUrl(initialUrl)) return 'failed';
+    if (isValidDataImageUrl(initialUrl)) return 'img';
     if (needsRemoteMediaResolve(initialUrl)) return 'resolving';
     return initialType === 'video' ? 'video' : 'img';
   });
@@ -78,8 +81,13 @@ export const VocabMediaViewer: React.FC<VocabMediaViewerProps> = ({
     setHasTriedResolve(false);
     setLoadingAsset(true);
 
-    if (!nextUrl || !isValidHttpUrl(nextUrl)) {
+    if (!nextUrl || !isValidVocabMediaUrl(nextUrl)) {
       setStage('failed');
+      return;
+    }
+
+    if (isValidDataImageUrl(nextUrl)) {
+      setStage('img');
       return;
     }
 
@@ -262,6 +270,11 @@ export const VocabMediaViewer: React.FC<VocabMediaViewerProps> = ({
           referrerPolicy="no-referrer"
           onLoad={() => setLoadingAsset(false)}
           onError={() => {
+            if (isValidDataImageUrl(activeUrl)) {
+              setLoadingAsset(false);
+              setStage('failed');
+              return;
+            }
             const giphyId = extractGiphyId(activeUrl) ?? extractGiphyId(rawInput);
             if (giphyId) {
               handleFallbackOrResolve();

@@ -1,14 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, BookPlus, Check, Image, Sparkles, X } from 'lucide-react';
+import { AlertTriangle, BookPlus, Check, Sparkles, X } from 'lucide-react';
 import {
   StudentRecord,
   VocabCardRecord,
   VocabLibraryRecord,
   VocabMediaType,
 } from '../../types';
+import { mergePosAndIpa } from '../../utils/flashcardClozeMasker';
 import { normalizeMediaUrl } from '../../utils/vocabMedia';
 import { Modal } from '../ui/Modal';
-import { VocabMediaPreview } from './VocabMediaPreview';
+import { ExampleLookupButton, VocabMediaInputField } from './VocabMediaInputField';
 
 export interface QuickAddVocabDraft {
   word: string;
@@ -324,61 +325,44 @@ export const QuickAddVocabModal: React.FC<QuickAddVocabModalProps> = ({
         </div>
 
         <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1">
-            Câu ví dụ gốc
-          </label>
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+            <label className="block text-xs font-semibold text-slate-700">
+              Câu ví dụ gốc
+            </label>
+            <ExampleLookupButton
+              word={word}
+              onApply={({ example: suggestedEx, ipa, partOfSpeech }) => {
+                if (suggestedEx && !exampleSentence.trim()) {
+                  setExampleSentence(suggestedEx);
+                } else if (suggestedEx) {
+                  setExampleSentence(suggestedEx);
+                }
+                if (ipa) {
+                  setPos((prevPos) => mergePosAndIpa(prevPos || partOfSpeech || '', ipa));
+                } else if (partOfSpeech && !pos.trim()) {
+                  setPos(partOfSpeech);
+                }
+              }}
+            />
+          </div>
           <textarea
             rows={2}
             value={exampleSentence}
             onChange={(e) => setExampleSentence(e.target.value)}
+            placeholder="VD: They took over the firm last year. | Họ đã tiếp quản công ty năm ngoái."
             className="w-full px-3 py-2 text-xs text-slate-700 border border-slate-200 rounded-lg bg-slate-50/60"
           />
         </div>
 
-        <div className="space-y-2">
-          <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
-            <Image className="w-3.5 h-3.5 text-blue-600" />
-            <span>Link Ảnh / GIF / Video minh họa (tùy chọn)</span>
-          </label>
-          <div className="flex items-center gap-2">
-            <input
-              type="text"
-              value={mediaUrl}
-              onChange={(e) => {
-                const v = e.target.value;
-                const norm = normalizeMediaUrl(v);
-                setMediaUrl(norm.url || v);
-                if (v.trim()) setMediaType(norm.type);
-              }}
-              placeholder="Dán link Ảnh / GIF / Video hoặc mã nhúng <img/iframe>..."
-              className="flex-1 px-3 py-1.5 text-xs border border-slate-200 rounded-lg"
-            />
-            <select
-              value={mediaType}
-              onChange={(e) => setMediaType(e.target.value as VocabMediaType)}
-              className="px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg bg-white"
-            >
-              <option value="image">Ảnh</option>
-              <option value="gif">GIF</option>
-              <option value="video">Video MP4</option>
-            </select>
-          </div>
-          <p className="text-[11px] text-slate-400 leading-relaxed">
-            Mẹo: Có thể dán link từ Tenor, GIPHY, GitHub Release, hoặc chuột phải vào ảnh trên Google → chọn &ldquo;Sao chép địa chỉ hình ảnh&rdquo;.
-          </p>
-          {mediaUrl.trim() ? (
-            <VocabMediaPreview
-              mediaUrl={mediaUrl}
-              mediaType={mediaType}
-              alt={word}
-              onResolvedUrl={(resolved, mt) => {
-                setMediaUrl(resolved);
-                setMediaType(mt);
-              }}
-              className="max-h-32 w-auto rounded-lg border border-slate-200 object-contain"
-            />
-          ) : null}
-        </div>
+        <VocabMediaInputField
+          word={word}
+          mediaUrl={mediaUrl}
+          mediaType={mediaType}
+          onChangeMedia={(url, mt) => {
+            setMediaUrl(url);
+            setMediaType(mt);
+          }}
+        />
 
         <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
           <button

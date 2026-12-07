@@ -82,6 +82,16 @@ export function isValidHttpUrl(url: string): boolean {
   }
 }
 
+export function isValidDataImageUrl(url: string): boolean {
+  return /^\s*data:image\/(?:webp|png|jpeg|jpg|gif|svg\+xml)(?:;[a-zA-Z0-9=+.-]+)*,/i.test(
+    url
+  );
+}
+
+export function isValidVocabMediaUrl(url: string): boolean {
+  return isValidHttpUrl(url) || isValidDataImageUrl(url);
+}
+
 /**
  * Nhận diện link cần gọi resolve-media-url hoặc có thể tối ưu hóa sang bản nén nhẹ.
  */
@@ -118,6 +128,10 @@ export function normalizeMediaUrl(
   const srcAttrMatch = candidate.match(/src\s*=\s*["']([^"']+)["']/i);
   if (srcAttrMatch?.[1]) {
     candidate = srcAttrMatch[1].trim();
+  }
+
+  if (isValidDataImageUrl(candidate)) {
+    return { url: candidate, type: 'image' };
   }
 
   if (!isValidHttpUrl(candidate)) {

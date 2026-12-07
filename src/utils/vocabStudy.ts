@@ -53,14 +53,15 @@ export function saveBooleanPref(key: string, value: boolean): void {
 }
 
 /**
- * Chọn chiều học ngẫu nhiên cho chế độ Trộn 2 chiều:
- * Ưu tiên chiều Việt + Ảnh -> Anh cho các thẻ đã có mastery_level >= 1.
+ * Chọn chiều học thông minh cho chế độ Trộn 2 chiều:
+ * - Từ mới (mastery_level <= 1): ưu tiên Anh -> Việt (80%)
+ * - Từ ôn lại (mastery_level >= 2): ưu tiên Việt -> Anh (80%)
  */
 export function pickMixedCardDirection(
   card: Pick<VocabCardRecord, 'mastery_level'>,
   randomFn: () => number = Math.random
 ): ResolvedCardDirection {
-  const threshold = card.mastery_level >= 1 ? 0.75 : 0.35;
+  const threshold = card.mastery_level >= 2 ? 0.8 : 0.2;
   return randomFn() < threshold ? 'vi_media_to_en' : 'en_to_vi';
 }
 

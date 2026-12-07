@@ -1044,10 +1044,14 @@ export const INITIAL_DEMO_SNAPSHOT: WorkspaceSnapshot = {
       id: 'vc-01',
       student_id: 'stu-01',
       word: 'address',
-      part_of_speech: 'v.',
+      part_of_speech: 'v. /əˈdres/',
       common_trap_meaning: 'địa chỉ nhà / ghi địa chỉ lên phong bì',
       toeic_meaning: 'giải quyết, xử lý (khiếu nại, vấn đề); phát biểu trước hội nghị',
-      example_sentence: 'The regional manager promised to address customer complaints immediately.',
+      example_sentence:
+        'The regional manager promised to address customer complaints immediately.\nGiám đốc khu vực đã hứa sẽ giải quyết khiếu nại của khách hàng ngay lập tức.',
+      media_url:
+        "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='200' viewBox='0 0 360 200'%3E%3Crect width='360' height='200' rx='20' fill='%23eef2ff'/%3E%3Crect x='42' y='34' width='276' height='132' rx='16' fill='%23ffffff' stroke='%236366f1' stroke-width='3'/%3E%3Ccircle cx='98' cy='86' r='24' fill='%23e0e7ff'/%3E%3Cpath d='M86 86l8 8 16-16' stroke='%234f46e5' stroke-width='4' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3Crect x='138' y='66' width='146' height='14' rx='7' fill='%234f46e5' opacity='0.85'/%3E%3Crect x='138' y='92' width='120' height='10' rx='5' fill='%2394a3b8'/%3E%3Crect x='74' y='128' width='212' height='16' rx='8' fill='%23dcfce7'/%3E%3C/svg%3E",
+      media_type: 'image',
       source_label: 'ETS 2022 – Test 2',
       cohort: 'recent',
       next_review_at: '2026-12-02',
@@ -1057,11 +1061,15 @@ export const INITIAL_DEMO_SNAPSHOT: WorkspaceSnapshot = {
     {
       id: 'vc-02',
       student_id: 'stu-01',
-      word: 'minutes',
-      part_of_speech: 'n. (plural)',
-      common_trap_meaning: 'phút (đơn vị thời gian)',
-      toeic_meaning: 'biên bản ghi chép cuộc họp',
-      example_sentence: "Ms. Kim was asked to distribute the minutes from yesterday's board meeting.",
+      word: 'take over',
+      part_of_speech: 'phr.v. /teɪk ˈoʊvər/',
+      common_trap_meaning: 'cầm nhầm đồ vật',
+      toeic_meaning: 'tiếp quản, đảm nhận vị trí hoặc quyền điều hành công ty',
+      example_sentence:
+        'They took over the firm last year.\nHọ đã tiếp quản công ty vào năm ngoái.',
+      media_url:
+        "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='200' viewBox='0 0 360 200'%3E%3Crect width='360' height='200' rx='20' fill='%23ecfeff'/%3E%3Crect x='46' y='52' width='108' height='98' rx='12' fill='%23ffffff' stroke='%230891b2' stroke-width='3'/%3E%3Crect x='206' y='38' width='108' height='112' rx='12' fill='%23ffffff' stroke='%230f766e' stroke-width='3'/%3E%3Cpath d='M162 100h34m-10-10l12 10-12 10' stroke='%230f766e' stroke-width='4' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3Crect x='66' y='74' width='68' height='12' rx='6' fill='%2399f6e4'/%3E%3Crect x='226' y='64' width='68' height='14' rx='7' fill='%230d9488'/%3E%3Crect x='226' y='88' width='52' height='10' rx='5' fill='%23cbd5e1'/%3E%3C/svg%3E",
+      media_type: 'image',
       source_label: 'ETS 2022 – Test 1',
       cohort: 'recent',
       next_review_at: '2026-12-02',
@@ -1071,11 +1079,15 @@ export const INITIAL_DEMO_SNAPSHOT: WorkspaceSnapshot = {
     {
       id: 'vc-03',
       student_id: 'stu-01',
-      word: 'account for',
-      part_of_speech: 'phr.v.',
-      common_trap_meaning: 'tài khoản ngân hàng',
-      toeic_meaning: 'chiếm (tỷ lệ %); giải thích nguyên nhân cho',
-      example_sentence: 'Online orders now account for nearly 45 percent of our quarterly revenue.',
+      word: 'sign up',
+      part_of_speech: 'phr.v. /saɪn ʌp/',
+      common_trap_meaning: 'ký tên lên bảng hiệu',
+      toeic_meaning: 'đăng ký tham gia (sự kiện, khóa học, hội thảo)',
+      example_sentence:
+        'Would you like to sign up for the company retreat?\nBạn có muốn đăng ký tham gia chuyến dã ngoại của công ty không?',
+      media_url:
+        "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='200' viewBox='0 0 360 200'%3E%3Crect width='360' height='200' rx='20' fill='%23fefce8'/%3E%3Crect x='76' y='30' width='208' height='140' rx='14' fill='%23ffffff' stroke='%23ca8a04' stroke-width='3'/%3E%3Crect x='102' y='56' width='156' height='12' rx='6' fill='%23fde047'/%3E%3Crect x='102' y='84' width='132' height='10' rx='5' fill='%23cbd5e1'/%3E%3Crect x='102' y='112' width='146' height='32' rx='10' fill='%234f46e5'/%3E%3Cpath d='M158 128h44' stroke='%23ffffff' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E",
+      media_type: 'image',
       source_label: 'ETS 2023 – Test 3',
       cohort: 'recent',
       next_review_at: '2026-12-01',

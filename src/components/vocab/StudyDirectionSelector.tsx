@@ -17,18 +17,18 @@ const OPTIONS: Array<{
 }> = [
   {
     id: 'en_to_vi',
-    label: 'Anh → Việt',
-    shortDesc: 'Nhận diện nghĩa',
+    label: '🇬🇧 Anh ➔ 🇻🇳 Việt',
+    shortDesc: 'Hiện từ tiếng Anh, đoán nghĩa Việt',
   },
   {
     id: 'vi_media_to_en',
-    label: 'Việt + Ảnh → Anh',
-    shortDesc: 'Chủ động nhớ từ',
+    label: '🇻🇳 Việt ➔ 🇬🇧 Anh',
+    shortDesc: 'Hiện nghĩa Việt, đoán từ tiếng Anh',
   },
   {
     id: 'mixed',
-    label: 'Trộn 2 chiều',
-    shortDesc: 'Ưu tiên nhớ từ đã học',
+    label: '🔀 Trộn 2 chiều',
+    shortDesc: 'Từ mới Anh➔Việt · Ôn tập Việt➔Anh',
     isMixed: true,
   },
 ];

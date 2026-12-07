@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertTriangle,
   BookOpen,
   Check,
   CheckCircle2,
@@ -42,10 +41,16 @@ import {
 } from '../../types';
 import { FilteredEmptyBanner } from './layout/FilteredEmptyBanner';
 import { LucianPagination } from '../ui/lucian';
+import {
+  FlashcardRevealStep,
+  cleanTargetVocabWord,
+  getNextRevealStep,
+  mergePosAndIpa,
+  splitExampleAndTranslation,
+} from '../../utils/flashcardClozeMasker';
 import { normalizeMediaUrl } from '../../utils/vocabMedia';
 import {
   AUTO_SPEAK_FLIP_STORAGE_KEY,
-  TYPING_CHECK_STORAGE_KEY,
   ResolvedCardDirection,
   VocabStudyDirection,
   buildMixedDirectionsForQueue,
@@ -58,11 +63,9 @@ import {
   speakEnglishWord,
 } from '../../utils/vocabStudy';
 import { buildStudentHubLink } from '../../utils/routing';
-import {
-  ReverseRecallCardBack,
-  ReverseRecallCardFront,
-  TypingCheckResult,
-} from '../vocab/ReverseRecallCard';
+import { TypingCheckResult } from '../vocab/ReverseRecallCard';
+import { ProgressiveFlashcardCard } from '../vocab/ProgressiveFlashcardCard';
+import { ExampleLookupButton, VocabMediaInputField } from '../vocab/VocabMediaInputField';
 import { StudyDirectionSelector } from '../vocab/StudyDirectionSelector';
 import { VocabMediaPreloader } from '../vocab/VocabMediaPreloader';
 import { VocabMediaPreview } from '../vocab/VocabMediaPreview';
@@ -175,7 +178,13 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
   const [quizActive, setQuizActive] = useState(false);
   const [quizDeck, setQuizDeck] = useState<VocabCardRecord[]>([]);
   const [quizIdx, setQuizIdx] = useState(0);
-  const [quizFlipped, setQuizFlipped] = useState(false);
+  const [quizRevealStep, setQuizRevealStep] = useState<FlashcardRevealStep>(0);
+  const [quizOpenedHints, setQuizOpenedHints] = useState<{
+    step1: boolean;
+    step2: boolean;
+  }>({ step1: false, step2: false });
+  const quizHintsUsed =
+    (quizOpenedHints.step1 ? 1 : 0) + (quizOpenedHints.step2 ? 1 : 0);
   const [quizGrading, setQuizGrading] = useState(false);
   const [quizSec, setQuizSec] = useState(300);
   const [quizRunning, setQuizRunning] = useState(false);
@@ -189,17 +198,12 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
     loadSavedStudyDirection()
   );
   const [quizMixedDirections, setQuizMixedDirections] = useState<ResolvedCardDirection[]>([]);
-  const [showLetterHint, setShowLetterHint] = useState(false);
-  const [showContextHint, setShowContextHint] = useState(false);
-  const [typingCheckEnabled, setTypingCheckEnabled] = useState<boolean>(() =>
-    loadBooleanPref(TYPING_CHECK_STORAGE_KEY, false)
-  );
   const [typedAnswer, setTypedAnswer] = useState('');
   const [typingResult, setTypingResult] = useState<TypingCheckResult | null>(null);
   const [autoSpeakOnFlip, setAutoSpeakOnFlip] = useState<boolean>(() =>
-    loadBooleanPref(AUTO_SPEAK_FLIP_STORAGE_KEY, false)
+    loadBooleanPref(AUTO_SPEAK_FLIP_STORAGE_KEY, true)
   );
-  const prevQuizFlippedRef = useRef(false);
+  const prevQuizStepRef = useRef<FlashcardRevealStep>(0);
 
   // Student Card Add/Edit Modal
   const [modalOpen, setModalOpen] = useState(false);
@@ -419,11 +423,11 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
   }, [libSearch, libTagFilter, libOnlyMedia]);
 
   const resetQuizCardInteraction = useCallback(() => {
-    setShowLetterHint(false);
-    setShowContextHint(false);
+    setQuizRevealStep(0);
+    setQuizOpenedHints({ step1: false, step2: false });
     setTypedAnswer('');
     setTypingResult(null);
-    prevQuizFlippedRef.current = false;
+    prevQuizStepRef.current = 0;
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try {
         window.speechSynthesis.cancel();
@@ -440,17 +444,8 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
       if (nextDir === 'mixed' && quizMixedDirections.length !== quizDeck.length) {
         setQuizMixedDirections(buildMixedDirectionsForQueue(quizDeck));
       }
-      setQuizFlipped(false);
       resetQuizCardInteraction();
     }
-  };
-
-  const handleToggleTypingCheck = () => {
-    setTypingCheckEnabled((prev) => {
-      const next = !prev;
-      saveBooleanPref(TYPING_CHECK_STORAGE_KEY, next);
-      return next;
-    });
   };
 
   const handleToggleAutoSpeakOnFlip = () => {
@@ -507,7 +502,6 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
     setQuizDeck(deck);
     setQuizMixedDirections(buildMixedDirectionsForQueue(deck));
     setQuizIdx(0);
-    setQuizFlipped(false);
     setQuizGrading(false);
     setQuizSec(300);
     setQuizRunning(true);
@@ -518,6 +512,10 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
   };
 
   const currentQuizCard = quizDeck[quizIdx];
+  const quizHasImage = Boolean(currentQuizCard?.media_url?.trim());
+  const quizHasExample = Boolean(
+    splitExampleAndTranslation(currentQuizCard?.example_sentence ?? '').englishSentence
+  );
   const resolvedQuizDirection: ResolvedCardDirection = useMemo(() => {
     if (studyDirection === 'en_to_vi') return 'en_to_vi';
     if (studyDirection === 'vi_media_to_en') return 'vi_media_to_en';
@@ -530,30 +528,49 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
       !quizFinished &&
       currentQuizCard &&
       resolvedQuizDirection === 'vi_media_to_en' &&
-      !prevQuizFlippedRef.current &&
-      quizFlipped &&
+      prevQuizStepRef.current < 3 &&
+      quizRevealStep === 3 &&
       autoSpeakOnFlip
     ) {
-      speakEnglishWord(currentQuizCard.word, 0.95);
+      speakEnglishWord(
+        cleanTargetVocabWord(currentQuizCard.word) || currentQuizCard.word,
+        0.95
+      );
     }
-    prevQuizFlippedRef.current = quizFlipped;
+    prevQuizStepRef.current = quizRevealStep;
   }, [
     quizActive,
     quizFinished,
     currentQuizCard,
     resolvedQuizDirection,
-    quizFlipped,
+    quizRevealStep,
     autoSpeakOnFlip,
   ]);
 
+  const handleAdvanceQuizStep = useCallback(() => {
+    if (quizRevealStep >= 3) return;
+    const next = getNextRevealStep(quizRevealStep, quizHasImage, quizHasExample);
+    setQuizRevealStep(next);
+    if (next === 1) {
+      setQuizOpenedHints((prev) => (prev.step1 ? prev : { ...prev, step1: true }));
+    } else if (next === 2) {
+      setQuizOpenedHints((prev) => (prev.step2 ? prev : { ...prev, step2: true }));
+    }
+  }, [quizRevealStep, quizHasImage, quizHasExample]);
+
+  const handleRevealQuizAnswerNow = useCallback(() => {
+    setQuizRevealStep(3);
+  }, []);
+
   const handleSubmitTypedAnswer = () => {
     if (!currentQuizCard || !typedAnswer.trim()) return;
-    const isCorrect = checkTypedVocabAnswer(typedAnswer, currentQuizCard.word);
+    const cleanTarget = cleanTargetVocabWord(currentQuizCard.word) || currentQuizCard.word;
+    const isCorrect = checkTypedVocabAnswer(typedAnswer, cleanTarget);
     setTypingResult({
       status: isCorrect ? 'correct' : 'incorrect',
       typed: typedAnswer.trim(),
     });
-    setQuizFlipped(true);
+    setQuizRevealStep(3);
   };
 
   const handleGrade = useCallback(
@@ -567,7 +584,6 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
         setQuizResults((p) => [...p, { card: updated, grade }]);
         if (quizIdx + 1 < quizDeck.length) {
           setQuizIdx((i) => i + 1);
-          setQuizFlipped(false);
           resetQuizCardInteraction();
         } else {
           setQuizFinished(true);
@@ -587,13 +603,19 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (isTypingKeyboardEventTarget(e.target)) return;
 
-      if (e.code === 'Space') {
+      if (e.code === 'Space' && quizRevealStep < 3) {
         e.preventDefault();
-        setQuizFlipped((f) => !f);
+        handleAdvanceQuizStep();
         return;
       }
 
-      if (quizFlipped && !quizGrading) {
+      if (e.key === 'Enter' && quizRevealStep < 3) {
+        e.preventDefault();
+        handleRevealQuizAnswerNow();
+        return;
+      }
+
+      if (quizRevealStep >= 3 && !quizGrading) {
         if (e.key === '1') {
           e.preventDefault();
           void handleGrade('forgot');
@@ -608,7 +630,15 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [quizActive, quizFinished, quizFlipped, quizGrading, handleGrade]);
+  }, [
+    quizActive,
+    quizFinished,
+    quizRevealStep,
+    quizGrading,
+    handleAdvanceQuizStep,
+    handleRevealQuizAnswerNow,
+    handleGrade,
+  ]);
 
   const handleSaveCard = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -960,114 +990,22 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
               </span>
             </div>
 
-            {resolvedQuizDirection === 'vi_media_to_en' ? (
-              <div
-                onClick={() => setQuizFlipped((f) => !f)}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(e) => {
-                  if (e.target === e.currentTarget && e.key === 'Enter') {
-                    setQuizFlipped((f) => !f);
-                  }
-                }}
-                className="p-6 rounded-2xl bg-slate-50/70 border border-slate-200 cursor-pointer space-y-4"
-              >
-                <ReverseRecallCardFront
-                  card={cur}
-                  flipped={quizFlipped}
-                  showLetterHint={showLetterHint}
-                  onToggleLetterHint={() => setShowLetterHint((v) => !v)}
-                  showContextHint={showContextHint}
-                  onToggleContextHint={() => setShowContextHint((v) => !v)}
-                  typingCheckEnabled={typingCheckEnabled}
-                  onToggleTypingCheck={handleToggleTypingCheck}
-                  typedAnswer={typedAnswer}
-                  onTypedAnswerChange={setTypedAnswer}
-                  onSubmitTypedAnswer={handleSubmitTypedAnswer}
-                />
+            <ProgressiveFlashcardCard
+              card={cur}
+              direction={resolvedQuizDirection}
+              revealStep={quizRevealStep}
+              hintsUsed={quizHintsUsed}
+              onAdvanceStep={handleAdvanceQuizStep}
+              onRevealAnswerNow={handleRevealQuizAnswerNow}
+              typedAnswer={typedAnswer}
+              onTypedAnswerChange={setTypedAnswer}
+              typingResult={typingResult}
+              onSubmitTypedAnswer={handleSubmitTypedAnswer}
+              autoSpeakOnReveal={autoSpeakOnFlip}
+              onToggleAutoSpeakOnReveal={handleToggleAutoSpeakOnFlip}
+            />
 
-                {!quizFlipped ? (
-                  <div className="text-center pt-2">
-                    <span className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-indigo-600 text-white rounded-lg">
-                      <Eye className="w-3.5 h-3.5" /> Nhấp vào thẻ hoặc nhấn Space để hiện từ tiếng Anh
-                    </span>
-                  </div>
-                ) : (
-                  <ReverseRecallCardBack
-                    card={cur}
-                    typingResult={typingResult}
-                    autoSpeakOnFlip={autoSpeakOnFlip}
-                    onToggleAutoSpeakOnFlip={handleToggleAutoSpeakOnFlip}
-                  />
-                )}
-              </div>
-            ) : (
-              <>
-                <div
-                  onClick={() => setQuizFlipped((f) => !f)}
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={(e) => {
-                    if (e.target === e.currentTarget && e.key === 'Enter') {
-                      setQuizFlipped((f) => !f);
-                    }
-                  }}
-                  className="p-6 rounded-2xl bg-slate-50 border border-slate-200 text-center space-y-4 cursor-pointer"
-                >
-                  <div className="text-3xl font-bold text-slate-900">
-                    {cur.word}{' '}
-                    {cur.part_of_speech ? (
-                      <span className="text-base font-medium text-slate-500">({cur.part_of_speech})</span>
-                    ) : null}
-                  </div>
-                  <div className="max-w-xl mx-auto p-3.5 bg-white border border-slate-200 rounded-xl text-left text-sm text-slate-800">
-                    <div className="text-[11px] font-semibold text-slate-400 uppercase mb-1">
-                      Câu ví dụ ({cur.source_label})
-                    </div>
-                    "{cur.example_sentence}"
-                  </div>
-                  {!quizFlipped ? (
-                    <span className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-blue-600 text-white rounded-lg">
-                      <Eye className="w-3.5 h-3.5" /> Nhấp vào thẻ để hiện 2 cột nghĩa
-                    </span>
-                  ) : null}
-                </div>
-
-                {quizFlipped ? (
-                  <div className="space-y-4">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div className="p-4 rounded-xl bg-rose-50 border border-rose-200">
-                        <div className="flex items-center gap-1.5 text-xs font-semibold text-rose-700 mb-1">
-                          <AlertTriangle className="w-3.5 h-3.5" /> Nghĩa cũ hay nhầm
-                        </div>
-                        <p className="text-sm font-medium text-rose-900">{cur.common_trap_meaning}</p>
-                      </div>
-                      <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200">
-                        <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-700 mb-1">
-                          <CheckCircle2 className="w-3.5 h-3.5" /> Nghĩa công sở TOEIC
-                        </div>
-                        <p className="text-sm font-semibold text-emerald-950">{cur.toeic_meaning}</p>
-                      </div>
-                    </div>
-
-                    {cur.media_url ? (
-                      <div className="flex justify-center">
-                        <VocabMediaPreview
-                          cardId={cur.id}
-                          variant="full"
-                          mediaUrl={cur.media_url}
-                          mediaType={cur.media_type}
-                          alt={cur.word}
-                          className="h-44 w-full max-w-sm rounded-xl border border-slate-200 object-contain bg-slate-50"
-                        />
-                      </div>
-                    ) : null}
-                  </div>
-                ) : null}
-              </>
-            )}
-
-            {quizFlipped ? (
+            {quizRevealStep >= 3 ? (
               <div className="grid grid-cols-3 gap-3">
                 <button
                   type="button"
@@ -1082,19 +1020,35 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
                   type="button"
                   disabled={quizGrading}
                   onClick={() => void handleGrade('vague')}
-                  className="py-3 rounded-xl border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-900 disabled:opacity-50"
+                  className={`py-3 rounded-xl border bg-amber-50 hover:bg-amber-100 text-amber-900 disabled:opacity-50 ${
+                    quizHintsUsed >= 1
+                      ? 'border-amber-400 ring-2 ring-amber-400/70'
+                      : 'border-amber-200'
+                  }`}
                 >
                   <div className="text-sm font-bold">2. Nhớ mơ hồ</div>
-                  <div className="text-[11px] text-amber-700">Ôn lại sau 3 ngày</div>
+                  <div className="text-[11px] text-amber-700">
+                    {quizHintsUsed >= 1
+                      ? `Đề xuất (${quizHintsUsed} gợi ý) • 3 ngày`
+                      : 'Ôn lại sau 3 ngày'}
+                  </div>
                 </button>
                 <button
                   type="button"
                   disabled={quizGrading}
                   onClick={() => void handleGrade('solid')}
-                  className="py-3 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 disabled:opacity-50"
+                  className={`py-3 rounded-xl border bg-emerald-50 hover:bg-emerald-100 text-emerald-900 disabled:opacity-50 ${
+                    quizHintsUsed === 0
+                      ? 'border-emerald-400 ring-2 ring-emerald-500/70'
+                      : 'border-emerald-200'
+                  }`}
                 >
                   <div className="text-sm font-bold">3. Thuộc chắc</div>
-                  <div className="text-[11px] text-emerald-700">Ôn lại sau 7–14 ngày</div>
+                  <div className="text-[11px] text-emerald-700">
+                    {quizHintsUsed === 0
+                      ? 'Đề xuất · Nhớ ngay • 7–14 ngày'
+                      : 'Ôn lại sau 7–14 ngày'}
+                  </div>
                 </button>
               </div>
             ) : null}
@@ -1763,9 +1717,25 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
                         </div>
 
                         <div>
-                          <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                            Câu ví dụ ngữ cảnh
-                          </label>
+                          <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+                            <label className="block text-[11px] font-semibold text-slate-600">
+                              Câu ví dụ ngữ cảnh
+                            </label>
+                            <ExampleLookupButton
+                              word={draft.word}
+                              onApply={({ example: suggestedEx, ipa, partOfSpeech }) =>
+                                updatePendingDraftField(card, {
+                                  ...(suggestedEx ? { example_sentence: suggestedEx } : {}),
+                                  part_of_speech: ipa
+                                    ? mergePosAndIpa(
+                                        draft.part_of_speech || partOfSpeech || '',
+                                        ipa
+                                      )
+                                    : draft.part_of_speech || partOfSpeech || '',
+                                })
+                              }
+                            />
+                          </div>
                           <input
                             type="text"
                             value={draft.example_sentence}
@@ -1778,50 +1748,18 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
                           />
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-2">
-                          <input
-                            type="text"
-                            value={draft.media_url}
-                            onChange={(e) => {
-                              const v = e.target.value;
-                              const norm = normalizeMediaUrl(v);
-                              updatePendingDraftField(card, {
-                                media_url: norm.url || v,
-                                ...(v.trim() ? { media_type: norm.type } : {}),
-                              });
-                            }}
-                            placeholder="Link Ảnh / GIF minh họa (tùy chọn)..."
-                            className="flex-1 min-w-[200px] px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg"
-                          />
-                          <select
-                            value={draft.media_type}
-                            onChange={(e) =>
-                              updatePendingDraftField(card, {
-                                media_type: e.target.value as VocabMediaType,
-                              })
-                            }
-                            className="px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg"
-                          >
-                            <option value="image">Ảnh</option>
-                            <option value="gif">GIF</option>
-                            <option value="video">Video MP4</option>
-                          </select>
-                        </div>
-
-                        {draft.media_url.trim() ? (
-                          <VocabMediaPreview
-                            mediaUrl={draft.media_url}
-                            mediaType={draft.media_type}
-                            alt={draft.word}
-                            onResolvedUrl={(resolved, mt) =>
-                              updatePendingDraftField(card, {
-                                media_url: resolved,
-                                media_type: mt,
-                              })
-                            }
-                            className="max-h-28 w-auto rounded-lg border border-slate-200 object-contain bg-white"
-                          />
-                        ) : null}
+                        <VocabMediaInputField
+                          compact
+                          word={draft.word}
+                          mediaUrl={draft.media_url}
+                          mediaType={draft.media_type}
+                          onChangeMedia={(url, mt) =>
+                            updatePendingDraftField(card, {
+                              media_url: url,
+                              media_type: mt,
+                            })
+                          }
+                        />
 
                         <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
                           {hasReadyLibraryMatch ? (
@@ -2213,54 +2151,45 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
               className="px-3 py-2 text-sm bg-emerald-50/40 border border-emerald-200 rounded-lg"
             />
           </div>
-          <textarea
-            rows={2}
-            required
-            value={example}
-            onChange={(e) => setExample(e.target.value)}
-            placeholder="Câu ví dụ gốc ETS *"
-            className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
-          />
           <div className="space-y-1.5">
-            <label className="block text-xs font-medium text-slate-700">
-              Link Ảnh / GIF / Video minh họa (tùy chọn)
-            </label>
-            <div className="flex items-center gap-2">
-              <input
-                type="text"
-                value={mediaUrl}
-                onChange={(e) => {
-                  const v = e.target.value;
-                  const norm = normalizeMediaUrl(v);
-                  setMediaUrl(norm.url || v);
-                  if (v.trim()) setMediaType(norm.type);
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="text-xs font-semibold text-slate-700">
+                Câu ví dụ gốc *{' '}
+                <span className="font-normal text-slate-400">
+                  (Có thể kèm dịch: Câu Anh | Nghĩa Việt)
+                </span>
+              </label>
+              <ExampleLookupButton
+                word={word}
+                onApply={({ example: suggestedEx, ipa, partOfSpeech }) => {
+                  if (suggestedEx) setExample(suggestedEx);
+                  if (ipa) {
+                    setPos((prevPos) => mergePosAndIpa(prevPos || partOfSpeech || '', ipa));
+                  } else if (partOfSpeech && !pos.trim()) {
+                    setPos(partOfSpeech);
+                  }
                 }}
-                placeholder="Dán link Ảnh / GIF / Video hoặc mã nhúng <img/iframe>..."
-                className="flex-1 px-3 py-1.5 text-xs border border-slate-200 rounded-lg"
               />
-              <select
-                value={mediaType}
-                onChange={(e) => setMediaType(e.target.value as VocabMediaType)}
-                className="px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg bg-white"
-              >
-                <option value="image">Ảnh</option>
-                <option value="gif">GIF</option>
-                <option value="video">Video MP4</option>
-              </select>
             </div>
-            {mediaUrl.trim() ? (
-              <VocabMediaPreview
-                mediaUrl={mediaUrl}
-                mediaType={mediaType}
-                alt={word}
-                onResolvedUrl={(resolved, mt) => {
-                  setMediaUrl(resolved);
-                  setMediaType(mt);
-                }}
-                className="max-h-32 w-auto rounded-lg border border-slate-200 object-contain"
-              />
-            ) : null}
+            <textarea
+              rows={2}
+              required
+              value={example}
+              onChange={(e) => setExample(e.target.value)}
+              placeholder="Câu ví dụ gốc ETS * (hoặc bấm ✨ Gợi ý câu ví dụ chuẩn)"
+              className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+            />
           </div>
+
+          <VocabMediaInputField
+            word={word}
+            mediaUrl={mediaUrl}
+            mediaType={mediaType}
+            onChangeMedia={(url, mt) => {
+              setMediaUrl(url);
+              setMediaType(mt);
+            }}
+          />
           <div className="grid grid-cols-2 gap-3">
             <input
               type="text"
@@ -2346,13 +2275,33 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
             />
           </div>
 
-          <textarea
-            rows={2}
-            value={libExample}
-            onChange={(e) => setLibExample(e.target.value)}
-            placeholder="Câu ví dụ chuẩn (tùy chọn)"
-            className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
-          />
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="text-xs font-semibold text-slate-700">
+                Câu ví dụ chuẩn
+              </label>
+              <ExampleLookupButton
+                word={libWord}
+                onApply={({ example: suggestedEx, ipa, partOfSpeech }) => {
+                  if (suggestedEx) setLibExample(suggestedEx);
+                  if (ipa) {
+                    setLibPos((prevPos) =>
+                      mergePosAndIpa(prevPos || partOfSpeech || '', ipa)
+                    );
+                  } else if (partOfSpeech && !libPos.trim()) {
+                    setLibPos(partOfSpeech);
+                  }
+                }}
+              />
+            </div>
+            <textarea
+              rows={2}
+              value={libExample}
+              onChange={(e) => setLibExample(e.target.value)}
+              placeholder="Câu ví dụ chuẩn (tùy chọn)"
+              className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+            />
+          </div>
 
           <input
             type="text"
@@ -2362,46 +2311,15 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
             className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg"
           />
 
-          <div className="space-y-1.5">
-            <label className="block text-xs font-medium text-slate-700">
-              Link Ảnh / GIF / Video minh họa
-            </label>
-            <div className="flex items-center gap-2">
-              <input
-                type="text"
-                value={libMediaUrl}
-                onChange={(e) => {
-                  const v = e.target.value;
-                  const norm = normalizeMediaUrl(v);
-                  setLibMediaUrl(norm.url || v);
-                  if (v.trim()) setLibMediaType(norm.type);
-                }}
-                placeholder="Dán link Ảnh / GIF / Video..."
-                className="flex-1 px-3 py-1.5 text-xs border border-slate-200 rounded-lg"
-              />
-              <select
-                value={libMediaType}
-                onChange={(e) => setLibMediaType(e.target.value as VocabMediaType)}
-                className="px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg bg-white"
-              >
-                <option value="image">Ảnh</option>
-                <option value="gif">GIF</option>
-                <option value="video">Video MP4</option>
-              </select>
-            </div>
-            {libMediaUrl.trim() ? (
-              <VocabMediaPreview
-                mediaUrl={libMediaUrl}
-                mediaType={libMediaType}
-                alt={libWord}
-                onResolvedUrl={(resolved, mt) => {
-                  setLibMediaUrl(resolved);
-                  setLibMediaType(mt);
-                }}
-                className="max-h-32 w-auto rounded-lg border border-slate-200 object-contain"
-              />
-            ) : null}
-          </div>
+          <VocabMediaInputField
+            word={libWord}
+            mediaUrl={libMediaUrl}
+            mediaType={libMediaType}
+            onChangeMedia={(url, mt) => {
+              setLibMediaUrl(url);
+              setLibMediaType(mt);
+            }}
+          />
 
           {editingLib ? (
             <label className="flex items-center gap-2.5 p-3 rounded-xl bg-blue-50/70 border border-blue-200 cursor-pointer text-xs text-blue-950 font-medium">
