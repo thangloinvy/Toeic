@@ -13,7 +13,12 @@ import {
   Sparkles,
   Volume2,
 } from 'lucide-react';
-import { dataService, loadStudentSession, saveStudentSession } from '../../services/dataService';
+import { dataService } from '../../services/dataService';
+import {
+  getSavedStudentSessionSync,
+  saveStudentSessionSync,
+  subscribeStudentSession,
+} from '../../utils/studentSessionStorage';
 import { VocabCardRecord } from '../../types';
 import {
   AUTO_SPEAK_FLIP_STORAGE_KEY,
@@ -54,6 +59,7 @@ interface StudentVocabPortalProps {
   onClearFocusWords?: () => void;
   onCardsChange?: (cards: VocabCardRecord[]) => void;
   onGoToExamPortal: () => void;
+  onGoToStudentHub?: () => void;
   onGoToTeacherPortal: () => void;
   onNotify?: (msg: string, type?: 'success' | 'info' | 'error') => void;
 }
@@ -70,12 +76,22 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
   onClearFocusWords,
   onCardsChange,
   onGoToExamPortal,
+  onGoToStudentHub,
   onGoToTeacherPortal,
   onNotify,
 }) => {
-  const [pin, setPin] = useState(embeddedPin);
-  const [loading, setLoading] = useState(false);
+  const [savedSession, setSavedSession] = useState(() =>
+    embedded || isPreviewMode ? null : getSavedStudentSessionSync()
+  );
+  const [pin, setPin] = useState(
+    () => embeddedPin || (isPreviewMode ? '' : getSavedStudentSessionSync()?.pin ?? '')
+  );
+  const [loading, setLoading] = useState(
+    () => !embedded && !embeddedStudent && Boolean(isPreviewMode || getSavedStudentSessionSync()?.pin)
+  );
   const [error, setError] = useState('');
+  const [restoreError, setRestoreError] = useState('');
+  const [reloadNonce, setReloadNonce] = useState(0);
   const [student, setStudent] = useState<{ id: string; name: string } | null>(embeddedStudent);
   const [allCards, setAllCards] = useState<VocabCardRecord[]>(
     () => (embeddedCards ?? []).filter((c) => (c.status ?? 'approved') === 'approved')
@@ -167,6 +183,16 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
     if (embeddedPin) setPin(embeddedPin);
   }, [embedded, embeddedStudent, embeddedCards, embeddedPendingCards, embeddedPin]);
 
+  useEffect(() => {
+    if (embedded || isPreviewMode) return;
+    return subscribeStudentSession((nextSess) => {
+      setSavedSession(nextSess);
+      if (nextSess?.pin) {
+        setPin(nextSess.pin);
+      }
+    });
+  }, [embedded, isPreviewMode]);
+
   // Auto-load khi ở chế độ Preview (giáo viên) hoặc đã có session PIN từ bài tập
   useEffect(() => {
     if (embedded) return;
@@ -174,6 +200,7 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
     if (isPreviewMode) {
       setLoading(true);
       setError('');
+      setRestoreError('');
       dataService
         .getTeacherVocabPreview(studentId)
         .then((payload) => {
@@ -196,9 +223,11 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
       };
     }
 
-    const session = loadStudentSession();
-    if (session && (!studentId || session.studentId === studentId)) {
+    const session = getSavedStudentSessionSync();
+    if (session?.pin) {
+      setSavedSession(session);
       setLoading(true);
+      setRestoreError('');
       setPin(session.pin);
       dataService
         .getStudentVocabDeck(session.pin, studentId ?? session.studentId)
@@ -209,17 +238,24 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
           setPendingCards(payload.pending_cards ?? []);
           setStudyMode('idle');
         })
-        .catch(() => {
-          // Session hết hạn hoặc PIN đổi -> hiện form nhập PIN bình thường
+        .catch((err) => {
+          if (!cancelled) {
+            // Giữ nguyên phiên Học sinh khi lỗi mạng; hiển thị nút Thử tải lại thay vì văng login
+            setRestoreError(
+              err instanceof Error ? err.message : 'Không thể tải Kho Từ vựng SRS.'
+            );
+          }
         })
         .finally(() => {
           if (!cancelled) setLoading(false);
         });
+    } else {
+      setLoading(false);
     }
     return () => {
       cancelled = true;
     };
-  }, [embedded, isPreviewMode, studentId]);
+  }, [embedded, isPreviewMode, studentId, reloadNonce]);
 
   const dueCards = useMemo(() => {
     const nowMs = Date.now();
@@ -260,7 +296,13 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
     setError('');
     try {
       const payload = await dataService.getStudentVocabDeck(pin.trim(), studentId);
-      saveStudentSession(payload.student.id, pin.trim());
+      const persisted = saveStudentSessionSync({
+        studentId: payload.student.id,
+        pin: pin.trim(),
+        name: payload.student.name,
+      });
+      if (persisted) setSavedSession(persisted);
+      setRestoreError('');
       setStudent(payload.student);
       setAllCards(payload.cards.filter((c) => (c.status ?? 'approved') === 'approved'));
       setPendingCards(payload.pending_cards ?? []);
@@ -436,6 +478,14 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [studyMode, flipped, grading, handleGrade]);
 
+  if (!student && loading) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6 text-sm text-slate-600">
+        Đang mở Kho Từ vựng SRS...
+      </div>
+    );
+  }
+
   if (!student) {
     return (
       <div className="min-h-screen bg-slate-50 flex flex-col justify-between p-4 sm:p-6">
@@ -452,10 +502,10 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
             </div>
             <button
               type="button"
-              onClick={onGoToExamPortal}
+              onClick={onGoToStudentHub ?? onGoToExamPortal}
               className="text-xs font-medium text-blue-600 hover:underline"
             >
-              ← Cổng Làm Bài
+              {onGoToStudentHub ? '← Cổng Học sinh' : '← Cổng Làm Bài'}
             </button>
           </div>
 
@@ -463,6 +513,33 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
             onSubmit={(e) => void handleLoadDeck(e)}
             className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs space-y-4"
           >
+            {savedSession?.pin && restoreError ? (
+              <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 space-y-2.5 text-xs">
+                <div className="font-bold text-amber-950">
+                  Không thể tải Kho Từ vựng ({savedSession.name || 'Học sinh'})
+                </div>
+                <p className="text-amber-900 leading-relaxed">{restoreError}</p>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setReloadNonce((n) => n + 1)}
+                    className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold"
+                  >
+                    Thử tải lại
+                  </button>
+                  {onGoToStudentHub ? (
+                    <button
+                      type="button"
+                      onClick={onGoToStudentHub}
+                      className="px-3 py-1.5 rounded-lg bg-white border border-amber-300 text-amber-950 font-semibold"
+                    >
+                      Về Cổng Học sinh
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            ) : null}
+
             <div>
               <h1 className="text-lg font-bold text-slate-900">Mở bộ Flashcard của em</h1>
               <p className="text-xs text-slate-500 mt-1">

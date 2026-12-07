@@ -42,20 +42,16 @@ export class StudentErrorBoundary extends React.Component<
     });
   }
 
+  private handleReloadKeepSession = (): void => {
+    if (typeof window !== 'undefined') {
+      window.location.reload();
+    }
+  };
+
   private handleResetSessionAndReload = (): void => {
     try {
       clearStudentSession();
       if (typeof window !== 'undefined') {
-        try {
-          window.localStorage.removeItem('toeic_student_session');
-        } catch {
-          // ignore
-        }
-        try {
-          window.sessionStorage.removeItem('toeic_student_session');
-        } catch {
-          // ignore
-        }
         window.location.reload();
       }
     } catch {
@@ -127,11 +123,11 @@ export class StudentErrorBoundary extends React.Component<
           <div className="flex flex-wrap items-center gap-2.5 pt-1">
             <button
               type="button"
-              onClick={this.handleResetSessionAndReload}
+              onClick={this.handleReloadKeepSession}
               className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-bold transition-colors"
             >
               <RefreshCw className="w-4 h-4" />
-              <span>Làm mới &amp; Đặt lại phiên đăng nhập</span>
+              <span>Tải lại trang (Giữ nguyên phiên)</span>
             </button>
 
             <button
@@ -143,13 +139,21 @@ export class StudentErrorBoundary extends React.Component<
               <span>Thử tải lại khung này</span>
             </button>
 
+            <button
+              type="button"
+              onClick={this.handleResetSessionAndReload}
+              className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl text-rose-700 hover:bg-rose-50 text-xs font-semibold transition-colors"
+            >
+              <span>Đăng xuất &amp; nhập lại PIN</span>
+            </button>
+
             {onGoHome ? (
               <button
                 type="button"
                 onClick={onGoHome}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-slate-600 hover:text-slate-900 text-xs font-semibold"
               >
-                Về Cổng Giáo viên →
+                ← Về Cổng Học sinh
               </button>
             ) : null}
           </div>

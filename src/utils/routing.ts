@@ -74,6 +74,7 @@ export function parseCurrentRoute(): ParsedRoute {
     return {
       portal: 'student',
       assignmentCode: decodeURIComponent(queryCode.trim()),
+      studentId: queryStudentId,
       isPreview,
     };
   }
@@ -83,6 +84,7 @@ export function parseCurrentRoute(): ParsedRoute {
     return {
       portal: 'student',
       assignmentCode: decodeURIComponent(hashMatch[1]),
+      studentId: queryStudentId,
       isPreview,
     };
   }
@@ -92,23 +94,33 @@ export function parseCurrentRoute(): ParsedRoute {
     return {
       portal: 'student',
       assignmentCode: decodeURIComponent(pathMatch[1]),
+      studentId: queryStudentId,
       isPreview,
     };
   }
 
   if (window.location.pathname.toLowerCase().endsWith('/exam')) {
-    return { portal: 'student', assignmentCode: '', isPreview };
+    return { portal: 'student', assignmentCode: '', studentId: queryStudentId, isPreview };
   }
 
   return { portal: 'teacher', assignmentCode: null, isPreview: false };
 }
 
-export function buildStudentExamLink(code: string, options?: { preview?: boolean }): string {
-  const previewSuffix = options?.preview ? '?mode=preview' : '';
+export function buildStudentExamLink(
+  code: string,
+  options?: { preview?: boolean; studentId?: string | null }
+): string {
+  const queryParts: string[] = [];
+  if (options?.preview) queryParts.push('mode=preview');
+  if (options?.preview && options?.studentId) {
+    queryParts.push(`studentId=${encodeURIComponent(options.studentId)}`);
+  }
+  const previewSuffix = queryParts.length > 0 ? `?${queryParts.join('&')}` : '';
   if (typeof window === 'undefined') return `/exam/${code}${previewSuffix}`;
   if (window.location.protocol === 'file:') {
     const base = window.location.href.split('?')[0].split('#')[0];
-    return `${base}?exam=${encodeURIComponent(code)}${options?.preview ? '&mode=preview' : ''}`;
+    const extra = queryParts.length > 0 ? `&${queryParts.join('&')}` : '';
+    return `${base}?exam=${encodeURIComponent(code)}${extra}`;
   }
   return `${window.location.origin}/exam/${encodeURIComponent(code)}${previewSuffix}`;
 }

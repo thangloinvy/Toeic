@@ -23,6 +23,7 @@ import {
   computeIeltsWritingOverallBand,
   createEmptyTelemetry,
 } from '../../utils/writingAntiCheat';
+import { getSavedStudentSessionSync } from '../../utils/studentSessionStorage';
 import { getSupabaseClient, isSupabaseConfigured } from '../supabaseClient';
 import {
   formatPermissionError,
@@ -456,10 +457,13 @@ export const writingService = {
     pinCode: string,
     options?: { isPreview?: boolean; studentId?: string | null }
   ): Promise<StudentWritingHubPayload> {
+    const effectivePin = options?.isPreview
+      ? pinCode.trim()
+      : pinCode.trim() || getSavedStudentSessionSync()?.pin || '';
     if (!isLiveSupabase()) {
       const { loadDemoSnapshot } = await import('../demoStore');
       const snap = loadDemoSnapshot();
-      const cleanPin = pinCode.trim().toUpperCase();
+      const cleanPin = effectivePin.toUpperCase();
       const stu =
         (options?.studentId
           ? snap.students.find((s) => s.id === options.studentId)
@@ -494,7 +498,7 @@ export const writingService = {
             p_student_id: options.studentId,
           })
         : await sb.rpc('get_student_writing_hub', {
-            p_pin_code: pinCode.trim(),
+            p_pin_code: effectivePin,
           });
 
     if (error) {
@@ -516,6 +520,9 @@ export const writingService = {
     taskId: string,
     options?: { isPreview?: boolean; studentId?: string | null }
   ): Promise<StudentWritingTaskDetailPayload> {
+    const effectivePin = options?.isPreview
+      ? pinCode.trim()
+      : pinCode.trim() || getSavedStudentSessionSync()?.pin || '';
     if (!isLiveSupabase()) {
       const task =
         SAMPLE_WRITING_TASKS.find((t) => t.id === taskId) ?? SAMPLE_WRITING_TASKS[0];
@@ -529,7 +536,7 @@ export const writingService = {
 
     const sb = getSupabaseClient()!;
     if (options?.isPreview && options.studentId) {
-      const hub = await this.getStudentWritingHub(pinCode, {
+      const hub = await this.getStudentWritingHub(effectivePin, {
         isPreview: true,
         studentId: options.studentId,
       });
@@ -546,7 +553,7 @@ export const writingService = {
     }
 
     const { data, error } = await sb.rpc('get_student_writing_task_detail', {
-      p_pin_code: pinCode.trim(),
+      p_pin_code: effectivePin,
       p_task_id: taskId,
     });
     if (error || !data) {
@@ -589,8 +596,10 @@ export const writingService = {
     }
 
     const sb = getSupabaseClient()!;
+    const effectivePin =
+      params.pinCode.trim() || getSavedStudentSessionSync()?.pin || '';
     const { data, error } = await sb.rpc('submit_student_writing_draft1', {
-      p_pin_code: params.pinCode.trim(),
+      p_pin_code: effectivePin,
       p_task_id: params.taskId,
       p_draft1_text: params.draft1Text,
       p_draft1_word_count: params.draft1WordCount,
@@ -630,8 +639,10 @@ export const writingService = {
     }
 
     const sb = getSupabaseClient()!;
+    const effectivePin =
+      params.pinCode.trim() || getSavedStudentSessionSync()?.pin || '';
     const { data, error } = await sb.rpc('submit_student_writing_rewrite', {
-      p_pin_code: params.pinCode.trim(),
+      p_pin_code: effectivePin,
       p_task_id: params.taskId,
       p_draft2_text: params.draft2Text,
       p_draft2_word_count: params.draft2WordCount,

@@ -131,68 +131,47 @@ import { assertNoBase64MediaUrl } from './audioUrlService';
 import { classTrackService } from './modules/classTrackService';
 import { setLocalReviewedAt } from './modules/inboxReviewService';
 import { HOMEWORK_REVIEWED_FALLBACK_NOTE } from '../utils/pendingGradingAuditor';
+import {
+  clearStudentSessionSync,
+  getSavedStudentSessionSync,
+  saveStudentSessionSync,
+} from '../utils/studentSessionStorage';
 import { getSupabaseClient, isSupabaseConfigured } from './supabaseClient';
 
 export function getExamDraftStorageKey(code: string): string {
   return `toeic_exam_draft_${code.trim().toUpperCase()}`;
 }
 
-const STUDENT_SESSION_KEY = 'toeic_student_session';
-
-export function saveStudentSession(studentId: string, pin: string): void {
-  if (typeof window === 'undefined') return;
-  const payload = JSON.stringify({ studentId, pin: pin.trim() });
-  try {
-    localStorage.setItem(STUDENT_SESSION_KEY, payload);
-  } catch {
-    // ignore
-  }
-  try {
-    sessionStorage.setItem(STUDENT_SESSION_KEY, payload);
-  } catch {
-    // ignore
-  }
+export function resolveEffectiveStudentPin(pin?: string | null): string {
+  const direct = String(pin ?? '').trim();
+  if (direct) return direct;
+  return getSavedStudentSessionSync()?.pin ?? '';
 }
 
-export function loadStudentSession(): { studentId: string; pin: string } | null {
-  if (typeof window === 'undefined') return null;
-  let raw: string | null = null;
-  try {
-    raw =
-      localStorage.getItem(STUDENT_SESSION_KEY) ??
-      sessionStorage.getItem(STUDENT_SESSION_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as { studentId?: unknown; pin?: unknown };
-    if (
-      typeof parsed?.studentId === 'string' &&
-      parsed.studentId.trim().length > 0 &&
-      typeof parsed?.pin === 'string' &&
-      parsed.pin.trim().length > 0
-    ) {
-      return { studentId: parsed.studentId.trim(), pin: parsed.pin.trim() };
-    }
-    clearStudentSession();
-    return null;
-  } catch {
-    if (raw !== null) {
-      clearStudentSession();
-    }
-    return null;
-  }
+export function saveStudentSession(
+  studentId: string,
+  pin: string,
+  meta?: { name?: string | null; teacherId?: string | null }
+): void {
+  saveStudentSessionSync({
+    studentId,
+    pin,
+    name: meta?.name,
+    teacherId: meta?.teacherId,
+  });
+}
+
+export function loadStudentSession(): {
+  studentId: string;
+  pin: string;
+  name?: string | null;
+  teacherId?: string | null;
+} | null {
+  return getSavedStudentSessionSync();
 }
 
 export function clearStudentSession(): void {
-  if (typeof window === 'undefined') return;
-  try {
-    localStorage.removeItem(STUDENT_SESSION_KEY);
-  } catch {
-    // ignore
-  }
-  try {
-    sessionStorage.removeItem(STUDENT_SESSION_KEY);
-  } catch {
-    // ignore
-  }
+  clearStudentSessionSync();
 }
 
 export function clearAssignmentBrowserDraft(code: string): boolean {
@@ -2979,12 +2958,13 @@ export const dataService = {
     studentNote?: string;
     sourceLabel?: string;
   }): Promise<StudentVocabRequestResult> {
+    const effectivePin = resolveEffectiveStudentPin(params.pin);
     if (!useLiveSupabase()) {
-      return demoStudentRequestVocabCard(params);
+      return demoStudentRequestVocabCard({ ...params, pin: effectivePin });
     }
     const sb = getSupabaseClient()!;
     const { data, error } = await sb.rpc('student_add_vocab_card', {
-      p_pin: params.pin.trim(),
+      p_pin: effectivePin,
       p_word: params.word.trim(),
       p_example_sentence: params.exampleSentence?.trim() ?? '',
       p_student_note: params.studentNote?.trim() ?? '',
@@ -3384,13 +3364,14 @@ export const dataService = {
   },
 
   async startStudentExam(code: string, pin: string): Promise<StudentExamStartPayload> {
+    const effectivePin = resolveEffectiveStudentPin(pin);
     if (!useLiveSupabase()) {
-      return demoStartStudentExam(code, pin);
+      return demoStartStudentExam(code, effectivePin);
     }
     const sb = getSupabaseClient()!;
     const { data, error } = await sb.rpc('start_student_exam', {
       p_code: code,
-      p_pin: pin,
+      p_pin: effectivePin,
     });
     if (error) throw new Error(error.message);
     return data as StudentExamStartPayload;
@@ -3455,13 +3436,14 @@ export const dataService = {
     answers: StudentAnswerSubmitItem[];
     autoAnalysis?: AutoTagAnalysisSubmitItem[];
   }): Promise<StudentSubmissionResult> {
+    const effectivePin = resolveEffectiveStudentPin(params.pin);
     if (!useLiveSupabase()) {
-      return demoSubmitStudentExam(params);
+      return demoSubmitStudentExam({ ...params, pin: effectivePin });
     }
     const sb = getSupabaseClient()!;
     let { data, error } = await sb.rpc('submit_student_exam', {
       p_code: params.code,
-      p_pin: params.pin,
+      p_pin: effectivePin,
       p_started_at: params.startedAt,
       p_total_seconds: params.totalSeconds,
       p_tab_switch_count: params.tabSwitchCount,
@@ -3472,7 +3454,7 @@ export const dataService = {
     if (error && isMissingRpcError(error.message)) {
       const retry = await sb.rpc('submit_student_exam', {
         p_code: params.code,
-        p_pin: params.pin,
+        p_pin: effectivePin,
         p_started_at: params.startedAt,
         p_total_seconds: params.totalSeconds,
         p_tab_switch_count: params.tabSwitchCount,
@@ -3490,8 +3472,9 @@ export const dataService = {
     pin: string,
     options?: { isPreview?: boolean; studentId?: string | null }
   ): Promise<StudentWeaknessProfilePayload> {
+    const effectivePin = options?.isPreview ? pin : resolveEffectiveStudentPin(pin);
     if (!useLiveSupabase()) {
-      return demoGetStudentWeaknessProfile(pin, options);
+      return demoGetStudentWeaknessProfile(effectivePin, options);
     }
     const sb = getSupabaseClient()!;
 
@@ -3646,7 +3629,7 @@ export const dataService = {
     }
 
     const { data, error } = await sb.rpc('get_student_weakness_profile', {
-      p_pin: pin.trim(),
+      p_pin: effectivePin,
     });
     if (error) {
       if (isMissingRpcError(error.message)) {
@@ -3669,12 +3652,13 @@ export const dataService = {
     self_practice_correct_count: number;
     consecutive_correct_count?: number;
   }> {
+    const effectivePin = resolveEffectiveStudentPin(pin);
     if (!useLiveSupabase()) {
-      return demoRecordSelfPracticeAttempt(pin, errorBankId, isCorrect);
+      return demoRecordSelfPracticeAttempt(effectivePin, errorBankId, isCorrect);
     }
     const sb = getSupabaseClient()!;
     const { data, error } = await sb.rpc('record_self_practice_attempt', {
-      p_pin: pin.trim(),
+      p_pin: effectivePin,
       p_error_bank_id: errorBankId,
       p_is_correct: isCorrect,
     });
@@ -3691,12 +3675,13 @@ export const dataService = {
     pin: string,
     studentId?: string | null
   ): Promise<StudentVocabDeckPayload> {
+    const effectivePin = resolveEffectiveStudentPin(pin);
     if (!useLiveSupabase()) {
-      return demoGetStudentVocabDeck(pin, studentId);
+      return demoGetStudentVocabDeck(effectivePin, studentId);
     }
     const sb = getSupabaseClient()!;
     const { data, error } = await sb.rpc('get_student_vocab_deck', {
-      p_pin: pin,
+      p_pin: effectivePin,
       p_student_id: studentId ?? null,
     });
     if (error) throw new Error(error.message);
@@ -3709,13 +3694,14 @@ export const dataService = {
     masteryLevel: number,
     nextReviewAt: string
   ): Promise<VocabCardRecord> {
+    const effectivePin = resolveEffectiveStudentPin(pin);
     if (!useLiveSupabase()) {
-      return demoGradeStudentVocabCard(cardId, pin, masteryLevel, nextReviewAt);
+      return demoGradeStudentVocabCard(cardId, effectivePin, masteryLevel, nextReviewAt);
     }
     const sb = getSupabaseClient()!;
     const { data, error } = await sb.rpc('grade_student_vocab_card', {
       p_card_id: cardId,
-      p_pin: pin,
+      p_pin: effectivePin,
       p_mastery_level: masteryLevel,
       p_next_review_at: nextReviewAt,
     });
@@ -3959,12 +3945,13 @@ export const dataService = {
     accuracy: number | null;
     missedWords: string[];
   }): Promise<VocabGameSessionRecord> {
+    const effectivePin = resolveEffectiveStudentPin(params.pin);
     if (!useLiveSupabase()) {
-      return demoSaveVocabGameSession(params);
+      return demoSaveVocabGameSession({ ...params, pin: effectivePin });
     }
     const sb = getSupabaseClient()!;
     const { data, error } = await sb.rpc('save_vocab_game_session', {
-      p_pin: params.pin.trim(),
+      p_pin: effectivePin,
       p_game_type: params.gameType,
       p_score: Math.max(0, Math.round(params.score)),
       p_duration_seconds: Math.max(0, Math.round(params.durationSeconds)),
@@ -4114,9 +4101,10 @@ export const dataService = {
     pin: string,
     options?: { isPreview?: boolean; studentId?: string | null }
   ): Promise<StudentReadingBookSummary[]> {
+    const effectivePin = options?.isPreview ? pin : resolveEffectiveStudentPin(pin);
     if (!useLiveSupabase()) {
       return demoGetStudentReadingBooks(
-        pin,
+        effectivePin,
         options?.isPreview ? options.studentId ?? '__first__' : null
       );
     }
@@ -4146,7 +4134,7 @@ export const dataService = {
     }
 
     const { data, error } = await sb.rpc('get_student_reading_books', {
-      p_pin: pin.trim(),
+      p_pin: effectivePin,
     });
     if (error) {
       if (isMissingRpcError(error.message)) {
@@ -4171,7 +4159,7 @@ export const dataService = {
     const detailResults = await Promise.allSettled(
       booksToInspect.map((b) =>
         sb.rpc('get_reading_book_detail', {
-          p_pin: pin.trim(),
+          p_pin: effectivePin,
           p_book_id: b.book.id,
         })
       )
@@ -4246,8 +4234,9 @@ export const dataService = {
     bookId: string,
     options?: { isPreview?: boolean; studentId?: string | null }
   ): Promise<StudentReadingBookDetailPayload> {
+    const effectivePin = options?.isPreview ? pin : resolveEffectiveStudentPin(pin);
     if (!useLiveSupabase()) {
-      return demoGetReadingBookDetail(pin, bookId, {
+      return demoGetReadingBookDetail(effectivePin, bookId, {
         isTeacherPreview: options?.isPreview,
         studentId: options?.studentId,
       });
@@ -4297,7 +4286,7 @@ export const dataService = {
     }
 
     const { data, error } = await sb.rpc('get_reading_book_detail', {
-      p_pin: pin.trim(),
+      p_pin: effectivePin,
       p_book_id: bookId,
     });
     if (error) throw new Error(error.message);
@@ -4312,12 +4301,13 @@ export const dataService = {
     status: 'in_progress' | 'submitted';
     timeSpentSeconds: number;
   }): Promise<ReadingSubmissionRecord> {
+    const effectivePin = resolveEffectiveStudentPin(params.pin);
     if (!useLiveSupabase()) {
-      return demoSaveStudentReadingSection(params);
+      return demoSaveStudentReadingSection({ ...params, pin: effectivePin });
     }
     const sb = getSupabaseClient()!;
     const { data, error } = await sb.rpc('save_student_reading_section', {
-      p_pin: params.pin.trim(),
+      p_pin: effectivePin,
       p_book_id: params.bookId,
       p_section_id: params.sectionId,
       p_answers: params.answers,
@@ -4338,12 +4328,13 @@ export const dataService = {
     exampleSentence?: string;
     sourceLabel?: string;
   }): Promise<VocabCardRecord> {
+    const effectivePin = resolveEffectiveStudentPin(params.pin);
     if (!useLiveSupabase()) {
-      return demoAddStudentVocabByPin(params);
+      return demoAddStudentVocabByPin({ ...params, pin: effectivePin });
     }
     const sb = getSupabaseClient()!;
     const { data, error } = await sb.rpc('add_student_vocab_by_pin', {
-      p_pin: params.pin.trim(),
+      p_pin: effectivePin,
       p_word: params.word.trim(),
       p_toeic_meaning: params.toeicMeaning.trim(),
       p_common_trap_meaning: params.commonTrapMeaning?.trim() ?? '',
@@ -4974,12 +4965,12 @@ export const dataService = {
     pin: string,
     options?: { studentId?: string | null; isPreview?: boolean }
   ): Promise<ProgressCalculationResult | null> {
+    const trimmedPin = options?.isPreview ? pin.trim() : resolveEffectiveStudentPin(pin);
     if (!useLiveSupabase()) {
-      return demoGetStudentProgressByPin(pin, options?.studentId);
+      return demoGetStudentProgressByPin(trimmedPin, options?.studentId);
     }
 
     const sb = getSupabaseClient()!;
-    const trimmedPin = pin.trim();
 
     // Preview mode vẫn giữ nguyên Zero-Write — chỉ đọc qua RPC (hoặc fallback từ workspace của giáo viên)
     if (trimmedPin) {

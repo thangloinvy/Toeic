@@ -18,6 +18,7 @@ import {
   computeIeltsSpeakingOverallBand,
   detectSpeakingSourceType,
 } from '../../utils/speakingMediaResolver';
+import { getSavedStudentSessionSync } from '../../utils/studentSessionStorage';
 import { getSupabaseClient, isSupabaseConfigured } from '../supabaseClient';
 import {
   formatPermissionError,
@@ -567,10 +568,13 @@ export const speakingService = {
     pinCode: string,
     options?: { isPreview?: boolean; studentId?: string | null }
   ): Promise<StudentSpeakingHubPayload> {
+    const effectivePin = options?.isPreview
+      ? pinCode.trim()
+      : pinCode.trim() || getSavedStudentSessionSync()?.pin || '';
     if (!isLiveSupabase()) {
       const { loadDemoSnapshot } = await import('../demoStore');
       const snap = loadDemoSnapshot();
-      const cleanPin = pinCode.trim().toUpperCase();
+      const cleanPin = effectivePin.toUpperCase();
       const stu =
         (options?.studentId
           ? snap.students.find((s) => s.id === options.studentId)
@@ -611,7 +615,7 @@ export const speakingService = {
     }
 
     const { data, error } = await sb.rpc('get_student_speaking_hub', {
-      p_pin_code: pinCode.trim(),
+      p_pin_code: effectivePin,
     });
     if (error || !data) {
       throw new Error(
@@ -626,6 +630,9 @@ export const speakingService = {
     taskId: string,
     options?: { isPreview?: boolean; studentId?: string | null }
   ): Promise<StudentSpeakingTaskDetailPayload> {
+    const effectivePin = options?.isPreview
+      ? pinCode.trim()
+      : pinCode.trim() || getSavedStudentSessionSync()?.pin || '';
     if (!isLiveSupabase()) {
       const task =
         SAMPLE_SPEAKING_TASKS.find((t) => t.id === taskId) ??
@@ -639,7 +646,7 @@ export const speakingService = {
 
     const sb = getSupabaseClient()!;
     if (options?.isPreview && options.studentId) {
-      const hub = await this.getStudentSpeakingHub(pinCode, {
+      const hub = await this.getStudentSpeakingHub(effectivePin, {
         isPreview: true,
         studentId: options.studentId,
       });
@@ -655,7 +662,7 @@ export const speakingService = {
     }
 
     const { data, error } = await sb.rpc('get_student_speaking_task_detail', {
-      p_pin_code: pinCode.trim(),
+      p_pin_code: effectivePin,
       p_task_id: taskId,
     });
     if (error || !data) {
@@ -719,8 +726,10 @@ export const speakingService = {
     }
 
     const sb = getSupabaseClient()!;
+    const effectivePin =
+      params.pinCode.trim() || getSavedStudentSessionSync()?.pin || '';
     const { data, error } = await sb.rpc('submit_student_speaking_link', {
-      p_pin_code: params.pinCode.trim(),
+      p_pin_code: effectivePin,
       p_task_id: params.taskId,
       p_recording_url: cleanUrl,
       p_source_type: resolvedSource,

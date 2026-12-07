@@ -27,9 +27,12 @@ import {
 import {
   dataService,
   getExamDraftStorageKey,
-  loadStudentSession,
-  saveStudentSession,
 } from '../../services/dataService';
+import {
+  getSavedStudentSessionSync,
+  saveStudentSessionSync,
+  subscribeStudentSession,
+} from '../../utils/studentSessionStorage';
 import { loadDemoSnapshot } from '../../services/demoStore';
 import {
   AnswerOption,
@@ -256,9 +259,18 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
     );
   };
 
-  const [pin, setPin] = useState('');
+  const [savedSession, setSavedSession] = useState(() =>
+    isPreviewMode ? null : getSavedStudentSessionSync()
+  );
+  const [pin, setPin] = useState(() =>
+    isPreviewMode ? '' : getSavedStudentSessionSync()?.pin ?? ''
+  );
+  const pinRef = useRef(pin);
+  pinRef.current = pin;
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState('');
+  const [autoStartError, setAutoStartError] = useState('');
+  const [reloadNonce, setReloadNonce] = useState(0);
 
   const [phase, setPhase] = useState<'pin' | 'ready' | 'taking' | 'submitted'>('pin');
   const [examPayload, setExamPayload] = useState<StudentExamStartPayload | null>(null);
@@ -504,16 +516,36 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
     setPreviewResetKey((k) => k + 1);
   };
 
+  // Sync student session across browser tabs & routes
+  useEffect(() => {
+    if (isPreviewMode) return;
+    return subscribeStudentSession((nextSess) => {
+      setSavedSession(nextSess);
+      if (nextSess?.pin) {
+        setPin(nextSess.pin);
+      }
+    });
+  }, [isPreviewMode]);
+
   // Fetch public info (or auto-enter Teacher Preview bypassing PIN & localStorage)
   useEffect(() => {
     if (!activeCode) {
       setPublicInfo(null);
+      setLoadingInfo(false);
+      setExamPayload(null);
+      setSubmitResult(null);
+      setAutoStartError('');
+      setPhase('pin');
       return;
     }
     let cancelled = false;
     setLoadingInfo(true);
     setInfoError('');
     setStartError('');
+    setAutoStartError('');
+    setExamPayload(null);
+    setSubmitResult(null);
+    setPhase('pin');
 
     if (isPreviewMode) {
       dataService
@@ -580,15 +612,20 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
         }
 
         // Tự động bỏ qua bước nhập lại mã PIN nếu học sinh đã đăng nhập Cổng Học sinh (/student)
-        const hubSession = loadStudentSession();
-        const sessionPin = hubSession?.pin?.trim() || '';
+        const hubSession = getSavedStudentSessionSync();
+        const sessionPin = hubSession?.pin?.trim() || detectedPin || pinRef.current.trim();
         if (sessionPin && (info.status ?? 'published') === 'published') {
           setPin(sessionPin);
           try {
             const payload = await dataService.startStudentExam(activeCode, sessionPin);
             if (cancelled) return;
             setExamPayload(payload);
-            saveStudentSession(payload.student.id, sessionPin);
+            const persisted = saveStudentSessionSync({
+              studentId: payload.student.id,
+              pin: sessionPin,
+              name: payload.student.name,
+            });
+            if (persisted) setSavedSession(persisted);
 
             let matchedDraft: ExamDraftState | null = null;
             const rawDraft = localStorage.getItem(draftKey(payload.assignment.code));
@@ -606,10 +643,18 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
             setPendingDraftState(matchedDraft);
             setHasSavedDraft(Boolean(matchedDraft));
             setSpeakerTested(false);
+            setAutoStartError('');
             // KHÓA ĐỒNG HỒ: Dừng ở màn hình Chuẩn bị ('ready'), chưa bắt đầu tính giờ!
             setPhase('ready');
-          } catch {
-            // Nếu mã PIN phiên cũ không thuộc bài tập này -> hiện màn hình nhập PIN bình thường
+          } catch (startErr) {
+            if (!cancelled) {
+              // Giữ nguyên phiên Học sinh khi lỗi mạng / chưa khớp quyền, hiển thị Thử tải lại thay vì đá văng
+              setAutoStartError(
+                startErr instanceof Error
+                  ? startErr.message
+                  : 'Không thể tự động tải đề bài. Em hãy bấm Thử tải lại nhé.'
+              );
+            }
           }
         }
       })
@@ -625,7 +670,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [activeCode, isPreviewMode]);
+  }, [activeCode, isPreviewMode, reloadNonce]);
 
   const displayUnits = useMemo(
     () => (examPayload ? groupQuestionsForDisplay(examPayload.questions) : []),
@@ -746,7 +791,12 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
     try {
       const payload = await dataService.startStudentExam(activeCode, pin.trim());
       setExamPayload(payload);
-      saveStudentSession(payload.student.id, pin.trim());
+      const persisted = saveStudentSessionSync({
+        studentId: payload.student.id,
+        pin: pin.trim(),
+        name: payload.student.name,
+      });
+      if (persisted) setSavedSession(persisted);
 
       // Check saved draft for this assignment + PIN without starting clocks yet
       let matchedDraft: ExamDraftState | null = null;
@@ -1000,9 +1050,17 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
       };
 
       localStorage.removeItem(draftKey(examPayload.assignment.code));
-      saveStudentSession(examPayload.student.id, pin.trim());
+      const effectivePin =
+        pin.trim() || getSavedStudentSessionSync()?.pin || '';
+      if (effectivePin) {
+        saveStudentSessionSync({
+          studentId: examPayload.student.id,
+          pin: effectivePin,
+          name: examPayload.student.name,
+        });
+      }
       void dataService
-        .getStudentVocabDeck(pin.trim(), examPayload.student.id)
+        .getStudentVocabDeck(effectivePin, examPayload.student.id)
         .then((deck) => {
           const nowMs = Date.now();
           const due = deck.cards.filter(
@@ -1204,6 +1262,33 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                 {hasSavedDraft ? (
                   <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 text-xs text-blue-900">
                     Tìm thấy bài làm đang dở trên máy này. Nhập mã PIN để khôi phục và làm tiếp.
+                  </div>
+                ) : null}
+
+                {savedSession?.pin && autoStartError ? (
+                  <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 space-y-2.5 text-xs">
+                    <div className="font-bold text-amber-950">
+                      Không thể tự mở đề bằng phiên hiện tại ({savedSession.name || 'Học sinh'})
+                    </div>
+                    <p className="text-amber-900 leading-relaxed">{autoStartError}</p>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setReloadNonce((n) => n + 1)}
+                        className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold"
+                      >
+                        Thử tải lại đề
+                      </button>
+                      {onGoToStudentHub ? (
+                        <button
+                          type="button"
+                          onClick={onGoToStudentHub}
+                          className="px-3 py-1.5 rounded-lg bg-white border border-amber-300 text-amber-950 font-semibold"
+                        >
+                          Về Cổng Học sinh
+                        </button>
+                      ) : null}
+                    </div>
                   </div>
                 ) : null}
 
@@ -1851,17 +1936,29 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                 </button>
               ) : null}
               {isPreviewMode ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    resetInMemoryExamState();
-                    setPhase('taking');
-                  }}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-amber-900 bg-amber-100 border border-amber-300 rounded-lg hover:bg-amber-200"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>Làm lại từ đầu (Preview)</span>
-                </button>
+                <>
+                  {onGoToStudentHub ? (
+                    <button
+                      type="button"
+                      onClick={onGoToStudentHub}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700"
+                    >
+                      <ArrowLeft className="w-3.5 h-3.5" />
+                      <span>Về Cổng Học sinh</span>
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      resetInMemoryExamState();
+                      setPhase('taking');
+                    }}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-amber-900 bg-amber-100 border border-amber-300 rounded-lg hover:bg-amber-200"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Làm lại từ đầu (Preview)</span>
+                  </button>
+                </>
               ) : (
                 <>
                   {onGoToStudentHub ? (
@@ -1877,9 +1974,13 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                   <button
                     type="button"
                     onClick={() => {
-                      setPhase('pin');
-                      setPin('');
-                      setSubmitResult(null);
+                      if (onGoToStudentHub) {
+                        onGoToStudentHub();
+                      } else {
+                        setPhase('pin');
+                        setSubmitResult(null);
+                        onSelectAssignmentCode('');
+                      }
                     }}
                     className="px-4 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50"
                   >
@@ -2026,7 +2127,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
           <StudentProposeVocabModal
             open={Boolean(studentProposeDraft)}
             draft={studentProposeDraft}
-            pin={pin || loadStudentSession()?.pin || ''}
+            pin={pin || getSavedStudentSessionSync()?.pin || ''}
             defaultSourceLabel={
               examPayload?.assignment.title || activeCode || 'Bài tập TOEIC'
             }
@@ -2821,6 +2922,17 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                       : 'Xuất bản & Copy Link Học sinh'}
                 </span>
               </button>
+
+              {onGoToStudentHub ? (
+                <button
+                  type="button"
+                  onClick={onGoToStudentHub}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold bg-white/85 text-slate-950 rounded-lg hover:bg-white border border-amber-700/20"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>Về Cổng Học sinh</span>
+                </button>
+              ) : null}
 
               <button
                 type="button"

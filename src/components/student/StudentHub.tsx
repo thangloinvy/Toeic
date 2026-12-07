@@ -33,9 +33,12 @@ import {
   clearStudentSession,
   dataService,
   getExamDraftStorageKey,
-  loadStudentSession,
-  saveStudentSession,
 } from '../../services/dataService';
+import {
+  getSavedStudentSessionSync,
+  saveStudentSessionSync,
+  subscribeStudentSession,
+} from '../../utils/studentSessionStorage';
 import { writingService } from '../../services/modules/writingService';
 import { structureClinicService } from '../../services/modules/structureClinicService';
 import { speakingService } from '../../services/modules/speakingService';
@@ -322,7 +325,10 @@ interface StudentHubProps {
   studentId?: string | null;
   bookId?: string | null;
   isPreviewMode?: boolean;
-  onOpenExam: (code: string, options?: { preview?: boolean }) => void;
+  onOpenExam: (
+    code: string,
+    options?: { preview?: boolean; studentId?: string | null }
+  ) => void;
   onGoToTeacherPortal: () => void;
   onNotify?: (msg: string, type?: 'success' | 'info' | 'error') => void;
 }
@@ -366,10 +372,20 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   onGoToTeacherPortal,
   onNotify,
 }) => {
-  const [pinInput, setPinInput] = useState('');
-  const [activePin, setActivePin] = useState('');
-  const [loading, setLoading] = useState(true);
+  const [savedSession, setSavedSession] = useState(() =>
+    isPreviewMode ? null : getSavedStudentSessionSync()
+  );
+  const [pinInput, setPinInput] = useState(() =>
+    isPreviewMode ? '' : getSavedStudentSessionSync()?.pin ?? ''
+  );
+  const [activePin, setActivePin] = useState(() =>
+    isPreviewMode ? '' : getSavedStudentSessionSync()?.pin ?? ''
+  );
+  const [loading, setLoading] = useState(() =>
+    Boolean(isPreviewMode || getSavedStudentSessionSync()?.pin)
+  );
   const [loginError, setLoginError] = useState('');
+  const [restoreError, setRestoreError] = useState('');
   const [hubData, setHubData] = useState<StudentHubPayload | null>(null);
 
   const [activeTab, setActiveTab] = useState<StudentHubTabId>(
@@ -661,16 +677,27 @@ export const StudentHub: React.FC<StudentHubProps> = ({
           classes: Array.isArray(data.classes) ? data.classes : [],
         });
         setActivePin(clean);
-        saveStudentSession(data.student.id, clean);
+        setRestoreError('');
+        setLoginError('');
+        const savedMeta = saveStudentSessionSync({
+          studentId: data.student.id,
+          pin: clean,
+          name: data.student.name,
+          teacherId:
+            (data.student as { teacher_id?: string | null }).teacher_id ?? null,
+        });
+        setSavedSession(savedMeta);
         void loadWeaknessProfile(clean, data.student.id);
         void loadUnifiedExtras(clean, data.student.id);
         void loadMilestoneProgress(clean, data.student.id);
       } catch (err) {
-        clearStudentSession();
-        if (!silent) {
-          setLoginError(
-            err instanceof Error ? err.message : 'Mã PIN không chính xác.'
-          );
+        const msg = err instanceof Error ? err.message : 'Mã PIN không chính xác.';
+        // TUYỆT ĐỐI KHÔNG gọi clearStudentSession() khi lỗi mạng / timeout!
+        // Phiên Học sinh chỉ được xóa duy nhất khi người dùng bấm nút Đăng xuất.
+        if (silent || Boolean(getSavedStudentSessionSync()?.pin)) {
+          setRestoreError(msg);
+        } else {
+          setLoginError(msg);
         }
       } finally {
         setLoading(false);
@@ -678,6 +705,22 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     },
     [loadWeaknessProfile, loadUnifiedExtras, loadMilestoneProgress]
   );
+
+  useEffect(() => {
+    if (isPreviewMode) return;
+    return subscribeStudentSession((nextSess) => {
+      setSavedSession(nextSess);
+      if (!nextSess) {
+        setHubData(null);
+        setActivePin('');
+        setPinInput('');
+        setRestoreError('');
+        return;
+      }
+      setActivePin(nextSess.pin);
+      setPinInput(nextSess.pin);
+    });
+  }, [isPreviewMode]);
 
   useEffect(() => {
     if (!hubData || activeTab !== 'assignments') return;
@@ -690,9 +733,11 @@ export const StudentHub: React.FC<StudentHubProps> = ({
       void fetchPreviewHub();
       return;
     }
-    const saved = loadStudentSession();
+    const saved = getSavedStudentSessionSync();
     if (saved?.pin) {
+      setSavedSession(saved);
       setPinInput(saved.pin);
+      setActivePin(saved.pin);
       void loginWithPin(saved.pin, true);
     } else {
       setLoading(false);
@@ -704,10 +749,13 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     if (!loading || hubData) return;
     const timer = window.setTimeout(() => {
       setLoading(false);
-      setLoginError((prev) =>
-        prev ||
-        'Kết nối tải Cổng Học sinh mất quá nhiều thời gian (>10 giây). Em hãy thử nhập lại mã PIN hoặc làm mới trang nhé.'
-      );
+      const msg =
+        'Kết nối tải Cổng Học sinh mất quá nhiều thời gian (>10 giây). Em hãy bấm Thử tải lại để tiếp tục nhé.';
+      if (getSavedStudentSessionSync()?.pin) {
+        setRestoreError((prev) => prev || msg);
+      } else {
+        setLoginError((prev) => prev || msg);
+      }
     }, 10_000);
     return () => window.clearTimeout(timer);
   }, [loading, hubData]);
@@ -719,11 +767,13 @@ export const StudentHub: React.FC<StudentHubProps> = ({
 
   const handleLogout = () => {
     clearStudentSession();
+    setSavedSession(null);
     setHubData(null);
     setProgressResult(null);
     setActivePin('');
     setPinInput('');
     setLoginError('');
+    setRestoreError('');
     onNotify?.('Đã đăng xuất khỏi Cổng Học sinh.', 'info');
   };
 
@@ -803,13 +853,16 @@ export const StudentHub: React.FC<StudentHubProps> = ({
             a.latest_submission?.id === notif.source_id
         );
         if (matchedAsg) {
-          onOpenExam(matchedAsg.code, { preview: isPreviewMode });
+          onOpenExam(matchedAsg.code, {
+            preview: isPreviewMode,
+            studentId: hubData?.student.id ?? studentId ?? null,
+          });
           return;
         }
       }
       setActiveTab('assignments');
     },
-    [errorRedos, publishedAssignments, onOpenExam, isPreviewMode]
+    [errorRedos, publishedAssignments, onOpenExam, isPreviewMode, hubData?.student.id, studentId]
   );
 
   const enrolledClassIdSet = useMemo(
@@ -1841,71 +1894,91 @@ export const StudentHub: React.FC<StudentHubProps> = ({
               </div>
             ) : null}
 
-            <div>
-              <h1 className="text-lg font-bold text-slate-900">
-                Đăng nhập bằng Mã PIN
-              </h1>
-              <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                Chỉ cần nhập mã PIN 4 số do giáo viên cấp 1 lần — trình duyệt sẽ tự lưu để lần sau vào thẳng không cần gõ lại.
-              </p>
-            </div>
-
-            {!isPreviewMode && loginError ? (
-              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-800 space-y-1.5">
-                <div>{loginError}</div>
-                <button
-                  type="button"
-                  onClick={handleLogout}
-                  className="text-[11px] font-bold text-rose-900 underline"
-                >
-                  Xóa phiên cũ &amp; Nhập lại mã PIN khác
-                </button>
-              </div>
-            ) : null}
-
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                Mã PIN học sinh
-              </label>
-              <div className="relative">
-                <KeyRound className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                <input
-                  type="password"
-                  inputMode="numeric"
-                  maxLength={8}
-                  value={pinInput}
-                  onChange={(e) => setPinInput(e.target.value)}
-                  placeholder="••••"
-                  autoFocus
-                  required
-                  className="w-full pl-10 pr-4 py-3 text-lg tracking-[0.35em] font-extrabold border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                />
-              </div>
-
-              {!dataService.isLiveSupabase() ? (
-                <div className="flex items-center justify-between mt-2">
-                  <span className="text-[11px] text-slate-500">
-                    Mã PIN Demo (Minh Khôi): <b>4601</b>
-                  </span>
+            {!isPreviewMode && savedSession?.pin && restoreError ? (
+              <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 space-y-3">
+                <div className="text-xs font-bold text-amber-950">
+                  Phiên đăng nhập của em ({savedSession.name || 'Học sinh'}) vẫn được giữ an toàn
+                </div>
+                <p className="text-xs text-amber-900 leading-relaxed">{restoreError}</p>
+                <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
-                    onClick={() => setPinInput('4601')}
-                    className="text-[11px] font-bold text-indigo-600 hover:underline"
+                    onClick={() => void loginWithPin(savedSession.pin, true)}
+                    className="px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold"
                   >
-                    Điền nhanh 4601
+                    Thử tải lại dữ liệu
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    className="px-3 py-2 rounded-lg bg-white border border-amber-300 text-amber-950 text-xs font-semibold"
+                  >
+                    Đăng xuất tài khoản khác
                   </button>
                 </div>
-              ) : null}
-            </div>
+              </div>
+            ) : (
+              <>
+                <div>
+                  <h1 className="text-lg font-bold text-slate-900">
+                    Đăng nhập bằng Mã PIN
+                  </h1>
+                  <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+                    Chỉ cần nhập mã PIN 4 số do giáo viên cấp 1 lần — trình duyệt sẽ tự lưu để lần sau vào thẳng không cần gõ lại.
+                  </p>
+                </div>
 
-            <button
-              type="submit"
-              disabled={loading || !pinInput.trim()}
-              className="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-sm font-bold text-white inline-flex items-center justify-center gap-1.5 transition-colors"
-            >
-              <span>{loading ? 'Đang đăng nhập...' : 'Vào Cổng Học sinh'}</span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
+                {!isPreviewMode && loginError ? (
+                  <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-800 space-y-1.5">
+                    <div>{loginError}</div>
+                  </div>
+                ) : null}
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                    Mã PIN học sinh
+                  </label>
+                  <div className="relative">
+                    <KeyRound className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="password"
+                      inputMode="numeric"
+                      maxLength={8}
+                      value={pinInput}
+                      onChange={(e) => setPinInput(e.target.value)}
+                      placeholder="••••"
+                      autoFocus
+                      required
+                      className="w-full pl-10 pr-4 py-3 text-lg tracking-[0.35em] font-extrabold border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                  </div>
+
+                  {!dataService.isLiveSupabase() ? (
+                    <div className="flex items-center justify-between mt-2">
+                      <span className="text-[11px] text-slate-500">
+                        Mã PIN Demo (Minh Khôi): <b>4601</b>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setPinInput('4601')}
+                        className="text-[11px] font-bold text-indigo-600 hover:underline"
+                      >
+                        Điền nhanh 4601
+                      </button>
+                    </div>
+                  ) : null}
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={loading || !pinInput.trim()}
+                  className="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-sm font-bold text-white inline-flex items-center justify-center gap-1.5 transition-colors"
+                >
+                  <span>{loading ? 'Đang đăng nhập...' : 'Vào Cổng Học sinh'}</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </>
+            )}
           </form>
         </div>
 

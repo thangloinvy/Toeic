@@ -11,6 +11,7 @@ import type {
 } from '../../types';
 import { SEED_IN_THE_BEST_INTERESTS_OF } from '../../data/structureClinicSeeds';
 import { buildStudentHubLink } from '../../utils/routing';
+import { getSavedStudentSessionSync } from '../../utils/studentSessionStorage';
 import { loadDemoSnapshot } from '../demoStore';
 import { getSupabaseClient, isSupabaseConfigured } from '../supabaseClient';
 import {
@@ -274,9 +275,12 @@ export const structureClinicService = {
     pinCode: string,
     options?: { isPreview?: boolean; studentId?: string }
   ): Promise<StudentStructureClinicHubPayload> {
+    const effectivePin = options?.isPreview
+      ? pinCode.trim()
+      : pinCode.trim() || getSavedStudentSessionSync()?.pin || '';
     if (!isLiveSupabase()) {
       const snap = loadDemoSnapshot();
-      const cleanPin = pinCode.trim().toUpperCase();
+      const cleanPin = effectivePin.toUpperCase();
       const matchedStudent =
         (options?.studentId
           ? snap.students.find((s) => s.id === options.studentId)
@@ -324,18 +328,18 @@ export const structureClinicService = {
             p_student_id: options.studentId,
           })
         : await sb.rpc('get_student_structure_clinics', {
-            p_pin_code: pinCode.trim().toUpperCase(),
+            p_pin_code: effectivePin.toUpperCase(),
           });
 
     // If preview RPC isn't migrated yet, fall back cleanly only with valid PIN
     if (
       res.error &&
       options?.isPreview &&
-      pinCode.trim() &&
+      effectivePin &&
       /does not exist|not find the function/i.test(res.error.message)
     ) {
       res = await sb.rpc('get_student_structure_clinics', {
-        p_pin_code: pinCode.trim().toUpperCase(),
+        p_pin_code: effectivePin.toUpperCase(),
       });
     }
 
@@ -375,6 +379,9 @@ export const structureClinicService = {
     clinic: StructureClinicRecord;
     submission: StructureClinicSubmissionRecord | null;
   }> {
+    const effectivePin = options?.isPreview
+      ? pinCode.trim()
+      : pinCode.trim() || getSavedStudentSessionSync()?.pin || '';
     if (!isLiveSupabase()) {
       const snap = loadDemoSnapshot();
       const stu =
@@ -382,7 +389,7 @@ export const structureClinicService = {
           ? snap.students.find((s) => s.id === options.studentId)
           : undefined) ??
         snap.students.find(
-          (s) => s.pin_code.trim().toUpperCase() === pinCode.trim().toUpperCase()
+          (s) => s.pin_code.trim().toUpperCase() === effectivePin.toUpperCase()
         );
       const stuId = stu?.id ?? options?.studentId ?? '';
       const stuClassIds = new Set(
@@ -407,8 +414,22 @@ export const structureClinicService = {
     }
 
     const sb = getSupabaseClient()!;
+    if (options?.isPreview && options.studentId) {
+      const hub = await this.getStudentStructureClinics(effectivePin, {
+        isPreview: true,
+        studentId: options.studentId,
+      });
+      const found = hub.clinics.find((c) => c.id === clinicId);
+      if (found) {
+        return {
+          clinic: found,
+          submission: found.submission ?? null,
+        };
+      }
+    }
+
     const { data, error } = await sb.rpc('get_student_structure_clinic_detail', {
-      p_pin_code: pinCode.trim().toUpperCase(),
+      p_pin_code: effectivePin.toUpperCase(),
       p_clinic_id: clinicId,
     });
 
@@ -456,8 +477,10 @@ export const structureClinicService = {
     }
 
     const sb = getSupabaseClient()!;
+    const effectivePin =
+      pinCode.trim() || getSavedStudentSessionSync()?.pin || '';
     const { data, error } = await sb.rpc('submit_student_structure_clinic', {
-      p_pin_code: pinCode.trim().toUpperCase(),
+      p_pin_code: effectivePin.toUpperCase(),
       p_clinic_id: clinicId,
       p_concept_check_passed: payload.conceptCheckPassed,
       p_guided_answers: payload.guidedAnswers,

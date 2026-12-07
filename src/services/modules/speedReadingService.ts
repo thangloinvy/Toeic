@@ -8,6 +8,7 @@ import {
   UpsertSpeedReadingTaskInput,
 } from '../../types';
 import { calculateWpm, countEnglishWords } from '../../utils/speedReadingEngine';
+import { getSavedStudentSessionSync } from '../../utils/studentSessionStorage';
 import { getSupabaseClient, isSupabaseConfigured } from '../supabaseClient';
 import {
   formatPermissionError,
@@ -272,10 +273,13 @@ export const speedReadingService = {
     pinCode: string,
     options?: { isPreview?: boolean; studentId?: string | null }
   ): Promise<StudentSpeedReadingHubPayload> {
+    const effectivePin = options?.isPreview
+      ? pinCode.trim()
+      : pinCode.trim() || getSavedStudentSessionSync()?.pin || '';
     if (!isLiveSupabase()) {
       const { loadDemoSnapshot } = await import('../demoStore');
       const snap = loadDemoSnapshot();
-      const cleanPin = pinCode.trim().toUpperCase();
+      const cleanPin = effectivePin.toUpperCase();
       const stu =
         (options?.studentId
           ? snap.students.find((s) => s.id === options.studentId)
@@ -312,7 +316,7 @@ export const speedReadingService = {
             p_student_id: options.studentId,
           })
         : await sb.rpc('get_student_speed_reading_hub', {
-            p_pin_code: pinCode.trim(),
+            p_pin_code: effectivePin,
           });
 
     if (error) {
@@ -380,8 +384,10 @@ export const speedReadingService = {
     }
 
     const sb = getSupabaseClient()!;
+    const effectivePin =
+      params.pinCode.trim() || getSavedStudentSessionSync()?.pin || '';
     const { data, error } = await sb.rpc('submit_speed_reading_attempt', {
-      p_pin_code: params.pinCode.trim(),
+      p_pin_code: effectivePin,
       p_task_id: params.task.id,
       p_attempt_context: params.attemptContext,
       p_pacer_max_wpm: params.pacerMaxWpm ?? null,
