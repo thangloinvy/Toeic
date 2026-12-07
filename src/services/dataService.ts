@@ -7,6 +7,8 @@ import {
   resolveQuestionRealAudioAndScript,
 } from '../utils/questionAudioResolver';
 import { isSubmissionRedoPendingForStudent } from '../utils/readingFeedbackCodec';
+import { isReadingSubmissionCompleted } from '../utils/readingProgressHelper';
+import { extractReadingFeedbackPreview } from './modules/feedbackReceiptService';
 import {
   normalizeErrorTagList,
   normalizeLegacyTag,
@@ -4466,37 +4468,130 @@ export const dataService = {
 
     const sb = getSupabaseClient()!;
     if (options?.isPreview) {
-      // Giáo viên xem thử danh sách sách (hiện cả draft để giáo viên kiểm tra nhanh)
-      const [booksRes, secRes] = await Promise.all([
+      // Giáo viên xem thử danh sách sách — kèm tiến độ thật của học sinh nếu có studentId
+      const [booksRes, secRes, subRes] = await Promise.all([
         sb.from('reading_books').select('*').order('created_at', { ascending: false }),
-        sb.from('reading_sections').select('id, book_id'),
+        sb
+          .from('reading_sections')
+          .select('id, book_id, title, sort_order')
+          .order('sort_order', { ascending: true }),
+        options.studentId
+          ? sb
+              .from('reading_submissions')
+              .select('*')
+              .eq('student_id', options.studentId)
+          : Promise.resolve({ data: [], error: null }),
       ]);
       if (booksRes.error) throw new Error(booksRes.error.message);
-      const secList = (secRes.data ?? []) as Array<{ id: string; book_id: string }>;
-      return ((booksRes.data ?? []) as ReadingBookRecord[]).map((b) => ({
-        book: {
-          ...b,
-          assigned_student_ids: Array.isArray(b.assigned_student_ids)
-            ? b.assigned_student_ids
-            : [],
-        },
-        total_sections: secList.filter((s) => s.book_id === b.id).length,
-        completed_sections: 0,
-        reviewed_sections: 0,
-        in_progress_sections: 0,
-        section_progress: [],
-      }));
+      const secList = (secRes.data ?? []) as Array<{
+        id: string;
+        book_id: string;
+        title?: string;
+        sort_order?: number;
+      }>;
+      const subsList = ((subRes.data ?? []) as ReadingSubmissionRecord[]);
+      return ((booksRes.data ?? []) as ReadingBookRecord[]).map((b) => {
+        const bSecs = secList
+          .filter((s) => s.book_id === b.id)
+          .sort((a, c) => (a.sort_order ?? 0) - (c.sort_order ?? 0));
+        const bSubs = subsList.filter((s) => s.book_id === b.id);
+        const completedSet = new Set(
+          bSubs.filter((s) => isReadingSubmissionCompleted(s)).map((s) => s.section_id)
+        );
+        const nextIdxRaw = bSecs.findIndex((s) => !completedSet.has(s.id));
+        const nextSec = nextIdxRaw >= 0 ? bSecs[nextIdxRaw] : null;
+        const sectionTitlesById: Record<string, string> = {};
+        bSecs.forEach((s) => {
+          sectionTitlesById[s.id] = s.title ?? '';
+        });
+        const teacherNotesBySubId: NonNullable<
+          StudentReadingBookSummary['teacher_notes_by_submission_id']
+        > = {};
+        bSubs.forEach((sub) => {
+          teacherNotesBySubId[sub.id] = {
+            section_id: sub.section_id,
+            section_title: sectionTitlesById[sub.section_id] ?? '',
+            teacher_feedback: sub.teacher_feedback ?? null,
+            teacher_item_notes: (sub.teacher_item_notes ?? null) as Record<
+              string,
+              unknown
+            > | null,
+          };
+        });
+        const redoSubs = bSubs.filter((sub) => isSubmissionRedoPendingForStudent(sub));
+        const redoTitles = redoSubs
+          .map((rs) => sectionTitlesById[rs.section_id])
+          .filter((t): t is string => Boolean(t));
+        const latestAnyNote =
+          redoSubs.find((rs) => rs.teacher_feedback?.trim())?.teacher_feedback ??
+          bSubs
+            .slice()
+            .sort((a, c) =>
+              (c.reviewed_at || c.updated_at).localeCompare(a.reviewed_at || a.updated_at)
+            )
+            .map((sub) =>
+              extractReadingFeedbackPreview(
+                sub.teacher_feedback,
+                sub.teacher_item_notes as Record<string, unknown> | undefined
+              )
+            )
+            .find(Boolean) ??
+          null;
+        return {
+          book: {
+            ...b,
+            assigned_student_ids: Array.isArray(b.assigned_student_ids)
+              ? b.assigned_student_ids
+              : [],
+          },
+          total_sections: bSecs.length,
+          completed_sections: bSecs.filter((s) => completedSet.has(s.id)).length,
+          reviewed_sections: bSubs.filter((s) => s.status === 'reviewed').length,
+          in_progress_sections: bSubs.filter(
+            (s) => s.status === 'in_progress' && !completedSet.has(s.section_id)
+          ).length,
+          redo_sections: redoSubs.length,
+          redo_section_titles: redoTitles,
+          latest_teacher_note: latestAnyNote,
+          next_section_index: nextIdxRaw >= 0 ? nextIdxRaw + 1 : null,
+          next_section_title: nextSec?.title ?? null,
+          section_titles_by_id: sectionTitlesById,
+          teacher_notes_by_submission_id: teacherNotesBySubId,
+          section_progress: bSubs.map((sub) => ({
+            section_id: sub.section_id,
+            status: sub.status,
+            auto_score: sub.auto_score,
+            auto_total: sub.auto_total,
+            time_spent_seconds: sub.time_spent_seconds,
+            submitted_at: sub.submitted_at,
+            reviewed_at: sub.reviewed_at,
+          })),
+        };
+      });
     }
 
-    const { data, error } = await sb.rpc('get_student_reading_books', {
-      p_pin: effectivePin,
-    });
+    const [{ data, error }, directSubsRes] = await Promise.all([
+      sb.rpc('get_student_reading_books', { p_pin: effectivePin }),
+      options?.studentId
+        ? sb
+            .from('reading_submissions')
+            .select('*')
+            .eq('student_id', options.studentId)
+        : Promise.resolve({ data: [], error: null }),
+    ]);
     if (error) {
       if (isMissingRpcError(error.message)) {
         return [];
       }
       throw new Error(error.message);
     }
+    const directSubsByBook = new Map<string, ReadingSubmissionRecord[]>();
+    for (const sub of (directSubsRes.data ?? []) as ReadingSubmissionRecord[]) {
+      const list = directSubsByBook.get(sub.book_id) ?? [];
+      list.push(sub);
+      directSubsByBook.set(sub.book_id, list);
+    }
+
     const summaries = ((data ?? []) as StudentReadingBookSummary[]).map((s) => ({
       ...s,
       redo_sections: s.redo_sections ?? 0,
@@ -4504,9 +4599,7 @@ export const dataService = {
       latest_teacher_note: s.latest_teacher_note ?? null,
     }));
 
-    const booksToInspect = summaries.filter(
-      (b) => b.total_sections > 0 && (b.completed_sections > 0 || b.reviewed_sections > 0)
-    );
+    const booksToInspect = summaries.filter((b) => b.total_sections > 0);
     if (booksToInspect.length === 0) {
       return summaries;
     }
@@ -4526,16 +4619,33 @@ export const dataService = {
     >();
     booksToInspect.forEach((b, idx) => {
       const res = detailResults[idx];
-      if (res.status !== 'fulfilled' || res.value.error || !res.value.data) return;
-      const detail = res.value.data as StudentReadingBookDetailPayload;
-      const sortedSecs = [...(detail.sections ?? [])].sort(
+      const detail =
+        res.status === 'fulfilled' && !res.value.error && res.value.data
+          ? (res.value.data as StudentReadingBookDetailPayload)
+          : null;
+      const sortedSecs = [...(detail?.sections ?? [])].sort(
         (a, c) => a.sort_order - c.sort_order
       );
+      const mergedSubsMap = new Map<string, ReadingSubmissionRecord>();
+      for (const s of detail?.submissions ?? []) {
+        mergedSubsMap.set(s.id, s);
+      }
+      for (const s of directSubsByBook.get(b.book.id) ?? []) {
+        if (!mergedSubsMap.has(s.id)) mergedSubsMap.set(s.id, s);
+      }
+      const bookSubs = Array.from(mergedSubsMap.values());
+
       const completedSet = new Set(
-        (detail.submissions ?? [])
-          .filter((s) => s.status === 'submitted' || s.status === 'reviewed')
+        bookSubs
+          .filter((s) => isReadingSubmissionCompleted(s))
           .map((s) => s.section_id)
       );
+      for (const sp of b.section_progress ?? []) {
+        if (isReadingSubmissionCompleted(sp)) {
+          completedSet.add(sp.section_id);
+        }
+      }
+
       const nextIdxRaw = sortedSecs.findIndex((s) => !completedSet.has(s.id));
       const nextSec = nextIdxRaw >= 0 ? sortedSecs[nextIdxRaw] : null;
       const sectionTitlesById: Record<string, string> = {};
@@ -4545,7 +4655,7 @@ export const dataService = {
       const teacherNotesBySubId: NonNullable<
         StudentReadingBookSummary['teacher_notes_by_submission_id']
       > = {};
-      (detail.submissions ?? []).forEach((sub) => {
+      bookSubs.forEach((sub) => {
         teacherNotesBySubId[sub.id] = {
           section_id: sub.section_id,
           section_title: sectionTitlesById[sub.section_id] ?? '',
@@ -4554,25 +4664,51 @@ export const dataService = {
         };
       });
 
-      const redoSubs = (detail.submissions ?? []).filter((sub) =>
+      const redoSubs = bookSubs.filter((sub) =>
         isSubmissionRedoPendingForStudent(sub)
       );
       const redoTitles = redoSubs
         .map((rs) => sortedSecs.find((s) => s.id === rs.section_id)?.title)
         .filter((t): t is string => Boolean(t));
-      const redoNote =
-        redoSubs.find((rs) => rs.teacher_feedback?.trim())?.teacher_feedback ?? null;
+      const latestNote =
+        redoSubs.find((rs) => rs.teacher_feedback?.trim())?.teacher_feedback ??
+        bookSubs
+          .slice()
+          .sort((a, c) =>
+            (c.reviewed_at || c.updated_at).localeCompare(a.reviewed_at || a.updated_at)
+          )
+          .map((sub) =>
+            extractReadingFeedbackPreview(
+              sub.teacher_feedback,
+              sub.teacher_item_notes as Record<string, unknown> | undefined
+            )
+          )
+          .find(Boolean) ??
+        b.latest_teacher_note ??
+        null;
+
+      const resolvedCompleted = Math.max(
+        b.completed_sections ?? 0,
+        sortedSecs.length > 0
+          ? sortedSecs.filter((s) => completedSet.has(s.id)).length
+          : completedSet.size
+      );
 
       enrichedMap.set(b.book.id, {
+        completed_sections: resolvedCompleted,
+        reviewed_sections: Math.max(
+          b.reviewed_sections ?? 0,
+          bookSubs.filter((s) => s.status === 'reviewed').length
+        ),
         next_section_index: nextIdxRaw >= 0 ? nextIdxRaw + 1 : null,
         next_section_title: nextSec?.title ?? null,
         section_titles_by_id: sectionTitlesById,
         teacher_notes_by_submission_id: teacherNotesBySubId,
+        latest_teacher_note: latestNote,
         ...(redoSubs.length > 0
           ? {
               redo_sections: redoSubs.length,
               redo_section_titles: redoTitles,
-              latest_teacher_note: redoNote,
             }
           : {}),
       });

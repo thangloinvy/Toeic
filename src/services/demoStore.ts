@@ -5,6 +5,8 @@ import {
 } from '../data/day02HuySeed';
 import { buildEllisIslandSeedBundle } from '../data/ellisIslandSeed';
 import { ParsedReadingBookDraft } from '../utils/readingBulkParser';
+import { extractReadingFeedbackPreview } from './modules/feedbackReceiptService';
+import { isReadingSubmissionCompleted } from '../utils/readingProgressHelper';
 import {
   buildWorkspaceQuestionLookup,
   resolveQuestionRealAudioAndScript,
@@ -1253,7 +1255,7 @@ export function demoGetStudentReadingBooks(
     const bSubs = allSubs.filter((sub) => sub.book_id === book.id);
     const completedSet = new Set(
       bSubs
-        .filter((sub) => sub.status === 'submitted' || sub.status === 'reviewed')
+        .filter((sub) => isReadingSubmissionCompleted(sub))
         .map((sub) => sub.section_id)
     );
     const nextIdxRaw = bSections.findIndex((s) => !completedSet.has(s.id));
@@ -1279,17 +1281,33 @@ export function demoGetStudentReadingBooks(
       .filter((t): t is string => Boolean(t));
     const latestRedoNote =
       redoSubs.find((rs) => rs.teacher_feedback?.trim())?.teacher_feedback ?? null;
+    const latestAnyNote =
+      latestRedoNote ||
+      bSubs
+        .slice()
+        .sort((a, b) =>
+          (b.reviewed_at || b.updated_at).localeCompare(a.reviewed_at || a.updated_at)
+        )
+        .map((sub) =>
+          extractReadingFeedbackPreview(
+            sub.teacher_feedback,
+            sub.teacher_item_notes as Record<string, unknown> | undefined
+          )
+        )
+        .find(Boolean) ||
+      null;
+    const completedCount = bSections.filter((s) => completedSet.has(s.id)).length;
     return {
       book,
       total_sections: bSections.length,
-      completed_sections: bSubs.filter(
-        (sub) => sub.status === 'submitted' || sub.status === 'reviewed'
-      ).length,
+      completed_sections: completedCount,
       reviewed_sections: bSubs.filter((sub) => sub.status === 'reviewed').length,
-      in_progress_sections: bSubs.filter((sub) => sub.status === 'in_progress').length,
+      in_progress_sections: bSubs.filter(
+        (sub) => sub.status === 'in_progress' && !completedSet.has(sub.section_id)
+      ).length,
       redo_sections: redoSubs.length,
       redo_section_titles: redoTitles,
-      latest_teacher_note: latestRedoNote,
+      latest_teacher_note: latestAnyNote,
       next_section_index: nextIdxRaw >= 0 ? nextIdxRaw + 1 : null,
       next_section_title: nextSec?.title ?? null,
       section_titles_by_id: sectionTitlesById,

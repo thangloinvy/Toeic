@@ -12,6 +12,7 @@ export interface LucianBentoTrackBar {
 
 export interface LucianBentoMiniBar {
   label: string;
+  subLabel?: string;
   value: number;
   max: number;
   display: string;

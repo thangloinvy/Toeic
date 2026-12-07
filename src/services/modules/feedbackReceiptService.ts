@@ -1,10 +1,13 @@
 import { getSupabaseClient, isSupabaseConfigured } from '../supabaseClient';
 import { loadDemoSnapshot } from '../demoStore';
+import { isGenericFeedbackPlaceholder } from '../../utils/studentCopyFormatter';
 import type {
   FeedbackNotificationModuleType,
   NotifyStudentFeedbackInput,
+  ReadingSubmissionRecord,
   StudentFeedbackNotificationRecord,
   StudentFeedbackReaction,
+  StudentReadingBookSummary,
 } from '../../types';
 
 export const DEMO_FEEDBACK_NOTIFS_KEY =
@@ -125,28 +128,33 @@ function saveDemoStore(list: StudentFeedbackNotificationRecord[]): void {
 
 /**
  * Extracts a concise first-sentence preview from Reading feedback (`teacher_feedback`
- * or `teacher_item_notes`). Handles both plain string notes and structured question notes.
+ * or `teacher_item_notes`). Handles both plain string notes and structured question notes,
+ * ignoring technical metadata keys (`__*` except `__q__*`) and booleans/timestamps.
  */
 export function extractReadingFeedbackPreview(
   teacherFeedback?: string | null,
   teacherItemNotes?: Record<string, unknown> | null
 ): string {
   const general = String(teacherFeedback ?? '').trim();
-  if (general) {
+  if (general && !isGenericFeedbackPlaceholder(general)) {
     const firstSentence = general.split(/(?<=[.!?])\s+|\n+/)[0]?.trim() || general;
-    return firstSentence.slice(0, 180);
+    return firstSentence.slice(0, 220);
   }
 
   if (teacherItemNotes && typeof teacherItemNotes === 'object') {
     for (const [key, val] of Object.entries(teacherItemNotes)) {
-      if (key.startsWith('__meta') || key === '__reading_section_reviewed_at') {
+      if (key.startsWith('__') && !key.startsWith('__q__')) {
+        continue;
+      }
+      if (typeof val === 'boolean' || typeof val === 'number') {
         continue;
       }
       if (typeof val === 'string') {
         const trimmed = val.trim();
         if (!trimmed) continue;
-        // Skip JSON-encoded metadata or raw ISO timestamps
+        // Skip JSON-encoded metadata or raw ISO timestamps or boolean strings
         if (/^\d{4}-\d{2}-\d{2}T/.test(trimmed)) continue;
+        if (trimmed === 'true' || trimmed === 'false') continue;
         if (trimmed.startsWith('{')) {
           try {
             const parsed = JSON.parse(trimmed) as {
@@ -154,22 +162,31 @@ export function extractReadingFeedbackPreview(
               corrected_sentence?: string;
             };
             const cmt =
-              parsed.comment?.trim() ||
+              (parsed.comment?.trim() && !isGenericFeedbackPlaceholder(parsed.comment)
+                ? parsed.comment.trim()
+                : '') ||
               (parsed.corrected_sentence?.trim()
                 ? `Đã sửa câu mẫu: ${parsed.corrected_sentence.trim()}`
                 : '');
-            if (cmt) return cmt.slice(0, 180);
+            if (cmt) return cmt.slice(0, 220);
             continue;
           } catch {
             // fall through to use trimmed string
           }
         }
-        return trimmed.slice(0, 180);
+        if (!isGenericFeedbackPlaceholder(trimmed)) {
+          return trimmed.slice(0, 220);
+        }
+        continue;
       }
       if (val && typeof val === 'object') {
         const obj = val as { comment?: unknown; corrected_sentence?: unknown };
-        if (typeof obj.comment === 'string' && obj.comment.trim()) {
-          return obj.comment.trim().slice(0, 180);
+        if (
+          typeof obj.comment === 'string' &&
+          obj.comment.trim() &&
+          !isGenericFeedbackPlaceholder(obj.comment)
+        ) {
+          return obj.comment.trim().slice(0, 220);
         }
         if (
           typeof obj.corrected_sentence === 'string' &&
@@ -177,7 +194,7 @@ export function extractReadingFeedbackPreview(
         ) {
           return `Đã sửa câu mẫu: ${obj.corrected_sentence.trim()}`.slice(
             0,
-            180
+            220
           );
         }
       }
@@ -185,6 +202,143 @@ export function extractReadingFeedbackPreview(
   }
 
   return '';
+}
+
+export function extractRealReadingFeedbackQuote(
+  notification: StudentFeedbackNotificationRecord,
+  readingSubmissions: readonly ReadingSubmissionRecord[] = [],
+  readingBooks: readonly StudentReadingBookSummary[] = []
+): {
+  bookName: string;
+  sectionTitle: string;
+  displayTitle: string;
+  quote: string | null;
+} {
+  const matchedBook =
+    readingBooks.find((b) => b.book.id === notification.container_id) ??
+    readingBooks.find(
+      (b) =>
+        Boolean(b.teacher_notes_by_submission_id?.[notification.source_id]) ||
+        Boolean(
+          notification.section_key &&
+            b.section_titles_by_id?.[notification.section_key]
+        )
+    ) ??
+    null;
+
+  const matchedDirectSub =
+    readingSubmissions.find((s) => s.id === notification.source_id) ??
+    readingSubmissions.find(
+      (s) =>
+        String(s.student_id) === String(notification.student_id) &&
+        (!notification.container_id || s.book_id === notification.container_id) &&
+        Boolean(notification.section_key && s.section_id === notification.section_key)
+    ) ??
+    readingSubmissions
+      .filter(
+        (s) =>
+          String(s.student_id) === String(notification.student_id) &&
+          (!notification.container_id || s.book_id === notification.container_id) &&
+          Boolean(
+            extractReadingFeedbackPreview(
+              s.teacher_feedback,
+              s.teacher_item_notes as Record<string, unknown> | undefined
+            )
+          )
+      )
+      .sort((a, b) =>
+        (b.reviewed_at || b.updated_at).localeCompare(a.reviewed_at || a.updated_at)
+      )[0] ??
+    null;
+
+  const subNotes =
+    matchedBook?.teacher_notes_by_submission_id?.[notification.source_id] ??
+    (matchedDirectSub
+      ? matchedBook?.teacher_notes_by_submission_id?.[matchedDirectSub.id]
+      : undefined) ??
+    (notification.section_key && matchedBook?.teacher_notes_by_submission_id
+      ? Object.values(matchedBook.teacher_notes_by_submission_id).find(
+          (entry) =>
+            entry.section_id === notification.section_key &&
+            Boolean(
+              extractReadingFeedbackPreview(
+                entry.teacher_feedback,
+                entry.teacher_item_notes
+              )
+            )
+        )
+      : undefined) ??
+    (matchedBook?.teacher_notes_by_submission_id
+      ? Object.values(matchedBook.teacher_notes_by_submission_id).find((entry) =>
+          Boolean(
+            extractReadingFeedbackPreview(
+              entry.teacher_feedback,
+              entry.teacher_item_notes
+            )
+          )
+        )
+      : undefined);
+
+  const rawParts = notification.title
+    .split('·')
+    .map((p) => p.trim())
+    .filter(Boolean);
+
+  const bookName =
+    matchedBook?.book.title?.trim() ||
+    rawParts[0] ||
+    'Đọc mở rộng';
+
+  const rawSectionTitle =
+    subNotes?.section_title?.trim() ||
+    (matchedDirectSub && matchedBook?.section_titles_by_id?.[matchedDirectSub.section_id]) ||
+    (notification.section_key
+      ? matchedBook?.section_titles_by_id?.[notification.section_key]
+      : undefined) ||
+    (rawParts.length > 1 ? rawParts.slice(1).join(' · ') : '');
+
+  const sectionTitle =
+    rawSectionTitle &&
+    rawSectionTitle.toLowerCase() !== bookName.toLowerCase()
+      ? rawSectionTitle
+      : '';
+
+  const fromDirectSub = matchedDirectSub
+    ? extractReadingFeedbackPreview(
+        matchedDirectSub.teacher_feedback,
+        matchedDirectSub.teacher_item_notes as Record<string, unknown> | undefined
+      )
+    : '';
+  const fromSummaryNotes = subNotes
+    ? extractReadingFeedbackPreview(
+        subNotes.teacher_feedback,
+        subNotes.teacher_item_notes
+      )
+    : '';
+  const fromNotifSummary =
+    notification.summary_preview?.trim() &&
+    !isGenericFeedbackPlaceholder(notification.summary_preview)
+      ? notification.summary_preview.trim()
+      : '';
+  const fromBookLatest =
+    matchedBook?.latest_teacher_note?.trim() &&
+    !isGenericFeedbackPlaceholder(matchedBook.latest_teacher_note)
+      ? matchedBook.latest_teacher_note.trim()
+      : '';
+
+  const quote =
+    fromDirectSub || fromSummaryNotes || fromNotifSummary || fromBookLatest || null;
+
+  const displayTitle = sectionTitle
+    ? `${bookName} · ${sectionTitle}`
+    : bookName;
+
+  return {
+    bookName,
+    sectionTitle,
+    displayTitle,
+    quote,
+  };
 }
 
 export const feedbackReceiptService = {

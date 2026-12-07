@@ -5,37 +5,39 @@ export interface CleanedStudentTitle {
   sourceTag: string | null;
 }
 
+export type StudentAssignmentIconName = 'zap' | 'target' | 'trophy' | 'file-text';
+
 export const STUDENT_ASSIGNMENT_TYPE_META: Record<
   AssignmentType,
   {
-    emoji: string;
+    iconName: StudentAssignmentIconName;
     label: string;
     fullLabel: string;
     badgeClass: string;
   }
 > = {
   weakness_drill: {
-    emoji: '⚡',
+    iconName: 'zap',
     label: 'Luyện trúng đích',
-    fullLabel: '⚡ Luyện trúng đích',
+    fullLabel: 'Luyện trúng đích',
     badgeClass: 'bg-indigo-50 text-indigo-800 border-indigo-200/80',
   },
   mini_test: {
-    emoji: '🎯',
+    iconName: 'target',
     label: 'Kiểm tra ngắn',
-    fullLabel: '🎯 Kiểm tra ngắn',
+    fullLabel: 'Kiểm tra ngắn',
     badgeClass: 'bg-amber-50 text-amber-900 border-amber-200/80',
   },
   full_test: {
-    emoji: '🏆',
+    iconName: 'trophy',
     label: 'Đề thi chuẩn',
-    fullLabel: '🏆 Đề thi chuẩn',
+    fullLabel: 'Đề thi chuẩn',
     badgeClass: 'bg-rose-50 text-rose-800 border-rose-200/80',
   },
   micro_homework: {
-    emoji: '📝',
+    iconName: 'file-text',
     label: 'Luyện tập nhanh',
-    fullLabel: '📝 Luyện tập nhanh',
+    fullLabel: 'Luyện tập nhanh',
     badgeClass: 'bg-sky-50 text-sky-800 border-sky-200/80',
   },
 };
@@ -188,40 +190,43 @@ export function isGenericFeedbackPlaceholder(text?: string | null): boolean {
 }
 
 /**
- * Rewrites teacher-facing error tag names into positive, actionable student advice
- * suitable for 2 full lines without mid-word truncation.
+ * Rewrites teacher-facing error tag names into imperative, actionable student advice
+ * starting with `Trọng tâm:` and concrete verbs.
  */
 export function toStudentActionableTip(rawTagOrTitle?: string | null): string {
   const raw = String(rawTagOrTitle ?? '').trim();
   if (!raw) {
-    return 'Mẹo cần rèn: Đọc kỹ ngữ cảnh và loại trừ bẫy trước khi chốt đáp án.';
+    return 'Trọng tâm: Đọc kỹ ngữ cảnh và loại trừ bẫy trước khi chốt đáp án.';
   }
 
   const lower = raw.toLowerCase();
 
-  if (lower.includes('bỏ qua khung s–v–o') || lower.includes('nhìn 1 từ trước')) {
-    return 'Mẹo cần rèn: Nhìn trọn khung Chủ ngữ – Động từ trước khi chọn từ loại (Part 5–6).';
+  if (lower.includes('liên tưởng') || lower.includes('cùng chủ đề')) {
+    return 'Trọng tâm: Bắt đúng ý trả lời cho câu hỏi, tránh chọn đáp án chỉ chứa từ cùng chủ đề (Part 2).';
   }
-  if (lower.includes('cận âm') || lower.includes('lặp từ')) {
-    return 'Mẹo cần rèn: Cảnh giác bẫy từ phát âm giống hoặc lặp lại chữ trong câu hỏi (Part 2).';
+  if (lower.includes('bỏ qua khung s–v–o') || lower.includes('nhìn 1 từ trước')) {
+    return 'Trọng tâm: Xác định trọn khung Chủ ngữ – Động từ chính của câu trước khi chọn từ loại (Part 5–6).';
+  }
+  if (lower.includes('lặp từ') || lower.includes('cùng gốc') || lower.includes('cận âm')) {
+    return 'Trọng tâm: Cảnh giác phương án lặp lại y nguyên từ trong câu hỏi, ưu tiên câu diễn đạt bằng từ đồng nghĩa.';
   }
   if (lower.includes('gián tiếp')) {
-    return 'Mẹo cần rèn: Tập trung nghe ý trả lời gián tiếp thực tế thay vì chờ từ khóa Yes/No.';
+    return 'Trọng tâm: Nghe trọn ý trả lời thực tế của người nói thứ hai thay vì chờ từ khóa Yes/No.';
   }
   if (lower.includes('paraphrase') || lower.includes('đồng nghĩa')) {
-    return 'Mẹo cần rèn: Tìm cụm từ đồng nghĩa (Paraphrase) giữa câu hỏi và đoạn văn thay vì dò từng chữ.';
+    return 'Trọng tâm: Dò cụm từ đồng nghĩa (Paraphrase) giữa câu hỏi và đoạn văn thay vì tìm từng chữ giống hệt.';
   }
   if (lower.includes('suy luận') || lower.includes('ngụ ý')) {
-    return 'Mẹo cần rèn: Xâu chuỗi 2 chi tiết liền kề trong đoạn văn để rút ra kết luận chính xác.';
+    return 'Trọng tâm: Xâu chuỗi hai chi tiết liên tiếp trong đoạn văn để rút ra kết luận chính xác.';
   }
   if (lower.includes('thì động từ') || lower.includes('chia thì')) {
-    return 'Mẹo cần rèn: Gạch chân dấu hiệu thời gian trong câu trước khi chia thì động từ.';
+    return 'Trọng tâm: Khoanh dấu hiệu thời gian và trạng từ trước khi chia thì động từ.';
   }
   if (lower.includes('từ loại') || lower.includes('hậu tố')) {
-    return 'Mẹo cần rèn: Xác định vị trí danh/động/tính/trạng từ theo cấu trúc cụm từ trước ô trống.';
+    return 'Trọng tâm: Xác định vị trí danh/động/tính/trạng từ theo cụm từ xung quanh ô trống.';
   }
   if (lower.includes('liên từ') || lower.includes('giới từ')) {
-    return 'Mẹo cần rèn: Phân biệt nghĩa quan hệ giữa hai vế (nhân quả, nhượng bộ, thời gian) trước khi điền.';
+    return 'Trọng tâm: Phân biệt quan hệ nhân quả, nhượng bộ hay thời gian giữa hai vế trước khi điền.';
   }
 
   // Fallback tidy-up for arbitrary teacher tags
@@ -230,7 +235,69 @@ export function toStudentActionableTip(rawTagOrTitle?: string | null): string {
     .replace(/\([^)]*\)/g, '')
     .trim();
   const partBadge = raw.match(/part\s*[\d–-]+/i)?.[0];
-  return `Mẹo cần rèn: ${cleaned}${partBadge ? ` (${partBadge})` : ''}.`;
+  return `Trọng tâm: Luyện xử lý lỗi ${cleaned.toLowerCase()}${partBadge ? ` (${partBadge})` : ''}.`;
+}
+
+export interface ChartAxisTwoLine {
+  label: string;
+  subLabel: string;
+}
+
+/**
+ * Formats a concise, never-truncated 2-line chart axis label:
+ * - Line 1 (`label`, <= 6 chars): e.g. `Part 2`, `Part 5`, `P5+P3`, `Mini`, `BTVN`
+ * - Line 2 (`subLabel`): `'Mới'` on latest bar or `'DD/MM'` from `submittedAt`
+ */
+export function formatChartAxisTwoLine(
+  title: string,
+  code: string,
+  submittedAt?: string | null,
+  isLatest = false
+): ChartAxisTwoLine {
+  const combined = `${code} ${title}`.toLowerCase();
+  const detectedParts: number[] = [];
+  for (const p of [1, 2, 3, 4, 5, 6, 7]) {
+    if (
+      new RegExp(`(?:part\\s*${p}|\\bp${p}\\b|p\\d*${p})`, 'i').test(combined) ||
+      new RegExp(`part\\s*[1-7]\\s*[-–&+]\\s*${p}`, 'i').test(combined)
+    ) {
+      detectedParts.push(p);
+    }
+  }
+  // Check explicit combo patterns like P1-2, P3-4, P5-6, P5+P3
+  const comboMatch = combined.match(/p\s*(\d)\s*[+&\-–]\s*p?\s*(\d)/i);
+  let label = 'BTVN';
+  if (comboMatch) {
+    label = `P${comboMatch[1]}+P${comboMatch[2]}`;
+  } else if (detectedParts.length >= 2) {
+    label = `P${detectedParts[0]}+P${detectedParts[1]}`;
+  } else if (detectedParts.length === 1) {
+    label = `Part ${detectedParts[0]}`;
+  } else if (/full\s*test|thi\s*thử|đề\s*chuẩn/i.test(combined)) {
+    label = 'Full';
+  } else if (/mini.?test|exit|chốt\s*buổi/i.test(combined)) {
+    label = 'Mini';
+  } else if (/nghe|listening/i.test(combined)) {
+    label = 'Nghe';
+  } else if (/đọc|reading/i.test(combined)) {
+    label = 'Đọc';
+  }
+
+  let dateStr = '';
+  if (submittedAt) {
+    const d = new Date(submittedAt);
+    if (!Number.isNaN(d.getTime())) {
+      const dd = String(d.getDate()).padStart(2, '0');
+      const mo = String(d.getMonth() + 1).padStart(2, '0');
+      dateStr = `${dd}/${mo}`;
+    }
+  }
+
+  const subLabel = isLatest ? 'Mới' : dateStr || 'Gần đây';
+  return {
+    label: label.slice(0, 6),
+    subLabel,
+  };
 }
 
 /**
@@ -250,12 +317,5 @@ export function formatChartAxisLabel(
       return `${dd}/${mo}`;
     }
   }
-  const combined = `${code} ${title}`.toLowerCase();
-  if (/part\s*7|p7/.test(combined)) return 'Part 7';
-  if (/part\s*6|p6/.test(combined)) return 'Part 6';
-  if (/part\s*5|p5/.test(combined)) return 'Part 5';
-  if (/part\s*3|4|p3|p4/.test(combined)) return 'Nghe P3-4';
-  if (/part\s*1|2|p1|p2/.test(combined)) return 'Nghe P1-2';
-  if (/mini.?test|exit/.test(combined)) return 'Kiểm tra';
-  return 'Bài tập';
+  return formatChartAxisTwoLine(title, code, null, false).label;
 }

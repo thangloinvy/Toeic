@@ -2,11 +2,15 @@ import {
   STUDENT_ASSIGNMENT_TYPE_META,
   cleanStudentTaskTitle,
   formatChartAxisLabel,
+  formatChartAxisTwoLine,
   isGenericFeedbackPlaceholder,
   parsePedagogicalTaskOrder,
   toStudentActionableTip,
 } from '../studentCopyFormatter';
+import { isReadingSubmissionCompleted } from '../readingProgressHelper';
+import { extractRealReadingFeedbackQuote } from '../../services/modules/feedbackReceiptService';
 import { isReadingFeedbackModule } from '../../types/feedbackReceipt';
+import type { StudentFeedbackNotificationRecord, StudentReadingBookSummary } from '../../types';
 
 const assert = {
   ok(cond: unknown, msg = 'Assertion failed') {
@@ -46,11 +50,12 @@ function main() {
   const bracketCleaned = cleanStudentTaskTitle('[B2-01] Ngữ pháp khung S-V-O (15 câu)');
   assert.equal(bracketCleaned.title, 'Ngữ pháp khung S-V-O');
 
-  // 2. Vietnamese assignment type badges
-  assert.equal(STUDENT_ASSIGNMENT_TYPE_META.weakness_drill.fullLabel, '⚡ Luyện trúng đích');
-  assert.equal(STUDENT_ASSIGNMENT_TYPE_META.mini_test.fullLabel, '🎯 Kiểm tra ngắn');
-  assert.equal(STUDENT_ASSIGNMENT_TYPE_META.full_test.fullLabel, '🏆 Đề thi chuẩn');
-  assert.equal(STUDENT_ASSIGNMENT_TYPE_META.micro_homework.fullLabel, '📝 Luyện tập nhanh');
+  // 2. Clean Vietnamese assignment type badges (SVG iconName, zero OS emoji)
+  assert.equal(STUDENT_ASSIGNMENT_TYPE_META.weakness_drill.fullLabel, 'Luyện trúng đích');
+  assert.equal(STUDENT_ASSIGNMENT_TYPE_META.weakness_drill.iconName, 'zap');
+  assert.equal(STUDENT_ASSIGNMENT_TYPE_META.mini_test.fullLabel, 'Kiểm tra ngắn');
+  assert.equal(STUDENT_ASSIGNMENT_TYPE_META.full_test.fullLabel, 'Đề thi chuẩn');
+  assert.equal(STUDENT_ASSIGNMENT_TYPE_META.micro_homework.fullLabel, 'Luyện tập nhanh');
 
   // 3. Pedagogical ordering: Practice/Drills before Exit/MiniTest in the same session
   const drillOrder = parsePedagogicalTaskOrder(
@@ -83,14 +88,17 @@ function main() {
     false
   );
 
-  // 5. Positive, actionable student tip without jargon truncation
+  // 5. Imperative actionable student tips starting with Trọng tâm:
   const svoTip = toStudentActionableTip('Part 5–6 · Bỏ qua khung S–V–O (nhìn 1 từ trước ô trống)');
-  assert.ok(svoTip.includes('Nhìn trọn khung Chủ ngữ – Động từ'));
+  assert.ok(svoTip.startsWith('Trọng tâm: Xác định trọn khung Chủ ngữ – Động từ'));
 
-  const trapTip = toStudentActionableTip('Part 2 · Bẫy cận âm & lặp từ');
-  assert.ok(trapTip.includes('Cảnh giác bẫy từ phát âm giống'));
+  const assocTip = toStudentActionableTip('Bẫy từ liên tưởng cùng chủ đề (Part 2)');
+  assert.ok(assocTip.startsWith('Trọng tâm: Bắt đúng ý trả lời'));
 
-  // 6. Clean chart axis labels
+  const repeatTip = toStudentActionableTip('Bẫy lặp từ / cùng gốc khác nghĩa');
+  assert.ok(repeatTip.startsWith('Trọng tâm: Cảnh giác phương án lặp lại'));
+
+  // 6. Clean 2-line chart axis labels (no ... truncation)
   assert.equal(
     formatChartAxisLabel('Mini-Test chốt Buổi 2', 'B2-05-MiniTest-Exit', '2026-12-03T10:00:00Z'),
     '03/12'
@@ -99,8 +107,95 @@ function main() {
     formatChartAxisLabel('Luyện đọc Part 7', 'B1-04-P7', null),
     'Part 7'
   );
+  const twoLineOlder = formatChartAxisTwoLine(
+    'Part 2: Hỏi đáp ngắn',
+    'B1-P2',
+    '2026-12-05T10:00:00Z',
+    false
+  );
+  assert.equal(twoLineOlder.label, 'Part 2');
+  assert.equal(twoLineOlder.subLabel, '05/12');
+  const twoLineLatest = formatChartAxisTwoLine(
+    'Ôn tổng hợp P5+P3',
+    'B2-P5-P3',
+    '2026-12-06T10:00:00Z',
+    true
+  );
+  assert.equal(twoLineLatest.label, 'P5+P3');
+  assert.equal(twoLineLatest.subLabel, 'Mới');
 
-  // 7. Reading feedback module helper recognizes both reading and extensive_reading
+  // 7. Reading submission completion detection (statuses + non-empty nested answers)
+  assert.equal(isReadingSubmissionCompleted({ status: 'graded', answers: {} }), true);
+  assert.equal(isReadingSubmissionCompleted({ status: 'completed', answers: {} }), true);
+  assert.equal(
+    isReadingSubmissionCompleted({
+      status: 'in_progress',
+      answers: { 'ra-1': { responses: { '1': 'New York Harbor' } } },
+    }),
+    true
+  );
+  assert.equal(
+    isReadingSubmissionCompleted({ status: 'in_progress', answers: {} }),
+    false
+  );
+
+  // 8. Real Reading feedback extraction ignoring __* metadata & deduplicating book name
+  const dummyNotif: StudentFeedbackNotificationRecord = {
+    id: 'n1',
+    student_id: 'stu-02',
+    module_type: 'reading',
+    source_id: 'sub-1',
+    container_id: 'book-ellis',
+    section_key: 'sec-1',
+    title: 'Ellis Island · Ellis Island',
+    summary_preview: 'Thầy/cô đã gửi nhận xét chi tiết trong bài Đọc mở rộng của em.',
+    requires_redo: false,
+    sent_at: '2026-12-04T11:00:00.000Z',
+    seen_at: null,
+    acknowledged_at: null,
+    student_reaction: null,
+    student_followup_note: null,
+    teacher_seen_followup_at: null,
+    created_at: '2026-12-04T11:00:00.000Z',
+    updated_at: '2026-12-04T11:00:00.000Z',
+  };
+  const dummyBooks: StudentReadingBookSummary[] = [
+    {
+      book: {
+        id: 'book-ellis',
+        title: 'Ellis Island',
+        level: 'A2',
+        description: '',
+        cover_url: null,
+        assigned_student_ids: ['stu-02'],
+        status: 'published',
+        created_at: '2026-12-01T00:00:00Z',
+      },
+      total_sections: 14,
+      completed_sections: 5,
+      reviewed_sections: 1,
+      in_progress_sections: 0,
+      section_titles_by_id: { 'sec-1': 'Think Ahead' },
+      teacher_notes_by_submission_id: {
+        'sub-1': {
+          section_id: 'sec-1',
+          section_title: 'Think Ahead',
+          teacher_feedback: null,
+          teacher_item_notes: {
+            __meta_reviewed: true,
+            __reviewed_at: '2026-12-04T11:00:00.000Z',
+            'ra-ellis-01-2': 'Huy diễn đạt ý khá tốt ở Exercise 2!',
+          },
+        },
+      },
+      section_progress: [],
+    },
+  ];
+  const extracted = extractRealReadingFeedbackQuote(dummyNotif, [], dummyBooks);
+  assert.equal(extracted.displayTitle, 'Ellis Island · Think Ahead');
+  assert.equal(extracted.quote, 'Huy diễn đạt ý khá tốt ở Exercise 2!');
+
+  // 9. Reading feedback module helper recognizes both reading and extensive_reading
   assert.equal(isReadingFeedbackModule('reading'), true);
   assert.equal(isReadingFeedbackModule('extensive_reading'), true);
   assert.equal(isReadingFeedbackModule('writing'), false);

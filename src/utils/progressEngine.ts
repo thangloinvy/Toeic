@@ -792,9 +792,18 @@ export function pickStudentNextActions(result: ProgressCalculationResult): Stude
     }
   }
 
-  // 2. Lấy tiếp các tiêu chí chưa đạt trong nextGateChecklist
+  // 2. Lấy tiếp các tiêu chí chưa đạt trong nextGateChecklist (chống trùng lặp Part 5)
+  const hasPart5Action = seenIds.has('action_slow_part5');
+  const hasLuckyAction = seenIds.has('action_lucky_guess');
   for (const item of result.nextGateChecklist) {
     if (item.passed || !item.actionTarget) continue;
+    const lblLower = item.studentLabel.toLowerCase();
+    if (hasPart5Action && (lblLower.includes('part 5') || item.id.includes('p5'))) {
+      continue;
+    }
+    if (hasLuckyAction && (lblLower.includes('khoanh đại') || item.id.includes('lucky'))) {
+      continue;
+    }
     const target: StudentActionStep['actionTarget'] =
       item.actionTarget === 'srs' ||
       item.actionTarget === 'arcade' ||

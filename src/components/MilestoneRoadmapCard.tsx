@@ -17,7 +17,6 @@ import {
   Plus,
   Settings2,
   ShieldAlert,
-  Sparkles,
   Trash2,
   TrendingDown,
   TrendingUp,
@@ -28,13 +27,13 @@ import {
   ProgressCalculationResult,
   StudentScoreCheckpointType,
 } from '../types';
-import { pickStudentNextActions } from '../utils/progressEngine';
 import { ConfirmModal } from './ui/ConfirmModal';
 
 interface MilestoneRoadmapCardProps {
   result: ProgressCalculationResult;
   viewerRole: 'teacher' | 'student';
   isPreviewMode?: boolean;
+  completedTasksCount?: number;
   onOpenUpdateModal?: (tab: 'session' | 'config') => void;
   onCopyZalo?: () => void;
   onDeleteCheckpoint?: (checkpointId: string) => Promise<void> | void;
@@ -52,7 +51,8 @@ const CHECKPOINT_TYPE_LABELS: Record<StudentScoreCheckpointType, string> = {
 export const MilestoneRoadmapCard: React.FC<MilestoneRoadmapCardProps> = ({
   result,
   viewerRole,
-  isPreviewMode = false,
+  isPreviewMode: _isPreviewMode = false,
+  completedTasksCount,
   onOpenUpdateModal,
   onCopyZalo,
   onDeleteCheckpoint,
@@ -90,11 +90,6 @@ export const MilestoneRoadmapCard: React.FC<MilestoneRoadmapCardProps> = ({
   const selectedGateCriteria =
     gateChecklistsByMilestone[selectedMilestone.id] ?? [];
 
-  const studentNextActions = useMemo(
-    () => pickStudentNextActions(result),
-    [result]
-  );
-
   // ============================================================================
   // GIAO DIỆN HỌC SINH (/student)
   // ============================================================================
@@ -108,13 +103,10 @@ export const MilestoneRoadmapCard: React.FC<MilestoneRoadmapCardProps> = ({
               <div className="flex flex-wrap items-center gap-2">
                 <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-semibold tracking-wide">
                   <Trophy className="w-3.5 h-3.5 text-amber-300" />
-                  Lộ trình cá nhân · Buổi {profile.completed_sessions}/{profile.total_sessions}
+                  {profile.completed_sessions > 0
+                    ? `Lộ trình cá nhân · Buổi ${profile.completed_sessions}/${profile.total_sessions}`
+                    : `Lộ trình cá nhân · ${completedTasksCount ?? 0} bài đã xong`}
                 </span>
-                {isPreviewMode ? (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-400/20 border border-amber-200/40 px-2.5 py-0.5 text-[11px] font-semibold text-amber-100">
-                    Chế độ xem thử (Chỉ đọc)
-                  </span>
-                ) : null}
               </div>
               <h2 className="text-lg sm:text-xl font-extrabold mt-1.5 tracking-tight">
                 Hành trình chinh phục {profile.target_score}+ của {profile.name}
@@ -307,51 +299,6 @@ export const MilestoneRoadmapCard: React.FC<MilestoneRoadmapCardProps> = ({
                 );
               })}
             </div>
-          </div>
-
-          {/* Hộp "3 việc nhỏ để mở khóa Mốc tiếp theo" */}
-          <div className="rounded-2xl border border-indigo-200/80 bg-gradient-to-br from-indigo-50/70 via-white to-sky-50/60 p-4">
-            <div className="flex items-center justify-between gap-2 mb-3">
-              <div className="flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-indigo-600" />
-                <h3 className="text-sm font-bold text-slate-900">
-                  3 việc nhỏ để mở khóa {nextMilestone ? nextMilestone.shortName : 'Mốc 5 · 100%'}
-                </h3>
-              </div>
-              {isPreviewMode ? (
-                <span className="text-[11px] text-slate-500">Chế độ xem trước · chỉ đọc</span>
-              ) : null}
-            </div>
-
-            {studentNextActions.length === 0 ? (
-              <p className="text-xs text-emerald-700 font-medium">
-                Tuyệt vời! Em đã hoàn tất toàn bộ các đầu việc chính cho chặng này.
-              </p>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
-                {studentNextActions.map((step) => (
-                  <div
-                    key={step.id}
-                    className="rounded-xl border border-white bg-white shadow-xs p-3 flex flex-col justify-between gap-2.5"
-                  >
-                    <div>
-                      <p className="text-xs font-bold text-slate-900 leading-snug">{step.title}</p>
-                      <p className="text-[11px] text-slate-500 mt-1 leading-relaxed">{step.detail}</p>
-                    </div>
-                    {onNavigateAction ? (
-                      <button
-                        type="button"
-                        onClick={() => onNavigateAction(step.actionTarget)}
-                        className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold px-3 py-1.5 transition-colors"
-                      >
-                        {step.ctaLabel}
-                        <ArrowRight className="w-3.5 h-3.5" />
-                      </button>
-                    ) : null}
-                  </div>
-                ))}
-              </div>
-            )}
           </div>
         </div>
       </section>
