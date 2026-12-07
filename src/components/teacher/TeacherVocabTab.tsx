@@ -1380,6 +1380,11 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
                               {stuObj.name}
                             </span>
                           ) : null}
+                          {card.contributor_name || card.requested_by === 'student' ? (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
+                              🌟 Đóng góp: {card.contributor_name || stuObj?.name || 'Học sinh'}
+                            </span>
+                          ) : null}
                         </div>
                         <div className="text-[11px] text-slate-400 mt-0.5 tabular-nums">
                           {card.source_label} • Mức {card.mastery_level}/5 • Ôn tiếp:{' '}
@@ -1966,6 +1971,11 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
                               <Users className="w-3 h-3" />
                               <span>{studyingCount} HS đang học</span>
                             </span>
+                            {item.contributor_name || item.created_by_student_id ? (
+                              <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
+                                🌟 Đóng góp: {item.contributor_name || 'Học sinh'}
+                              </span>
+                            ) : null}
                           </div>
 
                           {(item.tags ?? []).length > 0 ? (

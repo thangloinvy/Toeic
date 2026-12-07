@@ -8,6 +8,7 @@ import type {
 } from '../../types';
 import { getSupabaseClient, isSupabaseConfigured } from '../supabaseClient';
 import { loadDemoSnapshot, makeId, saveDemoSnapshot } from '../demoStore';
+import { getErrorMasteryThreshold } from '../../utils/errorMasteryConfig';
 
 const DEMO_LISTENING_REDO_KEY = 'toeic_cbt_listening_redo_demo_v1';
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -44,17 +45,22 @@ function saveDemoStore(list: ListeningRedoWithSubmission[]): void {
 function creditDemoErrorBank(studentId: string, questionId: string): void {
   try {
     const snap = loadDemoSnapshot();
+    const threshold = getErrorMasteryThreshold();
+    const nowIso = new Date().toISOString();
     let changed = false;
     const nextErrorBank = snap.errorBank.map((eb) => {
       if (eb.student_id === studentId && eb.question_id === questionId) {
         changed = true;
         const nextConsec = (eb.consecutive_correct_count ?? 0) + 1;
+        const nextStatus = nextConsec >= threshold ? ('mastered' as const) : ('reviewing' as const);
         return {
           ...eb,
           self_practice_correct_count: (eb.self_practice_correct_count ?? 0) + 1,
           consecutive_correct_count: nextConsec,
-          status: nextConsec >= 2 ? ('mastered' as const) : ('reviewing' as const),
-          updated_at: new Date().toISOString(),
+          mastery_threshold: threshold,
+          mastered_at: nextStatus === 'mastered' ? nowIso : eb.mastered_at ?? null,
+          status: nextStatus,
+          updated_at: nowIso,
         };
       }
       return eb;
@@ -137,6 +143,8 @@ export const listeningRedoService = {
         track: input.track ?? 'toeic',
         teacher_note: input.teacherNote?.trim() || null,
         max_hint_ratio: maxHintRatio,
+        listening_mask_mode: input.listeningMaskMode ?? 'exam_standard',
+        allow_student_toggle_mask: input.allowStudentToggleMask ?? true,
         items: input.items,
         workflow_status: 'assigned',
         due_at: input.dueAt || null,
@@ -165,16 +173,33 @@ export const listeningRedoService = {
       track: input.track ?? 'toeic',
       teacher_note: input.teacherNote?.trim() || null,
       max_hint_ratio: maxHintRatio,
+      listening_mask_mode: input.listeningMaskMode ?? 'exam_standard',
+      allow_student_toggle_mask: input.allowStudentToggleMask ?? true,
       items: input.items,
       workflow_status: 'assigned',
       due_at: input.dueAt || null,
     };
 
-    const { data, error } = await sb
+    let { data, error } = await sb
       .from('listening_redo_tasks')
       .insert(payload)
       .select('*')
       .single();
+
+    if (error && /(listening_mask_mode|allow_student_toggle_mask)/i.test(error.message)) {
+      const {
+        listening_mask_mode: _lm,
+        allow_student_toggle_mask: _at,
+        ...fallbackPayload
+      } = payload;
+      const retry = await sb
+        .from('listening_redo_tasks')
+        .insert(fallbackPayload)
+        .select('*')
+        .single();
+      data = retry.data;
+      error = retry.error;
+    }
 
     if (error) {
       throw new Error(error.message || 'Không thể tạo yêu cầu làm lại Listening.');

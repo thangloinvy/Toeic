@@ -5,6 +5,8 @@ import {
   ArrowRight,
   CheckCircle2,
   Clock,
+  Eye,
+  EyeOff,
   Headphones,
   Lightbulb,
   Lock,
@@ -22,8 +24,13 @@ import type {
   ListeningRedoItemProgress,
   ListeningRedoWithSubmission,
 } from '../../../types';
+import { dataService } from '../../../services/dataService';
 import { listeningRedoService } from '../../../services/modules/listeningRedoService';
 import { isRealHttpAudioUrl } from '../../../utils/questionAudioResolver';
+import {
+  getListeningOptionLabelText,
+  resolveListeningMaskDisplay,
+} from '../../../utils/listeningMaskPolicy';
 import { isPlaceholderOptionText } from '../../../utils/listeningScriptParser';
 import {
   computeAllowedHintLimit,
@@ -189,6 +196,9 @@ export const StudentListeningRedoPlayer: React.FC<
   const [step2LockSeconds, setStep2LockSeconds] = useState(0);
   const [step2ChosenCorrect, setStep2ChosenCorrect] = useState(false);
   const [savingItem, setSavingItem] = useState(false);
+  const [step2ShowTextOverride, setStep2ShowTextOverride] = useState<boolean | null>(
+    null
+  );
 
   // Sync per-item state when switching itemIdx
   useEffect(() => {
@@ -229,6 +239,7 @@ export const StudentListeningRedoPlayer: React.FC<
     }
     setLoopA(null);
     setLoopB(null);
+    setStep2ShowTextOverride(null);
     setIsPlaying(false);
     setAudioCurrentTime(0);
     if (audioRef.current) {
@@ -340,6 +351,7 @@ export const StudentListeningRedoPlayer: React.FC<
     }
     setLoopA(null);
     setLoopB(null);
+    setStep2ShowTextOverride(null);
   };
 
   const handleRequestWordHint = () => {
@@ -435,6 +447,30 @@ export const StudentListeningRedoPlayer: React.FC<
         );
         setRecord(updated);
         onRecordUpdated?.(updated);
+        if (!isPreviewMode && dataService.isLiveSupabase()) {
+          void dataService
+            .syncStudentQuestionOutcomes(studentId, [
+              {
+                question_id: currentItem.question_id,
+                part: currentItem.part as 1 | 2 | 3 | 4,
+                question_text: currentItem.question_text,
+                options: currentItem.options,
+                correct_option: currentItem.correct_option,
+                selected_option: chosenOriginalKey,
+                is_correct: true,
+                is_lucky_guess: false,
+              },
+            ])
+            .then((res) => {
+              if (res.newlyMasteredIds.length > 0) {
+                onNotify?.(
+                  `🎉 Tuyệt vời! Em đã xoá thành công ${res.newlyMasteredIds.length} câu khỏi danh sách câu yếu!`,
+                  'success'
+                );
+              }
+            })
+            .catch(() => undefined);
+        }
         onNotify?.(
           updated.task.workflow_status === 'completed'
             ? 'Chúc mừng em đã hoàn thành toàn bộ phiếu Làm lại Listening!'
@@ -450,6 +486,22 @@ export const StudentListeningRedoPlayer: React.FC<
         setSavingItem(false);
       }
     } else {
+      if (!isPreviewMode && dataService.isLiveSupabase()) {
+        void dataService
+          .syncStudentQuestionOutcomes(studentId, [
+            {
+              question_id: currentItem.question_id,
+              part: currentItem.part as 1 | 2 | 3 | 4,
+              question_text: currentItem.question_text,
+              options: currentItem.options,
+              correct_option: currentItem.correct_option,
+              selected_option: chosenOriginalKey,
+              is_correct: false,
+              is_lucky_guess: false,
+            },
+          ])
+          .catch(() => undefined);
+      }
       setLockedWrongOptions((prev) =>
         prev.includes(chosenOriginalKey) ? prev : [...prev, chosenOriginalKey]
       );
@@ -992,23 +1044,61 @@ export const StudentListeningRedoPlayer: React.FC<
         </div>
       ) : (
         /* ===================== STEP 2: CLEAN QUESTION RETRY ===================== */
+        (() => {
+          const step2Mask = resolveListeningMaskDisplay({
+            part: currentItem.part,
+            maskMode: record.task.listening_mask_mode ?? 'off',
+            allowStudentToggle: record.task.allow_student_toggle_mask ?? true,
+            studentShowTextOverride: step2ChosenCorrect ? true : step2ShowTextOverride,
+          });
+          return (
         <div className="bg-[var(--ux-surface)] border border-[var(--ux-line)] rounded-2xl p-5 sm:p-6 space-y-5 shadow-2xs">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--ux-line)] pb-3">
-            <div className="space-y-1">
+            <div className="space-y-1 flex-1 min-w-[220px]">
               <span className="text-xs font-extrabold uppercase tracking-wider text-[var(--ux-accent)]">
                 Bước 2 · Nghe &amp; làm lại câu hỏi (Không nhớ vị trí cũ)
               </span>
-              <h2 className="text-base sm:text-lg font-extrabold text-[var(--ux-ink)]">
-                {currentItem.question_text}
-              </h2>
+              {step2Mask.maskStem && !step2ChosenCorrect ? (
+                <div className="rounded-xl border border-indigo-200 bg-indigo-50/70 px-3 py-2 text-xs font-semibold text-indigo-950 flex items-center gap-1.5">
+                  <Headphones className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                  <span>
+                    Đang che chữ câu hỏi — Nghe băng &amp; chọn ngay phương án đúng bên dưới.
+                  </span>
+                </div>
+              ) : (
+                <h2 className="text-base sm:text-lg font-extrabold text-[var(--ux-ink)]">
+                  {currentItem.question_text}
+                </h2>
+              )}
             </div>
-            <button
-              type="button"
-              onClick={() => setStep(1)}
-              className="text-xs font-bold text-slate-600 hover:text-[var(--ux-accent)] underline"
-            >
-              ← Xem lại Bước 1
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              {step2Mask.canStudentToggle && !step2ChosenCorrect ? (
+                <button
+                  type="button"
+                  onClick={() => setStep2ShowTextOverride(step2Mask.maskStem)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-indigo-50 border border-indigo-200 text-xs font-bold text-indigo-800 hover:bg-indigo-100"
+                >
+                  {step2Mask.maskStem ? (
+                    <>
+                      <Eye className="w-3.5 h-3.5" />
+                      <span>👁 Hiện chữ câu hỏi</span>
+                    </>
+                  ) : (
+                    <>
+                      <EyeOff className="w-3.5 h-3.5" />
+                      <span>🙈 Che chữ câu hỏi</span>
+                    </>
+                  )}
+                </button>
+              ) : null}
+              <button
+                type="button"
+                onClick={() => setStep(1)}
+                className="text-xs font-bold text-slate-600 hover:text-[var(--ux-accent)] underline"
+              >
+                ← Xem lại Bước 1
+              </button>
+            </div>
           </div>
 
           {/* Clean Options List */}
@@ -1020,6 +1110,12 @@ export const StudentListeningRedoPlayer: React.FC<
                 currentItem.correct_option.trim().toUpperCase();
               const showAsCorrect = step2ChosenCorrect && isCorrectOption;
               const isCoolingDown = step2LockSeconds > 0;
+              const optionLabel = getListeningOptionLabelText(
+                currentItem.part,
+                opt.displayLabel,
+                opt.displayText,
+                step2Mask.maskOptionText && !step2ChosenCorrect
+              );
 
               return (
                 <button
@@ -1052,7 +1148,7 @@ export const StudentListeningRedoPlayer: React.FC<
                       {opt.displayLabel}
                     </span>
                     <span className="text-sm sm:text-base font-semibold">
-                      {opt.displayText}
+                      {optionLabel}
                     </span>
                   </div>
 
@@ -1170,6 +1266,8 @@ export const StudentListeningRedoPlayer: React.FC<
             </div>
           ) : null}
         </div>
+          );
+        })()
       )}
     </div>
   );

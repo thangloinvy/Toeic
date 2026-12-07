@@ -9,17 +9,37 @@ import {
   ChevronUp,
   Eye,
   EyeOff,
+  Headphones,
+  Lock,
   MapPin,
   RotateCcw,
+  Shuffle,
   Sparkles,
   Trophy,
   XCircle,
 } from 'lucide-react';
 import { dataService } from '../services/dataService';
-import { AnswerOption, ErrorBankRecord, VocabCardRecord } from '../types';
+import {
+  AnswerOption,
+  ErrorBankRecord,
+  ShuffledQuestionOptionMap,
+  VocabCardRecord,
+} from '../types';
+import {
+  formatErrorMasteryProgress,
+  getErrorMasteryThreshold,
+} from '../utils/errorMasteryConfig';
 import { findEvidenceRangeInText } from '../utils/evidenceHighlight';
 import { analyzeListeningError } from '../utils/listeningErrorAnalyzer';
+import {
+  getListeningOptionLabelText,
+  resolveListeningMaskDisplay,
+} from '../utils/listeningMaskPolicy';
 import { resolveListeningScript } from '../utils/listeningScriptParser';
+import {
+  gradeShuffledSelection,
+  shuffleQuestionOptions,
+} from '../utils/optionShuffler';
 import { AnnotatedScriptViewer } from './AnnotatedScriptViewer';
 import {
   extractQuestionNumber,
@@ -32,7 +52,7 @@ import { resolveAudioUrl } from '../services/audioUrlService';
 import { isRealHttpAudioUrl } from '../utils/questionAudioResolver';
 import { HighlightVocabContainer } from './vocab/HighlightVocabContainer';
 import { QuickAddVocabDraft } from './vocab/QuickAddVocabModal';
-import { StudentProposeVocabModal } from './vocab/StudentProposeVocabModal';
+import { StudentAddSharedVocabModal } from './vocab/StudentAddSharedVocabModal';
 
 interface SelfPracticeDrillProps {
   title: string;
@@ -81,6 +101,10 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
   const [scrollPulse, setScrollPulse] = useState(0);
   const [mobilePassageCollapsed, setMobilePassageCollapsed] = useState(false);
   const [showSummary, setShowSummary] = useState(false);
+  // Mỗi lượt mở / luyện lại sinh seed mới để tự động đảo A, B, C, D chống học vẹt vị trí
+  const [attemptNonce, setAttemptNonce] = useState<number>(() => Date.now());
+  const [listeningRevealMap, setListeningRevealMap] = useState<Record<string, boolean>>({});
+  const masteryThreshold = getErrorMasteryThreshold();
 
   const [reviewFont, setReviewFont] = useState<'sm' | 'md' | 'lg'>(() => {
     try {
@@ -98,6 +122,8 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
     setExplainOpenMap({});
     setActiveEvidenceQId(null);
     setShowSummary(false);
+    setAttemptNonce(Date.now());
+    setListeningRevealMap({});
   }, [items]);
 
   const reviewFontPx =
@@ -133,6 +159,23 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
     return () => window.clearTimeout(t);
   }, [activeEvidenceQId, scrollPulse, mobilePassageCollapsed]);
 
+  const shuffleMapsByItemId = useMemo<Record<string, ShuffledQuestionOptionMap>>(() => {
+    const out: Record<string, ShuffledQuestionOptionMap> = {};
+    practiceItems.forEach((it, idx) => {
+      out[it.id] = shuffleQuestionOptions({
+        questionId: it.question_id ?? it.id,
+        part: it.part,
+        questionText: it.question_text,
+        options: (it.options ?? {}) as Record<string, string>,
+        correctOption: it.correct_option,
+        previousWrongOption: it.last_selected_option ?? it.selected_option,
+        enableShuffle: true,
+        seed: `self::${attemptNonce}::${it.id}::${idx}`,
+      });
+    });
+    return out;
+  }, [practiceItems, attemptNonce]);
+
   const checkedCount = useMemo(
     () => practiceItems.filter((it) => checkedMap[it.id]).length,
     [practiceItems, checkedMap]
@@ -140,25 +183,44 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
 
   const correctCount = useMemo(
     () =>
-      practiceItems.filter(
-        (it) => checkedMap[it.id] && selectedMap[it.id] === it.correct_option
-      ).length,
-    [practiceItems, checkedMap, selectedMap]
+      practiceItems.filter((it) => {
+        if (!checkedMap[it.id]) return false;
+        const map = shuffleMapsByItemId[it.id];
+        if (!map) return selectedMap[it.id] === it.correct_option;
+        return gradeShuffledSelection(
+          selectedMap[it.id],
+          map.displayToOriginal,
+          it.correct_option
+        ).isCorrect;
+      }).length,
+    [practiceItems, checkedMap, selectedMap, shuffleMapsByItemId]
   );
 
   const stillWrongItems = useMemo(
     () =>
-      practiceItems.filter(
-        (it) => !checkedMap[it.id] || selectedMap[it.id] !== it.correct_option
-      ),
-    [practiceItems, checkedMap, selectedMap]
+      practiceItems.filter((it) => {
+        if (!checkedMap[it.id]) return true;
+        const map = shuffleMapsByItemId[it.id];
+        if (!map) return selectedMap[it.id] !== it.correct_option;
+        return !gradeShuffledSelection(
+          selectedMap[it.id],
+          map.displayToOriginal,
+          it.correct_option
+        ).isCorrect;
+      }),
+    [practiceItems, checkedMap, selectedMap, shuffleMapsByItemId]
   );
 
   const handleCheckItem = async (item: ErrorBankRecord) => {
-    const picked = selectedMap[item.id];
-    if (!picked || checkedMap[item.id]) return;
+    const pickedDisplay = selectedMap[item.id];
+    if (!pickedDisplay || checkedMap[item.id]) return;
 
-    const isCorrect = picked === item.correct_option;
+    const map = shuffleMapsByItemId[item.id];
+    const graded = map
+      ? gradeShuffledSelection(pickedDisplay, map.displayToOriginal, item.correct_option)
+      : { selectedOriginalKey: pickedDisplay, isCorrect: pickedDisplay === item.correct_option };
+    const isCorrect = graded.isCorrect;
+
     setCheckedMap((prev) => ({ ...prev, [item.id]: true }));
     // Mặc định ẨN giải thích ngay sau khi kiểm tra đáp án
     setExplainOpenMap((prev) => ({ ...prev, [item.id]: false }));
@@ -167,7 +229,7 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
       ? (item.consecutive_correct_count ?? 0) + 1
       : 0;
     const optimisticStatus: ErrorBankRecord['status'] =
-      isCorrect && optimisticConsec >= 2
+      isCorrect && optimisticConsec >= masteryThreshold
         ? 'mastered'
         : isCorrect && item.status === 'new'
           ? 'reviewing'
@@ -189,9 +251,39 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
 
     if (!isPreviewMode && pin.trim()) {
       try {
-        const res = await dataService.recordSelfPracticeAttempt(pin, item.id, isCorrect);
-        const finalConsec = res.consecutive_correct_count ?? optimisticConsec;
-        const finalStatus = res.status ?? optimisticStatus;
+        let finalConsec = optimisticConsec;
+        let finalStatus = optimisticStatus;
+
+        if (dataService.isLiveSupabase() && (studentId || item.student_id)) {
+          const syncRes = await dataService.syncStudentQuestionOutcomes(
+            studentId || item.student_id,
+            [
+              {
+                error_bank_id: item.id,
+                question_id: item.question_id ?? null,
+                part: item.part,
+                source_label: item.source_label,
+                selected_option: graded.selectedOriginalKey ?? pickedDisplay,
+                is_correct: isCorrect,
+                is_lucky_guess: false,
+              },
+            ],
+            masteryThreshold
+          );
+          if (syncRes.newlyMasteredIds.includes(item.id)) {
+            finalStatus = 'mastered';
+            finalConsec = Math.max(optimisticConsec, masteryThreshold);
+          } else if (syncRes.syncedCount === 0) {
+            const res = await dataService.recordSelfPracticeAttempt(pin, item.id, isCorrect);
+            finalConsec = res.consecutive_correct_count ?? optimisticConsec;
+            finalStatus = res.status ?? optimisticStatus;
+          }
+        } else {
+          const res = await dataService.recordSelfPracticeAttempt(pin, item.id, isCorrect);
+          finalConsec = res.consecutive_correct_count ?? optimisticConsec;
+          finalStatus = res.status ?? optimisticStatus;
+        }
+
         setPracticeItems((prev) =>
           prev.map((it) =>
             it.id === item.id
@@ -203,6 +295,12 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
               : it
           )
         );
+        if (finalStatus === 'mastered') {
+          onNotify?.(
+            '🎉 Tuyệt vời! Em đã xoá thành công 1 câu khỏi danh sách câu yếu!',
+            'success'
+          );
+        }
         onAttemptRecorded?.(item.id, isCorrect, {
           status: finalStatus,
           consecutive_correct_count: finalConsec,
@@ -230,6 +328,8 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
     setExplainOpenMap({});
     setActiveEvidenceQId(null);
     setShowSummary(false);
+    setAttemptNonce((n) => n + 1);
+    setListeningRevealMap({});
   };
 
   // Summary Screen
@@ -362,11 +462,25 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
 
   const renderQuestionBlock = (item: ErrorBankRecord, idxInUnit: number) => {
     const qNum = extractQuestionNumber(item, (currentUnit.indices[idxInUnit] ?? idxInUnit) + 1);
-    const picked = selectedMap[item.id];
+    const pickedDisplay = selectedMap[item.id];
     const isChecked = Boolean(checkedMap[item.id]);
-    const isCorrect = isChecked && picked === item.correct_option;
-    const optionKeys = (item.part === 2 ? ['A', 'B', 'C'] : ['A', 'B', 'C', 'D']) as AnswerOption[];
+    const shuffleMap = shuffleMapsByItemId[item.id];
+    const corKey = String(item.correct_option ?? '').trim().toUpperCase() as AnswerOption;
+    const correctDisplayLetter = shuffleMap?.originalToDisplay[corKey] ?? corKey;
+    const gradedResult =
+      isChecked && pickedDisplay
+        ? shuffleMap
+          ? gradeShuffledSelection(pickedDisplay, shuffleMap.displayToOriginal, item.correct_option)
+          : { selectedOriginalKey: pickedDisplay, isCorrect: pickedDisplay === item.correct_option }
+        : { selectedOriginalKey: null, isCorrect: false };
+    const isCorrect = isChecked && gradedResult.isCorrect;
     const isExplainOpen = Boolean(explainOpenMap[item.id]);
+    const maskState = resolveListeningMaskDisplay({
+      part: item.part,
+      maskMode: 'exam_standard',
+      allowStudentToggle: true,
+      studentShowTextOverride: isChecked ? true : (listeningRevealMap[item.id] ?? null),
+    });
 
     const resolvedScript =
       item.part <= 4
@@ -384,7 +498,7 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
             question_text: item.question_text,
             options: item.options,
             correct_option: item.correct_option,
-            selected_option: picked ?? null,
+            selected_option: gradedResult.selectedOriginalKey ?? pickedDisplay ?? null,
             explanation: item.explanation,
             evidence_sentence: item.evidence_sentence,
             groupQuestions: items,
@@ -417,24 +531,60 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
               Part {item.part} · Câu {qNum}
             </span>
             <span className="text-xs text-slate-500">({item.source_label})</span>
+            {shuffleMap?.wasShuffled ? (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10.5px] font-bold">
+                <Shuffle className="w-2.5 h-2.5" /> Đã đảo A–D
+              </span>
+            ) : shuffleMap?.lockReason ? (
+              <span
+                title={shuffleMap.lockReason}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200 text-[10.5px] font-bold"
+              >
+                <Lock className="w-2.5 h-2.5" /> Giữ thứ tự gốc
+              </span>
+            ) : null}
             {(() => {
-              const remaining = Math.max(
-                0,
-                2 - (item.consecutive_correct_count ?? 0)
+              const prog = formatErrorMasteryProgress(
+                item.consecutive_correct_count,
+                masteryThreshold
               );
-              return remaining === 0 || item.status === 'mastered' ? (
+              return prog.isMastered || item.status === 'mastered' ? (
                 <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-bold">
-                  Đã chinh phục! Đã xóa khỏi Kho câu yếu
+                  ✓ Đã xoá lỗi ({prog.threshold}/{prog.threshold}) · Tự biến mất khỏi Kho yếu
                 </span>
               ) : (
                 <span className="px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-900 border border-amber-200 text-[11px] font-bold tabular-nums">
-                  Cần làm đúng liên tiếp {remaining} lần nữa để xóa khỏi Kho câu yếu
+                  {prog.label}
                 </span>
               );
             })()}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {maskState.isListening && maskState.canStudentToggle && !isChecked ? (
+              <button
+                type="button"
+                onClick={() =>
+                  setListeningRevealMap((prev) => ({
+                    ...prev,
+                    [item.id]: maskState.maskStem,
+                  }))
+                }
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-indigo-200 bg-indigo-50 text-indigo-800 text-[11px] font-bold hover:bg-indigo-100"
+              >
+                {maskState.maskStem ? (
+                  <>
+                    <Eye className="w-3 h-3" />
+                    <span>👁 Hiện chữ câu hỏi</span>
+                  </>
+                ) : (
+                  <>
+                    <EyeOff className="w-3 h-3" />
+                    <span>🙈 Che chữ (Luyện tai)</span>
+                  </>
+                )}
+              </button>
+            ) : null}
             {isChecked ? (
               isCorrect ? (
                 <span className="inline-flex items-center gap-1 text-xs font-extrabold text-emerald-700">
@@ -442,7 +592,7 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
                 </span>
               ) : (
                 <span className="inline-flex items-center gap-1 text-xs font-extrabold text-rose-700">
-                  <XCircle className="w-4 h-4" /> Chưa đúng (Đáp án: {item.correct_option})
+                  <XCircle className="w-4 h-4" /> Chưa đúng (Đáp án: {correctDisplayLetter})
                 </span>
               )
             ) : (
@@ -461,7 +611,7 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
               contextSnapshot={{
                 question_text: item.question_text,
                 options: item.options as Record<string, string>,
-                student_answer: picked ?? null,
+                student_answer: gradedResult.selectedOriginalKey ?? pickedDisplay ?? null,
                 system_correct_answer: isChecked ? item.correct_option : null,
                 explanation: isChecked ? item.explanation : null,
               }}
@@ -481,14 +631,33 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
           );
         })() : null}
 
-        <p className="text-[1.02em] leading-relaxed font-medium text-slate-900">
-          {item.question_text}
-        </p>
+        {maskState.maskStem && !isChecked ? (
+          <div className="rounded-xl border border-indigo-200 bg-indigo-50/70 px-3.5 py-2.5 flex items-center gap-2 text-xs font-semibold text-indigo-950">
+            <Headphones className="w-4 h-4 text-indigo-600 shrink-0" />
+            <span>
+              Đang che chữ câu hỏi để luyện tai — Nghe audio &amp; bấm chọn đáp án bên dưới.
+            </span>
+          </div>
+        ) : (
+          <p className="text-[1.02em] leading-relaxed font-medium text-slate-900">
+            {item.question_text}
+          </p>
+        )}
 
         <div className="space-y-2">
-          {optionKeys.map((key) => {
-            const isSel = picked === key;
-            const isCorr = item.correct_option === key;
+          {(shuffleMap?.entries ?? []).map((entry) => {
+            const key = entry.displayLetter;
+            const isSel = pickedDisplay === key;
+            const isCorr = entry.originalKey === corKey;
+            const optionText =
+              maskState.isListening && !isChecked
+                ? getListeningOptionLabelText(
+                    item.part,
+                    key,
+                    entry.cleanText,
+                    maskState.maskOptionText
+                  )
+                : entry.cleanText || `Phương án ${key}`;
 
             let cls =
               'bg-white border border-slate-200 text-slate-800 hover:border-indigo-400 hover:bg-indigo-50/40';
@@ -531,7 +700,7 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
                   {icon}
                   <span>
                     <b className="mr-1.5">({key})</b>
-                    {item.options?.[key] ?? ''}
+                    {optionText}
                   </span>
                 </div>
                 {badge ? (
@@ -548,7 +717,7 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
           <div className="flex justify-end pt-1">
             <button
               type="button"
-              disabled={!picked}
+              disabled={!pickedDisplay}
               onClick={() => void handleCheckItem(item)}
               className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white text-xs sm:text-sm font-bold"
             >
@@ -689,7 +858,7 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
       {/* Main Content wrapped in HighlightVocabContainer */}
       <HighlightVocabContainer
         enabled={!isPreviewMode}
-        buttonLabel="+ Đề xuất thêm từ"
+        buttonLabel="+ Lưu từ vào Kho chung"
         onRequestQuickAdd={(draft) => setProposeDraft(draft)}
         className="space-y-4"
       >
@@ -819,19 +988,20 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
         )}
       </div>
 
-      {/* Student-only Propose Vocab Modal (ZERO student dropdown) */}
+      {/* Student direct Add to Shared Vocab Modal (ZERO pending queue) */}
       {!isPreviewMode ? (
-        <StudentProposeVocabModal
+        <StudentAddSharedVocabModal
           open={Boolean(proposeDraft)}
           draft={proposeDraft}
           pin={pin}
+          studentId={studentId}
           defaultSourceLabel={`Tự luyện: ${title}`}
           onClose={() => setProposeDraft(null)}
-          onProposed={(res) => {
+          onSaved={(res) => {
             onVocabProposed?.(res.card);
             onNotify?.(
               res.message,
-              res.outcome === 'created_pending' ? 'success' : 'info'
+              res.outcome === 'added_shared' ? 'success' : 'info'
             );
           }}
         />

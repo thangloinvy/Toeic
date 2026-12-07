@@ -38,6 +38,7 @@ const UnifiedGradingInbox = React.lazy(() =>
 );
 import { StudentAiReportModal } from './StudentAiReportModal';
 import { dataService } from '../../services/dataService';
+import { getSupabaseClient } from '../../services/supabaseClient';
 import { feedbackReceiptService } from '../../services/modules/feedbackReceiptService';
 import {
   exportDemoSnapshotJson,
@@ -267,6 +268,60 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
   useEffect(() => {
     clearStudentFontScaleFromDocument();
     void loadWorkspace();
+  }, [teacher.id, loadWorkspace]);
+
+  // Đồng bộ 2 chiều real-time: Kho Câu yếu (error_bank), Từ vựng chung (vocab_cards / vocab_library)
+  useEffect(() => {
+    let reloadTimer: number | null = null;
+    const scheduleReload = () => {
+      if (reloadTimer !== null) window.clearTimeout(reloadTimer);
+      reloadTimer = window.setTimeout(() => {
+        void loadWorkspace();
+      }, 450);
+    };
+
+    const onStorage = (e: StorageEvent) => {
+      if (
+        !e.key ||
+        e.key.includes('toeic_cbt_demo_store') ||
+        e.key.includes('toeic_error_mastery_threshold')
+      ) {
+        scheduleReload();
+      }
+    };
+    window.addEventListener('storage', onStorage);
+
+    let channel: ReturnType<NonNullable<ReturnType<typeof getSupabaseClient>>['channel']> | null =
+      null;
+    const client = dataService.isLiveSupabase() ? getSupabaseClient() : null;
+    if (client) {
+      channel = client
+        .channel(`teacher-closed-loop-sync-${teacher.id}`)
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'error_bank' },
+          scheduleReload
+        )
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'vocab_cards' },
+          scheduleReload
+        )
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'vocab_library' },
+          scheduleReload
+        )
+        .subscribe();
+    }
+
+    return () => {
+      window.removeEventListener('storage', onStorage);
+      if (reloadTimer !== null) window.clearTimeout(reloadTimer);
+      if (channel && client) {
+        void client.removeChannel(channel);
+      }
+    };
   }, [teacher.id, loadWorkspace]);
 
   const toggleSidebarCollapse = () => {

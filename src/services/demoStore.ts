@@ -59,10 +59,44 @@ import {
   calculateStudentProgress,
 } from '../utils/progressEngine';
 import { autoTagErrorQuestion } from '../utils/errorAutoTagger';
+import { getErrorMasteryThreshold } from '../utils/errorMasteryConfig';
 import { evaluateReadingSection } from '../utils/readingEngine';
 import { isSubmissionRedoPendingForStudent } from '../utils/readingFeedbackCodec';
 import { computePartStatsFromWorkspace } from '../utils/recommendationEngine';
 import { getTodayDateString } from '../utils/srs';
+
+export interface QuestionOutcomeSyncItem {
+  question_id?: string | null;
+  error_bank_id?: string | null;
+  assignment_id?: string | null;
+  part?: ToeicPart;
+  source_label?: string;
+  question_text?: string;
+  passage_text?: string | null;
+  audio_script?: string | null;
+  audio_url?: string | null;
+  group_id?: string | null;
+  options?: Record<string, string>;
+  correct_option?: string;
+  selected_option?: string | null;
+  explanation?: string;
+  evidence_sentence?: string | null;
+  is_correct: boolean;
+  is_lucky_guess?: boolean;
+  error_tags?: ErrorTag[];
+  primary_tag?: ErrorTag | null;
+  auto_tags?: ErrorTag[];
+  auto_confidence?: number;
+  auto_tag_reason?: string | null;
+  diagnostic_evidence?: ErrorBankRecord['diagnostic_evidence'];
+  sub_skill?: string | null;
+}
+
+export interface SyncQuestionOutcomesResult {
+  syncedCount: number;
+  newlyMasteredIds: string[];
+  reopenedIds: string[];
+}
 
 export const DEMO_STORE_KEY = 'toeic_cbt_platform_demo_v1';
 const DEMO_AUTH_KEY = 'toeic_cbt_demo_auth_v1';
@@ -521,6 +555,8 @@ export function demoStartStudentExam(
       show_result_immediately: assign.show_result_immediately,
       max_audio_replays: assign.max_audio_replays ?? null,
       pre_read_seconds: assign.pre_read_seconds ?? null,
+      listening_mask_mode: assign.listening_mask_mode ?? 'exam_standard',
+      allow_student_toggle_mask: assign.allow_student_toggle_mask ?? true,
     },
     student: { id: student.id, name: student.name },
     questions,
@@ -552,6 +588,8 @@ export function demoStartTeacherPreview(code: string): StudentExamStartPayload {
       show_result_immediately: assign.show_result_immediately,
       max_audio_replays: assign.max_audio_replays ?? null,
       pre_read_seconds: assign.pre_read_seconds ?? null,
+      listening_mask_mode: assign.listening_mask_mode ?? 'exam_standard',
+      allow_student_toggle_mask: assign.allow_student_toggle_mask ?? true,
     },
     student: { id: 'preview-teacher', name: 'Giáo viên (Kiểm tra thử)' },
     questions,
@@ -776,6 +814,7 @@ export function demoSubmitStudentExam(params: {
             last_is_lucky_guess: isLucky,
             wrong_count: (cur.wrong_count ?? 1) + 1,
             consecutive_correct_count: 0,
+            mastered_at: null,
             status: cur.status === 'mastered' ? 'reviewing' : cur.status,
             error_tags: mergedTags,
             auto_tags: tagged.error_tags,
@@ -793,6 +832,7 @@ export function demoSubmitStudentExam(params: {
             last_is_lucky_guess: isLucky,
             wrong_count: (cur.wrong_count ?? 1) + 1,
             consecutive_correct_count: 0,
+            mastered_at: null,
             status: cur.status === 'mastered' ? 'reviewing' : cur.status,
             error_tags: tagged.error_tags,
             auto_tags: tagged.error_tags,
@@ -808,14 +848,19 @@ export function demoSubmitStudentExam(params: {
     } else if (existingErrIdx !== -1) {
       const cur = snap.errorBank[existingErrIdx];
       if (cur.status === 'new' || cur.status === 'reviewing') {
+        const threshold = getErrorMasteryThreshold();
         const nextCount = cur.consecutive_correct_count + 1;
+        const nextStatus =
+          isGuidedReadingRedo || nextCount >= threshold ? 'mastered' : 'reviewing';
         snap.errorBank[existingErrIdx] = {
           ...cur,
           last_selected_option: selected,
           last_time_spent_seconds: timeSpent,
           last_is_lucky_guess: false,
           consecutive_correct_count: nextCount,
-          status: isGuidedReadingRedo || nextCount >= 2 ? 'mastered' : 'reviewing',
+          mastery_threshold: threshold,
+          mastered_at: nextStatus === 'mastered' ? nowIso : null,
+          status: nextStatus,
           updated_at: nowIso,
         };
       }
@@ -1518,6 +1563,191 @@ export function demoStudentRequestVocabCard(params: {
     message: `Đã gửi đề xuất từ '${created.word}' — Từ sẽ xuất hiện trong bộ học sau khi giáo viên duyệt.`,
     matched_library: Boolean(libMatch),
     card: created,
+  };
+}
+
+export function demoStudentAddSharedVocabWord(params: {
+  pin: string;
+  studentId?: string | null;
+  word: string;
+  partOfSpeech?: string;
+  toeicMeaning: string;
+  commonTrapMeaning?: string;
+  exampleSentence?: string;
+  mediaUrl?: string | null;
+  mediaType?: VocabCardRecord['media_type'];
+  sourceLabel?: string;
+}): StudentVocabRequestResult {
+  const snap = loadDemoSnapshot();
+  const cleanPin = params.pin.trim().toUpperCase();
+  const student =
+    (params.studentId
+      ? snap.students.find((s) => s.id === params.studentId)
+      : undefined) ??
+    snap.students.find((s) => s.pin_code.trim().toUpperCase() === cleanPin);
+  if (!student) {
+    throw new Error('Không tìm thấy hồ sơ học sinh cho phiên đăng nhập hiện tại.');
+  }
+
+  const cleanWord = params.word.trim();
+  const cleanMeaning = params.toeicMeaning.trim();
+  const normWord = normalizeWordKey(cleanWord);
+  if (!normWord || !cleanMeaning) {
+    throw new Error('Vui lòng nhập đầy đủ Từ tiếng Anh và Nghĩa tiếng Việt.');
+  }
+
+  const nowIso = new Date().toISOString();
+  const todayStr = getTodayDateString();
+  const sourceTag = params.sourceLabel?.trim() || `HS ${student.name} đóng góp`;
+
+  const libMatch = (snap.vocabLibrary ?? []).find(
+    (l) => normalizeWordKey(l.word) === normWord
+  );
+  const existingStudentCard = snap.vocabCards.find(
+    (c) => c.student_id === student.id && normalizeWordKey(c.word) === normWord
+  );
+
+  // Kiểm tra trùng lặp: Nếu đã có trong Kho chung hoặc thẻ của học sinh -> Không tạo bản ghi trùng, đưa thẳng vào lượt ôn hôm nay!
+  if (libMatch || (existingStudentCard && (existingStudentCard.status ?? 'approved') === 'approved')) {
+    const resolvedLib =
+      libMatch ??
+      upsertDemoLibraryEntryInSnap(snap, {
+        word: existingStudentCard!.word,
+        part_of_speech: existingStudentCard!.part_of_speech,
+        toeic_meaning: existingStudentCard!.toeic_meaning,
+        common_trap_meaning: existingStudentCard!.common_trap_meaning,
+        example_sentence: existingStudentCard!.example_sentence,
+        media_url: existingStudentCard!.media_url ?? null,
+        media_type: existingStudentCard!.media_type ?? null,
+        source_tag: sourceTag,
+      });
+
+    let activatedCard: VocabCardRecord;
+    if (existingStudentCard) {
+      activatedCard = {
+        ...existingStudentCard,
+        library_id: resolvedLib?.id ?? existingStudentCard.library_id ?? null,
+        status: 'approved',
+        is_shared: true,
+        toeic_meaning: existingStudentCard.toeic_meaning || resolvedLib?.toeic_meaning || cleanMeaning,
+        example_sentence:
+          existingStudentCard.example_sentence ||
+          params.exampleSentence?.trim() ||
+          resolvedLib?.example_sentence ||
+          '',
+        media_url: existingStudentCard.media_url ?? params.mediaUrl ?? resolvedLib?.media_url ?? null,
+        media_type:
+          existingStudentCard.media_type ?? params.mediaType ?? resolvedLib?.media_type ?? null,
+        next_review_at: todayStr,
+      };
+      snap.vocabCards = snap.vocabCards.map((c) =>
+        c.id === existingStudentCard.id ? activatedCard : c
+      );
+    } else {
+      activatedCard = {
+        id: makeId('vc'),
+        student_id: student.id,
+        library_id: resolvedLib?.id ?? null,
+        word: resolvedLib?.word ?? cleanWord,
+        part_of_speech: resolvedLib?.part_of_speech || params.partOfSpeech?.trim() || undefined,
+        common_trap_meaning: resolvedLib?.common_trap_meaning ?? params.commonTrapMeaning?.trim() ?? '',
+        toeic_meaning: resolvedLib?.toeic_meaning ?? cleanMeaning,
+        example_sentence: resolvedLib?.example_sentence ?? params.exampleSentence?.trim() ?? '',
+        media_url: resolvedLib?.media_url ?? params.mediaUrl ?? null,
+        media_type: resolvedLib?.media_type ?? params.mediaType ?? null,
+        source_label: sourceTag,
+        cohort: 'recent',
+        status: 'approved',
+        requested_by: 'student',
+        is_shared: true,
+        created_by_student_id: resolvedLib?.created_by_student_id ?? student.id,
+        contributor_name: resolvedLib?.contributor_name ?? student.name,
+        next_review_at: todayStr,
+        mastery_level: 1,
+        created_at: nowIso,
+      };
+      snap.vocabCards = [activatedCard, ...snap.vocabCards];
+    }
+
+    saveDemoSnapshot(snap);
+    return {
+      outcome: 'already_shared',
+      matched_library: true,
+      message: `Từ '${activatedCard.word}' đã có sẵn trong Danh sách chung — Đã đưa ngay vào lượt ôn hôm nay của em!`,
+      card: activatedCard,
+    };
+  }
+
+  // Từ hoàn toàn mới: Ghi trực tiếp vào Danh sách chung + thẻ SRS của HS (kích hoạt ngay, KHÔNG qua chờ duyệt)
+  const newLibItem: VocabLibraryRecord = {
+    id: makeId('vlib'),
+    word: cleanWord,
+    word_normalized: normWord,
+    part_of_speech: params.partOfSpeech?.trim() || null,
+    toeic_meaning: cleanMeaning,
+    common_trap_meaning: params.commonTrapMeaning?.trim() || null,
+    example_sentence: params.exampleSentence?.trim() || null,
+    media_url: params.mediaUrl || null,
+    media_type: params.mediaUrl ? (params.mediaType ?? 'image') : null,
+    is_shared: true,
+    created_by_student_id: student.id,
+    contributor_name: student.name,
+    tags: [sourceTag],
+    created_at: nowIso,
+    updated_at: nowIso,
+  };
+  snap.vocabLibrary = [newLibItem, ...(snap.vocabLibrary ?? [])];
+
+  // Kích hoạt ngay cho chính học sinh đóng góp & chia sẻ cho các bạn cùng hệ thống học ngay trong SRS
+  const targetStudents = snap.students.length > 0 ? snap.students : [student];
+  let ownCard: VocabCardRecord | null = null;
+  for (const s of targetStudents) {
+    const existingForPeer = snap.vocabCards.find(
+      (c) => c.student_id === s.id && normalizeWordKey(c.word) === normWord
+    );
+    if (existingForPeer && (existingForPeer.status ?? 'approved') === 'approved') {
+      if (s.id === student.id) ownCard = existingForPeer;
+      continue;
+    }
+    const cardRow: VocabCardRecord = {
+      id: existingForPeer?.id ?? makeId('vc'),
+      student_id: s.id,
+      library_id: newLibItem.id,
+      word: cleanWord,
+      part_of_speech: params.partOfSpeech?.trim() || undefined,
+      common_trap_meaning: params.commonTrapMeaning?.trim() ?? '',
+      toeic_meaning: cleanMeaning,
+      example_sentence: params.exampleSentence?.trim() ?? '',
+      media_url: params.mediaUrl || null,
+      media_type: params.mediaUrl ? (params.mediaType ?? 'image') : null,
+      source_label: sourceTag,
+      cohort: 'recent',
+      status: 'approved',
+      requested_by: 'student',
+      is_shared: true,
+      created_by_student_id: student.id,
+      contributor_name: student.name,
+      next_review_at: todayStr,
+      mastery_level: 1,
+      created_at: nowIso,
+    };
+    if (existingForPeer) {
+      snap.vocabCards = snap.vocabCards.map((c) =>
+        c.id === existingForPeer.id ? cardRow : c
+      );
+    } else {
+      snap.vocabCards = [cardRow, ...snap.vocabCards];
+    }
+    if (s.id === student.id) ownCard = cardRow;
+  }
+
+  saveDemoSnapshot(snap);
+  const finalCard = ownCard!;
+  return {
+    outcome: 'added_shared',
+    matched_library: false,
+    message: `Đã lưu '${cleanWord}' trực tiếp vào Kho từ vựng chung! Em có thể ôn tập ngay không cần chờ duyệt.`,
+    card: finalCard,
   };
 }
 
@@ -2494,6 +2724,7 @@ export function demoRecordSelfPracticeAttempt(
   if (!student) throw new Error('Mã PIN học sinh không chính xác.');
 
   const nowIso = new Date().toISOString();
+  const threshold = getErrorMasteryThreshold();
   let result: {
     id: string;
     status: ErrorBankRecord['status'];
@@ -2510,7 +2741,7 @@ export function demoRecordSelfPracticeAttempt(
         ? (e.consecutive_correct_count ?? 0) + 1
         : 0;
       const nextStatus: ErrorBankRecord['status'] =
-        isCorrect && nextConsecutive >= 2
+        isCorrect && nextConsecutive >= threshold
           ? 'mastered'
           : isCorrect && e.status === 'new'
             ? 'reviewing'
@@ -2527,6 +2758,8 @@ export function demoRecordSelfPracticeAttempt(
         ...e,
         self_practice_correct_count: nextSelfCount,
         consecutive_correct_count: nextConsecutive,
+        mastery_threshold: threshold,
+        mastered_at: nextStatus === 'mastered' ? nowIso : null,
         status: nextStatus,
         updated_at: nowIso,
       };
@@ -2537,6 +2770,154 @@ export function demoRecordSelfPracticeAttempt(
   if (!result) throw new Error('Không tìm thấy câu yếu thuộc tài khoản của em.');
   saveDemoSnapshot(snap);
   return result;
+}
+
+export function demoSyncStudentQuestionOutcomes(
+  studentId: string,
+  outcomes: QuestionOutcomeSyncItem[],
+  masteryThresholdInput?: number
+): SyncQuestionOutcomesResult {
+  const snap = loadDemoSnapshot();
+  const threshold = Math.max(
+    1,
+    Math.min(5, masteryThresholdInput ?? getErrorMasteryThreshold())
+  );
+  const nowIso = new Date().toISOString();
+  let syncedCount = 0;
+  const newlyMasteredIds: string[] = [];
+  const reopenedIds: string[] = [];
+
+  for (const item of outcomes) {
+    const existingIdx = snap.errorBank.findIndex(
+      (eb) =>
+        eb.student_id === studentId &&
+        ((item.error_bank_id && eb.id === item.error_bank_id) ||
+          (item.question_id && eb.question_id === item.question_id))
+    );
+
+    const isLucky = Boolean(item.is_lucky_guess);
+    if (!item.is_correct || isLucky) {
+      const linkedQ = item.question_id
+        ? snap.questions.find((q) => q.id === item.question_id)
+        : undefined;
+      const tagged =
+        item.error_tags && item.error_tags.length > 0
+          ? {
+              error_tags: item.error_tags,
+              primary_tag: item.primary_tag ?? item.error_tags[0] ?? null,
+              sub_skill: item.sub_skill ?? '',
+              auto_confidence: item.auto_confidence ?? 0.8,
+              auto_tag_reason: item.auto_tag_reason ?? '',
+              diagnostic_evidence: item.diagnostic_evidence ?? null,
+            }
+          : autoTagErrorQuestion({
+              part: item.part ?? linkedQ?.part ?? 5,
+              group_id: item.group_id ?? linkedQ?.group_id ?? null,
+              audio_script: item.audio_script ?? linkedQ?.audio_script ?? null,
+              audio_url: item.audio_url ?? linkedQ?.audio_url ?? null,
+              question_text: item.question_text ?? linkedQ?.question_text ?? '',
+              passage_text: item.passage_text ?? linkedQ?.passage_text ?? null,
+              options: item.options ?? linkedQ?.options ?? {},
+              correct_option: item.correct_option ?? linkedQ?.correct_option ?? 'A',
+              explanation: item.explanation ?? linkedQ?.explanation ?? '',
+              evidence_sentence: item.evidence_sentence ?? linkedQ?.evidence_sentence ?? null,
+              source_label: item.source_label ?? linkedQ?.source_label ?? 'Bài tập',
+              selected_option: item.selected_option ?? null,
+              is_correct: item.is_correct,
+              is_lucky_guess: isLucky,
+            });
+
+      if (existingIdx === -1) {
+        const created: ErrorBankRecord = {
+          id: makeId('eb'),
+          student_id: studentId,
+          question_id: item.question_id ?? null,
+          assignment_id: item.assignment_id ?? linkedQ?.assignment_id ?? null,
+          source_label: item.source_label ?? linkedQ?.source_label ?? 'Bài tập',
+          part: item.part ?? linkedQ?.part ?? 5,
+          question_text: item.question_text ?? linkedQ?.question_text ?? '',
+          passage_text: item.passage_text ?? linkedQ?.passage_text ?? null,
+          audio_script: item.audio_script ?? linkedQ?.audio_script ?? null,
+          audio_url: item.audio_url ?? linkedQ?.audio_url ?? null,
+          group_id: item.group_id ?? linkedQ?.group_id ?? null,
+          options: (item.options ?? linkedQ?.options ?? {}) as ErrorBankRecord['options'],
+          correct_option: item.correct_option ?? linkedQ?.correct_option ?? 'A',
+          selected_option: item.selected_option ?? null,
+          explanation: item.explanation ?? linkedQ?.explanation ?? '',
+          evidence_sentence: item.evidence_sentence ?? linkedQ?.evidence_sentence ?? null,
+          error_tags: tagged.error_tags,
+          primary_tag: tagged.primary_tag,
+          auto_tags: tagged.error_tags,
+          tag_source: 'auto',
+          tag_verified: false,
+          auto_confidence: tagged.auto_confidence,
+          auto_tag_reason: tagged.auto_tag_reason,
+          diagnostic_evidence: tagged.diagnostic_evidence ?? null,
+          sub_skill: tagged.sub_skill,
+          last_selected_option: item.selected_option ?? null,
+          last_is_lucky_guess: isLucky,
+          wrong_count: 1,
+          self_practice_correct_count: 0,
+          consecutive_correct_count: 0,
+          mastery_threshold: threshold,
+          mastered_at: null,
+          teacher_note:
+            isLucky && item.is_correct
+              ? 'Học sinh tự tích Khoanh đại — đã tự động đưa vào Kho câu yếu.'
+              : '',
+          status: 'new',
+          visual_chunks: [],
+          created_at: nowIso,
+          updated_at: nowIso,
+        };
+        snap.errorBank.unshift(created);
+      } else {
+        const cur = snap.errorBank[existingIdx];
+        if (cur.status === 'mastered') {
+          reopenedIds.push(cur.id);
+        }
+        snap.errorBank[existingIdx] = {
+          ...cur,
+          selected_option: item.selected_option ?? cur.selected_option,
+          last_selected_option: item.selected_option ?? cur.last_selected_option,
+          last_is_lucky_guess: isLucky,
+          wrong_count: (cur.wrong_count ?? 1) + 1,
+          consecutive_correct_count: 0,
+          mastered_at: null,
+          status: cur.status === 'mastered' ? 'reviewing' : cur.status,
+          updated_at: nowIso,
+        };
+      }
+      syncedCount += 1;
+    } else if (existingIdx !== -1) {
+      const cur = snap.errorBank[existingIdx];
+      if (cur.status !== 'mastered') {
+        const nextConsec = (cur.consecutive_correct_count ?? 0) + 1;
+        const nextStatus: ErrorBankRecord['status'] =
+          nextConsec >= threshold ? 'mastered' : 'reviewing';
+        if (nextStatus === 'mastered') {
+          newlyMasteredIds.push(cur.id);
+        }
+        snap.errorBank[existingIdx] = {
+          ...cur,
+          consecutive_correct_count: nextConsec,
+          self_practice_correct_count: (cur.self_practice_correct_count ?? 0) + 1,
+          mastery_threshold: threshold,
+          mastered_at: nextStatus === 'mastered' ? nowIso : null,
+          status: nextStatus,
+          last_selected_option: item.selected_option ?? cur.last_selected_option,
+          last_is_lucky_guess: false,
+          updated_at: nowIso,
+        };
+        syncedCount += 1;
+      }
+    }
+  }
+
+  if (syncedCount > 0) {
+    saveDemoSnapshot(snap);
+  }
+  return { syncedCount, newlyMasteredIds, reopenedIds };
 }
 
 export function demoGetTeacherStudentProgress(

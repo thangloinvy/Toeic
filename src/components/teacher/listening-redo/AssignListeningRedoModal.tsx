@@ -4,6 +4,7 @@ import {
   Check,
   CheckCircle2,
   Copy,
+  Eye,
   Headphones,
   RefreshCw,
   Send,
@@ -12,11 +13,13 @@ import {
 } from 'lucide-react';
 import type {
   AssignmentTrack,
+  ListeningMaskMode,
   ListeningRedoItem,
   ListeningRedoWithSubmission,
   StudentRecord,
 } from '../../../types';
 import { listeningRedoService } from '../../../services/modules/listeningRedoService';
+import { LISTENING_MASK_MODE_META } from '../../../utils/listeningMaskPolicy';
 import { isRealHttpAudioUrl } from '../../../utils/questionAudioResolver';
 import { buildStudentHubLink } from '../../../utils/routing';
 import {
@@ -128,6 +131,9 @@ export const AssignListeningRedoModal: React.FC<
     'Nghe kỹ băng gốc không giới hạn lượt, chép chính xác câu chốt trước rồi mới đọc kỹ chọn lại đáp án đúng nhé!'
   );
   const [maxHintRatio, setMaxHintRatio] = useState<number>(0.25);
+  const [listeningMaskMode, setListeningMaskMode] =
+    useState<ListeningMaskMode>('exam_standard');
+  const [allowStudentToggleMask, setAllowStudentToggleMask] = useState<boolean>(true);
   const [dueAt, setDueAt] = useState<string>('');
   const [items, setItems] = useState<EditableCandidateItem[]>([]);
   const [submitting, setSubmitting] = useState(false);
@@ -135,6 +141,8 @@ export const AssignListeningRedoModal: React.FC<
   useEffect(() => {
     if (!open) return;
     setTitle(defaultTitle);
+    setListeningMaskMode('exam_standard');
+    setAllowStudentToggleMask(true);
     setItems(candidates.map(buildEditableCandidate));
   }, [open, defaultTitle, candidates]);
 
@@ -209,6 +217,8 @@ export const AssignListeningRedoModal: React.FC<
         track,
         teacherNote: teacherNote.trim() || null,
         maxHintRatio,
+        listeningMaskMode,
+        allowStudentToggleMask,
         items: payloadItems,
         dueAt: dueAt ? new Date(dueAt).toISOString() : null,
       });
@@ -313,6 +323,39 @@ export const AssignListeningRedoModal: React.FC<
               placeholder="VD: Nghe kỹ 3 từ đầu câu hỏi Part 2 trước khi chọn đáp án..."
               className="w-full px-3 py-2 text-xs font-medium bg-white border border-slate-200 rounded-xl focus:outline-none"
             />
+          </div>
+
+          <div className="md:col-span-12 pt-2 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-950">
+                <Eye className="w-3.5 h-3.5 text-indigo-600" />
+                <span>👁 Chế độ hiển thị Đề Bước 2:</span>
+              </span>
+              <select
+                value={listeningMaskMode}
+                onChange={(e) =>
+                  setListeningMaskMode(e.target.value as ListeningMaskMode)
+                }
+                className="px-2.5 py-1.5 text-xs font-semibold bg-white border border-indigo-200 rounded-xl"
+              >
+                {(['off', 'exam_standard', 'stem_only'] as ListeningMaskMode[]).map(
+                  (k) => (
+                    <option key={k} value={k}>
+                      {LISTENING_MASK_MODE_META[k].label}
+                    </option>
+                  )
+                )}
+              </select>
+            </div>
+            <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={allowStudentToggleMask}
+                onChange={(e) => setAllowStudentToggleMask(e.target.checked)}
+                className="h-4 w-4 rounded border-slate-300 text-indigo-600"
+              />
+              <span>Cho phép HS bấm Bật/Tắt xem chữ câu hỏi</span>
+            </label>
           </div>
         </div>
 

@@ -52,13 +52,17 @@ import {
 import { buildStudentExamLink } from '../../utils/routing';
 import { autoTagErrorQuestion } from '../../utils/errorAutoTagger';
 import { analyzeListeningError } from '../../utils/listeningErrorAnalyzer';
+import {
+  getListeningOptionLabelText,
+  resolveListeningMaskDisplay,
+} from '../../utils/listeningMaskPolicy';
 import { resolveListeningScript } from '../../utils/listeningScriptParser';
 import { AnnotatedScriptViewer } from '../AnnotatedScriptViewer';
 import { ConfirmModal } from '../ui/ConfirmModal';
 import { ChunkedTextRenderer } from '../vocab/ChunkedTextRenderer';
 import { HighlightVocabContainer } from '../vocab/HighlightVocabContainer';
 import { QuickAddVocabDraft, QuickAddVocabModal } from '../vocab/QuickAddVocabModal';
-import { StudentProposeVocabModal } from '../vocab/StudentProposeVocabModal';
+import { StudentAddSharedVocabModal } from '../vocab/StudentAddSharedVocabModal';
 import { AudioPlayer } from './AudioPlayer';
 import { PassageSplitReviewBlock } from './PassageSplitReviewBlock';
 import { ExamQuestionFormatRenderer } from '../exam/question-types/ExamQuestionFormatRenderer';
@@ -174,6 +178,8 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
   const [preReadRemaining, setPreReadRemaining] = useState<number | null>(null);
   const [preReadRunning, setPreReadRunning] = useState<boolean>(false);
   const [preReadRevealed, setPreReadRevealed] = useState<boolean>(false);
+  // Student toggle override per Listening question (khi allow_student_toggle_mask != false)
+  const [listeningRevealMap, setListeningRevealMap] = useState<Record<string, boolean>>({});
 
   // Persistent Visual Chunk Highlights (lưu vào questions.chunk_highlights)
   const [chunkHighlightsMap, setChunkHighlightsMap] = useState<
@@ -1009,6 +1015,50 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
         answers: items,
         autoAnalysis,
       });
+
+      // Đồng bộ khép kín 2 chiều sang Kho Câu yếu (khi Live Supabase; chế độ Demo đã đồng bộ ngay trong demoSubmitStudentExam)
+      if (dataService.isLiveSupabase() && rawRes.review_items?.length > 0) {
+        const outcomeItems = rawRes.review_items.map((rev) => {
+          const ana = autoAnalysis?.find((a) => a.question_id === rev.question_id);
+          return {
+            question_id: rev.question_id,
+            assignment_id: examPayload.assignment.id,
+            part: rev.part,
+            source_label: rev.source_label,
+            question_text: rev.question_text,
+            passage_text: rev.passage_text ?? null,
+            audio_script: rev.audio_script ?? null,
+            audio_url: rev.audio_url ?? null,
+            group_id: rev.group_id ?? null,
+            options: rev.options,
+            correct_option: rev.correct_option,
+            selected_option: rev.selected_option,
+            explanation: rev.explanation,
+            evidence_sentence: rev.evidence_sentence ?? null,
+            is_correct: rev.is_correct,
+            is_lucky_guess: rev.is_lucky_guess,
+            error_tags: ana?.error_tags,
+            primary_tag: ana?.primary_tag ?? rev.primary_tag ?? null,
+            auto_tags: ana?.error_tags,
+            auto_confidence: ana?.auto_confidence,
+            auto_tag_reason: ana?.auto_tag_reason ?? rev.auto_tag_reason ?? null,
+            diagnostic_evidence:
+              ana?.diagnostic_evidence ?? rev.diagnostic_evidence ?? null,
+            sub_skill: ana?.sub_skill ?? null,
+          };
+        });
+        void dataService
+          .syncStudentQuestionOutcomes(examPayload.student.id, outcomeItems)
+          .then((syncRes) => {
+            if (syncRes.newlyMasteredIds.length > 0) {
+              onNotify?.(
+                `🎉 Tuyệt vời! Em đã xoá thành công ${syncRes.newlyMasteredIds.length} câu khỏi danh sách câu yếu!`,
+                'success'
+              );
+            }
+          })
+          .catch(() => undefined);
+      }
 
       // Làm giàu chẩn đoán Listening ngay trên review_items (hữu ích khi Live Supabase vừa trả audio_script & đáp án đúng)
       const res: StudentSubmissionResult = {
@@ -2048,7 +2098,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
               </div>
               <HighlightVocabContainer
                 enabled
-                buttonLabel={isPreviewMode ? '+ Lưu từ vựng' : '+ Đề xuất thêm từ'}
+                buttonLabel={isPreviewMode ? '+ Lưu từ vựng' : '+ Lưu từ vào Kho chung'}
                 onRequestQuickAdd={openQuickVocabModal}
                 className="space-y-5"
               >
@@ -2124,18 +2174,25 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
             onSave={handleSaveQuickVocabFromPortal}
           />
         ) : (
-          <StudentProposeVocabModal
+          <StudentAddSharedVocabModal
             open={Boolean(studentProposeDraft)}
             draft={studentProposeDraft}
             pin={pin || getSavedStudentSessionSync()?.pin || ''}
+            studentId={examPayload?.student.id}
             defaultSourceLabel={
               examPayload?.assignment.title || activeCode || 'Bài tập TOEIC'
             }
             onClose={() => setStudentProposeDraft(null)}
-            onProposed={(res) => {
+            onSaved={(res) => {
+              setVocabCardsList((prev) => {
+                const exists = prev.some((c) => c.id === res.card.id);
+                return exists
+                  ? prev.map((c) => (c.id === res.card.id ? res.card : c))
+                  : [res.card, ...prev];
+              });
               onNotify?.(
                 res.message,
-                res.outcome === 'created_pending' ? 'success' : 'info'
+                res.outcome === 'added_shared' ? 'success' : 'info'
               );
             }}
           />
@@ -2308,6 +2365,17 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
               </span>
             ) : null}
 
+                {(isPreviewMode || examPayload.assignment.allow_student_toggle_mask !== false) &&
+                preReadExpired ? (
+                  <button
+                    type="button"
+                    onClick={() => setPreReadRevealed(true)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 font-semibold text-emerald-900 bg-emerald-100 border border-emerald-300 rounded-lg hover:bg-emerald-200"
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    <span>👁 Hiện chữ câu hỏi</span>
+                  </button>
+                ) : null}
             {isPreviewMode ? (
               <>
                 <button
@@ -2321,16 +2389,6 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                 >
                   Bắt đầu đếm ngược
                 </button>
-                {preReadExpired ? (
-                  <button
-                    type="button"
-                    onClick={() => setPreReadRevealed(true)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 font-semibold text-emerald-900 bg-emerald-100 border border-emerald-300 rounded-lg hover:bg-emerald-200"
-                  >
-                    <Eye className="w-3.5 h-3.5" />
-                    <span>Hiện lại câu hỏi (Reveal)</span>
-                  </button>
-                ) : null}
                 <button
                   type="button"
                   onClick={() => {
@@ -2426,6 +2484,13 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
     const isFocusedInGroup = highlightedQId === q.id && isAudioGroup;
     const visibleChoices = getChoicesForPart(q.part);
     const displayNum = extractQuestionNumber(q, idx + 1);
+    const listeningMaskState = resolveListeningMaskDisplay({
+      part: q.part,
+      maskMode: examPayload?.assignment.listening_mask_mode,
+      allowStudentToggle: examPayload?.assignment.allow_student_toggle_mask,
+      studentShowTextOverride: listeningRevealMap[q.id] ?? null,
+      preReadExpired,
+    });
 
     const cardBorderClass = isFocusedInGroup
       ? 'border-blue-500 ring-2 ring-blue-400/50 bg-blue-50/10'
@@ -2476,6 +2541,40 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
+            {listeningMaskState.isListening && listeningMaskState.canStudentToggle ? (
+              <button
+                type="button"
+                data-testid={`toggle-listening-mask-${q.id}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  const currentlyMasked = listeningMaskState.maskStem;
+                  setListeningRevealMap((prev) => ({
+                    ...prev,
+                    [q.id]: currentlyMasked,
+                  }));
+                  if (preReadExpired && currentlyMasked) {
+                    setPreReadRevealed(true);
+                  }
+                }}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border transition-colors ${
+                  listeningMaskState.maskStem
+                    ? 'bg-indigo-50 text-indigo-800 border-indigo-200 hover:bg-indigo-100'
+                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                }`}
+              >
+                {listeningMaskState.maskStem ? (
+                  <>
+                    <Eye className="w-3.5 h-3.5 text-indigo-600" />
+                    <span>👁 Hiện chữ câu hỏi</span>
+                  </>
+                ) : (
+                  <>
+                    <EyeOff className="w-3.5 h-3.5 text-slate-500" />
+                    <span>🙈 Che chữ câu hỏi (Luyện tai)</span>
+                  </>
+                )}
+              </button>
+            ) : null}
             <LucianQuestionFeedbackButton
               compact
               moduleType="exam"
@@ -2534,59 +2633,67 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
           />
         ) : null}
 
-        <div className="relative space-y-3">
-          {preReadExpired ? (
-            <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-2 rounded-xl bg-slate-900/15 backdrop-blur-xs p-4 text-center">
-              <div className="bg-white/95 border border-slate-200 rounded-xl px-4 py-3 shadow-md space-y-2 max-w-sm">
-                <p className="text-xs font-bold text-slate-900">
-                  Đã hết thời gian đọc trước — Hãy tập trung nghe Audio!
-                </p>
-                {isPreviewMode ? (
+        <div className="relative space-y-3" data-vocab-source={q.source_label}>
+          {/* QUY TẮC CỨNG: CHỈ che/làm mờ dòng chữ câu hỏi gốc khi maskStem=true; TUYỆT ĐỐI KHÔNG BAO GIỜ che hay khóa các nút chọn (A), (B), (C), (D) bên dưới */}
+          <div className="space-y-1.5">
+            {listeningMaskState.maskStem ? (
+              <div
+                data-testid={`listening-stem-masked-${q.id}`}
+                className="rounded-xl border border-indigo-200/80 bg-indigo-50/70 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2"
+              >
+                <span className="inline-flex items-center gap-2 text-xs font-semibold text-indigo-950">
+                  <Headphones className="w-4 h-4 text-indigo-600 shrink-0" />
+                  <span>
+                    {q.part <= 2
+                      ? `Listening Part ${q.part} · Đang ẩn Script câu hỏi (chuẩn thi thật) — Nghe băng & bấm (A), (B), (C)${q.part === 1 ? ', (D)' : ''} bên dưới.`
+                      : 'Đang che chữ câu hỏi để luyện tai — Nghe băng & chọn phương án (A)–(D) bên dưới.'}
+                  </span>
+                </span>
+                {listeningMaskState.canStudentToggle ? (
                   <button
                     type="button"
-                    onClick={() => setPreReadRevealed(true)}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setListeningRevealMap((prev) => ({ ...prev, [q.id]: true }));
+                      if (preReadExpired) setPreReadRevealed(true);
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-indigo-300 text-indigo-800 text-[11px] font-bold hover:bg-indigo-100 shrink-0"
                   >
-                    <Eye className="w-3.5 h-3.5" />
-                    <span>Hiện lại câu hỏi (Reveal)</span>
+                    <Eye className="w-3 h-3" />
+                    <span>Hiện chữ câu hỏi</span>
                   </button>
                 ) : null}
               </div>
-            </div>
-          ) : null}
+            ) : (
+              <>
+                <ChunkedTextRenderer
+                  text={q.question_text}
+                  questionId={q.id}
+                  targetField="question_text"
+                  highlights={chunkHighlightsMap[q.id] ?? []}
+                  canEdit={isPreviewMode}
+                  onRemoveHighlight={(hlId) => void handleRemoveChunkHighlight(q.id, hlId)}
+                  className={`${
+                    options?.groupTotal ? 'text-sm sm:text-[15px]' : 'text-base'
+                  } font-medium text-slate-900 leading-relaxed`}
+                />
+                {isPreviewMode && (chunkHighlightsMap[q.id]?.length ?? 0) > 0 ? (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void handleClearQuestionChunks(q.id);
+                    }}
+                    className="text-[11px] font-medium text-slate-400 hover:text-rose-600 underline"
+                  >
+                    Xóa toàn bộ màu của câu
+                  </button>
+                ) : null}
+              </>
+            )}
+          </div>
 
-          <div
-            data-vocab-source={q.source_label}
-            className={`space-y-3 transition-all ${
-              preReadExpired ? 'blur-md select-none pointer-events-none opacity-40' : ''
-            }`}
-          >
-            <div className="space-y-1">
-              <ChunkedTextRenderer
-                text={q.question_text}
-                questionId={q.id}
-                targetField="question_text"
-                highlights={chunkHighlightsMap[q.id] ?? []}
-                canEdit={isPreviewMode}
-                onRemoveHighlight={(hlId) => void handleRemoveChunkHighlight(q.id, hlId)}
-                className={`${
-                  options?.groupTotal ? 'text-sm sm:text-[15px]' : 'text-base'
-                } font-medium text-slate-900 leading-relaxed`}
-              />
-              {isPreviewMode && (chunkHighlightsMap[q.id]?.length ?? 0) > 0 ? (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    void handleClearQuestionChunks(q.id);
-                  }}
-                  className="text-[11px] font-medium text-slate-400 hover:text-rose-600 underline"
-                >
-                  Xóa toàn bộ màu của câu
-                </button>
-              ) : null}
-            </div>
-
+          <div className="space-y-3">
             {q.question_format && q.question_format !== 'mcq_single' ? (
               <ExamQuestionFormatRenderer
                 question={q}
@@ -2611,7 +2718,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
               />
             ) : (
             <div className="space-y-3">
-              {isGuidedReadingRedo && !isPreviewMode ? (() => {
+              {isGuidedReadingRedo && q.part > 4 && !isPreviewMode ? (() => {
                 const clueState = clueStepMap[q.id] ?? {
                   signal: '',
                   clueText: '',
@@ -2729,8 +2836,9 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
               })() : null}
 
             <div
+              data-testid={`question-options-grid-${q.id}`}
               className={`grid grid-cols-1 ${options?.groupTotal ? 'sm:grid-cols-2' : ''} gap-2.5 transition-opacity ${
-                isGuidedReadingRedo && !isPreviewMode && !clueStepMap[q.id]?.unlocked
+                isGuidedReadingRedo && q.part > 4 && !isPreviewMode && !clueStepMap[q.id]?.unlocked
                   ? 'opacity-45 pointer-events-none select-none'
                   : ''
               }`}
@@ -2739,12 +2847,20 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                 const active = picked === opt;
                 const isPreviewCorrect =
                   isPreviewMode && showPreviewAnswers && q.correct_option === opt;
+                const optionDisplayText = listeningMaskState.isListening
+                  ? getListeningOptionLabelText(
+                      q.part,
+                      opt,
+                      q.options[opt],
+                      listeningMaskState.maskOptionText
+                    )
+                  : q.options[opt];
                 return (
                   <button
                     key={opt}
                     type="button"
                     disabled={
-                      isGuidedReadingRedo && !isPreviewMode && !clueStepMap[q.id]?.unlocked
+                      isGuidedReadingRedo && q.part > 4 && !isPreviewMode && !clueStepMap[q.id]?.unlocked
                     }
                     onClick={(e) => {
                       e.stopPropagation();
@@ -2773,7 +2889,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                       >
                         {opt}
                       </span>
-                      <span className="text-xs sm:text-sm">{q.options[opt]}</span>
+                      <span className="text-xs sm:text-sm">{optionDisplayText}</span>
                     </span>
                     {isPreviewCorrect ? (
                       <span className="text-[10px] font-bold px-1.5 py-0.5 bg-emerald-600 text-white rounded shrink-0">
@@ -3044,7 +3160,8 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
       </header>
 
       <HighlightVocabContainer
-        enabled={isPreviewMode}
+        enabled
+        buttonLabel={isPreviewMode ? '+ Lưu từ vựng' : '+ Lưu từ vào Kho chung'}
         onRequestQuickAdd={openQuickVocabModal}
         onAddChunkHighlight={
           isPreviewMode ? (qId, hl) => void handleAddChunkHighlight(qId, hl) : undefined
@@ -3411,7 +3528,30 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
           onClose={() => setQuickVocabDraft(null)}
           onSave={handleSaveQuickVocabFromPortal}
         />
-      ) : null}
+      ) : (
+        <StudentAddSharedVocabModal
+          open={Boolean(studentProposeDraft)}
+          draft={studentProposeDraft}
+          pin={pin || getSavedStudentSessionSync()?.pin || ''}
+          studentId={examPayload?.student.id}
+          defaultSourceLabel={
+            examPayload?.assignment.title || activeCode || 'Bài tập TOEIC'
+          }
+          onClose={() => setStudentProposeDraft(null)}
+          onSaved={(res) => {
+            setVocabCardsList((prev) => {
+              const exists = prev.some((c) => c.id === res.card.id);
+              return exists
+                ? prev.map((c) => (c.id === res.card.id ? res.card : c))
+                : [res.card, ...prev];
+            });
+            onNotify?.(
+              res.message,
+              res.outcome === 'added_shared' ? 'success' : 'info'
+            );
+          }}
+        />
+      )}
 
       <ConfirmModal
         open={confirmSubmitOpen}

@@ -69,11 +69,14 @@ import {
 import { DraftQuestionInput, EditableQuestionDraft } from '../utils/bulkParser';
 import { ParsedReadingBookDraft } from '../utils/readingBulkParser';
 import { autoTagErrorQuestion } from '../utils/errorAutoTagger';
+import { getErrorMasteryThreshold } from '../utils/errorMasteryConfig';
 import { evaluateReadingSection } from '../utils/readingEngine';
 import { computePartStatsFromWorkspace } from '../utils/recommendationEngine';
 import { getTodayDateString } from '../utils/srs';
 import {
   DEMO_STORE_KEY,
+  QuestionOutcomeSyncItem,
+  SyncQuestionOutcomesResult,
   demoAddScoreCheckpoint,
   demoAddStudentVocabByPin,
   demoApprovePendingVocabCard,
@@ -110,8 +113,10 @@ import {
   demoSeedEllisIslandBook,
   demoStartStudentExam,
   demoStartTeacherPreview,
+  demoStudentAddSharedVocabWord,
   demoStudentRequestVocabCard,
   demoSubmitStudentExam,
+  demoSyncStudentQuestionOutcomes,
   demoUpdateErrorBankTags,
   demoUpdateReadingActivityAnswerKey,
   demoUpsertReadingBook,
@@ -774,7 +779,7 @@ export const dataService = {
       .single();
     if (
       assignErr &&
-      /(max_audio_replays|status|folder_id|pre_read_seconds|track|module_type|target_class_ids|assigned_student_ids|due_at)/i.test(
+      /(max_audio_replays|status|folder_id|pre_read_seconds|listening_mask_mode|allow_student_toggle_mask|track|module_type|target_class_ids|assigned_student_ids|due_at)/i.test(
         assignErr.message
       )
     ) {
@@ -783,6 +788,8 @@ export const dataService = {
         status: _s,
         folder_id: _f,
         pre_read_seconds: _p,
+        listening_mask_mode: _lm,
+        allow_student_toggle_mask: _at,
         track: _tr,
         module_type: _mt,
         target_class_ids: _tc,
@@ -904,6 +911,8 @@ export const dataService = {
       show_result_immediately: assignment.show_result_immediately,
       max_audio_replays: assignment.max_audio_replays ?? null,
       pre_read_seconds: assignment.pre_read_seconds ?? null,
+      listening_mask_mode: assignment.listening_mask_mode ?? 'exam_standard',
+      allow_student_toggle_mask: assignment.allow_student_toggle_mask ?? true,
       student_id: assignment.student_id,
     };
     let { data: assignData, error: assignErr } = await sb
@@ -915,7 +924,7 @@ export const dataService = {
       .single();
     if (
       assignErr &&
-      /(max_audio_replays|status|folder_id|pre_read_seconds|track|module_type|target_class_ids|assigned_student_ids|due_at)/i.test(
+      /(max_audio_replays|status|folder_id|pre_read_seconds|listening_mask_mode|allow_student_toggle_mask|track|module_type|target_class_ids|assigned_student_ids|due_at)/i.test(
         assignErr.message
       )
     ) {
@@ -924,6 +933,8 @@ export const dataService = {
         status: _s,
         folder_id: _f,
         pre_read_seconds: _p,
+        listening_mask_mode: _lm,
+        allow_student_toggle_mask: _at,
         track: _tr,
         module_type: _mt,
         target_class_ids: _tc,
@@ -2951,6 +2962,271 @@ export const dataService = {
     };
   },
 
+  async studentAddSharedVocabWord(params: {
+    pin: string;
+    studentId?: string | null;
+    word: string;
+    partOfSpeech?: string;
+    toeicMeaning: string;
+    commonTrapMeaning?: string;
+    exampleSentence?: string;
+    mediaUrl?: string | null;
+    mediaType?: VocabMediaType | null;
+    sourceLabel?: string;
+  }): Promise<StudentVocabRequestResult> {
+    const effectivePin = resolveEffectiveStudentPin(params.pin);
+    if (!useLiveSupabase()) {
+      return demoStudentAddSharedVocabWord({ ...params, pin: effectivePin });
+    }
+
+    const sb = getSupabaseClient()!;
+    const cleanWord = params.word.trim();
+    const cleanMeaning = params.toeicMeaning.trim();
+    const normWord = cleanWord.toLowerCase();
+    if (!normWord || !cleanMeaning) {
+      throw new Error('Vui lòng nhập đầy đủ Từ tiếng Anh và Nghĩa tiếng Việt.');
+    }
+
+    // Tra cứu thông tin student (kèm teacher_id) từ session hoặc mã PIN
+    let stuRow: { id: string; teacher_id: string; name: string } | null = null;
+    if (params.studentId) {
+      const { data } = await sb
+        .from('students')
+        .select('id, teacher_id, name')
+        .eq('id', params.studentId)
+        .maybeSingle();
+      if (data) stuRow = data as { id: string; teacher_id: string; name: string };
+    }
+    if (!stuRow && effectivePin) {
+      const { data } = await sb
+        .from('students')
+        .select('id, teacher_id, name')
+        .ilike('pin_code', effectivePin)
+        .limit(1)
+        .maybeSingle();
+      if (data) stuRow = data as { id: string; teacher_id: string; name: string };
+    }
+    if (!stuRow) {
+      throw new Error('Không tìm thấy tài khoản học sinh để lưu từ vựng chung.');
+    }
+
+    const todayStr = getTodayDateString();
+    const nowIso = new Date().toISOString();
+    const sourceTag = params.sourceLabel?.trim() || `HS ${stuRow.name} đóng góp`;
+
+    // 1. Kiểm tra trùng lặp trong Kho chung (cùng teacher_id)
+    const { data: libMatchRaw } = await sb
+      .from('vocab_library')
+      .select('*')
+      .eq('teacher_id', stuRow.teacher_id)
+      .eq('word_normalized', normWord)
+      .maybeSingle();
+
+    const { data: existingStuCards } = await sb
+      .from('vocab_cards')
+      .select('*')
+      .eq('student_id', stuRow.id)
+      .ilike('word', cleanWord)
+      .limit(1);
+
+    const existingStuCard =
+      (existingStuCards?.[0] as VocabCardRecord | undefined) ?? null;
+    const libMatch = (libMatchRaw as VocabLibraryRecord | null) ?? null;
+
+    if (libMatch || (existingStuCard && (existingStuCard.status ?? 'approved') === 'approved')) {
+      if (existingStuCard) {
+        const { data: activated } = await sb
+          .from('vocab_cards')
+          .update({
+            library_id: libMatch?.id ?? existingStuCard.library_id ?? null,
+            status: 'approved',
+            next_review_at: todayStr,
+          })
+          .eq('id', existingStuCard.id)
+          .select()
+          .single();
+        const card = (activated as VocabCardRecord | null) ?? {
+          ...existingStuCard,
+          status: 'approved',
+          next_review_at: todayStr,
+        };
+        return {
+          outcome: 'already_shared',
+          matched_library: true,
+          message: `Từ '${card.word}' đã có sẵn trong Danh sách chung — Đã đưa ngay vào lượt ôn hôm nay của em!`,
+          card,
+        };
+      }
+
+      const cardPayload = {
+        teacher_id: stuRow.teacher_id,
+        student_id: stuRow.id,
+        library_id: libMatch?.id ?? null,
+        word: libMatch?.word ?? cleanWord,
+        part_of_speech: libMatch?.part_of_speech ?? params.partOfSpeech?.trim() ?? '',
+        common_trap_meaning:
+          libMatch?.common_trap_meaning ?? params.commonTrapMeaning?.trim() ?? '',
+        toeic_meaning: libMatch?.toeic_meaning ?? cleanMeaning,
+        example_sentence:
+          libMatch?.example_sentence ?? params.exampleSentence?.trim() ?? '',
+        media_url: libMatch?.media_url ?? params.mediaUrl ?? null,
+        media_type: libMatch?.media_type ?? params.mediaType ?? null,
+        source_label: sourceTag,
+        cohort: 'recent',
+        status: 'approved',
+        requested_by: 'student',
+        is_shared: true,
+        created_by_student_id: libMatch?.created_by_student_id ?? stuRow.id,
+        contributor_name: libMatch?.contributor_name ?? stuRow.name,
+        next_review_at: todayStr,
+        mastery_level: 1,
+      };
+      let { data: insCard, error: insErr } = await sb
+        .from('vocab_cards')
+        .insert(cardPayload)
+        .select()
+        .single();
+      if (insErr && isMissingColumnOrTableError(insErr.message)) {
+        const {
+          is_shared: _is,
+          created_by_student_id: _cb,
+          contributor_name: _cn,
+          ...fallbackCard
+        } = cardPayload;
+        const retry = await sb
+          .from('vocab_cards')
+          .insert(fallbackCard)
+          .select()
+          .single();
+        insCard = retry.data;
+        insErr = retry.error;
+      }
+      if (insErr || !insCard) {
+        throw new Error(insErr?.message || 'Không thể đưa từ vào lượt ôn hôm nay.');
+      }
+      const card = insCard as VocabCardRecord;
+      return {
+        outcome: 'already_shared',
+        matched_library: true,
+        message: `Từ '${card.word}' đã có sẵn trong Danh sách chung — Đã đưa ngay vào lượt ôn hôm nay của em!`,
+        card,
+      };
+    }
+
+    // 2. Từ mới hoàn toàn: ghi thẳng vào vocab_library & vocab_cards (KHÔNG qua pending)
+    let createdLibId: string | null = null;
+    const libPayload = {
+      teacher_id: stuRow.teacher_id,
+      word: cleanWord,
+      word_normalized: normWord,
+      part_of_speech: params.partOfSpeech?.trim() ?? '',
+      toeic_meaning: cleanMeaning,
+      common_trap_meaning: params.commonTrapMeaning?.trim() ?? '',
+      example_sentence: params.exampleSentence?.trim() ?? '',
+      media_url: params.mediaUrl || null,
+      media_type: params.mediaUrl ? (params.mediaType ?? 'image') : null,
+      is_shared: true,
+      created_by_student_id: stuRow.id,
+      contributor_name: stuRow.name,
+      tags: [sourceTag],
+      created_at: nowIso,
+      updated_at: nowIso,
+    };
+    const libRes = await sb
+      .from('vocab_library')
+      .insert(libPayload)
+      .select()
+      .maybeSingle();
+    if (!libRes.error && libRes.data) {
+      createdLibId = (libRes.data as VocabLibraryRecord).id;
+    } else if (libRes.error && isMissingColumnOrTableError(libRes.error.message)) {
+      const {
+        is_shared: _is,
+        created_by_student_id: _cb,
+        contributor_name: _cn,
+        ...fallbackLib
+      } = libPayload;
+      const retryLib = await sb
+        .from('vocab_library')
+        .insert(fallbackLib)
+        .select()
+        .maybeSingle();
+      if (!retryLib.error && retryLib.data) {
+        createdLibId = (retryLib.data as VocabLibraryRecord).id;
+      }
+    }
+
+    const cardPayload = {
+      teacher_id: stuRow.teacher_id,
+      student_id: stuRow.id,
+      library_id: createdLibId,
+      word: cleanWord,
+      part_of_speech: params.partOfSpeech?.trim() ?? '',
+      common_trap_meaning: params.commonTrapMeaning?.trim() ?? '',
+      toeic_meaning: cleanMeaning,
+      example_sentence: params.exampleSentence?.trim() ?? '',
+      media_url: params.mediaUrl || null,
+      media_type: params.mediaUrl ? (params.mediaType ?? 'image') : null,
+      source_label: sourceTag,
+      cohort: 'recent',
+      status: 'approved',
+      requested_by: 'student',
+      is_shared: true,
+      created_by_student_id: stuRow.id,
+      contributor_name: stuRow.name,
+      next_review_at: todayStr,
+      mastery_level: 1,
+    };
+
+    let { data: newCard, error: cardErr } = await sb
+      .from('vocab_cards')
+      .insert(cardPayload)
+      .select()
+      .single();
+
+    if (cardErr && isMissingColumnOrTableError(cardErr.message)) {
+      const {
+        is_shared: _is,
+        created_by_student_id: _cb,
+        contributor_name: _cn,
+        ...fallbackCard
+      } = cardPayload;
+      const retry = await sb
+        .from('vocab_cards')
+        .insert(fallbackCard)
+        .select()
+        .single();
+      newCard = retry.data;
+      cardErr = retry.error;
+    }
+
+    if (cardErr || !newCard) {
+      throw new Error(cardErr?.message || 'Không thể lưu từ mới vào Kho chung.');
+    }
+
+    // Đồng bộ best-effort sang các học sinh khác của cùng giáo viên để học chung ngay
+    void sb
+      .from('students')
+      .select('id')
+      .eq('teacher_id', stuRow.teacher_id)
+      .neq('id', stuRow.id)
+      .then(async ({ data: peerRows }) => {
+        if (!peerRows || peerRows.length === 0) return;
+        const peerInserts = peerRows.map((p) => ({
+          ...cardPayload,
+          student_id: (p as { id: string }).id,
+        }));
+        await sb.from('vocab_cards').insert(peerInserts).then(() => undefined);
+      });
+
+    return {
+      outcome: 'added_shared',
+      matched_library: false,
+      message: `Đã lưu '${cleanWord}' trực tiếp vào Kho từ vựng chung! Em có thể ôn tập ngay không cần chờ duyệt.`,
+      card: newCard as VocabCardRecord,
+    };
+  },
+
   async studentRequestVocabCard(params: {
     pin: string;
     word: string;
@@ -3374,7 +3650,25 @@ export const dataService = {
       p_pin: effectivePin,
     });
     if (error) throw new Error(error.message);
-    return data as StudentExamStartPayload;
+    const payload = data as StudentExamStartPayload;
+    if (payload?.assignment?.id && payload.assignment.listening_mask_mode == null) {
+      const { data: extra } = await sb
+        .from('assignments')
+        .select('listening_mask_mode, allow_student_toggle_mask')
+        .eq('id', payload.assignment.id)
+        .maybeSingle();
+      if (extra) {
+        const extraRec = extra as {
+          listening_mask_mode?: AssignmentRecord['listening_mask_mode'];
+          allow_student_toggle_mask?: boolean;
+        };
+        payload.assignment.listening_mask_mode =
+          extraRec.listening_mask_mode ?? 'exam_standard';
+        payload.assignment.allow_student_toggle_mask =
+          extraRec.allow_student_toggle_mask ?? true;
+      }
+    }
+    return payload;
   },
 
   async startTeacherPreview(code: string): Promise<StudentExamStartPayload> {
@@ -3385,7 +3679,27 @@ export const dataService = {
     const { data, error } = await sb.rpc('start_teacher_preview', {
       p_code: code,
     });
-    if (!error) return data as StudentExamStartPayload;
+    if (!error) {
+      const payload = data as StudentExamStartPayload;
+      if (payload?.assignment?.id && payload.assignment.listening_mask_mode == null) {
+        const { data: extra } = await sb
+          .from('assignments')
+          .select('listening_mask_mode, allow_student_toggle_mask')
+          .eq('id', payload.assignment.id)
+          .maybeSingle();
+        if (extra) {
+          const extraRec = extra as {
+            listening_mask_mode?: AssignmentRecord['listening_mask_mode'];
+            allow_student_toggle_mask?: boolean;
+          };
+          payload.assignment.listening_mask_mode =
+            extraRec.listening_mask_mode ?? 'exam_standard';
+          payload.assignment.allow_student_toggle_mask =
+            extraRec.allow_student_toggle_mask ?? true;
+        }
+      }
+      return payload;
+    }
 
     if (!isMissingRpcError(error.message)) {
       throw new Error(error.message);
@@ -3640,6 +3954,47 @@ export const dataService = {
       throw new Error(error.message);
     }
     return data as StudentWeaknessProfilePayload;
+  },
+
+  async syncStudentQuestionOutcomes(
+    studentId: string,
+    outcomes: QuestionOutcomeSyncItem[],
+    masteryThresholdInput?: number
+  ): Promise<SyncQuestionOutcomesResult> {
+    const threshold = Math.max(
+      1,
+      Math.min(5, masteryThresholdInput ?? getErrorMasteryThreshold())
+    );
+    if (!studentId || outcomes.length === 0) {
+      return { syncedCount: 0, newlyMasteredIds: [], reopenedIds: [] };
+    }
+    if (!useLiveSupabase()) {
+      return demoSyncStudentQuestionOutcomes(studentId, outcomes, threshold);
+    }
+
+    const sb = getSupabaseClient()!;
+    const { data, error } = await sb.rpc('sync_student_question_outcomes', {
+      p_student_id: studentId,
+      p_outcomes: outcomes,
+      p_mastery_threshold: threshold,
+    });
+    if (error) {
+      console.warn('[dataService.syncStudentQuestionOutcomes]', error.message);
+      return { syncedCount: 0, newlyMasteredIds: [], reopenedIds: [] };
+    }
+
+    const parsed = (data ?? {}) as {
+      synced_count?: number;
+      newly_mastered_ids?: string[];
+      reopened_ids?: string[];
+    };
+    return {
+      syncedCount: Number(parsed.synced_count ?? 0),
+      newlyMasteredIds: Array.isArray(parsed.newly_mastered_ids)
+        ? parsed.newly_mastered_ids
+        : [],
+      reopenedIds: Array.isArray(parsed.reopened_ids) ? parsed.reopened_ids : [],
+    };
   },
 
   async recordSelfPracticeAttempt(

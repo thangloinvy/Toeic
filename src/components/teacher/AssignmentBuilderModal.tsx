@@ -42,6 +42,7 @@ import {
   ClassRecord,
   DrillPresetConfig,
   ErrorBankRecord,
+  ListeningMaskMode,
   MODULE_TYPE_LABELS,
   QuestionRecord,
   StudentRecord,
@@ -56,6 +57,7 @@ import {
   parseAssignmentBulkJson,
   parseAssignmentBulkText,
 } from '../../utils/bulkParser';
+import { LISTENING_MASK_MODE_META } from '../../utils/listeningMaskPolicy';
 import {
   getMaxConsecutiveOptionRun,
   matchAnswerKeysToQuestions,
@@ -188,6 +190,9 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
   const [showResultImmediately, setShowResultImmediately] = useState(true);
   const [maxAudioReplays, setMaxAudioReplays] = useState<number | null>(null);
   const [preReadSeconds, setPreReadSeconds] = useState<number | null>(null);
+  const [listeningMaskMode, setListeningMaskMode] =
+    useState<ListeningMaskMode>('exam_standard');
+  const [allowStudentToggleMask, setAllowStudentToggleMask] = useState<boolean>(true);
 
   const [questions, setQuestions] = useState<EditableQuestionDraft[]>([]);
   const [viewMode, setViewMode] = useState<'edit' | 'preview'>('edit');
@@ -289,6 +294,8 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
       setShowResultImmediately(editingAssignment.show_result_immediately);
       setMaxAudioReplays(editingAssignment.max_audio_replays ?? null);
       setPreReadSeconds(editingAssignment.pre_read_seconds ?? null);
+      setListeningMaskMode(editingAssignment.listening_mask_mode ?? 'exam_standard');
+      setAllowStudentToggleMask(editingAssignment.allow_student_toggle_mask ?? true);
       const sorted = [...(initialQuestions ?? [])].sort(
         (a, b) => a.order_index - b.order_index
       );
@@ -377,6 +384,8 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
         drillPreset?.timeLimitMinutes ?? Math.max(10, picked.length * 2)
       );
       setMaxAudioReplays(null);
+      setListeningMaskMode('exam_standard');
+      setAllowStudentToggleMask(true);
       setPreReadSeconds(
         drillPreset?.preReadSeconds ??
           (drillPreset?.primaryTag === 'p34_missed_opening' ||
@@ -411,6 +420,8 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
       setType('micro_homework');
       setTimeLimit(15);
       setMaxAudioReplays(null);
+      setListeningMaskMode('exam_standard');
+      setAllowStudentToggleMask(true);
       setPreReadSeconds(null);
       setFolderId(defaultFolderId ?? '');
       setQuestions([]);
@@ -1065,6 +1076,8 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
       show_result_immediately: showResultImmediately,
       max_audio_replays: maxAudioReplays,
       pre_read_seconds: preReadSeconds,
+      listening_mask_mode: listeningMaskMode,
+      allow_student_toggle_mask: allowStudentToggleMask,
       student_id: effectiveStudentId,
     };
     try {
@@ -1442,6 +1455,56 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
               <option value="20">20 giây</option>
               <option value="25">25 giây</option>
             </select>
+          </div>
+
+          <div className="sm:col-span-12 rounded-xl border border-indigo-200/80 bg-indigo-50/50 p-3.5 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-950">
+                <Eye className="w-3.5 h-3.5 text-indigo-600" />
+                <span>👁 Chế độ hiển thị Đề &amp; Phương án bài Nghe</span>
+              </label>
+              <span className="text-[11px] font-semibold text-indigo-700">
+                Nút chọn (A)–(D) luôn hiển thị để học sinh bấm ngay khi nghe
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+              {(['off', 'exam_standard', 'stem_only'] as ListeningMaskMode[]).map(
+                (modeKey) => {
+                  const meta = LISTENING_MASK_MODE_META[modeKey];
+                  const active = listeningMaskMode === modeKey;
+                  return (
+                    <button
+                      key={modeKey}
+                      type="button"
+                      onClick={() => setListeningMaskMode(modeKey)}
+                      className={`text-left rounded-xl border p-2.5 transition-all ${
+                        active
+                          ? 'bg-white border-indigo-500 ring-2 ring-indigo-500/20 text-indigo-950'
+                          : 'bg-white/70 border-slate-200 text-slate-700 hover:border-indigo-300'
+                      }`}
+                    >
+                      <div className="text-xs font-bold">{meta.shortLabel}</div>
+                      <div className="text-[11px] text-slate-500 mt-0.5 leading-snug">
+                        {meta.description}
+                      </div>
+                    </button>
+                  );
+                }
+              )}
+            </div>
+
+            <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-800 cursor-pointer pt-0.5">
+              <input
+                type="checkbox"
+                checked={allowStudentToggleMask}
+                onChange={(e) => setAllowStudentToggleMask(e.target.checked)}
+                className="h-4 w-4 rounded border-slate-300 text-indigo-600"
+              />
+              <span>
+                Cho phép học sinh tự bấm Bật/Tắt xem chữ câu hỏi khi đang luyện (👁 Hiện chữ câu hỏi ↔ 🙈 Che chữ)
+              </span>
+            </label>
           </div>
         </div>
 

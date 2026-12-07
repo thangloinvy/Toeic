@@ -314,6 +314,8 @@ export interface AssignmentFolderRecord {
   created_at: string;
 }
 
+export type ListeningMaskMode = 'off' | 'exam_standard' | 'stem_only';
+
 export interface AssignmentRecord {
   id: string;
   code: string;
@@ -330,6 +332,8 @@ export interface AssignmentRecord {
   show_result_immediately: boolean;
   max_audio_replays?: number | null;
   pre_read_seconds?: number | null;
+  listening_mask_mode?: ListeningMaskMode;
+  allow_student_toggle_mask?: boolean;
   audio_url?: string | null;
   student_id: string | null;
   created_at: string;
@@ -526,6 +530,8 @@ export interface ErrorBankRecord {
   teacher_note: string;
   status: ErrorStatus;
   consecutive_correct_count: number;
+  mastery_threshold?: number;
+  mastered_at?: string | null;
   visual_chunks: VisualChunkSpan[];
   created_at: string;
 }
@@ -602,6 +608,9 @@ export interface VocabLibraryRecord {
   example_sentence?: string | null;
   media_url?: string | null;
   media_type?: VocabMediaType | null;
+  is_shared?: boolean;
+  created_by_student_id?: string | null;
+  contributor_name?: string | null;
   tags: string[];
   created_at: string;
   updated_at: string;
@@ -622,6 +631,9 @@ export interface VocabCardRecord {
   cohort: 'recent' | 'older';
   status?: VocabCardStatus;
   requested_by?: VocabRequestedBy;
+  is_shared?: boolean;
+  created_by_student_id?: string | null;
+  contributor_name?: string | null;
   student_note?: string | null;
   next_review_at: string;
   mastery_level: number;
@@ -629,7 +641,12 @@ export interface VocabCardRecord {
 }
 
 export interface StudentVocabRequestResult {
-  outcome: 'created_pending' | 'already_approved' | 'already_pending';
+  outcome:
+    | 'created_pending'
+    | 'already_approved'
+    | 'already_pending'
+    | 'added_shared'
+    | 'already_shared';
   matched_library: boolean;
   message: string;
   card: VocabCardRecord;

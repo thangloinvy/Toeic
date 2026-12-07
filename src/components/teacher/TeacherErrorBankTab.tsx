@@ -120,6 +120,13 @@ import { AssignReadingRedoModal } from './AssignReadingRedoModal';
 import { AssignTargetedRedoModal } from './AssignTargetedRedoModal';
 import { TargetedBoosterModal } from './TargetedBoosterModal';
 import { errorRedoService } from '../../services/modules/errorRedoService';
+import {
+  formatErrorMasteryProgress,
+  getErrorMasteryThreshold,
+  MASTERY_THRESHOLD_EVENT,
+  setErrorMasteryThreshold,
+  type ErrorMasteryThreshold,
+} from '../../utils/errorMasteryConfig';
 
 interface TeacherErrorBankTabProps {
   teacherId?: string;
@@ -257,6 +264,18 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
     (QuickAddVocabDraft & { studentId?: string }) | null
   >(null);
   const [search, setSearch] = useState('');
+  const [masteryThreshold, setMasteryThresholdState] = useState<ErrorMasteryThreshold>(() =>
+    getErrorMasteryThreshold()
+  );
+  useEffect(() => {
+    const sync = () => setMasteryThresholdState(getErrorMasteryThreshold());
+    window.addEventListener(MASTERY_THRESHOLD_EVENT, sync);
+    window.addEventListener('storage', sync);
+    return () => {
+      window.removeEventListener(MASTERY_THRESHOLD_EVENT, sync);
+      window.removeEventListener('storage', sync);
+    };
+  }, []);
   const [partFilter, setPartFilter] = useState<ToeicPart | 'all'>(initialPartFilter);
   const [statusFilter, setStatusFilter] = useState<ErrorStatus | 'untagged' | 'all'>('all');
   const [verifyFilter, setVerifyFilter] = useState<
@@ -689,6 +708,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
           return false;
         }
         if (partFilter !== 'all' && item.part !== partFilter) return false;
+        if (statusFilter === 'all' && item.status === 'mastered') return false;
         if (statusFilter === 'untagged' && item.error_tags.length > 0) return false;
         if (
           statusFilter !== 'all' &&
@@ -2372,11 +2392,28 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                 }
                 className="px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg"
               >
-                <option value="all">Tất cả trạng thái</option>
+                <option value="all">Câu yếu đang hoạt động ({studentStatusStats.active})</option>
                 <option value="untagged">Chưa có nhãn ({untaggedCount})</option>
-                <option value="new">Mới sai</option>
-                <option value="reviewing">Đang ôn tập</option>
-                <option value="mastered">Đã làm chủ</option>
+                <option value="new">Mới sai ({studentStatusStats.newest})</option>
+                <option value="reviewing">Đang ôn tập ({studentStatusStats.reviewing})</option>
+                <option value="mastered">Lưu trữ đã xoá lỗi ({studentStatusStats.mastered})</option>
+              </select>
+
+              <select
+                value={masteryThreshold}
+                onChange={(e) => {
+                  const val = Number(e.target.value);
+                  const safe: ErrorMasteryThreshold = val === 1 || val === 3 ? val : 2;
+                  setErrorMasteryThreshold(safe);
+                  setMasteryThresholdState(safe);
+                  onNotify?.(`Đã đặt ngưỡng xoá lỗi: Đúng ${safe} lần liên tiếp.`);
+                }}
+                title="Số lần học sinh làm đúng liên tiếp để tự động xoá khỏi Kho Câu yếu"
+                className="px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg"
+              >
+                <option value={1}>Ngưỡng xoá lỗi: 1 lần đúng</option>
+                <option value={2}>Ngưỡng xoá lỗi: 2 lần đúng (Mặc định)</option>
+                <option value={3}>Ngưỡng xoá lỗi: 3 lần đúng</option>
               </select>
 
               <select
@@ -2424,33 +2461,57 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                 ))}
               </div>
 
-              {filtered.length > 0 ? (
-                <div className="flex flex-wrap items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {studentStatusStats.mastered > 0 || statusFilter === 'mastered' ? (
                   <button
                     type="button"
-                    onClick={() => {
-                      const next: Record<string, boolean> = {};
-                      filtered.forEach((e) => {
-                        next[e.id] = true;
-                      });
-                      setSelectedIds(next);
-                    }}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-violet-50 hover:bg-violet-100 border border-violet-200 text-violet-800 text-xs font-bold transition-colors"
+                    onClick={() =>
+                      setStatusFilter((prev) => (prev === 'mastered' ? 'all' : 'mastered'))
+                    }
+                    className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+                      statusFilter === 'mastered'
+                        ? 'bg-emerald-600 text-white border-emerald-600'
+                        : 'bg-slate-50 hover:bg-slate-100 text-slate-600 border-slate-200'
+                    }`}
+                    title="Xem hoặc thoát danh sách câu đã được học sinh làm đúng đủ ngưỡng và tự động xoá lỗi"
                   >
-                    <CheckCheck className="w-3.5 h-3.5" />
-                    <span>Chọn tất cả câu đang lọc ({filtered.length})</span>
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <span>
+                      {statusFilter === 'mastered'
+                        ? `Đang xem Lưu trữ đã xoá lỗi (${studentStatusStats.mastered})`
+                        : `Lưu trữ đã xoá lỗi (${studentStatusStats.mastered})`}
+                    </span>
                   </button>
-                  {selectedIdList.length > 0 ? (
+                ) : null}
+
+                {filtered.length > 0 ? (
+                  <>
                     <button
                       type="button"
-                      onClick={() => setSelectedIds({})}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors"
+                      onClick={() => {
+                        const next: Record<string, boolean> = {};
+                        filtered.forEach((e) => {
+                          next[e.id] = true;
+                        });
+                        setSelectedIds(next);
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-violet-50 hover:bg-violet-100 border border-violet-200 text-violet-800 text-xs font-bold transition-colors"
                     >
-                      Bỏ chọn ({selectedIdList.length})
+                      <CheckCheck className="w-3.5 h-3.5" />
+                      <span>Chọn tất cả câu đang lọc ({filtered.length})</span>
                     </button>
-                  ) : null}
-                </div>
-              ) : null}
+                    {selectedIdList.length > 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedIds({})}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors"
+                      >
+                        Bỏ chọn ({selectedIdList.length})
+                      </button>
+                    ) : null}
+                  </>
+                ) : null}
+              </div>
             </div>
 
             {search || partFilter !== 'all' || statusFilter !== 'all' || tagFilter !== 'all' ? (
@@ -2716,6 +2777,25 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                           );
                         })()}
 
+                        {(() => {
+                          const prog = formatErrorMasteryProgress(
+                            item.consecutive_correct_count,
+                            item.mastery_threshold ?? masteryThreshold
+                          );
+                          return (
+                            <span
+                              title={`Học sinh cần làm đúng ${prog.threshold} lần liên tiếp để tự động xoá lỗi`}
+                              className={`text-[11px] font-bold px-2.5 py-1 rounded-full border tabular-nums ${
+                                item.status === 'mastered' || prog.isMastered
+                                  ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                  : 'bg-slate-50 text-slate-700 border-slate-200'
+                              }`}
+                            >
+                              {prog.label}
+                            </span>
+                          );
+                        })()}
+
                         <select
                           value={item.status}
                           onChange={(e) =>
@@ -2723,7 +2803,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                               status: e.target.value as ErrorStatus,
                             })
                           }
-                          title="Trạng thái tự ôn của học sinh (đạt 2/2 lần đúng liên tiếp sẽ tự chuyển Đã làm chủ)"
+                          title={`Trạng thái tự ôn của học sinh (đạt ${masteryThreshold}/${masteryThreshold} lần đúng liên tiếp sẽ tự chuyển Đã làm chủ)`}
                           className={`text-xs font-semibold px-2.5 py-1 rounded-full border ${st.cls}`}
                         >
                           <option value="new">Mới sai</option>

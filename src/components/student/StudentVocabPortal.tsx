@@ -8,6 +8,7 @@ import {
   Eye,
   KeyRound,
   Layers,
+  Plus,
   RotateCcw,
   Sparkles,
 } from 'lucide-react';
@@ -17,7 +18,7 @@ import {
   saveStudentSessionSync,
   subscribeStudentSession,
 } from '../../utils/studentSessionStorage';
-import { VocabCardRecord } from '../../types';
+import { StudentVocabRequestResult, VocabCardRecord } from '../../types';
 import {
   FlashcardRevealStep,
   cleanTargetVocabWord,
@@ -40,6 +41,7 @@ import {
 } from '../../utils/vocabStudy';
 import { TypingCheckResult } from '../vocab/ReverseRecallCard';
 import { ProgressiveFlashcardCard } from '../vocab/ProgressiveFlashcardCard';
+import { StudentAddSharedVocabModal } from '../vocab/StudentAddSharedVocabModal';
 import { StudyDirectionSelector } from '../vocab/StudyDirectionSelector';
 import { VocabMediaPreloader } from '../vocab/VocabMediaPreloader';
 import { StudentFontScaleControl } from './StudentFontScaleControl';
@@ -99,6 +101,7 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
   );
   const [showPendingSection, setShowPendingSection] = useState(false);
   const [liveClassGrading, setLiveClassGrading] = useState(false);
+  const [addSharedOpen, setAddSharedOpen] = useState(false);
 
   // Active SRS Study Queue
   const [studyQueue, setStudyQueue] = useState<VocabCardRecord[]>([]);
@@ -258,6 +261,23 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
 
   const currentCard = studyQueue[currentIdx];
   const currentCardHasImage = Boolean(currentCard?.media_url?.trim());
+
+  const handleSharedVocabSaved = useCallback(
+    (res: StudentVocabRequestResult) => {
+      const saved = res.card;
+      const exists = allCards.some((c) => c.id === saved.id);
+      const nextCards = exists
+        ? allCards.map((c) => (c.id === saved.id ? saved : c))
+        : [saved, ...allCards];
+      setAllCards(nextCards);
+      onCardsChange?.(nextCards);
+      onNotify?.(
+        res.message,
+        res.outcome === 'added_shared' ? 'success' : 'info'
+      );
+    },
+    [allCards, onCardsChange, onNotify]
+  );
   const currentCardHasExample = Boolean(
     splitExampleAndTranslation(currentCard?.example_sentence ?? '').englishSentence
   );
@@ -685,6 +705,16 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              {!isPreviewMode ? (
+                <button
+                  type="button"
+                  onClick={() => setAddSharedOpen(true)}
+                  className="min-h-[44px] inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>➕ Thêm từ vào Kho chung</span>
+                </button>
+              ) : null}
               <StudentFontScaleControl compact />
               <button
                 type="button"
@@ -731,9 +761,21 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
 
             <div className="bg-white border-2 border-slate-200 rounded-2xl p-6 text-center space-y-5">
               {allCards.length === 0 ? (
-                <p className="text-base text-slate-700">
-                  Giáo viên chưa thêm thẻ từ vựng nào cho em.
-                </p>
+                <div className="space-y-3">
+                  <p className="text-base text-slate-700">
+                    Chưa có thẻ từ vựng nào trong bộ ôn hôm nay. Em có thể tự thêm từ mới vào Kho chung để học ngay!
+                  </p>
+                  {!isPreviewMode ? (
+                    <button
+                      type="button"
+                      onClick={() => setAddSharedOpen(true)}
+                      className="min-h-[46px] inline-flex items-center gap-2 px-5 py-2.5 text-sm font-bold text-white bg-indigo-600 rounded-xl hover:bg-indigo-700"
+                    >
+                      <Plus className="w-4 h-4" />
+                      <span>➕ Thêm từ vào Kho chung</span>
+                    </button>
+                  ) : null}
+                </div>
               ) : (
                 <>
                   <div className="space-y-2">
@@ -770,6 +812,17 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
                       <RotateCcw className="w-5 h-5" />
                       <span>Ôn tập toàn bộ bộ từ ({allCards.length} từ)</span>
                     </button>
+
+                    {!isPreviewMode ? (
+                      <button
+                        type="button"
+                        onClick={() => setAddSharedOpen(true)}
+                        className="min-h-[50px] inline-flex items-center gap-2 px-5 py-3 text-base font-bold text-indigo-700 bg-indigo-50 border-2 border-indigo-200 rounded-xl hover:bg-indigo-100"
+                      >
+                        <Plus className="w-5 h-5" />
+                        <span>➕ Thêm từ vào Kho chung</span>
+                      </button>
+                    ) : null}
                   </div>
                 </>
               )}
@@ -1039,6 +1092,17 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
           </div>
         ) : null}
       </main>
+
+      {!isPreviewMode ? (
+        <StudentAddSharedVocabModal
+          open={addSharedOpen}
+          pin={pin || savedSession?.pin || ''}
+          studentId={student?.id}
+          defaultSourceLabel="Tự thêm từ Flashcard SRS"
+          onClose={() => setAddSharedOpen(false)}
+          onSaved={handleSharedVocabSaved}
+        />
+      ) : null}
     </div>
   );
 };

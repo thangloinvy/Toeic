@@ -47,7 +47,7 @@ import {
 } from '../../services/modules/feedbackReceiptService';
 import { FeedbackReadTracker } from '../student/FeedbackReadTracker';
 import { QuickAddVocabDraft, QuickAddVocabModal } from '../vocab/QuickAddVocabModal';
-import { StudentProposeVocabModal } from '../vocab/StudentProposeVocabModal';
+import { StudentAddSharedVocabModal } from '../vocab/StudentAddSharedVocabModal';
 import { ReadingActivityRenderer } from './ReadingActivityRenderer';
 import {
   LucianBreadcrumb,
@@ -1121,14 +1121,48 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                         )
                       )}
                     </div>
+                    {!isPreviewMode ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setStudentProposeDraft({
+                            word: '',
+                            example_sentence: '',
+                            source_label: `${bookDetail.book.title} • ${activeSection.title}`,
+                          })
+                        }
+                        className="inline-flex items-center gap-1 px-3 py-1 rounded-lg text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 transition-colors"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Lưu từ mới vào Kho chung</span>
+                      </button>
+                    ) : null}
                   </div>
                 ) : (
-                  <span className="inline-flex items-center gap-1 text-xs text-slate-500">
-                    <Sparkles className="w-3.5 h-3.5 text-indigo-500" />
-                    <span>
-                      Sau khi nộp bài, tô đen từ bất kỳ để đề xuất giáo viên thêm vào bộ học
+                  <div className="flex flex-wrap items-center gap-2">
+                    {!isPreviewMode ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setStudentProposeDraft({
+                            word: '',
+                            example_sentence: '',
+                            source_label: `${bookDetail.book.title} • ${activeSection.title}`,
+                          })
+                        }
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 transition-colors"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Lưu từ mới vào Kho chung</span>
+                      </button>
+                    ) : null}
+                    <span className="inline-flex items-center gap-1 text-xs text-slate-500">
+                      <Sparkles className="w-3.5 h-3.5 text-indigo-500" />
+                      <span>
+                        Tô đen từ bất kỳ hoặc bấm nút để lưu ngay vào Kho chung &amp; SRS
+                      </span>
                     </span>
-                  </span>
+                  </div>
                 )}
               </div>
 
@@ -1246,7 +1280,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                     },
                     {
                       id: 'propose-srs',
-                      label: isPreviewMode ? 'Lưu từ vựng' : 'Đề xuất vào SRS',
+                      label: isPreviewMode ? 'Lưu từ vựng' : 'Lưu vào Kho chung',
                       icon: Plus,
                       accentHex: '#6A57F2',
                       onSelect: (ctx) => {
@@ -1487,17 +1521,18 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
           onSave={handleSaveQuickVocab}
         />
       ) : (
-        <StudentProposeVocabModal
+        <StudentAddSharedVocabModal
           open={Boolean(studentProposeDraft)}
           draft={studentProposeDraft}
           pin={pin}
+          studentId={student.id}
           defaultSourceLabel={`${bookDetail.book.title} • ${activeSection?.title ?? 'Reading'}`}
           onClose={() => setStudentProposeDraft(null)}
-          onProposed={(res) => {
+          onSaved={(res) => {
             onVocabCardSaved?.(res.card);
             onNotify?.(
               res.message,
-              res.outcome === 'created_pending' ? 'success' : 'info'
+              res.outcome === 'added_shared' ? 'success' : 'info'
             );
           }}
         />

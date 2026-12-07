@@ -5,6 +5,8 @@ import type {
 } from '../../types';
 import { getSupabaseClient, isSupabaseConfigured } from '../supabaseClient';
 import { loadDemoSnapshot, makeId, saveDemoSnapshot } from '../demoStore';
+import { getErrorMasteryThreshold } from '../../utils/errorMasteryConfig';
+import { normalizeListeningMaskMode } from '../../utils/listeningMaskPolicy';
 
 export const DEMO_ERROR_REDO_KEY = 'toeic_cbt_error_redo_demo_v1';
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -28,6 +30,10 @@ function normalizeTaskRow(raw: Record<string, unknown>): ErrorRedoTaskRecord {
     due_at: raw.due_at ? String(raw.due_at) : null,
     shuffle_options: raw.shuffle_options !== false,
     require_evidence: Boolean(raw.require_evidence),
+    listening_mask_mode: normalizeListeningMaskMode(
+      typeof raw.listening_mask_mode === 'string' ? raw.listening_mask_mode : 'exam_standard'
+    ),
+    allow_student_toggle_mask: raw.allow_student_toggle_mask !== false,
     items: Array.isArray(raw.items) ? (raw.items as ErrorRedoTaskRecord['items']) : [],
     student_answers:
       raw.student_answers && typeof raw.student_answers === 'object' && !Array.isArray(raw.student_answers)
@@ -80,6 +86,7 @@ function creditDemoErrorBank(
       ansByEbId.set(entry.error_bank_id || k, entry);
     }
 
+    const threshold = getErrorMasteryThreshold();
     let changed = false;
     const nextErrorBank = snap.errorBank.map((eb) => {
       if (eb.student_id !== studentId) return eb;
@@ -89,7 +96,7 @@ function creditDemoErrorBank(
       changed = true;
       if (ans.is_correct) {
         const nextConsec = (eb.consecutive_correct_count ?? 0) + 1;
-        const nextStatus = nextConsec >= 2 ? ('mastered' as const) : ('reviewing' as const);
+        const nextStatus = nextConsec >= threshold ? ('mastered' as const) : ('reviewing' as const);
         if (nextStatus === 'mastered') {
           masteredIds.push(eb.id);
         }
@@ -97,6 +104,8 @@ function creditDemoErrorBank(
           ...eb,
           consecutive_correct_count: nextConsec,
           self_practice_correct_count: (eb.self_practice_correct_count ?? 0) + 1,
+          mastery_threshold: threshold,
+          mastered_at: nextStatus === 'mastered' ? nowIso : eb.mastered_at ?? null,
           status: nextStatus,
           updated_at: nowIso,
         };
@@ -105,6 +114,7 @@ function creditDemoErrorBank(
       return {
         ...eb,
         consecutive_correct_count: 0,
+        mastered_at: null,
         status: eb.status === 'mastered' ? ('reviewing' as const) : eb.status,
         updated_at: nowIso,
       };
@@ -142,6 +152,8 @@ export const errorRedoService = {
         due_at: input.dueAt || null,
         shuffle_options: input.shuffleOptions,
         require_evidence: input.requireEvidence,
+        listening_mask_mode: input.listeningMaskMode ?? 'exam_standard',
+        allow_student_toggle_mask: input.allowStudentToggleMask ?? true,
         items: input.items,
         student_answers: {},
         score_correct: 0,
@@ -167,6 +179,8 @@ export const errorRedoService = {
       due_at: input.dueAt || null,
       shuffle_options: input.shuffleOptions,
       require_evidence: input.requireEvidence,
+      listening_mask_mode: input.listeningMaskMode ?? 'exam_standard',
+      allow_student_toggle_mask: input.allowStudentToggleMask ?? true,
       items: input.items,
       student_answers: {},
       score_correct: 0,
@@ -174,11 +188,26 @@ export const errorRedoService = {
       workflow_status: 'assigned',
     };
 
-    const { data, error } = await sb
+    let { data, error } = await sb
       .from('error_redo_tasks')
       .insert(insertRow)
       .select('*')
       .single();
+
+    if (error && /(listening_mask_mode|allow_student_toggle_mask)/i.test(error.message)) {
+      const {
+        listening_mask_mode: _lm,
+        allow_student_toggle_mask: _at,
+        ...fallbackRow
+      } = insertRow;
+      const retry = await sb
+        .from('error_redo_tasks')
+        .insert(fallbackRow)
+        .select('*')
+        .single();
+      data = retry.data;
+      error = retry.error;
+    }
 
     if (error) {
       throw new Error(

@@ -1,4 +1,10 @@
-import type { AnswerOption, AssignmentTrack, QuestionFormat, ToeicPart } from './index';
+import type {
+  AnswerOption,
+  AssignmentTrack,
+  ListeningMaskMode,
+  QuestionFormat,
+  ToeicPart,
+} from './index';
 
 export interface Part6NonTargetBlank {
   question_id: string | null;
@@ -92,6 +98,8 @@ export interface ErrorRedoTaskRecord {
   due_at?: string | null;
   shuffle_options: boolean;
   require_evidence: boolean;
+  listening_mask_mode?: ListeningMaskMode;
+  allow_student_toggle_mask?: boolean;
   items: TargetedRedoItemPayload[];
   student_answers: Record<string, TargetedRedoStudentAnswerEntry>;
   score_correct: number;
@@ -112,5 +120,7 @@ export interface CreateErrorRedoTaskInput {
   dueAt?: string | null;
   shuffleOptions: boolean;
   requireEvidence: boolean;
+  listeningMaskMode?: ListeningMaskMode;
+  allowStudentToggleMask?: boolean;
   items: TargetedRedoItemPayload[];
 }

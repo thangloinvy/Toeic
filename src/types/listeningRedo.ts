@@ -1,4 +1,4 @@
-import type { AssignmentTrack } from './index';
+import type { AssignmentTrack, ListeningMaskMode } from './index';
 
 export type ListeningRedoWorkflowStatus = 'assigned' | 'in_progress' | 'completed';
 
@@ -43,6 +43,8 @@ export interface ListeningRedoTaskRecord {
   track: AssignmentTrack | string;
   teacher_note?: string | null;
   max_hint_ratio: number;
+  listening_mask_mode?: ListeningMaskMode;
+  allow_student_toggle_mask?: boolean;
   items: ListeningRedoItem[];
   workflow_status: ListeningRedoWorkflowStatus;
   due_at?: string | null;
@@ -76,6 +78,8 @@ export interface CreateListeningRedoInput {
   track?: AssignmentTrack | string;
   teacherNote?: string | null;
   maxHintRatio?: number;
+  listeningMaskMode?: ListeningMaskMode;
+  allowStudentToggleMask?: boolean;
   items: ListeningRedoItem[];
   dueAt?: string | null;
 }

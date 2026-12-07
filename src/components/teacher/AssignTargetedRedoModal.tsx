@@ -3,6 +3,7 @@ import {
   BookOpen,
   Check,
   Copy,
+  Eye,
   FileSearch,
   Headphones,
   Lock,
@@ -15,11 +16,13 @@ import type {
   AssignmentTrack,
   ErrorBankRecord,
   ErrorRedoTaskRecord,
+  ListeningMaskMode,
   QuestionRecord,
   StudentRecord,
   TargetedRedoItemPayload,
 } from '../../types';
 import { errorRedoService } from '../../services/modules/errorRedoService';
+import { LISTENING_MASK_MODE_META } from '../../utils/listeningMaskPolicy';
 import { canShuffleQuestion } from '../../utils/optionShuffler';
 import {
   extractQuestionNumber,
@@ -68,6 +71,9 @@ export const AssignTargetedRedoModal: React.FC<AssignTargetedRedoModalProps> = (
   const [teacherNote, setTeacherNote] = useState('');
   const [shuffleOptions, setShuffleOptions] = useState(true);
   const [requireEvidence, setRequireEvidence] = useState(false);
+  const [listeningMaskMode, setListeningMaskMode] =
+    useState<ListeningMaskMode>('exam_standard');
+  const [allowStudentToggleMask, setAllowStudentToggleMask] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [createdTask, setCreatedTask] = useState<ErrorRedoTaskRecord | null>(null);
@@ -79,6 +85,8 @@ export const AssignTargetedRedoModal: React.FC<AssignTargetedRedoModalProps> = (
     setTeacherNote('');
     setShuffleOptions(true);
     setRequireEvidence(false);
+    setListeningMaskMode('exam_standard');
+    setAllowStudentToggleMask(true);
     setSubmitting(false);
     setErrorMsg(null);
     setCreatedTask(null);
@@ -190,6 +198,8 @@ export const AssignTargetedRedoModal: React.FC<AssignTargetedRedoModalProps> = (
         dueAt: dueAtLocal ? new Date(dueAtLocal).toISOString() : null,
         shuffleOptions,
         requireEvidence,
+        listeningMaskMode,
+        allowStudentToggleMask,
         items: resolvedItems,
       });
 
@@ -441,6 +451,43 @@ export const AssignTargetedRedoModal: React.FC<AssignTargetedRedoModalProps> = (
               </div>
             </label>
           </div>
+
+          {resolvedItems.some((it) => it.part <= 4) ? (
+            <div className="rounded-xl border border-indigo-200/80 bg-indigo-50/40 p-3 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-950">
+                  <Eye className="w-3.5 h-3.5 text-indigo-600" />
+                  <span>👁 Chế độ hiển thị Đề &amp; Phương án bài Nghe</span>
+                </label>
+                <select
+                  value={listeningMaskMode}
+                  onChange={(e) =>
+                    setListeningMaskMode(e.target.value as ListeningMaskMode)
+                  }
+                  className="px-2.5 py-1.5 text-xs font-semibold bg-white border border-indigo-200 rounded-lg"
+                >
+                  {(['off', 'exam_standard', 'stem_only'] as ListeningMaskMode[]).map(
+                    (k) => (
+                      <option key={k} value={k}>
+                        {LISTENING_MASK_MODE_META[k].label}
+                      </option>
+                    )
+                  )}
+                </select>
+              </div>
+              <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-800 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={allowStudentToggleMask}
+                  onChange={(e) => setAllowStudentToggleMask(e.target.checked)}
+                  className="h-4 w-4 rounded border-slate-300 text-indigo-600"
+                />
+                <span>
+                  Cho phép học sinh tự bấm Bật/Tắt xem chữ câu hỏi khi đang luyện (nút A–D luôn hiển thị)
+                </span>
+              </label>
+            </div>
+          ) : null}
 
           {/* Tên phiếu, hạn nộp & lời dặn */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

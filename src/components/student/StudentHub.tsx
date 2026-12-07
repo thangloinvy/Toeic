@@ -89,6 +89,12 @@ import {
   UnifiedStudentTaskKind,
 } from '../../utils/studentUnifiedTasks';
 import {
+  formatErrorMasteryProgress,
+  getErrorMasteryThreshold,
+  MASTERY_THRESHOLD_EVENT,
+  type ErrorMasteryThreshold,
+} from '../../utils/errorMasteryConfig';
+import {
   LucianAccountMenu,
   LucianAccountMenuItem,
   LucianAnnouncementItem,
@@ -416,6 +422,18 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     useState<StudentWeaknessProfilePayload | null>(null);
   const [insightsTrackFilter, setInsightsTrackFilter] = useState<'all' | StudentTrackId>('all');
   const [loadingWeakness, setLoadingWeakness] = useState(false);
+  const [masteryThreshold, setMasteryThresholdState] = useState<ErrorMasteryThreshold>(() =>
+    getErrorMasteryThreshold()
+  );
+  useEffect(() => {
+    const sync = () => setMasteryThresholdState(getErrorMasteryThreshold());
+    window.addEventListener(MASTERY_THRESHOLD_EVENT, sync);
+    window.addEventListener('storage', sync);
+    return () => {
+      window.removeEventListener(MASTERY_THRESHOLD_EVENT, sync);
+      window.removeEventListener('storage', sync);
+    };
+  }, []);
   const [activeSelfPractice, setActiveSelfPractice] = useState<{
     title: string;
     subtitle?: string;
@@ -1096,7 +1114,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
 
   const rankedWeaknesses = useMemo(() => {
     if (!weaknessProfile) return [];
-    return rankStudentWeaknesses(filteredOwnErrorItems, 3);
+    return rankStudentWeaknesses(filteredOwnErrorItems, 12);
   }, [weaknessProfile, filteredOwnErrorItems]);
 
   const topWeakness = rankedWeaknesses[0] ?? null;
@@ -2377,12 +2395,13 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                     error_items: prev.error_items
                       .map((it) => {
                         if (it.id !== errorBankId) return it;
+                        const threshold = it.mastery_threshold ?? getErrorMasteryThreshold();
                         const nextConsec =
                           updated?.consecutive_correct_count ??
                           (isCorrect ? (it.consecutive_correct_count ?? 0) + 1 : 0);
                         const nextStatus =
                           updated?.status ??
-                          (nextConsec >= 2
+                          (nextConsec >= threshold
                             ? 'mastered'
                             : isCorrect && it.status === 'new'
                               ? 'reviewing'
@@ -2400,6 +2419,16 @@ export const StudentHub: React.FC<StudentHubProps> = ({
               onVocabProposed={(savedCard) =>
                 setHubData((prev) => {
                   if (!prev) return prev;
+                  if ((savedCard.status ?? 'approved') === 'approved') {
+                    const list = prev.vocab_cards ?? [];
+                    const exists = list.some((c) => c.id === savedCard.id);
+                    return {
+                      ...prev,
+                      vocab_cards: exists
+                        ? list.map((c) => (c.id === savedCard.id ? savedCard : c))
+                        : [savedCard, ...list],
+                    };
+                  }
                   const list = prev.pending_vocab_cards ?? [];
                   const exists = list.some((c) => c.id === savedCard.id);
                   return {
@@ -2574,14 +2603,14 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                       </div>
                     )}
 
-                    {/* Khối 2: Top 3 Dạng bài Em nên luyện thêm ngay */}
+                    {/* Khối 2: Các câu & dạng bài em cần luyện thêm */}
                     <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-4">
                       <div>
                         <h2 className="text-base font-extrabold text-slate-900">
-                          Top 3 Dạng bài Em nên luyện thêm ngay
+                          🔥 Các câu &amp; dạng bài em cần luyện thêm
                         </h2>
                         <p className="text-xs text-slate-500 mt-0.5">
-                          Hệ thống tự tổng hợp từ các câu em làm sai hoặc đánh dấu khoanh đại gần đây.
+                          Hệ thống tự gom theo từng Part &amp; dạng bài từ các câu sai hoặc đánh dấu khoanh đại. Làm đúng {masteryThreshold} lần liên tiếp, câu yếu sẽ tự động được xoá khỏi danh sách này.
                         </p>
                       </div>
 
@@ -2626,14 +2655,18 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                             const groupErrorItems = filteredOwnErrorItems.filter((it) =>
                               w.errorBankIds.includes(it.id)
                             );
-                            const maxRemaining =
+                            const minConsec =
                               groupErrorItems.length > 0
-                                ? Math.max(
-                                    ...groupErrorItems.map((it) =>
-                                      Math.max(1, 2 - (it.consecutive_correct_count ?? 0))
+                                ? Math.min(
+                                    ...groupErrorItems.map(
+                                      (it) => it.consecutive_correct_count ?? 0
                                     )
                                   )
-                                : 2;
+                                : 0;
+                            const groupProg = formatErrorMasteryProgress(
+                              minConsec,
+                              masteryThreshold
+                            );
 
                             return (
                               <div
@@ -2646,11 +2679,11 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                                       Ưu tiên #{idx + 1} · Part {w.part}
                                     </span>
                                     <span className="text-sm sm:text-base font-extrabold text-slate-900">
-                                      {w.prescription.weaknessTitle}
+                                      Part {w.part} · {w.prescription.weaknessTitle} ({w.activeErrorCount} câu)
                                     </span>
                                   </div>
                                   <span className="px-2.5 py-0.5 rounded-full bg-white border border-slate-200 text-xs font-bold text-slate-700 tabular-nums">
-                                    Còn {w.activeErrorCount} câu • Cần đúng liên tiếp {maxRemaining} lần để xóa
+                                    {groupProg.label}
                                   </span>
                                 </div>
 
@@ -2679,7 +2712,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                                     >
                                       <PlayCircle className="w-4 h-4" />
                                       <span>
-                                        Tự luyện lại {groupErrorItems.length} câu yếu này
+                                        Luyện ngay dạng này → ({groupErrorItems.length} câu)
                                       </span>
                                     </button>
                                   ) : null}
