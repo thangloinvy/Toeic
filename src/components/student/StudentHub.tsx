@@ -1110,8 +1110,10 @@ export const StudentHub: React.FC<StudentHubProps> = ({
 
   const rankedWeaknesses = useMemo(() => {
     if (!weaknessProfile) return [];
-    return rankStudentWeaknesses(filteredOwnErrorItems, 12);
-  }, [weaknessProfile, filteredOwnErrorItems]);
+    const tagMasteryList =
+      progressResult?.summary?.error_bank_summary?.tag_mastery_list;
+    return rankStudentWeaknesses(filteredOwnErrorItems, 12, tagMasteryList);
+  }, [weaknessProfile, filteredOwnErrorItems, progressResult]);
 
   const topWeakness = rankedWeaknesses[0] ?? null;
 
@@ -2517,9 +2519,15 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                               >
                                 <div className="flex flex-wrap items-center justify-between gap-2">
                                   <div className="flex flex-wrap items-center gap-2">
-                                    <span className="px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-900 border border-rose-300 text-xs font-extrabold">
-                                      Ưu tiên #{idx + 1} · Part {w.part}
-                                    </span>
+                                    {w.isRelapsed ? (
+                                      <span className="px-2.5 py-0.5 rounded-full bg-rose-600 text-white border border-rose-700 text-xs font-extrabold">
+                                        Tái phát · Vá ngay (#{idx + 1})
+                                      </span>
+                                    ) : (
+                                      <span className="px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-900 border border-rose-300 text-xs font-extrabold">
+                                        Ưu tiên #{idx + 1} · Part {w.part}
+                                      </span>
+                                    )}
                                     <span className="text-sm sm:text-base font-extrabold text-slate-900">
                                       Part {w.part} · {w.prescription.weaknessTitle} ({w.activeErrorCount} câu)
                                     </span>

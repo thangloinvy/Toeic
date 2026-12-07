@@ -1,5 +1,9 @@
 import { ERROR_TAXONOMY, ErrorTagId } from '../constants/errorTaxonomy';
-import { ListeningDiagnosticEvidence, QuestionFormat } from '../types';
+import {
+  ListeningDiagnosticEvidence,
+  QuestionFormat,
+  QuestionRecord,
+} from '../types';
 import { validateWordLimitRule } from './examScoringEngine';
 import { analyzeListeningError } from './listeningErrorAnalyzer';
 import {
@@ -821,4 +825,121 @@ export function shouldAutoRefreshListeningDiagnosis(
   if (existingEvidence.script_mode !== 'full') return true;
   if (isStaleListeningMissingScriptReason(existingReason)) return true;
   return false;
+}
+
+const VALID_ERROR_TAG_SET = new Set<string>(Object.keys(ERROR_TAXONOMY));
+
+/**
+ * Phân loại 1–3 nhãn kỹ năng cốt lõi (ErrorTagId) mà một câu hỏi TOEIC kiểm tra,
+ * dùng cho cả đáp án ĐÚNG lẫn SAI trên câu hỏi MỚI (Transfer Mastery).
+ * - Ưu tiên `question.target_tags` do giáo viên gắn thủ công nếu có.
+ * - Tuyệt đối không trả về nhãn hành vi thuần (`beh_blank`, `beh_lucky_guess`, ...).
+ */
+export function classifyQuestionTargetTags(
+  question: {
+    id: string;
+    part: number;
+    group_id?: string | null;
+    question_text?: string | null;
+    passage_text?: string | null;
+    audio_script?: string | null;
+    audio_url?: string | null;
+    options?: Record<string, string> | null;
+    correct_option?: string | null;
+    explanation?: string | null;
+    evidence_sentence?: string | null;
+    order_in_group?: number;
+    target_tags?: QuestionRecord['target_tags'];
+  },
+  groupQuestions?: readonly ScriptResolvableQuestion[]
+): ErrorTagId[] {
+  // 1. Tôn trọng tag chuẩn giáo viên đã gắn trên AssignmentBuilderModal
+  if (Array.isArray(question.target_tags) && question.target_tags.length > 0) {
+    const cleanTeacherTags = question.target_tags.filter(
+      (t): t is ErrorTagId =>
+        VALID_ERROR_TAG_SET.has(t) && ERROR_TAXONOMY[t]?.dimension !== 'behavior_signal'
+    );
+    if (cleanTeacherTags.length > 0) {
+      return Array.from(new Set(cleanTeacherTags)).slice(0, 3);
+    }
+  }
+
+  const part = Number(question.part) || 5;
+  const qLower = (question.question_text ?? '').toLowerCase();
+  const passageLower = (question.passage_text ?? '').toLowerCase();
+  const scriptLower = (question.audio_script ?? '').toLowerCase();
+  const expLower = (question.explanation ?? '').toLowerCase();
+
+  // 2. Chọn 1 phương án nhiễu giả lập để autoTagErrorQuestion chạy phân tích nội dung câu hỏi
+  // (không bao giờ kích hoạt beh_blank hoặc beh_lucky_guess)
+  const optKeys = Object.keys(question.options ?? {}).filter((k) => Boolean(question.options?.[k]));
+  const syntheticDistractor =
+    optKeys.find((k) => k.toUpperCase() !== String(question.correct_option ?? 'A').toUpperCase()) ??
+    (String(question.correct_option ?? 'A').toUpperCase() === 'A' ? 'B' : 'A');
+
+  const auto = autoTagErrorQuestion({
+    part,
+    group_id: question.group_id ?? null,
+    question_text: question.question_text ?? '',
+    passage_text: question.passage_text ?? null,
+    audio_script: question.audio_script ?? null,
+    audio_url: question.audio_url ?? null,
+    options: question.options ?? { A: '', B: '', C: '', D: '' },
+    correct_option: question.correct_option ?? 'A',
+    selected_option: syntheticDistractor,
+    explanation: question.explanation ?? '',
+    evidence_sentence: question.evidence_sentence ?? null,
+    is_correct: false,
+    is_lucky_guess: false,
+    time_spent_seconds: 15,
+    audio_replay_count: 0,
+    order_in_group: question.order_in_group ?? 0,
+    groupQuestions,
+  });
+
+  const collected: ErrorTagId[] = auto.error_tags.filter(
+    (t): t is ErrorTagId =>
+      VALID_ERROR_TAG_SET.has(t) && ERROR_TAXONOMY[t]?.dimension !== 'behavior_signal'
+  );
+
+  // 3. Bổ sung heuristic đặc trưng từng Part cho câu hỏi ĐÚNG (khi cần chính xác theo đề bài)
+  if (part === 1) {
+    if (/\bbeing\b/i.test(scriptLower) || /being \+ v3|tiến diễn bị động/i.test(expLower)) {
+      if (!collected.includes('p1_passive_being_confusion')) {
+        collected.unshift('p1_passive_being_confusion');
+      }
+    } else if (/vị trí|nơi chốn|địa điểm|location|next to|on the|in front of/i.test(`${scriptLower} ${expLower}`)) {
+      if (!collected.includes('p1_wrong_location_state')) {
+        collected.push('p1_wrong_location_state');
+      }
+    }
+    if (collected.length === 0) collected.push('p1_wrong_action_gesture');
+  } else if (part === 2) {
+    if (/^(who|where|when|why|how|which|what)\b/i.test(scriptLower.trim()) || /\bwh[- ]?question\b|từ để hỏi/i.test(expLower)) {
+      if (!collected.includes('p2_wh_misheard')) {
+        collected.unshift('p2_wh_misheard');
+      }
+    }
+    if (collected.length === 0) collected.push('p2_indirect_response');
+  } else if (part === 3 || part === 4) {
+    if (
+      /graphic|chart|table|map|schedule|voucher|menu|floor|directory|look at the/i.test(
+        `${qLower} ${passageLower}`
+      )
+    ) {
+      if (!collected.includes('p34_graphic_or_implied')) {
+        collected.unshift('p34_graphic_or_implied');
+      }
+    }
+    if (/paraphras|đồng nghĩa|diễn đạt lại|=/i.test(expLower)) {
+      if (!collected.includes('p34_paraphrase_miss')) collected.push('p34_paraphrase_miss');
+    }
+    if (collected.length === 0) collected.push('p34_paraphrase_miss');
+  } else if (part === 5 || part === 6) {
+    if (collected.length === 0) collected.push('p56_vocab_context');
+  } else if (part === 7) {
+    if (collected.length === 0) collected.push('p7_scanning_miss');
+  }
+
+  return Array.from(new Set(collected)).slice(0, 3);
 }

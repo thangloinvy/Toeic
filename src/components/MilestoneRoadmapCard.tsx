@@ -247,11 +247,15 @@ export const MilestoneRoadmapCard: React.FC<MilestoneRoadmapCardProps> = ({
                 },
                 {
                   key: 'errors',
-                  label: 'Sửa câu yếu',
+                  label: 'Sửa câu yếu & Chuyển giao',
                   value: pillars.errorBankPillar.score,
                   max: pillars.errorBankPillar.max,
                   color: 'bg-emerald-600',
-                  detail: `Đã chinh phục ${pillars.errorBankPillar.rawMasteredRatio} trong Kho Câu yếu.`,
+                  detail: `Tầng 1 (Câu cũ Resolved): ${pillars.errorBankPillar.resolvedSubScore.toFixed(1)}/5% · Tầng 2 (Câu mới Transfer): ${pillars.errorBankPillar.transferMasteredSubScore.toFixed(1)}/15% (${pillars.errorBankPillar.rawMasteredRatio}).${
+                    pillars.errorBankPillar.relapsedTagsCount > 0
+                      ? ` ⚠ Tái phát: ${pillars.errorBankPillar.relapsedTagsCount} kỹ năng cần vá ngay.`
+                      : ''
+                  }`,
                 },
                 {
                   key: 'habits',
@@ -567,12 +571,12 @@ export const MilestoneRoadmapCard: React.FC<MilestoneRoadmapCardProps> = ({
           </p>
         </div>
 
-        {/* Trụ cột 3: Dọn Error Bank */}
+        {/* Trụ cột 3: Dọn Error Bank 3 tầng */}
         <div className="rounded-xl border border-slate-200 bg-slate-50/40 p-3.5 space-y-2">
           <div className="flex items-center justify-between">
             <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700">
               <Layers className="w-4 h-4 text-emerald-600" />
-              Dọn Error Bank
+              Dọn Error Bank (3 tầng)
             </span>
             <span className="text-sm font-extrabold text-emerald-700 tabular-nums">
               {pillars.errorBankPillar.score.toFixed(1)} / 20%
@@ -584,9 +588,18 @@ export const MilestoneRoadmapCard: React.FC<MilestoneRoadmapCardProps> = ({
               style={{ width: `${Math.min(100, (pillars.errorBankPillar.score / 20) * 100)}%` }}
             />
           </div>
+          <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] font-semibold text-slate-700 tabular-nums">
+            <span>3A Cũ (Resolved): {pillars.errorBankPillar.resolvedSubScore.toFixed(1)}/5%</span>
+            <span>3B Mới (Transfer): {pillars.errorBankPillar.transferMasteredSubScore.toFixed(1)}/15%</span>
+          </div>
           <p className="text-[11px] text-slate-600 leading-relaxed">
-            {pillars.errorBankPillar.rawMasteredRatio} (mẫu số sàn {pillars.errorBankPillar.denominator})
+            {pillars.errorBankPillar.rawMasteredRatio}
           </p>
+          {pillars.errorBankPillar.relapsedTagsCount > 0 ? (
+            <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 border border-rose-200 text-[10.5px] font-bold">
+              Tái phát: {pillars.errorBankPillar.relapsedTagsCount} kỹ năng cần vá ngay
+            </span>
+          ) : null}
         </div>
 
         {/* Trụ cột 4: Thói quen tự học */}

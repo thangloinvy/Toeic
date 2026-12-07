@@ -30,6 +30,7 @@ import {
   buildStudentProgressSummaryFromWorkspace,
   calculateStudentProgress,
 } from './progressEngine';
+import { recomputeAllStudentTagMastery } from './transferMasteryEngine';
 import { aggregateTopMissedWords } from './vocabGames';
 
 export type HomeworkStatus = 'done_100' | 'late' | 'not_done' | 'unknown';
@@ -325,7 +326,17 @@ export function buildStudentProgressReport(
     .sort((a, b) => b.count - a.count)
     .slice(0, 5);
 
-  const ranked = rankStudentWeaknesses(activeErrors, 5).map((w) => ({
+  const tagMasteryCalc = recomputeAllStudentTagMastery(
+    studentId,
+    ws.studentTagAttempts ?? [],
+    ws.errorBank,
+    ws.studentTagMastery ?? []
+  ).tagMasteries;
+  const relapsedTags = tagMasteryCalc.filter((m) => m.status === 'relapsed');
+  const resolvedOnlyTags = tagMasteryCalc.filter((m) => m.status === 'resolved_only');
+  const transferMasteredTags = tagMasteryCalc.filter((m) => m.status === 'mastered');
+
+  const ranked = rankStudentWeaknesses(activeErrors, 5, tagMasteryCalc).map((w) => ({
     tag: w.tag,
     label: w.tagLabel,
     part: w.part,
@@ -333,6 +344,8 @@ export function buildStudentProgressReport(
     active_errors: w.activeErrorCount,
     repeated_wrong: w.totalWrongRepeats,
     lucky_guess: w.luckyGuessCount,
+    is_relapsed: Boolean(w.isRelapsed),
+    mastery_status: w.masteryStatus ?? 'weak',
     drill: w.prescription.recommendedDrillType,
   }));
 
@@ -561,6 +574,11 @@ export function buildStudentProgressReport(
     })),
     part_performance: perPart,
     root_cause_ranking: topTags,
+    transfer_mastery_breakdown: {
+      relapsed_tags: relapsedTags.map((t) => ({ tag: t.tag_id, label: tagLabelSafe(t.tag_id), recent_accuracy: t.recent_unseen_accuracy })),
+      resolved_only_tags: resolvedOnlyTags.map((t) => ({ tag: t.tag_id, label: tagLabelSafe(t.tag_id) })),
+      transfer_mastered_tags: transferMasteredTags.map((t) => ({ tag: t.tag_id, label: tagLabelSafe(t.tag_id), distinct_days: t.unseen_distinct_days })),
+    },
     priority_weaknesses: ranked,
     active_errors: activeErrors.map((e) => toErrorDetail(e, true)),
     vocabulary: {
@@ -650,6 +668,27 @@ export function buildStudentProgressReport(
   L.push('');
 
   L.push(`## 3. Top Lỗi gốc rễ (Error Bank – ${verifiedCount}/${activeErrors.length} câu đã duyệt nhãn)`);
+  if (relapsedTags.length > 0) {
+    L.push(
+      `- **Kỹ năng tái phát (Relapsed — ưu tiên #1):** ${relapsedTags
+        .map((t) => `${tagLabelSafe(t.tag_id)} (chính xác 4 câu mới gần nhất: ${t.recent_unseen_accuracy}%)`)
+        .join(', ')}`
+    );
+  }
+  if (resolvedOnlyTags.length > 0) {
+    L.push(
+      `- **Mới sửa câu cũ chưa chứng minh trên câu mới (Resolved-only):** ${resolvedOnlyTags
+        .map((t) => tagLabelSafe(t.tag_id))
+        .join(', ')}`
+    );
+  }
+  if (transferMasteredTags.length > 0) {
+    L.push(
+      `- **Đã làm chủ chuyển giao (Transfer-Verified Mastered):** ${transferMasteredTags
+        .map((t) => `${tagLabelSafe(t.tag_id)} (${t.unseen_distinct_days} ngày câu mới)`)
+        .join(', ')}`
+    );
+  }
   if (topTags.length === 0) L.push('- Hiện không còn câu sai tồn đọng.');
   topTags.forEach((t, i) => {
     const note = [...t.evidence, ...t.reasons].filter(Boolean).slice(0, 3).join(' ; ');

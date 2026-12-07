@@ -20,7 +20,9 @@ import {
   AssignmentRecord,
   AutoTagAnalysisSubmitItem,
   ErrorBankRecord,
+  ErrorReviewAttemptResult,
   ErrorTag,
+  ErrorTagId,
   ProgressCalculationResult,
   QuestionRecord,
   ReadingActivityRecord,
@@ -41,12 +43,14 @@ import {
   StudentRoadmapConfigInput,
   StudentScoreCheckpointRecord,
   StudentSubmissionResult,
+  StudentTagAttemptRecord,
   StudentVocabDeckPayload,
   StudentVocabRequestResult,
   StudentWeaknessPendingAssignment,
   StudentWeaknessProfilePayload,
   SubmissionAnswerRecord,
   SubmissionRecord,
+  TagAttemptSubmitItem,
   TeacherProfile,
   TimeLogByPartSeconds,
   ToeicPart,
@@ -60,8 +64,16 @@ import {
   buildStudentProgressSummaryFromWorkspace,
   calculateStudentProgress,
 } from '../utils/progressEngine';
-import { autoTagErrorQuestion } from '../utils/errorAutoTagger';
+import { autoTagErrorQuestion, classifyQuestionTargetTags } from '../utils/errorAutoTagger';
 import { getErrorMasteryThreshold } from '../utils/errorMasteryConfig';
+import {
+  SPACING_LOCK_MS,
+  computeInterleavedMap,
+  evaluateCbtThreshold,
+  getAttemptDateKey,
+  getSpacingLockState,
+  recomputeAllStudentTagMastery,
+} from '../utils/transferMasteryEngine';
 import { evaluateReadingSection } from '../utils/readingEngine';
 import { isSubmissionRedoPendingForStudent } from '../utils/readingFeedbackCodec';
 import { computePartStatsFromWorkspace } from '../utils/recommendationEngine';
@@ -397,6 +409,12 @@ export function loadDemoSnapshot(): WorkspaceSnapshot {
       errorBank: hydrateDemoErrorBank(
         Array.isArray(parsed.errorBank) ? parsed.errorBank : []
       ),
+      studentTagAttempts: Array.isArray(parsed.studentTagAttempts)
+        ? parsed.studentTagAttempts
+        : [],
+      studentTagMastery: Array.isArray(parsed.studentTagMastery)
+        ? parsed.studentTagMastery
+        : [],
       vocabCards: hydrated.vocabCards,
       vocabLibrary: hydrated.vocabLibrary,
       vocabGameSessions: Array.isArray(parsed.vocabGameSessions)
@@ -646,6 +664,8 @@ export function demoSubmitStudentExam(params: {
   timeLogByPart: TimeLogByPartSeconds;
   answers: StudentAnswerSubmitItem[];
   autoAnalysis?: AutoTagAnalysisSubmitItem[];
+  tagAttempts?: TagAttemptSubmitItem[];
+  nowIsoOverride?: string;
 }): StudentSubmissionResult {
   const snap = loadDemoSnapshot();
   const assign = snap.assignments.find(
@@ -667,9 +687,43 @@ export function demoSubmitStudentExam(params: {
 
   const ansMap = new Map(params.answers.map((a) => [a.question_id, a]));
   const anaMap = new Map((params.autoAnalysis ?? []).map((a) => [a.question_id, a]));
+  const tagAttMap = new Map((params.tagAttempts ?? []).map((t) => [t.question_id, t]));
   const knownVocabWords = (snap.vocabLibrary ?? []).map((l) => l.word);
   const subId = makeId('sub');
-  const nowIso = new Date().toISOString();
+  const nowIso = params.nowIsoOverride || new Date().toISOString();
+  const lock24hIso = new Date(new Date(nowIso).getTime() + SPACING_LOCK_MS).toISOString();
+  const attemptDateKey = getAttemptDateKey(nowIso);
+
+  const studentSubIds = new Set(
+    snap.submissions.filter((s) => s.student_id === student.id).map((s) => s.id)
+  );
+  const previouslyAnsweredQIds = new Set(
+    snap.submissionAnswers
+      .filter((sa) => studentSubIds.has(sa.submission_id))
+      .map((sa) => sa.question_id)
+  );
+  const isGuidedReadingRedoGlobal = (assign.code ?? '').toUpperCase().startsWith('REDO-R-');
+  const isRemediationRedoGlobal =
+    assign.type === 'weakness_drill' || isGuidedReadingRedoGlobal;
+
+  const autoTargetTagsByQ = new Map<string, ErrorTagId[]>();
+  const interleaveInputs: Array<{
+    question_id: string;
+    part?: number;
+    target_tags?: ErrorTagId[];
+  }> = [];
+  for (const q of assignQuestions) {
+    const groupMates = assignQuestions.filter(
+      (m) =>
+        (Boolean(q.group_id) && m.group_id === q.group_id) ||
+        (Boolean(q.audio_url) && m.audio_url === q.audio_url)
+    );
+    const tTags = classifyQuestionTargetTags(q, groupMates);
+    autoTargetTagsByQ.set(q.id, tTags);
+    interleaveInputs.push({ question_id: q.id, part: q.part, target_tags: tTags });
+  }
+  const interleavedMap = computeInterleavedMap(interleaveInputs);
+  const newTagAttemptRows: StudentTagAttemptRecord[] = [];
 
   let scoreCorrect = 0;
   const newSubAnswers: SubmissionAnswerRecord[] = [];
@@ -793,6 +847,10 @@ export function demoSubmitStudentExam(params: {
               : '',
           status: 'new',
           consecutive_correct_count: 0,
+          unlock_review_at: lock24hIso,
+          resolved_at: null,
+          review_pass_count: 0,
+          last_review_verified_reason: false,
           visual_chunks: [],
           created_at: nowIso,
         };
@@ -817,7 +875,8 @@ export function demoSubmitStudentExam(params: {
             wrong_count: (cur.wrong_count ?? 1) + 1,
             consecutive_correct_count: 0,
             mastered_at: null,
-            status: cur.status === 'mastered' ? 'reviewing' : cur.status,
+            unlock_review_at: lock24hIso,
+            status: cur.status === 'mastered' ? 'relapsed' : cur.status,
             error_tags: mergedTags,
             auto_tags: tagged.error_tags,
             auto_tag_reason: tagged.auto_tag_reason,
@@ -835,7 +894,8 @@ export function demoSubmitStudentExam(params: {
             wrong_count: (cur.wrong_count ?? 1) + 1,
             consecutive_correct_count: 0,
             mastered_at: null,
-            status: cur.status === 'mastered' ? 'reviewing' : cur.status,
+            unlock_review_at: lock24hIso,
+            status: cur.status === 'mastered' ? 'relapsed' : cur.status,
             error_tags: tagged.error_tags,
             auto_tags: tagged.error_tags,
             primary_tag: tagged.primary_tag,
@@ -849,11 +909,13 @@ export function demoSubmitStudentExam(params: {
       }
     } else if (existingErrIdx !== -1) {
       const cur = snap.errorBank[existingErrIdx];
-      if (cur.status === 'new' || cur.status === 'reviewing') {
+      if (cur.status === 'new' || cur.status === 'reviewing' || cur.status === 'relapsed') {
         const threshold = getErrorMasteryThreshold();
-        const nextCount = cur.consecutive_correct_count + 1;
-        const nextStatus =
-          isGuidedReadingRedo || nextCount >= threshold ? 'mastered' : 'reviewing';
+        const nextCount = (cur.consecutive_correct_count ?? 0) + 1;
+        // Làm đúng lại câu cũ trong Error Bank chỉ nâng tối đa lên `resolved` (Tầng 1) —
+        // tuyệt đối không tự phong `mastered` từ câu cũ.
+        const nextStatus: ErrorBankRecord['status'] =
+          isGuidedReadingRedo || nextCount >= 1 ? 'resolved' : 'reviewing';
         snap.errorBank[existingErrIdx] = {
           ...cur,
           last_selected_option: selected,
@@ -861,11 +923,54 @@ export function demoSubmitStudentExam(params: {
           last_is_lucky_guess: false,
           consecutive_correct_count: nextCount,
           mastery_threshold: threshold,
-          mastered_at: nextStatus === 'mastered' ? nowIso : null,
+          resolved_at: nextStatus === 'resolved' ? nowIso : cur.resolved_at ?? null,
+          review_pass_count: (cur.review_pass_count ?? 0) + 1,
+          last_review_verified_reason: true,
           status: nextStatus,
           updated_at: nowIso,
         };
       }
+    }
+
+    // Ghi nhận lượt đánh giá theo kỹ năng (cả ĐÚNG & SAI) phục vụ Transfer-Verified Mastery
+    const providedTagAtt = tagAttMap.get(q.id);
+    const resolvedTags =
+      providedTagAtt && providedTagAtt.tag_ids.length > 0
+        ? providedTagAtt.tag_ids
+        : (autoTargetTagsByQ.get(q.id) ?? []);
+    const isUnseen =
+      providedTagAtt?.is_unseen ??
+      (!isRemediationRedoGlobal && !previouslyAnsweredQIds.has(q.id) && existingErrIdx === -1);
+    const isInterleaved =
+      providedTagAtt?.is_interleaved ?? (interleavedMap.get(q.id) ?? false);
+    const cbtRes =
+      providedTagAtt !== undefined
+        ? { passed: providedTagAtt.cbt_passed }
+        : evaluateCbtThreshold({
+            part: q.part,
+            is_correct: isCorrect,
+            is_lucky_guess: isLucky,
+            time_spent_seconds: timeSpent,
+            audio_replay_count: replays,
+          });
+    for (const tagId of resolvedTags) {
+      newTagAttemptRows.push({
+        id: makeId('ta'),
+        student_id: student.id,
+        tag_id: tagId,
+        question_id: q.id,
+        assignment_id: assign.id,
+        submission_id: subId,
+        is_correct: isCorrect,
+        is_lucky_guess: isLucky,
+        time_spent_seconds: timeSpent,
+        audio_replay_count: replays,
+        is_unseen: isUnseen,
+        is_interleaved: isInterleaved,
+        cbt_passed: cbtRes.passed,
+        attempt_date: attemptDateKey,
+        created_at: nowIso,
+      });
     }
 
     if (assign.show_result_immediately) {
@@ -912,6 +1017,20 @@ export function demoSubmitStudentExam(params: {
 
   snap.submissions.unshift(newSubmission);
   snap.submissionAnswers.push(...newSubAnswers);
+  snap.studentTagAttempts = [...(snap.studentTagAttempts ?? []), ...newTagAttemptRows];
+
+  const recomputed = recomputeAllStudentTagMastery(
+    student.id,
+    snap.studentTagAttempts,
+    snap.errorBank,
+    snap.studentTagMastery ?? [],
+    nowIso
+  );
+  snap.errorBank = recomputed.updatedErrorBank;
+  snap.studentTagMastery = [
+    ...(snap.studentTagMastery ?? []).filter((m) => m.student_id !== student.id),
+    ...recomputed.tagMasteries,
+  ];
   saveDemoSnapshot(snap);
 
   return {
@@ -2725,6 +2844,123 @@ export function demoGetStudentWeaknessProfile(
   };
 }
 
+export function demoRecordErrorReviewAttempt(
+  pin: string,
+  errorBankId: string,
+  isCorrect: boolean,
+  verifiedReason: boolean,
+  options?: { isPreview?: boolean; nowIsoOverride?: string }
+): ErrorReviewAttemptResult {
+  const snap = loadDemoSnapshot();
+  const nowIso = options?.nowIsoOverride || new Date().toISOString();
+  const nowMs = new Date(nowIso).getTime();
+
+  const targetItem = snap.errorBank.find((e) => e.id === errorBankId);
+  if (!targetItem) {
+    throw new Error('Không tìm thấy câu yếu thuộc tài khoản của em.');
+  }
+
+  if (!options?.isPreview) {
+    const cleanPin = pin.trim().toUpperCase();
+    const student = snap.students.find(
+      (s) => s.pin_code.trim().toUpperCase() === cleanPin
+    );
+    if (!student || targetItem.student_id !== student.id) {
+      throw new Error('Mã PIN học sinh không chính xác.');
+    }
+  }
+
+  const lockState = getSpacingLockState(targetItem, nowMs);
+  if (lockState.locked) {
+    throw new Error(
+      `Câu yếu này đang trong thời gian giãn cách ≥ 24 giờ (${lockState.countdownLabel}) để chống học vẹt.`
+    );
+  }
+
+  const nextConsecutive = isCorrect ? (targetItem.consecutive_correct_count ?? 0) + 1 : 0;
+  const nextPassCount = isCorrect
+    ? (targetItem.review_pass_count ?? 0) + 1
+    : (targetItem.review_pass_count ?? 0);
+  const lock24hIso = new Date(nowMs + SPACING_LOCK_MS).toISOString();
+
+  // Tầng 1: Đúng + xác nhận lý do -> `resolved` (TUYỆT ĐỐI không tự phong `mastered`)
+  let nextStatus: ErrorBankRecord['status'] = targetItem.status;
+  if (!isCorrect) {
+    nextStatus = targetItem.status === 'mastered' ? 'relapsed' : 'reviewing';
+  } else if (verifiedReason) {
+    nextStatus = 'resolved';
+  } else if (targetItem.status === 'new' || targetItem.status === 'relapsed') {
+    nextStatus = 'reviewing';
+  }
+
+  const result: ErrorReviewAttemptResult = {
+    error_id: targetItem.id,
+    status: nextStatus,
+    consecutive_correct_count: nextConsecutive,
+    review_pass_count: nextPassCount,
+    unlock_review_at: !isCorrect ? lock24hIso : (targetItem.unlock_review_at ?? nowIso),
+    resolved_at: nextStatus === 'resolved' ? nowIso : (targetItem.resolved_at ?? null),
+    last_review_verified_reason: Boolean(isCorrect && verifiedReason),
+  };
+
+  if (options?.isPreview) {
+    // Zero-Write invariant trong chế độ Xem thử
+    return result;
+  }
+
+  snap.errorBank = snap.errorBank.map((e) => {
+    if (e.id !== errorBankId) return e;
+    return {
+      ...e,
+      self_practice_correct_count: isCorrect
+        ? (e.self_practice_correct_count ?? 0) + 1
+        : (e.self_practice_correct_count ?? 0),
+      consecutive_correct_count: nextConsecutive,
+      review_pass_count: nextPassCount,
+      unlock_review_at: result.unlock_review_at,
+      resolved_at: result.resolved_at,
+      last_review_verified_reason: result.last_review_verified_reason,
+      mastered_at: nextStatus === 'mastered' ? e.mastered_at ?? nowIso : null,
+      status: nextStatus,
+      updated_at: nowIso,
+    };
+  });
+
+  const recomputed = recomputeAllStudentTagMastery(
+    targetItem.student_id,
+    snap.studentTagAttempts ?? [],
+    snap.errorBank,
+    snap.studentTagMastery ?? [],
+    nowIso
+  );
+  snap.errorBank = recomputed.updatedErrorBank;
+  snap.studentTagMastery = [
+    ...(snap.studentTagMastery ?? []).filter((m) => m.student_id !== targetItem.student_id),
+    ...recomputed.tagMasteries,
+  ];
+  saveDemoSnapshot(snap);
+  return result;
+}
+
+export function demoUnlockErrorReviewEarly(errorBankId: string): ErrorBankRecord | null {
+  const snap = loadDemoSnapshot();
+  const nowIso = new Date().toISOString();
+  let updated: ErrorBankRecord | null = null;
+  snap.errorBank = snap.errorBank.map((e) => {
+    if (e.id !== errorBankId) return e;
+    updated = {
+      ...e,
+      unlock_review_at: nowIso,
+      updated_at: nowIso,
+    };
+    return updated;
+  });
+  if (updated) {
+    saveDemoSnapshot(snap);
+  }
+  return updated;
+}
+
 export function demoRecordSelfPracticeAttempt(
   pin: string,
   errorBankId: string,
@@ -2735,59 +2971,15 @@ export function demoRecordSelfPracticeAttempt(
   self_practice_correct_count: number;
   consecutive_correct_count: number;
 } {
+  const res = demoRecordErrorReviewAttempt(pin, errorBankId, isCorrect, isCorrect);
   const snap = loadDemoSnapshot();
-  const student = snap.students.find(
-    (s) => s.pin_code.trim().toUpperCase() === pin.trim().toUpperCase()
-  );
-  if (!student) throw new Error('Mã PIN học sinh không chính xác.');
-
-  const nowIso = new Date().toISOString();
-  const threshold = getErrorMasteryThreshold();
-  let result: {
-    id: string;
-    status: ErrorBankRecord['status'];
-    self_practice_correct_count: number;
-    consecutive_correct_count: number;
-  } | null = null;
-
-  snap.errorBank = snap.errorBank.map((e) => {
-    if (e.id === errorBankId && e.student_id === student.id) {
-      const nextSelfCount = isCorrect
-        ? (e.self_practice_correct_count ?? 0) + 1
-        : (e.self_practice_correct_count ?? 0);
-      const nextConsecutive = isCorrect
-        ? (e.consecutive_correct_count ?? 0) + 1
-        : 0;
-      const nextStatus: ErrorBankRecord['status'] =
-        isCorrect && nextConsecutive >= threshold
-          ? 'mastered'
-          : isCorrect && e.status === 'new'
-            ? 'reviewing'
-            : !isCorrect && e.status === 'mastered'
-              ? 'reviewing'
-              : e.status;
-      result = {
-        id: e.id,
-        status: nextStatus,
-        self_practice_correct_count: nextSelfCount,
-        consecutive_correct_count: nextConsecutive,
-      };
-      return {
-        ...e,
-        self_practice_correct_count: nextSelfCount,
-        consecutive_correct_count: nextConsecutive,
-        mastery_threshold: threshold,
-        mastered_at: nextStatus === 'mastered' ? nowIso : null,
-        status: nextStatus,
-        updated_at: nowIso,
-      };
-    }
-    return e;
-  });
-
-  if (!result) throw new Error('Không tìm thấy câu yếu thuộc tài khoản của em.');
-  saveDemoSnapshot(snap);
-  return result;
+  const updated = snap.errorBank.find((e) => e.id === errorBankId);
+  return {
+    id: res.error_id,
+    status: res.status,
+    self_practice_correct_count: updated?.self_practice_correct_count ?? (isCorrect ? 1 : 0),
+    consecutive_correct_count: res.consecutive_correct_count,
+  };
 }
 
 export function demoSyncStudentQuestionOutcomes(
@@ -2894,6 +3086,7 @@ export function demoSyncStudentQuestionOutcomes(
         if (cur.status === 'mastered') {
           reopenedIds.push(cur.id);
         }
+        const lock24hIso = new Date(new Date(nowIso).getTime() + SPACING_LOCK_MS).toISOString();
         snap.errorBank[existingIdx] = {
           ...cur,
           selected_option: item.selected_option ?? cur.selected_option,
@@ -2902,7 +3095,8 @@ export function demoSyncStudentQuestionOutcomes(
           wrong_count: (cur.wrong_count ?? 1) + 1,
           consecutive_correct_count: 0,
           mastered_at: null,
-          status: cur.status === 'mastered' ? 'reviewing' : cur.status,
+          unlock_review_at: lock24hIso,
+          status: cur.status === 'mastered' ? 'relapsed' : cur.status,
           updated_at: nowIso,
         };
       }
@@ -2911,17 +3105,16 @@ export function demoSyncStudentQuestionOutcomes(
       const cur = snap.errorBank[existingIdx];
       if (cur.status !== 'mastered') {
         const nextConsec = (cur.consecutive_correct_count ?? 0) + 1;
-        const nextStatus: ErrorBankRecord['status'] =
-          nextConsec >= threshold ? 'mastered' : 'reviewing';
-        if (nextStatus === 'mastered') {
-          newlyMasteredIds.push(cur.id);
-        }
+        // Làm đúng lại câu cũ chỉ nâng tối đa lên 'resolved' (Tầng 1), không tự phong 'mastered'
+        const nextStatus: ErrorBankRecord['status'] = 'resolved';
         snap.errorBank[existingIdx] = {
           ...cur,
           consecutive_correct_count: nextConsec,
           self_practice_correct_count: (cur.self_practice_correct_count ?? 0) + 1,
           mastery_threshold: threshold,
-          mastered_at: nextStatus === 'mastered' ? nowIso : null,
+          resolved_at: cur.resolved_at ?? nowIso,
+          review_pass_count: (cur.review_pass_count ?? 0) + 1,
+          last_review_verified_reason: true,
           status: nextStatus,
           last_selected_option: item.selected_option ?? cur.last_selected_option,
           last_is_lucky_guess: false,

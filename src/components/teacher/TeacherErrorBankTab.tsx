@@ -22,6 +22,7 @@ import {
   Sparkles,
   Target,
   Trash2,
+  Unlock,
   UserCheck,
   Users,
   Wand2,
@@ -60,15 +61,19 @@ import {
   ErrorRedoTaskRecord,
   ErrorStatus,
   ErrorTag,
+  ErrorTagId,
   getChoicesForPart,
   ListeningRedoWithSubmission,
   QuestionRecord,
   SavedAnswerLoopRange,
   StructureClinicRecord,
   StudentRecord,
+  StudentTagAttemptRecord,
+  StudentTagMasteryRecord,
   StudentTrackId,
   SubmissionAnswerRecord,
   SubmissionRecord,
+  TagMasteryStatus,
   ToeicPart,
   TRACK_META,
   VocabCardRecord,
@@ -93,8 +98,13 @@ import {
 import {
   AutoTagOutput,
   autoTagErrorQuestion,
+  classifyQuestionTargetTags,
   shouldAutoRefreshListeningDiagnosis,
 } from '../../utils/errorAutoTagger';
+import {
+  getSpacingLockState,
+  recomputeAllStudentTagMastery,
+} from '../../utils/transferMasteryEngine';
 import {
   extractExplicitAnswerKeyFromScript,
   isPlaceholderListeningQuestionText,
@@ -136,6 +146,8 @@ interface TeacherErrorBankTabProps {
   questions?: QuestionRecord[];
   submissions?: SubmissionRecord[];
   submissionAnswers?: SubmissionAnswerRecord[];
+  studentTagAttempts?: StudentTagAttemptRecord[];
+  studentTagMastery?: StudentTagMasteryRecord[];
   listeningRedos?: ListeningRedoWithSubmission[];
   errorRedos?: ErrorRedoTaskRecord[];
   structureClinics?: StructureClinicRecord[];
@@ -162,6 +174,7 @@ interface TeacherErrorBankTabProps {
   onUpdateErrorItem: (id: string, patch: Partial<ErrorBankRecord>) => Promise<void>;
   onDeleteErrorItem: (id: string) => Promise<void>;
   onBuildDrillFromErrorIds: (ids: string[]) => void;
+  onUnlockErrorReviewEarly?: (errorId: string) => Promise<void>;
   onCreateDrillFromPreset?: (preset: DrillPresetConfig) => void;
   onReloadWorkspace?: () => Promise<void>;
   onQuestionsScriptsUpdated?: (patchByQuestionId: Record<string, string>) => void;
@@ -204,7 +217,40 @@ interface ClassHotspotGroup {
 const STATUS_BADGE: Record<ErrorStatus, { label: string; cls: string }> = {
   new: { label: 'Mới sai', cls: 'bg-rose-50 text-rose-700 border-rose-200' },
   reviewing: { label: 'Đang ôn tập', cls: 'bg-amber-50 text-amber-800 border-amber-200' },
+  resolved: { label: 'Đã xử lý câu cũ', cls: 'bg-sky-50 text-sky-800 border-sky-200' },
   mastered: { label: 'Đã làm chủ', cls: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
+  relapsed: { label: 'Tái phát cần vá', cls: 'bg-rose-100 text-rose-900 border-rose-300' },
+};
+
+const TAG_MASTERY_STYLE: Record<
+  TagMasteryStatus,
+  { label: string; cardCls: string; badgeCls: string }
+> = {
+  relapsed: {
+    label: 'Tái phát · Vá gấp',
+    cardCls: 'border-rose-300 bg-rose-50/70',
+    badgeCls: 'bg-rose-600 text-white border-rose-700',
+  },
+  weak: {
+    label: 'Còn yếu',
+    cardCls: 'border-slate-200 bg-white',
+    badgeCls: 'bg-rose-50 text-rose-700 border-rose-200',
+  },
+  resolved_only: {
+    label: 'Mới sửa câu cũ (chưa Transfer)',
+    cardCls: 'border-sky-200 bg-sky-50/50',
+    badgeCls: 'bg-sky-100 text-sky-900 border-sky-200',
+  },
+  in_transfer: {
+    label: 'Đang chuyển giao câu MỚI',
+    cardCls: 'border-amber-200 bg-amber-50/50',
+    badgeCls: 'bg-amber-100 text-amber-900 border-amber-200',
+  },
+  mastered: {
+    label: 'Đã làm chủ (Transfer-Verified)',
+    cardCls: 'border-emerald-200 bg-emerald-50/50',
+    badgeCls: 'bg-emerald-100 text-emerald-800 border-emerald-200',
+  },
 };
 
 export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
@@ -215,6 +261,8 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
   questions = [],
   submissions = [],
   submissionAnswers = [],
+  studentTagAttempts = [],
+  studentTagMastery = [],
   listeningRedos = [],
   errorRedos = [],
   structureClinics = [],
@@ -236,6 +284,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
   onUpdateErrorItem,
   onDeleteErrorItem,
   onBuildDrillFromErrorIds,
+  onUnlockErrorReviewEarly,
   onCreateDrillFromPreset,
   onReloadWorkspace,
   onQuestionsScriptsUpdated,
@@ -243,6 +292,9 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
   onNotify,
 }) => {
   const [viewMode, setViewMode] = useState<ErrorBankMode>('individual');
+  const [individualSubView, setIndividualSubView] = useState<'skills' | 'questions'>('skills');
+  const [unlockBusyId, setUnlockBusyId] = useState<string | null>(null);
+  const [creatingTransferTag, setCreatingTransferTag] = useState<string | null>(null);
   const [showDemoStudents, setShowDemoStudents] = useState<boolean>(() =>
     Boolean(
       initialStudentId &&
@@ -551,19 +603,165 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
   const studentStatusStats = useMemo(() => {
     let newest = 0;
     let reviewing = 0;
+    let resolved = 0;
     let mastered = 0;
+    let relapsed = 0;
     for (const eb of activeStudentErrors) {
       if (eb.status === 'mastered') mastered += 1;
+      else if (eb.status === 'resolved') resolved += 1;
+      else if (eb.status === 'relapsed') relapsed += 1;
       else if (eb.status === 'reviewing') reviewing += 1;
       else newest += 1;
     }
     return {
       newest,
       reviewing,
+      resolved,
       mastered,
-      active: newest + reviewing,
+      relapsed,
+      active: newest + reviewing + relapsed,
     };
   }, [activeStudentErrors]);
+
+  const activeTagMasteries = useMemo(() => {
+    if (!activeStudent) return [];
+    const { tagMasteries } = recomputeAllStudentTagMastery(
+      activeStudent.id,
+      studentTagAttempts,
+      errorBank,
+      studentTagMastery
+    );
+    const rankOrder: Record<TagMasteryStatus, number> = {
+      relapsed: 0,
+      weak: 1,
+      resolved_only: 2,
+      in_transfer: 3,
+      mastered: 4,
+    };
+    return [...tagMasteries].sort(
+      (a, b) =>
+        rankOrder[a.status] - rankOrder[b.status] ||
+        b.unseen_wrong_count - a.unseen_wrong_count
+    );
+  }, [activeStudent, studentTagAttempts, errorBank, studentTagMastery]);
+
+  const seenQuestionIdsForActiveStudent = useMemo(() => {
+    const ids = new Set<string>();
+    if (!activeStudent) return ids;
+    const stuSubIds = new Set(
+      submissions.filter((s) => s.student_id === activeStudent.id).map((s) => s.id)
+    );
+    for (const sa of submissionAnswers) {
+      if (stuSubIds.has(sa.submission_id)) ids.add(sa.question_id);
+    }
+    for (const eb of activeStudentErrors) {
+      if (eb.question_id) ids.add(eb.question_id);
+    }
+    return ids;
+  }, [activeStudent, submissions, submissionAnswers, activeStudentErrors]);
+
+  const unseenQuestionsByTag = useMemo(() => {
+    const map = new Map<ErrorTagId, QuestionRecord[]>();
+    if (!activeStudent) return map;
+    const publishedAssignIds = new Set(
+      assignments
+        .filter((a) => (a.status ?? 'published') === 'published')
+        .map((a) => a.id)
+    );
+    for (const q of questions) {
+      if (!publishedAssignIds.has(q.assignment_id)) continue;
+      if (seenQuestionIdsForActiveStudent.has(q.id)) continue;
+      const tags = classifyQuestionTargetTags(q);
+      for (const t of tags) {
+        const arr = map.get(t) ?? [];
+        arr.push(q);
+        map.set(t, arr);
+      }
+    }
+    return map;
+  }, [activeStudent, assignments, questions, seenQuestionIdsForActiveStudent]);
+
+  const handleBuildUnseenSkillDrill = async (tagId: ErrorTagId) => {
+    if (!activeStudent) return;
+    const candidates = (unseenQuestionsByTag.get(tagId) ?? []).slice(0, 10);
+    if (candidates.length === 0) {
+      onNotify?.(
+        `Chưa có câu hỏi MỚI (chưa từng làm) nào khớp kỹ năng "${getTagLabel(tagId)}" trong Ngân hàng đề. Hãy thêm đề mới ở tab Đề luyện tập.`,
+        'info'
+      );
+      return;
+    }
+    if (!onCreateAssignment) {
+      onNotify?.(
+        `Tìm thấy ${candidates.length} câu hỏi MỚI cho kỹ năng "${getTagLabel(tagId)}" nhưng chưa kết nối tạo đề trực tiếp.`,
+        'info'
+      );
+      return;
+    }
+    setCreatingTransferTag(tagId);
+    try {
+      const rnd = Math.random().toString(36).slice(2, 6).toUpperCase();
+      await onCreateAssignment(
+        {
+          code: `XFER-${rnd}`,
+          title: `Drill câu MỚI · ${getTagLabel(tagId)} (${candidates.length} câu)`,
+          type: 'mini_test',
+          status: 'published',
+          track: resolveActiveTrackForDrill(activeStudentErrors),
+          module_type: 'standard_exam',
+          student_id: activeStudent.id,
+          assigned_student_ids: [activeStudent.id],
+          time_limit_minutes: Math.max(8, candidates.length * 2),
+          show_result_immediately: true,
+        },
+        candidates.map((q) => ({
+          part: q.part,
+          group_id: q.group_id ?? null,
+          source_label: q.source_label,
+          passage_text: q.passage_text ?? null,
+          audio_script: q.audio_script ?? null,
+          audio_url: q.audio_url ?? null,
+          question_text: q.question_text,
+          options: q.options,
+          correct_option: q.correct_option,
+          explanation: q.explanation,
+          evidence_sentence: q.evidence_sentence ?? null,
+          target_tags: q.target_tags?.length ? q.target_tags : [tagId],
+        }))
+      );
+      onNotify?.(
+        `Đã tạo bài Drill ${candidates.length} câu MỚI (chưa từng làm) cho kỹ năng "${getTagLabel(tagId)}"!`,
+        'success'
+      );
+    } catch (err) {
+      onNotify?.(
+        err instanceof Error ? err.message : 'Không thể tạo bài Drill câu mới.',
+        'error'
+      );
+    } finally {
+      setCreatingTransferTag(null);
+    }
+  };
+
+  const handleUnlockEarly = async (item: ErrorBankRecord) => {
+    setUnlockBusyId(item.id);
+    try {
+      if (onUnlockErrorReviewEarly) {
+        await onUnlockErrorReviewEarly(item.id);
+      } else {
+        const nowIso = new Date().toISOString();
+        await onUpdateErrorItem(item.id, { unlock_review_at: nowIso });
+        onNotify?.('Đã mở khóa sớm câu yếu để học sinh làm lại ngay.', 'success');
+      }
+    } catch (err) {
+      onNotify?.(
+        err instanceof Error ? err.message : 'Không thể mở khóa sớm câu yếu.',
+        'error'
+      );
+    } finally {
+      setUnlockBusyId(null);
+    }
+  };
 
   const studentTeachingStats = useMemo(() => {
     let untaught = 0;
@@ -635,8 +833,8 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
   };
 
   const studentTopWeaknesses = useMemo(
-    () => rankStudentWeaknesses(activeStudentErrors, 3),
-    [activeStudentErrors]
+    () => rankStudentWeaknesses(activeStudentErrors, 3, activeTagMasteries),
+    [activeStudentErrors, activeTagMasteries]
   );
 
   // Error Cluster Cards grouped by (part, primary_tag) for active unmastered errors
@@ -2130,6 +2328,14 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                   <span className="px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 font-bold tabular-nums">
                     Đang ôn: {studentStatusStats.reviewing}
                   </span>
+                  <span className="px-2.5 py-0.5 rounded-full bg-sky-50 border border-sky-200 text-sky-800 font-bold tabular-nums">
+                    Đã xử lý (Resolved): {studentStatusStats.resolved}
+                  </span>
+                  {studentStatusStats.relapsed > 0 ? (
+                    <span className="px-2.5 py-0.5 rounded-full bg-rose-100 border border-rose-300 text-rose-900 font-extrabold tabular-nums">
+                      Tái phát (Relapsed): {studentStatusStats.relapsed}
+                    </span>
+                  ) : null}
                   <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold tabular-nums">
                     Đã làm chủ: {studentStatusStats.mastered}
                   </span>
@@ -2262,8 +2468,113 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
             )}
           </div>
 
-          {/* Individual Filters */}
-          <div className="bg-[var(--ux-surface)] border border-[var(--ux-line)] rounded-2xl p-4 space-y-3">
+            {/* Chế độ xem 2 tầng cho Giáo viên: Theo Kỹ năng (mặc định) vs Theo Câu hỏi cũ */}
+            <div className="flex flex-wrap items-center justify-between gap-2 bg-white border border-[var(--ux-line)] rounded-2xl p-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIndividualSubView('skills')}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold transition-colors ${
+                    individualSubView === 'skills'
+                      ? 'bg-slate-900 text-white'
+                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  }`}
+                >
+                  <Target className="w-3.5 h-3.5" />
+                  <span>Theo Kỹ năng · Transfer Mastery ({activeTagMasteries.length})</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIndividualSubView('questions')}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold transition-colors ${
+                    individualSubView === 'questions'
+                      ? 'bg-slate-900 text-white'
+                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  }`}
+                >
+                  <Clock className="w-3.5 h-3.5" />
+                  <span>Theo Câu hỏi cũ · Resolved Queue ({activeStudentErrors.length})</span>
+                </button>
+              </div>
+              <span className="text-[11px] text-slate-500 font-medium px-2">
+                Làm chủ thật (15%) chỉ tính khi vượt qua câu MỚI (Unseen) qua ≥ 2 ngày khác nhau
+              </span>
+            </div>
+
+            {individualSubView === 'skills' ? (
+              <div className="bg-[var(--ux-surface)] border border-[var(--ux-line)] rounded-2xl p-4 space-y-3">
+                {activeTagMasteries.length === 0 ? (
+                  <p className="text-sm text-slate-500 text-center py-6">
+                    Học sinh {activeStudent.name} chưa có nhãn kỹ năng nào được theo dõi.
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+                    {activeTagMasteries.map((tm) => {
+                      const style = TAG_MASTERY_STYLE[tm.status];
+                      const unseenCount = (unseenQuestionsByTag.get(tm.tag_id) ?? []).length;
+                      const oldErrCount = activeStudentErrors.filter(
+                        (e) => e.primary_tag === tm.tag_id && e.status !== 'mastered'
+                      ).length;
+                      return (
+                        <div
+                          key={tm.tag_id}
+                          className={`rounded-2xl border p-4 space-y-2.5 flex flex-col justify-between ${style.cardCls}`}
+                        >
+                          <div className="space-y-1.5">
+                            <div className="flex items-start justify-between gap-2">
+                              <h4 className="text-xs sm:text-sm font-extrabold text-slate-900">
+                                {getTagLabel(tm.tag_id)}
+                              </h4>
+                              <span
+                                className={`shrink-0 px-2 py-0.5 rounded-full text-[10.5px] font-bold border ${style.badgeCls}`}
+                              >
+                                {style.label}
+                              </span>
+                            </div>
+                            <div className="flex flex-wrap gap-2 text-[11px] text-slate-700 font-semibold tabular-nums">
+                              <span>Câu cũ tồn: {oldErrCount}</span>
+                              <span>· Câu MỚI đúng: {tm.unseen_correct_count}</span>
+                              <span>· Số ngày: {tm.unseen_distinct_days}/2</span>
+                              <span>· Gần nhất: {Math.round(tm.recent_unseen_accuracy)}%</span>
+                            </div>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2 pt-1">
+                            <button
+                              type="button"
+                              disabled={creatingTransferTag === tm.tag_id}
+                              onClick={() => void handleBuildUnseenSkillDrill(tm.tag_id)}
+                              className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-[11.5px] font-bold"
+                            >
+                              <Sparkles className="w-3.5 h-3.5" />
+                              <span>
+                                {creatingTransferTag === tm.tag_id
+                                  ? 'Đang tạo...'
+                                  : `Tạo Drill câu MỚI vá kỹ năng này (${unseenCount})`}
+                              </span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setTagFilter(tm.tag_id);
+                                setStatusFilter('all');
+                                setIndividualSubView('questions');
+                              }}
+                              className="px-2.5 py-1.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-[11px] font-bold"
+                            >
+                              Xem câu cũ
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            ) : null}
+
+            {/* Individual Filters */}
+            {individualSubView === 'questions' ? (
+            <div className="bg-[var(--ux-surface)] border border-[var(--ux-line)] rounded-2xl p-4 space-y-3">
             {/* Quick Teaching Status Filter Pills */}
             <div className="flex flex-wrap items-center justify-between gap-2.5 pb-3 border-b border-slate-100">
               <div className="flex flex-wrap items-center gap-1.5">
@@ -2396,7 +2707,9 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                 <option value="untagged">Chưa có nhãn ({untaggedCount})</option>
                 <option value="new">Mới sai ({studentStatusStats.newest})</option>
                 <option value="reviewing">Đang ôn tập ({studentStatusStats.reviewing})</option>
-                <option value="mastered">Lưu trữ đã xoá lỗi ({studentStatusStats.mastered})</option>
+                <option value="resolved">Đã xử lý câu cũ ({studentStatusStats.resolved})</option>
+                <option value="relapsed">Tái phát cần vá ({studentStatusStats.relapsed})</option>
+                <option value="mastered">Lưu trữ đã làm chủ ({studentStatusStats.mastered})</option>
               </select>
 
               <select
@@ -2532,6 +2845,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
               </div>
             ) : null}
           </div>
+          ) : null}
 
           {/* Focus question filter banner (when jumping from SubmissionReportView) */}
           {activeFocusQuestionIdSet ? (
@@ -2603,6 +2917,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
           })() : null}
 
           {/* Individual Error Bank List */}
+          {individualSubView === 'questions' ? (
           <HighlightVocabContainer
             enabled={Boolean(onSaveVocabCard)}
             onRequestQuickAdd={(draft) =>
@@ -2803,13 +3118,36 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                               status: e.target.value as ErrorStatus,
                             })
                           }
-                          title={`Trạng thái tự ôn của học sinh (đạt ${masteryThreshold}/${masteryThreshold} lần đúng liên tiếp sẽ tự chuyển Đã làm chủ)`}
+                          title={`Trạng thái 3 tầng của học sinh (Tầng 1: Resolved câu cũ · Tầng 2: Mastered trên câu mới · Tầng 3: Relapsed)`}
                           className={`text-xs font-semibold px-2.5 py-1 rounded-full border ${st.cls}`}
                         >
                           <option value="new">Mới sai</option>
                           <option value="reviewing">Đang ôn tập</option>
-                          <option value="mastered">Đã làm chủ</option>
+                          <option value="resolved">Đã xử lý câu cũ (Resolved)</option>
+                          <option value="relapsed">Tái phát cần vá (Relapsed)</option>
+                          <option value="mastered">Đã làm chủ (Mastered)</option>
                         </select>
+
+                        {(() => {
+                          const lockState = getSpacingLockState(item);
+                          if (!lockState.locked) return null;
+                          return (
+                            <button
+                              type="button"
+                              disabled={unlockBusyId === item.id}
+                              onClick={() => void handleUnlockEarly(item)}
+                              title={`Đang khóa giãn cách 24h (${lockState.countdownLabel}). Bấm để mở khóa cho HS làm lại ngay trên lớp.`}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-100 text-amber-900 border border-amber-300 hover:bg-amber-200 disabled:opacity-50"
+                            >
+                              <Unlock className="w-3 h-3" />
+                              <span>
+                                {unlockBusyId === item.id
+                                  ? 'Đang mở...'
+                                  : `Mở khóa sớm (GV) · ${lockState.countdownLabel}`}
+                              </span>
+                            </button>
+                          );
+                        })()}
 
                         {!isCoSittingMode ? (
                           <button
@@ -2946,8 +3284,9 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
               })
             )}
           </HighlightVocabContainer>
+          ) : null}
 
-          {totalErrorPages > 1 ? (
+          {individualSubView === 'questions' && totalErrorPages > 1 ? (
             <div className="flex justify-center pt-2">
               <LucianPagination
                 currentPage={safeErrorPage}

@@ -57,6 +57,9 @@ import {
   parseAssignmentBulkJson,
   parseAssignmentBulkText,
 } from '../../utils/bulkParser';
+import { ERROR_TAXONOMY, getTagLabel } from '../../constants/errorTaxonomy';
+import { classifyQuestionTargetTags } from '../../utils/errorAutoTagger';
+import type { ErrorTagId } from '../../types';
 import { LISTENING_MASK_MODE_META } from '../../utils/listeningMaskPolicy';
 import {
   getMaxConsecutiveOptionRun,
@@ -891,6 +894,23 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                 correct_option_missing: false,
                 explanation: editingDraft.explanation.trim(),
                 evidence_sentence: editingDraft.evidence_sentence?.trim() || null,
+                target_tags:
+                  editingDraft.target_tags && editingDraft.target_tags.length > 0
+                    ? editingDraft.target_tags
+                    : classifyQuestionTargetTags({
+                        id: editingDraft.id ?? `q-${i}`,
+                        part: editingDraft.part,
+                        group_id: editingDraft.group_id ?? null,
+                        question_text: editingDraft.question_text,
+                        passage_text: editingDraft.passage_text ?? null,
+                        audio_script: editingDraft.audio_script ?? null,
+                        audio_url: editingDraft.audio_url ?? null,
+                        options: editingDraft.options,
+                        correct_option: editingDraft.correct_option,
+                        explanation: editingDraft.explanation,
+                        evidence_sentence: editingDraft.evidence_sentence ?? null,
+                        target_tags: editingDraft.target_tags,
+                      }),
               }
             : q
         )
@@ -2605,6 +2625,87 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                   />
                 </div>
 
+                <div className="space-y-1.5 bg-slate-50/70 p-2.5 rounded-lg border border-slate-200/80">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-slate-700">
+                      Nhãn kỹ năng mục tiêu (Transfer Mastery):
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const autoTags = classifyQuestionTargetTags({
+                          id: editingDraft.id ?? 'draft-q',
+                          part: editingDraft.part,
+                          group_id: editingDraft.group_id ?? null,
+                          question_text: editingDraft.question_text,
+                          passage_text: editingDraft.passage_text ?? null,
+                          audio_script: editingDraft.audio_script ?? null,
+                          audio_url: editingDraft.audio_url ?? null,
+                          options: editingDraft.options,
+                          correct_option: editingDraft.correct_option,
+                          explanation: editingDraft.explanation,
+                          evidence_sentence: editingDraft.evidence_sentence ?? null,
+                          target_tags: undefined,
+                        });
+                        setEditingDraft((d) => (d ? { ...d, target_tags: autoTags } : d));
+                      }}
+                      className="text-[11px] font-bold text-indigo-700 hover:underline"
+                    >
+                      Tự phân loại lại
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {(editingDraft.target_tags ?? []).map((t) => (
+                      <span
+                        key={t}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-indigo-100 text-indigo-900 border border-indigo-200"
+                      >
+                        <span>{getTagLabel(t)}</span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setEditingDraft((d) =>
+                              d
+                                ? {
+                                    ...d,
+                                    target_tags: (d.target_tags ?? []).filter((x) => x !== t),
+                                  }
+                                : d
+                            )
+                          }
+                          className="text-indigo-700 hover:text-rose-700 font-extrabold"
+                          title="Gỡ nhãn"
+                        >
+                          ×
+                        </button>
+                      </span>
+                    ))}
+                    <select
+                      value=""
+                      onChange={(e) => {
+                        const val = e.target.value as ErrorTagId;
+                        if (!val) return;
+                        setEditingDraft((d) => {
+                          if (!d) return d;
+                          const cur = d.target_tags ?? [];
+                          if (cur.includes(val) || cur.length >= 3) return d;
+                          return { ...d, target_tags: [...cur, val] };
+                        });
+                      }}
+                      className="px-2 py-1 text-[11px] bg-white border border-slate-200 rounded-md"
+                    >
+                      <option value="">+ Thêm nhãn kỹ năng...</option>
+                      {Object.values(ERROR_TAXONOMY)
+                        .filter((meta) => meta.dimension !== 'behavior_signal')
+                        .map((meta) => (
+                          <option key={meta.id} value={meta.id}>
+                            {meta.label}
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+                </div>
+
                 <div className="flex justify-end gap-2">
                   <button
                     type="button"
@@ -2813,6 +2914,32 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                         Chưa có Audio
                       </span>
                     ) : null}
+                    {(q.target_tags && q.target_tags.length > 0
+                      ? q.target_tags
+                      : classifyQuestionTargetTags({
+                          id: q.id ?? `q-${idx}`,
+                          part: q.part,
+                          group_id: q.group_id ?? null,
+                          question_text: q.question_text,
+                          passage_text: q.passage_text ?? null,
+                          audio_script: q.audio_script ?? null,
+                          audio_url: q.audio_url ?? null,
+                          options: q.options,
+                          correct_option: q.correct_option,
+                          explanation: q.explanation,
+                          evidence_sentence: q.evidence_sentence ?? null,
+                          target_tags: q.target_tags,
+                        })
+                    )
+                      .slice(0, 2)
+                      .map((t) => (
+                        <span
+                          key={t}
+                          className="px-1.5 py-0.5 text-[10px] font-semibold bg-indigo-50 text-indigo-800 border border-indigo-200 rounded shrink-0"
+                        >
+                          {getTagLabel(t)}
+                        </span>
+                      ))}
                   </div>
                   <div className="flex items-center gap-1 shrink-0">
                     {isMissingAns ? (

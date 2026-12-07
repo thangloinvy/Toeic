@@ -3,16 +3,19 @@ import {
   ArrowLeft,
   BookOpen,
   CheckCircle2,
+  CheckSquare,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   ChevronUp,
+  Clock,
   Eye,
   EyeOff,
   Headphones,
   Lock,
   MapPin,
   RotateCcw,
+  ShieldAlert,
   Shuffle,
   Sparkles,
   Trophy,
@@ -29,6 +32,11 @@ import {
   formatErrorMasteryProgress,
   getErrorMasteryThreshold,
 } from '../utils/errorMasteryConfig';
+import {
+  buildReasonVerificationChoices,
+  getSpacingLockState,
+  type ReasonVerificationOption,
+} from '../utils/transferMasteryEngine';
 import { findEvidenceRangeInText } from '../utils/evidenceHighlight';
 import { analyzeListeningError } from '../utils/listeningErrorAnalyzer';
 import {
@@ -104,7 +112,17 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
   // Mỗi lượt mở / luyện lại sinh seed mới để tự động đảo A, B, C, D chống học vẹt vị trí
   const [attemptNonce, setAttemptNonce] = useState<number>(() => Date.now());
   const [listeningRevealMap, setListeningRevealMap] = useState<Record<string, boolean>>({});
+  const [nowTickMs, setNowTickMs] = useState<number>(() => Date.now());
+  const [pendingReasonMap, setPendingReasonMap] = useState<
+    Record<string, { selectedOriginalKey?: string }>
+  >({});
+  const [reasonHintMap, setReasonHintMap] = useState<Record<string, string>>({});
   const masteryThreshold = getErrorMasteryThreshold();
+
+  useEffect(() => {
+    const interval = window.setInterval(() => setNowTickMs(Date.now()), 30000);
+    return () => window.clearInterval(interval);
+  }, []);
 
   const [reviewFont, setReviewFont] = useState<'sm' | 'md' | 'lg'>(() => {
     try {
@@ -124,6 +142,8 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
     setShowSummary(false);
     setAttemptNonce(Date.now());
     setListeningRevealMap({});
+    setPendingReasonMap({});
+    setReasonHintMap({});
   }, [items]);
 
   const reviewFontPx =
@@ -212,8 +232,17 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
   );
 
   const handleCheckItem = async (item: ErrorBankRecord) => {
+    const lockState = getSpacingLockState(item, nowTickMs);
+    if (lockState.locked) {
+      onNotify?.(
+        `Câu yếu đang trong thời gian giãn cách ≥ 24 giờ (${lockState.countdownLabel}). Em vẫn có thể mở Xem giải thích / Script bên dưới.`,
+        'info'
+      );
+      return;
+    }
+
     const pickedDisplay = selectedMap[item.id];
-    if (!pickedDisplay || checkedMap[item.id]) return;
+    if (!pickedDisplay || checkedMap[item.id] || pendingReasonMap[item.id]) return;
 
     const map = shuffleMapsByItemId[item.id];
     const graded = map
@@ -221,28 +250,33 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
       : { selectedOriginalKey: pickedDisplay, isCorrect: pickedDisplay === item.correct_option };
     const isCorrect = graded.isCorrect;
 
+    // Nếu chọn đúng đáp án A/B/C/D: yêu cầu bước xác nhận quy tắc/bẫy/bằng chứng 5 giây trước khi chốt Resolved
+    if (isCorrect) {
+      setPendingReasonMap((prev) => ({
+        ...prev,
+        [item.id]: { selectedOriginalKey: graded.selectedOriginalKey ?? undefined },
+      }));
+      setReasonHintMap((prev) => {
+        const next = { ...prev };
+        delete next[item.id];
+        return next;
+      });
+      return;
+    }
+
+    // Nếu chọn sai: chốt ngay kết quả sai & giữ nguyên/mở lại Reviewing + khóa 24h
     setCheckedMap((prev) => ({ ...prev, [item.id]: true }));
-    // Mặc định ẨN giải thích ngay sau khi kiểm tra đáp án
     setExplainOpenMap((prev) => ({ ...prev, [item.id]: false }));
 
-    const optimisticConsec = isCorrect
-      ? (item.consecutive_correct_count ?? 0) + 1
-      : 0;
     const optimisticStatus: ErrorBankRecord['status'] =
-      isCorrect && optimisticConsec >= masteryThreshold
-        ? 'mastered'
-        : isCorrect && item.status === 'new'
-          ? 'reviewing'
-          : !isCorrect && item.status === 'mastered'
-            ? 'reviewing'
-            : item.status;
+      item.status === 'mastered' ? 'relapsed' : 'reviewing';
 
     setPracticeItems((prev) =>
       prev.map((it) =>
         it.id === item.id
           ? {
               ...it,
-              consecutive_correct_count: optimisticConsec,
+              consecutive_correct_count: 0,
               status: optimisticStatus,
             }
           : it
@@ -251,39 +285,97 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
 
     if (!isPreviewMode && pin.trim()) {
       try {
-        let finalConsec = optimisticConsec;
-        let finalStatus = optimisticStatus;
+        const res = await dataService.recordErrorReviewAttempt(
+          pin,
+          item.id,
+          false,
+          false,
+          { isPreview: isPreviewMode }
+        );
+        setPracticeItems((prev) =>
+          prev.map((it) =>
+            it.id === item.id
+              ? {
+                  ...it,
+                  consecutive_correct_count: res.consecutive_correct_count ?? 0,
+                  status: res.status ?? optimisticStatus,
+                  unlock_review_at: res.unlock_review_at ?? it.unlock_review_at,
+                }
+              : it
+          )
+        );
+        onAttemptRecorded?.(item.id, false, {
+          status: res.status ?? optimisticStatus,
+          consecutive_correct_count: res.consecutive_correct_count ?? 0,
+        });
+      } catch {
+        onAttemptRecorded?.(item.id, false, {
+          status: optimisticStatus,
+          consecutive_correct_count: 0,
+        });
+      }
+    } else {
+      onAttemptRecorded?.(item.id, false, {
+        status: optimisticStatus,
+        consecutive_correct_count: 0,
+      });
+    }
+  };
 
-        if (dataService.isLiveSupabase() && (studentId || item.student_id)) {
-          const syncRes = await dataService.syncStudentQuestionOutcomes(
-            studentId || item.student_id,
-            [
-              {
-                error_bank_id: item.id,
-                question_id: item.question_id ?? null,
-                part: item.part,
-                source_label: item.source_label,
-                selected_option: graded.selectedOriginalKey ?? pickedDisplay,
-                is_correct: isCorrect,
-                is_lucky_guess: false,
-              },
-            ],
-            masteryThreshold
-          );
-          if (syncRes.newlyMasteredIds.includes(item.id)) {
-            finalStatus = 'mastered';
-            finalConsec = Math.max(optimisticConsec, masteryThreshold);
-          } else if (syncRes.syncedCount === 0) {
-            const res = await dataService.recordSelfPracticeAttempt(pin, item.id, isCorrect);
-            finalConsec = res.consecutive_correct_count ?? optimisticConsec;
-            finalStatus = res.status ?? optimisticStatus;
-          }
-        } else {
-          const res = await dataService.recordSelfPracticeAttempt(pin, item.id, isCorrect);
-          finalConsec = res.consecutive_correct_count ?? optimisticConsec;
-          finalStatus = res.status ?? optimisticStatus;
-        }
+  const handleConfirmReasonChoice = async (
+    item: ErrorBankRecord,
+    opt: ReasonVerificationOption
+  ) => {
+    if (!opt.isCorrect) {
+      setReasonHintMap((prev) => ({
+        ...prev,
+        [item.id]: 'Chưa đúng quy tắc/bẫy trọng tâm của câu này — hãy đọc kỹ lại nhé!',
+      }));
+      return;
+    }
 
+    setPendingReasonMap((prev) => {
+      const next = { ...prev };
+      delete next[item.id];
+      return next;
+    });
+    setReasonHintMap((prev) => {
+      const next = { ...prev };
+      delete next[item.id];
+      return next;
+    });
+    setCheckedMap((prev) => ({ ...prev, [item.id]: true }));
+    setExplainOpenMap((prev) => ({ ...prev, [item.id]: false }));
+
+    const nextConsec = (item.consecutive_correct_count ?? 0) + 1;
+    // Tầng 1: Sửa đúng câu cũ + xác nhận quy tắc -> Đã xử lý (resolved), KHÔNG tự phong mastered
+    const optimisticStatus: ErrorBankRecord['status'] =
+      item.status === 'mastered' ? 'mastered' : 'resolved';
+
+    setPracticeItems((prev) =>
+      prev.map((it) =>
+        it.id === item.id
+          ? {
+              ...it,
+              consecutive_correct_count: nextConsec,
+              status: optimisticStatus,
+              last_review_verified_reason: true,
+            }
+          : it
+      )
+    );
+
+    if (!isPreviewMode && pin.trim()) {
+      try {
+        const res = await dataService.recordErrorReviewAttempt(
+          pin,
+          item.id,
+          true,
+          true,
+          { isPreview: isPreviewMode }
+        );
+        const finalStatus = res.status ?? optimisticStatus;
+        const finalConsec = res.consecutive_correct_count ?? nextConsec;
         setPracticeItems((prev) =>
           prev.map((it) =>
             it.id === item.id
@@ -291,30 +383,30 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
                   ...it,
                   consecutive_correct_count: finalConsec,
                   status: finalStatus,
+                  resolved_at: res.resolved_at ?? it.resolved_at,
+                  last_review_verified_reason: true,
                 }
               : it
           )
         );
-        if (finalStatus === 'mastered') {
-          onNotify?.(
-            '🎉 Tuyệt vời! Em đã xoá thành công 1 câu khỏi danh sách câu yếu!',
-            'success'
-          );
-        }
-        onAttemptRecorded?.(item.id, isCorrect, {
+        onNotify?.(
+          '✓ Đã xử lý câu cũ (Resolved · Tối đa 5%). Hãy làm thêm câu MỚI cùng kỹ năng để đạt Mastered (15%)!',
+          'success'
+        );
+        onAttemptRecorded?.(item.id, true, {
           status: finalStatus,
           consecutive_correct_count: finalConsec,
         });
-      } catch {
-        onAttemptRecorded?.(item.id, isCorrect, {
-          status: optimisticStatus,
-          consecutive_correct_count: optimisticConsec,
-        });
+      } catch (err) {
+        onNotify?.(
+          err instanceof Error ? err.message : 'Không thể lưu lượt ôn tập.',
+          'error'
+        );
       }
     } else {
-      onAttemptRecorded?.(item.id, isCorrect, {
+      onAttemptRecorded?.(item.id, true, {
         status: optimisticStatus,
-        consecutive_correct_count: optimisticConsec,
+        consecutive_correct_count: nextConsec,
       });
     }
   };
@@ -544,15 +636,43 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
               </span>
             ) : null}
             {(() => {
+              const lockState = getSpacingLockState(item, nowTickMs);
+              if (item.status === 'mastered') {
+                return (
+                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-bold">
+                    ✓ Đã làm chủ chuyển giao (Mastered · câu MỚI)
+                  </span>
+                );
+              }
+              if (item.status === 'resolved') {
+                return (
+                  <span
+                    title="Đã sửa đúng câu cũ + xác nhận quy tắc (Tầng 1 · tối đa 5%). Cần làm đúng câu MỚI để đạt Mastered (15%)."
+                    className="px-2.5 py-0.5 rounded-full bg-sky-100 text-sky-900 border border-sky-200 text-[11px] font-bold"
+                  >
+                    ✓ Đã xử lý câu cũ (Resolved) · Cần câu MỚI lên Mastered
+                  </span>
+                );
+              }
+              if (item.status === 'relapsed') {
+                return (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-800 border border-rose-300 text-[11px] font-bold">
+                    <ShieldAlert className="w-3 h-3" /> Tái phát · Cần vá lại
+                  </span>
+                );
+              }
+              if (lockState.locked) {
+                return (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-300 text-[11px] font-bold tabular-nums">
+                    <Clock className="w-3 h-3 text-amber-600" /> Mở lại sau {lockState.countdownLabel}
+                  </span>
+                );
+              }
               const prog = formatErrorMasteryProgress(
                 item.consecutive_correct_count,
                 masteryThreshold
               );
-              return prog.isMastered || item.status === 'mastered' ? (
-                <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-bold">
-                  ✓ Đã xoá lỗi ({prog.threshold}/{prog.threshold}) · Tự biến mất khỏi Kho yếu
-                </span>
-              ) : (
+              return (
                 <span className="px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-900 border border-amber-200 text-[11px] font-bold tabular-nums">
                   {prog.label}
                 </span>
@@ -686,15 +806,20 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
               }
             }
 
+            const isItemLocked = getSpacingLockState(item, nowTickMs).locked && !isChecked;
+            const isAwaitingReason = Boolean(pendingReasonMap[item.id]);
+
             return (
               <button
                 key={key}
                 type="button"
-                disabled={isChecked}
+                disabled={isChecked || isAwaitingReason || isItemLocked}
                 onClick={() =>
                   setSelectedMap((prev) => ({ ...prev, [item.id]: key }))
                 }
-                className={`w-full text-left px-4 py-3 rounded-xl flex items-start justify-between gap-3 text-[0.95em] leading-relaxed transition-all ${cls}`}
+                className={`w-full text-left px-4 py-3 rounded-xl flex items-start justify-between gap-3 text-[0.95em] leading-relaxed transition-all ${
+                  isItemLocked ? 'opacity-65 cursor-not-allowed bg-slate-50 border border-slate-200 text-slate-600' : cls
+                }`}
               >
                 <div className="flex items-start gap-2.5">
                   {icon}
@@ -713,7 +838,63 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
           })}
         </div>
 
-        {!isChecked ? (
+        {(() => {
+          const lockState = getSpacingLockState(item, nowTickMs);
+          const pendingReason = pendingReasonMap[item.id];
+          if (lockState.locked && !isChecked) {
+            return (
+              <div className="rounded-xl border border-amber-200 bg-amber-50/80 p-3.5 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-950">
+                <div className="flex items-center gap-2">
+                  <Clock className="w-4 h-4 text-amber-600 shrink-0" />
+                  <span>
+                    <b>Khóa giãn cách ≥ 24 giờ ({lockState.countdownLabel}):</b> Tránh nhớ vẹt vị trí cũ ngay sau khi sai. Em vẫn có thể mở <b>Xem giải thích / Audio Script</b> để ôn lại lý thuyết.
+                  </span>
+                </div>
+                {hasExplain ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setExplainOpenMap((prev) => ({ ...prev, [item.id]: !isExplainOpen }))
+                    }
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-amber-300 text-amber-900 font-bold hover:bg-amber-100"
+                  >
+                    {isExplainOpen ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                    <span>{isExplainOpen ? 'Ẩn giải thích' : 'Xem giải thích'}</span>
+                  </button>
+                ) : null}
+              </div>
+            );
+          }
+
+          if (pendingReason && !isChecked) {
+            const prompt = buildReasonVerificationChoices(item);
+            return (
+              <div className="rounded-xl border-2 border-indigo-200 bg-indigo-50/70 p-4 space-y-2.5">
+                <div className="flex items-center gap-2 text-xs sm:text-sm font-extrabold text-indigo-950">
+                  <CheckSquare className="w-4 h-4 text-indigo-600 shrink-0" />
+                  <span>Đúng đáp án! {prompt.promptTitle}</span>
+                </div>
+                <p className="text-[11px] text-indigo-800">{prompt.helperText}</p>
+                <div className="space-y-1.5">
+                  {prompt.options.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => void handleConfirmReasonChoice(item, opt)}
+                      className="w-full text-left px-3 py-2 rounded-lg bg-white hover:bg-indigo-100/70 border border-indigo-200 text-xs font-semibold text-slate-800 transition-colors"
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+                {reasonHintMap[item.id] ? (
+                  <p className="text-xs font-bold text-rose-700">{reasonHintMap[item.id]}</p>
+                ) : null}
+              </div>
+            );
+          }
+
+          return !isChecked ? (
           <div className="flex justify-end pt-1">
             <button
               type="button"
@@ -724,7 +905,10 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
               Kiểm tra đáp án
             </button>
           </div>
-        ) : hasExplain ? (
+          ) : null;
+        })()}
+
+        {isChecked && hasExplain ? (
           <div className="pt-1 space-y-2.5">
             <div className="flex flex-wrap items-center gap-2">
               <button

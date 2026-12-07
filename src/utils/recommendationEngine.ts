@@ -8,8 +8,10 @@ import {
 import {
   ErrorBankRecord,
   QuestionRecord,
+  StudentTagMasteryRecord,
   SubmissionAnswerRecord,
   SubmissionRecord,
+  TagMasteryStatus,
   ToeicPart,
 } from '../types';
 
@@ -749,6 +751,8 @@ export interface RankedWeaknessItem {
   slowOverrunCount: number;
   avgTimeSeconds: number;
   errorBankIds: string[];
+  masteryStatus?: TagMasteryStatus;
+  isRelapsed?: boolean;
   prescription: PrescriptionMeta;
 }
 
@@ -930,9 +934,23 @@ function resolvePrimaryKnownTag(item: ErrorBankRecord): ErrorTagId {
 
 export function rankStudentWeaknesses(
   errorItems: ErrorBankRecord[],
-  limit = 5
+  limit = 5,
+  tagMasteries?: StudentTagMasteryRecord[]
 ): RankedWeaknessItem[] {
-  const active = errorItems.filter((e) => e.status !== 'mastered');
+  const masteryByTag = new Map<ErrorTagId, StudentTagMasteryRecord>();
+  const relapsedTagSet = new Set<ErrorTagId>();
+  for (const m of tagMasteries ?? []) {
+    masteryByTag.set(m.tag_id, m);
+    if (m.status === 'relapsed') relapsedTagSet.add(m.tag_id);
+  }
+
+  const active = errorItems.filter(
+    (e) =>
+      e.status !== 'mastered' ||
+      (e.primary_tag && isKnownErrorTagId(e.primary_tag)
+        ? relapsedTagSet.has(e.primary_tag)
+        : false)
+  );
   if (active.length === 0) return [];
 
   const nowMs = Date.now();
@@ -1001,6 +1019,18 @@ export function rankStudentWeaknesses(
           )
         : 0;
 
+    const masteryRec = masteryByTag.get(grp.tag);
+    const isRelapsed =
+      masteryRec?.status === 'relapsed' ||
+      grp.items.some((it) => it.status === 'relapsed');
+    const masteryStatus: TagMasteryStatus | undefined =
+      masteryRec?.status ??
+      (isRelapsed
+        ? 'relapsed'
+        : grp.items.every((it) => it.status === 'resolved')
+          ? 'resolved_only'
+          : undefined);
+
     const weight = ERROR_TAXONOMY[grp.tag]?.severityWeight ?? 1.0;
     const baseScore =
       activeErrorCount * 20 +
@@ -1008,7 +1038,7 @@ export function rankStudentWeaknesses(
       luckyGuessCount * 10 +
       recent7DaysCount * 12 +
       slowOverrunCount * 8;
-    const priorityScore = Math.round(baseScore * weight);
+    const priorityScore = Math.round(baseScore * weight) + (isRelapsed ? 5000 : 0);
 
     ranked.push({
       key,
@@ -1023,6 +1053,8 @@ export function rankStudentWeaknesses(
       slowOverrunCount,
       avgTimeSeconds,
       errorBankIds: grp.items.map((it) => it.id),
+      masteryStatus,
+      isRelapsed,
       prescription: PRESCRIPTION_MAP[grp.tag],
     });
   });
@@ -1030,6 +1062,7 @@ export function rankStudentWeaknesses(
   return ranked
     .sort(
       (a, b) =>
+        Number(Boolean(b.isRelapsed)) - Number(Boolean(a.isRelapsed)) ||
         b.priorityScore - a.priorityScore ||
         b.activeErrorCount - a.activeErrorCount
     )

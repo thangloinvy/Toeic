@@ -169,7 +169,7 @@ function runTests() {
     assert.equal(p2.isMastered, true);
   }
 
-  // 3. Closed-loop error sync (wrong -> reviewing -> auto-mastered after N rights)
+  // 3. Closed-loop error sync (wrong -> resolved on old question, NEVER auto-mastered from old question)
   {
     const snap = resetDemoSnapshot();
     const stu = snap.students[0];
@@ -194,14 +194,14 @@ function runTests() {
     );
     assert.equal(syncWrong.syncedCount, 1);
 
-    let afterWrong = loadDemoSnapshot().errorBank.find(
+    const afterWrong = loadDemoSnapshot().errorBank.find(
       (e) => e.student_id === stu.id && e.question_id === 'q-loop-test-1'
     );
     assert.ok(Boolean(afterWrong), 'Expected new error_bank record on wrong answer');
     assert.equal(afterWrong!.status, 'new');
     assert.equal(afterWrong!.consecutive_correct_count, 0);
 
-    // 1st consecutive right -> reviewing (1/2)
+    // Solving the SAME old question right caps at Tier-1 `resolved` (no auto-mastered)
     const syncRight1 = demoSyncStudentQuestionOutcomes(
       stu.id,
       [
@@ -215,13 +215,14 @@ function runTests() {
       2
     );
     assert.equal(syncRight1.newlyMasteredIds.length, 0);
-    let afterRight1 = loadDemoSnapshot().errorBank.find(
+    const afterRight1 = loadDemoSnapshot().errorBank.find(
       (e) => e.id === afterWrong!.id
     )!;
-    assert.equal(afterRight1.status, 'reviewing');
+    assert.equal(afterRight1.status, 'resolved');
     assert.equal(afterRight1.consecutive_correct_count, 1);
+    assert.ok(Boolean(afterRight1.resolved_at), 'resolved_at should be recorded');
 
-    // 2nd consecutive right -> mastered & timestamped!
+    // Even a 2nd right answer on the SAME old question never promotes to mastered
     const syncRight2 = demoSyncStudentQuestionOutcomes(
       stu.id,
       [
@@ -234,13 +235,12 @@ function runTests() {
       ],
       2
     );
-    assert.equal(syncRight2.newlyMasteredIds.length, 1);
+    assert.equal(syncRight2.newlyMasteredIds.length, 0);
     const afterRight2 = loadDemoSnapshot().errorBank.find(
       (e) => e.id === afterWrong!.id
     )!;
-    assert.equal(afterRight2.status, 'mastered');
+    assert.equal(afterRight2.status, 'resolved');
     assert.equal(afterRight2.consecutive_correct_count, 2);
-    assert.ok(Boolean(afterRight2.mastered_at), 'mastered_at should be recorded');
   }
 
   // 4. Student direct shared vocabulary + zero pending queue + duplicate check

@@ -1140,6 +1140,8 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
                 questions={workspace.questions}
                 submissions={workspace.submissions}
                 submissionAnswers={workspace.submissionAnswers}
+                studentTagAttempts={workspace.studentTagAttempts ?? []}
+                studentTagMastery={workspace.studentTagMastery ?? []}
                 listeningRedos={inboxModuleData.listeningRedos}
                 errorRedos={inboxModuleData.errorRedos}
                 structureClinics={inboxModuleData.clinics}
@@ -1298,6 +1300,23 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
                   onNotify('Đã thêm câu vào Kho Câu yếu.');
                 }}
                 onUpdateErrorItem={handleUpdateErrorItem}
+                onUnlockErrorReviewEarly={async (errorId) => {
+                  await dataService.unlockErrorReviewEarly(errorId);
+                  const nowIso = new Date().toISOString();
+                  setWorkspace((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          errorBank: prev.errorBank.map((eb) =>
+                            eb.id === errorId
+                              ? { ...eb, unlock_review_at: nowIso, updated_at: nowIso }
+                              : eb
+                          ),
+                        }
+                      : prev
+                  );
+                  onNotify('Đã mở khóa sớm câu yếu để học sinh làm lại ngay.', 'success');
+                }}
                 onDeleteErrorItem={async (id) => {
                   await dataService.deleteErrorBankItem(id);
                   setWorkspace((p) =>

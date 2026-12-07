@@ -21,6 +21,7 @@ import {
   AssignmentStatus,
   AutoTagAnalysisSubmitItem,
   ErrorBankRecord,
+  ErrorReviewAttemptResult,
   ErrorTag,
   ProgressCalculationResult,
   QuestionChunkHighlight,
@@ -46,11 +47,14 @@ import {
   StudentRoadmapConfigInput,
   StudentScoreCheckpointRecord,
   StudentSubmissionResult,
+  StudentTagAttemptRecord,
+  StudentTagMasteryRecord,
   StudentVocabDeckPayload,
   StudentVocabRequestResult,
   StudentWeaknessPendingAssignment,
   StudentWeaknessProfilePayload,
   SubmissionRecord,
+  TagAttemptSubmitItem,
   TeacherProfile,
   TimeLogByPartSeconds,
   ToeicPart,
@@ -105,7 +109,9 @@ import {
   demoGradeStudentVocabCard,
   demoGradeVocabCardAsTeacher,
   demoLoginStudentHub,
+  demoRecordErrorReviewAttempt,
   demoRecordSelfPracticeAttempt,
+  demoUnlockErrorReviewEarly,
   demoRejectPendingVocabCard,
   demoResetAssignmentData,
   demoResetReadingSubmission,
@@ -402,6 +408,8 @@ export const dataService = {
       submissionsRes,
       answersRes,
       errorBankRes,
+      tagAttemptsRes,
+      tagMasteryRes,
       vocabRes,
       vocabLibRes,
       vocabGameRes,
@@ -420,6 +428,8 @@ export const dataService = {
       sb.from('submissions').select('*').order('submitted_at', { ascending: false }),
       sb.from('submission_answers').select('*'),
       sb.from('error_bank').select('*').order('created_at', { ascending: false }),
+      sb.from('student_tag_attempts').select('*').order('attempted_at', { ascending: false }),
+      sb.from('student_tag_mastery').select('*').order('updated_at', { ascending: false }),
       sb.from('vocab_cards').select('*').order('created_at', { ascending: false }),
       sb.from('vocab_library').select('*').order('updated_at', { ascending: false }),
       sb.from('vocab_game_sessions').select('*').order('played_at', { ascending: false }).limit(100),
@@ -545,6 +555,42 @@ export const dataService = {
           updated_at: eb.updated_at ?? eb.created_at,
         };
       }),
+      studentTagAttempts: tagAttemptsRes.error
+        ? []
+        : ((tagAttemptsRes.data ?? []) as Array<Record<string, unknown>>).map((row) => ({
+            id: String(row.id ?? ''),
+            student_id: String(row.student_id ?? ''),
+            tag_id: String(row.tag_id ?? '') as StudentTagAttemptRecord['tag_id'],
+            question_id: (row.question_id as string | null) ?? null,
+            assignment_id: (row.assignment_id as string | null) ?? null,
+            submission_id: (row.submission_id as string | null) ?? null,
+            is_correct: Boolean(row.is_correct),
+            is_lucky_guess: Boolean(row.is_lucky_guess),
+            time_spent_seconds: Number(row.time_spent_seconds ?? 0),
+            audio_replay_count: Number(row.audio_replay_count ?? 0),
+            is_unseen: Boolean(row.is_unseen),
+            is_interleaved: Boolean(row.is_interleaved),
+            cbt_passed: Boolean(row.cbt_passed ?? row.meets_cbt_threshold),
+            attempt_date: String(row.attempt_date ?? ''),
+            created_at: String(row.created_at ?? row.attempted_at ?? ''),
+          })),
+      studentTagMastery: tagMasteryRes.error
+        ? []
+        : ((tagMasteryRes.data ?? []) as Array<Record<string, unknown>>).map((row) => ({
+            id: String(row.id ?? ''),
+            student_id: String(row.student_id ?? ''),
+            tag_id: String(row.tag_id ?? '') as StudentTagMasteryRecord['tag_id'],
+            status: String(row.status ?? 'weak') as StudentTagMasteryRecord['status'],
+            unseen_correct_count: Number(row.unseen_correct_count ?? row.transfer_valid_passes ?? 0),
+            unseen_wrong_count: Number(row.unseen_wrong_count ?? 0),
+            unseen_distinct_days: Number(row.unseen_distinct_days ?? row.transfer_distinct_days ?? 0),
+            interleaved_pass_count: Number(row.interleaved_pass_count ?? 0),
+            recent_unseen_accuracy: Number(row.recent_unseen_accuracy ?? 0),
+            mastered_at: (row.mastered_at as string | null) ?? null,
+            relapsed_at: (row.relapsed_at as string | null) ?? null,
+            last_attempted_at: (row.last_attempted_at as string | null) ?? null,
+            updated_at: String(row.updated_at ?? ''),
+          })),
       vocabCards: normalizedVocabCards,
       vocabLibrary,
       vocabGameSessions: vocabGameRes.error
@@ -822,7 +868,7 @@ export const dataService = {
       .select();
     if (
       qErr &&
-      /(group_id|chunk_highlights|audio_script|question_format|accepted_answers|word_limit_rule|shared_options_pool|skill_section)/i.test(
+      /(group_id|chunk_highlights|audio_script|question_format|accepted_answers|word_limit_rule|shared_options_pool|skill_section|target_tags)/i.test(
         qErr.message
       )
     ) {
@@ -836,6 +882,7 @@ export const dataService = {
           word_limit_rule: _wl,
           shared_options_pool: _sp,
           skill_section: _ss,
+          target_tags: _tt,
           ...r
         }) => r
       );
@@ -996,7 +1043,7 @@ export const dataService = {
           .eq('assignment_id', assignmentId);
         if (
           upErr &&
-          /(group_id|audio_script|question_format|accepted_answers|word_limit_rule|shared_options_pool|skill_section)/i.test(
+          /(group_id|audio_script|question_format|accepted_answers|word_limit_rule|shared_options_pool|skill_section|target_tags)/i.test(
             upErr.message
           )
         ) {
@@ -1008,6 +1055,7 @@ export const dataService = {
             word_limit_rule: _wl,
             shared_options_pool: _sp,
             skill_section: _ss,
+            target_tags: _tt,
             ...fallbackPayload
           } = payload;
           const retry = await sb
@@ -3751,12 +3799,17 @@ export const dataService = {
     timeLogByPart: TimeLogByPartSeconds;
     answers: StudentAnswerSubmitItem[];
     autoAnalysis?: AutoTagAnalysisSubmitItem[];
+    tagAttempts?: TagAttemptSubmitItem[];
   }): Promise<StudentSubmissionResult> {
     const effectivePin = resolveEffectiveStudentPin(params.pin);
     if (!useLiveSupabase()) {
       return demoSubmitStudentExam({ ...params, pin: effectivePin });
     }
     const sb = getSupabaseClient()!;
+    const normalizedTagAttempts = (params.tagAttempts ?? []).map((t) => ({
+      ...t,
+      target_tags: t.tag_ids,
+    }));
     let { data, error } = await sb.rpc('submit_student_exam', {
       p_code: params.code,
       p_pin: effectivePin,
@@ -3766,6 +3819,7 @@ export const dataService = {
       p_time_log_by_part: params.timeLogByPart,
       p_answers: params.answers,
       p_auto_analysis: params.autoAnalysis ?? [],
+      p_tag_attempts: normalizedTagAttempts,
     });
     if (error && isMissingRpcError(error.message)) {
       const retry = await sb.rpc('submit_student_exam', {
@@ -3776,9 +3830,23 @@ export const dataService = {
         p_tab_switch_count: params.tabSwitchCount,
         p_time_log_by_part: params.timeLogByPart,
         p_answers: params.answers,
+        p_auto_analysis: params.autoAnalysis ?? [],
       });
       data = retry.data;
       error = retry.error;
+      if (error && isMissingRpcError(error.message)) {
+        const retry2 = await sb.rpc('submit_student_exam', {
+          p_code: params.code,
+          p_pin: effectivePin,
+          p_started_at: params.startedAt,
+          p_total_seconds: params.totalSeconds,
+          p_tab_switch_count: params.tabSwitchCount,
+          p_time_log_by_part: params.timeLogByPart,
+          p_answers: params.answers,
+        });
+        data = retry2.data;
+        error = retry2.error;
+      }
     }
     if (error) throw new Error(error.message);
     return data as StudentSubmissionResult;
@@ -3811,7 +3879,7 @@ export const dataService = {
           .from('error_bank')
           .select('*')
           .eq('student_id', stuRow.id)
-          .in('status', ['new', 'reviewing']),
+          .in('status', ['new', 'reviewing', 'resolved', 'relapsed']),
         sb.from('questions').select('*'),
         sb.from('assignments').select('*'),
         sb
@@ -3997,6 +4065,80 @@ export const dataService = {
         : [],
       reopenedIds: Array.isArray(parsed.reopened_ids) ? parsed.reopened_ids : [],
     };
+  },
+
+  async recordErrorReviewAttempt(
+    pin: string,
+    errorBankId: string,
+    isCorrect: boolean,
+    verifiedReason: boolean,
+    options?: { isPreview?: boolean }
+  ): Promise<ErrorReviewAttemptResult> {
+    const effectivePin = options?.isPreview ? pin : resolveEffectiveStudentPin(pin);
+    if (options?.isPreview) {
+      // Tuyệt đối Zero-Write trong chế độ Xem thử
+      return {
+        error_id: errorBankId,
+        status: !isCorrect ? 'reviewing' : verifiedReason ? 'resolved' : 'reviewing',
+        consecutive_correct_count: isCorrect ? 1 : 0,
+        review_pass_count: isCorrect ? 1 : 0,
+        last_review_verified_reason: Boolean(isCorrect && verifiedReason),
+      };
+    }
+    if (!useLiveSupabase()) {
+      return demoRecordErrorReviewAttempt(
+        effectivePin,
+        errorBankId,
+        isCorrect,
+        verifiedReason
+      );
+    }
+    const sb = getSupabaseClient()!;
+    const { data, error } = await sb.rpc('record_error_review_attempt', {
+      p_pin: effectivePin,
+      p_error_bank_id: errorBankId,
+      p_is_correct: isCorrect,
+      p_verified_reason: verifiedReason,
+      p_is_lucky_guess: false,
+    });
+    if (error) {
+      if (isMissingRpcError(error.message)) {
+        // Fallback nếu DB chưa chạy migration_transfer_mastery.sql
+        const legacy = await this.recordSelfPracticeAttempt(effectivePin, errorBankId, isCorrect);
+        return {
+          error_id: legacy.id,
+          status: legacy.status === 'mastered' ? 'resolved' : legacy.status,
+          consecutive_correct_count: legacy.consecutive_correct_count ?? 0,
+          review_pass_count: legacy.self_practice_correct_count ?? 0,
+          last_review_verified_reason: Boolean(isCorrect && verifiedReason),
+        };
+      }
+      throw new Error(error.message);
+    }
+    return data as ErrorReviewAttemptResult;
+  },
+
+  async unlockErrorReviewEarly(errorBankId: string): Promise<void> {
+    if (!useLiveSupabase()) {
+      demoUnlockErrorReviewEarly(errorBankId);
+      return;
+    }
+    const sb = getSupabaseClient()!;
+    const { error } = await sb.rpc('unlock_error_review_early', {
+      p_error_bank_id: errorBankId,
+    });
+    if (error) {
+      if (isMissingRpcError(error.message)) {
+        const nowIso = new Date().toISOString();
+        const { error: updErr } = await sb
+          .from('error_bank')
+          .update({ unlock_review_at: nowIso, updated_at: nowIso })
+          .eq('id', errorBankId);
+        if (updErr) throw new Error(updErr.message);
+        return;
+      }
+      throw new Error(error.message);
+    }
   },
 
   async recordSelfPracticeAttempt(

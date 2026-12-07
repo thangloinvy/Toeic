@@ -46,11 +46,19 @@ import {
   StudentQuestionPayload,
   StudentRecord,
   StudentSubmissionResult,
+  TagAttemptSubmitItem,
   TimeLogByPartSeconds,
   VocabCardRecord,
 } from '../../types';
 import { buildStudentExamLink } from '../../utils/routing';
-import { autoTagErrorQuestion } from '../../utils/errorAutoTagger';
+import {
+  autoTagErrorQuestion,
+  classifyQuestionTargetTags,
+} from '../../utils/errorAutoTagger';
+import {
+  computeInterleavedMap,
+  evaluateCbtThreshold,
+} from '../../utils/transferMasteryEngine';
 import { analyzeListeningError } from '../../utils/listeningErrorAnalyzer';
 import {
   getListeningOptionLabelText,
@@ -1005,6 +1013,77 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
           })
         : undefined;
 
+      const isRemediationAssignment =
+        examPayload.assignment.type === 'weakness_drill' ||
+        examPayload.assignment.code.toUpperCase().startsWith('REDO-R-');
+
+      const questionTagMeta = examPayload.questions.map((q) => {
+        const groupMates = examPayload.questions.filter(
+          (m) =>
+            (Boolean(q.group_id) && m.group_id === q.group_id) ||
+            (Boolean(q.audio_url) && m.audio_url === q.audio_url)
+        );
+        const targetTags = classifyQuestionTargetTags(
+          {
+            id: q.id,
+            part: q.part,
+            group_id: q.group_id ?? null,
+            question_text: q.question_text,
+            passage_text: q.passage_text ?? null,
+            audio_script: q.audio_script ?? null,
+            audio_url: q.audio_url ?? null,
+            options: q.options ?? {},
+            correct_option: '',
+            explanation: '',
+            evidence_sentence: null,
+            target_tags: q.target_tags,
+          },
+          groupMates.map((m, mIdx) => ({
+            id: m.id,
+            part: m.part,
+            audio_script: m.audio_script ?? null,
+            passage_text: m.passage_text ?? null,
+            audio_url: m.audio_url ?? null,
+            question_text: m.question_text,
+            order_in_group: mIdx,
+          }))
+        );
+        return { q, targetTags };
+      });
+      const interleavedMap = computeInterleavedMap(
+        questionTagMeta.map(({ q, targetTags }) => ({
+          question_id: q.id,
+          part: q.part,
+          target_tags: targetTags,
+        }))
+      );
+      const tagAttempts: TagAttemptSubmitItem[] = questionTagMeta.map(
+        ({ q, targetTags }) => {
+          const ans = items.find((i) => i.question_id === q.id);
+          const timeSpent = ans?.time_spent_seconds ?? 0;
+          const replays = ans?.audio_replay_count ?? 0;
+          const isLucky = Boolean(ans?.is_lucky_guess);
+          const cbtCheck = evaluateCbtThreshold({
+            part: q.part,
+            is_correct: true, // Server chấm đúng/sai thực và kết hợp với ngưỡng tốc độ/replay này
+            is_lucky_guess: isLucky,
+            time_spent_seconds: timeSpent,
+            audio_replay_count: replays,
+          });
+          return {
+            question_id: q.id,
+            tag_ids: targetTags,
+            is_correct: false,
+            is_lucky_guess: isLucky,
+            time_spent_seconds: timeSpent,
+            audio_replay_count: replays,
+            is_unseen: !isRemediationAssignment,
+            is_interleaved: interleavedMap.get(q.id) ?? false,
+            cbt_passed: cbtCheck.passed,
+          };
+        }
+      );
+
       const rawRes = await dataService.submitStudentExam({
         code: examPayload.assignment.code,
         pin: pin.trim(),
@@ -1014,51 +1093,8 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
         timeLogByPart,
         answers: items,
         autoAnalysis,
+        tagAttempts,
       });
-
-      // Đồng bộ khép kín 2 chiều sang Kho Câu yếu (khi Live Supabase; chế độ Demo đã đồng bộ ngay trong demoSubmitStudentExam)
-      if (dataService.isLiveSupabase() && rawRes.review_items?.length > 0) {
-        const outcomeItems = rawRes.review_items.map((rev) => {
-          const ana = autoAnalysis?.find((a) => a.question_id === rev.question_id);
-          return {
-            question_id: rev.question_id,
-            assignment_id: examPayload.assignment.id,
-            part: rev.part,
-            source_label: rev.source_label,
-            question_text: rev.question_text,
-            passage_text: rev.passage_text ?? null,
-            audio_script: rev.audio_script ?? null,
-            audio_url: rev.audio_url ?? null,
-            group_id: rev.group_id ?? null,
-            options: rev.options,
-            correct_option: rev.correct_option,
-            selected_option: rev.selected_option,
-            explanation: rev.explanation,
-            evidence_sentence: rev.evidence_sentence ?? null,
-            is_correct: rev.is_correct,
-            is_lucky_guess: rev.is_lucky_guess,
-            error_tags: ana?.error_tags,
-            primary_tag: ana?.primary_tag ?? rev.primary_tag ?? null,
-            auto_tags: ana?.error_tags,
-            auto_confidence: ana?.auto_confidence,
-            auto_tag_reason: ana?.auto_tag_reason ?? rev.auto_tag_reason ?? null,
-            diagnostic_evidence:
-              ana?.diagnostic_evidence ?? rev.diagnostic_evidence ?? null,
-            sub_skill: ana?.sub_skill ?? null,
-          };
-        });
-        void dataService
-          .syncStudentQuestionOutcomes(examPayload.student.id, outcomeItems)
-          .then((syncRes) => {
-            if (syncRes.newlyMasteredIds.length > 0) {
-              onNotify?.(
-                `🎉 Tuyệt vời! Em đã xoá thành công ${syncRes.newlyMasteredIds.length} câu khỏi danh sách câu yếu!`,
-                'success'
-              );
-            }
-          })
-          .catch(() => undefined);
-      }
 
       // Làm giàu chẩn đoán Listening ngay trên review_items (hữu ích khi Live Supabase vừa trả audio_script & đáp án đúng)
       const res: StudentSubmissionResult = {

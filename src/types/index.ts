@@ -30,7 +30,71 @@ export function getChoicesForPart(part: ToeicPart): AnswerOption[] {
 export type ErrorTag = ErrorTagId | (string & {});
 export type ErrorTagSource = 'auto' | 'teacher' | 'hybrid';
 export type AssignmentType = 'micro_homework' | 'mini_test' | 'full_test' | 'weakness_drill';
-export type ErrorStatus = 'new' | 'reviewing' | 'mastered';
+export type ErrorStatus = 'new' | 'reviewing' | 'resolved' | 'mastered' | 'relapsed';
+
+export type TagMasteryStatus =
+  | 'weak'
+  | 'resolved_only'
+  | 'in_transfer'
+  | 'mastered'
+  | 'relapsed';
+
+export interface StudentTagAttemptRecord {
+  id: string;
+  student_id: string;
+  tag_id: ErrorTagId;
+  question_id?: string | null;
+  assignment_id?: string | null;
+  submission_id?: string | null;
+  is_correct: boolean;
+  is_lucky_guess: boolean;
+  time_spent_seconds: number;
+  audio_replay_count: number;
+  is_unseen: boolean;
+  is_interleaved: boolean;
+  cbt_passed: boolean;
+  attempt_date: string;
+  created_at: string;
+}
+
+export interface StudentTagMasteryRecord {
+  id: string;
+  student_id: string;
+  tag_id: ErrorTagId;
+  status: TagMasteryStatus;
+  unseen_correct_count: number;
+  unseen_wrong_count: number;
+  unseen_distinct_days: number;
+  interleaved_pass_count: number;
+  recent_unseen_accuracy: number;
+  mastered_at?: string | null;
+  relapsed_at?: string | null;
+  last_attempted_at?: string | null;
+  updated_at?: string;
+}
+
+export interface TagAttemptSubmitItem {
+  question_id: string;
+  tag_ids: ErrorTagId[];
+  is_correct: boolean;
+  is_lucky_guess: boolean;
+  time_spent_seconds: number;
+  audio_replay_count: number;
+  is_unseen: boolean;
+  is_interleaved: boolean;
+  cbt_passed: boolean;
+}
+
+export interface ErrorReviewAttemptResult {
+  error_id: string;
+  status: ErrorStatus;
+  consecutive_correct_count: number;
+  review_pass_count: number;
+  unlock_review_at?: string | null;
+  resolved_at?: string | null;
+  last_review_verified_reason?: boolean;
+  locked?: boolean;
+}
 export type SubmissionStatus = 'submitted' | 'reviewed' | 'needs_redo';
 export type ChunkType = 'subject' | 'verb' | 'distractor' | 'evidence';
 
@@ -160,9 +224,15 @@ export interface StudentProgressSummary {
   error_bank_summary: {
     total_errors: number;
     mastered_count: number;
+    resolved_count?: number;
+    relapsed_count?: number;
     active_count: number;
     verified_count: number;
     repeat_error_count: number;
+    total_tracked_tags?: number;
+    transfer_mastered_tags_count?: number;
+    relapsed_tags_count?: number;
+    tag_mastery_list?: StudentTagMasteryRecord[];
   };
   vocab_habit_summary: {
     approved_total: number;
@@ -204,7 +274,7 @@ export interface MilestoneGateCriterion {
 }
 
 export interface MilestoneRedFlag {
-  id: 'flag_high_lucky_guess' | 'flag_slow_part5' | 'flag_habit_drift';
+  id: 'flag_high_lucky_guess' | 'flag_slow_part5' | 'flag_habit_drift' | 'flag_relapsed_skills';
   severity: 'warning' | 'blocking';
   title: string;
   teacherMessage: string;
@@ -243,10 +313,21 @@ export interface ProgressPillarBreakdown {
   errorBankPillar: {
     score: number;
     max: 20;
+    resolvedSubScore: number;
+    resolvedMax: 5;
+    transferMasteredSubScore: number;
+    transferMax: 15;
+    resolvedCount: number;
     masteredCount: number;
+    relapsedCount: number;
     totalErrors: number;
     denominator: number;
+    transferMasteredTagsCount: number;
+    totalTrackedTags: number;
+    transferDenominator: number;
+    relapsedTagsCount: number;
     rawMasteredRatio: string;
+    rawTransferRatio: string;
   };
   habitsPillar: {
     score: number;
@@ -432,6 +513,7 @@ export interface QuestionRecord {
   word_limit_rule?: string | null;
   shared_options_pool?: Array<{ key: string; text: string }> | null;
   skill_section?: QuestionSkillSection | null;
+  target_tags?: ErrorTagId[];
 }
 
 export type StudentQuestionPayload = Omit<
@@ -532,6 +614,10 @@ export interface ErrorBankRecord {
   consecutive_correct_count: number;
   mastery_threshold?: number;
   mastered_at?: string | null;
+  unlock_review_at?: string | null;
+  resolved_at?: string | null;
+  review_pass_count?: number;
+  last_review_verified_reason?: boolean;
   visual_chunks: VisualChunkSpan[];
   created_at: string;
 }
@@ -844,6 +930,8 @@ export interface WorkspaceSnapshot {
   submissions: SubmissionRecord[];
   submissionAnswers: SubmissionAnswerRecord[];
   errorBank: ErrorBankRecord[];
+  studentTagAttempts?: StudentTagAttemptRecord[];
+  studentTagMastery?: StudentTagMasteryRecord[];
   vocabCards: VocabCardRecord[];
   vocabLibrary?: VocabLibraryRecord[];
   vocabGameSessions?: VocabGameSessionRecord[];

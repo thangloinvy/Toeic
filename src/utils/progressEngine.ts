@@ -13,9 +13,11 @@ import type {
   StudentActionStep,
   StudentProgressSummary,
   StudentScoreCheckpointRecord,
+  StudentTagMasteryRecord,
   ToeicPart,
   WorkspaceSnapshot,
 } from '../types';
+import { recomputeAllStudentTagMastery } from './transferMasteryEngine';
 
 function clamp(value: number, min: number, max: number): number {
   if (!Number.isFinite(value)) return min;
@@ -132,9 +134,32 @@ export function normalizeStudentProgressSummary(raw: StudentProgressSummary): St
     error_bank_summary: {
       total_errors: Math.max(0, Math.round(safeNumber(err?.total_errors, 0))),
       mastered_count: Math.max(0, Math.round(safeNumber(err?.mastered_count, 0))),
+      resolved_count:
+        err?.resolved_count !== undefined
+          ? Math.max(0, Math.round(safeNumber(err.resolved_count, 0)))
+          : undefined,
+      relapsed_count:
+        err?.relapsed_count !== undefined
+          ? Math.max(0, Math.round(safeNumber(err.relapsed_count, 0)))
+          : undefined,
       active_count: Math.max(0, Math.round(safeNumber(err?.active_count, 0))),
       verified_count: Math.max(0, Math.round(safeNumber(err?.verified_count, 0))),
       repeat_error_count: Math.max(0, Math.round(safeNumber(err?.repeat_error_count, 0))),
+      total_tracked_tags:
+        err?.total_tracked_tags !== undefined
+          ? Math.max(0, Math.round(safeNumber(err.total_tracked_tags, 0)))
+          : undefined,
+      transfer_mastered_tags_count:
+        err?.transfer_mastered_tags_count !== undefined
+          ? Math.max(0, Math.round(safeNumber(err.transfer_mastered_tags_count, 0)))
+          : undefined,
+      relapsed_tags_count:
+        err?.relapsed_tags_count !== undefined
+          ? Math.max(0, Math.round(safeNumber(err.relapsed_tags_count, 0)))
+          : undefined,
+      tag_mastery_list: Array.isArray(err?.tag_mastery_list)
+        ? (err.tag_mastery_list as StudentTagMasteryRecord[])
+        : undefined,
     },
     vocab_habit_summary: {
       approved_total: Math.max(0, Math.round(safeNumber(voc?.approved_total, 0))),
@@ -280,13 +305,47 @@ export function calculateStudentProgress(rawSummary: StudentProgressSummary): Pr
   );
 
   // --------------------------------------------------------------------------
-  // TRỤ CỘT 3: Dọn sạch Kho Câu yếu Error Bank (max = 20%)
+  // TRỤ CỘT 3: Error Bank 3 tầng Transfer-Verified Mastery (max = 20%)
+  //   - 3A (Tối đa 5%): Đã xử lý câu cũ (resolved + legacy mastered)
+  //   - 3B (Tối đa 15%): Làm chủ chuyển giao câu MỚI (transfer_mastered_tags)
   // --------------------------------------------------------------------------
-  const errorDenominator = Math.max(summary.error_bank_summary.total_errors, 15);
-  const errorBankPillarVal = round2(
-    clamp((summary.error_bank_summary.mastered_count / errorDenominator) * 20, 0, 20)
-  );
-  const rawMasteredRatio = `${summary.error_bank_summary.mastered_count}/${summary.error_bank_summary.total_errors} câu đã khắc phục`;
+  const ebs = summary.error_bank_summary;
+  const totalErrors = ebs.total_errors;
+  const errorDenominator = Math.max(totalErrors, 15);
+  const resolvedCountRaw = ebs.resolved_count ?? 0;
+  const masteredCountRaw = ebs.mastered_count ?? 0;
+  const relapsedCountRaw = ebs.relapsed_count ?? 0;
+  const hasThreeTierData =
+    ebs.resolved_count !== undefined ||
+    ebs.total_tracked_tags !== undefined ||
+    ebs.transfer_mastered_tags_count !== undefined;
+
+  const resolvedEffective = hasThreeTierData
+    ? Math.min(totalErrors, resolvedCountRaw + masteredCountRaw)
+    : masteredCountRaw;
+
+  const resolvedSubScore = round2(clamp((resolvedEffective / errorDenominator) * 5, 0, 5));
+
+  const totalTrackedTags = ebs.total_tracked_tags ?? 0;
+  const transferMasteredTagsCount = ebs.transfer_mastered_tags_count ?? 0;
+  const relapsedTagsCount = ebs.relapsed_tags_count ?? 0;
+  const transferDenominator = Math.max(totalTrackedTags, 6);
+
+  let transferMasteredSubScore = 0;
+  if (!hasThreeTierData || (totalTrackedTags === 0 && masteredCountRaw > 0)) {
+    // Tương thích ngược 100% với dữ liệu học sinh đã mastered trước nâng cấp 3 tầng
+    transferMasteredSubScore = round2(clamp((masteredCountRaw / errorDenominator) * 15, 0, 15));
+  } else if (totalTrackedTags > 0) {
+    transferMasteredSubScore = round2(
+      clamp((transferMasteredTagsCount / transferDenominator) * 15, 0, 15)
+    );
+  }
+
+  const errorBankPillarVal = round2(clamp(resolvedSubScore + transferMasteredSubScore, 0, 20));
+  const rawMasteredRatio = hasThreeTierData
+    ? `${resolvedEffective}/${totalErrors} câu cũ · ${transferMasteredTagsCount}/${totalTrackedTags} kỹ năng mới`
+    : `${masteredCountRaw}/${totalErrors} câu đã khắc phục`;
+  const rawTransferRatio = `${transferMasteredTagsCount}/${totalTrackedTags} kỹ năng đạt Transfer Mastery`;
 
   // --------------------------------------------------------------------------
   // TRỤ CỘT 4: Thói quen Tự học SRS + Gravity + Reading (max = 15%)
@@ -373,6 +432,19 @@ export function calculateStudentProgress(rawSummary: StudentProgressSummary): Pr
           : 'Đã hơn 14 ngày em chưa nộp bài luyện mới — làm 1 bài ngắn 15 phút nhé!',
       actionLabel: overdueSrs > 15 ? 'Ôn SRS ngay' : 'Mở bài luyện',
       actionTarget: 'vocab',
+    });
+  }
+
+  if (relapsedTagsCount > 0 || relapsedCountRaw > 0) {
+    const relapsedN = Math.max(relapsedTagsCount, relapsedCountRaw);
+    redFlags.push({
+      id: 'flag_relapsed_skills',
+      severity: 'warning',
+      title: 'Cảnh báo tái phát kỹ năng đã nắm',
+      teacherMessage: `Có ${relapsedN} kỹ năng/câu từng Mastered vừa sai lại trên câu mới (Relapsed) — cần vá ưu tiên #1.`,
+      studentMessage: `Có ${relapsedN} kỹ năng em từng nắm vững vừa bị hụt lại trên câu mới. Hãy ưu tiên luyện vá ngay nhé!`,
+      actionLabel: 'Vá kỹ năng tái phát',
+      actionTarget: 'error-bank',
     });
   }
 
@@ -710,10 +782,21 @@ export function calculateStudentProgress(rawSummary: StudentProgressSummary): Pr
       errorBankPillar: {
         score: errorBankPillarVal,
         max: 20,
-        masteredCount: summary.error_bank_summary.mastered_count,
-        totalErrors: summary.error_bank_summary.total_errors,
+        resolvedSubScore,
+        resolvedMax: 5,
+        transferMasteredSubScore,
+        transferMax: 15,
+        resolvedCount: resolvedEffective,
+        masteredCount: masteredCountRaw,
+        relapsedCount: relapsedCountRaw,
+        totalErrors,
         denominator: errorDenominator,
+        transferMasteredTagsCount,
+        totalTrackedTags,
+        transferDenominator,
+        relapsedTagsCount,
         rawMasteredRatio,
+        rawTransferRatio,
       },
       habitsPillar: {
         score: habitsPillarVal,
@@ -773,7 +856,15 @@ export function pickStudentNextActions(result: ProgressCalculationResult): Stude
   }
 
   for (const flag of result.redFlags) {
-    if (flag.id === 'flag_high_lucky_guess') {
+    if (flag.id === 'flag_relapsed_skills') {
+      pushUnique({
+        id: 'action_relapsed_skills',
+        title: 'Vá ngay kỹ năng bị tái phát (Relapsed)',
+        detail: flag.studentMessage,
+        ctaLabel: 'Vá kỹ năng ngay',
+        actionTarget: 'insights',
+      });
+    } else if (flag.id === 'flag_high_lucky_guess') {
       pushUnique({
         id: 'action_lucky_guess',
         title: 'Luyện lại các câu đánh dấu cờ vàng',
@@ -978,13 +1069,28 @@ export function buildStudentProgressSummaryFromWorkspace(
     return Number.isFinite(t) && t >= fourteenDaysAgoMs;
   }).length;
 
-  const studentErrors = workspace.errorBank.filter((e) => e.student_id === studentId);
+  const recomputed = recomputeAllStudentTagMastery(
+    studentId,
+    workspace.studentTagAttempts ?? [],
+    workspace.errorBank,
+    workspace.studentTagMastery ?? []
+  );
+  const studentErrors = recomputed.updatedErrorBank.filter((e) => e.student_id === studentId);
+  const resolvedErrors = studentErrors.filter((e) => e.status === 'resolved').length;
+  const relapsedErrors = studentErrors.filter((e) => e.status === 'relapsed').length;
   const masteredErrors = studentErrors.filter((e) => e.status === 'mastered').length;
   const activeErrors = studentErrors.filter(
-    (e) => e.status === 'new' || e.status === 'reviewing'
+    (e) => e.status === 'new' || e.status === 'reviewing' || e.status === 'relapsed'
   ).length;
   const verifiedErrors = studentErrors.filter((e) => Boolean(e.tag_verified)).length;
   const repeatErrors = studentErrors.filter((e) => (e.wrong_count ?? 1) >= 2).length;
+  const totalTrackedTags = recomputed.tagMasteries.length;
+  const transferMasteredTagsCount = recomputed.tagMasteries.filter(
+    (m) => m.status === 'mastered'
+  ).length;
+  const relapsedTagsCount = recomputed.tagMasteries.filter(
+    (m) => m.status === 'relapsed'
+  ).length;
 
   const studentVocab = workspace.vocabCards.filter(
     (c) => c.student_id === studentId && (c.status ?? 'approved') === 'approved'
@@ -1065,9 +1171,15 @@ export function buildStudentProgressSummaryFromWorkspace(
     error_bank_summary: {
       total_errors: studentErrors.length,
       mastered_count: masteredErrors,
+      resolved_count: resolvedErrors,
+      relapsed_count: relapsedErrors,
       active_count: activeErrors,
       verified_count: verifiedErrors,
       repeat_error_count: repeatErrors,
+      total_tracked_tags: totalTrackedTags,
+      transfer_mastered_tags_count: transferMasteredTagsCount,
+      relapsed_tags_count: relapsedTagsCount,
+      tag_mastery_list: recomputed.tagMasteries,
     },
     vocab_habit_summary: {
       approved_total: studentVocab.length,
@@ -1099,7 +1211,7 @@ export function buildMilestoneZaloSummary(result: ProgressCalculationResult): st
     `• Chi tiết 4 trụ cột:`,
     `  1) Điểm quy đổi: ${pillars.scorePillar.score.toFixed(1)}/40%`,
     `  2) Tốc độ & Kỹ năng CBT: ${pillars.cbtSkillsPillar.score.toFixed(1)}/25%`,
-    `  3) Dọn Kho Câu yếu: ${pillars.errorBankPillar.score.toFixed(1)}/20% (${pillars.errorBankPillar.rawMasteredRatio})`,
+    `  3) Dọn Kho Câu yếu (3 tầng): ${pillars.errorBankPillar.score.toFixed(1)}/20% (Cũ: ${pillars.errorBankPillar.resolvedSubScore.toFixed(1)}/5% · Chuyển giao mới: ${pillars.errorBankPillar.transferMasteredSubScore.toFixed(1)}/15% · ${pillars.errorBankPillar.rawMasteredRatio})`,
     `  4) Thói quen tự học: ${pillars.habitsPillar.score.toFixed(1)}/15% (${pillars.habitsPillar.masteredVocabCount}/${pillars.habitsPillar.vocabGoalCount} từ SRS)`,
   ];
 
@@ -1136,7 +1248,7 @@ export function buildMilestoneMarkdownSection(result: ProgressCalculationResult)
     `  - Tốc độ & Kỹ năng CBT: **${pillars.cbtSkillsPillar.score.toFixed(1)} / 25%** (Part 5 TB: ${
       pillars.cbtSkillsPillar.part5AvgSeconds !== null ? `${pillars.cbtSkillsPillar.part5AvgSeconds}s` : 'N/A'
     }, Khoanh đại: ${pillars.cbtSkillsPillar.globalLuckyGuessRate}%)`,
-    `  - Dọn Error Bank: **${pillars.errorBankPillar.score.toFixed(1)} / 20%** (${pillars.errorBankPillar.rawMasteredRatio})`,
+    `  - Dọn Error Bank (3 tầng): **${pillars.errorBankPillar.score.toFixed(1)} / 20%** (Sửa câu cũ: ${pillars.errorBankPillar.resolvedSubScore.toFixed(1)}/5% · Làm chủ câu mới: ${pillars.errorBankPillar.transferMasteredSubScore.toFixed(1)}/15% · ${pillars.errorBankPillar.rawMasteredRatio})`,
     `  - Thói quen tự học: **${pillars.habitsPillar.score.toFixed(1)} / 15%** (SRS mức ≥2: ${
       pillars.habitsPillar.masteredVocabCount
     }/${pillars.habitsPillar.vocabGoalCount}, Gravity TB: ${
