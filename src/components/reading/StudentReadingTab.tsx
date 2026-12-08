@@ -20,7 +20,9 @@ import {
 } from 'lucide-react';
 import { dataService } from '../../services/dataService';
 import {
+  getMultiSelectRemediationAnswerKey,
   isManualReadingGradingMode,
+  MultiSelectRemediationState,
   READING_CATEGORY_LABELS,
   ReadingSectionCategory,
   ReadingSectionRecord,
@@ -34,6 +36,11 @@ import {
   VocabCardRecord,
   WritingProjectStudentResponse,
 } from '../../types';
+import {
+  computeMultiSelectRemediationProgress,
+  getMultiSelectRemediationTasks,
+  isMultiSelectRemediationState,
+} from '../../utils/multiSelectRemediationEngine';
 import {
   getActivityGeneralNote,
   getQuestionFeedback,
@@ -320,6 +327,88 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
     Boolean(activeSub) &&
     (activeSub?.status === 'submitted' || activeSub?.status === 'reviewed') &&
     !(activeSectionId && retryingSections[activeSectionId]);
+
+  const [savingRemediationActId, setSavingRemediationActId] = useState<string | null>(null);
+  const [activeEvidenceTarget, setActiveEvidenceTarget] = useState<{
+    activityId: string;
+    itemId: string;
+  } | null>(null);
+  const [pickedEvidenceSignal, setPickedEvidenceSignal] = useState<{
+    activityId: string;
+    itemId: string;
+    text: string;
+    nonce: number;
+  } | null>(null);
+
+  const multiSelectRemediationInfo = useMemo(() => {
+    if (!isSubmittedView || !activeSub) {
+      return {
+        hasAnyRemediation: false,
+        allRemediationCompleted: true,
+        firstPendingActivityId: null as string | null,
+        firstActivityId: null as string | null,
+      };
+    }
+    let hasAny = false;
+    let allDone = true;
+    let firstPendingId: string | null = null;
+    let firstId: string | null = null;
+
+    for (const act of activeActivities) {
+      const rem = getMultiSelectRemediationTasks(act, activeSub.answers?.[act.id]);
+      if (!rem.needsRemediation) continue;
+      hasAny = true;
+      if (!firstId) firstId = act.id;
+      const savedRaw = activeSub.answers?.[getMultiSelectRemediationAnswerKey(act.id)];
+      const savedState = isMultiSelectRemediationState(savedRaw) ? savedRaw : null;
+      const prog = computeMultiSelectRemediationProgress(rem.tasks, savedState);
+      if (!prog.allPassed) {
+        allDone = false;
+        if (!firstPendingId) firstPendingId = act.id;
+      }
+    }
+
+    return {
+      hasAnyRemediation: hasAny,
+      allRemediationCompleted: allDone,
+      firstPendingActivityId: firstPendingId,
+      firstActivityId: firstId,
+    };
+  }, [isSubmittedView, activeSub, activeActivities]);
+
+  const handleSaveMultiSelectRemediation = async (
+    actId: string,
+    nextState: MultiSelectRemediationState
+  ) => {
+    if (!activeBookId || !activeSectionId || !activeSub) return;
+    setSavingRemediationActId(actId);
+    try {
+      const nextAnswers: Record<string, ReadingStudentActivityAnswer> = {
+        ...(activeSub.answers ?? {}),
+        [getMultiSelectRemediationAnswerKey(actId)]: nextState,
+      };
+      await dataService.saveStudentReadingSection({
+        pin,
+        bookId: activeBookId,
+        sectionId: activeSectionId,
+        answers: nextAnswers,
+        status: 'submitted',
+        timeSpentSeconds: sectionElapsedRef.current[activeSectionId] ?? 0,
+      });
+      await loadBookDetail(activeBookId, true);
+      void loadBooks();
+      if (nextState.completed) {
+        onNotify?.('Tuyệt vời! Em đã hoàn thành sửa lỗi & tìm bằng chứng ✓', 'success');
+      }
+    } catch (err) {
+      onNotify?.(
+        err instanceof Error ? err.message : 'Không thể lưu bài sửa lỗi.',
+        'error'
+      );
+    } finally {
+      setSavingRemediationActId(null);
+    }
+  };
 
   const handleSubmitRedoRewrites = async () => {
     if (!activeBookId || !activeSectionId || !activeSection || !activeSub) return;
@@ -1143,6 +1232,25 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                 toastMessage={selToast}
                 actions={
                   [
+                    ...(activeEvidenceTarget
+                      ? [
+                          {
+                            id: 'fill-remediation-evidence',
+                            label: 'Điền vào ô Bằng chứng',
+                            icon: Highlighter,
+                            accentHex: '#4F46E5',
+                            onSelect: (ctx) => {
+                              setPickedEvidenceSignal({
+                                activityId: activeEvidenceTarget.activityId,
+                                itemId: activeEvidenceTarget.itemId,
+                                text: ctx.selectedText,
+                                nonce: Date.now(),
+                              });
+                              triggerSelToast('Đã điền trích dẫn vào ô Bằng chứng!');
+                            },
+                          } as LucianSelectionAction,
+                        ]
+                      : []),
                     {
                       id: 'highlight',
                       label: 'Tô sáng bằng chứng',
@@ -1257,6 +1365,34 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                                   manualEvaluation={
                                     activeSub?.manual_evaluations?.[act.id]
                                   }
+                                  remediationState={(() => {
+                                    const raw =
+                                      activeSub?.answers?.[
+                                        getMultiSelectRemediationAnswerKey(act.id)
+                                      ];
+                                    return isMultiSelectRemediationState(raw)
+                                      ? raw
+                                      : null;
+                                  })()}
+                                  savingRemediation={savingRemediationActId === act.id}
+                                  externalSelectedEvidence={
+                                    pickedEvidenceSignal &&
+                                    pickedEvidenceSignal.activityId === act.id
+                                      ? {
+                                          itemId: pickedEvidenceSignal.itemId,
+                                          text: pickedEvidenceSignal.text,
+                                          nonce: pickedEvidenceSignal.nonce,
+                                        }
+                                      : null
+                                  }
+                                  onActiveEvidenceTargetChange={(itemId) =>
+                                    setActiveEvidenceTarget(
+                                      itemId ? { activityId: act.id, itemId } : null
+                                    )
+                                  }
+                                  onSaveMultiSelectRemediation={(nextState) =>
+                                    handleSaveMultiSelectRemediation(act.id, nextState)
+                                  }
                                   isRedoRequired={isActiveRedoPending}
                                   redoDrafts={redoDrafts}
                                   onRedoDraftChange={(compositeKey, val) =>
@@ -1331,19 +1467,46 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                   </>
                 ) : (
                   <>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setRetryingSections((prev) => ({
-                          ...prev,
-                          [activeSection.id]: true,
-                        }))
-                      }
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700"
-                    >
-                      <RotateCcw className="w-3.5 h-3.5" />
-                      <span>Chỉnh sửa / Nộp lại mục này</span>
-                    </button>
+                    {multiSelectRemediationInfo.hasAnyRemediation ? (
+                      multiSelectRemediationInfo.allRemediationCompleted ? (
+                        <span className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-100 border border-emerald-300 text-xs font-extrabold text-emerald-900">
+                          <CheckCircle2 className="w-4 h-4" />
+                          <span>Đã hoàn thành sửa lỗi ✓</span>
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const targetActId =
+                              multiSelectRemediationInfo.firstPendingActivityId ??
+                              multiSelectRemediationInfo.firstActivityId;
+                            if (targetActId) {
+                              document
+                                .getElementById(`ms-remediation-${targetActId}`)
+                                ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                            }
+                          }}
+                          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-amber-100 hover:bg-amber-200 border border-amber-300 text-xs sm:text-sm font-extrabold text-amber-950 transition-colors"
+                        >
+                          <RotateCcw className="w-4 h-4" />
+                          <span>Làm lại: Sửa thông tin &amp; Tìm bằng chứng</span>
+                        </button>
+                      )
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setRetryingSections((prev) => ({
+                            ...prev,
+                            [activeSection.id]: true,
+                          }))
+                        }
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        <span>Chỉnh sửa / Nộp lại mục này</span>
+                      </button>
+                    )}
 
                     {isActiveRedoPending ? (
                       <button

@@ -22,12 +22,14 @@ import {
   getQuestionFeedback,
 } from '../../utils/readingFeedbackCodec';
 import { WordDiffComparison } from './WordDiffComparison';
+import { MultiSelectRemediationPanel } from './MultiSelectRemediationPanel';
 import {
   FillWordBankPayload,
   InlineChoicePayload,
   isManualReadingGradingMode,
   MatchingPayload,
   MultiSelectPayload,
+  MultiSelectRemediationState,
   OrderingPayload,
   ReadingActivityRecord,
   ReadingManualEvaluationEntry,
@@ -48,6 +50,10 @@ import {
   resolveTrueFalseItemReview,
   tokenizeHighlightPassage,
 } from '../../utils/readingEngine';
+import {
+  computeMultiSelectRemediationProgress,
+  getMultiSelectRemediationTasks,
+} from '../../utils/multiSelectRemediationEngine';
 
 export type ReadingRendererMode = 'taking' | 'review' | 'preview' | 'key_editor';
 
@@ -74,6 +80,11 @@ interface ReadingActivityRendererProps {
   submissionStatus?: ReadingSubmissionStatus;
   submissionGradingStatus?: ReadingSubmissionGradingStatus;
   manualEvaluation?: ReadingManualEvaluationEntry;
+  remediationState?: MultiSelectRemediationState | null;
+  onSaveMultiSelectRemediation?: (next: MultiSelectRemediationState) => Promise<void> | void;
+  savingRemediation?: boolean;
+  externalSelectedEvidence?: { itemId: string; text: string; nonce: number } | null;
+  onActiveEvidenceTargetChange?: (itemId: string | null) => void;
 }
 
 const PAIR_COLORS = [
@@ -140,6 +151,11 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
   submissionStatus,
   submissionGradingStatus,
   manualEvaluation,
+  remediationState = null,
+  onSaveMultiSelectRemediation,
+  savingRemediation = false,
+  externalSelectedEvidence = null,
+  onActiveEvidenceTargetChange,
 }) => {
   const interactive = mode === 'taking' || mode === 'preview' || mode === 'key_editor';
   const isReview = mode === 'review' || (mode === 'preview' && showAnswerPreview);
@@ -148,6 +164,18 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
   const evaluation = useMemo(
     () => evaluateReadingActivity(activity, value),
     [activity, value]
+  );
+  const multiSelectRemediation = useMemo(
+    () => getMultiSelectRemediationTasks(activity, value),
+    [activity, value]
+  );
+  const remediationProgress = useMemo(
+    () =>
+      computeMultiSelectRemediationProgress(
+        multiSelectRemediation.tasks,
+        remediationState
+      ),
+    [multiSelectRemediation.tasks, remediationState]
   );
 
   // Local states for smooth UX
@@ -222,9 +250,23 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
     if (isReview) {
       if (evaluation.hasKey) {
         return (
-          <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 border border-emerald-300 text-[11px] font-bold text-emerald-900 tabular-nums">
-            Điểm tự động: {evaluation.score}/{evaluation.total}
-          </span>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 border border-emerald-300 text-[11px] font-bold text-emerald-900 tabular-nums">
+              Điểm tự động: {evaluation.score}/{evaluation.total}
+            </span>
+            {activity.activity_type === 'multi_select' &&
+            multiSelectRemediation.needsRemediation ? (
+              remediationProgress.allPassed ? (
+                <span className="px-2.5 py-0.5 rounded-full bg-emerald-600 text-white text-[11px] font-extrabold">
+                  Đã hoàn thành sửa lỗi ✓
+                </span>
+              ) : (
+                <span className="px-2.5 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-amber-900 text-[11px] font-bold tabular-nums">
+                  Sửa lỗi: {remediationProgress.passedCount}/{remediationProgress.totalCount}
+                </span>
+              )
+            ) : null}
+          </div>
         );
       }
       return (
@@ -383,6 +425,20 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
             </div>
           );
         })() : null}
+
+        {isReview && evaluation.hasKey && multiSelectRemediation.needsRemediation ? (
+          <MultiSelectRemediationPanel
+            activity={activity}
+            tasks={multiSelectRemediation.tasks}
+            passage={p.passage}
+            savedState={remediationState}
+            readOnly={Boolean(showTeacherSamples)}
+            saving={savingRemediation}
+            externalSelectedEvidence={externalSelectedEvidence}
+            onActiveEvidenceTargetChange={onActiveEvidenceTargetChange}
+            onSaveState={onSaveMultiSelectRemediation}
+          />
+        ) : null}
       </div>
     );
   };

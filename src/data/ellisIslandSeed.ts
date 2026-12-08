@@ -227,19 +227,52 @@ const ELLIS_ISLAND_SECTIONS: SeedSectionDef[] = [
         grading_mode: 'auto',
         payload: {
           max_select: 4,
+          require_missed_evidence: true,
+          passage:
+            'In steerage, Rosalia met two sisters, Angelina and Carolina. Angelina and her family lived in the next village to Rosalia, and they soon became good friends. Carolina was older and often angry with Rosalia. Rosalia showed Vincenzo and Angelina her secret closet behind the stairs where she kept her sketchbook. Angelina’s and Rosalia’s fathers both thought that they could make more money in America than in Italy. Most of the people in steerage were poor and sad, and Rosalia did not enjoy playing cards. Her favorite time of day was when she drew pictures in her sketchbook on the deck. One afternoon, Rosalia was excited about seeing America soon and drew a group of people playing soccer.',
           items: [
-            { id: '1', text: 'Rosalia was soon friends with Carolina.' },
-            { id: '2', text: 'Rosalia showed Vincenzo and Angelina the closet.' },
+            {
+              id: '1',
+              text: 'Rosalia was soon friends with Carolina.',
+              correction:
+                'Rosalia soon became good friends with Angelina, while Carolina was older and often angry with Rosalia.',
+              evidence:
+                'Angelina and her family lived in the next village to Rosalia, and they soon became good friends. Carolina was older and often angry with Rosalia.',
+              keywords: ['Angelina', 'angry'],
+            },
+            {
+              id: '2',
+              text: 'Rosalia showed Vincenzo and Angelina the closet.',
+              evidence:
+                'Rosalia showed Vincenzo and Angelina her secret closet behind the stairs where she kept her sketchbook.',
+            },
             {
               id: '3',
               text: 'Angelina’s and Rosalia’s fathers thought that they could make more money in America than in Italy.',
+              evidence:
+                'Angelina’s and Rosalia’s fathers both thought that they could make more money in America than in Italy.',
             },
-            { id: '4', text: 'Rosalia was excited about seeing America.' },
+            {
+              id: '4',
+              text: 'Rosalia was excited about seeing America.',
+              evidence:
+                'One afternoon, Rosalia was excited about seeing America soon and drew a group of people playing soccer.',
+            },
             {
               id: '5',
               text: 'Rosalia’s favorite time of day was when she played cards.',
+              correction:
+                'Rosalia did not enjoy playing cards; her favorite time of day was when she drew pictures in her sketchbook on the deck.',
+              evidence:
+                'Rosalia did not enjoy playing cards. Her favorite time of day was when she drew pictures in her sketchbook on the deck.',
+              keywords: ['drew', 'sketchbook'],
             },
-            { id: '6', text: 'Rosalia drew a group of people playing soccer.' },
+            {
+              id: '6',
+              text: 'Rosalia drew a group of people playing soccer.',
+              evidence:
+                'One afternoon, Rosalia was excited about seeing America soon and drew a group of people playing soccer.',
+            },
           ],
         },
         answer_key: null,

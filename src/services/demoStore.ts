@@ -12,6 +12,7 @@ import {
 } from '../utils/errorMasteryConfig';
 import { VocabStudyDirection, saveStudyDirection } from '../utils/vocabStudy';
 import { extractReadingFeedbackPreview } from './modules/feedbackReceiptService';
+import { maskMultiSelectPayloadForPreSubmit } from '../utils/multiSelectRemediationEngine';
 import { isReadingSubmissionCompleted } from '../utils/readingProgressHelper';
 import {
   buildWorkspaceQuestionLookup,
@@ -44,6 +45,7 @@ import {
   ReadingGradingMode,
   ReadingManualEvaluationEntry,
   ReadingPossibleAnswersRef,
+  MultiSelectPayload,
   ReadingSectionCategory,
   ReadingSectionRecord,
   ReadingStudentActivityAnswer,
@@ -1658,9 +1660,14 @@ export function demoGetReadingBookDetail(
     const canRevealManualRef =
       isSecSubmitted &&
       (Boolean(act.allow_student_reference) || isSecReviewed);
+    const maskedPayload =
+      act.activity_type === 'multi_select' && !canRevealKey
+        ? maskMultiSelectPayloadForPreSubmit(act.payload as MultiSelectPayload)
+        : act.payload;
 
     return {
       ...act,
+      payload: maskedPayload,
       has_answer_key: hasKey,
       answer_key: canRevealKey ? act.answer_key : null,
       item_explanations: canRevealKey ? act.item_explanations ?? {} : {},

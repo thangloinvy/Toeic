@@ -195,6 +195,7 @@ export function auditReadingSubmissionPendingParts(
     orderedActivityIds.push(act.id);
   }
   for (const ansKey of Object.keys(answers)) {
+    if (ansKey.startsWith('__')) continue;
     if (!actById.has(ansKey)) {
       orderedActivityIds.push(ansKey);
     }

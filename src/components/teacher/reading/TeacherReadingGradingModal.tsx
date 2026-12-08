@@ -18,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  getMultiSelectRemediationAnswerKey,
   isManualReadingGradingMode,
   type ReadingActivityRecord,
   type ReadingManualEvaluationEntry,
@@ -32,6 +33,7 @@ import {
   type WritingProjectPayload,
   type WritingProjectStudentResponse,
 } from '../../../types';
+import { isMultiSelectRemediationState } from '../../../utils/multiSelectRemediationEngine';
 import {
   READING_ERROR_CHIPS,
   buildStructuredZaloReport,
@@ -1317,6 +1319,13 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                         submissionStatus={submission.status}
                         submissionGradingStatus={submission.grading_status}
                         manualEvaluation={effectiveManualEvals[act.id]}
+                        remediationState={(() => {
+                          const raw =
+                            submission.answers?.[
+                              getMultiSelectRemediationAnswerKey(act.id)
+                            ];
+                          return isMultiSelectRemediationState(raw) ? raw : null;
+                        })()}
                       />
 
                       {renderTeacherReferenceAndManualEvalPanel()}

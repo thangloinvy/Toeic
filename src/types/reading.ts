@@ -80,9 +80,19 @@ export interface ReadingSectionRecord {
 // Activity Payloads for the 9 Activity Types
 // ----------------------------------------------------------------------------
 
+export interface MultiSelectItem {
+  id: string;
+  text: string;
+  correction?: string;
+  evidence?: string;
+  keywords?: string[];
+}
+
 export interface MultiSelectPayload {
   max_select?: number;
-  items: Array<{ id: string; text: string }>;
+  passage?: string;
+  require_missed_evidence?: boolean;
+  items: MultiSelectItem[];
 }
 
 export interface TrueFalsePayload {
@@ -224,12 +234,38 @@ export interface WritingProjectStudentResponse {
   redo_rewrite?: string;
 }
 
+export type MultiSelectRemediationKind = 'wrong_extra' | 'missed_correct';
+
+export interface MultiSelectRemediationItemSubmission {
+  item_id: string;
+  kind: MultiSelectRemediationKind;
+  correction_text?: string;
+  evidence_text: string;
+  passed: boolean;
+  feedback?: string;
+  checked_at?: string;
+}
+
+export interface MultiSelectRemediationState {
+  items: Record<string, MultiSelectRemediationItemSubmission>;
+  completed: boolean;
+  completed_at?: string;
+  updated_at?: string;
+}
+
+export const MULTI_SELECT_REMEDIATION_PREFIX = '__ms_remediation__';
+
+export function getMultiSelectRemediationAnswerKey(activityId: string): string {
+  return `${MULTI_SELECT_REMEDIATION_PREFIX}${activityId}`;
+}
+
 export type ReadingStudentActivityAnswer =
   | string[]
   | Record<string, boolean>
   | Record<string, string>
   | ShortAnswerStudentResponse
   | WritingProjectStudentResponse
+  | MultiSelectRemediationState
   | undefined;
 
 export interface ReadingQuestionFeedbackEntry {
