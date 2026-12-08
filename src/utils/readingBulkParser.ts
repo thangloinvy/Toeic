@@ -8,6 +8,7 @@ import {
   ReadingActivityType,
   ReadingAnswerKey,
   ReadingGradingMode,
+  MinerUSectionRole,
   ReadingSectionCategory,
   ShortAnswerPayload,
   TextHighlightPayload,
@@ -43,6 +44,7 @@ export interface ParsedReadingSectionDraft {
   is_unlocked: boolean;
   content_markdown?: string | null;
   word_count?: number | null;
+  sectionRole?: MinerUSectionRole;
   activities: ParsedReadingActivityDraft[];
 }
 

@@ -1,10 +1,12 @@
-import { ReadingSectionCategory } from '../types/reading';
+import { MinerUSectionRole, ReadingSectionCategory } from '../types/reading';
 import {
   ParsedReadingActivityDraft,
   ParsedReadingSectionDraft,
   parseReadingBulkInput,
 } from './readingBulkParser';
 import { extractZipEntries } from './zipReader';
+
+export type { MinerUSectionRole };
 
 export type MinerUSplitMode = 'book_structure' | 'markdown_h1' | 'markdown_h1_h2';
 
@@ -37,10 +39,12 @@ export interface MinerUChapterDraft {
   tempId: string;
   title: string;
   category: ReadingSectionCategory;
+  sectionRole?: MinerUSectionRole;
   content_markdown: string;
   word_count: number;
   sort_order: number;
   imageRefs: string[];
+  totalImageCount?: number;
   activities: ParsedReadingActivityDraft[];
   isFrontMatter?: boolean;
   isPrimaryLandmark?: boolean;
@@ -272,21 +276,32 @@ export function extractMarkdownImageRefs(markdown: string): string[] {
   return refs;
 }
 
-export function classifyHeadingCategory(title: string): ReadingSectionCategory {
+export function classifyHeadingCategory(
+  title: string,
+  role?: MinerUSectionRole
+): ReadingSectionCategory {
+  if (role === 'front_matter' || role === 'back_matter' || role === 'intro') {
+    return 'pre_reading';
+  }
+  if (role === 'story') return 'chapter_check';
+  if (role === 'vocabulary') return 'vocabulary';
+  if (role === 'grammar') return 'language';
+  if (role === 'dossier') return 'discussion';
+
   const low = title.toLowerCase();
+  if (/projects?|writing\s+task/.test(low)) return 'project';
   if (
-    /thông\s+tin\s+đầu\s+sách|think\s+ahead|beyond\s+the\s+story|pre-?reading|before\s+reading|introduction|book\s*brief|about\s+the\s+author|people\s+in\s+the\s+story|prologue/.test(
+    /thông\s+tin\s+(?:đầu|cuối)\s+sách|think\s+ahead|beyond\s+the\s+story|pre-?reading|before\s+(?:you\s+)?read(?:ing)?|introduction|book\s*brief|about\s+the\s+author|people\s+in\s+the\s+story|main\s+characters|prologue/.test(
       low
     )
   ) {
     return 'pre_reading';
   }
   if (/vocab|glossary|word\s*list/.test(low)) return 'vocabulary';
-  if (/language|grammar|decode/.test(low)) return 'language';
-  if (/after\s+reading|discuss|talk\s+about|think\s+critically/.test(low)) {
+  if (/language|grammar|decode|syllabus/.test(low)) return 'language';
+  if (/after[\s-]+reading|focus\s+on|dossier|discuss|talk\s+about|think\s+critically/.test(low)) {
     return 'discussion';
   }
-  if (/projects?|writing\s+task/.test(low)) return 'project';
   return 'chapter_check';
 }
 
@@ -294,75 +309,191 @@ function escapeRegexChars(str: string): string {
   return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-export function matchesBookStructureLandmark(
-  cleanTitle: string,
-  customKeywords?: string[]
-): boolean {
-  const t = cleanTitle.replace(/\*\*/g, '').replace(/\s+/g, ' ').trim();
-  if (!t) return false;
+function cleanDisplayTitle(raw: string): string {
+  return String(raw ?? '')
+    .replace(/<[^>]+>/g, '')
+    .replace(/\*\*/g, '')
+    .replace(/([a-z])(Book\s*brief)\b/gi, '$1 — $2')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
 
-  const storyPrefixRe =
-    /^(?:chapter|part|unit|lesson|story|section)\s*(?:\d+|[ivxlcdm]+\b|one|two|three|four|five|six|seven|eight|nine|ten)\b/i;
-  const frontBackRe =
-    /^(?:prologue|epilogue|introduction|book\s*brief|about\s+the\s+author|people\s+in\s+the\s+story)\b/i;
-  const activityRe =
-    /^(?:before\s+reading|while\s+reading|after\s+reading|think\s+ahead|beyond\s+the\s+story|pre-?reading|activities|exercises?|chapter\s+check|tests?|projects?|glossary|word\s*list|focus\s+on\s+vocabulary|focus\s+on\s+language|vocabulary|language|discussion)\b/i;
+function extractChapterKey(title: string): string | null {
+  const m = cleanDisplayTitle(title).match(
+    /^(chapter|part|unit|lesson|story|section)\s+(\d+|[ivxlcdm]+\b|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b/i
+  );
+  if (!m) return null;
+  return `${m[1].toLowerCase()}:${m[2].toLowerCase()}`;
+}
 
-  if (storyPrefixRe.test(t) || frontBackRe.test(t) || activityRe.test(t)) {
+function extractChapterNumberHint(text: string): string | null {
+  const m = String(text ?? '').match(/\bChapter\s+(\d+)\b/i);
+  return m ? m[1] : null;
+}
+
+function isSkillSubRubric(title: string): boolean {
+  return /^(?:reading(?:\s+(?:comprehension|b1|b2|a1|a2|preliminary|pet|ket|flyers|movers|starters).*)?|vocabulary|grammar|writing|speaking(?:\s+and\s+writing)?|listening|use\s+of\s+english)$/i.test(
+    cleanDisplayTitle(title)
+  );
+}
+
+function isNumberedExerciseOne(title: string): boolean {
+  return /^1[a-z]?\s+(?:complete|choose|decide|match|put|write|answer|read|tick|check|circle|underline|fill|how\s+much|what|who|where|when|why|discuss|listen|look)\b/i.test(
+    cleanDisplayTitle(title)
+  );
+}
+
+function isExerciseSubPrompt(title: string): boolean {
+  const t = cleanDisplayTitle(title);
+  if (/^\d+[a-z]?(?:[.):\s]|$)/i.test(t) || /^[A-D][.):]\s+/i.test(t)) {
     return true;
   }
+  if (/[?]$/.test(t)) return true;
+  return /^(?:complete|choose|decide|match|put|write|answer|read|tick|check|circle|underline|fill|discuss)\b/i.test(
+    t
+  );
+}
 
-  // Hỗ trợ tiêu đề ghép dính do OCR từ MinerU như "Robin HoodBook brief"
+function isFrontMatterLegendHeading(title: string): boolean {
+  return /^(?:in\s+this\s+reader|about\s+this\s+(?:book|reader)|how\s+to\s+use|contents|table\s+of\s+contents)$/i.test(
+    cleanDisplayTitle(title).replace(/:$/, '')
+  );
+}
+
+function isSubstantialIntroHeading(title: string): boolean {
+  const t = cleanDisplayTitle(title);
+  return (
+    /^(?:book\s*brief|about\s+the\s+author|people\s+in\s+the\s+story|main\s+characters|characters|introduction|prologue)$/i.test(
+      t
+    ) ||
+    (t.length <= 80 &&
+      /(?:\bbook\s*brief\s*$|about\s+the\s+author|people\s+in\s+the\s+story)/i.test(t))
+  );
+}
+
+function isStoryChapterHeading(title: string): boolean {
+  const t = cleanDisplayTitle(title);
+  return (
+    /^(?:chapter|part|unit|lesson|story|section)\s+(?:\d+|[ivxlcdm]+\b|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b/i.test(
+      t
+    ) || /^(?:prologue|epilogue)\b/i.test(t)
+  );
+}
+
+function isExplicitActivityHeading(title: string): {
+  matched: boolean;
+  role: MinerUSectionRole;
+  category: ReadingSectionCategory;
+} | null {
+  const t = cleanDisplayTitle(title).replace(/:$/, '');
   if (
-    t.length <= 80 &&
-    /(?:book\s*brief\s*$|about\s+the\s+author|people\s+in\s+the\s+story|before\s+reading|while\s+reading|after\s+reading|chapter\s+check|think\s+ahead|beyond\s+the\s+story)/i.test(
+    /^(?:before\s+(?:you\s+)?read(?:ing)?|think\s+ahead|beyond\s+the\s+story|pre-?reading)$/i.test(
       t
     )
   ) {
-    return true;
+    return { matched: true, role: 'activity', category: 'pre_reading' };
   }
+  if (
+    /^(?:while[\s-]+reading|activities|exercises?|chapter\s+check|test\s+yourself|exit\s+test|final\s+test|review\s+test)$/i.test(
+      t
+    )
+  ) {
+    return { matched: true, role: 'activity', category: 'chapter_check' };
+  }
+  if (/^(?:after[\s-]+reading(?:\s+activities)?|discussion)$/i.test(t)) {
+    return { matched: true, role: 'activity', category: 'discussion' };
+  }
+  if (/^(?:focus\s+on\b.*|dossier\b.*)$/i.test(t)) {
+    return { matched: true, role: 'dossier', category: 'discussion' };
+  }
+  if (/^projects?\b/i.test(t)) {
+    return { matched: true, role: 'activity', category: 'project' };
+  }
+  if (/^(?:glossary|word\s*list|key\s+vocabulary)$/i.test(t)) {
+    return { matched: true, role: 'vocabulary', category: 'vocabulary' };
+  }
+  if (/^(?:syllabus|grammar\s+and\s+structures)$/i.test(t)) {
+    return { matched: true, role: 'grammar', category: 'language' };
+  }
+  return null;
+}
 
-  if (customKeywords && customKeywords.length > 0) {
-    for (const kw of customKeywords) {
-      const cleanKw = kw.trim();
-      if (!cleanKw) continue;
-      if (new RegExp(escapeRegexChars(cleanKw), 'i').test(t)) {
-        return true;
-      }
+function isCatalogueHeading(title: string): boolean {
+  return /^(?:teen\s+readers|stage\s+\d+|level\s+\d+|other\s+titles|also\s+available|graded\s+readers\s+series)$/i.test(
+    cleanDisplayTitle(title)
+  );
+}
+
+function matchesCustomKeywords(cleanTitle: string, customKeywords?: string[]): boolean {
+  if (!customKeywords || customKeywords.length === 0) return false;
+  for (const kw of customKeywords) {
+    const cleanKw = kw.trim();
+    if (!cleanKw) continue;
+    if (new RegExp(escapeRegexChars(cleanKw), 'i').test(cleanTitle)) {
+      return true;
     }
   }
   return false;
 }
 
+export function matchesBookStructureLandmark(
+  cleanTitle: string,
+  customKeywords?: string[]
+): boolean {
+  const t = cleanDisplayTitle(cleanTitle);
+  if (!t) return false;
+  if (
+    isStoryChapterHeading(t) ||
+    isSubstantialIntroHeading(t) ||
+    Boolean(isExplicitActivityHeading(t))
+  ) {
+    return true;
+  }
+  return matchesCustomKeywords(t, customKeywords);
+}
+
+interface RawHeadingNode {
+  rawHeadingLine: string | null;
+  rawTitle: string;
+  cleanTitle: string;
+  level: number;
+  isMarkdownHeading: boolean;
+  bodyLines: string[];
+  ownWords: number;
+  ownImages: number;
+}
+
 function detectMarkdownHeadingCandidate(
   line: string
-): { title: string; level: number; isMarkdownHeading: boolean } | null {
+): { rawTitle: string; cleanTitle: string; level: number; isMarkdownHeading: boolean } | null {
   const trimmed = line.trim();
   if (!trimmed) return null;
 
   const mdMatch = trimmed.match(/^(#{1,3})\s+(.+)$/);
   if (mdMatch) {
     const level = mdMatch[1].length;
-    const title = mdMatch[2].replace(/\*\*/g, '').replace(/\s+/g, ' ').trim();
-    if (!title) return null;
-    return { title, level, isMarkdownHeading: true };
+    const rawTitle = mdMatch[2].replace(/\*\*/g, '').replace(/\s+/g, ' ').trim();
+    const cleanTitle = cleanDisplayTitle(rawTitle);
+    if (!cleanTitle) return null;
+    return { rawTitle, cleanTitle, level, isMarkdownHeading: true };
   }
 
   const plainLandmark = trimmed.match(
-    /^(?:\*\*)?((?:CHAPTER|PART|UNIT|LESSON|STORY|SECTION)\s+(?:\d+|[ivxlcdm]+|one|two|three|four|five|six|seven|eight|nine|ten)(?:[:.\-\s]+.*)?|(?:Before Reading|While Reading|After Reading|Activities|Exercises?|Chapter Check|Glossary|Word\s*list|Prologue|Epilogue|Introduction|Book\s*brief|About the author|People in the story|Think Ahead|Beyond the Story|Focus on Vocabulary|Focus on Language|Discussion|Projects?|Tests?))(?:\*\*)?$/i
+    /^(?:\*\*)?((?:CHAPTER|PART|UNIT|LESSON|STORY|SECTION)\s+(?:\d+|[ivxlcdm]+|one|two|three|four|five|six|seven|eight|nine|ten)(?:[:.\-\s]+.*)?|(?:Before\s+(?:you\s+)?read(?:ing)?|While[\s-]+Reading|After[\s-]+Reading(?:\s+activities)?|Activities|Exercises?|Chapter Check|Glossary|Word\s*list|Prologue|Epilogue|Introduction|Main\s+Characters|Book\s*brief|About the author|People in the story|Think Ahead|Beyond the Story|Focus on Vocabulary|Focus on Language|Focus on\.\.\..*|Discussion|Projects?|Test\s+Yourself|Exit\s+Test))(?:\*\*)?$/i
   );
   if (plainLandmark) {
-    const title = plainLandmark[1].replace(/\*\*/g, '').replace(/\s+/g, ' ').trim();
+    const rawTitle = plainLandmark[1].replace(/\*\*/g, '').replace(/\s+/g, ' ').trim();
+    const cleanTitle = cleanDisplayTitle(rawTitle);
     // Không tách nhầm câu lệnh đề bài in đậm (vd: "**CHAPTER 1 Are the sentences true or false?**") thành chương mới
     if (
-      /[?]$/.test(title) ||
+      /[?]$/.test(cleanTitle) ||
       /\b(?:are the sentences|true or false|complete the|choose the|check the|match the|put .* order|answer these questions|read & research)\b/i.test(
-        title
+        cleanTitle
       )
     ) {
       return null;
     }
-    return { title, level: 2, isMarkdownHeading: false };
+    return { rawTitle, cleanTitle, level: 2, isMarkdownHeading: false };
   }
 
   return null;
@@ -371,6 +502,7 @@ function detectMarkdownHeadingCandidate(
 function normalizeHeadingForCompare(raw: string): string {
   return String(raw ?? '')
     .replace(/^#{1,6}\s+/, '')
+    .replace(/<[^>]+>/g, '')
     .replace(/[*_`~]/g, '')
     .replace(/[:.\-–—]+$/g, '')
     .replace(/\s+/g, ' ')
@@ -378,9 +510,14 @@ function normalizeHeadingForCompare(raw: string): string {
     .toLowerCase();
 }
 
-function stripDuplicateTitleLine(title: string, lines: string[]): string[] {
+function stripDuplicateTitleLine(
+  title: string,
+  lines: string[],
+  altRawTitle?: string
+): string[] {
   const normTitle = normalizeHeadingForCompare(title);
-  if (!normTitle) return lines;
+  const normAlt = altRawTitle ? normalizeHeadingForCompare(altRawTitle) : '';
+  if (!normTitle && !normAlt) return lines;
 
   const next = [...lines];
   while (next.length > 0 && !next[0].trim()) {
@@ -389,7 +526,11 @@ function stripDuplicateTitleLine(title: string, lines: string[]): string[] {
   if (next.length === 0) return [];
 
   const firstNorm = normalizeHeadingForCompare(next[0]);
-  if (firstNorm === normTitle) {
+  if (
+    firstNorm === normTitle ||
+    (normAlt && firstNorm === normAlt) ||
+    firstNorm.replace(/\s*—\s*/g, '') === normTitle.replace(/\s*—\s*/g, '')
+  ) {
     next.shift();
     while (next.length > 0 && !next[0].trim()) {
       next.shift();
@@ -403,7 +544,7 @@ function extractEmbeddedActivities(
   bookTitleHint: string
 ): ParsedReadingActivityDraft[] {
   if (
-    !/(?:true or false|check.*sentences|complete the sentences|match|put .* order|read & research|questions)/i.test(
+    !/(?:true or false|check.*sentences|complete the sentences|complete the text|match|put .* order|read & research|questions|choose a, b|decide if the sentences)/i.test(
       bodyMd
     )
   ) {
@@ -461,15 +602,92 @@ export function mergeSelectedReadingSections(
   }));
 }
 
-interface RawSplitChunk {
+interface BuiltSectionChunk {
   title: string;
+  altRawTitle?: string;
+  category: ReadingSectionCategory;
+  sectionRole: MinerUSectionRole;
+  chapterKey?: string | null;
   lines: string[];
   isFrontMatter: boolean;
   isPrimaryLandmark: boolean;
 }
 
+function formatInlineSubheadingLines(node: RawHeadingNode): string[] {
+  const out: string[] = [];
+  if (node.cleanTitle) {
+    out.push(`### ${node.cleanTitle}`);
+  }
+  if (node.bodyLines.length > 0) {
+    out.push(...node.bodyLines);
+  }
+  return out;
+}
+
+function tokenizeMarkdownHeadingNodes(markdown: string): RawHeadingNode[] {
+  const lines = markdown.split('\n');
+  const nodes: RawHeadingNode[] = [];
+  let cur: RawHeadingNode = {
+    rawHeadingLine: null,
+    rawTitle: '',
+    cleanTitle: '',
+    level: 0,
+    isMarkdownHeading: false,
+    bodyLines: [],
+    ownWords: 0,
+    ownImages: 0,
+  };
+
+  for (const line of lines) {
+    const h = detectMarkdownHeadingCandidate(line);
+    if (h) {
+      // Nếu dòng heading tiếp theo lặp lại y hệt heading vừa mở (body đang rỗng), gộp luôn tránh tạo node rỗng
+      if (
+        cur.rawHeadingLine !== null &&
+        cur.bodyLines.every((l) => !l.trim()) &&
+        normalizeHeadingForCompare(cur.cleanTitle) === normalizeHeadingForCompare(h.cleanTitle)
+      ) {
+        continue;
+      }
+      if (cur.rawHeadingLine !== null || cur.bodyLines.some((l) => l.trim().length > 0)) {
+        const bodyJoined = cur.bodyLines.join('\n');
+        cur.ownWords = countMarkdownWords(bodyJoined);
+        cur.ownImages = (bodyJoined.match(/!\[[^\]]*\]\([^)]+\)/g) ?? []).length;
+        nodes.push(cur);
+      }
+      cur = {
+        rawHeadingLine: line,
+        rawTitle: h.rawTitle,
+        cleanTitle: h.cleanTitle,
+        level: h.level,
+        isMarkdownHeading: h.isMarkdownHeading,
+        bodyLines: [],
+        ownWords: 0,
+        ownImages: 0,
+      };
+    } else {
+      cur.bodyLines.push(line);
+    }
+  }
+
+  if (cur.rawHeadingLine !== null || cur.bodyLines.some((l) => l.trim().length > 0)) {
+    const bodyJoined = cur.bodyLines.join('\n');
+    cur.ownWords = countMarkdownWords(bodyJoined);
+    cur.ownImages = (bodyJoined.match(/!\[[^\]]*\]\([^)]+\)/g) ?? []).length;
+    nodes.push(cur);
+  }
+
+  return nodes;
+}
+
 /**
- * Bóc tách Markdown MinerU thành từng Chương truyện đọc + trích xuất bài tập nhúng + word_count.
+ * Pipeline Two-Pass thuần (deterministic, không phụ thuộc UI):
+ * - Pass 1: Phân loại ngữ cảnh từng heading (`front_matter`, `intro`, `story`, `activity`, `dossier`, `vocabulary`, `grammar`, `back_matter`)
+ *   + sửa lỗi tách giữa chương do running header (`## Chapter 1`)
+ *   + gom tiêu đề 2 dòng (`## Chapter 1` + `## Title`)
+ *   + giữ toàn bộ tiểu mục bài tập/kỹ năng/chú thích bên trong mục cha
+ *   + chuyển tiếp tự động sang khối `Activities` khi gặp `Reading ...` + `1 Complete ...`.
+ * - Pass 2: Xóa lặp dòng tiêu đề ở đầu thân bài, tự gộp mảnh ngắn (< threshold), tính `word_count` & gắn `category` chuẩn xác.
  */
 export function parseMinerUMarkdownToChapters(
   markdown: string,
@@ -488,115 +706,514 @@ export function parseMinerUMarkdownToChapters(
   const shortThreshold = Math.max(1, options?.shortSectionWordThreshold ?? 50);
   const groupFrontMatter = options?.groupFrontMatter !== false;
 
-  const lines = normalized.split('\n');
-  let detectedBookTitle = '';
+  const nodes = tokenizeMarkdownHeadingNodes(normalized);
 
-  // Quét trước xem có ít nhất 1 mốc cấu trúc chuẩn hay không
-  const hasAnyLandmark = lines.some((line) => {
-    const h = detectMarkdownHeadingCandidate(line);
-    return h ? matchesBookStructureLandmark(h.title, customKeywords) : false;
-  });
+  // Chế độ dự phòng (Theo tiêu đề # / Theo tiêu đề # và ##) cho tài liệu phi chuẩn
+  if (splitMode !== 'book_structure') {
+    let detectedBookTitle = '';
+    const fallbackChunks: BuiltSectionChunk[] = [];
+    let frontLines: string[] = [];
+    let current: BuiltSectionChunk | null = null;
+    let seenFirst = false;
 
-  const rawChunks: RawSplitChunk[] = [];
-  let frontMatterLines: string[] = [];
-  let seenFirstSplit = false;
-  let currentChunk: RawSplitChunk | null = null;
+    for (let i = 0; i < nodes.length; i += 1) {
+      const node = nodes[i];
+      if (!node.rawHeadingLine) {
+        if (!current) frontLines.push(...node.bodyLines);
+        else current.lines.push(...node.bodyLines);
+        continue;
+      }
 
-  for (let i = 0; i < lines.length; i += 1) {
-    const line = lines[i];
-    const heading = detectMarkdownHeadingCandidate(line);
+      const customHit = matchesCustomKeywords(node.cleanTitle, customKeywords);
+      const isStdLandmark = matchesBookStructureLandmark(node.cleanTitle, customKeywords);
 
-    if (heading) {
-      const isLandmark = matchesBookStructureLandmark(heading.title, customKeywords);
-
-      // Lấy H1 đầu tiên làm tên sách nếu chưa có chunk nào (trừ khi H1 là tên Chapter/Part rõ ràng)
       if (
-        heading.level === 1 &&
+        node.level === 1 &&
         !detectedBookTitle &&
-        !isLandmark &&
-        !seenFirstSplit &&
-        frontMatterLines.every((l) => !l.trim())
+        !isStdLandmark &&
+        !seenFirst &&
+        frontLines.every((l) => !l.trim())
       ) {
-        detectedBookTitle = heading.title;
+        detectedBookTitle = node.cleanTitle;
+        if (node.bodyLines.some((l) => l.trim())) {
+          frontLines.push(...node.bodyLines);
+        }
         continue;
       }
 
       const shouldSplit =
-        splitMode === 'book_structure'
-          ? isLandmark
-          : splitMode === 'markdown_h1'
-            ? (heading.isMarkdownHeading && heading.level === 1) || isLandmark
-            : (heading.isMarkdownHeading && heading.level <= 2) || isLandmark;
+        splitMode === 'markdown_h1'
+          ? (node.isMarkdownHeading && node.level === 1) || isStdLandmark || customHit
+          : (node.isMarkdownHeading && node.level <= 2) || isStdLandmark || customHit;
 
       if (shouldSplit) {
-        seenFirstSplit = true;
-        if (frontMatterLines.length > 0) {
-          const fmBody = frontMatterLines.join('\n').trim();
-          if (fmBody) {
-            rawChunks.push({
+        seenFirst = true;
+        if (frontLines.some((l) => l.trim())) {
+          const fmJoined = frontLines.join('\n').trim();
+          if (countMarkdownWords(fmJoined) >= 15) {
+            fallbackChunks.push({
               title: groupFrontMatter ? 'Thông tin đầu sách' : 'Phần mở đầu',
-              lines: [...frontMatterLines],
-              isFrontMatter: groupFrontMatter && hasAnyLandmark,
+              category: 'pre_reading',
+              sectionRole: 'front_matter',
+              lines: [...frontLines],
+              isFrontMatter: groupFrontMatter,
               isPrimaryLandmark: false,
             });
           }
-          frontMatterLines = [];
+          frontLines = [];
         }
-        if (currentChunk) {
-          rawChunks.push(currentChunk);
-        }
-        currentChunk = {
-          title: heading.title,
-          lines: [line],
+        if (current) fallbackChunks.push(current);
+        current = {
+          title: node.cleanTitle,
+          altRawTitle: node.rawTitle,
+          category: classifyHeadingCategory(node.cleanTitle),
+          sectionRole: isStoryChapterHeading(node.cleanTitle)
+            ? 'story'
+            : isExplicitActivityHeading(node.cleanTitle)?.role ?? 'story',
+          lines: [...node.bodyLines],
           isFrontMatter: false,
-          isPrimaryLandmark: isLandmark,
+          isPrimaryLandmark: isStdLandmark || customHit,
+        };
+      } else if (!current) {
+        frontLines.push(...formatInlineSubheadingLines(node));
+      } else {
+        current.lines.push('', ...formatInlineSubheadingLines(node));
+      }
+    }
+
+    if (frontLines.some((l) => l.trim())) {
+      const fmJoined = frontLines.join('\n').trim();
+      if (countMarkdownWords(fmJoined) >= 15 || fallbackChunks.length === 0) {
+        fallbackChunks.unshift({
+          title: groupFrontMatter ? 'Thông tin đầu sách' : 'Phần mở đầu',
+          category: 'pre_reading',
+          sectionRole: 'front_matter',
+          lines: frontLines,
+          isFrontMatter: groupFrontMatter,
+          isPrimaryLandmark: false,
+        });
+      }
+    }
+    if (current) fallbackChunks.push(current);
+
+    return finalizeMinerUChapters(
+      fallbackChunks,
+      detectedBookTitle,
+      options,
+      autoMergeShortSections,
+      shortThreshold,
+      false
+    );
+  }
+
+  // ============================================================================
+  // PASS 1: CHẾ ĐỘ MẶC ĐỊNH — TÁCH THEO CẤU TRÚC SÁCH CHUẨN (TWO-PASS)
+  // ============================================================================
+  let detectedBookTitle = '';
+  const mainSections: BuiltSectionChunk[] = [];
+  const frontMatterLines: string[] = [];
+  const backMatterLines: string[] = [];
+  let inFrontMatterLegend = false;
+  let inBackMatterCatalogue = false;
+  let seenMainContent = false;
+  let lastStoryChapterNum: string | null = null;
+  let current: BuiltSectionChunk | null = null;
+
+  const pushToCurrentOrFront = (extraLines: string[]) => {
+    if (current) {
+      current.lines.push('', ...extraLines);
+    } else {
+      frontMatterLines.push(...extraLines);
+    }
+  };
+
+  for (let i = 0; i < nodes.length; i += 1) {
+    const node = nodes[i];
+
+    // Nội dung trước heading đầu tiên
+    if (!node.rawHeadingLine) {
+      if (node.bodyLines.some((l) => l.trim())) {
+        pushToCurrentOrFront(node.bodyLines);
+      }
+      continue;
+    }
+
+    const title = node.cleanTitle;
+    const customHit = matchesCustomKeywords(title, customKeywords);
+
+    // 1) H1 đầu tiên không phải Chapter/Activities -> Tên Sách (+ gom phần text bìa vào frontMatterLines)
+    if (
+      i === 0 &&
+      node.level === 1 &&
+      !isStoryChapterHeading(title) &&
+      !isExplicitActivityHeading(title) &&
+      !customHit
+    ) {
+      detectedBookTitle = title;
+      if (node.bodyLines.some((l) => l.trim())) {
+        frontMatterLines.push(...node.bodyLines);
+      }
+      continue;
+    }
+
+    // 2) Đã vào mục lục NXB cuối sách -> gom toàn bộ Stage 1/2/3 vào backMatterLines
+    if (inBackMatterCatalogue || (seenMainContent && isCatalogueHeading(title))) {
+      inBackMatterCatalogue = true;
+      backMatterLines.push('', ...formatInlineSubheadingLines(node));
+      continue;
+    }
+
+    // 3) Khối Legend / Contents ở đầu sách (khi chưa vào truyện hoặc bài tập chính)
+    if (!seenMainContent) {
+      if (isFrontMatterLegendHeading(title)) {
+        inFrontMatterLegend = true;
+        if (current) {
+          mainSections.push(current);
+          current = null;
+        }
+        frontMatterLines.push('', `### ${title}`, ...node.bodyLines);
+        continue;
+      }
+
+      if (isSubstantialIntroHeading(title) && (node.ownWords >= 15 || node.ownImages > 0)) {
+        inFrontMatterLegend = false;
+        if (current) {
+          mainSections.push(current);
+        }
+        current = {
+          title,
+          altRawTitle: node.rawTitle,
+          category: 'pre_reading',
+          sectionRole: 'intro',
+          lines: [...node.bodyLines],
+          isFrontMatter: false,
+          isPrimaryLandmark: true,
+        };
+        continue;
+      }
+
+      // Tiêu đề trùng tên sách hoặc mục lục hướng dẫn biểu tượng ngắn (< 45 từ)
+      const isTinyLegendSubitem =
+        !isStoryChapterHeading(title) &&
+        !isExplicitActivityHeading(title)?.matched &&
+        !customHit &&
+        (inFrontMatterLegend ||
+          node.ownWords < 45 ||
+          normalizeHeadingForCompare(title) === normalizeHeadingForCompare(detectedBookTitle));
+
+      const isFakeLegendGlossary =
+        inFrontMatterLegend && /^(?:glossary|word\s*list|vocabulary)$/i.test(title) && node.ownWords < 20;
+
+      if (isFakeLegendGlossary || (isTinyLegendSubitem && !/^before\s+(?:you\s+)?read/i.test(title))) {
+        frontMatterLines.push('', `### ${title}`, ...node.bodyLines);
+        continue;
+      }
+    }
+
+    // 4) Sửa lỗi Running Page Header giữa chương truyện (vd: `## Chapter 1` lặp lại ở đầu trang mới)
+    const chKey = extractChapterKey(title);
+    if (chKey && current && current.chapterKey === chKey && current.sectionRole === 'story') {
+      const firstBodyText = node.bodyLines.find((l) => l.trim() && !l.trim().startsWith('!['))?.trim() ?? '';
+      const startsLowercase = /^[a-z]/.test(firstBodyText);
+      const isBareSameHeader =
+        normalizeHeadingForCompare(title) === normalizeHeadingForCompare(chKey.replace(':', ' ')) ||
+        node.ownWords === 0 ||
+        startsLowercase;
+      if (isBareSameHeader) {
+        current.lines.push('', ...node.bodyLines);
+        continue;
+      }
+    }
+
+    // 5) Chương truyện (`STORY_CHAPTER`)
+    const isNumberedProseChapter =
+      !customHit &&
+      !isStoryChapterHeading(title) &&
+      !isExerciseSubPrompt(title) &&
+      /^\d+[\.\):]?\s+[A-Z].+/.test(title) &&
+      node.ownWords >= 80 &&
+      (!current || current.sectionRole === 'story' || current.sectionRole === 'intro');
+
+    if (isStoryChapterHeading(title) || isNumberedProseChapter) {
+      seenMainContent = true;
+      inFrontMatterLegend = false;
+      if (current) mainSections.push(current);
+
+      let mergedTitle = title;
+      let mergedLines = [...node.bodyLines];
+      let altRaw = node.rawTitle;
+      const chapNum = extractChapterNumberHint(title);
+      if (chapNum) lastStoryChapterNum = chapNum;
+
+      // Gộp tiêu đề chương 2 dòng (`## Chapter 1` (0w) + `## Robin Hood and Will Scarlett`)
+      const nextNode = nodes[i + 1];
+      if (
+        nextNode &&
+        nextNode.rawHeadingLine &&
+        node.ownWords === 0 &&
+        node.ownImages === 0 &&
+        !isStoryChapterHeading(nextNode.cleanTitle) &&
+        !isExplicitActivityHeading(nextNode.cleanTitle) &&
+        !isSkillSubRubric(nextNode.cleanTitle) &&
+        !isExerciseSubPrompt(nextNode.cleanTitle)
+      ) {
+        mergedTitle = `${title}: ${nextNode.cleanTitle}`;
+        altRaw = nextNode.rawTitle;
+        mergedLines = [...nextNode.bodyLines];
+        i += 1;
+      }
+
+      current = {
+        title: mergedTitle,
+        altRawTitle: altRaw,
+        category: 'chapter_check',
+        sectionRole: 'story',
+        chapterKey: chKey,
+        lines: mergedLines,
+        isFrontMatter: false,
+        isPrimaryLandmark: true,
+      };
+      continue;
+    }
+
+    // 6) Các khối Bài tập / Từ vựng / Dossier / Syllabus tường minh (`ACTIVITY_SECTION`)
+    const explicitAct = isExplicitActivityHeading(title);
+    if (explicitAct) {
+      // Nếu `## Glossary` ngắn (< 15 từ) không có định nghĩa -> coi như inline
+      if (
+        explicitAct.role === 'vocabulary' &&
+        node.ownWords < 15 &&
+        !node.bodyLines.some((l) => /:/.test(l))
+      ) {
+        pushToCurrentOrFront(formatInlineSubheadingLines(node));
+        continue;
+      }
+      // Mid-book teaser "Before-reading Activity" (< 20w heading inside an existing activity) -> giữ làm tiểu mục
+      if (
+        /^before-?reading\s+activity$/i.test(title) &&
+        current &&
+        current.sectionRole === 'activity'
+      ) {
+        pushToCurrentOrFront(formatInlineSubheadingLines(node));
+        continue;
+      }
+
+      seenMainContent = true;
+      inFrontMatterLegend = false;
+      if (current) mainSections.push(current);
+
+      current = {
+        title,
+        altRawTitle: node.rawTitle,
+        category: explicitAct.category,
+        sectionRole: explicitAct.role,
+        chapterKey: null,
+        lines: [...node.bodyLines],
+        isFrontMatter: false,
+        isPrimaryLandmark: true,
+      };
+      continue;
+    }
+
+    // 7) Chuyển tiếp ngầm định sang khối Activities sau chương truyện (vd: `## Reading B1 Preliminary` -> `## 1 Complete the text about Chapter N...`)
+    if (
+      seenMainContent &&
+      isSkillSubRubric(title) &&
+      node.ownWords <= 10 &&
+      i + 1 < nodes.length &&
+      isNumberedExerciseOne(nodes[i + 1].cleanTitle)
+    ) {
+      const nextExTitle = nodes[i + 1].cleanTitle;
+      const explicitChapNum = extractChapterNumberHint(nextExTitle);
+      const nextExChapKey = explicitChapNum ? `chapter:${explicitChapNum}` : null;
+      const shouldStartActivityBlock =
+        !current ||
+        current.sectionRole !== 'activity' ||
+        (nextExChapKey !== null &&
+          current.chapterKey !== null &&
+          nextExChapKey !== current.chapterKey);
+
+      if (shouldStartActivityBlock) {
+        if (current) mainSections.push(current);
+        const displayChapNum = explicitChapNum ?? lastStoryChapterNum;
+        const blockTitle = displayChapNum
+          ? `Activities — Chapter ${displayChapNum}`
+          : 'Activities';
+        current = {
+          title: blockTitle,
+          category: 'chapter_check',
+          sectionRole: 'activity',
+          chapterKey: nextExChapKey ?? (displayChapNum ? `chapter:${displayChapNum}` : null),
+          lines: [...formatInlineSubheadingLines(node)],
+          isFrontMatter: false,
+          isPrimaryLandmark: true,
         };
         continue;
       }
     }
 
-    if (!currentChunk) {
-      if (groupFrontMatter && (splitMode !== 'book_structure' || hasAnyLandmark)) {
-        frontMatterLines.push(line);
-      } else if (!hasAnyLandmark && splitMode === 'book_structure') {
-        currentChunk = {
-          title:
-            detectedBookTitle ||
-            options?.fallbackTitle?.trim() ||
-            'Nội dung chính',
-          lines: [line],
-          isFrontMatter: false,
-          isPrimaryLandmark: false,
-        };
-      } else {
-        frontMatterLines.push(line);
+    // 8) Bài đọc mở rộng / Dossier dùng thẻ `#` (H1) ở thân/cuối sách (kèm các `##` mục con bên trong)
+    // Cho phép tiêu đề Dossier dạng câu hỏi (vd: "# Robin Hood - Legend or Reality?") miễn không phải câu hỏi đánh số bài tập
+    const looksLikeH1ExerciseQuestion =
+      /^\d+[.):]?\s/.test(title) ||
+      /^(?:complete|choose|decide|match|put|write|answer|read|tick|check|discuss)\b/i.test(
+        title
+      ) ||
+      (/^(?:how|what|why|when|where|who|which|did|do|does|are|is|were|was|can|could|would)\b/i.test(
+        title
+      ) &&
+        /[?]$/.test(title));
+    if (
+      seenMainContent &&
+      node.isMarkdownHeading &&
+      node.level === 1 &&
+      !looksLikeH1ExerciseQuestion &&
+      normalizeHeadingForCompare(title) !== normalizeHeadingForCompare(detectedBookTitle)
+    ) {
+      // Tính tổng số từ từ H1 này tới H1 hoặc Landmark tiếp theo
+      let lookWords = node.ownWords;
+      for (let j = i + 1; j < nodes.length; j += 1) {
+        const sub = nodes[j];
+        if (
+          (sub.isMarkdownHeading && sub.level === 1) ||
+          isStoryChapterHeading(sub.cleanTitle) ||
+          isExplicitActivityHeading(sub.cleanTitle) ||
+          isCatalogueHeading(sub.cleanTitle)
+        ) {
+          break;
+        }
+        lookWords += sub.ownWords;
       }
+      if (lookWords >= 50) {
+        if (current) mainSections.push(current);
+        current = {
+          title,
+          altRawTitle: node.rawTitle,
+          category: 'discussion',
+          sectionRole: 'dossier',
+          chapterKey: null,
+          lines: [...node.bodyLines],
+          isFrontMatter: false,
+          isPrimaryLandmark: true,
+        };
+        continue;
+      }
+    }
+
+    // 9) Từ khóa tách tùy chỉnh do giáo viên nhập thêm
+    if (customHit) {
+      seenMainContent = true;
+      inFrontMatterLegend = false;
+      if (current) mainSections.push(current);
+      current = {
+        title,
+        altRawTitle: node.rawTitle,
+        category: classifyHeadingCategory(title),
+        sectionRole: 'story',
+        lines: [...node.bodyLines],
+        isFrontMatter: false,
+        isPrimaryLandmark: true,
+      };
+      continue;
+    }
+
+    // 10) INLINE_SUBHEADING — giữ nguyên bên trong section hiện tại (tuyệt đối không cắt vụn!)
+    if (!seenMainContent && !current) {
+      frontMatterLines.push('', ...formatInlineSubheadingLines(node));
+    } else if (!current) {
+      current = {
+        title: detectedBookTitle || options?.fallbackTitle?.trim() || 'Nội dung chính',
+        category: 'chapter_check',
+        sectionRole: 'story',
+        lines: [...formatInlineSubheadingLines(node)],
+        isFrontMatter: false,
+        isPrimaryLandmark: false,
+      };
     } else {
-      currentChunk.lines.push(line);
+      current.lines.push('', ...formatInlineSubheadingLines(node));
     }
   }
 
-  if (frontMatterLines.length > 0 && frontMatterLines.join('\n').trim()) {
-    rawChunks.push({
-      title:
-        !hasAnyLandmark && splitMode === 'book_structure'
-          ? detectedBookTitle || options?.fallbackTitle?.trim() || 'Nội dung chính'
-          : groupFrontMatter
-            ? 'Thông tin đầu sách'
-            : 'Phần mở đầu',
+  if (current) {
+    mainSections.push(current);
+  }
+
+  // Tổng hợp đầu sách (cover / credits / icon legend / contents) thành TỐI ĐA 1 mục `Thông tin đầu sách` (>= 15 từ)
+  const builtChunks: BuiltSectionChunk[] = [];
+  const fmText = frontMatterLines.join('\n').trim();
+  const fmWords = countMarkdownWords(fmText);
+  if (groupFrontMatter && mainSections.length > 0) {
+    if (fmWords >= 15) {
+      builtChunks.push({
+        title: 'Thông tin đầu sách',
+        category: 'pre_reading',
+        sectionRole: 'front_matter',
+        lines: frontMatterLines,
+        isFrontMatter: true,
+        isPrimaryLandmark: false,
+      });
+    }
+  } else if (!groupFrontMatter && fmWords >= 15) {
+    builtChunks.push({
+      title: 'Thông tin đầu sách',
+      category: 'pre_reading',
+      sectionRole: 'front_matter',
       lines: frontMatterLines,
-      isFrontMatter: groupFrontMatter && hasAnyLandmark,
+      isFrontMatter: true,
+      isPrimaryLandmark: false,
+    });
+  } else if (mainSections.length === 0 && fmText) {
+    builtChunks.push({
+      title: detectedBookTitle || options?.fallbackTitle?.trim() || 'Nội dung chính',
+      category: 'chapter_check',
+      sectionRole: 'story',
+      lines: frontMatterLines,
+      isFrontMatter: false,
       isPrimaryLandmark: false,
     });
   }
-  if (currentChunk) {
-    rawChunks.push(currentChunk);
+
+  builtChunks.push(...mainSections);
+
+  const bmText = backMatterLines.join('\n').trim();
+  if (bmText && countMarkdownWords(bmText) >= 15) {
+    builtChunks.push({
+      title: 'Thông tin cuối sách (Danh mục NXB)',
+      category: 'pre_reading',
+      sectionRole: 'back_matter',
+      lines: backMatterLines,
+      isFrontMatter: true,
+      isPrimaryLandmark: false,
+    });
   }
 
-  // Bước chuẩn hóa từng chunk & xóa lặp dòng tiêu đề ở đầu thân bài
+  const noLandmarks = mainSections.every((s) => !s.isPrimaryLandmark);
+  return finalizeMinerUChapters(
+    builtChunks,
+    detectedBookTitle,
+    options,
+    autoMergeShortSections,
+    shortThreshold,
+    noLandmarks
+  );
+}
+
+function finalizeMinerUChapters(
+  rawChunks: BuiltSectionChunk[],
+  detectedBookTitle: string,
+  options: MinerUParseOptions | undefined,
+  autoMergeShortSections: boolean,
+  shortThreshold: number,
+  noStandardLandmarksFound: boolean
+): ParsedMinerUBookResult {
+  // Pass 2A: Xóa dòng tiêu đề bị lặp ở đầu nội dung & bỏ chunk rỗng
   let normalizedChunks = rawChunks
-    .map((chunk): RawSplitChunk | null => {
-      const cleanedLines = stripDuplicateTitleLine(chunk.title, chunk.lines);
+    .map((chunk): BuiltSectionChunk | null => {
+      const cleanedLines = stripDuplicateTitleLine(
+        chunk.title,
+        chunk.lines,
+        chunk.altRawTitle
+      );
       const bodyStr = cleanedLines.join('\n').trim();
       if (!bodyStr) return null;
       return {
@@ -604,11 +1221,11 @@ export function parseMinerUMarkdownToChapters(
         lines: cleanedLines,
       };
     })
-    .filter((c): c is RawSplitChunk => c !== null);
+    .filter((c): c is BuiltSectionChunk => c !== null);
 
-  // Bước tự động gộp mục ngắn (< ngưỡng từ) khi không phải mốc cấu trúc chính hoặc front-matter
+  // Pass 2B: Tự động gộp các mảnh ngắn (< threshold từ) không phải mốc cấu trúc chính / front-matter
   if (autoMergeShortSections && normalizedChunks.length > 1) {
-    const consolidated: RawSplitChunk[] = [];
+    const consolidated: BuiltSectionChunk[] = [];
     for (let idx = 0; idx < normalizedChunks.length; idx += 1) {
       const cur = normalizedChunks[idx];
       const bodyMd = cur.lines.join('\n').trim();
@@ -645,7 +1262,9 @@ export function parseMinerUMarkdownToChapters(
     const bodyMd = chunk.lines.join('\n').trim();
     const wordCount = countMarkdownWords(bodyMd);
     const imageRefs = extractMarkdownImageRefs(bodyMd);
-    const category = classifyHeadingCategory(chunk.title);
+    const totalImageCount = (bodyMd.match(/!\[[^\]]*\]\([^)]+\)/g) ?? []).length;
+    const category =
+      chunk.category ?? classifyHeadingCategory(chunk.title, chunk.sectionRole);
     const activities = extractEmbeddedActivities(
       bodyMd,
       detectedBookTitle || 'Book'
@@ -655,10 +1274,12 @@ export function parseMinerUMarkdownToChapters(
       tempId: `mineru-ch-${idx + 1}-${nowStamp}`,
       title: chunk.title,
       category,
+      sectionRole: chunk.sectionRole,
       content_markdown: bodyMd,
       word_count: wordCount,
       sort_order: idx + 1,
       imageRefs,
+      totalImageCount,
       activities,
       isFrontMatter: chunk.isFrontMatter,
       isPrimaryLandmark: chunk.isPrimaryLandmark,
@@ -674,7 +1295,7 @@ export function parseMinerUMarkdownToChapters(
       detectedBookTitle || options?.fallbackTitle?.trim() || 'Sách Đọc mở rộng MinerU',
     chapters,
     referencedImagePaths: allRefs,
-    noStandardLandmarksFound: splitMode === 'book_structure' && !hasAnyLandmark,
+    noStandardLandmarksFound,
   };
 }
 

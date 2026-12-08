@@ -29,6 +29,7 @@ import {
   InlineChoicePayload,
   MatchingPayload,
   MultiSelectPayload,
+  MinerUSectionRole,
   OrderingPayload,
   QUESTION_FORMAT_META,
   READING_ACTIVITY_TYPE_LABELS,
@@ -339,6 +340,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
       sections: minerURes.chapters.map((ch) => ({
         tempId: ch.tempId,
         category: ch.category,
+        sectionRole: ch.sectionRole,
         title: ch.title,
         sort_order: ch.sort_order,
         is_unlocked: true,
@@ -710,13 +712,19 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
     setSelectedSectionIds(new Set());
   };
 
-  const handleRemoveFrontMatter = () => {
+  const isMetadataSection = (sec: ParsedReadingBookDraft['sections'][number]) =>
+    sec.sectionRole === 'front_matter' ||
+    sec.sectionRole === 'back_matter' ||
+    sec.title.trim().toLowerCase() === 'thông tin đầu sách' ||
+    sec.title.trim().toLowerCase().startsWith('thông tin cuối sách');
+
+  const handleRemoveMetadataSections = () => {
     setReadingDraft((prev) =>
       prev
         ? {
             ...prev,
             sections: prev.sections
-              .filter((s) => s.title.trim().toLowerCase() !== 'thông tin đầu sách')
+              .filter((s) => !isMetadataSection(s))
               .map((s, i) => ({ ...s, sort_order: i + 1 })),
           }
         : prev
@@ -1311,16 +1319,14 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                     />
                   </div>
 
-                  {readingDraft.sections.some(
-                    (s) => s.title.trim().toLowerCase() === 'thông tin đầu sách'
-                  ) ? (
+                  {readingDraft.sections.some(isMetadataSection) ? (
                     <button
                       type="button"
-                      onClick={handleRemoveFrontMatter}
+                      onClick={handleRemoveMetadataSections}
                       className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 text-[11px] font-bold text-rose-700"
                     >
                       <Trash2 className="w-3 h-3" />
-                      <span>Bỏ nhanh Thông tin đầu sách</span>
+                      <span>Bỏ nhanh Thông tin đầu / cuối sách</span>
                     </button>
                   ) : null}
                 </div>
@@ -1497,6 +1503,55 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                       <span className="px-2 py-0.5 text-[11px] font-bold bg-slate-900 text-white rounded">
                         #{sIdx + 1}
                       </span>
+                      {(() => {
+                        const ROLE_META: Record<
+                          MinerUSectionRole,
+                          { label: string; cls: string }
+                        > = {
+                          story: {
+                            label: '📖 Truyện đọc',
+                            cls: 'bg-indigo-100 text-indigo-900 border-indigo-200',
+                          },
+                          activity: {
+                            label: '📝 Bài tập',
+                            cls: 'bg-emerald-100 text-emerald-900 border-emerald-200',
+                          },
+                          intro: {
+                            label: '📘 Giới thiệu',
+                            cls: 'bg-sky-100 text-sky-900 border-sky-200',
+                          },
+                          dossier: {
+                            label: '🌍 Đọc mở rộng',
+                            cls: 'bg-violet-100 text-violet-900 border-violet-200',
+                          },
+                          vocabulary: {
+                            label: '🔤 Từ vựng',
+                            cls: 'bg-teal-100 text-teal-900 border-teal-200',
+                          },
+                          grammar: {
+                            label: '📐 Ngữ pháp / Syllabus',
+                            cls: 'bg-amber-100 text-amber-900 border-amber-200',
+                          },
+                          front_matter: {
+                            label: '🗂 Thông tin đầu sách',
+                            cls: 'bg-slate-200 text-slate-700 border-slate-300',
+                          },
+                          back_matter: {
+                            label: '🗂 Thông tin cuối sách',
+                            cls: 'bg-slate-200 text-slate-700 border-slate-300',
+                          },
+                        };
+                        const meta = sec.sectionRole
+                          ? ROLE_META[sec.sectionRole]
+                          : null;
+                        return meta ? (
+                          <span
+                            className={`px-2 py-0.5 text-[10px] font-bold rounded border ${meta.cls}`}
+                          >
+                            {meta.label}
+                          </span>
+                        ) : null;
+                      })()}
                       <input
                         type="text"
                         value={sec.title}

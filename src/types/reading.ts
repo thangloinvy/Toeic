@@ -8,6 +8,16 @@ export type ReadingSectionCategory =
   | 'discussion'
   | 'project';
 
+export type MinerUSectionRole =
+  | 'front_matter'
+  | 'intro'
+  | 'story'
+  | 'activity'
+  | 'dossier'
+  | 'vocabulary'
+  | 'grammar'
+  | 'back_matter';
+
 export const READING_CATEGORY_LABELS: Record<ReadingSectionCategory, string> = {
   pre_reading: 'Mở đầu / Trước khi đọc (Think Ahead)',
   chapter_check: 'Truyện đọc & Kiểm tra chương (Chapter)',

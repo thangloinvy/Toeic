@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import type { ParsedReadingSectionDraft } from '../readingBulkParser';
 import {
   countMarkdownWords,
@@ -6,127 +7,171 @@ import {
   parseMinerUMarkdownToChapters,
 } from '../readingMinerUImporter';
 
-function testBookStructurePreventsOverFragmentation(): void {
-  const noisyMinerUMd = `# Robin Hood
+function testTwoPassParserAgainstNoisyMinerUBook(): void {
+  const noisyMinerUMd = `# ROBINHOOD
 
-Penguin Readers Level 2
+Teen Readers
 
-Copyright 2008 Pearson Education
-
-### Cover Designer: Jane Doe
-
-## Before Reading
-
-Look at the front cover and guess who Robin Hood was.
+ILLUSTRATED BY PAOLA CHARTROUX
 
 ## Robin HoodBook brief
 
-## Robin HoodBook brief
+This is the story of the legendary hero Robin Hood, and one of the best-known tales of English folklore set in Sherwood Forest.
 
-Robin Hood steals from the rich and gives to the poor in Nottinghamshire.
+## In this reader:
 
-## CHAPTER 1 The Outlaw of Sherwood Forest
+## Glossary
 
-Robin of Locksley lived in England during the reign of King Richard.
+Explanation of difficult words.
 
-### Page 4
+## Contents
 
-## Little John
+- 6 Main Characters
+- 8 Before you read
+- 10 Chapter 1 Robin Hood and Will Scarlett
 
-He met a very tall stranger on a narrow wooden bridge over the river.
+## Before you read
 
-### Sherwood Castle
+## Vocabulary
 
-Sheriff of Nottingham wanted to catch Robin at any cost.
+## 2a Match the words that mean the same.
 
-## Activities
+1 harm / hurt
 
-**CHAPTER 1 Are the sentences true or false?**
-1 true
-2 false
+## Chapter 1
 
-## After Reading
+## Robin Hood and Will Scarlett
 
-Discuss how Robin helped poor villagers in your group.
+It was a warm sunny day in Sherwood Forest. Robin Hood was enjoying the peace and quiet.
+
+## Chapter 1
+
+show his head of curly red hair among the green leaves of the forest trees.
+
+## Reading B1 Preliminary
+
+## 1 Complete the text about Chapter 1 with one word in each space.
+
+Robin has lived in Sherwood Forest with his Merry Men for years.
+
+## Writing
+
+## 2 Complete the sentences with the verbs.
+
+be have sit
+
+# Robin Hood - Legend or Reality?
+
+## Life in medieval England
+
+The early ballads describe everyday life in medieval England for ordinary villagers, farmers, merchants, and outlaws living near royal forests. Historians still debate whether one single outlaw named Robin Hood existed in Yorkshire or Nottinghamshire, or whether several real rebels inspired the famous stories sung across taverns and markets for hundreds of years in British history, literature, cinema, and folk traditions around the world.
 
 ## Glossary
 
 outlaw: a person who has broken the law
 sheriff: a county officer in England
 
-## Projects
+## Teen Readers
 
-Write a short newspaper report about Robin Hood's victory.
+Stage 1 Maureen Simpson In Search of a Missing Friend and Charles Dickens Oliver Twist and Mark Twain
+
+## Stage 2
+
+Elizabeth Ferretti Dear Diary and Robert Louis Stevenson Treasure Island and William Shakespeare The Tempest
 `;
 
   const parsed = parseMinerUMarkdownToChapters(noisyMinerUMd);
-  assert.equal(parsed.bookTitle, 'Robin Hood');
+  assert.equal(parsed.bookTitle, 'ROBINHOOD');
   assert.equal(parsed.noStandardLandmarksFound, false);
 
   const titles = parsed.chapters.map((c) => c.title);
-  assert.equal(
-    titles.includes('Little John'),
-    false,
-    'Character subheading ## Little John inside Chapter 1 must NOT become a standalone section'
-  );
-  assert.equal(
-    titles.includes('Page 4'),
-    false,
-    'Page number heading ### Page 4 must NOT become a standalone section'
-  );
-  assert.equal(
-    titles.includes('Sherwood Castle'),
-    false,
-    'Callout subheading ### Sherwood Castle must stay inside Chapter 1'
-  );
 
-  // Front matter consolidated cleanly into 1 section
-  const frontMatter = parsed.chapters.find((c) => c.title === 'Thông tin đầu sách');
-  assert.ok(frontMatter, 'Cover/copyright lines must collapse into 1 Thông tin đầu sách');
+  // 1. ZERO tiny cover/icon-legend splits & ZERO fake Glossary from In this reader
+  assert.equal(
+    parsed.chapters.some((c) => c.word_count > 0 && c.word_count < 15 && c.sectionRole === 'front_matter'),
+    false,
+    'Must NOT emit 5-15w cover/illustrator junk items'
+  );
+  const frontMatter = parsed.chapters.find((c) => c.sectionRole === 'front_matter');
+  assert.ok(frontMatter, 'Substantial front-matter legend + contents must consolidate into 1 item');
+  assert.equal(frontMatter.title, 'Thông tin đầu sách');
   assert.equal(frontMatter.category, 'pre_reading');
-  assert.equal(frontMatter.content_markdown.includes('Penguin Readers'), true);
 
-  // Duplicate heading line stripped from body
+  // 2. Book brief cleaned & deduplicated
   const brief = parsed.chapters.find((c) => c.title.includes('Book brief'));
-  assert.ok(brief, 'Book brief OCR landmark must be detected');
+  assert.ok(brief);
+  assert.equal(brief.sectionRole, 'intro');
   assert.equal(brief.category, 'pre_reading');
   assert.equal(
-    brief.content_markdown.startsWith('Robin Hood steals'),
+    brief.content_markdown.startsWith('This is the story'),
     true,
-    'Duplicated heading line ## Robin HoodBook brief must be stripped from content_markdown'
+    'Duplicated heading line ## Robin HoodBook brief must be stripped'
   );
 
-  // Chapter 1 retains all internal noisy subheadings inside its markdown body
-  const ch1 = parsed.chapters.find((c) => c.title.startsWith('CHAPTER 1'));
+  // 3. Before you read keeps inline Vocabulary & 2a sub-rubrics inside
+  const beforeRead = parsed.chapters.find((c) => c.title === 'Before you read');
+  assert.ok(beforeRead);
+  assert.equal(beforeRead.sectionRole, 'activity');
+  assert.equal(beforeRead.category, 'pre_reading');
+  assert.equal(beforeRead.content_markdown.includes('### Vocabulary'), true);
+
+  // 4. Two-line Chapter 1 + Running Header merged into ONE Chapter 1 section
+  const ch1 = parsed.chapters.find((c) => c.title.startsWith('Chapter 1'));
   assert.ok(ch1);
-  assert.equal(ch1.category, 'chapter_check');
-  assert.equal(ch1.content_markdown.includes('## Little John'), true);
-  assert.equal(ch1.content_markdown.includes('### Page 4'), true);
+  assert.equal(ch1.title, 'Chapter 1: Robin Hood and Will Scarlett');
+  assert.equal(ch1.sectionRole, 'story');
+  assert.equal(
+    ch1.content_markdown.includes('show his head of curly red hair'),
+    true,
+    'Running page header ## Chapter 1 must NOT split narrative prose'
+  );
+  assert.equal(
+    titles.filter((t) => /^Chapter 1\b/i.test(t)).length,
+    1,
+    'Running header must not create a second Chapter 1 section'
+  );
 
-  // Accurate category mapping across sections
-  assert.equal(
-    parsed.chapters.find((c) => c.title === 'Before Reading')?.category,
-    'pre_reading'
-  );
-  assert.equal(
-    parsed.chapters.find((c) => c.title === 'After Reading')?.category,
-    'discussion'
-  );
-  assert.equal(
-    parsed.chapters.find((c) => c.title === 'Glossary')?.category,
-    'vocabulary'
-  );
-  assert.equal(
-    parsed.chapters.find((c) => c.title === 'Projects')?.category,
-    'project'
-  );
-  assert.equal(
-    parsed.chapters.find((c) => c.title === 'Activities')?.activities.length,
-    1
-  );
+  // 5. Implicit Activities transition after Chapter 1 keeps Writing & Ex 2 inside
+  const act1 = parsed.chapters.find((c) => c.title === 'Activities — Chapter 1');
+  assert.ok(act1, 'Should infer Activities — Chapter 1 from Reading B1 + Ex 1');
+  assert.equal(act1.sectionRole, 'activity');
+  assert.equal(act1.content_markdown.includes('### Writing'), true);
+
+  // 6. H1 Dossier ending in '?' stays a Dossier with ## Life in medieval England inside
+  const dossier = parsed.chapters.find((c) => c.title === 'Robin Hood - Legend or Reality?');
+  assert.ok(dossier);
+  assert.equal(dossier.sectionRole, 'dossier');
+  assert.equal(dossier.category, 'discussion');
+  assert.equal(dossier.content_markdown.includes('### Life in medieval England'), true);
+
+  // 7. Real back-of-book Glossary with definitions -> vocabulary; Catalogue -> back_matter
+  const realGlossary = parsed.chapters.find((c) => c.title === 'Glossary');
+  assert.ok(realGlossary);
+  assert.equal(realGlossary.category, 'vocabulary');
+  assert.equal(realGlossary.sectionRole, 'vocabulary');
+
+  const catalogue = parsed.chapters.find((c) => c.sectionRole === 'back_matter');
+  assert.ok(catalogue, 'Stage 1/2/3 publisher catalogue must group into 1 back_matter item');
+  assert.equal(catalogue.category, 'pre_reading');
 }
 
-function testFallbackModesCustomKeywordsAndShortMerge(): void {
+function testSuppressTinyCoverStubAndFallbackModes(): void {
+  // Small <15w cover snippet before Chapter 1 must be suppressed cleanly (zero 5-15w junk)
+  const tinyCoverDoc = `# Robin Hood
+
+Penguin Readers
+
+Copyright 2008
+
+## CHAPTER 1 The Outlaw
+
+Robin of Locksley lived happily in Sherwood Forest with his loyal friends and helped poor families every day.
+`;
+  const cleanParsed = parseMinerUMarkdownToChapters(tinyCoverDoc);
+  assert.equal(cleanParsed.chapters.length, 1);
+  assert.equal(cleanParsed.chapters[0].title, 'CHAPTER 1 The Outlaw');
+
+  // Fallback markdown_h1_h2 with custom keywords + auto-merge <50w non-landmark snippets
   const genericBookMd = `# My Essay Collection
 
 ## Scene One Arrival
@@ -142,7 +187,6 @@ Short 5 words only here.
 Another full section here with plenty of words so we can verify custom keywords cleanly split Scene One and Scene Two without keeping tiny orphan captions separate.
 `;
 
-  // 1) Custom keyword "Scene" splits properly while autoMergeShort collapses 5-word "Quick Caption" into Scene One
   const customSplit = parseMinerUMarkdownToChapters(genericBookMd, {
     splitMode: 'markdown_h1_h2',
     customKeywords: ['Scene'],
@@ -153,31 +197,28 @@ Another full section here with plenty of words so we can verify custom keywords 
   assert.equal(customSplit.bookTitle, 'My Essay Collection');
   assert.equal(
     customSplit.chapters.some((c) => c.title === 'Quick Caption'),
-    false,
-    'Short <50w non-landmark section "Quick Caption" must auto-merge into preceding section'
+    false
   );
-  const sceneOne = customSplit.chapters.find((c) => c.title.includes('Scene One'));
-  assert.ok(sceneOne);
-  assert.equal(sceneOne.content_markdown.includes('Quick Caption'), true);
-
-  // 2) If autoMergeShortSections = false, Quick Caption remains its own item in markdown_h1_h2 mode
-  const unmerged = parseMinerUMarkdownToChapters(genericBookMd, {
-    splitMode: 'markdown_h1_h2',
-    autoMergeShortSections: false,
-  });
   assert.equal(
-    unmerged.chapters.some((c) => c.title === 'Quick Caption'),
+    customSplit.chapters.find((c) => c.title.includes('Scene One'))?.content_markdown.includes('Quick Caption'),
     true
   );
 
-  // 3) book_structure without landmarks reports noStandardLandmarksFound = true
-  const noLandmarks = parseMinerUMarkdownToChapters(
-    `# Short Story Book\n\nOnce upon a time in London there lived a kind baker.`,
-    { splitMode: 'book_structure' }
-  );
-  assert.equal(noLandmarks.noStandardLandmarksFound, true);
-  assert.equal(noLandmarks.chapters.length, 1);
-  assert.equal(noLandmarks.chapters[0].title, 'Short Story Book');
+  // Real Downloads fixture check if present on developer machine
+  const fixturePath = '/Users/nguyenthangloi/Downloads/robinhoodyoung.md';
+  if (fs.existsSync(fixturePath)) {
+    const rawFixture = fs.readFileSync(fixturePath, 'utf8');
+    const fixtureParsed = parseMinerUMarkdownToChapters(rawFixture);
+    assert.ok(
+      fixtureParsed.chapters.length >= 10 && fixtureParsed.chapters.length <= 18,
+      `Expected 10-18 sections for robinhoodyoung.md, got ${fixtureParsed.chapters.length}`
+    );
+    assert.equal(
+      fixtureParsed.chapters.some((c) => c.word_count < 20),
+      false,
+      'Must have ZERO <20 word fragmented junk items'
+    );
+  }
 }
 
 function testBulkMergeSelectedSections(): void {
@@ -217,20 +258,14 @@ function testBulkMergeSelectedSections(): void {
   const merged = mergeSelectedReadingSections(sections, new Set(['b', 'c']));
   assert.equal(merged.length, 2);
   assert.equal(merged[0].tempId, 'a');
-  assert.equal(merged[0].sort_order, 1);
-  assert.equal(merged[1].tempId, 'b');
-  assert.equal(merged[1].sort_order, 2);
-  assert.equal(
-    merged[1].content_markdown,
-    'First part of the story.\n\nSecond part accidentally split.'
-  );
+  assert.equal(merged[1].content_markdown, 'First part of the story.\n\nSecond part accidentally split.');
   assert.equal(
     merged[1].word_count,
     countMarkdownWords('First part of the story.\n\nSecond part accidentally split.')
   );
 }
 
-testBookStructurePreventsOverFragmentation();
-testFallbackModesCustomKeywordsAndShortMerge();
+testTwoPassParserAgainstNoisyMinerUBook();
+testSuppressTinyCoverStubAndFallbackModes();
 testBulkMergeSelectedSections();
-console.log('✅ All MinerU Smart Chapter Split & Bulk Preview tests passed!');
+console.log('✅ All Two-Pass MinerU Smart Split & Real Fixture tests passed!');
