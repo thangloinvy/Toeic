@@ -2568,6 +2568,87 @@ export function demoDeleteReadingSection(sectionId: string): void {
   saveDemoSnapshot(snap);
 }
 
+export function demoUpsertReadingActivity(
+  activity: Omit<ReadingActivityRecord, 'id'> & { id?: string }
+): ReadingActivityRecord {
+  const snap = loadDemoSnapshot();
+  const list = snap.readingActivities ?? [];
+  let saved: ReadingActivityRecord;
+
+  if (activity.id && list.some((a) => a.id === activity.id)) {
+    const prev = list.find((a) => a.id === activity.id)!;
+    saved = {
+      ...prev,
+      ...activity,
+      id: prev.id,
+    };
+    snap.readingActivities = list.map((a) => (a.id === prev.id ? saved : a));
+  } else {
+    const nextSort =
+      activity.sort_order ??
+      list
+        .filter((a) => a.section_id === activity.section_id)
+        .reduce((mx, a) => Math.max(mx, a.sort_order), 0) + 1;
+    saved = {
+      id: activity.id || makeId('ra'),
+      section_id: activity.section_id,
+      sort_order: nextSort,
+      title: activity.title ?? null,
+      instruction: activity.instruction.trim() || 'Answer the questions below.',
+      activity_type: activity.activity_type,
+      grading_mode: activity.grading_mode,
+      payload: activity.payload,
+      answer_key: activity.answer_key ?? null,
+      item_explanations: activity.item_explanations ?? {},
+      possible_answers: activity.possible_answers ?? null,
+      teacher_reference: activity.teacher_reference ?? null,
+      allow_student_reference: Boolean(activity.allow_student_reference),
+    };
+    snap.readingActivities = [...list, saved];
+  }
+
+  const secActivities = snap.readingActivities.filter(
+    (a) => a.section_id === saved.section_id
+  );
+  snap.readingSubmissions = (snap.readingSubmissions ?? []).map((sub) => {
+    if (sub.section_id !== saved.section_id) return sub;
+    const evalRes = evaluateReadingSection(secActivities, sub.answers);
+    return {
+      ...sub,
+      auto_score: evalRes.autoScore,
+      auto_total: evalRes.autoTotal,
+    };
+  });
+
+  saveDemoSnapshot(snap);
+  return saved;
+}
+
+export function demoDeleteReadingActivity(activityId: string): void {
+  const snap = loadDemoSnapshot();
+  const target = (snap.readingActivities ?? []).find((a) => a.id === activityId);
+  snap.readingActivities = (snap.readingActivities ?? []).filter(
+    (a) => a.id !== activityId
+  );
+
+  if (target) {
+    const secActivities = snap.readingActivities.filter(
+      (a) => a.section_id === target.section_id
+    );
+    snap.readingSubmissions = (snap.readingSubmissions ?? []).map((sub) => {
+      if (sub.section_id !== target.section_id) return sub;
+      const evalRes = evaluateReadingSection(secActivities, sub.answers);
+      return {
+        ...sub,
+        auto_score: evalRes.autoScore,
+        auto_total: evalRes.autoTotal,
+      };
+    });
+  }
+
+  saveDemoSnapshot(snap);
+}
+
 export function demoUpdateReadingActivityAnswerKey(
   activityId: string,
   answerKey: ReadingAnswerKey

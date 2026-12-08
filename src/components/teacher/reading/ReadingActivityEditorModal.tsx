@@ -1,0 +1,1456 @@
+import React, { useEffect, useState } from 'react';
+import {
+  Code2,
+  Loader2,
+  Plus,
+  Save,
+  Trash2,
+} from 'lucide-react';
+import { Modal } from '../../ui/Modal';
+import { dataService } from '../../../services/dataService';
+import {
+  FillWordBankPayload,
+  FillWordBankVariant,
+  InlineChoicePayload,
+  MatchingPayload,
+  MultiSelectItem,
+  MultiSelectPayload,
+  OrderingPayload,
+  READING_ACTIVITY_TYPE_LABELS,
+  ReadingActivityPayload,
+  ReadingActivityRecord,
+  ReadingActivityType,
+  ReadingAnswerKey,
+  ReadingGradingMode,
+  ReadingSectionRecord,
+  ShortAnswerPayload,
+  TextHighlightPayload,
+  TrueFalsePayload,
+  WritingProjectPayload,
+} from '../../../types/reading';
+
+interface ReadingActivityEditorModalProps {
+  open: boolean;
+  onClose: () => void;
+  section: ReadingSectionRecord;
+  activity: ReadingActivityRecord | null;
+  defaultSortOrder?: number;
+  onSaved: (saved: ReadingActivityRecord) => Promise<void> | void;
+  onNotify: (msg: string, type?: 'success' | 'info' | 'error') => void;
+}
+
+function createDefaultPayloadForType(type: ReadingActivityType): {
+  payload: ReadingActivityPayload;
+  answerKey: ReadingAnswerKey;
+  gradingMode: ReadingGradingMode;
+} {
+  switch (type) {
+    case 'multi_select':
+      return {
+        gradingMode: 'auto',
+        payload: {
+          max_select: 2,
+          require_missed_evidence: true,
+          passage: '',
+          items: [
+            { id: '1', text: 'Statement 1' },
+            { id: '2', text: 'Statement 2' },
+          ],
+        } satisfies MultiSelectPayload,
+        answerKey: ['1'],
+      };
+    case 'true_false':
+      return {
+        gradingMode: 'auto',
+        payload: {
+          items: [
+            { id: '1', text: 'Statement 1' },
+            { id: '2', text: 'Statement 2' },
+          ],
+        } satisfies TrueFalsePayload,
+        answerKey: { '1': true, '2': false },
+      };
+    case 'fill_word_bank':
+      return {
+        gradingMode: 'auto',
+        payload: {
+          variant: 'sentence_list',
+          reusable: false,
+          word_bank: ['word1', 'word2'],
+          items: [
+            { id: '1', text: 'Sentence 1 with _________.' },
+            { id: '2', text: 'Sentence 2 with _________.' },
+          ],
+        } satisfies FillWordBankPayload,
+        answerKey: { '1': 'word1', '2': 'word2' },
+      };
+    case 'ordering':
+      return {
+        gradingMode: 'auto',
+        payload: {
+          items: [
+            { id: 'a', label: 'a', text: 'First event' },
+            { id: 'b', label: 'b', text: 'Second event' },
+          ],
+        } satisfies OrderingPayload,
+        answerKey: ['a', 'b'],
+      };
+    case 'matching':
+      return {
+        gradingMode: 'auto',
+        payload: {
+          left_items: [{ id: '1', text: 'Left item 1' }],
+          right_items: [{ id: 'a', text: 'Right match A' }],
+        } satisfies MatchingPayload,
+        answerKey: { '1': 'a' },
+      };
+    case 'inline_choice':
+      return {
+        gradingMode: 'auto',
+        payload: {
+          items: [
+            {
+              id: '1',
+              template: 'Rosalia {{travelled|traveled}} by {{ship|train}}.',
+              options: ['ship', 'train'],
+            },
+          ],
+        } satisfies InlineChoicePayload,
+        answerKey: { '1': 'ship' },
+      };
+    case 'text_highlight':
+      return {
+        gradingMode: 'auto',
+        payload: {
+          text: 'Paste the short paragraph here for students to highlight target words.',
+          target_hint: 'Find and highlight the target words.',
+        } satisfies TextHighlightPayload,
+        answerKey: [],
+      };
+    case 'short_answer':
+      return {
+        gradingMode: 'manual',
+        payload: {
+          questions: [
+            {
+              id: 'q1',
+              prompt: 'Question 1?',
+              sample_answer: '',
+              placeholder: 'Type your answer in English...',
+            },
+          ],
+          reference_note: '',
+        } satisfies ShortAnswerPayload,
+        answerKey: null,
+      };
+    case 'writing_project':
+      return {
+        gradingMode: 'manual',
+        payload: {
+          prompt_hint: 'Write a short paragraph based on what you learned.',
+          placeholder: 'Write your project here...',
+        } satisfies WritingProjectPayload,
+        answerKey: null,
+      };
+  }
+}
+
+export const ReadingActivityEditorModal: React.FC<
+  ReadingActivityEditorModalProps
+> = ({
+  open,
+  onClose,
+  section,
+  activity,
+  defaultSortOrder = 1,
+  onSaved,
+  onNotify,
+}) => {
+  const isEditing = Boolean(activity?.id);
+
+  const [title, setTitle] = useState('');
+  const [instruction, setInstruction] = useState('');
+  const [activityType, setActivityType] =
+    useState<ReadingActivityType>('short_answer');
+  const [gradingMode, setGradingMode] = useState<ReadingGradingMode>('manual');
+  const [sortOrder, setSortOrder] = useState<number>(defaultSortOrder);
+  const [payload, setPayload] = useState<ReadingActivityPayload>(
+    () => createDefaultPayloadForType('short_answer').payload
+  );
+  const [answerKey, setAnswerKey] = useState<ReadingAnswerKey>(null);
+  const [itemExplanations, setItemExplanations] = useState<
+    Record<string, string>
+  >({});
+  const [teacherReference, setTeacherReference] = useState('');
+  const [allowStudentReference, setAllowStudentReference] = useState(false);
+
+  const [showRawJson, setShowRawJson] = useState(false);
+  const [rawJsonText, setRawJsonText] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    if (activity) {
+      setTitle(activity.title ?? '');
+      setInstruction(activity.instruction ?? '');
+      setActivityType(activity.activity_type);
+      setGradingMode(activity.grading_mode);
+      setSortOrder(activity.sort_order ?? defaultSortOrder);
+      setPayload(structuredClone(activity.payload));
+      setAnswerKey(
+        activity.answer_key ? structuredClone(activity.answer_key) : null
+      );
+      setItemExplanations({ ...(activity.item_explanations ?? {}) });
+      setTeacherReference(activity.teacher_reference ?? '');
+      setAllowStudentReference(Boolean(activity.allow_student_reference));
+      setRawJsonText(JSON.stringify(activity.payload, null, 2));
+    } else {
+      const def = createDefaultPayloadForType('short_answer');
+      setTitle('');
+      setInstruction('Answer the questions below.');
+      setActivityType('short_answer');
+      setGradingMode(def.gradingMode);
+      setSortOrder(defaultSortOrder);
+      setPayload(def.payload);
+      setAnswerKey(def.answerKey);
+      setItemExplanations({});
+      setTeacherReference('');
+      setAllowStudentReference(false);
+      setRawJsonText(JSON.stringify(def.payload, null, 2));
+    }
+    setShowRawJson(false);
+    setSaving(false);
+  }, [open, activity, defaultSortOrder]);
+
+  const handleChangeActivityType = (nextType: ReadingActivityType) => {
+    if (nextType === activityType) return;
+    const def = createDefaultPayloadForType(nextType);
+    setActivityType(nextType);
+    setGradingMode(def.gradingMode);
+    setPayload(def.payload);
+    setAnswerKey(def.answerKey);
+    setItemExplanations({});
+    setRawJsonText(JSON.stringify(def.payload, null, 2));
+  };
+
+  const handleApplyRawJson = () => {
+    try {
+      const parsed = JSON.parse(rawJsonText) as ReadingActivityPayload;
+      if (!parsed || typeof parsed !== 'object') {
+        throw new Error('JSON phải là object.');
+      }
+      setPayload(parsed);
+      onNotify('Đã nạp payload từ JSON vào trình chỉnh sửa.', 'success');
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : 'JSON không hợp lệ.',
+        'error'
+      );
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!instruction.trim()) {
+      onNotify('Vui lòng nhập yêu cầu / đề bài cho bài tập.', 'error');
+      return;
+    }
+
+    let finalPayload = payload;
+    if (showRawJson) {
+      try {
+        finalPayload = JSON.parse(rawJsonText) as ReadingActivityPayload;
+      } catch {
+        onNotify('JSON nâng cao chưa hợp lệ, vui lòng kiểm tra lại.', 'error');
+        return;
+      }
+    }
+
+    setSaving(true);
+    try {
+      const saved = await dataService.upsertReadingActivity({
+        id: activity?.id,
+        section_id: section.id,
+        sort_order: Math.max(1, Number(sortOrder) || 1),
+        title: title.trim() || null,
+        instruction: instruction.trim(),
+        activity_type: activityType,
+        grading_mode: gradingMode,
+        payload: finalPayload,
+        answer_key: gradingMode === 'auto' ? answerKey : null,
+        item_explanations: itemExplanations,
+        possible_answers: activity?.possible_answers ?? null,
+        teacher_reference: teacherReference.trim() || null,
+        allow_student_reference: allowStudentReference,
+      });
+      await onSaved(saved);
+      onNotify(
+        isEditing
+          ? `Đã cập nhật bài tập "${saved.title || saved.instruction.slice(0, 30)}".`
+          : `Đã thêm bài tập mới vào mục "${section.title}".`,
+        'success'
+      );
+      onClose();
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : 'Không thể lưu bài tập.',
+        'error'
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  // Helper to update payload + keep rawJsonText synced
+  const updatePayload = (next: ReadingActivityPayload) => {
+    setPayload(next);
+    setRawJsonText(JSON.stringify(next, null, 2));
+  };
+
+  const renderMultiSelectEditor = () => {
+    const p = (payload as MultiSelectPayload) ?? { items: [] };
+    const items = p.items ?? [];
+    const keySet = new Set(
+      Array.isArray(answerKey) ? answerKey.map((x) => String(x)) : []
+    );
+
+    const updateItem = (idx: number, patch: Partial<MultiSelectItem>) => {
+      const nextItems = items.map((it, i) => (i === idx ? { ...it, ...patch } : it));
+      updatePayload({ ...p, items: nextItems });
+    };
+
+    const toggleCorrect = (id: string) => {
+      const next = new Set(keySet);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      setAnswerKey(Array.from(next));
+    };
+
+    return (
+      <div className="space-y-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">
+              Số câu đúng tối đa (max_select)
+            </label>
+            <input
+              type="number"
+              min={1}
+              value={p.max_select ?? ''}
+              onChange={(e) =>
+                updatePayload({
+                  ...p,
+                  max_select: e.target.value ? Number(e.target.value) : undefined,
+                })
+              }
+              placeholder="VD: 4"
+              className="w-full px-3 py-1.5 text-sm border border-slate-200 rounded-lg"
+            />
+          </div>
+          <label className="flex items-center gap-2 pt-5 text-xs font-semibold text-slate-700 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={p.require_missed_evidence !== false}
+              onChange={(e) =>
+                updatePayload({
+                  ...p,
+                  require_missed_evidence: e.target.checked,
+                })
+              }
+              className="rounded border-slate-300 text-indigo-600"
+            />
+            <span>Bắt HS tìm bằng chứng cả cho câu bỏ sót</span>
+          </label>
+        </div>
+
+        <div>
+          <label className="block text-xs font-bold text-slate-700 mb-1">
+            Đoạn trích bài đọc (Passage — hỗ trợ bôi đen tìm bằng chứng)
+          </label>
+          <textarea
+            rows={3}
+            value={p.passage ?? ''}
+            onChange={(e) => updatePayload({ ...p, passage: e.target.value })}
+            placeholder="Dán đoạn văn đọc hiểu của chương này (nếu muốn HS chọn bằng chứng trực tiếp)..."
+            className="w-full px-3 py-2 text-xs sm:text-sm border border-slate-200 rounded-lg"
+          />
+        </div>
+
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <label className="text-xs font-extrabold text-slate-800">
+              Danh sách câu lựa chọn ({items.length})
+            </label>
+            <button
+              type="button"
+              onClick={() => {
+                const nextId = String(items.length + 1);
+                updatePayload({
+                  ...p,
+                  items: [...items, { id: nextId, text: '' }],
+                });
+              }}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-bold hover:bg-indigo-100"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Thêm lựa chọn</span>
+            </button>
+          </div>
+
+          <div className="space-y-2.5">
+            {items.map((it, idx) => {
+              const isTrue = keySet.has(it.id);
+              return (
+                <div
+                  key={`${it.id}-${idx}`}
+                  className="p-3 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2"
+                >
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-extrabold text-slate-500 w-6">
+                      #{idx + 1}
+                    </span>
+                    <input
+                      type="text"
+                      value={it.text}
+                      onChange={(e) => updateItem(idx, { text: e.target.value })}
+                      placeholder="Nội dung câu phát biểu..."
+                      className="flex-1 px-2.5 py-1.5 text-xs sm:text-sm bg-white border border-slate-200 rounded-lg"
+                    />
+                    {gradingMode === 'auto' ? (
+                      <label className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-slate-200 text-xs font-bold cursor-pointer shrink-0">
+                        <input
+                          type="checkbox"
+                          checked={isTrue}
+                          onChange={() => toggleCorrect(it.id)}
+                          className="rounded border-slate-300 text-emerald-600"
+                        />
+                        <span className={isTrue ? 'text-emerald-700' : 'text-slate-500'}>
+                          Đúng
+                        </span>
+                      </label>
+                    ) : null}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const nextItems = items.filter((_, i) => i !== idx);
+                        updatePayload({ ...p, items: nextItems });
+                        if (keySet.has(it.id)) {
+                          const nextSet = new Set(keySet);
+                          nextSet.delete(it.id);
+                          setAnswerKey(Array.from(nextSet));
+                        }
+                      }}
+                      className="p-1.5 text-slate-400 hover:text-rose-600"
+                      title="Xóa lựa chọn"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  {/* Optional remediation fields */}
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-2 pl-6">
+                    {!isTrue ? (
+                      <input
+                        type="text"
+                        value={it.correction ?? ''}
+                        onChange={(e) =>
+                          updateItem(idx, { correction: e.target.value || undefined })
+                        }
+                        placeholder="Đáp án sửa cho đúng (tuỳ chọn)"
+                        className="px-2.5 py-1 text-xs bg-white border border-slate-200 rounded-lg"
+                      />
+                    ) : null}
+                    <input
+                      type="text"
+                      value={it.evidence ?? ''}
+                      onChange={(e) =>
+                        updateItem(idx, { evidence: e.target.value || undefined })
+                      }
+                      placeholder="Bằng chứng trong bài đọc (tuỳ chọn)"
+                      className={`px-2.5 py-1 text-xs bg-white border border-slate-200 rounded-lg ${
+                        isTrue ? 'md:col-span-2' : ''
+                      }`}
+                    />
+                    <input
+                      type="text"
+                      value={(it.keywords ?? []).join(', ')}
+                      onChange={(e) => {
+                        const kws = e.target.value
+                          .split(',')
+                          .map((s) => s.trim())
+                          .filter(Boolean);
+                        updateItem(idx, {
+                          keywords: kws.length > 0 ? kws : undefined,
+                        });
+                      }}
+                      placeholder="Từ khóa (VD: Angelina, angry)"
+                      className="px-2.5 py-1 text-xs bg-white border border-slate-200 rounded-lg"
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  const renderTrueFalseEditor = () => {
+    const p = (payload as TrueFalsePayload) ?? { items: [] };
+    const items = p.items ?? [];
+    const keyObj =
+      answerKey && !Array.isArray(answerKey) && typeof answerKey === 'object'
+        ? (answerKey as Record<string, boolean>)
+        : {};
+
+    return (
+      <div className="space-y-2.5">
+        <div className="flex items-center justify-between">
+          <label className="text-xs font-extrabold text-slate-800">
+            Các câu True / False ({items.length})
+          </label>
+          <button
+            type="button"
+            onClick={() => {
+              const nextId = String(items.length + 1);
+              updatePayload({
+                ...p,
+                items: [...items, { id: nextId, text: '' }],
+              });
+            }}
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-bold"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Thêm câu</span>
+          </button>
+        </div>
+
+        {items.map((it, idx) => (
+          <div
+            key={`${it.id}-${idx}`}
+            className="p-3 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2"
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-bold text-slate-500 w-6">
+                {idx + 1}.
+              </span>
+              <input
+                type="text"
+                value={it.text}
+                onChange={(e) =>
+                  updatePayload({
+                    ...p,
+                    items: items.map((x, i) =>
+                      i === idx ? { ...x, text: e.target.value } : x
+                    ),
+                  })
+                }
+                placeholder="Nội dung nhận định..."
+                className="flex-1 min-w-[200px] px-2.5 py-1.5 text-xs sm:text-sm bg-white border border-slate-200 rounded-lg"
+              />
+              {gradingMode === 'auto' ? (
+                <div className="inline-flex rounded-lg border border-slate-200 overflow-hidden bg-white">
+                  {([true, false] as const).map((val) => {
+                    const active = keyObj[it.id] === val;
+                    return (
+                      <button
+                        key={String(val)}
+                        type="button"
+                        onClick={() =>
+                          setAnswerKey({ ...keyObj, [it.id]: val })
+                        }
+                        className={`px-2.5 py-1 text-xs font-bold ${
+                          active
+                            ? val
+                              ? 'bg-emerald-600 text-white'
+                              : 'bg-rose-600 text-white'
+                            : 'text-slate-600 hover:bg-slate-50'
+                        }`}
+                      >
+                        {val ? 'True' : 'False'}
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : null}
+              <button
+                type="button"
+                onClick={() => {
+                  const nextItems = items.filter((_, i) => i !== idx);
+                  updatePayload({ ...p, items: nextItems });
+                }}
+                className="p-1.5 text-slate-400 hover:text-rose-600"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            <input
+              type="text"
+              value={itemExplanations[it.id] ?? ''}
+              onChange={(e) =>
+                setItemExplanations((prev) => ({
+                  ...prev,
+                  [it.id]: e.target.value,
+                }))
+              }
+              placeholder="Giải thích ngắn khi HS xem lại (tuỳ chọn)..."
+              className="w-full px-2.5 py-1 text-xs bg-white border border-slate-200 rounded-lg"
+            />
+          </div>
+        ))}
+      </div>
+    );
+  };
+
+  const renderFillWordBankEditor = () => {
+    const p = (payload as FillWordBankPayload) ?? {
+      variant: 'sentence_list',
+      reusable: false,
+      word_bank: [],
+      items: [],
+    };
+    const keyObj =
+      answerKey && !Array.isArray(answerKey) && typeof answerKey === 'object'
+        ? (answerKey as Record<string, string>)
+        : {};
+
+    return (
+      <div className="space-y-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">
+              Kiểu điền từ (Variant)
+            </label>
+            <select
+              value={p.variant ?? 'sentence_list'}
+              onChange={(e) =>
+                updatePayload({
+                  ...p,
+                  variant: e.target.value as FillWordBankVariant,
+                })
+              }
+              className="w-full px-3 py-1.5 text-xs sm:text-sm border border-slate-200 rounded-lg bg-white"
+            >
+              <option value="sentence_list">Danh sách câu đơn</option>
+              <option value="replace_underlined">Thay cụm từ gạch chân</option>
+              <option value="cloze_passage">Đoạn văn có ô trống {'{{1}}'}</option>
+            </select>
+          </div>
+          <label className="flex items-center gap-2 pt-5 text-xs font-semibold text-slate-700 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={Boolean(p.reusable)}
+              onChange={(e) =>
+                updatePayload({ ...p, reusable: e.target.checked })
+              }
+              className="rounded border-slate-300 text-indigo-600"
+            />
+            <span>Cho phép dùng lặp lại từ trong Word Bank</span>
+          </label>
+        </div>
+
+        <div>
+          <label className="block text-xs font-bold text-slate-700 mb-1">
+            Ngân hàng từ (Word Bank — cách nhau dấu phẩy, để trống nếu cho HS tự gõ)
+          </label>
+          <input
+            type="text"
+            value={(p.word_bank ?? []).join(', ')}
+            onChange={(e) =>
+              updatePayload({
+                ...p,
+                word_bank: e.target.value
+                  .split(',')
+                  .map((w) => w.trim())
+                  .filter(Boolean),
+              })
+            }
+            placeholder="VD: steerage, sketchbook, ticket, harbor"
+            className="w-full px-3 py-1.5 text-xs sm:text-sm border border-slate-200 rounded-lg"
+          />
+        </div>
+
+        {p.variant === 'cloze_passage' ? (
+          <div className="space-y-2">
+            <label className="block text-xs font-bold text-slate-700">
+              Đoạn văn Cloze (dùng {'{{1}}'}, {'{{2}}'}... cho vị trí điền)
+            </label>
+            <textarea
+              rows={4}
+              value={p.passage ?? ''}
+              onChange={(e) => updatePayload({ ...p, passage: e.target.value })}
+              className="w-full px-3 py-2 text-xs sm:text-sm border border-slate-200 rounded-lg"
+            />
+          </div>
+        ) : (
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-extrabold text-slate-800">
+                Các câu cần điền ({(p.items ?? []).length})
+              </label>
+              <button
+                type="button"
+                onClick={() => {
+                  const list = p.items ?? [];
+                  updatePayload({
+                    ...p,
+                    items: [...list, { id: String(list.length + 1), text: '' }],
+                  });
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-bold"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Thêm câu</span>
+              </button>
+            </div>
+            {(p.items ?? []).map((it, idx) => (
+              <div key={`${it.id}-${idx}`} className="flex items-center gap-2">
+                <span className="text-xs font-bold text-slate-500 w-6">
+                  {idx + 1}.
+                </span>
+                <input
+                  type="text"
+                  value={it.text}
+                  onChange={(e) =>
+                    updatePayload({
+                      ...p,
+                      items: (p.items ?? []).map((x, i) =>
+                        i === idx ? { ...x, text: e.target.value } : x
+                      ),
+                    })
+                  }
+                  placeholder="Câu có chỗ trống _________..."
+                  className="flex-1 px-2.5 py-1.5 text-xs sm:text-sm border border-slate-200 rounded-lg"
+                />
+                <input
+                  type="text"
+                  value={keyObj[it.id] ?? ''}
+                  onChange={(e) =>
+                    setAnswerKey({ ...keyObj, [it.id]: e.target.value })
+                  }
+                  placeholder="Đáp án đúng"
+                  className="w-36 px-2.5 py-1.5 text-xs font-bold border border-emerald-200 bg-emerald-50/40 rounded-lg"
+                />
+                <button
+                  type="button"
+                  onClick={() =>
+                    updatePayload({
+                      ...p,
+                      items: (p.items ?? []).filter((_, i) => i !== idx),
+                    })
+                  }
+                  className="p-1.5 text-slate-400 hover:text-rose-600"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  const renderShortAnswerEditor = () => {
+    const p = (payload as ShortAnswerPayload) ?? { questions: [] };
+    const questions = p.questions ?? [];
+
+    return (
+      <div className="space-y-3">
+        <div>
+          <label className="block text-xs font-bold text-slate-700 mb-1">
+            Đoạn văn / Reading Box đính kèm (tuỳ chọn)
+          </label>
+          <textarea
+            rows={2}
+            value={p.reading_box?.text ?? ''}
+            onChange={(e) =>
+              updatePayload({
+                ...p,
+                reading_box: e.target.value.trim()
+                  ? { title: p.reading_box?.title ?? 'Read', text: e.target.value }
+                  : undefined,
+              })
+            }
+            placeholder="Nội dung đoạn đọc phụ (nếu có)..."
+            className="w-full px-3 py-2 text-xs sm:text-sm border border-slate-200 rounded-lg"
+          />
+        </div>
+
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <label className="text-xs font-extrabold text-slate-800">
+              Danh sách câu hỏi mở ({questions.length})
+            </label>
+            <button
+              type="button"
+              onClick={() =>
+                updatePayload({
+                  ...p,
+                  questions: [
+                    ...questions,
+                    {
+                      id: `q${questions.length + 1}`,
+                      prompt: '',
+                      sample_answer: '',
+                    },
+                  ],
+                })
+              }
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-bold"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Thêm câu hỏi</span>
+            </button>
+          </div>
+
+          {questions.map((q, idx) => (
+            <div
+              key={`${q.id}-${idx}`}
+              className="p-3 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2"
+            >
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-bold text-slate-500 w-6">
+                  {idx + 1}.
+                </span>
+                <input
+                  type="text"
+                  value={q.prompt}
+                  onChange={(e) =>
+                    updatePayload({
+                      ...p,
+                      questions: questions.map((x, i) =>
+                        i === idx ? { ...x, prompt: e.target.value } : x
+                      ),
+                    })
+                  }
+                  placeholder="Câu hỏi cho học sinh..."
+                  className="flex-1 px-2.5 py-1.5 text-xs sm:text-sm bg-white border border-slate-200 rounded-lg"
+                />
+                <button
+                  type="button"
+                  onClick={() =>
+                    updatePayload({
+                      ...p,
+                      questions: questions.filter((_, i) => i !== idx),
+                    })
+                  }
+                  className="p-1.5 text-slate-400 hover:text-rose-600"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              <input
+                type="text"
+                value={q.sample_answer ?? ''}
+                onChange={(e) =>
+                  updatePayload({
+                    ...p,
+                    questions: questions.map((x, i) =>
+                      i === idx ? { ...x, sample_answer: e.target.value } : x
+                    ),
+                  })
+                }
+                placeholder="Gợi ý đáp án tham khảo (Sample answer — tuỳ chọn)..."
+                className="w-full px-2.5 py-1 text-xs bg-white border border-slate-200 rounded-lg"
+              />
+            </div>
+          ))}
+        </div>
+
+        <div>
+          <label className="block text-xs font-bold text-slate-700 mb-1">
+            Ghi chú gợi ý chung (Reference note — tuỳ chọn)
+          </label>
+          <input
+            type="text"
+            value={p.reference_note ?? ''}
+            onChange={(e) =>
+              updatePayload({
+                ...p,
+                reference_note: e.target.value || undefined,
+              })
+            }
+            className="w-full px-3 py-1.5 text-xs sm:text-sm border border-slate-200 rounded-lg"
+          />
+        </div>
+      </div>
+    );
+  };
+
+  const renderGenericVisualEditor = () => {
+    if (activityType === 'ordering') {
+      const p = (payload as OrderingPayload) ?? { items: [] };
+      const items = p.items ?? [];
+      const orderKeys = Array.isArray(answerKey)
+        ? answerKey.map((x) => String(x))
+        : items.map((x) => x.id);
+
+      return (
+        <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <label className="text-xs font-extrabold text-slate-800">
+              Các mục sắp xếp ({items.length})
+            </label>
+            <button
+              type="button"
+              onClick={() => {
+                const nextChar = String.fromCharCode(97 + items.length);
+                const nextItems = [
+                  ...items,
+                  { id: nextChar, label: nextChar, text: '' },
+                ];
+                updatePayload({ ...p, items: nextItems });
+                setAnswerKey([...orderKeys, nextChar]);
+              }}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-bold"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Thêm câu</span>
+            </button>
+          </div>
+          {items.map((it, idx) => (
+            <div key={`${it.id}-${idx}`} className="flex items-center gap-2">
+              <span className="px-2 py-1 rounded bg-slate-100 text-xs font-mono font-bold text-slate-700">
+                {it.label || it.id}
+              </span>
+              <input
+                type="text"
+                value={it.text}
+                onChange={(e) =>
+                  updatePayload({
+                    ...p,
+                    items: items.map((x, i) =>
+                      i === idx ? { ...x, text: e.target.value } : x
+                    ),
+                  })
+                }
+                className="flex-1 px-2.5 py-1.5 text-xs sm:text-sm border border-slate-200 rounded-lg"
+              />
+              <button
+                type="button"
+                onClick={() =>
+                  updatePayload({
+                    ...p,
+                    items: items.filter((_, i) => i !== idx),
+                  })
+                }
+                className="p-1.5 text-slate-400 hover:text-rose-600"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          ))}
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">
+              Thứ tự đáp án chuẩn (cách nhau dấu phẩy, VD: c, b, f, d, a, e)
+            </label>
+            <input
+              type="text"
+              value={orderKeys.join(', ')}
+              onChange={(e) =>
+                setAnswerKey(
+                  e.target.value
+                    .split(',')
+                    .map((s) => s.trim())
+                    .filter(Boolean)
+                )
+              }
+              className="w-full px-3 py-1.5 text-xs font-bold border border-emerald-200 bg-emerald-50/40 rounded-lg"
+            />
+          </div>
+        </div>
+      );
+    }
+
+    if (activityType === 'matching') {
+      const p = (payload as MatchingPayload) ?? { left_items: [], right_items: [] };
+      const lefts = p.left_items ?? [];
+      const rights = p.right_items ?? [];
+      const keyObj =
+        answerKey && !Array.isArray(answerKey) && typeof answerKey === 'object'
+          ? (answerKey as Record<string, string>)
+          : {};
+
+      return (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-extrabold text-slate-800">
+                Cột Trái ({lefts.length})
+              </span>
+              <button
+                type="button"
+                onClick={() =>
+                  updatePayload({
+                    ...p,
+                    left_items: [
+                      ...lefts,
+                      { id: String(lefts.length + 1), text: '' },
+                    ],
+                  })
+                }
+                className="text-xs font-bold text-indigo-700 hover:underline"
+              >
+                + Thêm trái
+              </button>
+            </div>
+            {lefts.map((li, idx) => (
+              <div key={`${li.id}-${idx}`} className="flex items-center gap-1.5">
+                <span className="text-xs font-bold w-5">{li.id}.</span>
+                <input
+                  type="text"
+                  value={li.text}
+                  onChange={(e) =>
+                    updatePayload({
+                      ...p,
+                      left_items: lefts.map((x, i) =>
+                        i === idx ? { ...x, text: e.target.value } : x
+                      ),
+                    })
+                  }
+                  className="flex-1 px-2 py-1 text-xs border border-slate-200 rounded-lg"
+                />
+                <select
+                  value={keyObj[li.id] ?? ''}
+                  onChange={(e) =>
+                    setAnswerKey({ ...keyObj, [li.id]: e.target.value })
+                  }
+                  className="px-2 py-1 text-xs font-bold border border-emerald-200 bg-emerald-50/40 rounded-lg"
+                >
+                  <option value="">—</option>
+                  {rights.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.id}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ))}
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-extrabold text-slate-800">
+                Cột Phải ({rights.length})
+              </span>
+              <button
+                type="button"
+                onClick={() =>
+                  updatePayload({
+                    ...p,
+                    right_items: [
+                      ...rights,
+                      { id: String.fromCharCode(97 + rights.length), text: '' },
+                    ],
+                  })
+                }
+                className="text-xs font-bold text-indigo-700 hover:underline"
+              >
+                + Thêm phải
+              </button>
+            </div>
+            {rights.map((ri, idx) => (
+              <div key={`${ri.id}-${idx}`} className="flex items-center gap-1.5">
+                <span className="text-xs font-bold w-5">{ri.id}.</span>
+                <input
+                  type="text"
+                  value={ri.text}
+                  onChange={(e) =>
+                    updatePayload({
+                      ...p,
+                      right_items: rights.map((x, i) =>
+                        i === idx ? { ...x, text: e.target.value } : x
+                      ),
+                    })
+                  }
+                  className="flex-1 px-2 py-1 text-xs border border-slate-200 rounded-lg"
+                />
+              </div>
+            ))}
+          </div>
+        </div>
+      );
+    }
+
+    if (activityType === 'inline_choice') {
+      const p = (payload as InlineChoicePayload) ?? { items: [] };
+      const items = p.items ?? [];
+      const keyObj =
+        answerKey && !Array.isArray(answerKey) && typeof answerKey === 'object'
+          ? (answerKey as Record<string, string>)
+          : {};
+
+      return (
+        <div className="space-y-2.5">
+          <div className="flex items-center justify-between">
+            <label className="text-xs font-extrabold text-slate-800">
+              Câu chọn từ trong câu ({items.length})
+            </label>
+            <button
+              type="button"
+              onClick={() =>
+                updatePayload({
+                  ...p,
+                  items: [
+                    ...items,
+                    {
+                      id: String(items.length + 1),
+                      template: 'Sample {{opt1|opt2}} sentence.',
+                      options: ['opt1', 'opt2'],
+                    },
+                  ],
+                })
+              }
+              className="text-xs font-bold text-indigo-700 hover:underline"
+            >
+              + Thêm câu
+            </button>
+          </div>
+          {items.map((it, idx) => (
+            <div
+              key={`${it.id}-${idx}`}
+              className="p-2.5 rounded-xl border border-slate-200 bg-slate-50 space-y-2 text-xs"
+            >
+              <input
+                type="text"
+                value={it.template}
+                onChange={(e) =>
+                  updatePayload({
+                    ...p,
+                    items: items.map((x, i) =>
+                      i === idx ? { ...x, template: e.target.value } : x
+                    ),
+                  })
+                }
+                placeholder="Câu chứa {{Lựa chọn 1|Lựa chọn 2}}..."
+                className="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg"
+              />
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="text"
+                  value={it.options[0]}
+                  onChange={(e) =>
+                    updatePayload({
+                      ...p,
+                      items: items.map((x, i) =>
+                        i === idx
+                          ? {
+                              ...x,
+                              options: [e.target.value, x.options[1]] as [
+                                string,
+                                string,
+                              ],
+                            }
+                          : x
+                      ),
+                    })
+                  }
+                  placeholder="Option A"
+                  className="px-2.5 py-1 bg-white border border-slate-200 rounded-lg"
+                />
+                <input
+                  type="text"
+                  value={it.options[1]}
+                  onChange={(e) =>
+                    updatePayload({
+                      ...p,
+                      items: items.map((x, i) =>
+                        i === idx
+                          ? {
+                              ...x,
+                              options: [x.options[0], e.target.value] as [
+                                string,
+                                string,
+                              ],
+                            }
+                          : x
+                      ),
+                    })
+                  }
+                  placeholder="Option B"
+                  className="px-2.5 py-1 bg-white border border-slate-200 rounded-lg"
+                />
+                <select
+                  value={keyObj[it.id] ?? ''}
+                  onChange={(e) =>
+                    setAnswerKey({ ...keyObj, [it.id]: e.target.value })
+                  }
+                  className="px-2.5 py-1 font-bold bg-emerald-50 border border-emerald-300 rounded-lg"
+                >
+                  <option value="">Chọn đáp án đúng</option>
+                  {it.options.map((opt) => (
+                    <option key={opt} value={opt}>
+                      ✓ {opt}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          ))}
+        </div>
+      );
+    }
+
+    if (activityType === 'text_highlight') {
+      const p = (payload as TextHighlightPayload) ?? { text: '' };
+      return (
+        <div className="space-y-2.5">
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">
+              Đoạn văn DECODE *
+            </label>
+            <textarea
+              rows={4}
+              value={p.text ?? ''}
+              onChange={(e) => updatePayload({ ...p, text: e.target.value })}
+              className="w-full px-3 py-2 text-xs sm:text-sm border border-slate-200 rounded-lg"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">
+              Gợi ý mục tiêu (target_hint)
+            </label>
+            <input
+              type="text"
+              value={p.target_hint ?? ''}
+              onChange={(e) =>
+                updatePayload({ ...p, target_hint: e.target.value || undefined })
+              }
+              className="w-full px-3 py-1.5 text-xs sm:text-sm border border-slate-200 rounded-lg"
+            />
+          </div>
+        </div>
+      );
+    }
+
+    const wp = (payload as WritingProjectPayload) ?? {};
+    return (
+      <div className="space-y-2.5">
+        <div>
+          <label className="block text-xs font-bold text-slate-700 mb-1">
+            Gợi ý đề bài viết (prompt_hint)
+          </label>
+          <textarea
+            rows={2}
+            value={wp.prompt_hint ?? ''}
+            onChange={(e) =>
+              updatePayload({ ...wp, prompt_hint: e.target.value || undefined })
+            }
+            className="w-full px-3 py-2 text-xs sm:text-sm border border-slate-200 rounded-lg"
+          />
+        </div>
+        <div>
+          <label className="block text-xs font-bold text-slate-700 mb-1">
+            Bài mẫu tham khảo (Model Profile — tuỳ chọn)
+          </label>
+          <textarea
+            rows={3}
+            value={wp.model_profile?.text ?? ''}
+            onChange={(e) =>
+              updatePayload({
+                ...wp,
+                model_profile: e.target.value.trim()
+                  ? {
+                      title: wp.model_profile?.title ?? 'Model Profile',
+                      text: e.target.value,
+                    }
+                  : undefined,
+              })
+            }
+            className="w-full px-3 py-2 text-xs sm:text-sm border border-slate-200 rounded-lg"
+          />
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={
+        isEditing
+          ? `Chỉnh sửa bài tập — ${section.title}`
+          : `Thêm bài tập mới vào "${section.title}"`
+      }
+      maxWidthClass="max-w-4xl"
+    >
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+          <div className="sm:col-span-4">
+            <label className="block text-xs font-bold text-slate-700 mb-1">
+              Tiêu đề bài tập
+            </label>
+            <input
+              type="text"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="VD: Exercise 1, Chapter 4 Check"
+              className="w-full px-3 py-2 text-xs sm:text-sm border border-slate-200 rounded-lg"
+            />
+          </div>
+
+          <div className="sm:col-span-4">
+            <label className="block text-xs font-bold text-slate-700 mb-1">
+              Dạng bài tập
+            </label>
+            <select
+              value={activityType}
+              onChange={(e) =>
+                handleChangeActivityType(e.target.value as ReadingActivityType)
+              }
+              className="w-full px-3 py-2 text-xs sm:text-sm border border-slate-200 rounded-lg bg-white"
+            >
+              {Object.entries(READING_ACTIVITY_TYPE_LABELS).map(([k, lbl]) => (
+                <option key={k} value={k}>
+                  {lbl}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="sm:col-span-3">
+            <label className="block text-xs font-bold text-slate-700 mb-1">
+              Chế độ chấm
+            </label>
+            <select
+              value={gradingMode}
+              onChange={(e) =>
+                setGradingMode(e.target.value as ReadingGradingMode)
+              }
+              className="w-full px-3 py-2 text-xs sm:text-sm border border-slate-200 rounded-lg bg-white"
+            >
+              <option value="auto">Tự động chấm (Auto)</option>
+              <option value="manual">GV tự chấm (Manual)</option>
+              <option value="teacher_review">GV nhận xét (Mở)</option>
+              <option value="opinion_only">Quan điểm / Thảo luận</option>
+            </select>
+          </div>
+
+          <div className="sm:col-span-1">
+            <label className="block text-xs font-bold text-slate-700 mb-1">
+              STT
+            </label>
+            <input
+              type="number"
+              min={1}
+              value={sortOrder}
+              onChange={(e) => setSortOrder(Number(e.target.value) || 1)}
+              className="w-full px-2 py-2 text-xs sm:text-sm border border-slate-200 rounded-lg text-center"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label className="block text-xs font-bold text-slate-700 mb-1">
+            Yêu cầu / Đề bài (Instruction) *
+          </label>
+          <textarea
+            rows={2}
+            required
+            value={instruction}
+            onChange={(e) => setInstruction(e.target.value)}
+            placeholder="Nhập hướng dẫn hoặc đề bài chi tiết cho học sinh..."
+            className="w-full px-3 py-2 text-xs sm:text-sm border border-slate-200 rounded-lg"
+          />
+        </div>
+
+        <div className="p-3.5 rounded-2xl bg-slate-50/70 border border-slate-200 space-y-3 max-h-[42vh] overflow-y-auto">
+          {activityType === 'multi_select'
+            ? renderMultiSelectEditor()
+            : activityType === 'true_false'
+              ? renderTrueFalseEditor()
+              : activityType === 'fill_word_bank'
+                ? renderFillWordBankEditor()
+                : activityType === 'short_answer'
+                  ? renderShortAnswerEditor()
+                  : renderGenericVisualEditor()}
+        </div>
+
+        {/* Teacher reference + allow student ref */}
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-start pt-1">
+          <div className="md:col-span-8">
+            <label className="block text-xs font-bold text-slate-700 mb-1">
+              Ghi chú / Đáp án tham khảo cho GV (tuỳ chọn)
+            </label>
+            <input
+              type="text"
+              value={teacherReference}
+              onChange={(e) => setTeacherReference(e.target.value)}
+              placeholder="Ghi chú riêng cho giáo viên khi chấm hoặc đối chiếu..."
+              className="w-full px-3 py-1.5 text-xs border border-slate-200 rounded-lg"
+            />
+          </div>
+          <label className="md:col-span-4 flex items-center gap-2 md:pt-6 text-xs font-semibold text-slate-700 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={allowStudentReference}
+              onChange={(e) => setAllowStudentReference(e.target.checked)}
+              className="rounded border-slate-300 text-indigo-600"
+            />
+            <span>Cho HS xem gợi ý đáp án sau khi nộp</span>
+          </label>
+        </div>
+
+        {/* Advanced JSON Toggle */}
+        <div className="border-t border-slate-200 pt-2">
+          <button
+            type="button"
+            onClick={() => {
+              if (!showRawJson) {
+                setRawJsonText(JSON.stringify(payload, null, 2));
+              }
+              setShowRawJson((v) => !v);
+            }}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-indigo-700"
+          >
+            <Code2 className="w-3.5 h-3.5" />
+            <span>{showRawJson ? 'Ẩn JSON nâng cao' : 'Chỉnh JSON payload nâng cao'}</span>
+          </button>
+
+          {showRawJson ? (
+            <div className="mt-2 space-y-2">
+              <textarea
+                rows={6}
+                value={rawJsonText}
+                onChange={(e) => setRawJsonText(e.target.value)}
+                className="w-full px-3 py-2 text-xs font-mono bg-slate-900 text-emerald-300 rounded-xl"
+              />
+              <button
+                type="button"
+                onClick={handleApplyRawJson}
+                className="px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700"
+              >
+                Áp dụng JSON vào biểu mẫu
+              </button>
+            </div>
+          ) : null}
+        </div>
+
+        <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-4 py-2 text-xs font-semibold text-slate-600 border border-slate-200 rounded-xl hover:bg-slate-50"
+          >
+            Hủy
+          </button>
+          <button
+            type="submit"
+            disabled={saving}
+            className="inline-flex items-center gap-1.5 px-5 py-2 text-xs sm:text-sm font-extrabold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl disabled:opacity-50"
+          >
+            {saving ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <Save className="w-4 h-4" />
+            )}
+            <span>{saving ? 'Đang lưu...' : isEditing ? 'Lưu thay đổi' : 'Thêm bài tập'}</span>
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+};

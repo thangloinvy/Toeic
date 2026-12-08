@@ -583,6 +583,131 @@ export const readingDomain = {
     if (error) throw new Error(error.message);
   },
 
+  async upsertReadingActivity(
+    activity: Omit<ReadingActivityRecord, 'id'> & { id?: string }
+  ): Promise<ReadingActivityRecord> {
+    if (!useLiveSupabase()) {
+      const { demoUpsertReadingActivity } = await loadDemoStore();
+      return demoUpsertReadingActivity(activity);
+    }
+
+    const sb = getSupabaseClient()!;
+    const basePayload = {
+      section_id: activity.section_id,
+      sort_order: activity.sort_order,
+      title: activity.title?.trim() || null,
+      instruction: activity.instruction.trim() || 'Answer the questions below.',
+      activity_type: activity.activity_type,
+      grading_mode: activity.grading_mode,
+      payload: activity.payload,
+      answer_key: activity.answer_key ?? null,
+    };
+    const extendedPayload = {
+      ...basePayload,
+      item_explanations: activity.item_explanations ?? {},
+      possible_answers: activity.possible_answers ?? null,
+      teacher_reference: activity.teacher_reference ?? null,
+      allow_student_reference: Boolean(activity.allow_student_reference),
+    };
+
+    let saved: ReadingActivityRecord;
+    if (activity.id) {
+      let { data, error } = await sb
+        .from('reading_activities')
+        .update(extendedPayload)
+        .eq('id', activity.id)
+        .select()
+        .single();
+      if (error && /item_explanations|possible_answers|teacher_reference|allow_student_reference/i.test(error.message)) {
+        const retry = await sb
+          .from('reading_activities')
+          .update(basePayload)
+          .eq('id', activity.id)
+          .select()
+          .single();
+        data = retry.data;
+        error = retry.error;
+      }
+      if (error) throw new Error(error.message);
+      saved = data as ReadingActivityRecord;
+    } else {
+      let { data, error } = await sb
+        .from('reading_activities')
+        .insert(extendedPayload)
+        .select()
+        .single();
+      if (error && /item_explanations|possible_answers|teacher_reference|allow_student_reference/i.test(error.message)) {
+        const retry = await sb
+          .from('reading_activities')
+          .insert(basePayload)
+          .select()
+          .single();
+        data = retry.data;
+        error = retry.error;
+      }
+      if (error) throw new Error(error.message);
+      saved = data as ReadingActivityRecord;
+    }
+
+    // Đồng bộ chấm lại tự động nếu đã có bài nộp trong section này
+    const [secActsRes, subsRes] = await Promise.all([
+      sb.from('reading_activities').select('*').eq('section_id', saved.section_id),
+      sb.from('reading_submissions').select('*').eq('section_id', saved.section_id),
+    ]);
+    if (!secActsRes.error && !subsRes.error && subsRes.data && subsRes.data.length > 0) {
+      const secActs = (secActsRes.data ?? []) as ReadingActivityRecord[];
+      for (const sub of subsRes.data as ReadingSubmissionRecord[]) {
+        const evalRes = evaluateReadingSection(secActs, sub.answers ?? {});
+        await sb
+          .from('reading_submissions')
+          .update({
+            auto_score: evalRes.autoScore,
+            auto_total: evalRes.autoTotal,
+          })
+          .eq('id', sub.id);
+      }
+    }
+
+    return saved;
+  },
+
+  async deleteReadingActivity(activityId: string): Promise<void> {
+    if (!useLiveSupabase()) {
+      const { demoDeleteReadingActivity } = await loadDemoStore();
+      demoDeleteReadingActivity(activityId);
+      return;
+    }
+    const sb = getSupabaseClient()!;
+    const { data: existing } = await sb
+      .from('reading_activities')
+      .select('section_id')
+      .eq('id', activityId)
+      .maybeSingle();
+    const { error } = await sb.from('reading_activities').delete().eq('id', activityId);
+    if (error) throw new Error(error.message);
+
+    const secId = (existing as { section_id?: string } | null)?.section_id;
+    if (secId) {
+      const [secActsRes, subsRes] = await Promise.all([
+        sb.from('reading_activities').select('*').eq('section_id', secId),
+        sb.from('reading_submissions').select('*').eq('section_id', secId),
+      ]);
+      if (!secActsRes.error && !subsRes.error && subsRes.data && subsRes.data.length > 0) {
+        const secActs = (secActsRes.data ?? []) as ReadingActivityRecord[];
+        for (const sub of subsRes.data as ReadingSubmissionRecord[]) {
+          const evalRes = evaluateReadingSection(secActs, sub.answers ?? {});
+          await sb
+            .from('reading_submissions')
+            .update({
+              auto_score: evalRes.autoScore,
+              auto_total: evalRes.autoTotal,
+            })
+            .eq('id', sub.id);
+        }
+      }
+    }
+  },
+
   async updateReadingActivityAnswerKey(
     activityId: string,
     answerKey: ReadingAnswerKey
