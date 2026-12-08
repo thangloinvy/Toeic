@@ -85,6 +85,7 @@ interface ReadingActivityRendererProps {
   savingRemediation?: boolean;
   externalSelectedEvidence?: { itemId: string; text: string; nonce: number } | null;
   onActiveEvidenceTargetChange?: (itemId: string | null) => void;
+  sectionPassage?: string;
 }
 
 const PAIR_COLORS = [
@@ -156,6 +157,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
   savingRemediation = false,
   externalSelectedEvidence = null,
   onActiveEvidenceTargetChange,
+  sectionPassage,
 }) => {
   const interactive = mode === 'taking' || mode === 'preview' || mode === 'key_editor';
   const isReview = mode === 'review' || (mode === 'preview' && showAnswerPreview);
@@ -430,7 +432,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
           <MultiSelectRemediationPanel
             activity={activity}
             tasks={multiSelectRemediation.tasks}
-            passage={p.passage}
+            passage={p.passage?.trim() ? p.passage : sectionPassage}
             savedState={remediationState}
             readOnly={Boolean(showTeacherSamples)}
             saving={savingRemediation}

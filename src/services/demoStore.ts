@@ -5,6 +5,7 @@ import {
 } from '../data/day02HuySeed';
 import { buildEllisIslandSeedBundle } from '../data/ellisIslandSeed';
 import { ParsedReadingBookDraft } from '../utils/readingBulkParser';
+import { calculateReadingWpm } from '../utils/readingWpmHelper';
 import {
   ErrorMasteryThreshold,
   getErrorMasteryThreshold,
@@ -1592,6 +1593,8 @@ export function demoGetStudentReadingBooks(pin: string): StudentReadingBookSumma
         auto_score: sub.auto_score,
         auto_total: sub.auto_total,
         time_spent_seconds: sub.time_spent_seconds,
+        reading_duration_seconds: sub.reading_duration_seconds ?? 0,
+        reading_wpm: sub.reading_wpm ?? 0,
         submitted_at: sub.submitted_at,
         reviewed_at: sub.reviewed_at,
       })),
@@ -1691,6 +1694,8 @@ export function demoSaveStudentReadingSection(params: {
   answers: Record<string, ReadingStudentActivityAnswer>;
   status: 'in_progress' | 'submitted';
   timeSpentSeconds: number;
+  readingDurationSeconds?: number;
+  readingWpm?: number;
 }): ReadingSubmissionRecord {
   const snap = loadDemoSnapshot();
   const student = snap.students.find(
@@ -1720,6 +1725,20 @@ export function demoSaveStudentReadingSection(params: {
     (sub) => sub.student_id === student.id && sub.section_id === params.sectionId
   );
 
+  const incomingDuration = Math.max(0, Math.round(params.readingDurationSeconds ?? 0));
+  const computedWpm =
+    (section.word_count ?? 0) > 0 && incomingDuration >= 5
+      ? calculateReadingWpm(section.word_count ?? 0, incomingDuration)
+      : Math.min(1200, Math.max(0, Math.round(params.readingWpm ?? 0)));
+  const resolvedDuration =
+    incomingDuration > 0 ? incomingDuration : existing?.reading_duration_seconds ?? 0;
+  const resolvedWpm =
+    incomingDuration > 0 && computedWpm > 0
+      ? computedWpm
+      : computedWpm > 0 && (existing?.reading_wpm ?? 0) === 0
+        ? computedWpm
+        : existing?.reading_wpm ?? 0;
+
   const nowIso = new Date().toISOString();
   const nextGradingStatus: ReadingSubmissionGradingStatus =
     evalRes.hasManualReviewItems ? 'pending_review' : 'auto_graded';
@@ -1735,6 +1754,8 @@ export function demoSaveStudentReadingSection(params: {
             ? nextGradingStatus
             : existing.grading_status ?? 'auto_graded',
         time_spent_seconds: Math.max(existing.time_spent_seconds ?? 0, params.timeSpentSeconds),
+        reading_duration_seconds: resolvedDuration,
+        reading_wpm: resolvedWpm,
         submitted_at:
           params.status === 'submitted' ? nowIso : existing.submitted_at,
         updated_at: nowIso,
@@ -1751,6 +1772,8 @@ export function demoSaveStudentReadingSection(params: {
         grading_status: nextGradingStatus,
         manual_evaluations: {},
         time_spent_seconds: Math.max(0, params.timeSpentSeconds),
+        reading_duration_seconds: resolvedDuration,
+        reading_wpm: resolvedWpm,
         teacher_feedback: null,
         teacher_item_notes: {},
         submitted_at: params.status === 'submitted' ? nowIso : null,

@@ -9,6 +9,7 @@ import {
   Copy,
   Eye,
   FileText,
+  Gauge,
   Key,
   Lock,
   Pencil,
@@ -48,6 +49,10 @@ import {
 import { FilteredEmptyBanner } from './layout/FilteredEmptyBanner';
 import { FeedbackReceiptBadge } from './FeedbackReceiptBadge';
 import { buildStudentHubLink } from '../../utils/routing';
+import {
+  computeAverageReadingWpm,
+  formatReadingDuration,
+} from '../../utils/readingWpmHelper';
 import {
   getReadingWorkflowMeta,
   isSubmissionRedoPendingForStudent,
@@ -570,11 +575,13 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
         .filter((s) => s.teacher_feedback?.trim())
         .sort((a, b) => b.updated_at.localeCompare(a.updated_at))[0]
         ?.teacher_feedback ?? '';
+    const avgWpm = computeAverageReadingWpm(stuSubs);
 
     const msg =
       `📚 Báo cáo Đọc mở rộng (${selectedBook.title}) — Học sinh: ${stu.name}\n` +
       `• Tiến độ hoàn thành: ${stuSubs.length}/${bookSections.length} mục\n` +
       `• Kết quả bài tập đọc hiểu: ${avgPct}\n` +
+      (avgWpm > 0 ? `• Tốc độ đọc trung bình: ${avgWpm} WPM\n` : '') +
       (latestNote ? `• Nhận xét của giáo viên: ${latestNote}\n` : '') +
       `• Link tự học tiếp: ${buildStudentHubLink()} (PIN: ${stu.pin_code})`;
 
@@ -1065,6 +1072,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                       bookSections.length > 0
                         ? Math.round((completedCount / bookSections.length) * 100)
                         : 0;
+                    const avgWpm = computeAverageReadingWpm(stuSubs);
 
                     return (
                       <div
@@ -1073,13 +1081,19 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                       >
                         <div className="flex flex-wrap items-center justify-between gap-3">
                           <div className="space-y-1">
-                            <div className="flex items-center gap-2">
+                            <div className="flex items-center gap-2 flex-wrap">
                               <span className="text-sm font-extrabold text-slate-900">
                                 {stu.name}
                               </span>
                               <span className="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-[11px] font-bold tabular-nums">
                                 {completedCount}/{bookSections.length} mục ({pct}%)
                               </span>
+                              {avgWpm > 0 ? (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-900 border border-emerald-300 text-[11px] font-extrabold tabular-nums">
+                                  <Gauge className="w-3 h-3" />
+                                  TB {avgWpm} WPM
+                                </span>
+                              ) : null}
                             </div>
                             <div className="text-xs text-slate-500 flex flex-wrap items-center gap-3">
                               <span className="inline-flex items-center gap-1">
@@ -1190,13 +1204,22 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                                     audit?.ungradedActivityIds[0] ?? null
                                   )
                                 }
-                                title={`${sec.title} • ${statusDesc}`}
+                                title={`${sec.title} • ${statusDesc}${
+                                  sub?.reading_wpm && sub.reading_wpm > 0
+                                    ? ` • Tốc độ đọc: ${sub.reading_wpm} WPM (${formatReadingDuration(sub.reading_duration_seconds ?? 0)})`
+                                    : ''
+                                }`}
                                 className={`relative inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-[11px] transition-all ${cellClass}`}
                               >
                                 <span>{shortSectionBadgeTitle(sec.title)}</span>
                                 {sub && sub.auto_total > 0 && sub.status !== 'in_progress' ? (
                                   <span className="opacity-80 tabular-nums">
                                     {sub.auto_score}/{sub.auto_total}
+                                  </span>
+                                ) : null}
+                                {sub?.reading_wpm && sub.reading_wpm > 0 ? (
+                                  <span className="px-1 py-0.2 rounded bg-indigo-100 text-indigo-900 text-[9px] font-extrabold leading-tight tabular-nums">
+                                    ⚡{sub.reading_wpm}
                                   </span>
                                 ) : null}
                                 {isPartial ? (

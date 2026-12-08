@@ -9,6 +9,7 @@ import {
   Copy,
   Eye,
   EyeOff,
+  Gauge,
   Highlighter,
   Lock,
   MessageSquareQuote,
@@ -55,6 +56,15 @@ import { FeedbackReadTracker } from '../student/FeedbackReadTracker';
 import { QuickAddVocabDraft } from '../vocab/QuickAddVocabModal';
 import { StudentAddSharedVocabModal } from '../vocab/StudentAddSharedVocabModal';
 import { ReadingActivityRenderer } from './ReadingActivityRenderer';
+import {
+  LiveTimedReadingSnapshot,
+  ReadingChapterStoryPanel,
+} from './ReadingChapterStoryPanel';
+import {
+  calculateReadingWpm,
+  computeAverageReadingWpm,
+  stripMarkdownForEvidenceMatching,
+} from '../../utils/readingWpmHelper';
 import {
   LucianBreadcrumb,
   LucianReadingProgressCard,
@@ -165,6 +175,14 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
   // Per-section timer
   const sectionElapsedRef = useRef<Record<string, number>>({});
   const autoSaveTimerRef = useRef<number | null>(null);
+  const liveStoryTimerRef = useRef<LiveTimedReadingSnapshot>({
+    elapsedSeconds: 0,
+    running: false,
+    finalized: false,
+  });
+  const [timedReadingBySec, setTimedReadingBySec] = useState<
+    Record<string, { durationSeconds: number; wpm: number }>
+  >({});
 
   const loadBooks = useCallback(async () => {
     setLoadingBooks(true);
@@ -196,11 +214,22 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
           string,
           Record<string, ReadingStudentActivityAnswer>
         > = {};
+        const initialTimed: Record<
+          string,
+          { durationSeconds: number; wpm: number }
+        > = {};
         for (const sub of detail.submissions) {
           initialDrafts[sub.section_id] = sub.answers ?? {};
           sectionElapsedRef.current[sub.section_id] = sub.time_spent_seconds ?? 0;
+          if ((sub.reading_duration_seconds ?? 0) > 0 || (sub.reading_wpm ?? 0) > 0) {
+            initialTimed[sub.section_id] = {
+              durationSeconds: sub.reading_duration_seconds ?? 0,
+              wpm: sub.reading_wpm ?? 0,
+            };
+          }
         }
         setDraftAnswersBySec((prev) => ({ ...prev, ...initialDrafts }));
+        setTimedReadingBySec((prev) => ({ ...prev, ...initialTimed }));
 
         if (!preserveActiveSec) {
           const matchedDeepSec = initialSectionId
@@ -327,6 +356,32 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
     Boolean(activeSub) &&
     (activeSub?.status === 'submitted' || activeSub?.status === 'reviewed') &&
     !(activeSectionId && retryingSections[activeSectionId]);
+  const activeSectionPlainPassage = useMemo(
+    () =>
+      activeSection?.content_markdown?.trim()
+        ? stripMarkdownForEvidenceMatching(activeSection.content_markdown)
+        : undefined,
+    [activeSection?.content_markdown]
+  );
+
+  const resolveTimedReadingPayload = (secId: string, secObj?: ReadingSectionRecord) => {
+    const saved = timedReadingBySec[secId];
+    if (saved && (saved.wpm > 0 || saved.durationSeconds > 0)) {
+      return {
+        readingDurationSeconds: saved.durationSeconds,
+        readingWpm: saved.wpm,
+      };
+    }
+    const snap = liveStoryTimerRef.current;
+    const words = secObj?.word_count ?? 0;
+    if (words > 0 && snap.elapsedSeconds >= 5) {
+      return {
+        readingDurationSeconds: snap.elapsedSeconds,
+        readingWpm: calculateReadingWpm(words, snap.elapsedSeconds),
+      };
+    }
+    return {};
+  };
 
   const [savingRemediationActId, setSavingRemediationActId] = useState<string | null>(null);
   const [activeEvidenceTarget, setActiveEvidenceTarget] = useState<{
@@ -394,6 +449,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
         answers: nextAnswers,
         status: 'submitted',
         timeSpentSeconds: sectionElapsedRef.current[activeSectionId] ?? 0,
+        ...resolveTimedReadingPayload(activeSectionId, activeSection),
       });
       await loadBookDetail(activeBookId, true);
       void loadBooks();
@@ -536,15 +592,19 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
     if (autoSaveTimerRef.current) {
       window.clearTimeout(autoSaveTimerRef.current);
     }
+    const capturedSecId = activeSectionId;
+    const capturedBookId = activeBookId;
+    const capturedSec = activeSection;
     autoSaveTimerRef.current = window.setTimeout(() => {
       void dataService
         .saveStudentReadingSection({
           pin,
-          bookId: activeBookId,
-          sectionId: activeSectionId,
+          bookId: capturedBookId,
+          sectionId: capturedSecId,
           answers: nextSecAnswers,
           status: 'in_progress',
-          timeSpentSeconds: sectionElapsedRef.current[activeSectionId] ?? 0,
+          timeSpentSeconds: sectionElapsedRef.current[capturedSecId] ?? 0,
+          ...resolveTimedReadingPayload(capturedSecId, capturedSec),
         })
         .then((saved) => {
           setBookDetail((prev) => {
@@ -581,6 +641,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
         answers: currentSectionAnswers,
         status: 'in_progress',
         timeSpentSeconds: sectionElapsedRef.current[activeSectionId] ?? 0,
+        ...resolveTimedReadingPayload(activeSectionId, activeSection),
       });
       setBookDetail((prev) => {
         if (!prev) return prev;
@@ -613,6 +674,16 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
 
     setSubmitting(true);
     try {
+      const wpmPayload = resolveTimedReadingPayload(activeSectionId, activeSection);
+      if (wpmPayload.readingWpm && wpmPayload.readingDurationSeconds) {
+        setTimedReadingBySec((prev) => ({
+          ...prev,
+          [activeSectionId]: {
+            durationSeconds: wpmPayload.readingDurationSeconds,
+            wpm: wpmPayload.readingWpm,
+          },
+        }));
+      }
       await dataService.saveStudentReadingSection({
         pin,
         bookId: activeBookId,
@@ -620,6 +691,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
         answers: currentSectionAnswers,
         status: 'submitted',
         timeSpentSeconds: sectionElapsedRef.current[activeSectionId] ?? 0,
+        ...wpmPayload,
       });
       setRetryingSections((prev) => ({ ...prev, [activeSectionId]: false }));
       setShowAllExplanations(false);
@@ -692,6 +764,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
             item.total_sections > 0
               ? Math.round((item.completed_sections / item.total_sections) * 100)
               : 0;
+          const avgWpm = computeAverageReadingWpm(item.section_progress ?? []);
 
           return (
             <div
@@ -765,6 +838,12 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                   {item.reviewed_sections > 0 ? (
                     <div className="text-sm font-semibold text-emerald-700">
                       ✓ Giáo viên đã nhận xét {item.reviewed_sections} mục
+                    </div>
+                  ) : null}
+                  {avgWpm > 0 ? (
+                    <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-indigo-50 border border-indigo-200 text-xs font-extrabold text-indigo-800 tabular-nums">
+                      <Gauge className="w-3.5 h-3.5" />
+                      <span>Tốc độ đọc TB: {avgWpm} WPM</span>
                     </div>
                   ) : null}
                 </div>
@@ -919,6 +998,18 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                     </div>
 
                     <div className="flex items-center gap-1 shrink-0">
+                      {sub?.reading_wpm && sub.reading_wpm > 0 ? (
+                        <span
+                          className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold tabular-nums shrink-0 ${
+                            active
+                              ? 'bg-emerald-400/25 text-emerald-100'
+                              : 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                          }`}
+                          title={`Tốc độ đọc: ${sub.reading_wpm} WPM`}
+                        >
+                          ⚡{sub.reading_wpm}
+                        </span>
+                      ) : null}
                       {feedbackNotifications.some(
                         (n) =>
                           isReadingFeedbackModule(n.module_type) &&
@@ -1024,6 +1115,12 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                     {activeSub.auto_total > 0 ? (
                       <span className="px-3 py-1 rounded-full bg-emerald-100 border border-emerald-300 text-xs font-extrabold text-emerald-900 tabular-nums">
                         Điểm tự động: {activeSub.auto_score}/{activeSub.auto_total}
+                      </span>
+                    ) : null}
+                    {activeSub.reading_wpm && activeSub.reading_wpm > 0 ? (
+                      <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-indigo-100 border border-indigo-300 text-xs font-extrabold text-indigo-900 tabular-nums">
+                        <Gauge className="w-3.5 h-3.5" />
+                        <span>{activeSub.reading_wpm} WPM</span>
                       </span>
                     ) : null}
                     {activeActivities.some((a) => isManualReadingGradingMode(a.grading_mode)) ? (
@@ -1226,9 +1323,12 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                 );
               })()}
 
-              {/* #058 Reading Progress Card + #220 Selection Highlighter Tooltip */}
+              {/* #058 Reading Progress Card + MinerU Story Reader + #220 Selection Highlighter Tooltip */}
               <LucianSelectionTooltip
-                enabled={isSubmittedView}
+                enabled={
+                  isSubmittedView ||
+                  Boolean(activeSection.content_markdown?.trim())
+                }
                 toastMessage={selToast}
                 actions={
                   [
@@ -1291,7 +1391,67 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                   ] as LucianSelectionAction[]
                 }
               >
-                <LucianReadingProgressCard
+                <div className="space-y-4">
+                  <ReadingChapterStoryPanel
+                    section={activeSection}
+                    savedDurationSeconds={
+                      timedReadingBySec[activeSection.id]?.durationSeconds ??
+                      activeSub?.reading_duration_seconds ??
+                      0
+                    }
+                    savedWpm={
+                      timedReadingBySec[activeSection.id]?.wpm ??
+                      activeSub?.reading_wpm ??
+                      0
+                    }
+                    isSubmittedView={isSubmittedView}
+                    fontSize={reviewFont}
+                    highlightForEvidenceActive={Boolean(activeEvidenceTarget)}
+                    liveTimerRef={liveStoryTimerRef}
+                    onTimedReadingUpdate={(durationSeconds, wpm, isFinalized) => {
+                      setTimedReadingBySec((prev) => ({
+                        ...prev,
+                        [activeSection.id]: { durationSeconds, wpm },
+                      }));
+                      if (isFinalized && activeBookId) {
+                        void dataService
+                          .saveStudentReadingSection({
+                            pin,
+                            bookId: activeBookId,
+                            sectionId: activeSection.id,
+                            answers: currentSectionAnswers,
+                            status: isSubmittedView ? 'submitted' : 'in_progress',
+                            timeSpentSeconds:
+                              sectionElapsedRef.current[activeSection.id] ?? 0,
+                            readingDurationSeconds: durationSeconds,
+                            readingWpm: wpm,
+                          })
+                          .then((saved) => {
+                            setBookDetail((prev) => {
+                              if (!prev) return prev;
+                              const exists = prev.submissions.some(
+                                (s) => s.section_id === saved.section_id
+                              );
+                              return {
+                                ...prev,
+                                submissions: exists
+                                  ? prev.submissions.map((s) =>
+                                      s.section_id === saved.section_id ? saved : s
+                                    )
+                                  : [...prev.submissions, saved],
+                              };
+                            });
+                            onNotify?.(
+                              `Đã ghi nhận tốc độ đọc: ${wpm} WPM!`,
+                              'success'
+                            );
+                          })
+                          .catch(() => undefined);
+                      }
+                    }}
+                  />
+
+                  <LucianReadingProgressCard
                   title={activeSection.title}
                   badge={READING_CATEGORY_LABELS[activeSection.category]}
                   subtitle={
@@ -1390,6 +1550,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                                       itemId ? { activityId: act.id, itemId } : null
                                     )
                                   }
+                                  sectionPassage={activeSectionPlainPassage}
                                   onSaveMultiSelectRemediation={(nextState) =>
                                     handleSaveMultiSelectRemediation(act.id, nextState)
                                   }
@@ -1439,6 +1600,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                         ]
                   }
                 />
+                </div>
               </LucianSelectionTooltip>
 
               {/* Section Action Footer */}

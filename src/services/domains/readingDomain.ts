@@ -104,10 +104,10 @@ export const readingDomain = {
       )
     );
 
-    const enrichedMap = new Map<
-      string,
-      Partial<StudentReadingBookSummary>
-    >();
+      const enrichedMap = new Map<
+        string,
+        Partial<StudentReadingBookSummary>
+      >();
     booksToInspect.forEach((b, idx) => {
       const res = detailResults[idx];
       const detail =
@@ -189,6 +189,21 @@ export const readingDomain = {
         section_titles_by_id: sectionTitlesById,
         teacher_notes_by_submission_id: teacherNotesBySubId,
         latest_teacher_note: latestNote,
+        ...(bookSubs.length > 0
+          ? {
+              section_progress: bookSubs.map((sub) => ({
+                section_id: sub.section_id,
+                status: sub.status,
+                auto_score: sub.auto_score,
+                auto_total: sub.auto_total,
+                time_spent_seconds: sub.time_spent_seconds,
+                reading_duration_seconds: sub.reading_duration_seconds ?? 0,
+                reading_wpm: sub.reading_wpm ?? 0,
+                submitted_at: sub.submitted_at,
+                reviewed_at: sub.reviewed_at,
+              })),
+            }
+          : {}),
         ...(redoSubs.length > 0
           ? {
               redo_sections: redoSubs.length,
@@ -230,6 +245,8 @@ export const readingDomain = {
     answers: Record<string, ReadingStudentActivityAnswer>;
     status: 'in_progress' | 'submitted';
     timeSpentSeconds: number;
+    readingDurationSeconds?: number;
+    readingWpm?: number;
   }): Promise<ReadingSubmissionRecord> {
     const effectivePin = resolveEffectiveStudentPin(params.pin);
     if (!useLiveSupabase()) {
@@ -237,14 +254,43 @@ export const readingDomain = {
       return demoSaveStudentReadingSection({ ...params, pin: effectivePin });
     }
     const sb = getSupabaseClient()!;
-    const { data, error } = await sb.rpc('save_student_reading_section', {
+    const safeSpent = Math.max(0, Math.round(params.timeSpentSeconds));
+    const safeReadDur =
+      typeof params.readingDurationSeconds === 'number'
+        ? Math.max(0, Math.round(params.readingDurationSeconds))
+        : null;
+    const safeReadWpm =
+      typeof params.readingWpm === 'number'
+        ? Math.min(1200, Math.max(0, Math.round(params.readingWpm)))
+        : null;
+
+    let { data, error } = await sb.rpc('save_student_reading_section', {
       p_pin: effectivePin || null,
       p_book_id: params.bookId,
       p_section_id: params.sectionId,
       p_answers: params.answers,
       p_status: params.status,
-      p_time_spent_seconds: Math.max(0, Math.round(params.timeSpentSeconds)),
+      p_time_spent_seconds: safeSpent,
+      p_reading_duration_seconds: safeReadDur,
+      p_reading_wpm: safeReadWpm,
     });
+    if (
+      error &&
+      /save_student_reading_section|p_reading_duration_seconds|p_reading_wpm|PGRST202/i.test(
+        error.message
+      )
+    ) {
+      const legacy = await sb.rpc('save_student_reading_section', {
+        p_pin: effectivePin || null,
+        p_book_id: params.bookId,
+        p_section_id: params.sectionId,
+        p_answers: params.answers,
+        p_status: params.status,
+        p_time_spent_seconds: safeSpent,
+      });
+      data = legacy.data;
+      error = legacy.error;
+    }
     if (error) throw new Error(error.message);
     const wrapped = data as { submission: ReadingSubmissionRecord };
     return wrapped.submission;

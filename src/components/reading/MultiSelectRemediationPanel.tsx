@@ -15,6 +15,7 @@ import type {
 } from '../../types/reading';
 import {
   MultiSelectRemediationTask,
+  REMEDIATION_MAX_EVIDENCE_CHARS,
   REMEDIATION_MIN_CHARS,
   REMEDIATION_MIN_WORDS,
   computeMultiSelectRemediationProgress,
@@ -88,12 +89,20 @@ export const MultiSelectRemediationPanel: React.FC<
   useEffect(() => {
     if (!externalSelectedEvidence || !externalSelectedEvidence.text.trim()) return;
     const { itemId, text } = externalSelectedEvidence;
+    const clean = text.trim();
     if (!tasks.some((t) => t.itemId === itemId)) return;
+    if (clean.length > REMEDIATION_MAX_EVIDENCE_CHARS) {
+      setSelectionNotice(
+        `Đoạn vừa chọn dài ${clean.length} ký tự (vượt giới hạn ${REMEDIATION_MAX_EVIDENCE_CHARS} ký tự) — hãy bôi đen ngắn gọn 1–2 câu chứng minh!`
+      );
+      const timer = window.setTimeout(() => setSelectionNotice(null), 3600);
+      return () => window.clearTimeout(timer);
+    }
     setDrafts((prev) => ({
       ...prev,
       [itemId]: {
         correctionText: prev[itemId]?.correctionText ?? '',
-        evidenceText: text.trim(),
+        evidenceText: clean,
       },
     }));
     setSelectionNotice('Đã điền đoạn trích từ bài đọc vào ô Bằng chứng!');
@@ -125,6 +134,13 @@ export const MultiSelectRemediationPanel: React.FC<
   const applyPassageQuote = (rawQuote: string) => {
     const clean = rawQuote.trim();
     if (!clean) return;
+    if (clean.length > REMEDIATION_MAX_EVIDENCE_CHARS) {
+      setSelectionNotice(
+        `Đoạn vừa chọn dài ${clean.length} ký tự (vượt giới hạn ${REMEDIATION_MAX_EVIDENCE_CHARS} ký tự) — hãy bôi đen ngắn gọn 1–2 câu chứng minh!`
+      );
+      window.setTimeout(() => setSelectionNotice(null), 3600);
+      return;
+    }
     const targetId =
       pickingForItemId ??
       tasks.find((t) => !savedItems[t.itemId]?.passed)?.itemId ??
@@ -332,7 +348,9 @@ export const MultiSelectRemediationPanel: React.FC<
 
           const isWrongExtra = task.kind === 'wrong_extra';
           const corrVal = validateRemediationInput(draft.correctionText);
-          const evVal = validateRemediationInput(draft.evidenceText);
+          const evVal = validateRemediationInput(draft.evidenceText, {
+            maxChars: REMEDIATION_MAX_EVIDENCE_CHARS,
+          });
           const canSubmitItem = isWrongExtra
             ? corrVal.valid && evVal.valid
             : evVal.valid;
@@ -499,10 +517,14 @@ export const MultiSelectRemediationPanel: React.FC<
                         </button>
                         <span
                           className={`text-[11px] font-semibold tabular-nums ${
-                            evVal.valid ? 'text-emerald-700' : 'text-slate-500'
+                            evVal.charCount > REMEDIATION_MAX_EVIDENCE_CHARS
+                              ? 'text-rose-700 font-bold'
+                              : evVal.valid
+                                ? 'text-emerald-700'
+                                : 'text-slate-500'
                           }`}
                         >
-                          {evVal.charCount}/{REMEDIATION_MIN_CHARS} ký tự ·{' '}
+                          {evVal.charCount}/{REMEDIATION_MAX_EVIDENCE_CHARS} ký tự ·{' '}
                           {evVal.wordCount}/{REMEDIATION_MIN_WORDS} từ
                         </span>
                       </div>
@@ -520,18 +542,34 @@ export const MultiSelectRemediationPanel: React.FC<
                           },
                         }))
                       }
-                      placeholder='Trích dẫn câu/đoạn văn gốc trong bài đọc (hoặc bấm "Chọn từ bài đọc" rồi bôi đen câu)...'
-                      className="w-full px-3 py-2 text-xs sm:text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      placeholder='Trích dẫn 1–2 câu chứng minh trong bài đọc (tối đa 250 ký tự)...'
+                      className={`w-full px-3 py-2 text-xs sm:text-sm bg-white border rounded-xl focus:outline-none focus:ring-2 ${
+                        evVal.charCount > REMEDIATION_MAX_EVIDENCE_CHARS
+                          ? 'border-rose-400 focus:ring-rose-500'
+                          : 'border-slate-300 focus:ring-indigo-500'
+                      }`}
                     />
+                    {evVal.charCount > REMEDIATION_MAX_EVIDENCE_CHARS ? (
+                      <div className="text-[11px] font-bold text-rose-700">
+                        {evVal.message}
+                      </div>
+                    ) : null}
                   </div>
 
                   {/* Validation / Feedback Row + Check Button */}
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                     <div className="text-xs min-w-0 flex-1">
                       {!canSubmitItem ? (
-                        <span className="text-slate-500">
-                          Hãy nhập đủ ít nhất {REMEDIATION_MIN_CHARS} ký tự và{' '}
-                          {REMEDIATION_MIN_WORDS} từ ở mỗi ô để kiểm tra.
+                        <span
+                          className={
+                            evVal.charCount > REMEDIATION_MAX_EVIDENCE_CHARS
+                              ? 'text-rose-700 font-semibold'
+                              : 'text-slate-500'
+                          }
+                        >
+                          {evVal.charCount > REMEDIATION_MAX_EVIDENCE_CHARS
+                            ? `Hãy rút gọn bằng chứng xuống ≤ ${REMEDIATION_MAX_EVIDENCE_CHARS} ký tự để tránh chép cả đoạn dài.`
+                            : `Hãy nhập đủ ${REMEDIATION_MIN_CHARS}–${REMEDIATION_MAX_EVIDENCE_CHARS} ký tự và ít nhất ${REMEDIATION_MIN_WORDS} từ ở mỗi ô để kiểm tra.`}
                         </span>
                       ) : fb ? (
                         <span

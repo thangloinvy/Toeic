@@ -6,6 +6,7 @@ import {
   ChevronRight,
   Clock,
   Copy,
+  Gauge,
   Maximize2,
   MessageSquarePlus,
   MessageSquareQuote,
@@ -34,6 +35,10 @@ import {
   type WritingProjectStudentResponse,
 } from '../../../types';
 import { isMultiSelectRemediationState } from '../../../utils/multiSelectRemediationEngine';
+import {
+  formatReadingDuration,
+  stripMarkdownForEvidenceMatching,
+} from '../../../utils/readingWpmHelper';
 import {
   READING_ERROR_CHIPS,
   buildStructuredZaloReport,
@@ -733,9 +738,22 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
               ) : null}
             </div>
 
-            <h2 className="text-base sm:text-lg font-extrabold text-[#16151B] truncate">
-              {student.name} · {section.title}
-            </h2>
+            <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+              <h2 className="text-base sm:text-lg font-extrabold text-[#16151B] truncate">
+                {student.name} · {section.title}
+              </h2>
+              {submission?.reading_wpm && submission.reading_wpm > 0 ? (
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-indigo-100 border border-indigo-300 text-indigo-900 text-xs font-extrabold tabular-nums shrink-0">
+                  <Gauge className="w-3.5 h-3.5" />
+                  <span>
+                    {submission.reading_wpm} WPM
+                    {(submission.reading_duration_seconds ?? 0) > 0
+                      ? ` · ${formatReadingDuration(submission.reading_duration_seconds ?? 0)}`
+                      : ''}
+                  </span>
+                </span>
+              ) : null}
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -1319,6 +1337,11 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                         submissionStatus={submission.status}
                         submissionGradingStatus={submission.grading_status}
                         manualEvaluation={effectiveManualEvals[act.id]}
+                        sectionPassage={
+                          section.content_markdown?.trim()
+                            ? stripMarkdownForEvidenceMatching(section.content_markdown)
+                            : undefined
+                        }
                         remediationState={(() => {
                           const raw =
                             submission.answers?.[

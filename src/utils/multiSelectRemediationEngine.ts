@@ -8,6 +8,7 @@ import type {
 } from '../types/reading';
 
 export const REMEDIATION_MIN_CHARS = 15;
+export const REMEDIATION_MAX_EVIDENCE_CHARS = 250;
 export const REMEDIATION_MIN_WORDS = 3;
 
 const BASIC_ENGLISH_STOPWORDS = new Set([
@@ -121,7 +122,8 @@ function extractContentWords(text: string): string[] {
 }
 
 export function validateRemediationInput(
-  text: string
+  text: string,
+  options?: { maxChars?: number }
 ): RemediationInputValidation {
   const trimmed = String(text ?? '').trim();
   const charCount = trimmed.length;
@@ -141,6 +143,14 @@ export function validateRemediationInput(
       charCount,
       wordCount,
       message: `Nội dung quá ngắn (${charCount}/${REMEDIATION_MIN_CHARS} ký tự). Hãy viết đầy đủ ý hoặc câu trích dẫn nhé.`,
+    };
+  }
+  if (typeof options?.maxChars === 'number' && charCount > options.maxChars) {
+    return {
+      valid: false,
+      charCount,
+      wordCount,
+      message: `Bằng chứng quá dài (${charCount}/${options.maxChars} ký tự). Hãy chỉ trích dẫn 1–2 câu chứng minh, không chép cả đoạn dài!`,
     };
   }
   if (wordCount < REMEDIATION_MIN_WORDS) {
@@ -244,7 +254,9 @@ export function checkEvidenceMatch(
   studentEvidence: string,
   options: { passage?: string; sampleEvidence?: string }
 ): EvidenceCheckResult {
-  const validation = validateRemediationInput(studentEvidence);
+  const validation = validateRemediationInput(studentEvidence, {
+    maxChars: REMEDIATION_MAX_EVIDENCE_CHARS,
+  });
   if (!validation.valid) {
     return {
       passed: false,
