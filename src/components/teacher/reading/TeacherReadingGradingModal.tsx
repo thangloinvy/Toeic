@@ -17,17 +17,20 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
-import type {
-  ReadingActivityRecord,
-  ReadingSectionRecord,
-  ReadingSubmissionRecord,
-  ReadingTeacherItemNotesMap,
-  ShortAnswerPayload,
-  ShortAnswerStudentResponse,
-  StudentFeedbackNotificationRecord,
-  StudentRecord,
-  WritingProjectPayload,
-  WritingProjectStudentResponse,
+import {
+  isManualReadingGradingMode,
+  type ReadingActivityRecord,
+  type ReadingManualEvaluationEntry,
+  type ReadingManualVerdict,
+  type ReadingSectionRecord,
+  type ReadingSubmissionRecord,
+  type ReadingTeacherItemNotesMap,
+  type ShortAnswerPayload,
+  type ShortAnswerStudentResponse,
+  type StudentFeedbackNotificationRecord,
+  type StudentRecord,
+  type WritingProjectPayload,
+  type WritingProjectStudentResponse,
 } from '../../../types';
 import {
   READING_ERROR_CHIPS,
@@ -73,6 +76,7 @@ interface TeacherReadingGradingModalProps {
   initialFocusActivityId?: string | null;
   feedbackDraft: string;
   itemNotesDraft: ReadingTeacherItemNotesMap;
+  manualEvaluationsDraft?: Record<string, ReadingManualEvaluationEntry>;
   savingReview: boolean;
   hasPrevInQueue: boolean;
   hasNextPendingInQueue: boolean;
@@ -83,11 +87,19 @@ interface TeacherReadingGradingModalProps {
       | ReadingTeacherItemNotesMap
       | ((prev: ReadingTeacherItemNotesMap) => ReadingTeacherItemNotesMap)
   ) => void;
+  onChangeManualEvaluationsDraft?: (
+    updater:
+      | Record<string, ReadingManualEvaluationEntry>
+      | ((
+          prev: Record<string, ReadingManualEvaluationEntry>
+        ) => Record<string, ReadingManualEvaluationEntry>)
+  ) => void;
   onSaveReview: (options?: {
     redoRequired?: boolean;
     markAllRemainingGraded?: boolean;
     keepPendingPartial?: boolean;
     overrideItemNotes?: ReadingTeacherItemNotesMap;
+    manualEvaluations?: Record<string, ReadingManualEvaluationEntry>;
   }) => Promise<void>;
   onNavigatePrev: () => void;
   onNavigateNextPending: () => void;
@@ -109,12 +121,14 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
   initialFocusActivityId = null,
   feedbackDraft,
   itemNotesDraft,
+  manualEvaluationsDraft,
   savingReview,
   hasPrevInQueue,
   hasNextPendingInQueue,
   pendingCountLabel,
   onChangeFeedbackDraft,
   onChangeItemNotesDraft,
+  onChangeManualEvaluationsDraft,
   onSaveReview,
   onNavigatePrev,
   onNavigateNextPending,
@@ -129,8 +143,44 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
   const [openCorrectionKeys, setOpenCorrectionKeys] = useState<Record<string, boolean>>({});
   const [openCommentKeys, setOpenCommentKeys] = useState<Record<string, boolean>>({});
   const [autoSaveStatus, setAutoSaveStatus] = useState<'idle' | 'saved' | 'restored'>('idle');
+  const [internalManualEvals, setInternalManualEvals] = useState<
+    Record<string, ReadingManualEvaluationEntry>
+  >(() => ({ ...(submission?.manual_evaluations ?? {}) }));
   const lastRestoredSubIdRef = useRef<string | null>(null);
   const overflowRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setInternalManualEvals({ ...(submission?.manual_evaluations ?? {}) });
+  }, [submission?.id, submission?.manual_evaluations]);
+
+  const effectiveManualEvals = manualEvaluationsDraft ?? internalManualEvals;
+
+  const updateManualEval = (
+    actId: string,
+    patch: Partial<ReadingManualEvaluationEntry>
+  ) => {
+    const updater = (prev: Record<string, ReadingManualEvaluationEntry>) => {
+      const nextEntry: ReadingManualEvaluationEntry = {
+        ...(prev[actId] ?? {}),
+        ...patch,
+        graded_at: new Date().toISOString(),
+      };
+      return {
+        ...prev,
+        [actId]: nextEntry,
+      };
+    };
+    if (onChangeManualEvaluationsDraft) {
+      onChangeManualEvaluationsDraft(updater);
+    } else {
+      setInternalManualEvals(updater);
+    }
+    if (patch.verdict) {
+      onChangeItemNotesDraft((prev) =>
+        setActivityExplicitlyGraded(prev, actId, true)
+      );
+    }
+  };
 
   // Restore saved local draft when switching to a submission
   useEffect(() => {
@@ -225,10 +275,11 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
         ...submission,
         teacher_feedback: feedbackDraft,
         teacher_item_notes: itemNotesDraft,
+        manual_evaluations: effectiveManualEvals,
       },
       orderedActivities
     );
-  }, [submission, feedbackDraft, itemNotesDraft, orderedActivities]);
+  }, [submission, feedbackDraft, itemNotesDraft, effectiveManualEvals, orderedActivities]);
 
   const scrollToActivity = (activityId: string) => {
     window.requestAnimationFrame(() => {
@@ -252,7 +303,10 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
       setPendingSaveGuardOpen(true);
       return;
     }
-    void onSaveReview({ redoRequired: false });
+    void onSaveReview({
+      redoRequired: false,
+      manualEvaluations: effectiveManualEvals,
+    });
   };
 
   // Global Cmd+Enter / Ctrl+Enter quick submit inside modal
@@ -542,7 +596,12 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                 )
               }
               placeholder="Sửa trực tiếp lỗi ngữ pháp, từ vựng, viết hoa hoặc dấu câu tại đây..."
-              onSubmitShortcut={() => void onSaveReview({ redoRequired: false })}
+              onSubmitShortcut={() =>
+                void onSaveReview({
+                  redoRequired: false,
+                  manualEvaluations: effectiveManualEvals,
+                })
+              }
             />
 
             {correctedVal.trim() ? (
@@ -600,7 +659,12 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                 )
               }
               placeholder="Giải thích rõ vì sao cần sửa câu này hoặc khích lệ ý tưởng hay của học sinh..."
-              onSubmitShortcut={() => void onSaveReview({ redoRequired: false })}
+              onSubmitShortcut={() =>
+                void onSaveReview({
+                  redoRequired: false,
+                  manualEvaluations: effectiveManualEvals,
+                })
+              }
             />
           </div>
         ) : null}
@@ -866,6 +930,141 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                   const generalNote = getActivityGeneralNote(itemNotesDraft, act.id);
                   const partAudit = liveAudit?.parts.find((p) => p.activityId === act.id);
                   const isExplicitDone = isActivityExplicitlyGraded(itemNotesDraft, act.id);
+                  const manualEntry = effectiveManualEvals[act.id] ?? {};
+
+                  const renderTeacherReferenceAndManualEvalPanel = () => {
+                    const hasRef = Boolean(
+                      act.possible_answers?.answers?.length ||
+                        act.possible_answers?.raw_text ||
+                        act.possible_answers?.note ||
+                        act.teacher_reference
+                    );
+                    const isManualAct =
+                      isManualReadingGradingMode(act.grading_mode) ||
+                      act.activity_type === 'short_answer' ||
+                      act.activity_type === 'writing_project';
+                    if (!hasRef && !isManualAct) return null;
+
+                    const verdictBtns: Array<{
+                      value: ReadingManualVerdict;
+                      label: string;
+                      activeCls: string;
+                    }> = [
+                      {
+                        value: 'pass',
+                        label: '✓ Đạt',
+                        activeCls: 'bg-emerald-600 text-white border-emerald-600',
+                      },
+                      {
+                        value: 'partial',
+                        label: '◐ Đạt 1 phần',
+                        activeCls: 'bg-amber-600 text-white border-amber-600',
+                      },
+                      {
+                        value: 'needs_revision',
+                        label: '↺ Cần sửa',
+                        activeCls: 'bg-rose-600 text-white border-rose-600',
+                      },
+                    ];
+
+                    return (
+                      <div className="space-y-2.5">
+                        {hasRef ? (
+                          <div className="p-3.5 rounded-2xl bg-emerald-50/85 border border-emerald-200 text-xs sm:text-sm text-emerald-950 space-y-1.5">
+                            <div className="font-extrabold text-emerald-800 flex items-center gap-1.5">
+                              <Sparkles className="w-4 h-4 shrink-0" />
+                              <span>Possible answers / Ghi chú đáp án (GV đối chiếu)</span>
+                            </div>
+                            {act.possible_answers?.answers?.length ? (
+                              <ul className="space-y-1 pl-1">
+                                {act.possible_answers.answers.map((pa, paIdx) => (
+                                  <li key={`${pa.number ?? paIdx}`}>
+                                    {pa.number ? <b>{pa.number}. </b> : null}
+                                    {pa.text}
+                                  </li>
+                                ))}
+                              </ul>
+                            ) : null}
+                            {!act.possible_answers?.answers?.length &&
+                            (act.teacher_reference || act.possible_answers?.raw_text) ? (
+                              <p className="whitespace-pre-line font-medium">
+                                {act.teacher_reference || act.possible_answers?.raw_text}
+                              </p>
+                            ) : null}
+                            {act.possible_answers?.note ? (
+                              <p className="text-xs text-emerald-800 italic">
+                                {act.possible_answers.note}
+                              </p>
+                            ) : null}
+                          </div>
+                        ) : null}
+
+                        {isManualAct ? (
+                          <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-2.5 text-xs">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-extrabold text-slate-700 mr-1">
+                                Đánh giá {exLabel}:
+                              </span>
+                              {verdictBtns.map((btn) => {
+                                const active = manualEntry.verdict === btn.value;
+                                return (
+                                  <button
+                                    key={btn.value}
+                                    type="button"
+                                    onClick={() =>
+                                      updateManualEval(act.id, { verdict: btn.value })
+                                    }
+                                    className={`px-2.5 py-1 rounded-full border font-bold transition-colors ${
+                                      active
+                                        ? btn.activeCls
+                                        : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                                    }`}
+                                  >
+                                    {btn.label}
+                                  </button>
+                                );
+                              })}
+                            </div>
+
+                            <div className="flex items-center gap-1.5">
+                              <label className="text-slate-600 font-semibold">
+                                Điểm (tuỳ chọn):
+                              </label>
+                              <input
+                                type="number"
+                                step="0.5"
+                                min={0}
+                                value={manualEntry.score ?? ''}
+                                onChange={(e) => {
+                                  const raw = e.target.value;
+                                  updateManualEval(act.id, {
+                                    score: raw === '' ? null : Number(raw),
+                                  });
+                                }}
+                                placeholder="—"
+                                className="w-16 px-2 py-1 rounded-lg border border-slate-200 bg-white text-center font-bold text-slate-900"
+                              />
+                              <span className="text-slate-400">/</span>
+                              <input
+                                type="number"
+                                step="0.5"
+                                min={1}
+                                value={manualEntry.max_score ?? ''}
+                                onChange={(e) => {
+                                  const raw = e.target.value;
+                                  updateManualEval(act.id, {
+                                    max_score: raw === '' ? null : Number(raw),
+                                  });
+                                }}
+                                placeholder="10"
+                                className="w-16 px-2 py-1 rounded-lg border border-slate-200 bg-white text-center font-semibold text-slate-700"
+                              />
+                            </div>
+                          </div>
+                        ) : null}
+                      </div>
+                    );
+                  };
 
                   const renderExerciseHeaderBadges = (defaultPill: React.ReactNode) => (
                     <div className="flex flex-wrap items-center gap-1.5">
@@ -1001,6 +1200,8 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                           </div>
                         ) : null}
 
+                        {renderTeacherReferenceAndManualEvalPanel()}
+
                         {/* Exercise-level AutoGrowFeedbackBox (preserves legacy string teacher_item_notes[act.id]) */}
                         <div className="pt-3 border-t border-[var(--ux-line)] space-y-2">
                           <label className="block text-sm font-extrabold text-[#16151B]">
@@ -1016,7 +1217,12 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                               }))
                             }
                             placeholder={`Nhận xét tổng quan cho ${exLabel} (tự động giãn dòng khi thầy/cô xuống hàng)...`}
-                            onSubmitShortcut={() => void onSaveReview({ redoRequired: false })}
+                            onSubmitShortcut={() =>
+                              void onSaveReview({
+                                redoRequired: false,
+                                manualEvaluations: effectiveManualEvals,
+                              })
+                            }
                           />
                         </div>
                       </div>
@@ -1069,6 +1275,8 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                           studentRewriteText: wpAns.redo_rewrite,
                         })}
 
+                        {renderTeacherReferenceAndManualEvalPanel()}
+
                         <div className="pt-3 border-t border-[var(--ux-line)] space-y-2">
                           <label className="block text-sm font-extrabold text-[#16151B]">
                             Nhận xét chung cho {exLabel}:
@@ -1083,7 +1291,12 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                               }))
                             }
                             placeholder={`Nhận xét tổng quan cho ${exLabel}...`}
-                            onSubmitShortcut={() => void onSaveReview({ redoRequired: false })}
+                            onSubmitShortcut={() =>
+                              void onSaveReview({
+                                redoRequired: false,
+                                manualEvaluations: effectiveManualEvals,
+                              })
+                            }
                           />
                         </div>
                       </div>
@@ -1101,7 +1314,12 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                         mode="review"
                         value={submission.answers?.[act.id]}
                         showTeacherSamples
+                        submissionStatus={submission.status}
+                        submissionGradingStatus={submission.grading_status}
+                        manualEvaluation={effectiveManualEvals[act.id]}
                       />
+
+                      {renderTeacherReferenceAndManualEvalPanel()}
 
                       {act.grading_mode !== 'auto' || generalNote.trim() ? (
                         <div className="bg-white rounded-2xl p-4 ring-1 ring-[var(--ux-line)] space-y-2">
@@ -1118,7 +1336,12 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                               }))
                             }
                             placeholder={`Ghi nhận xét cho ${exLabel}...`}
-                            onSubmitShortcut={() => void onSaveReview({ redoRequired: false })}
+                            onSubmitShortcut={() =>
+                              void onSaveReview({
+                                redoRequired: false,
+                                manualEvaluations: effectiveManualEvals,
+                              })
+                            }
                           />
                         </div>
                       ) : null}
@@ -1141,7 +1364,12 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                   value={feedbackDraft}
                   onChange={onChangeFeedbackDraft}
                   placeholder="Nhập nhận xét tổng kết khích lệ hoặc định hướng cải thiện cho học sinh..."
-                  onSubmitShortcut={() => void onSaveReview({ redoRequired: false })}
+                  onSubmitShortcut={() =>
+                    void onSaveReview({
+                      redoRequired: false,
+                      manualEvaluations: effectiveManualEvals,
+                    })
+                  }
                 />
               </div>
             </>
@@ -1177,7 +1405,11 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                 disabled={savingReview}
                 onClick={() => {
                   setPendingSaveGuardOpen(false);
-                  void onSaveReview({ redoRequired: false, keepPendingPartial: true });
+                  void onSaveReview({
+                    redoRequired: false,
+                    keepPendingPartial: true,
+                    manualEvaluations: effectiveManualEvals,
+                  });
                 }}
                 className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold"
               >
@@ -1188,7 +1420,11 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                 disabled={savingReview}
                 onClick={() => {
                   setPendingSaveGuardOpen(false);
-                  void onSaveReview({ redoRequired: false, markAllRemainingGraded: true });
+                  void onSaveReview({
+                    redoRequired: false,
+                    markAllRemainingGraded: true,
+                    manualEvaluations: effectiveManualEvals,
+                  });
                 }}
                 className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold"
               >
@@ -1214,7 +1450,12 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
               <button
                 type="button"
                 disabled={savingReview}
-                onClick={() => void onSaveReview({ redoRequired: true })}
+                onClick={() =>
+                  void onSaveReview({
+                    redoRequired: true,
+                    manualEvaluations: effectiveManualEvals,
+                  })
+                }
                 className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#D6731E] hover:brightness-110 text-xs sm:text-sm font-bold text-white shadow-xs disabled:opacity-50 transition-all"
               >
                 <RotateCcw className="w-4 h-4" aria-hidden="true" />

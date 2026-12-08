@@ -16,7 +16,6 @@ interface CompactJourneyBarProps {
   completedTasksCount: number;
   totalTasksCount: number;
   cumulativeAccuracyPct: number | null;
-  isPreviewMode?: boolean;
   onNavigateAction?: (target: string) => void;
 }
 
@@ -26,7 +25,6 @@ export const CompactJourneyBar: React.FC<CompactJourneyBarProps> = ({
   completedTasksCount,
   totalTasksCount,
   cumulativeAccuracyPct,
-  isPreviewMode = false,
   onNavigateAction,
 }) => {
   const [expanded, setExpanded] = useState(false);
@@ -152,7 +150,6 @@ export const CompactJourneyBar: React.FC<CompactJourneyBarProps> = ({
           <MilestoneRoadmapCard
             result={progressResult}
             viewerRole="student"
-            isPreviewMode={isPreviewMode}
             completedTasksCount={completedTasksCount}
             onNavigateAction={onNavigateAction}
           />

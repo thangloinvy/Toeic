@@ -1,4 +1,5 @@
 import {
+  isManualReadingGradingMode,
   ReadingActivityRecord,
   ReadingStudentActivityAnswer,
 } from '../types/reading';
@@ -48,8 +49,16 @@ export interface ActivityEvaluationResult {
   total: number;
   hasKey: boolean;
   isTeacherReview: boolean;
+  isManualReview?: boolean;
   isOpinionOnly: boolean;
   itemCorrectMap: Record<string, boolean>;
+}
+
+function normalizeGapAnswer(val: unknown): string {
+  return String(val ?? '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .toLowerCase();
 }
 
 /**
@@ -59,8 +68,19 @@ export function evaluateReadingActivity(
   activity: ReadingActivityRecord,
   studentAnswer: ReadingStudentActivityAnswer
 ): ActivityEvaluationResult {
-  const isTeacherReview = activity.grading_mode === 'teacher_review';
+  const isTeacherReview = isManualReadingGradingMode(activity.grading_mode);
   const isOpinionOnly = activity.grading_mode === 'opinion_only';
+  if (isTeacherReview || isOpinionOnly) {
+    return {
+      score: 0,
+      total: 0,
+      hasKey: false,
+      isTeacherReview,
+      isManualReview: isTeacherReview,
+      isOpinionOnly,
+      itemCorrectMap: {},
+    };
+  }
   const key = activity.answer_key;
   const hasKey =
     activity.grading_mode === 'auto' &&
@@ -171,8 +191,8 @@ export function evaluateReadingActivity(
     let score = 0;
     const entries = Object.entries(keyObj);
     for (const [k, expected] of entries) {
-      const actualNorm = String(ansObj[k] ?? '').trim().toLowerCase();
-      const expectedNorm = String(expected ?? '').trim().toLowerCase();
+      const actualNorm = normalizeGapAnswer(ansObj[k]);
+      const expectedNorm = normalizeGapAnswer(expected);
       const ok = Boolean(actualNorm) && actualNorm === expectedNorm;
       itemCorrectMap[k] = ok;
       if (ok) score += 1;
@@ -204,16 +224,19 @@ export function evaluateReadingSection(
   autoScore: number;
   autoTotal: number;
   hasOpenReviewItems: boolean;
+  hasManualReviewItems: boolean;
   hasUnconfiguredAutoItems: boolean;
 } {
   let autoScore = 0;
   let autoTotal = 0;
   let hasOpenReviewItems = false;
+  let hasManualReviewItems = false;
   let hasUnconfiguredAutoItems = false;
 
   for (const act of activities) {
-    if (act.grading_mode === 'teacher_review') {
+    if (isManualReadingGradingMode(act.grading_mode)) {
       hasOpenReviewItems = true;
+      hasManualReviewItems = true;
       continue;
     }
     if (act.grading_mode === 'opinion_only') {
@@ -232,6 +255,7 @@ export function evaluateReadingSection(
     autoScore,
     autoTotal,
     hasOpenReviewItems,
+    hasManualReviewItems,
     hasUnconfiguredAutoItems,
   };
 }

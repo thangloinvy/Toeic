@@ -4,17 +4,9 @@ import {
   QuestionIssueStatus,
   SubmitQuestionIssueInput,
 } from '../../types';
-import { getSupabaseClient, isSupabaseConfigured } from '../supabaseClient';
+import { getSupabaseClient, isLiveSupabaseMode as isLiveSupabase } from '../supabaseClient';
 
 const DEMO_ISSUE_REPORTS_KEY = 'toeic_cbt_question_issue_reports_demo_v1';
-
-function isLiveSupabase(): boolean {
-  if (!isSupabaseConfigured()) return false;
-  if (typeof window !== 'undefined') {
-    if (localStorage.getItem('toeic_cbt_force_demo') === 'true') return false;
-  }
-  return true;
-}
 
 function loadDemoReports(): QuestionIssueReportRecord[] {
   if (typeof window === 'undefined') return [];

@@ -19,6 +19,7 @@ import {
   SpeedReadingAttemptContext,
   SpeedReadingAttemptRecord,
   SpeedReadingModeId,
+  SpeedReadingScanSubmissionItem,
   SpeedReadingTaskRecord,
   SpeedReadingUnitMode,
 } from '../../types';
@@ -46,7 +47,6 @@ interface SpeedReadingPlayerProps {
   studentName?: string;
   pinCode: string;
   attemptContext?: SpeedReadingAttemptContext;
-  isPreviewMode?: boolean;
   onExit: () => void;
   onAttemptSaved?: (attempt: SpeedReadingAttemptRecord) => void;
   onNotify?: (msg: string, type?: 'success' | 'info' | 'error') => void;
@@ -61,7 +61,6 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
   studentName,
   pinCode,
   attemptContext = 'homework',
-  isPreviewMode = false,
   onExit,
   onAttemptSaved,
   onNotify,
@@ -114,6 +113,18 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
   const [scanResults, setScanResults] = useState<
     Array<{ correct: boolean; reactionSec: number }>
   >([]);
+  const [scanSubmissions, setScanSubmissions] = useState<
+    SpeedReadingScanSubmissionItem[]
+  >([]);
+
+  const hasClientQuizKeys = useMemo(
+    () => task.comprehension_questions.every((q) => Boolean(q.correct_option)),
+    [task.comprehension_questions]
+  );
+  const hasClientScanKeys = useMemo(
+    () => task.scan_items.every((si) => typeof si.target_sentence_index === 'number'),
+    [task.scan_items]
+  );
 
   const submittedOnceRef = useRef(false);
 
@@ -206,6 +217,14 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
         ...prev,
         { correct: false, reactionSec: activeItem.time_limit_seconds },
       ]);
+      setScanSubmissions((prev) => [
+        ...prev,
+        {
+          id: activeItem.id,
+          picked_sentence_index: null,
+          reaction_sec: activeItem.time_limit_seconds,
+        },
+      ]);
       return;
     }
 
@@ -223,6 +242,8 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
 
   const finishWholeSequence = async (overrides?: {
     compCorrect?: number;
+    quizAns?: Record<string, 'A' | 'B' | 'C' | 'D'>;
+    scanAns?: SpeedReadingScanSubmissionItem[];
     scanRes?: Array<{ correct: boolean; reactionSec: number }>;
   }) => {
     setCompletedAll(true);
@@ -230,42 +251,41 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
     submittedOnceRef.current = true;
 
     const finalCompCorrect = overrides?.compCorrect ?? comprehensionCorrect;
+    const finalQuizAns = overrides?.quizAns ?? quizAnswers;
+    const finalScanAns = overrides?.scanAns ?? scanSubmissions;
     const finalScanRes = overrides?.scanRes ?? scanResults;
     const scanCorrectCount = finalScanRes.filter((r) => r.correct).length;
     const scanAvgSec =
-      finalScanRes.length > 0
-        ? finalScanRes.reduce((acc, r) => acc + r.reactionSec, 0) / finalScanRes.length
-        : 0;
+      finalScanAns.length > 0
+        ? finalScanAns.reduce((acc, r) => acc + r.reaction_sec, 0) / finalScanAns.length
+        : finalScanRes.length > 0
+          ? finalScanRes.reduce((acc, r) => acc + r.reactionSec, 0) / finalScanRes.length
+          : 0;
 
     setSavingResult(true);
     try {
-      const attempt = await speedReadingService.submitAttempt(
-        {
-          pinCode,
-          task,
-          studentId,
-          attemptContext,
-          pacerMaxWpm: sequence.includes('guided_pacer') ? pacerMaxWpm : null,
-          readingSeconds: sequence.includes('timed_wpm') ? readingSeconds : null,
-          comprehensionCorrect: sequence.includes('timed_wpm') ? finalCompCorrect : 0,
-          comprehensionTotal: sequence.includes('timed_wpm')
-            ? task.comprehension_questions.length
-            : 0,
-          scanCorrect: sequence.includes('skim_scan') ? scanCorrectCount : 0,
-          scanTotal: sequence.includes('skim_scan') ? task.scan_items.length : 0,
-          scanAvgSeconds: scanAvgSec,
-          tabSwitchCount,
-        },
-        { isPreview: isPreviewMode }
-      );
+      const attempt = await speedReadingService.submitAttempt({
+        pinCode,
+        task,
+        studentId,
+        attemptContext,
+        pacerMaxWpm: sequence.includes('guided_pacer') ? pacerMaxWpm : null,
+        readingSeconds: sequence.includes('timed_wpm') ? readingSeconds : null,
+        quizAnswers: sequence.includes('timed_wpm') ? finalQuizAns : {},
+        scanAnswers: sequence.includes('skim_scan') ? finalScanAns : [],
+        comprehensionCorrect: sequence.includes('timed_wpm') ? finalCompCorrect : 0,
+        comprehensionTotal: sequence.includes('timed_wpm')
+          ? task.comprehension_questions.length
+          : 0,
+        scanCorrect: sequence.includes('skim_scan') ? scanCorrectCount : 0,
+        scanTotal: sequence.includes('skim_scan') ? task.scan_items.length : 0,
+        scanAvgSeconds: scanAvgSec,
+        tabSwitchCount,
+      });
       setSavedAttempt(attempt);
+      setComprehensionCorrect(attempt.comprehension_correct);
       onAttemptSaved?.(attempt);
-      onNotify?.(
-        isPreviewMode
-          ? 'Đã hoàn thành xem thử bài Đọc nhanh (chế độ Preview · không lưu CSDL).'
-          : 'Đã lưu kết quả luyện Đọc nhanh vào hồ sơ của em!',
-        'success'
-      );
+      onNotify?.('Đã lưu kết quả luyện Đọc nhanh vào hồ sơ của em!', 'success');
     } catch (err) {
       onNotify?.(
         err instanceof Error ? err.message : 'Không thể lưu kết quả Đọc nhanh.',
@@ -278,6 +298,8 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
 
   const advanceToNextStage = (overrides?: {
     compCorrect?: number;
+    quizAns?: Record<string, 'A' | 'B' | 'C' | 'D'>;
+    scanAns?: SpeedReadingScanSubmissionItem[];
     scanRes?: Array<{ correct: boolean; reactionSec: number }>;
   }) => {
     if (stageIdx + 1 < sequence.length) {
@@ -312,12 +334,18 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
       setTimedPhase('suspicious_guard');
     } else if (task.comprehension_questions.length > 0) {
       setTimedPhase('quiz');
+    } else if (!hasClientQuizKeys) {
+      advanceToNextStage({ quizAns: {} });
     } else {
       setTimedPhase('result');
     }
   };
 
   const handleSubmitClosedBookQuiz = () => {
+    if (!hasClientQuizKeys) {
+      advanceToNextStage({ quizAns: quizAnswers });
+      return;
+    }
     let correct = 0;
     for (const q of task.comprehension_questions) {
       if (quizAnswers[q.id] === q.correct_option) {
@@ -335,10 +363,16 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
     if (!item) return;
 
     const spent = Math.max(1, item.time_limit_seconds - scanRemainingSec);
-    const isCorrect = sentenceIndex === item.target_sentence_index;
+    const isCorrect =
+      typeof item.target_sentence_index === 'number' &&
+      sentenceIndex === item.target_sentence_index;
     setScanPickedIdx(sentenceIndex);
     setScanPhase('graded');
     setScanResults((prev) => [...prev, { correct: isCorrect, reactionSec: spent }]);
+    setScanSubmissions((prev) => [
+      ...prev,
+      { id: item.id, picked_sentence_index: sentenceIndex, reaction_sec: spent },
+    ]);
   };
 
   const handleNextScanItem = () => {
@@ -348,7 +382,7 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
       setPromptCountdown(3);
       setScanPickedIdx(null);
     } else {
-      advanceToNextStage({ scanRes: scanResults });
+      advanceToNextStage({ scanAns: scanSubmissions, scanRes: scanResults });
     }
   };
 
@@ -428,7 +462,6 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
             }
             studentId={studentId}
             studentName={studentName}
-            isPreviewMode={isPreviewMode}
             contextSnapshot={{
               currentMode,
               timedPhase,
@@ -461,7 +494,35 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
       {/* Stage Body */}
       <div className="p-5 sm:p-6">
         {completedAll ? (
-          <div className="max-w-2xl mx-auto space-y-5 py-2">
+          (() => {
+            const finalCompCorrect = savedAttempt?.comprehension_correct ?? comprehensionCorrect;
+            const finalCompPct = savedAttempt
+              ? Math.round(Number(savedAttempt.comprehension_pct ?? 0))
+              : currentCompPct;
+            const finalWpm = savedAttempt?.wpm_score ?? currentTimedWpm.wpm;
+            const finalScanCorrect =
+              savedAttempt?.scan_correct ?? scanResults.filter((r) => r.correct).length;
+            const finalScanTotal =
+              savedAttempt?.scan_total ?? task.scan_items.length;
+            const finalScanAvgSec = savedAttempt
+              ? Number(savedAttempt.scan_avg_seconds ?? 0).toFixed(1)
+              : scanResults.length > 0
+                ? (
+                    scanResults.reduce((s, r) => s + r.reactionSec, 0) /
+                    scanResults.length
+                  ).toFixed(1)
+                : '0';
+            const finalFluency = evaluateReadingFluency({
+              wpm: finalWpm,
+              targetWpm: task.pacer_config?.target_wpm ?? 220,
+              comprehensionPct: finalCompPct,
+              isSuspicious: savedAttempt?.is_suspicious_wpm ?? currentTimedWpm.isSuspicious,
+            });
+            const compReviewList = savedAttempt?.comprehension_review ?? [];
+            const scanReviewList = savedAttempt?.scan_review ?? [];
+
+            return (
+          <div className="max-w-3xl mx-auto space-y-5 py-2">
             <div className="text-center space-y-2">
               <div className="w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center mx-auto">
                 <CheckCircle2 className="w-7 h-7" />
@@ -471,10 +532,8 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
               </h3>
               <p className="text-xs text-slate-500">
                 {savingResult
-                  ? 'Đang đồng bộ kết quả...'
-                  : isPreviewMode
-                  ? 'Đang ở chế độ Xem thử Preview — không ghi vào bảng điểm.'
-                  : 'Toàn bộ chỉ số WPM & độ hiểu đã được lưu vào biểu đồ tiến độ.'}
+                  ? 'Đang chấm điểm & đồng bộ kết quả trên máy chủ...'
+                  : 'Toàn bộ chỉ số WPM & độ hiểu đã được máy chủ chấm và lưu vào biểu đồ tiến độ.'}
               </p>
             </div>
 
@@ -495,7 +554,10 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
                     Tốc độ đo được &amp; Hiểu bài
                   </div>
                   <div className="text-2xl font-extrabold text-emerald-950 mt-1 tabular-nums">
-                    {savedAttempt?.wpm_score ?? currentTimedWpm.wpm} WPM · {currentCompPct}%
+                    {finalWpm} WPM · {finalCompPct}%
+                  </div>
+                  <div className="text-[11px] text-emerald-800">
+                    Đúng {finalCompCorrect}/{savedAttempt?.comprehension_total ?? task.comprehension_questions.length} câu hiểu bài
                   </div>
                 </div>
               )}
@@ -505,26 +567,117 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
                     Skim &amp; Scan
                   </div>
                   <div className="text-2xl font-extrabold text-amber-950 mt-1 tabular-nums">
-                    {scanResults.filter((r) => r.correct).length}/{task.scan_items.length} câu
+                    {finalScanCorrect}/{finalScanTotal} câu
                   </div>
                   <div className="text-[11px] text-amber-800">
-                    Phản xạ TB:{' '}
-                    {scanResults.length > 0
-                      ? (
-                          scanResults.reduce((s, r) => s + r.reactionSec, 0) /
-                          scanResults.length
-                        ).toFixed(1)
-                      : 0}
-                    s/câu
+                    Phản xạ TB: {finalScanAvgSec}s/câu
                   </div>
                 </div>
               )}
             </div>
 
             {sequence.includes('timed_wpm') && (
-              <div className={`p-4 rounded-xl border ${fluency.badgeClass}`}>
-                <div className="text-sm font-extrabold">{fluency.title}</div>
-                <p className="text-xs mt-1 leading-relaxed">{fluency.feedback}</p>
+              <div className={`p-4 rounded-xl border ${finalFluency.badgeClass}`}>
+                <div className="text-sm font-extrabold">{finalFluency.title}</div>
+                <p className="text-xs mt-1 leading-relaxed">{finalFluency.feedback}</p>
+              </div>
+            )}
+
+            {(compReviewList.length > 0 || scanReviewList.length > 0) && (
+              <div className="space-y-3 pt-2 border-t border-slate-200">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h4 className="text-sm font-extrabold text-slate-900">
+                    Xem lại Đáp án &amp; Giải thích chi tiết
+                  </h4>
+                  <button
+                    type="button"
+                    onClick={() => setShowReviewPassage((v) => !v)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50"
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    <span>
+                      {showReviewPassage
+                        ? 'Ẩn đoạn văn đối chiếu'
+                        : 'Mở xem lại đoạn văn đối chiếu'}
+                    </span>
+                  </button>
+                </div>
+
+                {showReviewPassage && (
+                  <div className="p-4 sm:p-5 rounded-xl border border-slate-200 bg-slate-50 text-sm leading-relaxed text-slate-800">
+                    <LucianSentenceFocus
+                      text={task.passage_text}
+                      defaultEnabled={false}
+                      compactHeader
+                    />
+                  </div>
+                )}
+
+                {compReviewList.map((q, qIdx) => (
+                  <div
+                    key={q.id || qIdx}
+                    className={`p-3.5 rounded-xl border text-xs space-y-1 ${
+                      q.is_correct
+                        ? 'bg-emerald-50 border-emerald-200'
+                        : 'bg-rose-50 border-rose-200'
+                    }`}
+                  >
+                    <div className="font-bold text-slate-900">
+                      Câu hiểu bài {qIdx + 1}: {q.question}
+                    </div>
+                    <div>
+                      Em chọn: <b>{q.selected_option ?? '—'}</b> · Đáp án đúng:{' '}
+                      <b>{q.correct_option || '—'}</b>
+                    </div>
+                    {q.explanation ? (
+                      <div className="text-slate-700">{q.explanation}</div>
+                    ) : null}
+                  </div>
+                ))}
+
+                {scanReviewList.map((sr, sIdx) => {
+                  const targetSentence =
+                    sr.target_sentence_index >= 0
+                      ? sentences[sr.target_sentence_index]?.text
+                      : undefined;
+                  return (
+                    <div
+                      key={sr.id || sIdx}
+                      className={`p-3.5 rounded-xl border text-xs space-y-1 ${
+                        sr.is_correct
+                          ? 'bg-emerald-50 border-emerald-200'
+                          : 'bg-rose-50 border-rose-200'
+                      }`}
+                    >
+                      <div className="font-bold text-slate-900">
+                        Câu Scan {sIdx + 1}: {sr.prompt}
+                      </div>
+                      <div>
+                        Em chọn:{' '}
+                        <b>
+                          {sr.picked_sentence_index !== null &&
+                          sr.picked_sentence_index !== undefined
+                            ? `Câu [${sr.picked_sentence_index + 1}]`
+                            : 'Hết giờ'}
+                        </b>{' '}
+                        · Đáp án chuẩn:{' '}
+                        <b>
+                          {sr.target_sentence_index >= 0
+                            ? `Câu [${sr.target_sentence_index + 1}]`
+                            : '—'}
+                        </b>
+                      </div>
+                      {targetSentence ? (
+                        <div className="text-slate-800 bg-white/70 px-2.5 py-1.5 rounded-lg border border-slate-200/80">
+                          “{targetSentence}”
+                        </div>
+                      ) : null}
+                      {sr.explanation ? (
+                        <div className="text-slate-700">{sr.explanation}</div>
+                      ) : null}
+                    </div>
+                  );
+                })}
               </div>
             )}
 
@@ -538,6 +691,8 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
               </button>
             </div>
           </div>
+            );
+          })()
         ) : currentMode === 'guided_pacer' ? (
           <div className="space-y-5">
             {/* Pacer Toolbar */}
@@ -857,7 +1012,6 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
                         itemLabel={`Câu hiểu bài ${qIdx + 1}`}
                         studentId={studentId}
                         studentName={studentName}
-                        isPreviewMode={isPreviewMode}
                         contextSnapshot={{
                           stage: 'timed_wpm_quiz',
                           questionNumber: qIdx + 1,
@@ -1001,7 +1155,6 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
                           itemLabel={`Câu hiểu bài ${qIdx + 1} (Đối chiếu)`}
                           studentId={studentId}
                           studentName={studentName}
-                          isPreviewMode={isPreviewMode}
                           contextSnapshot={{
                             stage: 'timed_wpm_result',
                             questionNumber: qIdx + 1,
@@ -1077,7 +1230,6 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
                             itemLabel={`Skim & Scan ${scanItemIdx + 1}/${task.scan_items.length}`}
                             studentId={studentId}
                             studentName={studentName}
-                            isPreviewMode={isPreviewMode}
                             contextSnapshot={{
                               stage: 'skim_scan',
                               scanIndex: scanItemIdx + 1,
@@ -1113,12 +1265,17 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
                     {/* Clickable Sentences */}
                     <div className="p-5 rounded-2xl border border-slate-200 bg-white leading-loose text-sm sm:text-base space-y-1">
                       {sentences.map((s) => {
-                        const isTarget = s.index === item.target_sentence_index;
+                        const isTarget =
+                          hasClientScanKeys && s.index === item.target_sentence_index;
                         const isPicked = s.index === scanPickedIdx;
                         let styleClass =
                           'hover:bg-indigo-50 hover:text-indigo-950 cursor-pointer';
                         if (scanPhase === 'graded') {
-                          if (isTarget) {
+                          if (!hasClientScanKeys) {
+                            styleClass = isPicked
+                              ? 'bg-indigo-100 text-indigo-950 border border-indigo-400 font-semibold'
+                              : 'opacity-70';
+                          } else if (isTarget) {
                             styleClass =
                               'bg-emerald-100 text-emerald-950 border border-emerald-400 font-semibold';
                           } else if (isPicked) {
@@ -1146,21 +1303,31 @@ export const SpeedReadingPlayer: React.FC<SpeedReadingPlayerProps> = ({
                     {scanPhase === 'graded' && (
                       <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-xl border border-slate-200 bg-slate-50">
                         <div className="text-xs space-y-1">
-                          <div
-                            className={`font-extrabold ${
-                              scanPickedIdx === item.target_sentence_index
-                                ? 'text-emerald-700'
-                                : 'text-rose-700'
-                            }`}
-                          >
-                            {scanPickedIdx === item.target_sentence_index
-                              ? 'Chính xác! Em đã săn đúng câu chứa thông tin.'
-                              : scanPickedIdx === null
-                              ? 'Hết giờ! Đáp án đúng là câu được tô xanh.'
-                              : 'Chưa trúng! Hãy xem câu đáp án được tô xanh.'}
-                          </div>
-                          {item.explanation && (
-                            <div className="text-slate-600">{item.explanation}</div>
+                          {!hasClientScanKeys ? (
+                            <div className="font-extrabold text-indigo-800">
+                              {scanPickedIdx === null
+                                ? 'Hết giờ! Đã ghi nhận câu này và sẽ chấm sau khi hoàn tất bài.'
+                                : `Đã ghi nhận lựa chọn Câu [${scanPickedIdx + 1}] — Đáp án đúng sẽ hiển thị sau khi hoàn tất bài!`}
+                            </div>
+                          ) : (
+                            <>
+                              <div
+                                className={`font-extrabold ${
+                                  scanPickedIdx === item.target_sentence_index
+                                    ? 'text-emerald-700'
+                                    : 'text-rose-700'
+                                }`}
+                              >
+                                {scanPickedIdx === item.target_sentence_index
+                                  ? 'Chính xác! Em đã săn đúng câu chứa thông tin.'
+                                  : scanPickedIdx === null
+                                  ? 'Hết giờ! Đáp án đúng là câu được tô xanh.'
+                                  : 'Chưa trúng! Hãy xem câu đáp án được tô xanh.'}
+                              </div>
+                              {item.explanation && (
+                                <div className="text-slate-600">{item.explanation}</div>
+                              )}
+                            </>
                           )}
                         </div>
 

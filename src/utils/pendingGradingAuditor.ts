@@ -1,5 +1,7 @@
-import type {
-  ClassMemberRecord,
+import {
+  isManualReadingGradingMode,
+  isTestStudentAccount,
+  type ClassMemberRecord,
   ClassRecord,
   QuestionIssueReportRecord,
   ReadingActivityRecord,
@@ -169,6 +171,8 @@ export function auditReadingSubmissionPendingParts(
     ReadingSubmissionRecord,
     | 'answers'
     | 'status'
+    | 'grading_status'
+    | 'manual_evaluations'
     | 'teacher_feedback'
     | 'teacher_item_notes'
     | 'reviewed_at'
@@ -205,7 +209,7 @@ export function auditReadingSubmissionPendingParts(
     const rawType = String(act?.activity_type ?? '').toLowerCase();
     const layer1Open =
       OPEN_ENDED_READING_TYPES.has(rawType) ||
-      act?.grading_mode === 'teacher_review';
+      isManualReadingGradingMode(act?.grading_mode);
 
     const canCheckLayer2 =
       !act ||
@@ -217,10 +221,12 @@ export function auditReadingSubmissionPendingParts(
     const layer2Open = canCheckLayer2 && hasTypedOpenEndedText(ans);
 
     const isOpenEnded = layer1Open || layer2Open;
+    const manualEval = sub.manual_evaluations?.[actId];
     const isGraded =
       Boolean(getActivityGeneralNote(notes, actId).trim()) ||
       hasAnyQuestionFeedbackInActivity(notes, actId) ||
-      isActivityExplicitlyGraded(notes, actId);
+      isActivityExplicitlyGraded(notes, actId) ||
+      Boolean(manualEval?.verdict);
 
     const fallbackTitle = `Exercise ${idx + 1}`;
     const title = act?.title?.trim() || fallbackTitle;
@@ -239,7 +245,22 @@ export function auditReadingSubmissionPendingParts(
   const gradedOpenParts = answeredOpenParts.filter((p) => p.isGraded);
   const ungradedOpenParts = answeredOpenParts.filter((p) => !p.isGraded);
 
-  if (answeredParts.length === 0 && sub.status === 'in_progress') {
+  const manualPendingParts =
+    sub.status === 'submitted' && sub.grading_status === 'pending_review'
+      ? parts.filter(
+          (p) =>
+            !p.isGraded &&
+            isManualReadingGradingMode(actById.get(p.activityId)?.grading_mode)
+        )
+      : [];
+  const effectiveUngradedOpenParts =
+    ungradedOpenParts.length > 0 ? ungradedOpenParts : manualPendingParts;
+
+  if (
+    answeredParts.length === 0 &&
+    manualPendingParts.length === 0 &&
+    sub.status === 'in_progress'
+  ) {
     return {
       isPending: false,
       state: 'not_submitted',
@@ -267,7 +288,7 @@ export function auditReadingSubmissionPendingParts(
     };
   }
 
-  if (ungradedOpenParts.length > 0) {
+  if (effectiveUngradedOpenParts.length > 0) {
     const isPartial =
       gradedOpenParts.length > 0 ||
       sub.status === 'reviewed' ||
@@ -276,11 +297,14 @@ export function auditReadingSubmissionPendingParts(
       isPending: true,
       state: isPartial ? 'partially_graded' : 'ungraded_open',
       answeredCount: answeredParts.length,
-      answeredOpenCount: answeredOpenParts.length,
+      answeredOpenCount: Math.max(
+        answeredOpenParts.length,
+        effectiveUngradedOpenParts.length
+      ),
       gradedOpenCount: gradedOpenParts.length,
-      ungradedOpenCount: ungradedOpenParts.length,
-      ungradedPartTitles: ungradedOpenParts.map((p) => p.title),
-      ungradedActivityIds: ungradedOpenParts.map((p) => p.activityId),
+      ungradedOpenCount: effectiveUngradedOpenParts.length,
+      ungradedPartTitles: effectiveUngradedOpenParts.map((p) => p.title),
+      ungradedActivityIds: effectiveUngradedOpenParts.map((p) => p.activityId),
       parts,
     };
   }
@@ -315,6 +339,7 @@ export function auditReadingSubmissionPendingParts(
   // Auto-only section (e.g., T/F, multi-select, inline choice)
   const hasExplicitSectionReview =
     sub.status === 'reviewed' ||
+    sub.grading_status === 'teacher_graded' ||
     Boolean(sub.teacher_reviewed_at) ||
     Boolean(localReviewedAt) ||
     Boolean(notes[READING_SECTION_REVIEWED_KEY]) ||
@@ -395,7 +420,9 @@ export function auditPendingGradingSummary<
     classes.filter((c) => !c.is_archived).map((c) => [c.id, c.name])
   );
 
-  const realPending = items.filter((i) => !i.isDemoStudent && i.isPendingAction);
+  const realPending = items.filter(
+    (i) => !i.isDemoStudent && !isTestStudentAccount(studentMap.get(i.studentId)) && i.isPendingAction
+  );
   const pendingReadingCount = realPending.filter((i) => i.skill === 'reading').length;
 
   const pendingCountByStudentId = new Map<string, number>();
@@ -431,7 +458,7 @@ export function auditPendingGradingSummary<
   for (const issue of openIssues) {
     if (!issue.student_id) continue;
     const stu = studentMap.get(issue.student_id);
-    if (stu?.is_demo_account) continue;
+    if (isTestStudentAccount(stu)) continue;
     pendingCountByStudentId.set(
       issue.student_id,
       (pendingCountByStudentId.get(issue.student_id) ?? 0) + 1

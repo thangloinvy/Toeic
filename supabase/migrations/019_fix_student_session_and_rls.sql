@@ -1,5 +1,5 @@
 -- =============================================================================
--- Migration 018: Fix Student PIN Session Access & Safe RLS for anon/authenticated
+-- Migration 019: Fix Student PIN Session Access & Safe RLS for anon/authenticated
 -- 100% NON-DESTRUCTIVE & IDEMPOTENT
 -- Cho phép Học sinh đăng nhập bằng Mã PIN (role anon hoặc authenticated khi GV Preview)
 -- truy cập ổn định mọi phân hệ: Đọc mở rộng, Writing, Phòng khám Cấu trúc,

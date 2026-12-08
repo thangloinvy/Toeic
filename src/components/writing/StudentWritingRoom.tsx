@@ -30,7 +30,6 @@ interface StudentWritingRoomProps {
   studentId: string;
   studentName?: string;
   pinCode: string;
-  isPreviewMode?: boolean;
   onExit: () => void;
   onSubmitted: (sub: WritingSubmissionRecord) => void;
   onNotify?: (msg: string, type?: 'success' | 'info' | 'error') => void;
@@ -45,13 +44,12 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
   studentId,
   studentName,
   pinCode,
-  isPreviewMode = false,
   onExit,
   onSubmitted,
   onNotify,
 }) => {
   const [essayText, setEssayText] = useState<string>(() => {
-    if (isPreviewMode || typeof window === 'undefined') return '';
+    if (typeof window === 'undefined') return '';
     try {
       const saved = window.localStorage.getItem(getWritingDraftKey(task.id, studentId));
       return saved ? String(JSON.parse(saved).text ?? '') : '';
@@ -141,9 +139,8 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
     return () => el.removeEventListener('beforeinput', handleNativeBeforeInput);
   }, [task.strict_no_paste, onNotify]);
 
-  // Auto-save to localStorage every 3 seconds (Zero-Write in Preview Mode)
+  // Auto-save to localStorage every 3 seconds
   useEffect(() => {
-    if (isPreviewMode) return;
     const t = window.setTimeout(() => {
       try {
         window.localStorage.setItem(
@@ -155,7 +152,7 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
       }
     }, 3000);
     return () => window.clearTimeout(t);
-  }, [essayText, task.id, studentId, isPreviewMode]);
+  }, [essayText, task.id, studentId]);
 
   const wordCount = useMemo(() => countWritingWords(essayText), [essayText]);
   const usedRequiredIds = useMemo(
@@ -209,31 +206,24 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
     const risk = evaluateAiIntegrityRisk(baseTelemetry, wordCount);
 
     try {
-      const saved = await writingService.submitDraft1(
-        {
-          pinCode,
-          taskId: task.id,
-          studentId,
-          draft1Text: essayText.trim(),
-          draft1WordCount: wordCount,
-          usedRequiredItems: usedRequiredIds,
-          telemetry: { ...baseTelemetry, ...risk },
-        },
-        { isPreview: isPreviewMode }
-      );
+      const saved = await writingService.submitDraft1({
+        pinCode,
+        taskId: task.id,
+        studentId,
+        draft1Text: essayText.trim(),
+        draft1WordCount: wordCount,
+        usedRequiredItems: usedRequiredIds,
+        telemetry: { ...baseTelemetry, ...risk },
+      });
 
-      if (!isPreviewMode) {
-        try {
-          window.localStorage.removeItem(getWritingDraftKey(task.id, studentId));
-        } catch {
-          // ignore
-        }
+      try {
+        window.localStorage.removeItem(getWritingDraftKey(task.id, studentId));
+      } catch {
+        // ignore
       }
 
       onNotify?.(
-        isPreviewMode
-          ? 'Đã nộp thử Draft 1 thành công (Preview Zero-Write).'
-          : 'Đã nộp bài Writing (Draft 1) thành công! Chờ giáo viên chấm 7 mã màu nhé.',
+        'Đã nộp bài Writing (Draft 1) thành công! Chờ giáo viên chấm 7 mã màu nhé.',
         'success'
       );
       onSubmitted(saved);
@@ -325,7 +315,6 @@ export const StudentWritingRoom: React.FC<StudentWritingRoomProps> = ({
                 itemLabel={`Đề bài Writing · ${task.title}`}
                 studentId={studentId}
                 studentName={studentName}
-                isPreviewMode={isPreviewMode}
                 compact
                 contextSnapshot={{
                   question_text: task.prompt_text,

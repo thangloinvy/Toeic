@@ -1,6 +1,6 @@
 import React from 'react';
 import { AlertTriangle, RefreshCw, RotateCcw } from 'lucide-react';
-import { clearStudentSession } from '../../services/dataService';
+import { clearStudentSessionSync } from '../../utils/studentSessionStorage';
 
 interface StudentErrorBoundaryProps {
   children: React.ReactNode;
@@ -50,7 +50,7 @@ export class StudentErrorBoundary extends React.Component<
 
   private handleResetSessionAndReload = (): void => {
     try {
-      clearStudentSession();
+      clearStudentSessionSync();
       if (typeof window !== 'undefined') {
         window.location.reload();
       }

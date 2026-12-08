@@ -32,7 +32,6 @@ import { ConfirmModal } from './ui/ConfirmModal';
 interface MilestoneRoadmapCardProps {
   result: ProgressCalculationResult;
   viewerRole: 'teacher' | 'student';
-  isPreviewMode?: boolean;
   completedTasksCount?: number;
   onOpenUpdateModal?: (tab: 'session' | 'config') => void;
   onCopyZalo?: () => void;
@@ -51,7 +50,6 @@ const CHECKPOINT_TYPE_LABELS: Record<StudentScoreCheckpointType, string> = {
 export const MilestoneRoadmapCard: React.FC<MilestoneRoadmapCardProps> = ({
   result,
   viewerRole,
-  isPreviewMode: _isPreviewMode = false,
   completedTasksCount,
   onOpenUpdateModal,
   onCopyZalo,

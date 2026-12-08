@@ -229,3 +229,32 @@ export function isTypingKeyboardEventTarget(target: EventTarget | null): boolean
   }
   return ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable;
 }
+
+export type VocabReviewDirectionKey = 'en_to_vi' | 'vi_to_en';
+export type VocabGradeChoice = 'forgot' | 'hard' | 'good' | 'easy';
+
+/**
+ * Chuẩn hóa telemetry 2 chiều ôn tập SRS:
+ * - en_to_vi: Nhận diện thụ động (Nhìn Anh -> Nhớ nghĩa Việt)
+ * - vi_to_en: Truy xuất chủ động (Nhìn nghĩa Việt/ảnh -> Tự bật từ tiếng Anh)
+ */
+export function resolveVocabReviewTelemetry(
+  choice: VocabGradeChoice,
+  resolvedDirection: ResolvedCardDirection,
+  typingStatus?: 'correct' | 'incorrect' | null
+): { direction: VocabReviewDirectionKey; isCorrect: boolean } {
+  const direction: VocabReviewDirectionKey =
+    resolvedDirection === 'vi_media_to_en' ? 'vi_to_en' : 'en_to_vi';
+
+  if (choice === 'forgot' || typingStatus === 'incorrect') {
+    return { direction, isCorrect: false };
+  }
+  if (choice === 'good' || choice === 'easy') {
+    return { direction, isCorrect: true };
+  }
+  // choice === 'hard'
+  return {
+    direction,
+    isCorrect: typingStatus === 'correct',
+  };
+}

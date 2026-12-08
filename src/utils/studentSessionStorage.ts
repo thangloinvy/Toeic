@@ -15,6 +15,8 @@ export interface StoredStudentSession {
   pin: string;
   name?: string | null;
   teacherId?: string | null;
+  sessionToken?: string | null;
+  sessionExpiresAt?: string | null;
   updatedAt: string;
 }
 
@@ -23,6 +25,8 @@ export interface SaveStudentSessionInput {
   pin: string;
   name?: string | null;
   teacherId?: string | null;
+  sessionToken?: string | null;
+  sessionExpiresAt?: string | null;
 }
 
 function parseRawStudentSession(raw: string | null): StoredStudentSession | null {
@@ -65,6 +69,24 @@ function parseRawStudentSession(raw: string | null): StoredStudentSession | null
           : null;
     const teacherId =
       rawTeacher && rawTeacher.trim() ? rawTeacher.trim() : null;
+    const rawSessionToken =
+      typeof parsed.sessionToken === 'string'
+        ? parsed.sessionToken
+        : typeof parsed.session_token === 'string'
+          ? parsed.session_token
+          : null;
+    const sessionToken =
+      rawSessionToken && rawSessionToken.trim() ? rawSessionToken.trim() : null;
+    const rawSessionExpiresAt =
+      typeof parsed.sessionExpiresAt === 'string'
+        ? parsed.sessionExpiresAt
+        : typeof parsed.session_expires_at === 'string'
+          ? parsed.session_expires_at
+          : null;
+    const sessionExpiresAt =
+      rawSessionExpiresAt && rawSessionExpiresAt.trim()
+        ? rawSessionExpiresAt.trim()
+        : null;
     const updatedAt =
       typeof parsed.updatedAt === 'string' && parsed.updatedAt.trim()
         ? parsed.updatedAt
@@ -75,6 +97,8 @@ function parseRawStudentSession(raw: string | null): StoredStudentSession | null
       pin,
       name,
       teacherId,
+      sessionToken,
+      sessionExpiresAt,
       updatedAt,
     };
   } catch {
@@ -163,18 +187,107 @@ export function saveStudentSessionSync(
   if (!studentId || !pin) return null;
 
   const existing = getSavedStudentSessionSync();
+  const isSameStudentAndPin =
+    Boolean(existing) &&
+    existing!.studentId === studentId &&
+    existing!.pin.trim().toUpperCase() === pin.trim().toUpperCase();
+
+  const resolvedToken =
+    input.sessionToken !== undefined
+      ? input.sessionToken
+        ? String(input.sessionToken).trim() || null
+        : null
+      : isSameStudentAndPin
+        ? existing?.sessionToken ?? null
+        : null;
+
+  const resolvedExpiresAt =
+    input.sessionExpiresAt !== undefined
+      ? input.sessionExpiresAt
+        ? String(input.sessionExpiresAt).trim() || null
+        : null
+      : input.sessionToken !== undefined
+        ? null
+        : isSameStudentAndPin
+          ? existing?.sessionExpiresAt ?? null
+          : null;
+
   const record: StoredStudentSession = {
     studentId,
     pin,
-    name: input.name !== undefined ? input.name : existing?.name ?? null,
+    name: input.name !== undefined ? input.name : isSameStudentAndPin ? existing?.name ?? null : null,
     teacherId:
-      input.teacherId !== undefined ? input.teacherId : existing?.teacherId ?? null,
+      input.teacherId !== undefined
+        ? input.teacherId
+        : isSameStudentAndPin
+          ? existing?.teacherId ?? null
+          : null,
+    sessionToken: resolvedToken,
+    sessionExpiresAt: resolvedExpiresAt,
     updatedAt: new Date().toISOString(),
   };
 
   writeCanonicalSessionRaw(JSON.stringify(record));
   dispatchSessionChanged(record);
   return record;
+}
+
+export function isPinRateLimitedError(err: unknown): boolean {
+  const msg =
+    typeof err === 'string'
+      ? err
+      : err instanceof Error
+        ? err.message
+        : err && typeof err === 'object' && 'message' in err
+          ? String((err as { message?: unknown }).message ?? '')
+          : '';
+  if (!msg) return false;
+  return /PIN_RATE_LIMITED|nhập sai mã pin quá \d+ lần/i.test(msg);
+}
+
+export function extractPinRateLimitRetrySeconds(err: unknown): number | null {
+  const msg =
+    typeof err === 'string'
+      ? err
+      : err instanceof Error
+        ? err.message
+        : err && typeof err === 'object' && 'message' in err
+          ? String((err as { message?: unknown }).message ?? '')
+          : '';
+  if (!msg || !isPinRateLimitedError(msg)) return null;
+  const match = msg.match(/(\d+)\s*giây/i);
+  if (!match) return null;
+  const sec = Number(match[1]);
+  return Number.isFinite(sec) && sec > 0 ? sec : null;
+}
+
+export function unwrapPinAuthRpcPayload<T>(payload: T): T {
+  if (payload && typeof payload === 'object') {
+    const obj = payload as Record<string, unknown>;
+    const errCode = typeof obj.error_code === 'string' ? obj.error_code.trim() : '';
+    const errMsg = typeof obj.error_message === 'string' ? obj.error_message.trim() : '';
+    if (obj.ok === false || errCode.length > 0) {
+      throw new Error(errMsg || errCode || 'INVALID_STUDENT_PIN: Mã PIN không hợp lệ.');
+    }
+  }
+  return payload;
+}
+
+export function isInvalidStudentPinError(err: unknown): boolean {
+  const msg =
+    typeof err === 'string'
+      ? err
+      : err instanceof Error
+        ? err.message
+        : err && typeof err === 'object' && 'message' in err
+          ? String((err as { message?: unknown }).message ?? '')
+          : '';
+  if (!msg || /ASSIGNMENT_NOT_ASSIGNED/i.test(msg) || isPinRateLimitedError(msg)) {
+    return false;
+  }
+  return /INVALID_STUDENT_PIN|mã pin.*không chính xác|mã pin học sinh không hợp lệ|không tìm thấy phiên học sinh hợp lệ/i.test(
+    msg
+  );
 }
 
 /**

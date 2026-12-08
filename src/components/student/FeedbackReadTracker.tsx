@@ -18,7 +18,6 @@ interface FeedbackReadTrackerProps {
   moduleType: FeedbackNotificationModuleType;
   sourceId: string;
   notification?: StudentFeedbackNotificationRecord | null;
-  isPreviewMode?: boolean;
   onUpdated?: (record: StudentFeedbackNotificationRecord) => void;
   onNotify?: (msg: string, type?: 'success' | 'info' | 'error') => void;
 }
@@ -28,7 +27,6 @@ export const FeedbackReadTracker: React.FC<FeedbackReadTrackerProps> = ({
   moduleType,
   sourceId,
   notification,
-  isPreviewMode = false,
   onUpdated,
   onNotify,
 }) => {
@@ -58,7 +56,7 @@ export const FeedbackReadTracker: React.FC<FeedbackReadTrackerProps> = ({
 
   // Anti-ghost read tracking: ONLY fire after being visible on screen inside detail view for 1.5s
   useEffect(() => {
-    if (isPreviewMode || !studentId || !sourceId) return;
+    if (!studentId || !sourceId) return;
     if (localRecord?.seen_at) return;
     if (markedKeyRef.current === trackingKey) return;
 
@@ -119,7 +117,6 @@ export const FeedbackReadTracker: React.FC<FeedbackReadTrackerProps> = ({
       clearPendingTimer();
     };
   }, [
-    isPreviewMode,
     studentId,
     moduleType,
     sourceId,
@@ -129,13 +126,6 @@ export const FeedbackReadTracker: React.FC<FeedbackReadTrackerProps> = ({
   ]);
 
   const handleUnderstood = async () => {
-    if (isPreviewMode) {
-      onNotify?.(
-        '[Preview] Đã mô phỏng xác nhận "Em đã đọc & hiểu lời sửa".',
-        'info'
-      );
-      return;
-    }
     if (!studentId || !sourceId || busy) return;
     setBusy(true);
     try {
@@ -176,11 +166,6 @@ export const FeedbackReadTracker: React.FC<FeedbackReadTrackerProps> = ({
     e.preventDefault();
     const clean = questionDraft.trim();
     if (!clean) return;
-    if (isPreviewMode) {
-      onNotify?.('[Preview] Chế độ xem thử không gửi tin nhắn thật.', 'info');
-      setQuestionOpen(false);
-      return;
-    }
     if (!studentId || !sourceId || busy) return;
     setBusy(true);
     try {
@@ -279,12 +264,12 @@ export const FeedbackReadTracker: React.FC<FeedbackReadTrackerProps> = ({
               <Eye className="w-3.5 h-3.5" />
               <span>Đã ghi nhận em đã xem · {seenAtStr}</span>
             </span>
-          ) : !isPreviewMode ? (
+          ) : (
             <span className="inline-flex items-center gap-1 text-violet-600">
               <Sparkles className="w-3 h-3" />
               <span>Đang ghi nhận đã đọc...</span>
             </span>
-          ) : null}
+          )}
         </div>
       </div>
 

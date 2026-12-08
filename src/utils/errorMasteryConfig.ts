@@ -3,6 +3,22 @@ export const MASTERY_THRESHOLD_EVENT = 'toeic:mastery-threshold-changed';
 
 export type ErrorMasteryThreshold = 1 | 2 | 3;
 
+export function normalizeMasteryThreshold(raw: unknown): ErrorMasteryThreshold {
+  const num = Number(raw);
+  if (num === 1 || num === 3) return num;
+  return 2;
+}
+
+export function hasExplicitLocalMasteryThreshold(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const raw = window.localStorage.getItem(ERROR_MASTERY_THRESHOLD_KEY);
+    return raw === '1' || raw === '2' || raw === '3';
+  } catch {
+    return false;
+  }
+}
+
 export function getErrorMasteryThreshold(): ErrorMasteryThreshold {
   if (typeof window === 'undefined') return 2;
   try {
@@ -15,8 +31,8 @@ export function getErrorMasteryThreshold(): ErrorMasteryThreshold {
   return 2;
 }
 
-export function setErrorMasteryThreshold(threshold: ErrorMasteryThreshold): void {
-  const safe: ErrorMasteryThreshold = threshold === 1 || threshold === 3 ? threshold : 2;
+export function setErrorMasteryThreshold(threshold: ErrorMasteryThreshold | number): void {
+  const safe: ErrorMasteryThreshold = normalizeMasteryThreshold(threshold);
   if (typeof window === 'undefined') return;
   try {
     window.localStorage.setItem(ERROR_MASTERY_THRESHOLD_KEY, String(safe));

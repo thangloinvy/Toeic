@@ -8,6 +8,7 @@ import {
   FileText,
   Layers,
   Send,
+  Sparkles,
 } from 'lucide-react';
 import type {
   AssignmentRecord,
@@ -24,6 +25,7 @@ import type {
   StudentRecord,
   SubmissionAnswerRecord,
   SubmissionRecord,
+  VocabCardRecord,
 } from '../../types';
 import { feedbackReceiptService } from '../../services/modules/feedbackReceiptService';
 import { errorRedoService } from '../../services/modules/errorRedoService';
@@ -32,8 +34,10 @@ import { dataService } from '../../services/dataService';
 import {
   buildStudentFiveLayerDiagnosticReport,
   type DiagnosticReportScope,
+  type StudentDiagnosticContextData,
 } from '../../utils/studentDiagnosticReportBuilder';
 import { Modal } from '../ui/Modal';
+import { WeeklyProgressSharePanel } from './WeeklyProgressSharePanel';
 
 export interface StudentDiagnosticReportModalProps {
   open: boolean;
@@ -51,6 +55,7 @@ export interface StudentDiagnosticReportModalProps {
   readingBooks?: readonly ReadingBookRecord[];
   readingSections?: readonly ReadingSectionRecord[];
   readingSubmissions?: readonly ReadingSubmissionRecord[];
+  vocabCards?: readonly VocabCardRecord[];
   classes?: readonly ClassRecord[];
   classMembers?: readonly ClassMemberRecord[];
   selectedErrorIds?: readonly string[];
@@ -93,11 +98,13 @@ export const StudentDiagnosticReportModal: React.FC<StudentDiagnosticReportModal
   readingBooks,
   readingSections,
   readingSubmissions,
+  vocabCards,
   classes = [],
   classMembers = [],
   selectedErrorIds,
   onNotify,
 }) => {
+  const [modalMode, setModalMode] = useState<'diagnostic' | 'weekly_card'>('diagnostic');
   const [includeQuestionDetails, setIncludeQuestionDetails] = useState(true);
   const [scope, setScope] = useState<DiagnosticReportScope>('all_pending');
   const [previewTab, setPreviewTab] = useState<'visual' | 'text'>('visual');
@@ -114,6 +121,7 @@ export const StudentDiagnosticReportModal: React.FC<StudentDiagnosticReportModal
     books: ReadingBookRecord[];
     sections: ReadingSectionRecord[];
     submissions: ReadingSubmissionRecord[];
+    vocabCards: VocabCardRecord[];
   } | null>(null);
 
   useEffect(() => {
@@ -160,7 +168,7 @@ export const StudentDiagnosticReportModal: React.FC<StudentDiagnosticReportModal
         });
     }
 
-    if (!readingBooks || !readingSections || !readingSubmissions) {
+    if (!readingBooks || !readingSections || !readingSubmissions || !vocabCards) {
       dataService
         .fetchWorkspace()
         .then((ws) => {
@@ -170,6 +178,9 @@ export const StudentDiagnosticReportModal: React.FC<StudentDiagnosticReportModal
             sections: ws.readingSections ?? [],
             submissions: (ws.readingSubmissions ?? []).filter(
               (rs) => rs.student_id === student.id
+            ),
+            vocabCards: (ws.vocabCards ?? []).filter(
+              (vc) => vc.student_id === student.id
             ),
           });
         })
@@ -188,59 +199,58 @@ export const StudentDiagnosticReportModal: React.FC<StudentDiagnosticReportModal
     readingBooks,
     readingSections,
     readingSubmissions,
+    vocabCards,
   ]);
+
+  const diagnosticContextData = useMemo<StudentDiagnosticContextData>(
+    () => ({
+      allStudents,
+      errorBank,
+      assignments,
+      questions,
+      submissions,
+      submissionAnswers,
+      listeningRedos: listeningRedos ?? fetchedListeningRedos,
+      errorRedos: errorRedos ?? fetchedErrorRedos,
+      feedbackNotifications: feedbackNotifications ?? fetchedReceipts,
+      readingBooks: readingBooks ?? fetchedReading?.books ?? [],
+      readingSections: readingSections ?? fetchedReading?.sections ?? [],
+      readingSubmissions: readingSubmissions ?? fetchedReading?.submissions ?? [],
+      vocabCards: vocabCards ?? fetchedReading?.vocabCards ?? [],
+      classes,
+      classMembers,
+    }),
+    [
+      allStudents,
+      errorBank,
+      assignments,
+      questions,
+      submissions,
+      submissionAnswers,
+      listeningRedos,
+      fetchedListeningRedos,
+      errorRedos,
+      fetchedErrorRedos,
+      feedbackNotifications,
+      fetchedReceipts,
+      readingBooks,
+      readingSections,
+      readingSubmissions,
+      vocabCards,
+      fetchedReading,
+      classes,
+      classMembers,
+    ]
+  );
 
   const built = useMemo(() => {
     if (!open || !student) return null;
-    return buildStudentFiveLayerDiagnosticReport(
-      student,
-      {
-        allStudents,
-        errorBank,
-        assignments,
-        questions,
-        submissions,
-        submissionAnswers,
-        listeningRedos: listeningRedos ?? fetchedListeningRedos,
-        errorRedos: errorRedos ?? fetchedErrorRedos,
-        feedbackNotifications: feedbackNotifications ?? fetchedReceipts,
-        readingBooks: readingBooks ?? fetchedReading?.books ?? [],
-        readingSections: readingSections ?? fetchedReading?.sections ?? [],
-        readingSubmissions: readingSubmissions ?? fetchedReading?.submissions ?? [],
-        classes,
-        classMembers,
-      },
-      {
-        includeQuestionDetails,
-        scope,
-        selectedErrorIds,
-      }
-    );
-  }, [
-    open,
-    student,
-    allStudents,
-    errorBank,
-    assignments,
-    questions,
-    submissions,
-    submissionAnswers,
-    listeningRedos,
-    fetchedListeningRedos,
-    errorRedos,
-    fetchedErrorRedos,
-    feedbackNotifications,
-    fetchedReceipts,
-    readingBooks,
-    readingSections,
-    readingSubmissions,
-    fetchedReading,
-    classes,
-    classMembers,
-    includeQuestionDetails,
-    scope,
-    selectedErrorIds,
-  ]);
+    return buildStudentFiveLayerDiagnosticReport(student, diagnosticContextData, {
+      includeQuestionDetails,
+      scope,
+      selectedErrorIds,
+    });
+  }, [open, student, diagnosticContextData, includeQuestionDetails, scope, selectedErrorIds]);
 
   if (!student || !built) {
     return (
@@ -354,11 +364,56 @@ export const StudentDiagnosticReportModal: React.FC<StudentDiagnosticReportModal
     <Modal
       open={open}
       onClose={onClose}
-      title={`Gửi báo cáo dữ liệu 5 lớp · ${student.name}`}
-      subtitle="Bản tổng hợp số liệu gốc theo học sinh đang chọn — không thêm thắt lời khuyên hay nhận xét"
+      title={
+        modalMode === 'weekly_card'
+          ? `Thẻ Tổng kết Tuần · ${student.name}`
+          : `Gửi báo cáo dữ liệu 5 lớp · ${student.name}`
+      }
+      subtitle={
+        modalMode === 'weekly_card'
+          ? 'Thẻ đồ họa & tóm tắt tiến bộ tuần khích lệ, dễ hiểu để chia sẻ cho Học viên / Phụ huynh'
+          : 'Bản tổng hợp số liệu gốc theo học sinh đang chọn — không thêm thắt lời khuyên hay nhận xét'
+      }
       maxWidthClass="max-w-5xl"
     >
       <div className="space-y-4">
+        {/* Top Mode Switcher: 5-Layer Diagnostic (Pure Teacher) vs Weekly Share Card (Student/Parent) */}
+        <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3">
+          <button
+            type="button"
+            onClick={() => setModalMode('diagnostic')}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold transition-colors ${
+              modalMode === 'diagnostic'
+                ? 'bg-slate-900 text-white shadow-xs'
+                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+            }`}
+          >
+            <Layers className="w-3.5 h-3.5" />
+            <span>Báo cáo Chẩn đoán 5 Lớp (Chuyên môn GV)</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setModalMode('weekly_card')}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold transition-colors ${
+              modalMode === 'weekly_card'
+                ? 'bg-indigo-600 text-white shadow-xs'
+                : 'bg-indigo-50 text-indigo-800 hover:bg-indigo-100 border border-indigo-200'
+            }`}
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>Thẻ Tổng kết Tuần (Gửi Học viên / Phụ huynh)</span>
+          </button>
+        </div>
+
+        {modalMode === 'weekly_card' ? (
+          <WeeklyProgressSharePanel
+            student={student}
+            contextData={diagnosticContextData}
+            safeFileName={safeFileName}
+            onNotify={onNotify}
+          />
+        ) : (
+          <>
         {/* Controls Toolbar */}
         <div className="flex flex-wrap items-center justify-between gap-2.5 bg-slate-50 border border-slate-200 rounded-xl p-3">
           <div className="flex flex-wrap items-center gap-2">
@@ -663,6 +718,62 @@ export const StudentDiagnosticReportModal: React.FC<StudentDiagnosticReportModal
                     ) : null}
                   </div>
                 ) : null}
+                {p.layer3MasteryAndRecurrence.vocabSrsTelemetry ? (
+                  <div className="mt-2 pt-2 border-t border-slate-100 text-xs space-y-1.5">
+                    <div className="font-bold text-slate-800">
+                      Telemetry SRS 2 chiều (Nhận diện thụ động vs Truy xuất chủ động)
+                    </div>
+                    <div className="flex flex-wrap gap-2 tabular-nums">
+                      <span className="px-2 py-1 rounded-md bg-slate-100 text-slate-800">
+                        EN → VI (Thụ động):{' '}
+                        <b>
+                          {p.layer3MasteryAndRecurrence.vocabSrsTelemetry.enToViCorrect}/
+                          {p.layer3MasteryAndRecurrence.vocabSrsTelemetry.enToViTotal}
+                        </b>
+                        {p.layer3MasteryAndRecurrence.vocabSrsTelemetry.enToViAccuracyPct !== null
+                          ? ` (${p.layer3MasteryAndRecurrence.vocabSrsTelemetry.enToViAccuracyPct}%)`
+                          : ''}
+                      </span>
+                      <span className="px-2 py-1 rounded-md bg-indigo-50 text-indigo-900 border border-indigo-200">
+                        VI → EN (Chủ động):{' '}
+                        <b>
+                          {p.layer3MasteryAndRecurrence.vocabSrsTelemetry.viToEnCorrect}/
+                          {p.layer3MasteryAndRecurrence.vocabSrsTelemetry.viToEnTotal}
+                        </b>
+                        {p.layer3MasteryAndRecurrence.vocabSrsTelemetry.viToEnAccuracyPct !== null
+                          ? ` (${p.layer3MasteryAndRecurrence.vocabSrsTelemetry.viToEnAccuracyPct}%)`
+                          : ''}
+                      </span>
+                      {p.layer3MasteryAndRecurrence.vocabSrsTelemetry.passiveActiveGapPct !== null ? (
+                        <span
+                          className={`px-2 py-1 rounded-md font-semibold border ${
+                            p.layer3MasteryAndRecurrence.vocabSrsTelemetry.hasActiveRecallLag
+                              ? 'bg-amber-50 text-amber-900 border-amber-300'
+                              : 'bg-slate-50 text-slate-700 border-slate-200'
+                          }`}
+                        >
+                          Chênh lệch 2 chiều:{' '}
+                          {p.layer3MasteryAndRecurrence.vocabSrsTelemetry.passiveActiveGapPct >= 0
+                            ? '+'
+                            : ''}
+                          {p.layer3MasteryAndRecurrence.vocabSrsTelemetry.passiveActiveGapPct} điểm %
+                        </span>
+                      ) : null}
+                    </div>
+                    {p.layer3MasteryAndRecurrence.vocabSrsTelemetry.laggingActiveRecallWords.length >
+                    0 ? (
+                      <div className="text-[11px] text-slate-600 tabular-nums">
+                        Từ truy xuất chủ động (VI → EN) yếu:{' '}
+                        {p.layer3MasteryAndRecurrence.vocabSrsTelemetry.laggingActiveRecallWords
+                          .map(
+                            (w) =>
+                              `${w.word} (VI→EN ${w.viToEnCorrect}/${w.viToEnCorrect + w.viToEnWrong})`
+                          )
+                          .join(', ')}
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
               </div>
 
               {/* LỚP 4 */}
@@ -750,6 +861,8 @@ export const StudentDiagnosticReportModal: React.FC<StudentDiagnosticReportModal
             </>
           )}
         </div>
+          </>
+        )}
       </div>
     </Modal>
   );

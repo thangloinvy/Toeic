@@ -1,4 +1,4 @@
-import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   BarChart3,
@@ -6,7 +6,6 @@ import {
   BookOpenCheck,
   CheckCircle2,
   Clock,
-  Eye,
   FileText,
   Flame,
   Gamepad2,
@@ -112,46 +111,79 @@ import {
   computePartHealthScores,
   rankStudentWeaknesses,
 } from '../../utils/recommendationEngine';
-import { SelfPracticeDrill } from '../SelfPracticeDrill';
-import { StudentReadingTab } from '../reading/StudentReadingTab';
-import { VocabArcadeTab } from '../vocab/arcade/VocabArcadeTab';
+import { lazyWithRetry } from '../../utils/lazyWithRetry';
+import { WorkspacePanelSkeleton } from '../ui/Skeleton';
 import { StudentFontScaleControl } from './StudentFontScaleControl';
 import { StudentErrorBoundary } from './StudentErrorBoundary';
 
-const StudentVocabPortal = React.lazy(() =>
-  import('./StudentVocabPortal').then((m) => ({ default: m.StudentVocabPortal }))
+const StudentVocabPortal = lazyWithRetry(
+  () => import('./StudentVocabPortal').then((m) => ({ default: m.StudentVocabPortal })),
+  'StudentVocabPortal',
 );
-
-const StudentSpeedReadingTab = React.lazy(() =>
-  import('../speed-reading/StudentSpeedReadingTab').then((m) => ({
-    default: m.StudentSpeedReadingTab,
-  }))
+const StudentReadingTab = lazyWithRetry(
+  () => import('../reading/StudentReadingTab').then((m) => ({ default: m.StudentReadingTab })),
+  'StudentReadingTab',
 );
-const StudentWritingTab = React.lazy(() =>
-  import('../writing/StudentWritingTab').then((m) => ({
-    default: m.StudentWritingTab,
-  }))
+const VocabArcadeTab = lazyWithRetry(
+  () => import('../vocab/arcade/VocabArcadeTab').then((m) => ({ default: m.VocabArcadeTab })),
+  'VocabArcadeTab',
 );
-const StudentSpeakingPortal = React.lazy(() =>
-  import('../speaking/StudentSpeakingPortal').then((m) => ({
-    default: m.StudentSpeakingPortal,
-  }))
+const SelfPracticeDrill = lazyWithRetry(
+  () => import('../SelfPracticeDrill').then((m) => ({ default: m.SelfPracticeDrill })),
+  'SelfPracticeDrill',
 );
-const StudentListeningRedoPlayer = React.lazy(() =>
-  import('./listening-redo/StudentListeningRedoPlayer').then((m) => ({
-    default: m.StudentListeningRedoPlayer,
-  }))
+const MilestoneRoadmapCard = lazyWithRetry(
+  () => import('../MilestoneRoadmapCard').then((m) => ({ default: m.MilestoneRoadmapCard })),
+  'MilestoneRoadmapCard',
 );
-const StudentTargetedRedoPlayer = React.lazy(() =>
-  import('./error-redo/StudentTargetedRedoPlayer').then((m) => ({
-    default: m.StudentTargetedRedoPlayer,
-  }))
+const StudentSpeedReadingTab = lazyWithRetry(
+  () =>
+    import('../speed-reading/StudentSpeedReadingTab').then((m) => ({
+      default: m.StudentSpeedReadingTab,
+    })),
+  'StudentSpeedReadingTab',
 );
+const StudentWritingTab = lazyWithRetry(
+  () =>
+    import('../writing/StudentWritingTab').then((m) => ({
+      default: m.StudentWritingTab,
+    })),
+  'StudentWritingTab',
+);
+const StudentSpeakingPortal = lazyWithRetry(
+  () =>
+    import('../speaking/StudentSpeakingPortal').then((m) => ({
+      default: m.StudentSpeakingPortal,
+    })),
+  'StudentSpeakingPortal',
+);
+const StudentListeningRedoPlayer = lazyWithRetry(
+  () =>
+    import('./listening-redo/StudentListeningRedoPlayer').then((m) => ({
+      default: m.StudentListeningRedoPlayer,
+    })),
+  'StudentListeningRedoPlayer',
+);
+const StudentTargetedRedoPlayer = lazyWithRetry(
+  () =>
+    import('./error-redo/StudentTargetedRedoPlayer').then((m) => ({
+      default: m.StudentTargetedRedoPlayer,
+    })),
+  'StudentTargetedRedoPlayer',
+);
+const DailyGuidedSessionModal = lazyWithRetry(
+  () =>
+    import('./DailyGuidedSessionModal').then((m) => ({
+      default: m.DailyGuidedSessionModal,
+    })),
+  'DailyGuidedSessionModal',
+);
+import { buildDailyGuidedSessionPlan } from '../../utils/dailySessionPlanner';
+import { DailyGuidedSessionHeroCard } from './DailyGuidedSessionHeroCard';
 import { StudentDailyReflexCards } from './StudentDailyReflexCards';
 import { StudentCockpitSidebar } from './StudentCockpitSidebar';
 import { StudentFeedbackBell } from './StudentFeedbackBell';
 import { CompactJourneyBar } from './CompactJourneyBar';
-import { MilestoneRoadmapCard } from '../MilestoneRoadmapCard';
 
 export type StudentHubTabId =
   | 'assignments'
@@ -335,10 +367,9 @@ const EXAM_TYPE_ICON_MAP: Record<
 interface StudentHubProps {
   studentId?: string | null;
   bookId?: string | null;
-  isPreviewMode?: boolean;
   onOpenExam: (
     code: string,
-    options?: { preview?: boolean; studentId?: string | null }
+    options?: { studentId?: string | null }
   ) => void;
   onGoToTeacherPortal: () => void;
   onNotify?: (msg: string, type?: 'success' | 'info' | 'error') => void;
@@ -378,22 +409,21 @@ async function withTimeout<T>(
 export const StudentHub: React.FC<StudentHubProps> = ({
   studentId,
   bookId = null,
-  isPreviewMode = false,
   onOpenExam,
   onGoToTeacherPortal,
   onNotify,
 }) => {
   const [savedSession, setSavedSession] = useState(() =>
-    isPreviewMode ? null : getSavedStudentSessionSync()
+    getSavedStudentSessionSync()
   );
-  const [pinInput, setPinInput] = useState(() =>
-    isPreviewMode ? '' : getSavedStudentSessionSync()?.pin ?? ''
+  const [pinInput, setPinInput] = useState(
+    () => getSavedStudentSessionSync()?.pin ?? ''
   );
-  const [activePin, setActivePin] = useState(() =>
-    isPreviewMode ? '' : getSavedStudentSessionSync()?.pin ?? ''
+  const [activePin, setActivePin] = useState(
+    () => getSavedStudentSessionSync()?.pin ?? ''
   );
   const [loading, setLoading] = useState(() =>
-    Boolean(isPreviewMode || getSavedStudentSessionSync()?.pin)
+    Boolean(getSavedStudentSessionSync()?.pin)
   );
   const [loginError, setLoginError] = useState('');
   const [restoreError, setRestoreError] = useState('');
@@ -418,6 +448,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   >([]);
   const [liveFeedbackToast, setLiveFeedbackToast] =
     useState<StudentFeedbackNotificationRecord | null>(null);
+  const knownNotifKeysRef = useRef<Set<string>>(new Set());
   const [srsFocusWords, setSrsFocusWords] = useState<string[] | null>(null);
   const [weaknessProfile, setWeaknessProfile] =
     useState<StudentWeaknessProfilePayload | null>(null);
@@ -458,31 +489,27 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     null
   );
   const [progressResult, setProgressResult] = useState<ProgressCalculationResult | null>(null);
+  const [dailyGuidedOpen, setDailyGuidedOpen] = useState(false);
+  const [dailyGuidedMode, setDailyGuidedMode] = useState<'run' | 'summary'>('run');
+  const [dailySessionNonce, setDailySessionNonce] = useState(0);
 
   const loadUnifiedExtras = useCallback(
     async (pinToUse: string, stuId?: string | null) => {
-      if (!isPreviewMode && !pinToUse.trim()) return;
+      if (!pinToUse.trim()) return;
       const results = await Promise.allSettled([
         writingService.getStudentWritingHub(pinToUse, {
-          isPreview: isPreviewMode,
           studentId: stuId,
         }),
         structureClinicService.getStudentStructureClinics(pinToUse, {
-          isPreview: isPreviewMode,
           studentId: stuId ?? undefined,
         }),
         speakingService.getStudentSpeakingHub(pinToUse, {
-          isPreview: isPreviewMode,
           studentId: stuId,
         }),
         speedReadingService.getStudentSpeedReadingHub(pinToUse, {
-          isPreview: isPreviewMode,
           studentId: stuId,
         }),
-        dataService.getStudentReadingBooks(pinToUse, {
-          isPreview: isPreviewMode,
-          studentId: stuId,
-        }),
+        dataService.getStudentReadingBooks(pinToUse),
         stuId ? issueReportService.listStudentReports(stuId) : Promise.resolve([]),
         stuId ? listeningRedoService.fetchStudentRedos(stuId) : Promise.resolve([]),
         stuId ? errorRedoService.fetchStudentTasks(stuId) : Promise.resolve([]),
@@ -567,12 +594,15 @@ export const StudentHub: React.FC<StudentHubProps> = ({
       }
 
       if (notifRes.status === 'fulfilled' && Array.isArray(notifRes.value)) {
+        notifRes.value.forEach((n) => {
+          knownNotifKeysRef.current.add(`${n.id}:${n.sent_at}`);
+        });
         setFeedbackNotifications(notifRes.value);
       } else {
         setFeedbackNotifications([]);
       }
     },
-    [isPreviewMode]
+    []
   );
 
   // Realtime listener for 2-way Teacher Feedback notifications & Read Receipts
@@ -584,10 +614,22 @@ export const StudentHub: React.FC<StudentHubProps> = ({
       (payload) => {
         void feedbackReceiptService
           .fetchStudentFeedbackNotifications(stuId)
-          .then((rows) => setFeedbackNotifications(rows))
+          .then((rows) => {
+            const newlyArrivedUnseen = rows.find(
+              (r) => !r.seen_at && !knownNotifKeysRef.current.has(`${r.id}:${r.sent_at}`)
+            );
+            rows.forEach((r) => {
+              knownNotifKeysRef.current.add(`${r.id}:${r.sent_at}`);
+            });
+            setFeedbackNotifications(rows);
+            if (!payload?.row && payload?.eventType === 'BROADCAST' && newlyArrivedUnseen) {
+              setLiveFeedbackToast(newlyArrivedUnseen);
+            }
+          })
           .catch(() => {});
         const row = payload?.row;
         if (row && !row.seen_at) {
+          knownNotifKeysRef.current.add(`${row.id}:${row.sent_at}`);
           setLiveFeedbackToast(row);
         }
       }
@@ -596,14 +638,11 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   }, [hubData?.student.id]);
 
   const loadWeaknessProfile = useCallback(
-    async (pinToUse: string, stuId?: string | null) => {
-      if (!isPreviewMode && !pinToUse.trim()) return;
+    async (pinToUse: string, _stuId?: string | null) => {
+      if (!pinToUse.trim()) return;
       setLoadingWeakness(true);
       try {
-        const profile = await dataService.getStudentWeaknessProfile(pinToUse, {
-          isPreview: isPreviewMode,
-          studentId: stuId,
-        });
+        const profile = await dataService.getStudentWeaknessProfile(pinToUse);
         setWeaknessProfile(profile);
       } catch (err) {
         console.warn('[StudentHub] Weakness profile fallback:', err);
@@ -611,15 +650,14 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         setLoadingWeakness(false);
       }
     },
-    [isPreviewMode]
+    []
   );
 
   const loadMilestoneProgress = useCallback(
     async (pinToUse: string, stuId?: string | null) => {
-      if (!isPreviewMode && !pinToUse.trim()) return;
+      if (!pinToUse.trim()) return;
       try {
         const res = await dataService.getStudentProgressByPin(pinToUse, {
-          isPreview: isPreviewMode,
           studentId: stuId,
         });
         setProgressResult(res);
@@ -627,41 +665,8 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         console.warn('[StudentHub] Milestone progress fallback:', err);
       }
     },
-    [isPreviewMode]
+    []
   );
-
-  const fetchPreviewHub = useCallback(async () => {
-    setLoading(true);
-    setLoginError('');
-    try {
-      const data = await withTimeout(
-        dataService.getTeacherStudentHubPreview(studentId),
-        10_000,
-        'Kết nối tải chế độ Xem thử quá thời gian (10 giây). Vui lòng thử lại.'
-      );
-      setHubData({
-        ...data,
-        assignments: Array.isArray(data.assignments) ? data.assignments : [],
-        vocab_cards: Array.isArray(data.vocab_cards) ? data.vocab_cards : [],
-        pending_vocab_cards: Array.isArray(data.pending_vocab_cards)
-          ? data.pending_vocab_cards
-          : [],
-        recent_game_sessions: Array.isArray(data.recent_game_sessions)
-          ? data.recent_game_sessions
-          : [],
-        classes: Array.isArray(data.classes) ? data.classes : [],
-      });
-      void loadWeaknessProfile('', data.student.id);
-      void loadUnifiedExtras('', data.student.id);
-      void loadMilestoneProgress('', data.student.id);
-    } catch (err) {
-      setLoginError(
-        err instanceof Error ? err.message : 'Không thể mở Xem thử Cổng Học sinh.'
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [studentId, loadWeaknessProfile, loadUnifiedExtras, loadMilestoneProgress]);
 
   const loginWithPin = useCallback(
     async (rawPin: string, silent = false) => {
@@ -697,10 +702,20 @@ export const StudentHub: React.FC<StudentHubProps> = ({
           studentId: data.student.id,
           pin: clean,
           name: data.student.name,
-          teacherId:
-            (data.student as { teacher_id?: string | null }).teacher_id ?? null,
+          teacherId: data.student.teacher_id ?? null,
+          ...(data.session_token
+            ? {
+                sessionToken: data.session_token,
+                sessionExpiresAt: data.session_expires_at ?? null,
+              }
+            : {}),
         });
         setSavedSession(savedMeta);
+        if (data.pedagogy_settings?.mastery_streak_threshold === undefined) {
+          void dataService
+            .fetchStudentPedagogySettings(clean, data.student.id)
+            .catch(() => undefined);
+        }
         void loadWeaknessProfile(clean, data.student.id);
         void loadUnifiedExtras(clean, data.student.id);
         void loadMilestoneProgress(clean, data.student.id);
@@ -721,7 +736,6 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   );
 
   useEffect(() => {
-    if (isPreviewMode) return;
     return subscribeStudentSession((nextSess) => {
       setSavedSession(nextSess);
       if (!nextSess) {
@@ -734,19 +748,14 @@ export const StudentHub: React.FC<StudentHubProps> = ({
       setActivePin(nextSess.pin);
       setPinInput(nextSess.pin);
     });
-  }, [isPreviewMode]);
+  }, []);
 
   useEffect(() => {
     if (!hubData || activeTab !== 'assignments') return;
-    const pin = isPreviewMode ? '' : activePin;
-    void loadMilestoneProgress(pin, hubData.student.id);
-  }, [activeTab, hubData?.student.id, isPreviewMode, activePin, loadMilestoneProgress]);
+    void loadMilestoneProgress(activePin, hubData.student.id);
+  }, [activeTab, hubData?.student.id, activePin, loadMilestoneProgress]);
 
   useEffect(() => {
-    if (isPreviewMode) {
-      void fetchPreviewHub();
-      return;
-    }
     const saved = getSavedStudentSessionSync();
     if (saved?.pin) {
       setSavedSession(saved);
@@ -756,7 +765,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     } else {
       setLoading(false);
     }
-  }, [isPreviewMode, fetchPreviewHub, loginWithPin]);
+  }, [loginWithPin]);
 
   // Chốt bảo hiểm timeout 10 giây: tự nhả vòng xoay loading nếu bất kỳ tác vụ nào treo bất thường
   useEffect(() => {
@@ -792,9 +801,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   };
 
   const handleRefreshHub = () => {
-    if (isPreviewMode) {
-      void fetchPreviewHub();
-    } else if (activePin) {
+    if (activePin) {
       void loginWithPin(activePin, false);
     }
   };
@@ -868,7 +875,6 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         );
         if (matchedAsg) {
           onOpenExam(matchedAsg.code, {
-            preview: isPreviewMode,
             studentId: hubData?.student.id ?? studentId ?? null,
           });
           return;
@@ -876,7 +882,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
       }
       setActiveTab('assignments');
     },
-    [errorRedos, publishedAssignments, onOpenExam, isPreviewMode, hubData?.student.id, studentId]
+    [errorRedos, publishedAssignments, onOpenExam, hubData?.student.id, studentId]
   );
 
   const enrolledClassIdSet = useMemo(
@@ -892,19 +898,26 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     }) => {
       const sid = hubData?.student?.id;
       if (!sid) return false;
-      if (item.status && item.status !== 'published' && !isPreviewMode) {
+      if (item.status && item.status !== 'published') {
         return false;
       }
       const targets = item.target_class_ids ?? [];
       const assigned = item.assigned_student_ids ?? [];
       if (targets.length === 0 && assigned.length === 0) {
-        return isPreviewMode;
+        return Boolean(
+          hubData?.student?.is_test_student || hubData?.student?.is_demo_account
+        );
       }
       return (
         assigned.includes(sid) || targets.some((cid) => enrolledClassIdSet.has(cid))
       );
     },
-    [hubData?.student?.id, enrolledClassIdSet, isPreviewMode]
+    [
+      hubData?.student?.id,
+      hubData?.student?.is_test_student,
+      hubData?.student?.is_demo_account,
+      enrolledClassIdSet,
+    ]
   );
 
   const scopedWritingTasks = useMemo(
@@ -1038,7 +1051,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         return;
       }
       if (task.kind === 'exam' && task.examCode) {
-        onOpenExam(task.examCode, { preview: isPreviewMode });
+        onOpenExam(task.examCode);
         return;
       }
       if (task.kind === 'writing') {
@@ -1066,7 +1079,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         setActiveTab('reading');
       }
     },
-    [isPreviewMode, onOpenExam, listeningRedos, errorRedos]
+    [onOpenExam, listeningRedos, errorRedos]
   );
 
   const handleCardsUpdated = useCallback((nextCards: VocabCardRecord[]) => {
@@ -1116,6 +1129,33 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   }, [weaknessProfile, filteredOwnErrorItems, progressResult]);
 
   const topWeakness = rankedWeaknesses[0] ?? null;
+
+  const dailySessionPlan = useMemo(
+    () =>
+      buildDailyGuidedSessionPlan({
+        studentId: hubData?.student.id ?? '',
+        vocabCards: hubData?.vocab_cards ?? [],
+        errorItems: ownErrorItems,
+        errorRedos,
+        listeningRedos,
+        structureClinics: scopedStructureClinics,
+        speedTasks: scopedSpeedTasks,
+        speedAttempts,
+        preferredVocabDirection: hubData?.student.vocab_study_direction,
+      }),
+    [
+      hubData?.student.id,
+      hubData?.student.vocab_study_direction,
+      hubData?.vocab_cards,
+      ownErrorItems,
+      errorRedos,
+      listeningRedos,
+      scopedStructureClinics,
+      scopedSpeedTasks,
+      speedAttempts,
+      dailySessionNonce,
+    ]
+  );
 
   const handleReviewMissedInFlashcard = useCallback((words: string[]) => {
     setSrsFocusWords(words);
@@ -1332,7 +1372,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
           isNew: isRedo,
           note: teacherWritten || null,
           actionLabel: isRedo ? 'Làm lại ngay' : 'Xem lại',
-          onAction: () => onOpenExam(a.code, { preview: isPreviewMode }),
+          onAction: () => onOpenExam(a.code),
           sortIso: sub.submitted_at,
         };
 
@@ -1521,7 +1561,6 @@ export const StudentHub: React.FC<StudentHubProps> = ({
       feedbackNotifications,
       handleOpenFeedbackNotification,
       onOpenExam,
-      isPreviewMode,
     ]);
 
   const primaryNavItems: readonly LucianPillTabItem<PrimaryNavTab>[] = useMemo(
@@ -1708,34 +1747,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
             onSubmit={handleLoginSubmit}
             className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs space-y-4"
           >
-            {isPreviewMode ? (
-              <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 space-y-2.5">
-                <div className="text-xs font-bold text-amber-950">
-                  Không tải được phiên Xem thử Cổng Học sinh
-                </div>
-                <p className="text-xs text-amber-900 leading-relaxed">
-                  {loginError || 'Có thể giáo viên chưa tạo học sinh nào hoặc kết nối Supabase đang bận.'}
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={() => void fetchPreviewHub()}
-                    className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold"
-                  >
-                    Thử tải lại Xem thử
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onGoToTeacherPortal}
-                    className="px-3 py-1.5 rounded-lg bg-white border border-amber-300 text-amber-950 text-xs font-bold"
-                  >
-                    Về Cổng Giáo viên
-                  </button>
-                </div>
-              </div>
-            ) : null}
-
-            {!isPreviewMode && savedSession?.pin && restoreError ? (
+            {savedSession?.pin && restoreError ? (
               <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 space-y-3">
                 <div className="text-xs font-bold text-amber-950">
                   Phiên đăng nhập của em ({savedSession.name || 'Học sinh'}) vẫn được giữ an toàn
@@ -1769,7 +1781,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                   </p>
                 </div>
 
-                {!isPreviewMode && loginError ? (
+                {loginError ? (
                   <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-800 space-y-1.5">
                     <div>{loginError}</div>
                   </div>
@@ -1885,29 +1897,15 @@ export const StudentHub: React.FC<StudentHubProps> = ({
       icon: BookOpenCheck,
       onClick: () => setActiveTab('assignments'),
     },
-    ...(isPreviewMode
-      ? [
-          {
-            id: 'back-teacher',
-            label: 'Về Cổng Giáo viên',
-            subtitle: 'Thoát chế độ Xem thử',
-            icon: ArrowRight,
-            tone: 'accent' as const,
-            dividerBefore: true,
-            onClick: onGoToTeacherPortal,
-          },
-        ]
-      : [
-          {
-            id: 'logout',
-            label: 'Đăng xuất mã PIN',
-            subtitle: 'Đổi tài khoản học sinh khác',
-            icon: LogOut,
-            tone: 'danger' as const,
-            dividerBefore: true,
-            onClick: handleLogout,
-          },
-        ]),
+    {
+      id: 'logout',
+      label: 'Đăng xuất mã PIN',
+      subtitle: 'Đổi tài khoản học sinh khác',
+      icon: LogOut,
+      tone: 'danger' as const,
+      dividerBefore: true,
+      onClick: handleLogout,
+    },
   ];
 
   const accountHeaderSlot = (
@@ -1963,27 +1961,6 @@ export const StudentHub: React.FC<StudentHubProps> = ({
 
   return (
     <div className="student-portal-root min-h-screen bg-[var(--ux-page)] text-[var(--ux-ink)] flex flex-col">
-      {/* Slim Single Teacher Preview Strip */}
-      {isPreviewMode ? (
-        <div className="bg-amber-400 text-slate-950 px-4 sm:px-6 py-1.5 border-b border-amber-600/30">
-          <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-2 text-[11px]">
-            <span className="font-extrabold inline-flex items-center gap-1.5">
-              <Eye className="w-3.5 h-3.5 shrink-0" />
-              <span>
-                Chế độ Xem thử Cổng Học sinh (Preview · không lưu DB)
-              </span>
-            </span>
-            <button
-              type="button"
-              onClick={onGoToTeacherPortal}
-              className="px-2.5 py-0.5 rounded-md bg-white/90 hover:bg-white text-slate-900 font-bold border border-amber-700/20"
-            >
-              Về Cổng Giáo viên
-            </button>
-          </div>
-        </div>
-      ) : null}
-
       {/* Mobile Header (< md, #412 LucianMobileHeader) */}
       <LucianMobileHeader
         title={hubData.student.name}
@@ -2128,7 +2105,6 @@ export const StudentHub: React.FC<StudentHubProps> = ({
               <StudentTargetedRedoPlayer
                 task={activeErrorRedo}
                 student={hubData.student}
-                isPreviewMode={isPreviewMode}
                 onCompleted={(res) => {
                   setActiveErrorRedo(res.task);
                   setErrorRedos((prev) =>
@@ -2157,7 +2133,6 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                 initialRecord={activeListeningRedo}
                 studentId={hubData.student.id}
                 studentName={hubData.student.name}
-                isPreviewMode={isPreviewMode}
                 onExit={() => {
                   setActiveListeningRedo(null);
                   void loadUnifiedExtras(activePin, hubData.student.id);
@@ -2176,47 +2151,47 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         ) : activeTab === 'insights' ? (
           <StudentErrorBoundary key="insights" scope="Phân tích điểm yếu" compact>
             {activeSelfPractice ? (
-            <SelfPracticeDrill
-              title={activeSelfPractice.title}
-              subtitle={activeSelfPractice.subtitle}
-              items={activeSelfPractice.items}
-              pin={activePin}
-              studentId={hubData.student.id}
-              studentName={hubData.student.name}
-              isPreviewMode={isPreviewMode}
-              remainingErrorCount={
-                activeSelfPractice.batchEndIndex !== undefined
-                  ? Math.max(0, ownErrorItems.length - activeSelfPractice.batchEndIndex)
-                  : 0
-              }
-              onPracticeNextBatch={
-                activeSelfPractice.batchEndIndex !== undefined
-                  ? () => {
-                      const start = activeSelfPractice.batchEndIndex ?? 0;
-                      const nextSlice = ownErrorItems.slice(start, start + 5);
-                      if (nextSlice.length === 0) return;
-                      setActiveSelfPractice({
-                        title: `Gói rèn phản xạ nhanh · ${nextSlice.length} câu tiếp theo`,
-                        subtitle: topWeakness?.prescription.weaknessTitle
-                          ? toStudentActionableTip(topWeakness.prescription.weaknessTitle)
-                          : 'Rèn tập trung 5 câu hay sai để xóa lỗi tận gốc',
-                        items: nextSlice,
-                        batchEndIndex: start + nextSlice.length,
-                      });
-                    }
-                  : undefined
-              }
-              onBackToRecommendations={() => {
-                setActiveSelfPractice(null);
-                void loadWeaknessProfile(activePin, hubData.student.id);
-              }}
-              onAttemptRecorded={(errorBankId, isCorrect, updated) => {
-                setWeaknessProfile((prev) => {
-                  if (!prev) return prev;
-                  return {
-                    ...prev,
-                    error_items: prev.error_items
-                      .map((it) => {
+            <Suspense fallback={<WorkspacePanelSkeleton title="Đang mở Gói rèn phản xạ nhanh..." />}>
+              <SelfPracticeDrill
+                title={activeSelfPractice.title}
+                subtitle={activeSelfPractice.subtitle}
+                items={activeSelfPractice.items}
+                pin={activePin}
+                studentId={hubData.student.id}
+                studentName={hubData.student.name}
+                remainingErrorCount={
+                  activeSelfPractice.batchEndIndex !== undefined
+                    ? Math.max(0, ownErrorItems.length - activeSelfPractice.batchEndIndex)
+                    : 0
+                }
+                onPracticeNextBatch={
+                  activeSelfPractice.batchEndIndex !== undefined
+                    ? () => {
+                        const start = activeSelfPractice.batchEndIndex ?? 0;
+                        const nextSlice = ownErrorItems.slice(start, start + 5);
+                        if (nextSlice.length === 0) return;
+                        setActiveSelfPractice({
+                          title: `Gói rèn phản xạ nhanh · ${nextSlice.length} câu tiếp theo`,
+                          subtitle: topWeakness?.prescription.weaknessTitle
+                            ? toStudentActionableTip(topWeakness.prescription.weaknessTitle)
+                            : 'Rèn tập trung 5 câu hay sai để xóa lỗi tận gốc',
+                          items: nextSlice,
+                          batchEndIndex: start + nextSlice.length,
+                        });
+                      }
+                    : undefined
+                }
+                onBackToRecommendations={() => {
+                  setActiveSelfPractice(null);
+                  void loadWeaknessProfile(activePin, hubData.student.id);
+                }}
+                onAttemptRecorded={(errorBankId, isCorrect, updated) => {
+                  setWeaknessProfile((prev) => {
+                    if (!prev) return prev;
+                    return {
+                      ...prev,
+                      error_items: prev.error_items
+                        .map((it) => {
                         if (it.id !== errorBankId) return it;
                         const threshold = it.mastery_threshold ?? getErrorMasteryThreshold();
                         const nextConsec =
@@ -2264,6 +2239,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
               }
               onNotify={onNotify}
             />
+            </Suspense>
           ) : loadingWeakness && !weaknessProfile ? (
             <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center text-sm text-slate-500">
               Đang phân tích dữ liệu điểm yếu &amp; đề xuất lộ trình riêng cho em...
@@ -2428,22 +2404,23 @@ export const StudentHub: React.FC<StudentHubProps> = ({
 
                     {/* Khối 1: Lộ trình 0% -> 100% đầy đủ + Bản đồ kỹ năng */}
                     {progressResult ? (
-                      <MilestoneRoadmapCard
-                        result={progressResult}
-                        viewerRole="student"
-                        isPreviewMode={isPreviewMode}
-                        completedTasksCount={unifiedSummary.completedCount}
-                        onNavigateAction={(target) => {
-                          if (
-                            target === 'srs' ||
-                            target === 'arcade' ||
-                            target === 'insights' ||
-                            target === 'reading'
-                          ) {
-                            setActiveTab(target);
-                          }
-                        }}
-                      />
+                      <Suspense fallback={<WorkspacePanelSkeleton title="Đang tải Lộ trình 0% -> 100%..." />}>
+                        <MilestoneRoadmapCard
+                          result={progressResult}
+                          viewerRole="student"
+                          completedTasksCount={unifiedSummary.completedCount}
+                          onNavigateAction={(target) => {
+                            if (
+                              target === 'srs' ||
+                              target === 'arcade' ||
+                              target === 'insights' ||
+                              target === 'reading'
+                            ) {
+                              setActiveTab(target);
+                            }
+                          }}
+                        />
+                      </Suspense>
                     ) : null}
 
                     {/* Khối 2: Các câu & dạng bài em cần luyện thêm */}
@@ -2591,11 +2568,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                                   {matchingPendingAsg ? (
                                     <button
                                       type="button"
-                                      onClick={() =>
-                                        onOpenExam(matchingPendingAsg.code, {
-                                          preview: isPreviewMode,
-                                        })
-                                      }
+                                      onClick={() => onOpenExam(matchingPendingAsg.code)}
                                       className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 text-xs font-bold"
                                     >
                                       <span>
@@ -2677,6 +2650,19 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                 </p>
               </div>
 
+              {/* Hero Card: Phiên học 15 phút Hôm nay (Chống ngộp #1) */}
+              <DailyGuidedSessionHeroCard
+                plan={dailySessionPlan}
+                onStartSession={() => {
+                  setDailyGuidedMode('run');
+                  setDailyGuidedOpen(true);
+                }}
+                onViewTodaySummary={() => {
+                  setDailyGuidedMode('summary');
+                  setDailyGuidedOpen(true);
+                }}
+              />
+
               {/* Thanh Lộ trình Thu gọn Thông minh (CompactJourneyBar) */}
               <CompactJourneyBar
                 progressResult={progressResult}
@@ -2684,7 +2670,6 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                 completedTasksCount={unifiedSummary.completedCount}
                 totalTasksCount={unifiedSummary.totalCount}
                 cumulativeAccuracyPct={cumulativeAccuracyPct}
-                isPreviewMode={isPreviewMode}
                 onNavigateAction={(target) => {
                   if (
                     target === 'srs' ||
@@ -2797,9 +2782,9 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                           task.kind === 'exam' && task.targetId
                             ? examById.get(task.targetId)
                             : undefined;
-                        const hasDraft =
-                          !isPreviewMode &&
-                          Boolean(task.examCode && hasBrowserDraftForCode(task.examCode));
+                        const hasDraft = Boolean(
+                          task.examCode && hasBrowserDraftForCode(task.examCode)
+                        );
                         const statusMeta = PROGRESS_STATUS_META[task.status];
                         const examMeta = examItem
                           ? STUDENT_ASSIGNMENT_TYPE_META[examItem.type]
@@ -3040,10 +3025,10 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                   <StudentVocabPortal
                     embedded
                     studentId={hubData.student.id}
-                    isPreviewMode={isPreviewMode}
                     embeddedStudent={{
                       id: hubData.student.id,
                       name: hubData.student.name,
+                      vocab_study_direction: hubData.student.vocab_study_direction,
                     }}
                     embeddedCards={hubData.vocab_cards}
                     embeddedPendingCards={hubData.pending_vocab_cards ?? []}
@@ -3058,17 +3043,18 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                 </Suspense>
               </div>
             ) : (
-              <VocabArcadeTab
-                cards={hubData.vocab_cards}
-                pin={activePin}
-                studentId={hubData.student.id}
-                studentName={hubData.student.name}
-                isPreviewMode={isPreviewMode}
-                gameSessions={hubData.recent_game_sessions}
-                onSessionSaved={handleSessionSaved}
-                onReviewMissedInFlashcard={handleReviewMissedInFlashcard}
-                onNotify={onNotify}
-              />
+              <Suspense fallback={<WorkspacePanelSkeleton title="Đang mở Vocab Arcade..." />}>
+                <VocabArcadeTab
+                  cards={hubData.vocab_cards}
+                  pin={activePin}
+                  studentId={hubData.student.id}
+                  studentName={hubData.student.name}
+                  gameSessions={hubData.recent_game_sessions}
+                  onSessionSaved={handleSessionSaved}
+                  onReviewMissedInFlashcard={handleReviewMissedInFlashcard}
+                  onNotify={onNotify}
+                />
+              </Suspense>
             )}
           </div>
           </StudentErrorBoundary>
@@ -3090,50 +3076,51 @@ export const StudentHub: React.FC<StudentHubProps> = ({
             </div>
 
             {activeTab === 'reading' ? (
-              <StudentReadingTab
-                student={{
-                  id: hubData.student.id,
-                  name: hubData.student.name,
-                }}
-                pin={activePin}
-                isPreviewMode={isPreviewMode}
-                initialBookId={readingFocusBookId}
-                initialSectionId={readingFocusSectionId}
-                focusFeedbackToken={readingFocusFeedbackToken}
-                feedbackNotifications={feedbackNotifications}
-                onFeedbackReceiptUpdated={(updated) =>
-                  setFeedbackNotifications((prev) => {
-                    const exists = prev.some((p) => p.id === updated.id);
-                    return exists
-                      ? prev.map((p) => (p.id === updated.id ? updated : p))
-                      : [updated, ...prev];
-                  })
-                }
-                vocabCards={hubData.vocab_cards}
-                onVocabCardSaved={(savedCard) =>
-                  setHubData((prev) => {
-                    if (!prev) return prev;
-                    if (savedCard.status === 'pending') {
-                      const list = prev.pending_vocab_cards ?? [];
-                      const existsPending = list.some((c) => c.id === savedCard.id);
+              <Suspense fallback={<WorkspacePanelSkeleton title="Đang mở Đọc mở rộng..." />}>
+                <StudentReadingTab
+                  student={{
+                    id: hubData.student.id,
+                    name: hubData.student.name,
+                  }}
+                  pin={activePin}
+                  initialBookId={readingFocusBookId}
+                  initialSectionId={readingFocusSectionId}
+                  focusFeedbackToken={readingFocusFeedbackToken}
+                  feedbackNotifications={feedbackNotifications}
+                  onFeedbackReceiptUpdated={(updated) =>
+                    setFeedbackNotifications((prev) => {
+                      const exists = prev.some((p) => p.id === updated.id);
+                      return exists
+                        ? prev.map((p) => (p.id === updated.id ? updated : p))
+                        : [updated, ...prev];
+                    })
+                  }
+                  vocabCards={hubData.vocab_cards}
+                  onVocabCardSaved={(savedCard) =>
+                    setHubData((prev) => {
+                      if (!prev) return prev;
+                      if (savedCard.status === 'pending') {
+                        const list = prev.pending_vocab_cards ?? [];
+                        const existsPending = list.some((c) => c.id === savedCard.id);
+                        return {
+                          ...prev,
+                          pending_vocab_cards: existsPending
+                            ? list.map((c) => (c.id === savedCard.id ? savedCard : c))
+                            : [savedCard, ...list],
+                        };
+                      }
+                      const exists = prev.vocab_cards.some((c) => c.id === savedCard.id);
                       return {
                         ...prev,
-                        pending_vocab_cards: existsPending
-                          ? list.map((c) => (c.id === savedCard.id ? savedCard : c))
-                          : [savedCard, ...list],
+                        vocab_cards: exists
+                          ? prev.vocab_cards.map((c) => (c.id === savedCard.id ? savedCard : c))
+                          : [savedCard, ...prev.vocab_cards],
                       };
-                    }
-                    const exists = prev.vocab_cards.some((c) => c.id === savedCard.id);
-                    return {
-                      ...prev,
-                      vocab_cards: exists
-                        ? prev.vocab_cards.map((c) => (c.id === savedCard.id ? savedCard : c))
-                        : [savedCard, ...prev.vocab_cards],
-                    };
-                  })
-                }
-                onNotify={onNotify}
-              />
+                    })
+                  }
+                  onNotify={onNotify}
+                />
+              </Suspense>
             ) : activeTab === 'speed-reading' ? (
               <Suspense
                 fallback={
@@ -3148,7 +3135,6 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                     name: hubData.student.name,
                   }}
                   pin={activePin}
-                  isPreviewMode={isPreviewMode}
                   onNotify={onNotify}
                 />
               </Suspense>
@@ -3166,7 +3152,6 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                     name: hubData.student.name,
                   }}
                   pin={activePin}
-                  isPreviewMode={isPreviewMode}
                   initialSection={writingInitialSection}
                   initialClinicId={writingInitialClinicId}
                   onInitialClinicConsumed={() => {
@@ -3190,7 +3175,6 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                     name: hubData.student.name,
                   }}
                   pin={activePin}
-                  isPreviewMode={isPreviewMode}
                   onNotify={onNotify}
                 />
               </Suspense>
@@ -3210,6 +3194,78 @@ export const StudentHub: React.FC<StudentHubProps> = ({
           />
         </div>
       )}
+
+      {/* Modal Phiên học dẫn dắt 15 phút Hôm nay */}
+      {dailyGuidedOpen && hubData ? (
+        <Suspense fallback={null}>
+          <DailyGuidedSessionModal
+            open={dailyGuidedOpen}
+            initialMode={dailyGuidedMode}
+            plan={dailySessionPlan}
+            student={{ id: hubData.student.id, name: hubData.student.name }}
+            pin={activePin}
+            allVocabCards={hubData.vocab_cards}
+            onClose={() => {
+              setDailyGuidedOpen(false);
+              setDailySessionNonce((n) => n + 1);
+              void loadMilestoneProgress(activePin, hubData.student.id);
+              void loadWeaknessProfile(activePin, hubData.student.id);
+            }}
+            onVocabCardsChange={handleCardsUpdated}
+            onErrorBankAttemptRecorded={(errorBankId, isCorrect, updated) => {
+              setWeaknessProfile((prev) => {
+                if (!prev) return prev;
+                return {
+                  ...prev,
+                  error_items: prev.error_items
+                    .map((it) => {
+                      if (it.id !== errorBankId) return it;
+                      const threshold = it.mastery_threshold ?? getErrorMasteryThreshold();
+                      const nextConsec =
+                        updated?.consecutive_correct_count ??
+                        (isCorrect ? (it.consecutive_correct_count ?? 0) + 1 : 0);
+                      const nextStatus =
+                        updated?.status ??
+                        (nextConsec >= threshold
+                          ? 'mastered'
+                          : isCorrect && it.status === 'new'
+                            ? 'reviewing'
+                            : it.status);
+                      return {
+                        ...it,
+                        consecutive_correct_count: nextConsec,
+                        status: nextStatus,
+                      };
+                    })
+                    .filter((it) => it.status !== 'mastered'),
+                };
+              });
+            }}
+            onErrorRedoCompleted={(task) => {
+              setErrorRedos((prev) =>
+                prev.map((r) => (r.id === task.id ? task : r))
+              );
+            }}
+            onListeningRedoUpdated={(updated) => {
+              setListeningRedos((prev) =>
+                prev.map((r) => (r.task.id === updated.task.id ? updated : r))
+              );
+            }}
+            onStructureClinicSubmitted={(sub) => {
+              setStructureClinics((prev) =>
+                prev.map((sc) =>
+                  sc.id === sub.clinic_id ? { ...sc, submission: sub } : sc
+                )
+              );
+            }}
+            onSpeedAttemptSaved={(attempt) => {
+              setSpeedAttempts((prev) => [...prev, attempt]);
+            }}
+            onSessionProgressChanged={() => setDailySessionNonce((n) => n + 1)}
+            onNotify={onNotify}
+          />
+        </Suspense>
+      ) : null}
     </div>
   );
 };

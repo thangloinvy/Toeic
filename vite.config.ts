@@ -1,28 +1,56 @@
 import { readFileSync } from 'node:fs';
-import { defineConfig } from 'vite';
-import react from '@vitejs/plugin-react';
+import path from 'node:path';
 import tailwindcss from '@tailwindcss/vite';
+import react from '@vitejs/plugin-react';
+import { defineConfig } from 'vite';
 
-const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf-8')) as {
-  version: string;
-};
+const pkg = JSON.parse(
+  readFileSync(new URL('./package.json', import.meta.url), 'utf8'),
+) as { version?: string };
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
-  envPrefix: ['VITE_', 'NEXT_PUBLIC_'],
+  resolve: {
+    alias: {
+      '@': path.resolve(import.meta.dirname, '.'),
+    },
+  },
   define: {
-    __APP_VERSION__: JSON.stringify(pkg.version),
-    __BUILD_DATE__: JSON.stringify(new Date().toISOString().slice(0, 10)),
+    __APP_VERSION__: JSON.stringify(pkg.version ?? '1.0.0'),
   },
   build: {
     outDir: 'dist',
     emptyOutDir: true,
-    rollupOptions: {
+    rolldownOptions: {
       output: {
-        manualChunks(id) {
-          if (id.includes('node_modules/recharts')) return 'charts';
-          if (id.includes('node_modules/@supabase')) return 'supabase';
-          if (id.includes('node_modules/lucide-react')) return 'icons';
+        codeSplitting: {
+          groups: [
+            {
+              name: 'react-vendor',
+              test: /node_modules[\\/](react|react-dom|scheduler|react-is|use-sync-external-store)[\\/]/,
+              priority: 40,
+            },
+            {
+              name: 'supabase',
+              test: /node_modules[\\/]@supabase[\\/]/,
+              priority: 30,
+            },
+            {
+              name: 'icons',
+              test: /node_modules[\\/]lucide-react[\\/]/,
+              priority: 25,
+            },
+            {
+              name: 'charts',
+              test: /node_modules[\\/](recharts|victory-vendor|d3-|internmap)/,
+              priority: 20,
+            },
+            {
+              name: 'demo-seeds',
+              test: /src[\\/]data[\\/](demoSeed|day02HuySeed|ellisIslandSeed|structureClinicSeeds)\.ts$/,
+              priority: 15,
+            },
+          ],
         },
       },
     },

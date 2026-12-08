@@ -45,6 +45,7 @@ import {
   WritingTaskStatus,
   WritingTaskType,
   WritingTrack,
+  isTestStudentAccount,
 } from '../../types';
 import {
   UpsertWritingTaskInput,
@@ -1152,8 +1153,13 @@ export const TeacherWritingStudio: React.FC<TeacherWritingStudioProps> = ({
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <div className="text-xs font-bold text-slate-900 truncate">
-                            {stu?.name ?? 'Học sinh'}
+                          <div className="text-xs font-bold text-slate-900 truncate flex items-center gap-1.5">
+                            <span className="truncate">{stu?.name ?? 'Học sinh'}</span>
+                            {isTestStudentAccount(stu) ? (
+                              <span className="px-1 py-0.5 rounded bg-violet-100 text-violet-800 border border-violet-300 text-[9px] font-extrabold shrink-0">
+                                TEST
+                              </span>
+                            ) : null}
                           </div>
                           <div className="text-[11px] text-slate-500 truncate mt-0.5">
                             {task?.title ?? 'Bài Writing'}

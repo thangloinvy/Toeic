@@ -16,7 +16,6 @@ interface VocabMatchGameProps {
   soundEnabled: boolean;
   fastestSeconds?: number | null;
   bestScore?: number | null;
-  isPreviewMode?: boolean;
   onCompleteSession: (result: {
     score: number;
     durationSeconds: number;
@@ -33,7 +32,6 @@ export const VocabMatchGame: React.FC<VocabMatchGameProps> = ({
   soundEnabled,
   fastestSeconds,
   bestScore,
-  isPreviewMode = false,
   onCompleteSession,
   onReviewMissedInFlashcard,
   onBackToArcade,
@@ -225,7 +223,6 @@ export const VocabMatchGame: React.FC<VocabMatchGameProps> = ({
         durationLabel={`${(finishedResult.durationTenths / 10).toFixed(1)}s`}
         accuracy={finishedResult.accuracy}
         isNewPersonalBest={finishedResult.isNewBest}
-        isPreviewMode={isPreviewMode}
         missedWords={finishedResult.missedWords}
         allCards={allCards}
         onPlayAgain={() => startNewRound()}

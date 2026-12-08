@@ -47,7 +47,6 @@ interface VocabArcadeTabProps {
   pin: string;
   studentId?: string | null;
   studentName?: string;
-  isPreviewMode?: boolean;
   gameSessions: VocabGameSessionRecord[];
   onSessionSaved: (session: VocabGameSessionRecord) => void;
   onReviewMissedInFlashcard: (words: string[]) => void;
@@ -96,7 +95,6 @@ export const VocabArcadeTab: React.FC<VocabArcadeTabProps> = ({
   pin,
   studentId,
   studentName,
-  isPreviewMode = false,
   gameSessions,
   onSessionSaved,
   onReviewMissedInFlashcard,
@@ -132,9 +130,6 @@ export const VocabArcadeTab: React.FC<VocabArcadeTabProps> = ({
       missedWords: string[];
     }
   ) => {
-    if (isPreviewMode) {
-      return;
-    }
     try {
       const saved = await dataService.saveVocabGameSession({
         pin,
@@ -212,7 +207,6 @@ export const VocabArcadeTab: React.FC<VocabArcadeTabProps> = ({
             itemLabel={activeGame ? GAME_META[activeGame].title : 'Trò chơi Từ vựng'}
             studentId={studentId}
             studentName={studentName}
-            isPreviewMode={isPreviewMode}
             contextSnapshot={{
               mode: 'arcade',
               activeGame,
@@ -259,7 +253,6 @@ export const VocabArcadeTab: React.FC<VocabArcadeTabProps> = ({
             allCards={cards}
             soundEnabled={soundEnabled}
             bestScore={personalBests.word_search?.bestScore ?? null}
-            isPreviewMode={isPreviewMode}
             onCompleteSession={(res) => void handleCompleteGame('word_search', res)}
             onReviewMissedInFlashcard={onReviewMissedInFlashcard}
             onBackToArcade={() => setActiveGame(null)}
@@ -273,7 +266,6 @@ export const VocabArcadeTab: React.FC<VocabArcadeTabProps> = ({
             soundEnabled={soundEnabled}
             fastestSeconds={personalBests.match?.fastestSeconds ?? null}
             bestScore={personalBests.match?.bestScore ?? null}
-            isPreviewMode={isPreviewMode}
             onCompleteSession={(res) => void handleCompleteGame('match', res)}
             onReviewMissedInFlashcard={onReviewMissedInFlashcard}
             onBackToArcade={() => setActiveGame(null)}
@@ -286,7 +278,6 @@ export const VocabArcadeTab: React.FC<VocabArcadeTabProps> = ({
             allCards={cards}
             soundEnabled={soundEnabled}
             bestScore={personalBests.gravity?.bestScore ?? null}
-            isPreviewMode={isPreviewMode}
             onCompleteSession={(res) => void handleCompleteGame('gravity', res)}
             onReviewMissedInFlashcard={onReviewMissedInFlashcard}
             onBackToArcade={() => setActiveGame(null)}

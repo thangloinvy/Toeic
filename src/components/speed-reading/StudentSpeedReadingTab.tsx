@@ -21,14 +21,12 @@ import { SpeedReadingProgressChart } from './SpeedReadingProgressChart';
 interface StudentSpeedReadingTabProps {
   student: { id: string; name: string };
   pin: string;
-  isPreviewMode?: boolean;
   onNotify?: (msg: string, type?: 'success' | 'info' | 'error') => void;
 }
 
 export const StudentSpeedReadingTab: React.FC<StudentSpeedReadingTabProps> = ({
   student,
   pin,
-  isPreviewMode = false,
   onNotify,
 }) => {
   const [payload, setPayload] = useState<StudentSpeedReadingHubPayload | null>(null);
@@ -43,7 +41,6 @@ export const StudentSpeedReadingTab: React.FC<StudentSpeedReadingTabProps> = ({
     setLoading(true);
     speedReadingService
       .getStudentSpeedReadingHub(pin, {
-        isPreview: isPreviewMode,
         studentId: student.id,
       })
       .then((res) => {
@@ -61,7 +58,7 @@ export const StudentSpeedReadingTab: React.FC<StudentSpeedReadingTabProps> = ({
     return () => {
       active = false;
     };
-  }, [pin, isPreviewMode, student.id]);
+  }, [pin, student.id]);
 
   if (activeTask) {
     return (
@@ -71,7 +68,6 @@ export const StudentSpeedReadingTab: React.FC<StudentSpeedReadingTabProps> = ({
         studentName={student.name}
         pinCode={pin}
         attemptContext={activeTask.context}
-        isPreviewMode={isPreviewMode}
         onExit={() => setActiveTask(null)}
         onAttemptSaved={(attempt) => {
           setPayload((prev) =>

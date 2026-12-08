@@ -31,6 +31,8 @@ import {
 import {
   formatErrorMasteryProgress,
   getErrorMasteryThreshold,
+  MASTERY_THRESHOLD_EVENT,
+  type ErrorMasteryThreshold,
 } from '../utils/errorMasteryConfig';
 import {
   buildReasonVerificationChoices,
@@ -57,6 +59,7 @@ import {
 import { InlineDiagnosticAudioPlayer } from './ui/InlineDiagnosticAudioPlayer';
 import { LucianQuestionFeedbackButton } from './ui/lucian';
 import { resolveAudioUrl } from '../services/audioUrlService';
+import { getSavedStudentSessionSync } from '../utils/studentSessionStorage';
 import { isRealHttpAudioUrl } from '../utils/questionAudioResolver';
 import { HighlightVocabContainer } from './vocab/HighlightVocabContainer';
 import { QuickAddVocabDraft } from './vocab/QuickAddVocabModal';
@@ -69,7 +72,6 @@ interface SelfPracticeDrillProps {
   pin: string;
   studentId?: string;
   studentName?: string;
-  isPreviewMode?: boolean;
   remainingErrorCount?: number;
   onPracticeNextBatch?: () => void;
   onBackToRecommendations: () => void;
@@ -92,7 +94,6 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
   pin,
   studentId,
   studentName,
-  isPreviewMode = false,
   remainingErrorCount = 0,
   onPracticeNextBatch,
   onBackToRecommendations,
@@ -117,7 +118,23 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
     Record<string, { selectedOriginalKey?: string }>
   >({});
   const [reasonHintMap, setReasonHintMap] = useState<Record<string, string>>({});
-  const masteryThreshold = getErrorMasteryThreshold();
+  const [masteryThreshold, setMasteryThreshold] = useState<ErrorMasteryThreshold>(() =>
+    getErrorMasteryThreshold()
+  );
+
+  useEffect(() => {
+    const sync = () => setMasteryThreshold(getErrorMasteryThreshold());
+    window.addEventListener(MASTERY_THRESHOLD_EVENT, sync);
+    window.addEventListener('storage', sync);
+    void dataService
+      .fetchStudentPedagogySettings(pin, studentId)
+      .then((res) => setMasteryThreshold(res.mastery_streak_threshold))
+      .catch(() => undefined);
+    return () => {
+      window.removeEventListener(MASTERY_THRESHOLD_EVENT, sync);
+      window.removeEventListener('storage', sync);
+    };
+  }, [pin, studentId]);
 
   useEffect(() => {
     const interval = window.setInterval(() => setNowTickMs(Date.now()), 30000);
@@ -283,14 +300,19 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
       )
     );
 
-    if (!isPreviewMode && pin.trim()) {
+    const session = getSavedStudentSessionSync();
+    const effectivePin = pin.trim() || session?.pin?.trim() || '';
+    const hasStudentAuth = Boolean(effectivePin || session?.sessionToken?.trim());
+    if (hasStudentAuth) {
       try {
         const res = await dataService.recordErrorReviewAttempt(
-          pin,
+          effectivePin,
           item.id,
           false,
           false,
-          { isPreview: isPreviewMode }
+          {
+            selectedOption: graded.selectedOriginalKey ?? pickedDisplay,
+          }
         );
         setPracticeItems((prev) =>
           prev.map((it) =>
@@ -334,6 +356,12 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
       return;
     }
 
+    const selectedOriginalKey =
+      pendingReasonMap[item.id]?.selectedOriginalKey ??
+      (shuffleMapsByItemId[item.id]?.displayToOriginal[selectedMap[item.id]] ??
+        selectedMap[item.id] ??
+        null);
+
     setPendingReasonMap((prev) => {
       const next = { ...prev };
       delete next[item.id];
@@ -365,14 +393,19 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
       )
     );
 
-    if (!isPreviewMode && pin.trim()) {
+    const session = getSavedStudentSessionSync();
+    const effectivePin = pin.trim() || session?.pin?.trim() || '';
+    const hasStudentAuth = Boolean(effectivePin || session?.sessionToken?.trim());
+    if (hasStudentAuth) {
       try {
         const res = await dataService.recordErrorReviewAttempt(
-          pin,
+          effectivePin,
           item.id,
           true,
           true,
-          { isPreview: isPreviewMode }
+          {
+            selectedOption: selectedOriginalKey,
+          }
         );
         const finalStatus = res.status ?? optimisticStatus;
         const finalConsec = res.consecutive_correct_count ?? nextConsec;
@@ -441,10 +474,7 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
             Hoàn thành phiên Tự luyện câu yếu!
           </h2>
           <p className="text-sm text-slate-600 mt-1">
-            {title}
-            {isPreviewMode
-              ? ' (Chế độ Xem thử — không lưu dữ liệu)'
-              : ' — Kết quả tự luyện đã được ghi nhận riêng, không ảnh hưởng điểm bài kiểm tra chính thức.'}
+            {title} — Kết quả tự luyện đã được ghi nhận riêng, không ảnh hưởng điểm bài kiểm tra chính thức.
           </p>
         </div>
 
@@ -726,7 +756,6 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
               itemLabel={`Part ${item.part} · Câu ${qNum} (${item.source_label})`}
               studentId={studentId ?? item.student_id}
               studentName={studentName}
-              isPreviewMode={isPreviewMode}
               compact
               contextSnapshot={{
                 question_text: item.question_text,
@@ -1041,7 +1070,7 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
 
       {/* Main Content wrapped in HighlightVocabContainer */}
       <HighlightVocabContainer
-        enabled={!isPreviewMode}
+        enabled
         buttonLabel="+ Lưu từ vào Kho chung"
         onRequestQuickAdd={(draft) => setProposeDraft(draft)}
         className="space-y-4"
@@ -1173,23 +1202,21 @@ export const SelfPracticeDrill: React.FC<SelfPracticeDrillProps> = ({
       </div>
 
       {/* Student direct Add to Shared Vocab Modal (ZERO pending queue) */}
-      {!isPreviewMode ? (
-        <StudentAddSharedVocabModal
-          open={Boolean(proposeDraft)}
-          draft={proposeDraft}
-          pin={pin}
-          studentId={studentId}
-          defaultSourceLabel={`Tự luyện: ${title}`}
-          onClose={() => setProposeDraft(null)}
-          onSaved={(res) => {
-            onVocabProposed?.(res.card);
-            onNotify?.(
-              res.message,
-              res.outcome === 'added_shared' ? 'success' : 'info'
-            );
-          }}
-        />
-      ) : null}
+      <StudentAddSharedVocabModal
+        open={Boolean(proposeDraft)}
+        draft={proposeDraft}
+        pin={pin}
+        studentId={studentId}
+        defaultSourceLabel={`Tự luyện: ${title}`}
+        onClose={() => setProposeDraft(null)}
+        onSaved={(res) => {
+          onVocabProposed?.(res.card);
+          onNotify?.(
+            res.message,
+            res.outcome === 'added_shared' ? 'success' : 'info'
+          );
+        }}
+      />
     </div>
   );
 };

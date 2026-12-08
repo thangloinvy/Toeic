@@ -51,7 +51,6 @@ import {
 interface StudentTargetedRedoPlayerProps {
   task: ErrorRedoTaskRecord;
   student: Pick<StudentRecord, 'id' | 'name'>;
-  isPreviewMode?: boolean;
   onCompleted?: (result: {
     task: ErrorRedoTaskRecord;
     upgradedCount: number;
@@ -80,12 +79,21 @@ export const StudentTargetedRedoPlayer: React.FC<
 > = ({
   task,
   student,
-  isPreviewMode = false,
   onCompleted,
   onExit,
   onNotify,
 }) => {
-  const alreadyCompleted = task.workflow_status === 'completed';
+  const [submitResult, setSubmitResult] = useState<{
+    task: ErrorRedoTaskRecord;
+    upgradedCount: number;
+    masteredErrorBankIds: string[];
+  } | null>(
+    task.workflow_status === 'completed'
+      ? { task, upgradedCount: 0, masteredErrorBankIds: [] }
+      : null
+  );
+  const effectiveTask = submitResult?.task ?? task;
+  const alreadyCompleted = effectiveTask.workflow_status === 'completed';
   // Fresh per-open attempt seed so A/B/C/D rotates every time student opens the task (locked once completed)
   const [attemptSeed] = useState(
     () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`
@@ -99,23 +107,25 @@ export const StudentTargetedRedoPlayer: React.FC<
     Record<string, ShuffledQuestionOptionMap>
   >(() => {
     const out: Record<string, ShuffledQuestionOptionMap> = {};
-    task.items.forEach((item, idx) => {
+    effectiveTask.items.forEach((item, idx) => {
       const key = getItemKey(item, idx);
       const savedEntry =
-        task.student_answers?.[key] ??
-        (item.question_id ? task.student_answers?.[item.question_id] : undefined);
+        effectiveTask.student_answers?.[key] ??
+        (item.question_id
+          ? effectiveTask.student_answers?.[item.question_id]
+          : undefined);
       const built = shuffleQuestionOptions({
         questionId: item.question_id ?? key,
         part: item.part,
         questionFormat: item.question_format,
         questionText: item.question_text,
         options: item.options ?? {},
-        correctOption: item.correct_option,
+        correctOption: item.correct_option ?? '',
         previousWrongOption: item.original_wrong_option,
-        enableShuffle: task.shuffle_options && item.can_shuffle,
+        enableShuffle: effectiveTask.shuffle_options && item.can_shuffle,
         seed: alreadyCompleted
-          ? `${task.id}::${key}::${idx}`
-          : `${task.id}::${attemptSeed}::${key}::${idx}`,
+          ? `${effectiveTask.id}::${key}::${idx}`
+          : `${effectiveTask.id}::${attemptSeed}::${key}::${idx}`,
       });
 
       if (savedEntry?.display_to_original && alreadyCompleted) {
@@ -149,17 +159,17 @@ export const StudentTargetedRedoPlayer: React.FC<
       out[key] = built;
     });
     return out;
-  }, [task, alreadyCompleted, attemptSeed]);
+  }, [effectiveTask, alreadyCompleted, attemptSeed]);
 
   const contextGroups = useMemo<TargetedRedoContextGroup[]>(
-    () => groupTargetedRedoItems(task.items),
-    [task.items]
+    () => groupTargetedRedoItems(effectiveTask.items),
+    [effectiveTask.items]
   );
 
   const [pickedDisplayByKey, setPickedDisplayByKey] = useState<
     Record<string, AnswerOption>
   >(() => {
-    if (!alreadyCompleted || !task.student_answers) return {};
+    if (task.workflow_status !== 'completed' || !task.student_answers) return {};
     const initial: Record<string, AnswerOption> = {};
     task.items.forEach((item, idx) => {
       const k = getItemKey(item, idx);
@@ -175,7 +185,7 @@ export const StudentTargetedRedoPlayer: React.FC<
 
   const [evidenceByKey, setEvidenceByKey] = useState<Record<string, string>>(
     () => {
-      if (!alreadyCompleted || !task.student_answers) return {};
+      if (task.workflow_status !== 'completed' || !task.student_answers) return {};
       const initial: Record<string, string> = {};
       task.items.forEach((item, idx) => {
         const k = getItemKey(item, idx);
@@ -190,15 +200,6 @@ export const StudentTargetedRedoPlayer: React.FC<
 
   const [audioReplays, setAudioReplays] = useState<Record<string, number>>({});
   const [submitting, setSubmitting] = useState(false);
-  const [submitResult, setSubmitResult] = useState<{
-    task: ErrorRedoTaskRecord;
-    upgradedCount: number;
-    masteredErrorBankIds: string[];
-  } | null>(
-    alreadyCompleted
-      ? { task, upgradedCount: 0, masteredErrorBankIds: [] }
-      : null
-  );
 
   const [openScriptsByGroup, setOpenScriptsByGroup] = useState<
     Record<string, boolean>
@@ -208,12 +209,11 @@ export const StudentTargetedRedoPlayer: React.FC<
   >({});
 
   const isReviewMode = Boolean(submitResult);
-  const effectiveTask = submitResult?.task ?? task;
-  const answeredCount = task.items.filter((it, idx) =>
+  const answeredCount = effectiveTask.items.filter((it, idx) =>
     Boolean(pickedDisplayByKey[getItemKey(it, idx)])
   ).length;
   const allAnswered =
-    task.items.length > 0 && answeredCount === task.items.length;
+    effectiveTask.items.length > 0 && answeredCount === effectiveTask.items.length;
 
   const handleSelectOption = (itemKey: string, letter: AnswerOption) => {
     if (isReviewMode || submitting) return;
@@ -234,7 +234,7 @@ export const StudentTargetedRedoPlayer: React.FC<
         const graded = gradeShuffledSelection(
           pickedDisplay,
           map.displayToOriginal,
-          item.correct_option
+          item.correct_option ?? ''
         );
         if (graded.isCorrect) scoreCorrect += 1;
 
@@ -244,6 +244,7 @@ export const StudentTargetedRedoPlayer: React.FC<
           selected_display_letter: pickedDisplay,
           selected_original_key: graded.selectedOriginalKey ?? pickedDisplay,
           is_correct: graded.isCorrect,
+          option_mapping: map.displayToOriginal,
           display_to_original: map.displayToOriginal,
           shuffled_entries: map.entries,
           evidence_quote: evidenceByKey[k]?.trim() || null,
@@ -256,25 +257,22 @@ export const StudentTargetedRedoPlayer: React.FC<
         answers: answersPayload,
         scoreCorrect,
         scoreTotal: task.items.length,
-        isPreviewMode,
       });
 
       setSubmitResult(res);
       onCompleted?.(res);
 
-      if (isPreviewMode) {
+      const finalCorrect = res.task.score_correct;
+      const finalTotal = res.task.score_total || res.task.items.length || task.items.length;
+
+      if (res.masteredErrorBankIds.length > 0) {
         onNotify?.(
-          `[Chế độ Preview] Bạn đúng ${scoreCorrect}/${task.items.length} câu (Không ghi vào DB thật).`,
-          'info'
-        );
-      } else if (res.masteredErrorBankIds.length > 0) {
-        onNotify?.(
-          `🎉 Tuyệt vời! Em đã xoá thành công ${res.masteredErrorBankIds.length} câu khỏi danh sách câu yếu! (Đúng ${scoreCorrect}/${task.items.length} câu)`,
+          `🎉 Tuyệt vời! Em đã hoàn thành kiểm chứng lại ${res.masteredErrorBankIds.length} câu yếu! (Đúng ${finalCorrect}/${finalTotal} câu)`,
           'success'
         );
       } else {
         onNotify?.(
-          `Đã nộp bài Làm lại! Đúng ${scoreCorrect}/${task.items.length} câu.`,
+          `Đã nộp bài Làm lại! Đúng ${finalCorrect}/${finalTotal} câu.`,
           'success'
         );
       }
@@ -569,10 +567,9 @@ export const StudentTargetedRedoPlayer: React.FC<
               question_text: item.question_text,
               options: item.options,
               student_answer: pickedDisplay,
-              system_correct_answer: item.correct_option,
+              system_correct_answer: item.correct_option ?? null,
               extra_note: `Part ${item.part}${item.source_label ? ` · ${item.source_label}` : ''}`,
             }}
-            isPreviewMode={isPreviewMode}
             compact
             />
           </div>
@@ -761,11 +758,6 @@ export const StudentTargetedRedoPlayer: React.FC<
             <span className="px-2.5 py-0.5 rounded-full bg-violet-100 text-violet-800 text-xs font-extrabold">
               Làm lại chọn lọc · {task.items.length} câu
             </span>
-            {isPreviewMode ? (
-              <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[11px] font-extrabold">
-                Chế độ Preview (Zero-Write)
-              </span>
-            ) : null}
           </div>
           {task.teacher_note ? (
             <p className="text-xs text-slate-600">

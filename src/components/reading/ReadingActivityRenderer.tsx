@@ -25,11 +25,15 @@ import { WordDiffComparison } from './WordDiffComparison';
 import {
   FillWordBankPayload,
   InlineChoicePayload,
+  isManualReadingGradingMode,
   MatchingPayload,
   MultiSelectPayload,
   OrderingPayload,
   ReadingActivityRecord,
+  ReadingManualEvaluationEntry,
   ReadingStudentActivityAnswer,
+  ReadingSubmissionGradingStatus,
+  ReadingSubmissionStatus,
   ReadingTeacherItemNotesMap,
   ShortAnswerPayload,
   ShortAnswerStudentResponse,
@@ -66,7 +70,9 @@ interface ReadingActivityRendererProps {
   sectionTitle?: string;
   studentId?: string;
   studentName?: string;
-  isPreviewMode?: boolean;
+  submissionStatus?: ReadingSubmissionStatus;
+  submissionGradingStatus?: ReadingSubmissionGradingStatus;
+  manualEvaluation?: ReadingManualEvaluationEntry;
 }
 
 const PAIR_COLORS = [
@@ -130,7 +136,9 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
   sectionTitle,
   studentId,
   studentName,
-  isPreviewMode = false,
+  submissionStatus,
+  submissionGradingStatus,
+  manualEvaluation,
 }) => {
   const interactive = mode === 'taking' || mode === 'preview' || mode === 'key_editor';
   const isReview = mode === 'review' || (mode === 'preview' && showAnswerPreview);
@@ -162,10 +170,50 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
         </span>
       );
     }
-    if (activity.grading_mode === 'teacher_review') {
+    if (isManualReadingGradingMode(activity.grading_mode)) {
+      if (mode === 'review') {
+        const isGraded =
+          submissionGradingStatus === 'teacher_graded' ||
+          submissionStatus === 'reviewed';
+        if (isGraded) {
+          const verdictLabel =
+            manualEvaluation?.verdict === 'pass'
+              ? '✓ GV chấm: Đạt'
+              : manualEvaluation?.verdict === 'needs_revision'
+                ? '↺ GV chấm: Cần sửa lại'
+                : manualEvaluation?.verdict === 'partial'
+                  ? '◐ GV chấm: Đạt một phần'
+                  : '✓ Giáo viên đã chấm & nhận xét';
+          const scoreBadge =
+            manualEvaluation?.score !== null &&
+            manualEvaluation?.score !== undefined
+              ? ` (${manualEvaluation.score}${
+                  manualEvaluation.max_score ? `/${manualEvaluation.max_score}` : ''
+                })`
+              : '';
+          return (
+            <span
+              className={`px-2.5 py-0.5 rounded-full border text-[11px] font-bold ${
+                manualEvaluation?.verdict === 'needs_revision'
+                  ? 'bg-rose-50 border-rose-200 text-rose-800'
+                  : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+              }`}
+            >
+              {verdictLabel}
+              {scoreBadge}
+            </span>
+          );
+        }
+        return (
+          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-300 text-[11px] font-bold text-amber-900">
+            <Clock className="w-3 h-3" />
+            <span>Chờ giáo viên chấm</span>
+          </span>
+        );
+      }
       return (
         <span className="px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-[11px] font-semibold text-amber-800">
-          {mode === 'review' ? 'Giáo viên chấm & nhận xét' : 'Bài mở • GV nhận xét'}
+          Bài tự luận • GV chấm
         </span>
       );
     }
@@ -376,6 +424,13 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
                   </span>
                 ) : null}
               </div>
+              {isReview &&
+              isExplainVisible &&
+              activity.item_explanations?.[item.id] ? (
+                <div className="mt-2 px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-950 font-medium">
+                  💡 Giải thích: {activity.item_explanations[item.id]}
+                </div>
+              ) : null}
             </div>
           );
         })}
@@ -456,27 +511,39 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
           {inlineLabel ? (
             <span className="text-xs font-bold text-slate-400">({inlineLabel})</span>
           ) : null}
-          <select
-            disabled={!interactive}
-            value={currentVal}
-            onFocus={() => setActiveBlankId(blankId)}
-            onChange={(e) => setBlankWord(blankId, e.target.value)}
-            className={`px-2.5 py-1 rounded-lg border text-xs sm:text-sm font-bold focus:outline-none transition-all ${selectBorder}`}
-          >
-            <option value="">— Chọn từ —</option>
-            {p.word_bank.map((w) => {
-              const usedElsewhere =
-                !p.reusable &&
-                w.toLowerCase() !== currentVal.toLowerCase() &&
-                usedWordsLower.has(w.toLowerCase());
-              return (
-                <option key={w} value={w} disabled={usedElsewhere}>
-                  {w}
-                  {usedElsewhere ? ' (đã dùng)' : ''}
-                </option>
-              );
-            })}
-          </select>
+          {(p.word_bank ?? []).length > 0 ? (
+            <select
+              disabled={!interactive}
+              value={currentVal}
+              onFocus={() => setActiveBlankId(blankId)}
+              onChange={(e) => setBlankWord(blankId, e.target.value)}
+              className={`px-2.5 py-1 rounded-lg border text-xs sm:text-sm font-bold focus:outline-none transition-all ${selectBorder}`}
+            >
+              <option value="">— Chọn từ —</option>
+              {p.word_bank.map((w) => {
+                const usedElsewhere =
+                  !p.reusable &&
+                  w.toLowerCase() !== currentVal.toLowerCase() &&
+                  usedWordsLower.has(w.toLowerCase());
+                return (
+                  <option key={w} value={w} disabled={usedElsewhere}>
+                    {w}
+                    {usedElsewhere ? ' (đã dùng)' : ''}
+                  </option>
+                );
+              })}
+            </select>
+          ) : (
+            <input
+              type="text"
+              disabled={!interactive}
+              value={currentVal}
+              onFocus={() => setActiveBlankId(blankId)}
+              onChange={(e) => setBlankWord(blankId, e.target.value)}
+              placeholder="Gõ đáp án..."
+              className={`px-2.5 py-1 rounded-lg border text-xs sm:text-sm font-bold focus:outline-none transition-all min-w-[140px] ${selectBorder}`}
+            />
+          )}
 
           {isReview && evaluation.hasKey && expected && !isCorrect ? (
             <span className="text-xs font-extrabold text-emerald-700 bg-emerald-100 px-1.5 py-0.5 rounded">
@@ -1450,7 +1517,6 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
             itemLabel={activity.title || `Hoạt động Đọc (${activity.activity_type})`}
             studentId={studentId}
             studentName={studentName}
-            isPreviewMode={isPreviewMode}
             compact
             contextSnapshot={{
               question_text: activity.instruction,
@@ -1477,6 +1543,21 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
           activity.activity_type === 'short_answer'
             ? (activity.payload as ShortAnswerPayload)
             : null;
+        const canRevealManualReference =
+          showTeacherSamples ||
+          Boolean(activity.allow_student_reference) ||
+          submissionStatus === 'reviewed' ||
+          submissionGradingStatus === 'teacher_graded';
+        const hasPossibleAnswers = Boolean(
+          canRevealManualReference &&
+            (activity.possible_answers?.answers?.length ||
+              activity.possible_answers?.raw_text ||
+              activity.teacher_reference)
+        );
+        const hasItemExplanations = Boolean(
+          activity.item_explanations &&
+            Object.keys(activity.item_explanations).length > 0
+        );
         const hasShortSamples = Boolean(
           shortP?.reference_note ||
             shortP?.questions?.some((q) => Boolean(q.sample_answer))
@@ -1486,10 +1567,41 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
           getActivityGeneralNote(teacherItemNotes, activity.id).trim()
         );
         const hasNote = Boolean(resolvedGeneralNote);
-        const hasToggleableDetails = Boolean(isReview && hasShortSamples);
+        const hasToggleableDetails = Boolean(
+          isReview && (hasShortSamples || hasPossibleAnswers || hasItemExplanations)
+        );
 
         return (
           <>
+            {(showTeacherSamples || (isReview && isExplainVisible)) &&
+            hasPossibleAnswers ? (
+              <div className="rounded-xl bg-emerald-50/80 border border-emerald-200 p-3.5 space-y-1.5 text-xs sm:text-sm text-emerald-950">
+                <div className="font-extrabold text-emerald-800 flex items-center gap-1.5">
+                  <Sparkles className="w-4 h-4" />
+                  <span>Gợi ý / Đáp án tham khảo (Possible answers)</span>
+                </div>
+                {activity.possible_answers?.answers?.length ? (
+                  <ul className="space-y-1 pl-1">
+                    {activity.possible_answers.answers.map((pa, paIdx) => (
+                      <li key={`${pa.number ?? paIdx}`}>
+                        {pa.number ? <b>{pa.number}. </b> : null}
+                        {pa.text}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+                {!activity.possible_answers?.answers?.length &&
+                activity.teacher_reference ? (
+                  <p className="whitespace-pre-line">{activity.teacher_reference}</p>
+                ) : null}
+                {activity.possible_answers?.note ? (
+                  <p className="text-xs text-emerald-800/90 italic">
+                    {activity.possible_answers.note}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
+
             {isReview && onToggleExplanation && hasToggleableDetails ? (
               <div className="pt-1">
                 <button

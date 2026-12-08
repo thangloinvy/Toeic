@@ -34,6 +34,7 @@ import {
   SpeakingTimestampNote,
   SpeakingTrack,
   StudentRecord,
+  isTestStudentAccount,
 } from '../../types';
 import {
   UpsertSpeakingTaskInput,
@@ -440,7 +441,7 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
     setZTaskId(presetTaskId || filteredTasks[0]?.id || tasks[0]?.id || '');
     setZStudentId(
       presetStudentId ||
-        students.find((s) => !s.is_demo_account)?.id ||
+        students.find((s) => !isTestStudentAccount(s))?.id ||
         students[0]?.id ||
         ''
     );
@@ -639,7 +640,7 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
     null;
 
   const matrixTargetStudents = useMemo(() => {
-    const base = students.filter((s) => !s.is_demo_account);
+    const base = students.filter((s) => !isTestStudentAccount(s));
     const pool = base.length > 0 ? base : students;
     if (!matrixTask) return [];
     return pool.filter((s) => {
@@ -826,8 +827,13 @@ export const TeacherSpeakingHubTab: React.FC<TeacherSpeakingHubTabProps> = ({
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <div className="text-xs font-bold text-slate-900 truncate">
-                            {stu?.name ?? 'Học sinh'}
+                          <div className="text-xs font-bold text-slate-900 truncate flex items-center gap-1.5">
+                            <span className="truncate">{stu?.name ?? 'Học sinh'}</span>
+                            {isTestStudentAccount(stu) ? (
+                              <span className="px-1 py-0.5 rounded bg-violet-100 text-violet-800 border border-violet-300 text-[9px] font-extrabold shrink-0">
+                                TEST
+                              </span>
+                            ) : null}
                           </div>
                           <div className="text-[11px] text-slate-500 truncate mt-0.5">
                             {task?.title ?? 'Bài Speaking'}

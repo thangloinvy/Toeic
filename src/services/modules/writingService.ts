@@ -24,15 +24,11 @@ import {
   createEmptyTelemetry,
 } from '../../utils/writingAntiCheat';
 import { getSavedStudentSessionSync } from '../../utils/studentSessionStorage';
-import { getSupabaseClient, isSupabaseConfigured } from '../supabaseClient';
+import { getSupabaseClient, isLiveSupabaseMode as isLiveSupabase } from '../supabaseClient';
 import {
   formatPermissionError,
   resolveAuthenticatedTeacherId,
 } from './teacherAuthGuard';
-
-function isLiveSupabase(): boolean {
-  return isSupabaseConfigured() && getSupabaseClient() !== null;
-}
 
 export const SAMPLE_WRITING_TASKS: WritingTaskRecord[] = [
   {
@@ -452,14 +448,13 @@ export const writingService = {
     return data as WritingSubmissionRecord;
   },
 
-  // ---------------- Student / Preview RPCs ----------------
+  // ---------------- Student RPCs ----------------
   async getStudentWritingHub(
     pinCode: string,
-    options?: { isPreview?: boolean; studentId?: string | null }
+    options?: { studentId?: string | null }
   ): Promise<StudentWritingHubPayload> {
-    const effectivePin = options?.isPreview
-      ? pinCode.trim()
-      : pinCode.trim() || getSavedStudentSessionSync()?.pin || '';
+    const effectivePin =
+      pinCode.trim() || getSavedStudentSessionSync()?.pin || '';
     if (!isLiveSupabase()) {
       const { loadDemoSnapshot } = await import('../demoStore');
       const snap = loadDemoSnapshot();
@@ -492,14 +487,9 @@ export const writingService = {
     }
 
     const sb = getSupabaseClient()!;
-    const { data, error } =
-      options?.isPreview && options.studentId
-        ? await sb.rpc('get_teacher_writing_hub_preview', {
-            p_student_id: options.studentId,
-          })
-        : await sb.rpc('get_student_writing_hub', {
-            p_pin_code: effectivePin,
-          });
+    const { data, error } = await sb.rpc('get_student_writing_hub', {
+      p_pin_code: effectivePin,
+    });
 
     if (error) {
       if (/function .* does not exist|schema cache/i.test(error.message)) {
@@ -517,12 +507,10 @@ export const writingService = {
 
   async getStudentWritingTaskDetail(
     pinCode: string,
-    taskId: string,
-    options?: { isPreview?: boolean; studentId?: string | null }
+    taskId: string
   ): Promise<StudentWritingTaskDetailPayload> {
-    const effectivePin = options?.isPreview
-      ? pinCode.trim()
-      : pinCode.trim() || getSavedStudentSessionSync()?.pin || '';
+    const effectivePin =
+      pinCode.trim() || getSavedStudentSessionSync()?.pin || '';
     if (!isLiveSupabase()) {
       const task =
         SAMPLE_WRITING_TASKS.find((t) => t.id === taskId) ?? SAMPLE_WRITING_TASKS[0];
@@ -535,23 +523,6 @@ export const writingService = {
     }
 
     const sb = getSupabaseClient()!;
-    if (options?.isPreview && options.studentId) {
-      const hub = await this.getStudentWritingHub(effectivePin, {
-        isPreview: true,
-        studentId: options.studentId,
-      });
-      const task = hub.tasks.find((t) => t.id === taskId) ?? hub.tasks[0];
-      if (!task) {
-        throw new Error('Không tìm thấy bài Writing để xem thử.');
-      }
-      return {
-        student: hub.student,
-        task,
-        error_tags: hub.error_tags,
-        submission: task.submission ?? null,
-      };
-    }
-
     const { data, error } = await sb.rpc('get_student_writing_task_detail', {
       p_pin_code: effectivePin,
       p_task_id: taskId,
@@ -562,22 +533,18 @@ export const writingService = {
     return data as StudentWritingTaskDetailPayload;
   },
 
-  async submitDraft1(
-    params: {
-      pinCode: string;
-      taskId: string;
-      studentId: string;
-      draft1Text: string;
-      draft1WordCount: number;
-      usedRequiredItems: string[];
-      telemetry: WritingTelemetry;
-    },
-    options?: { isPreview?: boolean }
-  ): Promise<WritingSubmissionRecord> {
-    // Zero-Write guarantee in Teacher Preview Mode (?mode=preview) or offline mode
-    if (options?.isPreview || !isLiveSupabase()) {
+  async submitDraft1(params: {
+    pinCode: string;
+    taskId: string;
+    studentId: string;
+    draft1Text: string;
+    draft1WordCount: number;
+    usedRequiredItems: string[];
+    telemetry: WritingTelemetry;
+  }): Promise<WritingSubmissionRecord> {
+    if (!isLiveSupabase()) {
       return {
-        id: `preview-ws-${Date.now()}`,
+        id: `demo-ws-${Date.now()}`,
         task_id: params.taskId,
         student_id: params.studentId,
         workflow_status: 'submitted_pending',
@@ -612,20 +579,17 @@ export const writingService = {
     return data as WritingSubmissionRecord;
   },
 
-  async submitRewrite(
-    params: {
-      pinCode: string;
-      taskId: string;
-      studentId: string;
-      existingSubmission: WritingSubmissionRecord;
-      draft2Text: string;
-      draft2WordCount: number;
-      flaggedSentenceFixes: WritingFlaggedSentenceFix[] | null;
-      telemetry: WritingTelemetry;
-    },
-    options?: { isPreview?: boolean }
-  ): Promise<WritingSubmissionRecord> {
-    if (options?.isPreview || !isLiveSupabase()) {
+  async submitRewrite(params: {
+    pinCode: string;
+    taskId: string;
+    studentId: string;
+    existingSubmission: WritingSubmissionRecord;
+    draft2Text: string;
+    draft2WordCount: number;
+    flaggedSentenceFixes: WritingFlaggedSentenceFix[] | null;
+    telemetry: WritingTelemetry;
+  }): Promise<WritingSubmissionRecord> {
+    if (!isLiveSupabase()) {
       return {
         ...params.existingSubmission,
         workflow_status: 'submitted_pending',

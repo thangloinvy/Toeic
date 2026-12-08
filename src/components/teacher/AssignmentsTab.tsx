@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  Check,
   CheckCircle2,
   ClipboardCheck,
   Clock,
@@ -40,6 +41,7 @@ import {
   TRACK_META,
   WorkspaceSnapshot,
   getClassColorOption,
+  isTestStudentAccount,
 } from '../../types';
 import {
   computeAssignmentStudentProgress,
@@ -48,14 +50,25 @@ import {
 import { DraftQuestionInput, EditableQuestionDraft } from '../../utils/bulkParser';
 import { buildStudentExamLink } from '../../utils/routing';
 import { formatDateVi } from '../../utils/srs';
+import { Suspense } from 'react';
+import { lazyWithRetry } from '../../utils/lazyWithRetry';
 import { ConfirmModal } from '../ui/ConfirmModal';
 import { Modal } from '../ui/Modal';
-import { AssignmentBuilderModal } from './AssignmentBuilderModal';
+import { ModalLoadingSkeleton } from '../ui/Skeleton';
 import { ClassroomProgressMatrix } from './classes/ClassroomProgressMatrix';
-import {
-  QuickAnswerKeyAuditModal,
-  type QuickKeyChangeEntry,
-} from './QuickAnswerKeyAuditModal';
+import type { QuickKeyChangeEntry } from './QuickAnswerKeyAuditModal';
+
+const AssignmentBuilderModal = lazyWithRetry(
+  () => import('./AssignmentBuilderModal').then((m) => ({ default: m.AssignmentBuilderModal })),
+  'AssignmentBuilderModal',
+);
+const QuickAnswerKeyAuditModal = lazyWithRetry(
+  () =>
+    import('./QuickAnswerKeyAuditModal').then((m) => ({
+      default: m.QuickAnswerKeyAuditModal,
+    })),
+  'QuickAnswerKeyAuditModal',
+);
 import { FilteredEmptyBanner } from './layout/FilteredEmptyBanner';
 import {
   LucianBreadcrumb,
@@ -102,7 +115,7 @@ interface AssignmentsTabProps {
     assignmentId: string,
     folderId: string | null
   ) => Promise<void>;
-  onOpenStudentLink: (code: string, options?: { preview?: boolean }) => void;
+  onOpenStudentLink: (code: string) => void;
   onNotify: (msg: string, type?: 'success' | 'error' | 'info') => void;
 }
 
@@ -175,6 +188,17 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
     assignment: AssignmentRecord;
     student?: StudentRecord;
   } | null>(null);
+  const [copiedExamCode, setCopiedExamCode] = useState<string | null>(null);
+
+  const testStudentIdSet = useMemo(
+    () =>
+      new Set(
+        workspace.students
+          .filter((s) => isTestStudentAccount(s))
+          .map((s) => s.id)
+      ),
+    [workspace.students]
+  );
 
   const folders = workspace.folders ?? [];
   const parentFolders = useMemo(
@@ -364,6 +388,20 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
     performCopyZaloInvite(assign, student);
   };
 
+  const handleCopyCleanExamLink = (assign: AssignmentRecord) => {
+    const link = buildStudentExamLink(assign.code);
+    navigator.clipboard
+      ?.writeText(link)
+      .then(() => {
+        setCopiedExamCode(assign.code);
+        window.setTimeout(() => {
+          setCopiedExamCode((prev) => (prev === assign.code ? null : prev));
+        }, 1800);
+        onNotify(`Đã copy link sạch /exam/${assign.code} (dùng cho Học sinh Test hoặc HS được giao bài)!`);
+      })
+      .catch(() => onNotify(`Link bài tập: ${link}`, 'info'));
+  };
+
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -424,7 +462,23 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
               ) : null}
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => handleCopyCleanExamLink(justCreated.assignment)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-indigo-800 bg-white border border-indigo-300 rounded-lg hover:bg-indigo-50"
+            >
+              {copiedExamCode === justCreated.assignment.code ? (
+                <Check className="w-3.5 h-3.5 text-emerald-600" />
+              ) : (
+                <Link2 className="w-3.5 h-3.5" />
+              )}
+              <span>
+                {copiedExamCode === justCreated.assignment.code
+                  ? 'Đã copy link!'
+                  : `Copy /exam/${justCreated.assignment.code}`}
+              </span>
+            </button>
             <button
               type="button"
               onClick={() => handleCopyZaloInvite(justCreated.assignment, justCreated.student)}
@@ -435,11 +489,11 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => onOpenStudentLink(justCreated.assignment.code, { preview: true })}
+              onClick={() => onOpenStudentLink(justCreated.assignment.code)}
               className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-emerald-900 bg-white border border-emerald-300 rounded-lg hover:bg-emerald-100"
             >
               <FlaskConical className="w-3.5 h-3.5" />
-              <span>Kiểm tra thử (Preview)</span>
+              <span>Mở link Học sinh</span>
             </button>
           </div>
         </div>
@@ -854,9 +908,13 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
           const qCount = workspace.questions.filter(
             (q) => q.assignment_id === assign.id
           ).length;
-          const subCount = workspace.submissions.filter(
+          const assignSubs = workspace.submissions.filter(
             (s) => s.assignment_id === assign.id
+          );
+          const subCount = assignSubs.filter(
+            (s) => !testStudentIdSet.has(s.student_id)
           ).length;
+          const testSubCount = assignSubs.length - subCount;
           const stu = assign.student_id
             ? workspace.students.find((s) => s.id === assign.student_id)
             : undefined;
@@ -1028,7 +1086,14 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
                         ) : null}
                         <span>•</span>
                         <span>
-                          Đã nộp: <b>{subCount}</b> lượt • {formatDateVi(assign.created_at)}
+                          Đã nộp: <b>{subCount}</b> lượt
+                          {testSubCount > 0 ? (
+                            <span className="text-violet-700 font-semibold">
+                              {' '}
+                              (+{testSubCount} test)
+                            </span>
+                          ) : null}{' '}
+                          • {formatDateVi(assign.created_at)}
                         </span>
                       </div>
 
@@ -1103,9 +1168,28 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
                   </div>
                 ) : null}
 
-                <div className="flex items-center gap-2 px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-600">
-                  <Link2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                  <span className="truncate font-mono">{examUrl}</span>
+                <div className="flex items-center justify-between gap-2 px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-600">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Link2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                    <span className="truncate font-mono">{examUrl}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleCopyCleanExamLink(assign)}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white hover:bg-indigo-50 border border-slate-200 hover:border-indigo-300 text-[11px] font-bold text-indigo-700 shrink-0 transition-colors"
+                    title={`Copy nhanh đường dẫn /exam/${assign.code} để dán sang cửa sổ Học sinh Test`}
+                  >
+                    {copiedExamCode === assign.code ? (
+                      <Check className="w-3 h-3 text-emerald-600" />
+                    ) : (
+                      <Copy className="w-3 h-3" />
+                    )}
+                    <span>
+                      {copiedExamCode === assign.code
+                        ? 'Đã copy!'
+                        : `Copy /exam/${assign.code}`}
+                    </span>
+                  </button>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
@@ -1120,12 +1204,12 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
 
                   <button
                     type="button"
-                    onClick={() => onOpenStudentLink(assign.code, { preview: true })}
+                    onClick={() => onOpenStudentLink(assign.code)}
                     className="inline-flex items-center gap-1 px-3 py-2 text-xs font-semibold text-amber-900 bg-amber-50 border border-amber-300 rounded-lg hover:bg-amber-100"
-                    title="Mở chế độ Kiểm tra thử (Zero-Write, không lưu dữ liệu)"
+                    title="Mở link làm bài của học sinh để kiểm tra bằng PIN Học sinh Test"
                   >
                     <FlaskConical className="w-3.5 h-3.5" />
-                    <span>Kiểm tra thử (Preview)</span>
+                    <span>Mở link Học sinh</span>
                   </button>
 
                   {isPublished ? (
@@ -1172,49 +1256,53 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
         </div>
       </div>
 
-      <AssignmentBuilderModal
-        open={isBuilderOpen}
-        onClose={closeBuilder}
-        students={workspace.students}
-        classes={workspace.classes ?? []}
-        classMembers={workspace.classMembers ?? []}
-        folders={folders}
-        defaultFolderId={
-          selectedFolderKey !== 'all' && selectedFolderKey !== 'unassigned'
-            ? selectedFolderKey
-            : null
-        }
-        defaultClassId={selectedClassId && selectedClassId !== 'all' ? selectedClassId : null}
-        defaultTrack={selectedTrack && selectedTrack !== 'all' ? selectedTrack : null}
-        errorBank={workspace.errorBank as ErrorBankRecord[]}
-        allQuestions={workspace.questions}
-        preselectedErrorIds={editingTarget ? undefined : preselectedErrorIds}
-        drillPreset={editingTarget ? null : drillPreset}
-        editingAssignment={editingTarget?.assignment ?? null}
-        initialQuestions={
-          editingTarget
-            ? workspace.questions.filter(
-                (q) => q.assignment_id === editingTarget.assignment.id
-              )
-            : undefined
-        }
-        initialViewMode={editingTarget?.viewMode ?? 'edit'}
-        onCreate={async (assign, qs) => {
-          const created = await onCreateAssignment(assign, qs);
-          const stu = workspace.students.find((s) => s.id === created.student_id);
-          setJustCreated({ assignment: created, student: stu });
-        }}
-        onUpdate={async (assignmentId, assign, qs) => {
-          const updated = await onUpdateAssignment(assignmentId, assign, qs);
-          const stu = workspace.students.find((s) => s.id === updated.student_id);
-          if (justCreated?.assignment.id === assignmentId) {
-            setJustCreated({ assignment: updated, student: stu });
-          }
-        }}
-        onSaveDraftAndPreview={(savedCode) => {
-          onOpenStudentLink(savedCode, { preview: true });
-        }}
-      />
+      {isBuilderOpen ? (
+        <Suspense fallback={<ModalLoadingSkeleton label="Đang mở Trình soạn Đề thi..." />}>
+          <AssignmentBuilderModal
+            open={isBuilderOpen}
+            onClose={closeBuilder}
+            students={workspace.students}
+            classes={workspace.classes ?? []}
+            classMembers={workspace.classMembers ?? []}
+            folders={folders}
+            defaultFolderId={
+              selectedFolderKey !== 'all' && selectedFolderKey !== 'unassigned'
+                ? selectedFolderKey
+                : null
+            }
+            defaultClassId={selectedClassId && selectedClassId !== 'all' ? selectedClassId : null}
+            defaultTrack={selectedTrack && selectedTrack !== 'all' ? selectedTrack : null}
+            errorBank={workspace.errorBank as ErrorBankRecord[]}
+            allQuestions={workspace.questions}
+            preselectedErrorIds={editingTarget ? undefined : preselectedErrorIds}
+            drillPreset={editingTarget ? null : drillPreset}
+            editingAssignment={editingTarget?.assignment ?? null}
+            initialQuestions={
+              editingTarget
+                ? workspace.questions.filter(
+                    (q) => q.assignment_id === editingTarget.assignment.id
+                  )
+                : undefined
+            }
+            initialViewMode={editingTarget?.viewMode ?? 'edit'}
+            onCreate={async (assign, qs) => {
+              const created = await onCreateAssignment(assign, qs);
+              const stu = workspace.students.find((s) => s.id === created.student_id);
+              setJustCreated({ assignment: created, student: stu });
+            }}
+            onUpdate={async (assignmentId, assign, qs) => {
+              const updated = await onUpdateAssignment(assignmentId, assign, qs);
+              const stu = workspace.students.find((s) => s.id === updated.student_id);
+              if (justCreated?.assignment.id === assignmentId) {
+                setJustCreated({ assignment: updated, student: stu });
+              }
+            }}
+            onSaveDraftAndPreview={(savedCode) => {
+              onOpenStudentLink(savedCode);
+            }}
+          />
+        </Suspense>
+      ) : null}
 
       <ConfirmModal
         open={Boolean(deleteTarget)}
@@ -1535,21 +1623,23 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
       />
 
       {keyAuditAssignment ? (
-        <QuickAnswerKeyAuditModal
-          open
-          onClose={() => setKeyAuditAssignment(null)}
-          title={`${keyAuditAssignment.title} (${keyAuditAssignment.code})`}
-          questions={workspace.questions.filter(
-            (q) => q.assignment_id === keyAuditAssignment.id
-          )}
-          onApplyChanges={async (changes: QuickKeyChangeEntry[]) => {
-            const bulkRes = await dataService.bulkUpdateQuestionKeysAndRegrade(changes);
-            await onReloadWorkspace?.();
-            onNotify(
-              `✓ Đã cập nhật đáp án ${bulkRes.updatedQuestionsCount} câu, chấm lại ${bulkRes.regradedAnswersTotal} câu trả lời & xóa ${bulkRes.deletedFalseErrorsTotal} lỗi oan!`
-            );
-          }}
-        />
+        <Suspense fallback={<ModalLoadingSkeleton label="Đang mở Rà soát Đáp án..." />}>
+          <QuickAnswerKeyAuditModal
+            open
+            onClose={() => setKeyAuditAssignment(null)}
+            title={`${keyAuditAssignment.title} (${keyAuditAssignment.code})`}
+            questions={workspace.questions.filter(
+              (q) => q.assignment_id === keyAuditAssignment.id
+            )}
+            onApplyChanges={async (changes: QuickKeyChangeEntry[]) => {
+              const bulkRes = await dataService.bulkUpdateQuestionKeysAndRegrade(changes);
+              await onReloadWorkspace?.();
+              onNotify(
+                `✓ Đã cập nhật đáp án ${bulkRes.updatedQuestionsCount} câu, chấm lại ${bulkRes.regradedAnswersTotal} câu trả lời & xóa ${bulkRes.deletedFalseErrorsTotal} lỗi oan!`
+              );
+            }}
+          />
+        </Suspense>
       ) : null}
     </div>
   );

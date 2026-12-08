@@ -40,9 +40,20 @@ export const READING_ACTIVITY_TYPE_LABELS: Record<ReadingActivityType, string> =
   writing_project: 'Đọc mẫu & Viết dự án (Writing Project)',
 };
 
-export type ReadingGradingMode = 'auto' | 'teacher_review' | 'opinion_only';
+export type ReadingGradingMode = 'auto' | 'manual' | 'teacher_review' | 'opinion_only';
 
 export type ReadingSubmissionStatus = 'in_progress' | 'submitted' | 'reviewed';
+
+export type ReadingSubmissionGradingStatus =
+  | 'auto_graded'
+  | 'pending_review'
+  | 'teacher_graded';
+
+export function isManualReadingGradingMode(
+  mode: ReadingGradingMode | string | null | undefined
+): boolean {
+  return mode === 'manual' || mode === 'teacher_review';
+}
 
 export interface ReadingBookRecord {
   id: string;
@@ -172,6 +183,18 @@ export type ReadingAnswerKey =
   | Record<string, string>
   | null;
 
+export interface ReadingPossibleAnswerItem {
+  number?: string;
+  text: string;
+}
+
+export interface ReadingPossibleAnswersRef {
+  answers?: ReadingPossibleAnswerItem[];
+  raw_text?: string;
+  candidate_indices?: number[];
+  note?: string;
+}
+
 export interface ReadingActivityRecord {
   id: string;
   section_id: string;
@@ -183,6 +206,10 @@ export interface ReadingActivityRecord {
   payload: ReadingActivityPayload;
   answer_key: ReadingAnswerKey;
   has_answer_key?: boolean;
+  item_explanations?: Record<string, string>;
+  possible_answers?: ReadingPossibleAnswersRef | null;
+  teacher_reference?: string | null;
+  allow_student_reference?: boolean;
 }
 
 export interface ShortAnswerStudentResponse {
@@ -224,6 +251,17 @@ export type ReadingTeacherItemNotesMap = Record<
   string | ReadingQuestionFeedbackEntry | ReadingWorkflowMeta | unknown
 >;
 
+export type ReadingManualVerdict = 'pass' | 'needs_revision' | 'partial';
+
+export interface ReadingManualEvaluationEntry {
+  verdict?: ReadingManualVerdict;
+  score?: number | null;
+  max_score?: number | null;
+  comment?: string;
+  graded_at?: string;
+  item_verdicts?: Record<string, ReadingManualVerdict>;
+}
+
 export interface ReadingSubmissionRecord {
   id: string;
   student_id: string;
@@ -233,6 +271,8 @@ export interface ReadingSubmissionRecord {
   auto_score: number;
   auto_total: number;
   status: ReadingSubmissionStatus;
+  grading_status?: ReadingSubmissionGradingStatus;
+  manual_evaluations?: Record<string, ReadingManualEvaluationEntry>;
   time_spent_seconds: number;
   teacher_feedback: string | null;
   teacher_item_notes: ReadingTeacherItemNotesMap;
@@ -266,6 +306,7 @@ export interface StudentReadingBookSummary {
   section_progress: Array<{
     section_id: string;
     status: ReadingSubmissionStatus;
+    grading_status?: ReadingSubmissionGradingStatus;
     auto_score: number;
     auto_total: number;
     time_spent_seconds: number;

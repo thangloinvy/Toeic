@@ -6,20 +6,12 @@ import type {
   ListeningRedoTaskRecord,
   ListeningRedoWithSubmission,
 } from '../../types';
-import { getSupabaseClient, isSupabaseConfigured } from '../supabaseClient';
+import { getSupabaseClient, isLiveSupabaseMode as isLiveSupabase } from '../supabaseClient';
 import { loadDemoSnapshot, makeId, saveDemoSnapshot } from '../demoStore';
 import { getErrorMasteryThreshold } from '../../utils/errorMasteryConfig';
 
 const DEMO_LISTENING_REDO_KEY = 'toeic_cbt_listening_redo_demo_v1';
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
-function isLiveSupabase(): boolean {
-  if (!isSupabaseConfigured()) return false;
-  if (typeof window !== 'undefined') {
-    if (localStorage.getItem('toeic_cbt_force_demo') === 'true') return false;
-  }
-  return true;
-}
 
 function loadDemoStore(): ListeningRedoWithSubmission[] {
   if (typeof window === 'undefined') return [];

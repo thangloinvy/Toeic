@@ -4,7 +4,6 @@ import {
   CheckCircle2,
   Clock,
   Edit3,
-  Eye,
   MessageSquareHeart,
   PenTool,
   RotateCcw,
@@ -35,7 +34,6 @@ const StudentStructureClinicPlayer = lazy(() =>
 interface StudentWritingTabProps {
   student: { id: string; name: string };
   pin: string;
-  isPreviewMode?: boolean;
   initialSection?: 'essays' | 'clinic';
   initialClinicId?: string | null;
   onInitialClinicConsumed?: () => void;
@@ -45,7 +43,6 @@ interface StudentWritingTabProps {
 export const StudentWritingTab: React.FC<StudentWritingTabProps> = ({
   student,
   pin,
-  isPreviewMode = false,
   initialSection,
   initialClinicId,
   onInitialClinicConsumed,
@@ -69,12 +66,10 @@ export const StudentWritingTab: React.FC<StudentWritingTabProps> = ({
     try {
       const [payload, clinicPayload] = await Promise.all([
         writingService.getStudentWritingHub(pin, {
-          isPreview: isPreviewMode,
           studentId: student.id,
         }),
         structureClinicService
           .getStudentStructureClinics(pin, {
-            isPreview: isPreviewMode,
             studentId: student.id,
           })
           .catch(() => null),
@@ -91,7 +86,7 @@ export const StudentWritingTab: React.FC<StudentWritingTabProps> = ({
     } finally {
       setLoading(false);
     }
-  }, [pin, isPreviewMode, student.id, onNotify]);
+  }, [pin, student.id, onNotify]);
 
   useEffect(() => {
     void loadHub();
@@ -157,7 +152,6 @@ export const StudentWritingTab: React.FC<StudentWritingTabProps> = ({
           studentId={student.id}
           studentName={student.name}
           pinCode={pin}
-          isPreviewMode={isPreviewMode}
           onExit={() => setActiveWriteTask(null)}
           onSubmitted={(sub) => {
             handleSubmissionUpdated(sub);
@@ -180,7 +174,6 @@ export const StudentWritingTab: React.FC<StudentWritingTabProps> = ({
           studentId={student.id}
           pinCode={pin}
           viewerRole="student"
-          isPreviewMode={isPreviewMode}
           onBack={() => setActiveReviewTask(null)}
           onRewriteSubmitted={handleSubmissionUpdated}
           onNotify={onNotify}
@@ -202,7 +195,6 @@ export const StudentWritingTab: React.FC<StudentWritingTabProps> = ({
           clinic={activeClinic}
           student={student}
           pinCode={pin}
-          isPreviewMode={isPreviewMode}
           onBack={() => setActiveClinic(null)}
           onSubmitted={handleClinicSubmitted}
           onNotify={onNotify}
@@ -227,11 +219,6 @@ export const StudentWritingTab: React.FC<StudentWritingTabProps> = ({
             </p>
           </div>
         </div>
-        {isPreviewMode ? (
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-100 text-amber-950 text-sm font-bold">
-            <Eye className="w-4 h-4" /> Chế độ Xem thử (Không lưu CSDL)
-          </span>
-        ) : null}
       </div>
 
       {/* Sub-navigation between Essay Tasks and Structure Clinics */}

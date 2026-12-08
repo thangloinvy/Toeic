@@ -126,7 +126,71 @@ export interface StudentRecord {
   baseline_scores?: Partial<Record<StudentTrackId, number | null>>;
   current_scores?: Partial<Record<StudentTrackId, number | null>>;
   is_demo_account?: boolean;
+  is_test_student?: boolean;
+  isTestStudent?: boolean;
   created_at: string;
+}
+
+export type Student = StudentRecord;
+
+export interface ResetTestStudentResult {
+  student_id: string;
+  total_deleted: number;
+  deleted_submissions: number;
+  deleted_submission_answers: number;
+  deleted_error_bank: number;
+  deleted_games: number;
+  deleted_reading: number;
+  deleted_vocab_cards: number;
+}
+
+export function isTestStudentAccount(
+  student?: {
+    isTestStudent?: boolean | null;
+    is_test_student?: boolean | null;
+    is_demo_account?: boolean | null;
+  } | null
+): boolean {
+  if (!student) return false;
+  const hasCamel = typeof student.isTestStudent === 'boolean';
+  const hasSnake = typeof student.is_test_student === 'boolean';
+  if (hasCamel && hasSnake) {
+    return Boolean(student.isTestStudent || student.is_test_student);
+  }
+  if (hasCamel) return Boolean(student.isTestStudent);
+  if (hasSnake) return Boolean(student.is_test_student);
+  return Boolean(student.is_demo_account);
+}
+
+export function resolveNextTestStudentFlag(
+  input: {
+    isTestStudent?: boolean | null;
+    is_test_student?: boolean | null;
+    is_demo_account?: boolean | null;
+  },
+  previous?: {
+    isTestStudent?: boolean | null;
+    is_test_student?: boolean | null;
+    is_demo_account?: boolean | null;
+  } | null
+): boolean {
+  const prevFlag = isTestStudentAccount(previous);
+  const hasCamel = typeof input.isTestStudent === 'boolean';
+  const hasSnake = typeof input.is_test_student === 'boolean';
+  if (hasCamel && hasSnake && input.isTestStudent !== input.is_test_student) {
+    // One field was mutated after spreading a normalized record: pick the changed direction
+    return !prevFlag;
+  }
+  return isTestStudentAccount(input);
+}
+
+export function normalizeStudentRecord<T extends StudentRecord>(raw: T): T {
+  const flag = isTestStudentAccount(raw);
+  return {
+    ...raw,
+    is_test_student: flag,
+    isTestStudent: flag,
+  };
 }
 
 export type StudentScoreCheckpointType =
@@ -520,7 +584,7 @@ export type StudentQuestionPayload = Omit<
   QuestionRecord,
   'correct_option' | 'accepted_answers' | 'explanation' | 'evidence_sentence' | 'audio_script'
 > & {
-  // Chỉ có giá trị trong chế độ Giáo viên Kiểm tra thử (Preview)
+  // Các trường đáp án/giải thích chỉ xuất hiện ở Local Demo Sandbox hoặc sau khi nộp bài
   correct_option?: AnswerOption | (string & {});
   accepted_answers?: string[];
   explanation?: string;
@@ -558,6 +622,7 @@ export interface SubmissionRecord {
   scaled_score?: number | null;
   score_scale_type?: ScoreScaleType;
   section_breakdown?: Record<string, SectionBreakdownItem>;
+  client_attempt_id?: string | null;
 }
 
 export interface SubmissionAnswerRecord {
@@ -723,6 +788,44 @@ export interface VocabCardRecord {
   student_note?: string | null;
   next_review_at: string;
   mastery_level: number;
+  en_to_vi_correct?: number;
+  en_to_vi_wrong?: number;
+  vi_to_en_correct?: number;
+  vi_to_en_wrong?: number;
+  last_review_direction?: 'en_to_vi' | 'vi_to_en' | null;
+  last_reviewed_at?: string | null;
+  created_at: string;
+}
+
+export interface VocabCardDirectionalTelemetryInput {
+  direction?: 'en_to_vi' | 'vi_to_en' | 'vi_media_to_en';
+  isCorrect?: boolean;
+  gradeChoice?: 'forgot' | 'hard' | 'good' | 'easy';
+}
+
+export interface TeacherPedagogySettings {
+  teacher_id?: string;
+  mastery_streak_threshold: 1 | 2 | 3 | 4 | 5;
+  updated_at?: string;
+}
+
+export interface ErrorInterventionCloudRecord {
+  id: string;
+  teacher_id: string;
+  student_id: string;
+  error_bank_id?: string | null;
+  question_id?: string | null;
+  intervention_type:
+    | 'targeted_redo'
+    | 'listening_redo'
+    | 'reading_redo'
+    | 'booster_drill'
+    | 'structure_clinic'
+    | 'vocab_srs'
+    | 'live_teaching_note';
+  title: string;
+  code?: string | null;
+  note?: string | null;
   created_at: string;
 }
 
@@ -753,7 +856,14 @@ export interface VocabBulkImportItem {
 }
 
 export interface StudentVocabDeckPayload {
-  student: { id: string; name: string };
+  student: {
+    id: string;
+    name: string;
+    teacher_id?: string | null;
+    vocab_study_direction?: 'en_to_vi' | 'vi_media_to_en' | 'mixed';
+  };
+  session_token?: string | null;
+  session_expires_at?: string | null;
   cards: VocabCardRecord[];
   pending_cards?: VocabCardRecord[];
 }
@@ -808,6 +918,7 @@ export interface StudentHubPayload {
   student: {
     id: string;
     name: string;
+    teacher_id?: string | null;
     current_listening: number;
     current_reading: number;
     target_score: number;
@@ -815,8 +926,16 @@ export interface StudentHubPayload {
     track_targets?: TrackTargets;
     baseline_scores?: Partial<Record<StudentTrackId, number | null>>;
     current_scores?: Partial<Record<StudentTrackId, number | null>>;
+    vocab_study_direction?: 'en_to_vi' | 'vi_media_to_en' | 'mixed';
     is_demo_account?: boolean;
+    is_test_student?: boolean;
+    isTestStudent?: boolean;
   };
+  pedagogy_settings?: {
+    mastery_streak_threshold?: number;
+  };
+  session_token?: string | null;
+  session_expires_at?: string | null;
   classes?: StudentClassSummary[];
   assignments: StudentHubAssignmentItem[];
   vocab_cards: VocabCardRecord[];
@@ -851,7 +970,15 @@ export interface ResetAssignmentResult {
 
 export interface StudentExamStartPayload {
   assignment: Omit<AssignmentRecord, 'student_id' | 'created_at'>;
-  student: { id: string; name: string };
+  student: {
+    id: string;
+    name: string;
+    teacher_id?: string | null;
+    is_test_student?: boolean;
+    isTestStudent?: boolean;
+  };
+  session_token?: string | null;
+  session_expires_at?: string | null;
   questions: StudentQuestionPayload[];
 }
 
@@ -879,6 +1006,7 @@ export interface StudentSubmissionResult {
   section_breakdown?: Record<string, SectionBreakdownItem>;
   total_seconds: number;
   show_result_immediately: boolean;
+  idempotent_replay?: boolean;
   review_items: Array<{
     question_id: string;
     order_index: number;

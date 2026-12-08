@@ -37,16 +37,47 @@ export interface SpeedReadingComprehensionQuestion {
     C: string;
     D: string;
   };
-  correct_option: 'A' | 'B' | 'C' | 'D';
+  correct_option?: 'A' | 'B' | 'C' | 'D';
   explanation?: string;
 }
 
 export interface SpeedReadingScanItem {
   id: string;
   prompt: string;
-  target_sentence_index: number; // 0-based index in splitIntoSentences(passage_text)
+  target_sentence_index?: number; // 0-based index in splitIntoSentences(passage_text)
   time_limit_seconds: number;
   explanation?: string;
+}
+
+export interface SpeedReadingScanSubmissionItem {
+  id: string;
+  picked_sentence_index: number | null;
+  reaction_sec: number;
+}
+
+export interface SpeedReadingComprehensionReviewItem {
+  id: string;
+  question: string;
+  options: {
+    A: string;
+    B: string;
+    C: string;
+    D: string;
+  };
+  correct_option: string;
+  explanation?: string;
+  selected_option?: string | null;
+  is_correct: boolean;
+}
+
+export interface SpeedReadingScanReviewItem {
+  id: string;
+  prompt: string;
+  target_sentence_index: number;
+  time_limit_seconds: number;
+  explanation?: string;
+  picked_sentence_index: number | null;
+  is_correct: boolean;
 }
 
 export interface SpeedReadingTaskRecord {
@@ -90,6 +121,8 @@ export interface SpeedReadingAttemptRecord {
   created_at: string;
   teacher_reviewed_at?: string | null;
   task_title?: string;
+  comprehension_review?: SpeedReadingComprehensionReviewItem[];
+  scan_review?: SpeedReadingScanReviewItem[];
 }
 
 export interface StudentSpeedReadingHubPayload {

@@ -1,4 +1,4 @@
-import { getSupabaseClient, isSupabaseConfigured } from '../supabaseClient';
+import { getSupabaseClient, isLiveSupabaseMode as isLiveSupabase } from '../supabaseClient';
 import { loadDemoSnapshot, saveDemoSnapshot } from '../demoStore';
 import { HOMEWORK_REVIEWED_FALLBACK_NOTE } from '../../utils/pendingGradingAuditor';
 import type { ErrorRedoTaskRecord, ListeningRedoWithSubmission } from '../../types';
@@ -16,14 +16,6 @@ const DEMO_LISTENING_REDO_KEY = 'toeic_cbt_listening_redo_demo_v1';
 const DEMO_ERROR_REDO_KEY = 'toeic_cbt_error_redo_demo_v1';
 const DEMO_STORE_KEY = 'toeic_cbt_platform_demo_v1';
 const DEMO_CLINICS_KEY = 'toeic_cbt_structure_clinics_demo_v1';
-
-function isLiveSupabase(): boolean {
-  if (!isSupabaseConfigured() || getSupabaseClient() === null) return false;
-  if (typeof window !== 'undefined') {
-    if (localStorage.getItem('toeic_cbt_force_demo') === 'true') return false;
-  }
-  return true;
-}
 
 export function getReviewStorageKey(
   module: ReviewableInboxModule,

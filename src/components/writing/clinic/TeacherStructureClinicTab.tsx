@@ -21,6 +21,7 @@ import {
   StudentRecord,
   TRACK_META,
   UpsertStructureClinicInput,
+  isTestStudentAccount,
 } from '../../../types';
 import {
   AlertTriangle,
@@ -229,7 +230,7 @@ export const TeacherStructureClinicTab: React.FC<TeacherStructureClinicTabProps>
   }, [initialSubmissionId, onInitialSubmissionConsumed]);
 
   const realStudents = useMemo(
-    () => students.filter((s) => !s.is_demo_account),
+    () => students.filter((s) => !isTestStudentAccount(s)),
     [students]
   );
   const studentMap = useMemo(

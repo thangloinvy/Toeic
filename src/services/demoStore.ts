@@ -5,6 +5,12 @@ import {
 } from '../data/day02HuySeed';
 import { buildEllisIslandSeedBundle } from '../data/ellisIslandSeed';
 import { ParsedReadingBookDraft } from '../utils/readingBulkParser';
+import {
+  ErrorMasteryThreshold,
+  getErrorMasteryThreshold,
+  setErrorMasteryThreshold,
+} from '../utils/errorMasteryConfig';
+import { VocabStudyDirection, saveStudyDirection } from '../utils/vocabStudy';
 import { extractReadingFeedbackPreview } from './modules/feedbackReceiptService';
 import { isReadingSubmissionCompleted } from '../utils/readingProgressHelper';
 import {
@@ -17,21 +23,40 @@ import {
 } from '../constants/errorTaxonomy';
 import {
   AddStudentScoreCheckpointInput,
+  AnswerOption,
   AssignmentRecord,
   AutoTagAnalysisSubmitItem,
+  DEFAULT_ENABLED_MODES,
+  DEFAULT_PACER_CONFIG,
   ErrorBankRecord,
+  ErrorRedoTaskRecord,
   ErrorReviewAttemptResult,
   ErrorTag,
   ErrorTagId,
+  isManualReadingGradingMode,
   ProgressCalculationResult,
   QuestionRecord,
+  ReadingActivityPayload,
   ReadingActivityRecord,
+  ReadingActivityType,
   ReadingAnswerKey,
   ReadingBookRecord,
+  ReadingGradingMode,
+  ReadingManualEvaluationEntry,
+  ReadingPossibleAnswersRef,
+  ReadingSectionCategory,
   ReadingSectionRecord,
   ReadingStudentActivityAnswer,
+  ReadingSubmissionGradingStatus,
   ReadingSubmissionRecord,
   ReadingTeacherItemNotesMap,
+  ResetTestStudentResult,
+  SpeedReadingAttemptContext,
+  SpeedReadingAttemptRecord,
+  SpeedReadingComprehensionReviewItem,
+  SpeedReadingScanReviewItem,
+  SpeedReadingScanSubmissionItem,
+  SpeedReadingTaskRecord,
   StudentAnswerSubmitItem,
   StudentExamStartPayload,
   StudentHubAssignmentItem,
@@ -42,6 +67,7 @@ import {
   StudentRecord,
   StudentRoadmapConfigInput,
   StudentScoreCheckpointRecord,
+  StudentSpeedReadingHubPayload,
   StudentSubmissionResult,
   StudentTagAttemptRecord,
   StudentVocabDeckPayload,
@@ -51,21 +77,27 @@ import {
   SubmissionAnswerRecord,
   SubmissionRecord,
   TagAttemptSubmitItem,
+  TargetedRedoItemPayload,
+  TargetedRedoStudentAnswerEntry,
   TeacherProfile,
   TimeLogByPartSeconds,
   ToeicPart,
+  VocabCardDirectionalTelemetryInput,
   VocabCardRecord,
   VocabGameSessionRecord,
   VocabGameType,
   VocabLibraryRecord,
   WorkspaceSnapshot,
+  isTestStudentAccount,
+  normalizeStudentRecord,
 } from '../types';
+import { calculateWpm, countEnglishWords } from '../utils/speedReadingEngine';
+import { normalizeListeningMaskMode } from '../utils/listeningMaskPolicy';
 import {
   buildStudentProgressSummaryFromWorkspace,
   calculateStudentProgress,
 } from '../utils/progressEngine';
 import { autoTagErrorQuestion, classifyQuestionTargetTags } from '../utils/errorAutoTagger';
-import { getErrorMasteryThreshold } from '../utils/errorMasteryConfig';
 import {
   SPACING_LOCK_MS,
   computeInterleavedMap,
@@ -370,6 +402,7 @@ export function loadDemoSnapshot(): WorkspaceSnapshot {
     const raw = localStorage.getItem(DEMO_STORE_KEY);
     if (!raw) {
       const fresh = structuredClone(INITIAL_DEMO_SNAPSHOT);
+      fresh.students = fresh.students.map(normalizeStudentRecord);
       const hydrated = hydrateDemoVocabAndLibrary(fresh.vocabCards, fresh.vocabLibrary);
       fresh.vocabCards = hydrated.vocabCards;
       fresh.vocabLibrary = hydrated.vocabLibrary;
@@ -380,6 +413,7 @@ export function loadDemoSnapshot(): WorkspaceSnapshot {
     const parsed = JSON.parse(raw) as Partial<WorkspaceSnapshot>;
     if (!parsed || !Array.isArray(parsed.students) || !Array.isArray(parsed.assignments)) {
       const fallback = structuredClone(INITIAL_DEMO_SNAPSHOT);
+      fallback.students = fallback.students.map(normalizeStudentRecord);
       const hydrated = hydrateDemoVocabAndLibrary(fallback.vocabCards, fallback.vocabLibrary);
       fallback.vocabCards = hydrated.vocabCards;
       fallback.vocabLibrary = hydrated.vocabLibrary;
@@ -391,7 +425,7 @@ export function loadDemoSnapshot(): WorkspaceSnapshot {
       Array.isArray(parsed.vocabLibrary) ? parsed.vocabLibrary : undefined
     );
     return hydrateDay02ForSnapshot({
-      students: parsed.students,
+      students: parsed.students.map(normalizeStudentRecord),
       checkpoints: Array.isArray(parsed.checkpoints) ? parsed.checkpoints : [],
       studentScoreCheckpoints: Array.isArray(parsed.studentScoreCheckpoints)
         ? parsed.studentScoreCheckpoints
@@ -444,6 +478,7 @@ export function loadDemoSnapshot(): WorkspaceSnapshot {
     });
   } catch {
     const fallback = structuredClone(INITIAL_DEMO_SNAPSHOT);
+    fallback.students = fallback.students.map(normalizeStudentRecord);
     const hydrated = hydrateDemoVocabAndLibrary(fallback.vocabCards, fallback.vocabLibrary);
     fallback.vocabCards = hydrated.vocabCards;
     fallback.vocabLibrary = hydrated.vocabLibrary;
@@ -461,6 +496,7 @@ export function saveDemoSnapshot(snapshot: WorkspaceSnapshot): void {
 
 export function resetDemoSnapshot(): WorkspaceSnapshot {
   const fresh = structuredClone(INITIAL_DEMO_SNAPSHOT);
+  fresh.students = fresh.students.map(normalizeStudentRecord);
   const hydrated = hydrateDemoVocabAndLibrary(fresh.vocabCards, fresh.vocabLibrary);
   fresh.vocabCards = hydrated.vocabCards;
   fresh.vocabLibrary = hydrated.vocabLibrary;
@@ -543,25 +579,53 @@ export function demoStartStudentExam(
     throw new Error(`Không tìm thấy mã bài tập "${code}".`);
   }
 
-  if ((assign.status ?? 'published') !== 'published') {
+  const cleanPin = pin.trim().toUpperCase();
+  const pinStudent = snap.students.find(
+    (s) => s.pin_code.trim().toUpperCase() === cleanPin
+  );
+  if (!pinStudent) {
+    throw new Error('Mã PIN 4 số không chính xác. (Gợi ý Demo: 4601)');
+  }
+
+  const isTestStu = isTestStudentAccount(pinStudent);
+  if ((assign.status ?? 'published') !== 'published' && !isTestStu) {
     throw new Error('ASSIGNMENT_NOT_PUBLISHED');
   }
 
-  const cleanPin = pin.trim();
-  const student = assign.student_id
-    ? snap.students.find(
-        (s) => s.id === assign.student_id && s.pin_code === cleanPin
-      )
-    : snap.students.find((s) => s.pin_code === cleanPin);
+  const hasExplicitScope =
+    Boolean(assign.student_id) ||
+    (assign.assigned_student_ids?.length ?? 0) > 0 ||
+    (assign.target_class_ids?.length ?? 0) > 0;
+  const isInTargetClass = (snap.classMembers ?? []).some(
+    (m) =>
+      m.student_id === pinStudent.id &&
+      (assign.target_class_ids ?? []).includes(m.class_id)
+  );
+  const isExplicitlyAssigned =
+    assign.student_id === pinStudent.id ||
+    (assign.assigned_student_ids ?? []).includes(pinStudent.id) ||
+    isInTargetClass;
 
-  if (!student) {
-    throw new Error('Mã PIN 4 số không chính xác. (Gợi ý Demo: 4601)');
+  if (!isTestStu && hasExplicitScope && !isExplicitlyAssigned) {
+    throw new Error(
+      'ASSIGNMENT_NOT_ASSIGNED: Mã PIN hợp lệ nhưng bạn không nằm trong danh sách được giao bài này.'
+    );
   }
+  const student = pinStudent;
 
   const questions = snap.questions
     .filter((q) => q.assignment_id === assign.id)
     .sort((a, b) => a.order_index - b.order_index)
-    .map(({ correct_option: _c, explanation: _e, evidence_sentence: _ev, ...rest }) => rest);
+    .map(
+      ({
+        correct_option: _c,
+        accepted_answers: _aa,
+        explanation: _e,
+        evidence_sentence: _ev,
+        audio_script: _as,
+        ...rest
+      }) => rest
+    );
 
   return {
     assignment: {
@@ -578,40 +642,12 @@ export function demoStartStudentExam(
       listening_mask_mode: assign.listening_mask_mode ?? 'exam_standard',
       allow_student_toggle_mask: assign.allow_student_toggle_mask ?? true,
     },
-    student: { id: student.id, name: student.name },
-    questions,
-  };
-}
-
-export function demoStartTeacherPreview(code: string): StudentExamStartPayload {
-  const snap = loadDemoSnapshot();
-  const assign = snap.assignments.find(
-    (a) => a.code.toLowerCase() === code.trim().toLowerCase()
-  );
-  if (!assign) {
-    throw new Error(`Không tìm thấy mã bài tập "${code}".`);
-  }
-
-  const questions = snap.questions
-    .filter((q) => q.assignment_id === assign.id)
-    .sort((a, b) => a.order_index - b.order_index);
-
-  return {
-    assignment: {
-      id: assign.id,
-      code: assign.code,
-      title: assign.title,
-      type: assign.type,
-      status: assign.status ?? 'draft',
-      folder_id: assign.folder_id ?? null,
-      time_limit_minutes: assign.time_limit_minutes,
-      show_result_immediately: assign.show_result_immediately,
-      max_audio_replays: assign.max_audio_replays ?? null,
-      pre_read_seconds: assign.pre_read_seconds ?? null,
-      listening_mask_mode: assign.listening_mask_mode ?? 'exam_standard',
-      allow_student_toggle_mask: assign.allow_student_toggle_mask ?? true,
+    student: {
+      id: student.id,
+      name: student.name,
+      is_test_student: isTestStu,
+      isTestStudent: isTestStu,
     },
-    student: { id: 'preview-teacher', name: 'Giáo viên (Kiểm tra thử)' },
     questions,
   };
 }
@@ -665,6 +701,7 @@ export function demoSubmitStudentExam(params: {
   answers: StudentAnswerSubmitItem[];
   autoAnalysis?: AutoTagAnalysisSubmitItem[];
   tagAttempts?: TagAttemptSubmitItem[];
+  clientAttemptId?: string | null;
   nowIsoOverride?: string;
 }): StudentSubmissionResult {
   const snap = loadDemoSnapshot();
@@ -673,17 +710,107 @@ export function demoSubmitStudentExam(params: {
   );
   if (!assign) throw new Error('Không tìm thấy bài tập.');
 
-  const cleanPin = params.pin.trim();
-  const student = assign.student_id
-    ? snap.students.find(
-        (s) => s.id === assign.student_id && s.pin_code === cleanPin
-      )
-    : snap.students.find((s) => s.pin_code === cleanPin);
-  if (!student) throw new Error('Mã PIN không hợp lệ.');
+  const cleanPin = params.pin.trim().toUpperCase();
+  const pinStudent = snap.students.find(
+    (s) => s.pin_code.trim().toUpperCase() === cleanPin
+  );
+  if (!pinStudent) throw new Error('Mã PIN không hợp lệ.');
+  const isTestStu = isTestStudentAccount(pinStudent);
+  if ((assign.status ?? 'published') !== 'published' && !isTestStu) {
+    throw new Error('ASSIGNMENT_NOT_PUBLISHED');
+  }
+  const hasExplicitScope =
+    Boolean(assign.student_id) ||
+    (assign.assigned_student_ids?.length ?? 0) > 0 ||
+    (assign.target_class_ids?.length ?? 0) > 0;
+  const isInTargetClass = (snap.classMembers ?? []).some(
+    (m) =>
+      m.student_id === pinStudent.id &&
+      (assign.target_class_ids ?? []).includes(m.class_id)
+  );
+  const isExplicitlyAssigned =
+    assign.student_id === pinStudent.id ||
+    (assign.assigned_student_ids ?? []).includes(pinStudent.id) ||
+    isInTargetClass;
+
+  if (!isTestStu && hasExplicitScope && !isExplicitlyAssigned) {
+    throw new Error('Mã PIN không hợp lệ.');
+  }
+  const student = pinStudent;
 
   const assignQuestions = snap.questions
     .filter((q) => q.assignment_id === assign.id)
     .sort((a, b) => a.order_index - b.order_index);
+
+  const normalizedAttemptId = params.clientAttemptId?.trim() || null;
+  if (normalizedAttemptId) {
+    const existingSub = snap.submissions.find(
+      (s) =>
+        s.student_id === student.id &&
+        s.assignment_id === assign.id &&
+        s.client_attempt_id === normalizedAttemptId
+    );
+    if (existingSub) {
+      const existingAnsByQ = new Map(
+        snap.submissionAnswers
+          .filter((sa) => sa.submission_id === existingSub.id)
+          .map((sa) => [sa.question_id, sa])
+      );
+      const replayReviewItems: StudentSubmissionResult['review_items'] = assign.show_result_immediately
+        ? assignQuestions.map((q) => {
+            const sa = existingAnsByQ.get(q.id);
+            const selected = sa?.selected_option ?? null;
+            const isCorrect = Boolean(sa?.is_correct);
+            const isLucky = Boolean(sa?.is_lucky_guess);
+            const latestErr =
+              !isCorrect || !selected || isLucky
+                ? snap.errorBank.find((eb) => eb.student_id === student.id && eb.question_id === q.id)
+                : undefined;
+            return {
+              question_id: q.id,
+              order_index: q.order_index,
+              part: q.part,
+              group_id: q.group_id ?? null,
+              source_label: q.source_label,
+              audio_url: q.audio_url ?? null,
+              audio_script: q.audio_script ?? null,
+              passage_text: q.passage_text ?? null,
+              question_text: q.question_text,
+              options: q.options,
+              selected_option: selected,
+              text_answer: sa?.text_answer ?? null,
+              multi_selected_options: sa?.multi_selected_options ?? null,
+              correct_option: q.correct_option,
+              accepted_answers: q.accepted_answers,
+              question_format: q.question_format,
+              word_limit_rule: q.word_limit_rule ?? null,
+              shared_options_pool: q.shared_options_pool ?? null,
+              is_correct: isCorrect,
+              is_lucky_guess: isLucky,
+              explanation: q.explanation,
+              evidence_sentence: q.evidence_sentence ?? null,
+              primary_tag: latestErr?.primary_tag ?? null,
+              auto_tag_reason: latestErr?.auto_tag_reason ?? null,
+              diagnostic_evidence: latestErr?.diagnostic_evidence ?? null,
+            };
+          })
+        : [];
+      return {
+        submission_id: existingSub.id,
+        assignment_title: assign.title,
+        student_name: student.name,
+        score_correct: existingSub.score_correct,
+        score_total: existingSub.score_total,
+        scaled_score: existingSub.scaled_score,
+        score_scale_type: existingSub.score_scale_type,
+        section_breakdown: existingSub.section_breakdown,
+        total_seconds: existingSub.total_seconds,
+        show_result_immediately: assign.show_result_immediately,
+        idempotent_replay: true,
+        review_items: replayReviewItems,
+      };
+    }
+  }
 
   const ansMap = new Map(params.answers.map((a) => [a.question_id, a]));
   const anaMap = new Map((params.autoAnalysis ?? []).map((a) => [a.question_id, a]));
@@ -1013,6 +1140,7 @@ export function demoSubmitStudentExam(params: {
     tab_switch_count: Math.max(0, params.tabSwitchCount),
     time_log_by_part: params.timeLogByPart,
     status: 'submitted',
+    ...(normalizedAttemptId ? { client_attempt_id: normalizedAttemptId } : {}),
   };
 
   snap.submissions.unshift(newSubmission);
@@ -1041,7 +1169,8 @@ export function demoSubmitStudentExam(params: {
     score_total: assignQuestions.length,
     total_seconds: params.totalSeconds,
     show_result_immediately: assign.show_result_immediately,
-    review_items: reviewItems,
+    idempotent_replay: false,
+    review_items: assign.show_result_immediately ? reviewItems : [],
   };
 }
 
@@ -1105,9 +1234,11 @@ function buildDemoStudentHubPayload(
       .map((s) => s.assignment_id)
   );
 
+  const isTestStu = isTestStudentAccount(student);
   const publishedAssignments: StudentHubAssignmentItem[] = snap.assignments
     .filter((a) => {
       if ((a.status ?? 'published') !== 'published') return false;
+      if (isTestStu) return true;
       const isDirectStudent = a.student_id === student.id;
       const isInStudentList = (a.assigned_student_ids ?? []).includes(student.id);
       const isInStudentClass = (a.target_class_ids ?? []).some((cid) =>
@@ -1173,7 +1304,9 @@ function buildDemoStudentHubPayload(
       track_targets: student.track_targets,
       baseline_scores: student.baseline_scores,
       current_scores: student.current_scores,
-      is_demo_account: student.is_demo_account,
+      is_demo_account: isTestStu,
+      is_test_student: isTestStu,
+      isTestStudent: isTestStu,
     },
     classes,
     assignments: publishedAssignments,
@@ -1194,17 +1327,6 @@ export function demoLoginStudentHub(pin: string): StudentHubPayload {
     throw new Error('Mã PIN không chính xác. (Gợi ý Demo: 4601)');
   }
   return buildDemoStudentHubPayload(snap, student.id);
-}
-
-export function demoGetTeacherStudentHubPreview(studentId?: string | null): StudentHubPayload {
-  const snap = loadDemoSnapshot();
-  const target = studentId
-    ? snap.students.find((s) => s.id === studentId)
-    : snap.students[0];
-  if (!target) {
-    throw new Error('Không tìm thấy hồ sơ học sinh.');
-  }
-  return buildDemoStudentHubPayload(snap, target.id);
 }
 
 export function demoSaveVocabGameSession(params: {
@@ -1268,29 +1390,6 @@ export function demoGetStudentVocabDeck(
   };
 }
 
-export function demoGetTeacherVocabPreview(
-  studentId?: string | null
-): StudentVocabDeckPayload {
-  const snap = loadDemoSnapshot();
-  const student = studentId
-    ? snap.students.find((s) => s.id === studentId)
-    : snap.students[0];
-  if (!student) {
-    throw new Error('Không tìm thấy hồ sơ học sinh.');
-  }
-  const cards = snap.vocabCards
-    .filter((c) => c.student_id === student.id && (c.status ?? 'approved') === 'approved')
-    .sort((a, b) => a.next_review_at.localeCompare(b.next_review_at));
-  const pendingCards = snap.vocabCards
-    .filter((c) => c.student_id === student.id && c.status === 'pending')
-    .sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
-  return {
-    student: { id: student.id, name: student.name },
-    cards,
-    pending_cards: pendingCards,
-  };
-}
-
 export function demoGradeVocabCardAsTeacher(
   cardId: string,
   masteryLevel: number,
@@ -1313,25 +1412,79 @@ export function demoGradeStudentVocabCard(
   cardId: string,
   pin: string,
   masteryLevel: number,
-  nextReviewAt: string
+  nextReviewAt: string,
+  telemetry?: VocabCardDirectionalTelemetryInput
 ): VocabCardRecord {
   const snap = loadDemoSnapshot();
-  const cleanPin = pin.trim();
+  const cleanPin = pin.trim().toUpperCase();
   const card = snap.vocabCards.find((c) => c.id === cardId);
   if (!card) throw new Error('Không tìm thấy thẻ từ vựng.');
   const student = snap.students.find(
-    (s) => s.id === card.student_id && s.pin_code === cleanPin
+    (s) => s.id === card.student_id && s.pin_code.trim().toUpperCase() === cleanPin
   );
   if (!student) throw new Error('Mã PIN không hợp lệ.');
 
+  const clampedMastery = Math.max(0, Math.min(5, masteryLevel));
+  const dir: 'en_to_vi' | 'vi_to_en' =
+    telemetry?.direction === 'vi_to_en' || telemetry?.direction === 'vi_media_to_en'
+      ? 'vi_to_en'
+      : 'en_to_vi';
+  const isCorrect =
+    typeof telemetry?.isCorrect === 'boolean'
+      ? telemetry.isCorrect
+      : telemetry?.gradeChoice === 'good' || telemetry?.gradeChoice === 'easy'
+        ? true
+        : telemetry?.gradeChoice === 'forgot' || telemetry?.gradeChoice === 'hard'
+          ? false
+          : clampedMastery >= 2;
+
   const updated: VocabCardRecord = {
     ...card,
-    mastery_level: Math.max(0, Math.min(5, masteryLevel)),
+    mastery_level: clampedMastery,
     next_review_at: nextReviewAt,
+    en_to_vi_correct:
+      (card.en_to_vi_correct ?? 0) + (dir === 'en_to_vi' && isCorrect ? 1 : 0),
+    en_to_vi_wrong:
+      (card.en_to_vi_wrong ?? 0) + (dir === 'en_to_vi' && !isCorrect ? 1 : 0),
+    vi_to_en_correct:
+      (card.vi_to_en_correct ?? 0) + (dir === 'vi_to_en' && isCorrect ? 1 : 0),
+    vi_to_en_wrong:
+      (card.vi_to_en_wrong ?? 0) + (dir === 'vi_to_en' && !isCorrect ? 1 : 0),
+    last_review_direction: dir,
+    last_reviewed_at: new Date().toISOString(),
   };
   snap.vocabCards = snap.vocabCards.map((c) => (c.id === cardId ? updated : c));
   saveDemoSnapshot(snap);
   return updated;
+}
+
+export function demoFetchTeacherPedagogySettings(): {
+  mastery_streak_threshold: ErrorMasteryThreshold;
+} {
+  return {
+    mastery_streak_threshold: getErrorMasteryThreshold(),
+  };
+}
+
+export function demoSaveTeacherPedagogySettings(
+  threshold: ErrorMasteryThreshold
+): { mastery_streak_threshold: ErrorMasteryThreshold } {
+  setErrorMasteryThreshold(threshold);
+  return {
+    mastery_streak_threshold: getErrorMasteryThreshold(),
+  };
+}
+
+export function demoFetchStudentPedagogySettings(): {
+  mastery_streak_threshold: ErrorMasteryThreshold;
+} {
+  return {
+    mastery_streak_threshold: getErrorMasteryThreshold(),
+  };
+}
+
+export function demoSaveStudentVocabStudyDirection(direction: VocabStudyDirection): void {
+  saveStudyDirection(direction);
 }
 
 // ============================================================================
@@ -1347,23 +1500,23 @@ function isBookAssignedToStudent(
   return assigned.includes(studentId) || Boolean(submittedBookIds?.has(book.id));
 }
 
-export function demoGetStudentReadingBooks(
-  pin: string,
-  previewStudentId?: string | null
-): StudentReadingBookSummary[] {
+export function demoGetStudentReadingBooks(pin: string): StudentReadingBookSummary[] {
   const snap = loadDemoSnapshot();
-  const student = previewStudentId
-    ? snap.students.find((s) => s.id === previewStudentId) ?? snap.students[0]
-    : snap.students.find((s) => s.pin_code.trim().toUpperCase() === pin.trim().toUpperCase());
+  const student = snap.students.find(
+    (s) => s.pin_code.trim().toUpperCase() === pin.trim().toUpperCase()
+  );
 
   if (!student) {
     throw new Error('Mã PIN học sinh không chính xác.');
   }
 
+  const isTestStu = Boolean(student.is_test_student || student.is_demo_account);
   const allSubs = (snap.readingSubmissions ?? []).filter((sub) => sub.student_id === student.id);
   const submittedBookIds = new Set(allSubs.map((sub) => sub.book_id));
   const books = (snap.readingBooks ?? []).filter(
-    (b) => b.status === 'published' && isBookAssignedToStudent(b, student.id, submittedBookIds)
+    (b) =>
+      b.status === 'published' &&
+      (isTestStu || isBookAssignedToStudent(b, student.id, submittedBookIds))
   );
   const allSections = snap.readingSections ?? [];
 
@@ -1446,22 +1599,19 @@ export function demoGetStudentReadingBooks(
 
 export function demoGetReadingBookDetail(
   pin: string,
-  bookId: string,
-  options?: { isTeacherPreview?: boolean; studentId?: string | null }
+  bookId: string
 ): StudentReadingBookDetailPayload {
   const snap = loadDemoSnapshot();
-  const isPreview = Boolean(options?.isTeacherPreview);
+  const student = snap.students.find(
+    (s) => s.pin_code.trim().toUpperCase() === pin.trim().toUpperCase()
+  );
 
-  const student = isPreview
-    ? snap.students.find((s) => s.id === options?.studentId) ?? snap.students[0]
-    : snap.students.find((s) => s.pin_code.trim().toUpperCase() === pin.trim().toUpperCase());
-
-  if (!student && !isPreview) {
+  if (!student) {
     throw new Error('Mã PIN học sinh không chính xác.');
   }
 
   const book = (snap.readingBooks ?? []).find((b) => b.id === bookId);
-  if (!book || (!isPreview && book.status !== 'published')) {
+  if (!book || book.status !== 'published') {
     throw new Error('Không tìm thấy cuốn sách hoặc sách chưa được mở.');
   }
 
@@ -1470,15 +1620,21 @@ export function demoGetReadingBookDetail(
     .sort((a, b) => a.sort_order - b.sort_order);
 
   const sectionIds = new Set(sections.map((s) => s.id));
-  const submissions = isPreview
-    ? []
-    : (snap.readingSubmissions ?? []).filter(
-        (sub) => sub.book_id === book.id && student && sub.student_id === student.id
-      );
+  const submissions = (snap.readingSubmissions ?? []).filter(
+    (sub) => sub.book_id === book.id && sub.student_id === student.id
+  );
 
   const submittedSecIds = new Set(
     submissions
       .filter((sub) => sub.status === 'submitted' || sub.status === 'reviewed')
+      .map((sub) => sub.section_id)
+  );
+  const reviewedSecIds = new Set(
+    submissions
+      .filter(
+        (sub) =>
+          sub.status === 'reviewed' || sub.grading_status === 'teacher_graded'
+      )
       .map((sub) => sub.section_id)
   );
 
@@ -1487,20 +1643,29 @@ export function demoGetReadingBookDetail(
     .sort((a, b) => a.sort_order - b.sort_order);
 
   const activities: ReadingActivityRecord[] = rawActivities.map((act) => {
+    const isManual = isManualReadingGradingMode(act.grading_mode);
     const hasKey =
+      !isManual &&
       act.answer_key !== null &&
       act.answer_key !== undefined &&
       (Array.isArray(act.answer_key)
         ? act.answer_key.length > 0
         : Object.keys(act.answer_key).length > 0);
+    const isSecSubmitted = submittedSecIds.has(act.section_id);
+    const isSecReviewed = reviewedSecIds.has(act.section_id);
     const canRevealKey =
-      isPreview ||
-      ((book.show_answers_after_submit ?? true) && submittedSecIds.has(act.section_id));
+      !isManual && (book.show_answers_after_submit ?? true) && isSecSubmitted;
+    const canRevealManualRef =
+      isSecSubmitted &&
+      (Boolean(act.allow_student_reference) || isSecReviewed);
 
     return {
       ...act,
       has_answer_key: hasKey,
       answer_key: canRevealKey ? act.answer_key : null,
+      item_explanations: canRevealKey ? act.item_explanations ?? {} : {},
+      possible_answers: canRevealManualRef ? act.possible_answers ?? null : null,
+      teacher_reference: canRevealManualRef ? act.teacher_reference ?? null : null,
     };
   });
 
@@ -1549,6 +1714,8 @@ export function demoSaveStudentReadingSection(params: {
   );
 
   const nowIso = new Date().toISOString();
+  const nextGradingStatus: ReadingSubmissionGradingStatus =
+    evalRes.hasManualReviewItems ? 'pending_review' : 'auto_graded';
   const saved: ReadingSubmissionRecord = existing
     ? {
         ...existing,
@@ -1556,6 +1723,10 @@ export function demoSaveStudentReadingSection(params: {
         auto_score: evalRes.autoScore,
         auto_total: evalRes.autoTotal,
         status: params.status,
+        grading_status:
+          params.status === 'submitted'
+            ? nextGradingStatus
+            : existing.grading_status ?? 'auto_graded',
         time_spent_seconds: Math.max(existing.time_spent_seconds ?? 0, params.timeSpentSeconds),
         submitted_at:
           params.status === 'submitted' ? nowIso : existing.submitted_at,
@@ -1570,6 +1741,8 @@ export function demoSaveStudentReadingSection(params: {
         auto_score: evalRes.autoScore,
         auto_total: evalRes.autoTotal,
         status: params.status,
+        grading_status: nextGradingStatus,
+        manual_evaluations: {},
         time_spent_seconds: Math.max(0, params.timeSpentSeconds),
         teacher_feedback: null,
         teacher_item_notes: {},
@@ -2417,10 +2590,172 @@ export function demoUpdateReadingActivityAnswerKey(
   return updated;
 }
 
+export function demoBulkApplyReadingAnswerKeys(params: {
+  bookId: string;
+  items: Array<{
+    action: 'update_existing' | 'scaffold_new' | 'skip';
+    target_section_id?: string | null;
+    target_activity_id?: string | null;
+    new_section_title?: string;
+    new_section_category?: ReadingSectionCategory;
+    title?: string | null;
+    instruction?: string;
+    activity_type?: ReadingActivityType;
+    grading_mode: ReadingGradingMode;
+    payload?: ReadingActivityPayload;
+    answer_key?: ReadingAnswerKey;
+    item_explanations?: Record<string, string>;
+    possible_answers?: ReadingPossibleAnswersRef | null;
+    teacher_reference?: string | null;
+    allow_student_reference?: boolean;
+  }>;
+  regradeAuto?: boolean;
+}): {
+  updated_count: number;
+  created_sections_count: number;
+  created_activities_count: number;
+  regraded_submissions_count: number;
+} {
+  const snap = loadDemoSnapshot();
+  const sections = [...(snap.readingSections ?? [])];
+  const activities = [...(snap.readingActivities ?? [])];
+  const touchedSectionIds = new Set<string>();
+  let updatedCount = 0;
+  let createdSectionsCount = 0;
+  let createdActivitiesCount = 0;
+
+  for (const item of params.items) {
+    if (item.action === 'skip') continue;
+
+    if (item.action === 'update_existing' && item.target_activity_id) {
+      const idx = activities.findIndex((a) => a.id === item.target_activity_id);
+      if (idx >= 0) {
+        const cur = activities[idx];
+        activities[idx] = {
+          ...cur,
+          grading_mode: item.grading_mode,
+          answer_key: item.answer_key !== undefined ? item.answer_key : cur.answer_key,
+          item_explanations:
+            item.item_explanations !== undefined
+              ? item.item_explanations
+              : cur.item_explanations,
+          possible_answers:
+            item.possible_answers !== undefined
+              ? item.possible_answers
+              : cur.possible_answers,
+          teacher_reference:
+            item.teacher_reference !== undefined
+              ? item.teacher_reference
+              : cur.teacher_reference,
+          allow_student_reference:
+            item.allow_student_reference !== undefined
+              ? item.allow_student_reference
+              : cur.allow_student_reference,
+        };
+        updatedCount += 1;
+        touchedSectionIds.add(cur.section_id);
+      }
+      continue;
+    }
+
+    if (item.action === 'scaffold_new') {
+      let targetSectionId = item.target_section_id ?? null;
+      if (!targetSectionId || !sections.some((s) => s.id === targetSectionId)) {
+        const wantedTitle = (item.new_section_title || 'Chapter Check').trim();
+        const existingSec = sections.find(
+          (s) =>
+            s.book_id === params.bookId &&
+            s.title.trim().toLowerCase() === wantedTitle.toLowerCase()
+        );
+        if (existingSec) {
+          targetSectionId = existingSec.id;
+        } else {
+          const maxSort = sections
+            .filter((s) => s.book_id === params.bookId)
+            .reduce((mx, s) => Math.max(mx, s.sort_order), 0);
+          const createdSec: ReadingSectionRecord = {
+            id: makeId('rsec'),
+            book_id: params.bookId,
+            category: item.new_section_category ?? 'chapter_check',
+            title: wantedTitle,
+            sort_order: maxSort + 1,
+            is_unlocked: true,
+          };
+          sections.push(createdSec);
+          targetSectionId = createdSec.id;
+          createdSectionsCount += 1;
+        }
+      }
+
+      const maxActSort = activities
+        .filter((a) => a.section_id === targetSectionId)
+        .reduce((mx, a) => Math.max(mx, a.sort_order), 0);
+      activities.push({
+        id: makeId('ract'),
+        section_id: targetSectionId,
+        sort_order: maxActSort + 1,
+        title: item.title ?? null,
+        instruction: item.instruction?.trim() || 'Answer the questions below.',
+        activity_type: item.activity_type ?? 'short_answer',
+        grading_mode: item.grading_mode,
+        payload: item.payload ?? { questions: [] },
+        answer_key: item.answer_key ?? null,
+        item_explanations: item.item_explanations ?? {},
+        possible_answers: item.possible_answers ?? null,
+        teacher_reference: item.teacher_reference ?? null,
+        allow_student_reference: Boolean(item.allow_student_reference),
+      });
+      createdActivitiesCount += 1;
+      touchedSectionIds.add(targetSectionId);
+    }
+  }
+
+  snap.readingSections = sections;
+  snap.readingActivities = activities;
+
+  let regradedCount = 0;
+  if ((params.regradeAuto ?? true) && touchedSectionIds.size > 0) {
+    snap.readingSubmissions = (snap.readingSubmissions ?? []).map((sub) => {
+      if (
+        sub.book_id !== params.bookId ||
+        !touchedSectionIds.has(sub.section_id) ||
+        (sub.status !== 'submitted' && sub.status !== 'reviewed')
+      ) {
+        return sub;
+      }
+      const secActs = activities.filter((a) => a.section_id === sub.section_id);
+      const evalRes = evaluateReadingSection(secActs, sub.answers ?? {});
+      regradedCount += 1;
+      return {
+        ...sub,
+        auto_score: evalRes.autoScore,
+        auto_total: evalRes.autoTotal,
+        grading_status:
+          sub.grading_status === 'teacher_graded'
+            ? 'teacher_graded'
+            : evalRes.hasManualReviewItems
+              ? 'pending_review'
+              : 'auto_graded',
+      };
+    });
+  }
+
+  saveDemoSnapshot(snap);
+  return {
+    updated_count: updatedCount,
+    created_sections_count: createdSectionsCount,
+    created_activities_count: createdActivitiesCount,
+    regraded_submissions_count: regradedCount,
+  };
+}
+
 export function demoReviewReadingSubmission(params: {
   submissionId: string;
   teacherFeedback: string;
   teacherItemNotes: ReadingTeacherItemNotesMap;
+  manualEvaluations?: Record<string, ReadingManualEvaluationEntry>;
+  gradingStatus?: ReadingSubmissionGradingStatus;
+  redoRequired?: boolean;
 }): ReadingSubmissionRecord {
   const snap = loadDemoSnapshot();
   const list = snap.readingSubmissions ?? [];
@@ -2430,6 +2765,8 @@ export function demoReviewReadingSubmission(params: {
   const updated: ReadingSubmissionRecord = {
     ...target,
     status: 'reviewed',
+    grading_status: params.gradingStatus ?? 'teacher_graded',
+    manual_evaluations: params.manualEvaluations ?? target.manual_evaluations ?? {},
     teacher_feedback: params.teacherFeedback.trim() || null,
     teacher_item_notes: params.teacherItemNotes,
     reviewed_at: nowIso,
@@ -2724,16 +3061,12 @@ export function demoReanalyzeListeningErrorsFromScript(options?: {
 }
 
 export function demoGetStudentWeaknessProfile(
-  pin: string,
-  options?: { isPreview?: boolean; studentId?: string | null }
+  pin: string
 ): StudentWeaknessProfilePayload {
   const snap = loadDemoSnapshot();
-  const isPreview = Boolean(options?.isPreview);
-  const student = isPreview
-    ? (snap.students.find((s) => s.id === options?.studentId) ?? snap.students[0])
-    : snap.students.find(
-        (s) => s.pin_code.trim().toUpperCase() === pin.trim().toUpperCase()
-      );
+  const student = snap.students.find(
+    (s) => s.pin_code.trim().toUpperCase() === pin.trim().toUpperCase()
+  );
   if (!student) {
     throw new Error('Mã PIN học sinh không chính xác.');
   }
@@ -2849,7 +3182,10 @@ export function demoRecordErrorReviewAttempt(
   errorBankId: string,
   isCorrect: boolean,
   verifiedReason: boolean,
-  options?: { isPreview?: boolean; nowIsoOverride?: string }
+  options?: {
+    nowIsoOverride?: string;
+    selectedOption?: string | null;
+  }
 ): ErrorReviewAttemptResult {
   const snap = loadDemoSnapshot();
   const nowIso = options?.nowIsoOverride || new Date().toISOString();
@@ -2860,14 +3196,12 @@ export function demoRecordErrorReviewAttempt(
     throw new Error('Không tìm thấy câu yếu thuộc tài khoản của em.');
   }
 
-  if (!options?.isPreview) {
-    const cleanPin = pin.trim().toUpperCase();
-    const student = snap.students.find(
-      (s) => s.pin_code.trim().toUpperCase() === cleanPin
-    );
-    if (!student || targetItem.student_id !== student.id) {
-      throw new Error('Mã PIN học sinh không chính xác.');
-    }
+  const cleanPin = pin.trim().toUpperCase();
+  const student = snap.students.find(
+    (s) => s.pin_code.trim().toUpperCase() === cleanPin
+  );
+  if (!student || targetItem.student_id !== student.id) {
+    throw new Error('Mã PIN học sinh không chính xác.');
   }
 
   const lockState = getSpacingLockState(targetItem, nowMs);
@@ -2877,15 +3211,27 @@ export function demoRecordErrorReviewAttempt(
     );
   }
 
-  const nextConsecutive = isCorrect ? (targetItem.consecutive_correct_count ?? 0) + 1 : 0;
-  const nextPassCount = isCorrect
+  const effectiveCorrect =
+    options?.selectedOption !== undefined
+      ? Boolean(
+          options.selectedOption &&
+            targetItem.correct_option &&
+            options.selectedOption.trim().toUpperCase() ===
+              targetItem.correct_option.trim().toUpperCase()
+        )
+      : isCorrect;
+
+  const nextConsecutive = effectiveCorrect
+    ? (targetItem.consecutive_correct_count ?? 0) + 1
+    : 0;
+  const nextPassCount = effectiveCorrect
     ? (targetItem.review_pass_count ?? 0) + 1
     : (targetItem.review_pass_count ?? 0);
   const lock24hIso = new Date(nowMs + SPACING_LOCK_MS).toISOString();
 
   // Tầng 1: Đúng + xác nhận lý do -> `resolved` (TUYỆT ĐỐI không tự phong `mastered`)
   let nextStatus: ErrorBankRecord['status'] = targetItem.status;
-  if (!isCorrect) {
+  if (!effectiveCorrect) {
     nextStatus = targetItem.status === 'mastered' ? 'relapsed' : 'reviewing';
   } else if (verifiedReason) {
     nextStatus = 'resolved';
@@ -2898,21 +3244,18 @@ export function demoRecordErrorReviewAttempt(
     status: nextStatus,
     consecutive_correct_count: nextConsecutive,
     review_pass_count: nextPassCount,
-    unlock_review_at: !isCorrect ? lock24hIso : (targetItem.unlock_review_at ?? nowIso),
+    unlock_review_at: !effectiveCorrect
+      ? lock24hIso
+      : (targetItem.unlock_review_at ?? nowIso),
     resolved_at: nextStatus === 'resolved' ? nowIso : (targetItem.resolved_at ?? null),
-    last_review_verified_reason: Boolean(isCorrect && verifiedReason),
+    last_review_verified_reason: Boolean(effectiveCorrect && verifiedReason),
   };
-
-  if (options?.isPreview) {
-    // Zero-Write invariant trong chế độ Xem thử
-    return result;
-  }
 
   snap.errorBank = snap.errorBank.map((e) => {
     if (e.id !== errorBankId) return e;
     return {
       ...e,
-      self_practice_correct_count: isCorrect
+      self_practice_correct_count: effectiveCorrect
         ? (e.self_practice_correct_count ?? 0) + 1
         : (e.self_practice_correct_count ?? 0),
       consecutive_correct_count: nextConsecutive,
@@ -3256,3 +3599,704 @@ export function demoDeleteScoreCheckpoint(checkpointId: string): void {
 }
 
 export type { AssignmentRecord, QuestionRecord };
+
+// ============================================================================
+// Demo Store Implementations: Speed Reading Lab & Targeted Error Redo
+// ============================================================================
+
+const SAMPLE_SPEED_PASSAGE = `Urban vertical farming has evolved from an experimental concept into a practical solution for crowded cities. By stacking crops indoors under precision LED lighting, modern farms use up to 95 percent less water than traditional open fields. Moreover, growing leafy greens inside vacant warehouses cuts transportation distances from thousands of kilometers to just a few city blocks.
+
+Critics still point out that high electricity costs limit which crops are profitable. For instance, wheat and rice require too much energy per calorie to grow indoors. However, engineers are rapidly pairing vertical farms with solar microgrids and waste heat from nearby data centers. In Singapore, a rooftop facility already supplies fresh herbs to forty local supermarkets year-round, proving that clean urban agriculture can scale efficiently when energy and logistics align.`;
+
+export const DEMO_SPEED_READING_TASKS: SpeedReadingTaskRecord[] = [
+  {
+    id: 'sample-sr-1',
+    title: 'Urban Vertical Farming & Sustainable Cities',
+    topic: 'Environment & Urban Innovation',
+    cefr_level: 'B2',
+    track: 'ielts',
+    status: 'published',
+    passage_text: SAMPLE_SPEED_PASSAGE,
+    word_count: countEnglishWords(SAMPLE_SPEED_PASSAGE),
+    custom_chunks: null,
+    enabled_modes: { ...DEFAULT_ENABLED_MODES },
+    pacer_config: { ...DEFAULT_PACER_CONFIG },
+    comprehension_questions: [
+      {
+        id: 'sq-1',
+        question: 'What is the main advantage of indoor vertical farms mentioned in paragraph 1?',
+        options: {
+          A: 'They eliminate the need for lighting completely.',
+          B: 'They reduce water usage dramatically and shorten food transport.',
+          C: 'They can produce rice cheaper than open fields.',
+          D: 'They only operate during summer months.',
+        },
+        correct_option: 'B',
+        explanation: 'Đoạn 1 nêu nông trại thẳng đứng tiết kiệm tới 95% nước và rút ngắn quãng đường vận chuyển xuống vài dãy phố.',
+      },
+      {
+        id: 'sq-2',
+        question: 'Why are wheat and rice currently unsuitable for indoor farming?',
+        options: {
+          A: 'They require too much electricity per calorie produced.',
+          B: 'Supermarkets prefer imported grains.',
+          C: 'LED lighting damages grain roots.',
+          D: 'Warehouses lack enough rooftop space.',
+        },
+        correct_option: 'A',
+        explanation: 'Đoạn 2 nêu rõ: "wheat and rice require too much energy per calorie to grow indoors."',
+      },
+      {
+        id: 'sq-3',
+        question: 'How are engineers addressing high power consumption?',
+        options: {
+          A: 'By banning LED lights in warehouses.',
+          B: 'By moving farms back to rural valleys.',
+          C: 'By combining solar microgrids and waste heat from data centers.',
+          D: 'By watering crops less frequently.',
+        },
+        correct_option: 'C',
+        explanation: 'Kỹ sư đang kết hợp lưới điện mặt trời mini và nhiệt thải từ trung tâm dữ liệu gần đó.',
+      },
+    ],
+    scan_items: [
+      {
+        id: 'scan-1',
+        prompt: 'Tìm câu chứa con số phần trăm nước được tiết kiệm nhờ nông trại thẳng đứng.',
+        target_sentence_index: 1,
+        time_limit_seconds: 20,
+        explanation: 'Câu thứ 2: "...use up to 95 percent less water than traditional open fields."',
+      },
+      {
+        id: 'scan-2',
+        prompt: 'Tìm câu nêu ví dụ thành phố Singapore đang cung cấp rau thơm cho 40 siêu thị.',
+        target_sentence_index: 6,
+        time_limit_seconds: 20,
+        explanation: 'Câu cuối cùng nhắc tới Singapore và forty local supermarkets.',
+      },
+    ],
+    target_class_ids: [],
+    assigned_student_ids: ['stu-01'],
+    allow_self_practice: true,
+    due_at: null,
+    created_at: new Date().toISOString(),
+  },
+];
+
+export interface SubmitSpeedReadingAttemptParams {
+  pinCode: string;
+  task: SpeedReadingTaskRecord;
+  studentId: string;
+  attemptContext: SpeedReadingAttemptContext;
+  pacerMaxWpm?: number | null;
+  readingSeconds?: number | null;
+  quizAnswers?: Record<string, 'A' | 'B' | 'C' | 'D'>;
+  scanAnswers?: SpeedReadingScanSubmissionItem[];
+  comprehensionCorrect?: number;
+  comprehensionTotal?: number;
+  scanCorrect?: number;
+  scanTotal?: number;
+  scanAvgSeconds?: number;
+  tabSwitchCount: number;
+}
+
+export function gradeSpeedReadingLocally(params: SubmitSpeedReadingAttemptParams): {
+  comprehensionCorrect: number;
+  comprehensionTotal: number;
+  comprehensionPct: number;
+  scanCorrect: number;
+  scanTotal: number;
+  scanAvgSeconds: number;
+  comprehensionReview: SpeedReadingComprehensionReviewItem[];
+  scanReview: SpeedReadingScanReviewItem[];
+} {
+  const { task, quizAnswers, scanAnswers } = params;
+  const timedEnabled = task.enabled_modes?.timed_wpm ?? true;
+  const scanEnabled = task.enabled_modes?.skim_scan ?? true;
+
+  const comprehensionReview: SpeedReadingComprehensionReviewItem[] = [];
+  let comprehensionCorrect = 0;
+  const compQs = timedEnabled ? task.comprehension_questions : [];
+  compQs.forEach((q) => {
+    const picked = quizAnswers?.[q.id] ?? null;
+    const expected = String(q.correct_option ?? '').trim().toUpperCase();
+    const isOk = Boolean(picked && expected && picked.trim().toUpperCase() === expected);
+    if (isOk) comprehensionCorrect += 1;
+    comprehensionReview.push({
+      id: q.id,
+      question: q.question,
+      options: q.options,
+      correct_option: expected,
+      explanation: q.explanation,
+      selected_option: picked,
+      is_correct: isOk,
+    });
+  });
+
+  const comprehensionTotal = compQs.length;
+  const hasAnyQuizInput = Boolean(quizAnswers && Object.keys(quizAnswers).length > 0);
+  const finalCompCorrect =
+    hasAnyQuizInput || compQs.every((q) => Boolean(q.correct_option))
+      ? comprehensionCorrect
+      : (params.comprehensionCorrect ?? 0);
+  const comprehensionPct =
+    comprehensionTotal > 0
+      ? Math.round((finalCompCorrect / comprehensionTotal) * 1000) / 10
+      : 0;
+
+  const scanReview: SpeedReadingScanReviewItem[] = [];
+  let scanCorrect = 0;
+  let sumReaction = 0;
+  let timedScanCnt = 0;
+  const scanItems = scanEnabled ? task.scan_items : [];
+  scanItems.forEach((si, idx) => {
+    const sub =
+      scanAnswers?.find((a) => a.id === si.id) ?? scanAnswers?.[idx] ?? null;
+    const pickedIdx =
+      sub && typeof sub.picked_sentence_index === 'number'
+        ? sub.picked_sentence_index
+        : null;
+    const targetIdx =
+      typeof si.target_sentence_index === 'number' ? si.target_sentence_index : -1;
+    const isOk = pickedIdx !== null && targetIdx >= 0 && pickedIdx === targetIdx;
+    if (isOk) scanCorrect += 1;
+    if (sub && Number.isFinite(sub.reaction_sec)) {
+      sumReaction += Math.max(0, sub.reaction_sec);
+      timedScanCnt += 1;
+    }
+    scanReview.push({
+      id: si.id,
+      prompt: si.prompt,
+      target_sentence_index: targetIdx,
+      time_limit_seconds: si.time_limit_seconds,
+      explanation: si.explanation,
+      picked_sentence_index: pickedIdx,
+      is_correct: isOk,
+    });
+  });
+
+  const scanTotal = scanItems.length;
+  const hasAnyScanInput = Boolean(scanAnswers && scanAnswers.length > 0);
+  const finalScanCorrect =
+    hasAnyScanInput || scanItems.every((si) => typeof si.target_sentence_index === 'number')
+      ? scanCorrect
+      : (params.scanCorrect ?? 0);
+  const scanAvgSeconds =
+    timedScanCnt > 0
+      ? Number((sumReaction / timedScanCnt).toFixed(2))
+      : Number((params.scanAvgSeconds ?? 0).toFixed(2));
+
+  return {
+    comprehensionCorrect: finalCompCorrect,
+    comprehensionTotal,
+    comprehensionPct,
+    scanCorrect: finalScanCorrect,
+    scanTotal,
+    scanAvgSeconds,
+    comprehensionReview,
+    scanReview,
+  };
+}
+
+export function demoGetStudentSpeedReadingHub(
+  pinCode: string,
+  options?: { studentId?: string | null }
+): StudentSpeedReadingHubPayload {
+  const snap = loadDemoSnapshot();
+  const cleanPin = pinCode.trim().toUpperCase();
+  const stu =
+    (options?.studentId
+      ? snap.students.find((s) => s.id === options.studentId)
+      : undefined) ??
+    snap.students.find((s) => s.pin_code.trim().toUpperCase() === cleanPin);
+  const stuId = stu?.id ?? options?.studentId ?? '';
+  const isTestStu = Boolean(stu?.is_test_student || stu?.is_demo_account);
+  const clsSet = new Set(
+    (snap.classMembers ?? [])
+      .filter((cm) => cm.student_id === stuId)
+      .map((cm) => cm.class_id)
+  );
+  const assigned = DEMO_SPEED_READING_TASKS.filter(
+    (t) =>
+      t.status === 'published' &&
+      (isTestStu ||
+        (t.assigned_student_ids ?? []).includes(stuId) ||
+        (t.target_class_ids ?? []).some((cid) => clsSet.has(cid)))
+  );
+  return {
+    student: {
+      id: stuId || 'demo-student',
+      name: stu?.name ?? 'Học sinh Demo',
+      is_demo_account: stu?.is_demo_account ?? true,
+    },
+    assigned_tasks: assigned,
+    self_practice_tasks: assigned,
+    attempts: [],
+  };
+}
+
+export function demoSubmitSpeedReadingAttempt(
+  params: SubmitSpeedReadingAttemptParams
+): SpeedReadingAttemptRecord {
+  const readingSec =
+    typeof params.readingSeconds === 'number' && params.readingSeconds > 0
+      ? Number(params.readingSeconds.toFixed(2))
+      : null;
+  const { wpm, isSuspicious } =
+    readingSec !== null
+      ? calculateWpm(params.task.word_count, readingSec)
+      : { wpm: null as number | null, isSuspicious: false };
+  const graded = gradeSpeedReadingLocally(params);
+  return {
+    id: `demo-sr-att-${Date.now()}`,
+    task_id: params.task.id,
+    student_id: params.studentId,
+    attempt_context: params.attemptContext,
+    pacer_max_wpm: params.pacerMaxWpm ?? null,
+    reading_seconds: readingSec,
+    wpm_score: wpm,
+    is_suspicious_wpm: isSuspicious,
+    comprehension_correct: graded.comprehensionCorrect,
+    comprehension_total: graded.comprehensionTotal,
+    comprehension_pct: graded.comprehensionPct,
+    scan_correct: graded.scanCorrect,
+    scan_total: graded.scanTotal,
+    scan_avg_seconds: graded.scanAvgSeconds,
+    tab_switch_count: params.tabSwitchCount,
+    created_at: new Date().toISOString(),
+    task_title: params.task.title,
+    comprehension_review: graded.comprehensionReview,
+    scan_review: graded.scanReview,
+  };
+}
+
+export const DEMO_ERROR_REDO_KEY = 'toeic_cbt_error_redo_demo_v1';
+
+export function normalizeDemoErrorRedoTaskRow(raw: Record<string, unknown>): ErrorRedoTaskRecord {
+  return {
+    id: String(raw.id ?? ''),
+    teacher_id: raw.teacher_id ? String(raw.teacher_id) : null,
+    student_id: String(raw.student_id ?? ''),
+    title: String(raw.title ?? 'Làm lại câu sai chọn lọc'),
+    track: (raw.track as ErrorRedoTaskRecord['track']) ?? 'toeic',
+    teacher_note: raw.teacher_note ? String(raw.teacher_note) : null,
+    due_at: raw.due_at ? String(raw.due_at) : null,
+    shuffle_options: raw.shuffle_options !== false,
+    require_evidence: Boolean(raw.require_evidence),
+    listening_mask_mode: normalizeListeningMaskMode(
+      typeof raw.listening_mask_mode === 'string' ? raw.listening_mask_mode : 'exam_standard'
+    ),
+    allow_student_toggle_mask: raw.allow_student_toggle_mask !== false,
+    items: Array.isArray(raw.items) ? (raw.items as ErrorRedoTaskRecord['items']) : [],
+    student_answers:
+      raw.student_answers &&
+      typeof raw.student_answers === 'object' &&
+      !Array.isArray(raw.student_answers)
+        ? (raw.student_answers as Record<string, TargetedRedoStudentAnswerEntry>)
+        : {},
+    score_correct: Number(raw.score_correct ?? 0),
+    score_total: Number(raw.score_total ?? (Array.isArray(raw.items) ? raw.items.length : 0)),
+    workflow_status:
+      (raw.workflow_status as ErrorRedoTaskRecord['workflow_status']) ?? 'assigned',
+    completed_at: raw.completed_at ? String(raw.completed_at) : null,
+    teacher_reviewed_at: raw.teacher_reviewed_at ? String(raw.teacher_reviewed_at) : null,
+    created_at: String(raw.created_at ?? new Date().toISOString()),
+    updated_at: raw.updated_at ? String(raw.updated_at) : undefined,
+  };
+}
+
+export function loadDemoErrorRedoTasks(): ErrorRedoTaskRecord[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem(DEMO_ERROR_REDO_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.map((row) => normalizeDemoErrorRedoTaskRow(row as Record<string, unknown>))
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveDemoErrorRedoTasks(tasks: ErrorRedoTaskRecord[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(DEMO_ERROR_REDO_KEY, JSON.stringify(tasks));
+  } catch {
+    // ignore storage limits
+  }
+}
+
+export function gradeTargetedRedoItemsLocally(
+  items: TargetedRedoItemPayload[],
+  rawAnswers: Record<string, TargetedRedoStudentAnswerEntry>
+): {
+  verifiedAnswers: Record<string, TargetedRedoStudentAnswerEntry>;
+  scoreCorrect: number;
+  scoreTotal: number;
+} {
+  const verifiedAnswers: Record<string, TargetedRedoStudentAnswerEntry> = {};
+  let scoreCorrect = 0;
+
+  items.forEach((item, idx) => {
+    const itemKey = item.error_bank_id || item.question_id || `item-${idx}`;
+    const raw =
+      rawAnswers[itemKey] ??
+      (item.error_bank_id ? rawAnswers[item.error_bank_id] : undefined) ??
+      (item.question_id ? rawAnswers[item.question_id] : undefined);
+
+    const disp = (raw?.selected_display_letter ?? null) as AnswerOption | null;
+    const d2o = raw?.option_mapping ?? raw?.display_to_original;
+    let selectedOrig = '';
+
+    if (d2o && disp && d2o[disp]) {
+      const vals = Object.values(d2o).map((v) => String(v ?? '').trim().toUpperCase());
+      const isBijection = vals.length > 0 && new Set(vals).size === vals.length;
+      if (isBijection) {
+        selectedOrig = String(d2o[disp] ?? '').trim().toUpperCase();
+      }
+    } else if (raw?.selected_original_key || disp) {
+      selectedOrig = String(raw?.selected_original_key ?? disp ?? '')
+        .trim()
+        .toUpperCase();
+    }
+
+    const expected = String(item.correct_option ?? '').trim().toUpperCase();
+    let isOk = false;
+    if (
+      item.question_format === 'gap_fill' ||
+      item.question_format === 'short_answer'
+    ) {
+      const stuText = String(raw?.text_answer ?? selectedOrig).trim().toLowerCase();
+      const accepted = [
+        ...(item.accepted_answers ?? []),
+        ...(expected ? [expected] : []),
+      ].map((x) => x.trim().toLowerCase());
+      isOk = Boolean(stuText && accepted.includes(stuText));
+    } else {
+      isOk = Boolean(selectedOrig && expected && selectedOrig === expected);
+    }
+
+    if (isOk) scoreCorrect += 1;
+    verifiedAnswers[itemKey] = {
+      error_bank_id: item.error_bank_id,
+      question_id: item.question_id,
+      selected_display_letter: disp,
+      selected_original_key: selectedOrig || null,
+      text_answer: raw?.text_answer ?? null,
+      evidence_quote: raw?.evidence_quote ?? null,
+      display_to_original: d2o,
+      option_mapping: d2o,
+      shuffled_entries: raw?.shuffled_entries,
+      is_correct: isOk,
+    };
+  });
+
+  return {
+    verifiedAnswers,
+    scoreCorrect,
+    scoreTotal: items.length,
+  };
+}
+
+function creditDemoErrorBankFromRedo(
+  studentId: string,
+  answers: Record<string, TargetedRedoStudentAnswerEntry>
+): string[] {
+  const resolvedIds: string[] = [];
+  try {
+    const snap = loadDemoSnapshot();
+    const nowIso = new Date().toISOString();
+    const ansByEbId = new Map<string, TargetedRedoStudentAnswerEntry>();
+    for (const [k, entry] of Object.entries(answers)) {
+      ansByEbId.set(entry.error_bank_id || k, entry);
+    }
+
+    const threshold = getErrorMasteryThreshold();
+    let changed = false;
+    const nextErrorBank = snap.errorBank.map((eb) => {
+      if (eb.student_id !== studentId) return eb;
+      const ans = ansByEbId.get(eb.id);
+      if (!ans) return eb;
+
+      changed = true;
+      if (ans.is_correct) {
+        const nextConsec = (eb.consecutive_correct_count ?? 0) + 1;
+        const nextStatus =
+          eb.status === 'mastered'
+            ? ('mastered' as const)
+            : nextConsec >= threshold
+              ? ('resolved' as const)
+              : ('reviewing' as const);
+        if (nextStatus === 'resolved' || nextStatus === 'mastered') {
+          resolvedIds.push(eb.id);
+        }
+        return {
+          ...eb,
+          consecutive_correct_count: nextConsec,
+          self_practice_correct_count: (eb.self_practice_correct_count ?? 0) + 1,
+          review_pass_count: (eb.review_pass_count ?? 0) + 1,
+          mastery_threshold: threshold,
+          resolved_at:
+            nextStatus === 'resolved' || nextStatus === 'mastered'
+              ? (eb.resolved_at ?? nowIso)
+              : (eb.resolved_at ?? null),
+          status: nextStatus,
+          updated_at: nowIso,
+        };
+      }
+
+      return {
+        ...eb,
+        consecutive_correct_count: 0,
+        status:
+          eb.status === 'mastered' || eb.status === 'resolved'
+            ? ('relapsed' as const)
+            : eb.status,
+        updated_at: nowIso,
+      };
+    });
+
+    if (changed) {
+      saveDemoSnapshot({ ...snap, errorBank: nextErrorBank });
+    }
+  } catch {
+    // ignore demo sync error
+  }
+  return resolvedIds;
+}
+
+export function demoFetchStudentErrorRedoTasks(studentId: string): ErrorRedoTaskRecord[] {
+  return loadDemoErrorRedoTasks()
+    .filter((t) => t.student_id === studentId)
+    .sort((a, b) => b.created_at.localeCompare(a.created_at));
+}
+
+export function demoSubmitStudentErrorRedoTask(params: {
+  taskId: string;
+  studentId: string;
+  answers: Record<string, TargetedRedoStudentAnswerEntry>;
+}): {
+  task: ErrorRedoTaskRecord;
+  upgradedCount: number;
+  masteredErrorBankIds: string[];
+} {
+  const { taskId, studentId, answers } = params;
+  const nowIso = new Date().toISOString();
+  const existing = loadDemoErrorRedoTasks();
+  let updatedTask: ErrorRedoTaskRecord | null = null;
+  let verifiedForBank: Record<string, TargetedRedoStudentAnswerEntry> = answers;
+
+  const next = existing.map((t) => {
+    if (t.id !== taskId || t.student_id !== studentId) return t;
+    const graded = gradeTargetedRedoItemsLocally(t.items, answers);
+    verifiedForBank = graded.verifiedAnswers;
+    updatedTask = {
+      ...t,
+      student_answers: graded.verifiedAnswers,
+      score_correct: graded.scoreCorrect,
+      score_total: graded.scoreTotal,
+      workflow_status: 'completed',
+      completed_at: t.completed_at ?? nowIso,
+      updated_at: nowIso,
+    };
+    return updatedTask;
+  });
+
+  if (!updatedTask) {
+    throw new Error('Không tìm thấy phiếu làm lại câu yếu để nộp.');
+  }
+  saveDemoErrorRedoTasks(next);
+  const masteredIds = creditDemoErrorBankFromRedo(studentId, verifiedForBank);
+  const upgradedCount = Object.values(verifiedForBank).filter((a) => a.is_correct).length;
+  return {
+    task: updatedTask,
+    upgradedCount,
+    masteredErrorBankIds: masteredIds,
+  };
+}
+
+export function generateUniqueSixDigitPin(existingPins: ReadonlySet<string>): string {
+  const normalizedExisting = new Set(
+    Array.from(existingPins).map((p) => p.trim().toUpperCase())
+  );
+  for (let i = 0; i < 600; i++) {
+    const candidate = String(Math.floor(100000 + Math.random() * 900000));
+    if (!normalizedExisting.has(candidate)) {
+      return candidate;
+    }
+  }
+  return String(Date.now()).slice(-6).padStart(6, '9');
+}
+
+export function demoCreateQuickTestStudent(options?: { name?: string }): StudentRecord {
+  const snap = loadDemoSnapshot();
+  const usedPins = new Set(snap.students.map((s) => s.pin_code.trim().toUpperCase()));
+  const pin = generateUniqueSixDigitPin(usedPins);
+  const created = normalizeStudentRecord<StudentRecord>({
+    id: makeId('stu-test'),
+    name: options?.name?.trim() || 'Học sinh Kiểm thử',
+    pin_code: pin,
+    current_listening: 0,
+    current_reading: 0,
+    target_score: 650,
+    active_tracks: ['toeic', 'ielts', 'thptqg', 'communication'],
+    track_targets: {
+      toeic: { target: 650 },
+      ielts: { target_overall: 6.5 },
+      thptqg: { target_score: 8.5 },
+    },
+    baseline_scores: {},
+    current_scores: {},
+    is_demo_account: true,
+    is_test_student: true,
+    isTestStudent: true,
+    created_at: new Date().toISOString(),
+  });
+  // Intentionally NOT added to snap.classMembers so real class rosters stay clean
+  snap.students = [...snap.students, created];
+  saveDemoSnapshot(snap);
+  return created;
+}
+
+export function demoResetTestStudentData(studentId: string): ResetTestStudentResult {
+  if (!studentId) {
+    throw new Error('INVALID_STUDENT_ID: Thiếu student_id cần reset.');
+  }
+  const snap = loadDemoSnapshot();
+  const student = snap.students.find((s) => s.id === studentId);
+  if (!student) {
+    throw new Error('INVALID_STUDENT_ID: Không tìm thấy tài khoản học sinh.');
+  }
+  if (!isTestStudentAccount(student)) {
+    throw new Error(
+      'FORBIDDEN_RESET_REAL_STUDENT: Chỉ được phép xóa dữ liệu của Tài khoản Học sinh Test (isTestStudent = true).'
+    );
+  }
+
+  const stuSubIds = new Set(
+    snap.submissions.filter((s) => s.student_id === studentId).map((s) => s.id)
+  );
+  const prevSubAns = snap.submissionAnswers.length;
+  snap.submissionAnswers = snap.submissionAnswers.filter(
+    (sa) => !stuSubIds.has(sa.submission_id)
+  );
+  const delSubAns = prevSubAns - snap.submissionAnswers.length;
+
+  const prevSubs = snap.submissions.length;
+  snap.submissions = snap.submissions.filter((s) => s.student_id !== studentId);
+  const delSubs = prevSubs - snap.submissions.length;
+
+  const prevEb = snap.errorBank.length;
+  snap.errorBank = snap.errorBank.filter((e) => e.student_id !== studentId);
+  const delEb = prevEb - snap.errorBank.length;
+
+  const prevTagAtt = (snap.studentTagAttempts ?? []).length;
+  snap.studentTagAttempts = (snap.studentTagAttempts ?? []).filter(
+    (t) => t.student_id !== studentId
+  );
+  const delTagAtt = prevTagAtt - snap.studentTagAttempts.length;
+
+  const prevTagMas = (snap.studentTagMastery ?? []).length;
+  snap.studentTagMastery = (snap.studentTagMastery ?? []).filter(
+    (t) => t.student_id !== studentId
+  );
+  const delTagMas = prevTagMas - snap.studentTagMastery.length;
+
+  const prevReading = (snap.readingSubmissions ?? []).length;
+  snap.readingSubmissions = (snap.readingSubmissions ?? []).filter(
+    (r) => r.student_id !== studentId
+  );
+  const delReading = prevReading - snap.readingSubmissions.length;
+
+  const prevGames = (snap.vocabGameSessions ?? []).length;
+  snap.vocabGameSessions = (snap.vocabGameSessions ?? []).filter(
+    (g) => g.student_id !== studentId
+  );
+  const delGames = prevGames - snap.vocabGameSessions.length;
+
+  snap.checkpoints = snap.checkpoints.filter((c) => c.student_id !== studentId);
+  snap.studentScoreCheckpoints = (snap.studentScoreCheckpoints ?? []).filter(
+    (c) => c.student_id !== studentId
+  );
+
+  // Clean vocab cards generated during testing, reset remaining assigned cards
+  const nowIso = new Date().toISOString();
+  const prevVocab = snap.vocabCards.length;
+  snap.vocabCards = snap.vocabCards
+    .filter((c) => {
+      const createdByTest = c.created_by_student_id === studentId;
+      const isStudentSelfCard =
+        c.student_id === studentId &&
+        (c.requested_by === 'student' || (c.source_label ?? '').startsWith('Speaking:'));
+      return !createdByTest && !isStudentSelfCard;
+    })
+    .map((c) =>
+      c.student_id === studentId
+        ? { ...c, mastery_level: 1, next_review_at: nowIso }
+        : c
+    );
+  const delVocab = prevVocab - snap.vocabCards.length;
+
+  if (Array.isArray(snap.vocabLibrary)) {
+    snap.vocabLibrary = snap.vocabLibrary.filter(
+      (l) => l.created_by_student_id !== studentId
+    );
+  }
+
+  saveDemoSnapshot(snap);
+
+  // Clean auxiliary demo localStorage queues for this student without touching student_sessions
+  let auxDeleted = 0;
+  if (typeof localStorage !== 'undefined') {
+    const cleanArrayKey = (key: string, pred: (row: Record<string, unknown>) => boolean) => {
+      try {
+        const raw = localStorage.getItem(key);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (!Array.isArray(parsed)) return;
+        const kept = parsed.filter((item) => !pred(item as Record<string, unknown>));
+        auxDeleted += parsed.length - kept.length;
+        localStorage.setItem(key, JSON.stringify(kept));
+      } catch {
+        // ignore storage parse error
+      }
+    };
+    cleanArrayKey(DEMO_ERROR_REDO_KEY, (r) => r.student_id === studentId);
+    cleanArrayKey('toeic_cbt_listening_redo_demo_v1', (r) => {
+      const task = r.task as Record<string, unknown> | undefined;
+      return r.student_id === studentId || task?.student_id === studentId;
+    });
+    cleanArrayKey(
+      'toeic_cbt_feedback_notifications_demo_v1',
+      (r) => r.student_id === studentId
+    );
+    cleanArrayKey(
+      'toeic_cbt_question_issue_reports_demo_v1',
+      (r) => r.student_id === studentId
+    );
+  }
+
+  const totalDeleted =
+    delSubAns +
+    delSubs +
+    delEb +
+    delTagAtt +
+    delTagMas +
+    delReading +
+    delGames +
+    delVocab +
+    auxDeleted;
+
+  return {
+    student_id: studentId,
+    total_deleted: totalDeleted,
+    deleted_submissions: delSubs,
+    deleted_submission_answers: delSubAns,
+    deleted_error_bank: delEb,
+    deleted_games: delGames,
+    deleted_reading: delReading,
+    deleted_vocab_cards: delVocab,
+  };
+}

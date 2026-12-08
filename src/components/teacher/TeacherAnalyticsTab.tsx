@@ -47,10 +47,21 @@ import {
   WorkspaceSnapshot,
   WritingSubmissionRecord,
   getClassColorOption,
+  isTestStudentAccount,
 } from '../../types';
+import { Suspense } from 'react';
+import { lazyWithRetry } from '../../utils/lazyWithRetry';
+import { ModalLoadingSkeleton } from '../ui/Skeleton';
 import { dataService } from '../../services/dataService';
 import { speedReadingService } from '../../services/modules/speedReadingService';
-import { StudentDiagnosticReportModal } from './StudentDiagnosticReportModal';
+
+const StudentDiagnosticReportModal = lazyWithRetry(
+  () =>
+    import('./StudentDiagnosticReportModal').then((m) => ({
+      default: m.StudentDiagnosticReportModal,
+    })),
+  'StudentDiagnosticReportModal',
+);
 import { writingService } from '../../services/modules/writingService';
 import { speakingService } from '../../services/modules/speakingService';
 import {
@@ -106,7 +117,7 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
   onNotify,
 }) => {
   const realStudents = useMemo(() => {
-    const base = workspace.students.filter((s) => !s.is_demo_account);
+    const base = workspace.students.filter((s) => !isTestStudentAccount(s));
     return base.filter((s) => {
       if (selectedClassId !== 'all') {
         const inClass = (workspace.classMembers ?? []).some(
@@ -128,7 +139,7 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
   }, [workspace.students, workspace.classMembers, selectedClassId, selectedTrack]);
 
   const demoStudents = useMemo(
-    () => workspace.students.filter((s) => s.is_demo_account),
+    () => workspace.students.filter((s) => isTestStudentAccount(s)),
     [workspace.students]
   );
 
@@ -458,10 +469,10 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
                 </optgroup>
               )}
               {demoStudents.length > 0 && (
-                <optgroup label="Tài khoản Thử nghiệm (Demo)">
+                <optgroup label="Tài khoản Học sinh Test">
                   {demoStudents.map((s) => (
                     <option key={s.id} value={s.id}>
-                      [Demo] {s.name} (PIN: {s.pin_code})
+                      [TEST] {s.name} (PIN: {s.pin_code})
                     </option>
                   ))}
                 </optgroup>
@@ -1307,24 +1318,28 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
         </div>
       </Modal>
 
-      <StudentDiagnosticReportModal
-        open={diagnosticReportOpen}
-        onClose={() => setDiagnosticReportOpen(false)}
-        student={student}
-        allStudents={workspace.students}
-        errorBank={workspace.errorBank}
-        assignments={workspace.assignments}
-        questions={workspace.questions}
-        submissions={workspace.submissions}
-        submissionAnswers={workspace.submissionAnswers}
-        listeningRedos={listeningRedos}
-        readingBooks={workspace.readingBooks}
-        readingSections={workspace.readingSections}
-        readingSubmissions={workspace.readingSubmissions}
-        classes={workspace.classes}
-        classMembers={workspace.classMembers}
-        onNotify={onNotify}
-      />
+      {diagnosticReportOpen ? (
+        <Suspense fallback={<ModalLoadingSkeleton label="Đang mở Báo cáo Chẩn đoán 5 Lớp..." />}>
+          <StudentDiagnosticReportModal
+            open={diagnosticReportOpen}
+            onClose={() => setDiagnosticReportOpen(false)}
+            student={student}
+            allStudents={workspace.students}
+            errorBank={workspace.errorBank}
+            assignments={workspace.assignments}
+            questions={workspace.questions}
+            submissions={workspace.submissions}
+            submissionAnswers={workspace.submissionAnswers}
+            listeningRedos={listeningRedos}
+            readingBooks={workspace.readingBooks}
+            readingSections={workspace.readingSections}
+            readingSubmissions={workspace.readingSubmissions}
+            classes={workspace.classes}
+            classMembers={workspace.classMembers}
+            onNotify={onNotify}
+          />
+        </Suspense>
+      ) : null}
     </div>
   );
 };

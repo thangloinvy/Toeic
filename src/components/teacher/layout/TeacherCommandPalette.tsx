@@ -8,7 +8,7 @@ import {
   User,
   UserCheck,
 } from 'lucide-react';
-import type { StudentRecord, TeacherTab } from '../../../types';
+import { isTestStudentAccount, type StudentRecord, type TeacherTab } from '../../../types';
 import { LucianCommandPalette } from '../../ui/lucian';
 import { SIDEBAR_NAV_GROUPS } from './TeacherSidebar';
 
@@ -20,7 +20,7 @@ interface TeacherCommandPaletteProps {
   onSelectStudent: (studentId: string) => void;
   onOpenAiReport: () => void;
   onQuickOpenDemoStudent: () => void;
-  onPreviewStudentPortal: () => void;
+  onOpenStudentPortalLink: () => void;
   onOpenClassManager: () => void;
   onOpenSupabaseSettings: () => void;
   onExportJson: () => void;
@@ -54,7 +54,7 @@ export const TeacherCommandPalette: React.FC<TeacherCommandPaletteProps> = ({
   onSelectStudent,
   onOpenAiReport,
   onQuickOpenDemoStudent,
-  onPreviewStudentPortal,
+  onOpenStudentPortalLink,
   onOpenClassManager,
   onOpenSupabaseSettings,
   onExportJson,
@@ -104,11 +104,11 @@ export const TeacherCommandPalette: React.FC<TeacherCommandPaletteProps> = ({
         onExecute: onQuickOpenDemoStudent,
       },
       {
-        id: 'act-preview-hub',
-        label: 'Xem thử Cổng Học sinh (?mode=preview)',
-        subtitle: 'Zero-Write',
+        id: 'act-open-student-hub',
+        label: 'Mở link Học sinh (/student)',
+        subtitle: 'Kiểm tra bằng PIN Học sinh Test',
         icon: Eye,
-        onExecute: onPreviewStudentPortal,
+        onExecute: onOpenStudentPortalLink,
       },
       {
         id: 'act-class-mgr',
@@ -147,7 +147,7 @@ export const TeacherCommandPalette: React.FC<TeacherCommandPaletteProps> = ({
       entries.push({
         id: `stu-${stu.id}`,
         group: 'Học sinh',
-        label: stu.is_demo_account ? `${stu.name} (Demo)` : stu.name,
+        label: isTestStudentAccount(stu) ? `${stu.name} [TEST]` : stu.name,
         subtitle: `PIN ${stu.pin_code} · TOEIC ${total} → ${stu.target_score}`,
         icon: User,
         searchHaystack: normalizeQueryText(
@@ -164,7 +164,7 @@ export const TeacherCommandPalette: React.FC<TeacherCommandPaletteProps> = ({
     onSelectStudent,
     onOpenAiReport,
     onQuickOpenDemoStudent,
-    onPreviewStudentPortal,
+    onOpenStudentPortalLink,
     onOpenClassManager,
     onOpenSupabaseSettings,
     onExportJson,

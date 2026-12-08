@@ -1,5 +1,5 @@
 -- =============================================================================
--- Migration: 3-Tier Transfer-Verified Mastery for Error Bank & Pillar 3
+-- Migration 021: 3-Tier Transfer-Verified Mastery for Error Bank & Pillar 3
 -- 100% IDEMPOTENT & BACKWARD-COMPATIBLE (Safe to re-run multiple times)
 -- =============================================================================
 
@@ -82,6 +82,21 @@ create index if not exists idx_student_tag_attempts_lookup
 create index if not exists idx_student_tag_attempts_question
   on public.student_tag_attempts (student_id, question_id);
 
+alter table public.student_tag_attempts
+  add column if not exists question_id uuid references public.questions(id) on delete set null,
+  add column if not exists assignment_id uuid references public.assignments(id) on delete set null,
+  add column if not exists submission_id uuid references public.submissions(id) on delete cascade,
+  add column if not exists part integer,
+  add column if not exists is_correct boolean not null default false,
+  add column if not exists is_unseen boolean not null default false,
+  add column if not exists is_interleaved boolean not null default false,
+  add column if not exists is_lucky_guess boolean not null default false,
+  add column if not exists time_spent_seconds integer not null default 0,
+  add column if not exists audio_replay_count integer not null default 0,
+  add column if not exists meets_cbt_threshold boolean not null default false,
+  add column if not exists attempt_date date not null default ((now() at time zone 'Asia/Ho_Chi_Minh')::date),
+  add column if not exists attempted_at timestamptz not null default now();
+
 -- -----------------------------------------------------------------------------
 -- 4. Bảng tổng hợp Làm chủ Chuyển giao theo Nhãn (student_tag_mastery)
 -- -----------------------------------------------------------------------------
@@ -103,6 +118,34 @@ create table if not exists public.student_tag_mastery (
   updated_at timestamptz not null default now(),
   constraint uq_student_tag_mastery_student_tag unique (student_id, tag_id)
 );
+
+alter table public.student_tag_mastery
+  add column if not exists status text not null default 'weak',
+  add column if not exists total_old_errors integer not null default 0,
+  add column if not exists resolved_old_errors integer not null default 0,
+  add column if not exists transfer_valid_passes integer not null default 0,
+  add column if not exists transfer_distinct_days integer not null default 0,
+  add column if not exists recent_unseen_accuracy numeric(5,2),
+  add column if not exists mastered_at timestamptz,
+  add column if not exists relapsed_at timestamptz,
+  add column if not exists relapse_count integer not null default 0,
+  add column if not exists updated_at timestamptz not null default now();
+
+do $$
+begin
+  if not exists (
+    select 1
+    from pg_constraint c
+    join pg_class t on t.oid = c.conrelid
+    join pg_namespace n on n.oid = t.relnamespace
+    where n.nspname = 'public'
+      and t.relname = 'student_tag_mastery'
+      and c.conname = 'uq_student_tag_mastery_student_tag'
+  ) then
+    alter table public.student_tag_mastery
+      add constraint uq_student_tag_mastery_student_tag unique (student_id, tag_id);
+  end if;
+end $$;
 
 create index if not exists idx_student_tag_mastery_status
   on public.student_tag_mastery (student_id, status);

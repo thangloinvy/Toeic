@@ -13,17 +13,13 @@ import { SEED_IN_THE_BEST_INTERESTS_OF } from '../../data/structureClinicSeeds';
 import { buildStudentHubLink } from '../../utils/routing';
 import { getSavedStudentSessionSync } from '../../utils/studentSessionStorage';
 import { loadDemoSnapshot } from '../demoStore';
-import { getSupabaseClient, isSupabaseConfigured } from '../supabaseClient';
+import { getSupabaseClient, isLiveSupabaseMode as isLiveSupabase } from '../supabaseClient';
 import {
   formatPermissionError,
   resolveAuthenticatedTeacherId,
 } from './teacherAuthGuard';
 
 const DEMO_STRUCTURE_CLINICS_KEY = 'toeic_cbt_structure_clinics_demo_v1';
-
-function isLiveSupabase(): boolean {
-  return isSupabaseConfigured() && getSupabaseClient() !== null;
-}
 
 export const SAMPLE_STRUCTURE_CLINICS: StructureClinicRecord[] = [
   {
@@ -273,11 +269,10 @@ export const structureClinicService = {
 
   async getStudentStructureClinics(
     pinCode: string,
-    options?: { isPreview?: boolean; studentId?: string }
+    options?: { studentId?: string }
   ): Promise<StudentStructureClinicHubPayload> {
-    const effectivePin = options?.isPreview
-      ? pinCode.trim()
-      : pinCode.trim() || getSavedStudentSessionSync()?.pin || '';
+    const effectivePin =
+      pinCode.trim() || getSavedStudentSessionSync()?.pin || '';
     if (!isLiveSupabase()) {
       const snap = loadDemoSnapshot();
       const cleanPin = effectivePin.toUpperCase();
@@ -322,33 +317,15 @@ export const structureClinicService = {
     }
 
     const sb = getSupabaseClient()!;
-    let res =
-      options?.isPreview && options.studentId
-        ? await sb.rpc('get_teacher_structure_clinics_preview', {
-            p_student_id: options.studentId,
-          })
-        : await sb.rpc('get_student_structure_clinics', {
-            p_pin_code: effectivePin.toUpperCase(),
-          });
-
-    // If preview RPC isn't migrated yet, fall back cleanly only with valid PIN
-    if (
-      res.error &&
-      options?.isPreview &&
-      effectivePin &&
-      /does not exist|not find the function/i.test(res.error.message)
-    ) {
-      res = await sb.rpc('get_student_structure_clinics', {
-        p_pin_code: effectivePin.toUpperCase(),
-      });
-    }
+    const res = await sb.rpc('get_student_structure_clinics', {
+      p_pin_code: effectivePin.toUpperCase(),
+    });
 
     if (res.error) {
       if (
         /does not exist|schema cache|not find the function/i.test(
           res.error.message
-        ) ||
-        options?.isPreview
+        )
       ) {
         return {
           student: {
@@ -374,14 +351,13 @@ export const structureClinicService = {
   async getStudentStructureClinicDetail(
     pinCode: string,
     clinicId: string,
-    options?: { isPreview?: boolean; studentId?: string }
+    options?: { studentId?: string }
   ): Promise<{
     clinic: StructureClinicRecord;
     submission: StructureClinicSubmissionRecord | null;
   }> {
-    const effectivePin = options?.isPreview
-      ? pinCode.trim()
-      : pinCode.trim() || getSavedStudentSessionSync()?.pin || '';
+    const effectivePin =
+      pinCode.trim() || getSavedStudentSessionSync()?.pin || '';
     if (!isLiveSupabase()) {
       const snap = loadDemoSnapshot();
       const stu =
@@ -414,20 +390,6 @@ export const structureClinicService = {
     }
 
     const sb = getSupabaseClient()!;
-    if (options?.isPreview && options.studentId) {
-      const hub = await this.getStudentStructureClinics(effectivePin, {
-        isPreview: true,
-        studentId: options.studentId,
-      });
-      const found = hub.clinics.find((c) => c.id === clinicId);
-      if (found) {
-        return {
-          clinic: found,
-          submission: found.submission ?? null,
-        };
-      }
-    }
-
     const { data, error } = await sb.rpc('get_student_structure_clinic_detail', {
       p_pin_code: effectivePin.toUpperCase(),
       p_clinic_id: clinicId,
@@ -457,13 +419,13 @@ export const structureClinicService = {
       studentSentences: StudentClinicSentenceEntry[];
       antiCheatTelemetry: ClinicAntiCheatTelemetry;
     },
-    options?: { isPreview?: boolean; studentId?: string }
+    options?: { studentId?: string }
   ): Promise<StructureClinicSubmissionRecord> {
-    if (options?.isPreview || !isLiveSupabase()) {
+    if (!isLiveSupabase()) {
       return {
-        id: `preview-clinic-sub-${Date.now()}`,
+        id: `demo-clinic-sub-${Date.now()}`,
         clinic_id: clinicId,
-        student_id: options?.studentId ?? 'preview-student',
+        student_id: options?.studentId ?? 'demo-student',
         workflow_status: 'submitted_pending',
         concept_check_passed: payload.conceptCheckPassed,
         guided_answers: payload.guidedAnswers,

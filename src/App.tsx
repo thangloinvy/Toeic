@@ -1,49 +1,46 @@
-import { Suspense, lazy, useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { StudentErrorBoundary } from './components/student/StudentErrorBoundary';
-import { TeacherLogin } from './components/teacher/TeacherLogin';
+import { PortalShellSkeleton } from './components/ui/Skeleton';
 import { ToastContainer, ToastItem } from './components/ui/Toast';
-import { dataService } from './services/dataService';
-import { getSupabaseClient } from './services/supabaseClient';
-import { makeId } from './services/demoStore';
-import { TeacherProfile } from './types';
+import type { TeacherProfile } from './types';
+import { lazyWithRetry } from './utils/lazyWithRetry';
 import { navigateToPath, parseCurrentRoute } from './utils/routing';
 import {
   getSavedStudentSessionSync,
   subscribeStudentSession,
 } from './utils/studentSessionStorage';
 
-const TeacherShell = lazy(() =>
-  import('./components/teacher/TeacherShell').then((m) => ({
-    default: m.TeacherShell,
-  }))
+const TeacherLogin = lazyWithRetry(
+  () => import('./components/teacher/TeacherLogin').then((m) => ({ default: m.TeacherLogin })),
+  'TeacherLogin',
 );
-const StudentHub = lazy(() =>
-  import('./components/student/StudentHub').then((m) => ({
-    default: m.StudentHub,
-  }))
+const TeacherShell = lazyWithRetry(
+  () => import('./components/teacher/TeacherShell').then((m) => ({ default: m.TeacherShell })),
+  'TeacherShell',
 );
-const StudentExamPortal = lazy(() =>
-  import('./components/student/StudentExamPortal').then((m) => ({
-    default: m.StudentExamPortal,
-  }))
+const StudentHub = lazyWithRetry(
+  () => import('./components/student/StudentHub').then((m) => ({ default: m.StudentHub })),
+  'StudentHub',
 );
-const StudentVocabPortal = lazy(() =>
-  import('./components/student/StudentVocabPortal').then((m) => ({
-    default: m.StudentVocabPortal,
-  }))
+const StudentExamPortal = lazyWithRetry(
+  () =>
+    import('./components/student/StudentExamPortal').then((m) => ({
+      default: m.StudentExamPortal,
+    })),
+  'StudentExamPortal',
 );
-
-const PortalLoadingFallback = () => (
-  <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center gap-3 text-sm text-slate-600">
-    <div className="w-8 h-8 rounded-full border-3 border-indigo-200 border-t-indigo-600 animate-spin" />
-    <span>Đang tải giao diện học tập...</span>
-  </div>
+const StudentVocabPortal = lazyWithRetry(
+  () =>
+    import('./components/student/StudentVocabPortal').then((m) => ({
+      default: m.StudentVocabPortal,
+    })),
+  'StudentVocabPortal',
 );
 
 export function App() {
   const [route, setRoute] = useState(() => parseCurrentRoute());
   const [teacher, setTeacher] = useState<TeacherProfile | null>(null);
-  const [checkingAuth, setCheckingAuth] = useState(true);
+  const [checkingAuth, setCheckingAuth] = useState(() => parseCurrentRoute().portal === 'teacher');
   // Đồng bộ tức thì phiên Học sinh ngay từ Frame 0 để chuyển trang / F5 không bị văng về Login
   const [studentSession, setStudentSession] = useState(() =>
     getSavedStudentSessionSync()
@@ -51,7 +48,10 @@ export function App() {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
   const notify = (message: string, type: ToastItem['type'] = 'success') => {
-    const id = makeId('toast');
+    const id =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `toast-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     setToasts((prev) => [...prev, { id, type, message }]);
     window.setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
@@ -72,92 +72,90 @@ export function App() {
     };
   }, []);
 
-  useEffect(() => {
-    let cancelled = false;
-    dataService
-      .getCurrentTeacher()
-      .then((profile) => {
-        if (!cancelled) setTeacher(profile);
-      })
-      .finally(() => {
-        if (!cancelled) setCheckingAuth(false);
-      });
+  const isTeacherPortal = route.portal === 'teacher';
 
-    // Chặn tuyệt đối Supabase onAuthStateChange (INITIAL_SESSION/SIGNED_OUT/TOKEN_REFRESHED)
-    // chỉ được chạm state teacherUser, TUYỆT ĐỐI KHÔNG xóa phiên Học sinh dùng PIN!
-    const sb = dataService.isLiveSupabase() ? getSupabaseClient() : null;
-    const authSub = sb?.auth.onAuthStateChange((event, session) => {
+  useEffect(() => {
+    if (!isTeacherPortal) {
+      setCheckingAuth(false);
+      return;
+    }
+
+    let cancelled = false;
+    let unsubscribeAuth: (() => void) | undefined;
+    setCheckingAuth(true);
+
+    void Promise.all([
+      import('./services/dataService'),
+      import('./services/supabaseClient'),
+    ]).then(([{ dataService }, { getSupabaseClient }]) => {
       if (cancelled) return;
-      if (event === 'SIGNED_OUT' || !session?.user) {
-        setTeacher(null);
-        return;
-      }
-      const user = session.user;
-      setTeacher({
-        id: user.id,
-        email: user.email ?? 'teacher@supabase',
-        name:
-          (user.user_metadata?.full_name as string | undefined) ||
-          user.email ||
-          'Giáo viên TOEIC',
-        mode: 'supabase',
+
+      void dataService
+        .getCurrentTeacher()
+        .then((profile) => {
+          if (!cancelled) setTeacher(profile);
+        })
+        .finally(() => {
+          if (!cancelled) setCheckingAuth(false);
+        });
+
+      // Chặn tuyệt đối Supabase onAuthStateChange (INITIAL_SESSION/SIGNED_OUT/TOKEN_REFRESHED)
+      // chỉ được chạm state teacherUser, TUYỆT ĐỐI KHÔNG xóa phiên Học sinh dùng PIN!
+      const sb = dataService.isLiveSupabase() ? getSupabaseClient() : null;
+      const authSub = sb?.auth.onAuthStateChange((event, session) => {
+        if (cancelled) return;
+        if (event === 'SIGNED_OUT' || !session?.user) {
+          setTeacher(null);
+          return;
+        }
+        const user = session.user;
+        setTeacher({
+          id: user.id,
+          email: user.email ?? 'teacher@supabase',
+          name:
+            (user.user_metadata?.full_name as string | undefined) ||
+            user.email ||
+            'Giáo viên TOEIC',
+          mode: 'supabase',
+        });
       });
+      unsubscribeAuth = () => authSub?.data?.subscription?.unsubscribe();
     });
 
     return () => {
       cancelled = true;
-      authSub?.data?.subscription?.unsubscribe();
+      unsubscribeAuth?.();
     };
-  }, []);
+  }, [isTeacherPortal]);
 
-  const handleOpenStudentPortal = (
-    code: string,
-    options?: { preview?: boolean; studentId?: string | null }
-  ) => {
-    const isPreview = options?.preview ?? route.isPreview;
-    const sid = options?.studentId ?? route.studentId ?? null;
-    const qp: string[] = [];
-    if (isPreview) qp.push('mode=preview');
-    if (isPreview && sid) qp.push(`studentId=${encodeURIComponent(sid)}`);
-    const suffix = qp.length > 0 ? `?${qp.join('&')}` : '';
+  const handleOpenStudentPortal = (code: string) => {
     if (!code) {
-      navigateToPath(`/exam${suffix}`);
+      navigateToPath('/exam');
       return;
     }
-    navigateToPath(`/exam/${encodeURIComponent(code)}${suffix}`);
+    navigateToPath(`/exam/${encodeURIComponent(code)}`);
   };
 
-  const handleOpenStudentVocab = (
-    studentId?: string | null,
-    options?: { preview?: boolean }
-  ) => {
-    const isPreview = options?.preview ?? route.isPreview;
+  const handleOpenStudentVocab = (studentId?: string | null) => {
     const targetStuId = studentId ?? route.studentId ?? studentSession?.studentId ?? null;
     const base = targetStuId ? `/vocab/${encodeURIComponent(targetStuId)}` : '/vocab';
-    navigateToPath(isPreview ? `${base}?mode=preview` : base);
+    navigateToPath(base);
   };
 
-  const handleOpenStudentHub = (options?: {
-    preview?: boolean;
-    studentId?: string | null;
-  }) => {
-    const isPreview = options?.preview ?? route.isPreview;
-    const sid = options?.studentId ?? route.studentId ?? null;
-    const qp: string[] = [];
-    if (isPreview) qp.push('mode=preview');
-    if (isPreview && sid) qp.push(`studentId=${encodeURIComponent(sid)}`);
-    const suffix = qp.length > 0 ? `?${qp.join('&')}` : '';
-    navigateToPath(`/student${suffix}`);
+  const handleOpenStudentHub = () => {
+    navigateToPath('/student');
   };
 
   const handleGoTeacherPortal = () => {
     navigateToPath('/');
-    void dataService.getCurrentTeacher().then(setTeacher);
+    void import('./services/dataService')
+      .then(({ dataService }) => dataService.getCurrentTeacher())
+      .then(setTeacher);
   };
 
   return (
     <>
-      <Suspense fallback={<PortalLoadingFallback />}>
+      <Suspense fallback={<PortalShellSkeleton />}>
         {route.portal === 'student_hub' ? (
           <StudentErrorBoundary
             scope="Cổng Tự Học Học Sinh"
@@ -166,7 +164,6 @@ export function App() {
             <StudentHub
               studentId={route.studentId}
               bookId={route.bookId}
-              isPreviewMode={route.isPreview}
               onOpenExam={handleOpenStudentPortal}
               onGoToTeacherPortal={handleGoTeacherPortal}
               onNotify={notify}
@@ -179,7 +176,6 @@ export function App() {
           >
             <StudentVocabPortal
               studentId={route.studentId ?? studentSession?.studentId ?? null}
-              isPreviewMode={route.isPreview}
               onGoToExamPortal={() => handleOpenStudentPortal('')}
               onGoToStudentHub={() => handleOpenStudentHub()}
               onGoToTeacherPortal={handleGoTeacherPortal}
@@ -193,7 +189,6 @@ export function App() {
           >
             <StudentExamPortal
               assignmentCode={route.assignmentCode}
-              isPreviewMode={route.isPreview}
               onGoToTeacherPortal={handleGoTeacherPortal}
               onGoToStudentHub={() => handleOpenStudentHub()}
               onGoToVocabPortal={handleOpenStudentVocab}
@@ -202,17 +197,17 @@ export function App() {
             />
           </StudentErrorBoundary>
         ) : checkingAuth ? (
-          <div className="min-h-screen bg-slate-50 flex items-center justify-center text-sm text-slate-500">
-            Đang khởi tạo hệ thống TOEIC 1-1 Coach...
-          </div>
+          <PortalShellSkeleton label="Đang khởi tạo hệ thống TOEIC 1-1 Coach..." />
         ) : teacher ? (
           <TeacherShell
             teacher={teacher}
             onSignOut={() => {
-              void dataService.signOutTeacher().then(() => {
-                setTeacher(null);
-                notify('Đã đăng xuất khỏi Cổng Giáo viên.', 'info');
-              });
+              void import('./services/dataService')
+                .then(({ dataService }) => dataService.signOutTeacher())
+                .then(() => {
+                  setTeacher(null);
+                  notify('Đã đăng xuất khỏi Cổng Giáo viên.', 'info');
+                });
             }}
             onOpenStudentLink={handleOpenStudentPortal}
             onNotify={notify}

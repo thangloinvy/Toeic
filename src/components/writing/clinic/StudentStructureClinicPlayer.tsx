@@ -7,7 +7,6 @@ import {
   Check,
   CheckCircle2,
   Copy,
-  Eye,
   GraduationCap,
   Highlighter,
   Layers,
@@ -81,7 +80,6 @@ interface StudentStructureClinicPlayerProps {
   clinic: StudentStructureClinicItem;
   student: { id: string; name: string };
   pinCode: string;
-  isPreviewMode?: boolean;
   onBack: () => void;
   onSubmitted: (submission: StructureClinicSubmissionRecord) => void;
   onNotify?: (msg: string, type?: 'success' | 'info' | 'error') => void;
@@ -125,7 +123,6 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
   clinic,
   student,
   pinCode,
-  isPreviewMode = false,
   onBack,
   onSubmitted,
   onNotify,
@@ -133,7 +130,7 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
   const existingSub = clinic.submission;
   const [stage, setStage] = useState<ClinicStage>(1);
   const [unlockedMaxStage, setUnlockedMaxStage] = useState<ClinicStage>(
-    isPreviewMode || existingSub?.concept_check_passed ? 4 : 1
+    existingSub?.concept_check_passed ? 4 : 1
   );
   const [drawerOpen, setDrawerOpen] = useState(false);
 
@@ -507,12 +504,10 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
           studentSentences: sentenceEntries,
           antiCheatTelemetry: telemetry,
         },
-        { isPreview: isPreviewMode, studentId: student.id }
+        { studentId: student.id }
       );
       onNotify?.(
-        isPreviewMode
-          ? 'Đã mô phỏng nộp Phiếu Cấu trúc (Chế độ Xem thử · Không lưu CSDL).'
-          : 'Tuyệt vời! Em đã vượt qua 4 chặng và gửi bài cho Giáo viên!',
+        'Tuyệt vời! Em đã vượt qua 4 chặng và gửi bài cho Giáo viên!',
         'success'
       );
       onSubmitted(saved);
@@ -714,11 +709,6 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                     <span>Sổ tay Công thức</span>
                   </button>
                 ) : null}
-                {isPreviewMode ? (
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-100 text-amber-950 text-xs sm:text-sm font-bold">
-                    <Eye className="w-4 h-4" /> Xem thử
-                  </span>
-                ) : null}
               </div>
             </div>
 
@@ -726,7 +716,6 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
             <LucianStepper
               steps={stagesMeta.map((st): LucianStepItem => {
                 const unlocked =
-                  isPreviewMode ||
                   st.num === 1 ||
                   st.num <= unlockedMaxStage ||
                   allConstructsMastered;
@@ -744,7 +733,6 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                 const target = stagesMeta[idx];
                 if (!target) return;
                 const unlocked =
-                  isPreviewMode ||
                   target.num === 1 ||
                   target.num <= unlockedMaxStage ||
                   allConstructsMastered;
@@ -840,7 +828,6 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
             studentId={student.id}
             moduleType="structure_clinic"
             sourceId={clinic.id}
-            isPreviewMode={isPreviewMode}
             onNotify={onNotify}
           />
         </div>
@@ -1230,7 +1217,6 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                                 itemLabel={`Chặng 1 · Kiểm định (${currentGateQuestion.construct_label_vi})`}
                                 studentId={student.id}
                                 studentName={student.name}
-                                isPreviewMode={isPreviewMode}
                                 compact
                                 contextSnapshot={{
                                   question_text: currentGateQuestion.prompt_vi,
@@ -1422,7 +1408,6 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                           itemLabel={`Chặng 2 · Lắp mảnh ghép #${idx + 1}`}
                           studentId={student.id}
                           studentName={student.name}
-                          isPreviewMode={isPreviewMode}
                           compact
                           contextSnapshot={{
                             question_text: `${item.prompt_before} [___] ${item.prompt_after}`,
@@ -1509,7 +1494,6 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                           itemLabel={`Chặng 2 · Sắp xếp câu #${idx + 1}`}
                           studentId={student.id}
                           studentName={student.name}
-                          isPreviewMode={isPreviewMode}
                           compact
                           contextSnapshot={{
                             question_text: item.instruction_vi,
@@ -1667,7 +1651,6 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                 itemLabel={`Chặng 3 · Câu bệnh #${idx + 1}`}
                 studentId={student.id}
                 studentName={student.name}
-                isPreviewMode={isPreviewMode}
                 compact
                 contextSnapshot={{
                   question_text: ef.marked_sentence || ef.wrong_sentence,
@@ -1741,7 +1724,6 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
                 itemLabel={`Chặng 4 · Câu #${idx + 1} (${promptObj.topic_label})`}
                 studentId={student.id}
                 studentName={student.name}
-                isPreviewMode={isPreviewMode}
                 compact
                 contextSnapshot={{
                   question_text: promptObj.context_vi,
@@ -1919,7 +1901,6 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
               ).map((row) => {
                 const isActive = stage === row.num;
                 const unlocked =
-                  isPreviewMode ||
                   row.num === 1 ||
                   row.num <= unlockedMaxStage ||
                   allConstructsMastered;

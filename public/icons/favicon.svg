@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="48" y1="36" x2="464" y2="476" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0f2942"/>
+      <stop offset="55%" stop-color="#1d4ed8"/>
+      <stop offset="100%" stop-color="#4338ca"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="120" y1="120" x2="392" y2="392" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#818cf8"/>
+    </linearGradient>
+  </defs>
+  <rect x="24" y="24" width="464" height="464" rx="112" fill="url(#bg)"/>
+  <rect x="38" y="38" width="436" height="436" rx="98" stroke="url(#accent)" stroke-opacity="0.35" stroke-width="6"/>
+  <!-- T letterform -->
+  <rect x="116" y="148" width="184" height="44" rx="18" fill="#ffffff"/>
+  <rect x="186" y="164" width="44" height="196" rx="18" fill="#ffffff"/>
+  <!-- 1-on-1 Coach accent badge -->
+  <rect x="316" y="148" width="80" height="212" rx="22" fill="#38bdf8" fill-opacity="0.22" stroke="#7dd3fc" stroke-width="8"/>
+  <path d="M336 218 L358 198 L358 318" stroke="#ffffff" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="356" cy="134" r="16" fill="#34d399"/>
+</svg>

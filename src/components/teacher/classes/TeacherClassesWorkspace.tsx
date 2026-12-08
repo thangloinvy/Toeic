@@ -27,6 +27,7 @@ import {
   TrackTargets,
   WorkspaceSnapshot,
   getClassColorOption,
+  isTestStudentAccount,
 } from '../../../types';
 import {
   buildClassRosterZaloMessage,
@@ -37,6 +38,7 @@ import { ConfirmModal } from '../../ui/ConfirmModal';
 import { Modal } from '../../ui/Modal';
 import { FilteredEmptyBanner } from '../layout/FilteredEmptyBanner';
 import { StudentTrackProfileModal } from './StudentTrackProfileModal';
+import { TestStudentControlCard } from './TestStudentControlCard';
 
 interface TeacherClassesWorkspaceProps {
   teacherId: string;
@@ -50,6 +52,7 @@ interface TeacherClassesWorkspaceProps {
   onClearFilters: () => void;
   onWorkspacePatch: (updater: (prev: WorkspaceSnapshot) => WorkspaceSnapshot) => void;
   onReloadWorkspace: () => Promise<void>;
+  onRefreshModules?: () => void;
   onJumpToStudentAnalytics: (studentId: string) => void;
   onOpenPendingForStudent?: (studentId: string) => void;
   onNotify: (msg: string, type?: 'success' | 'error' | 'info') => void;
@@ -78,6 +81,7 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
   onClearFilters,
   onWorkspacePatch,
   onReloadWorkspace,
+  onRefreshModules,
   onJumpToStudentAnalytics,
   onOpenPendingForStudent,
   onNotify,
@@ -136,7 +140,7 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
     useState<StudentRecord | null>(null);
 
   const realStudents = useMemo(
-    () => students.filter((s) => !s.is_demo_account),
+    () => students.filter((s) => !isTestStudentAccount(s)),
     [students]
   );
 
@@ -646,6 +650,16 @@ export const TeacherClassesWorkspace: React.FC<TeacherClassesWorkspaceProps> = (
           </button>
         </div>
       </div>
+
+      {/* Dedicated Test Student Control Card (1-Touch QA) */}
+      <TestStudentControlCard
+        teacherId={teacherId}
+        students={students}
+        onReloadWorkspace={onReloadWorkspace}
+        onRefreshModules={onRefreshModules}
+        onEditStudent={(stu) => setTrackProfileStudent(stu)}
+        onNotify={onNotify}
+      />
 
       {/* Classes Cards Grid */}
       {visibleClasses.length === 0 ? (

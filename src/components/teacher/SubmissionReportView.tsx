@@ -29,6 +29,7 @@ import {
   SubmissionAnswerRecord,
   SubmissionRecord,
   VocabCardRecord,
+  isTestStudentAccount,
 } from '../../types';
 import { formatScaledScoreLabel } from '../../utils/examScoringEngine';
 import { dataService } from '../../services/dataService';
@@ -593,8 +594,15 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
               {assignment.title}
             </h1>
             <div className="text-xs text-slate-500 flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5">
-              <span>
-                Học sinh: <strong className="text-slate-800">{student.name}</strong>
+              <span className="inline-flex items-center gap-1.5">
+                <span>
+                  Học sinh: <strong className="text-slate-800">{student.name}</strong>
+                </span>
+                {isTestStudentAccount(student) ? (
+                  <span className="px-1.5 py-0.5 rounded bg-violet-100 text-violet-800 border border-violet-300 text-[10px] font-extrabold tracking-wide">
+                    TEST
+                  </span>
+                ) : null}
               </span>
               {studentClassNames.length > 0 ? (
                 <>

@@ -9,6 +9,7 @@ import {
   TRACK_META,
   TrackTargets,
   getClassColorOption,
+  isTestStudentAccount,
 } from '../../../types';
 import { classTrackService } from '../../../services/modules/classTrackService';
 import { Modal } from '../../ui/Modal';
@@ -60,6 +61,7 @@ export const StudentTrackProfileModal: React.FC<StudentTrackProfileModalProps> =
 
   const [commLevel, setCommLevel] = useState('A2/B1');
   const [commGoal, setCommGoal] = useState('Phản xạ giao tiếp công sở');
+  const [isTestStudent, setIsTestStudent] = useState(false);
 
   const [saving, setSaving] = useState(false);
 
@@ -68,6 +70,7 @@ export const StudentTrackProfileModal: React.FC<StudentTrackProfileModalProps> =
     if (student) {
       setName(student.name);
       setPinCode(student.pin_code);
+      setIsTestStudent(isTestStudentAccount(student));
       const tracks =
         student.active_tracks && student.active_tracks.length > 0
           ? student.active_tracks
@@ -149,6 +152,7 @@ export const StudentTrackProfileModal: React.FC<StudentTrackProfileModalProps> =
       setThptTarget(8.5);
       setCommLevel('A2/B1');
       setCommGoal('Phản xạ giao tiếp công sở');
+      setIsTestStudent(false);
     }
   }, [open, student, classMembers]);
 
@@ -248,7 +252,9 @@ export const StudentTrackProfileModal: React.FC<StudentTrackProfileModalProps> =
         track_targets: trackTargets,
         baseline_scores: baselineScores,
         current_scores: currentScores,
-        is_demo_account: student?.is_demo_account ?? false,
+        is_demo_account: isTestStudent,
+        is_test_student: isTestStudent,
+        isTestStudent,
       });
 
       await classTrackService.setStudentClasses(saved.id, selectedClassIds);
@@ -312,6 +318,35 @@ export const StudentTrackProfileModal: React.FC<StudentTrackProfileModalProps> =
               required
             />
           </div>
+        </div>
+
+        {/* Test Student Flag Toggle */}
+        <div
+          className={`p-3 rounded-xl border transition-colors ${
+            isTestStudent
+              ? 'bg-violet-50 border-violet-300'
+              : 'bg-slate-50/80 border-slate-200'
+          }`}
+        >
+          <label className="flex items-start gap-2.5 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={isTestStudent}
+              onChange={(e) => setIsTestStudent(e.target.checked)}
+              className="mt-0.5 rounded border-slate-300 text-violet-600 focus:ring-violet-500"
+            />
+            <div className="space-y-1 text-xs">
+              <div className="flex flex-wrap items-center gap-1.5 font-bold text-slate-900">
+                <span className="px-1.5 py-0.5 rounded bg-violet-600 text-white text-[10px] font-extrabold">
+                  [TEST]
+                </span>
+                <span>Đánh dấu là Tài khoản Học sinh Test (isTestStudent)</span>
+              </div>
+              <p className="text-[11px] text-amber-900 leading-relaxed">
+                ⚠️ Chỉ bật cho tài khoản thử nghiệm riêng của Giáo viên. Học sinh Test mở được mọi đề không cần gán lớp, được loại khỏi thống kê lớp thật và có thể bị xóa sạch bài làm qua nút Reset.
+              </p>
+            </div>
+          </label>
         </div>
 
         {/* Classes membership */}

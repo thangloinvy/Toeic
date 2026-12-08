@@ -27,7 +27,6 @@ export interface LucianQuestionFeedbackButtonProps {
   studentName?: string | null;
   contextSnapshot?: QuestionIssueContextSnapshot;
   compact?: boolean;
-  isPreviewMode?: boolean;
   onSubmitted?: () => void;
 }
 
@@ -70,7 +69,6 @@ export const LucianQuestionFeedbackButton: React.FC<
   studentName,
   contextSnapshot,
   compact = false,
-  isPreviewMode = false,
   onSubmitted,
 }) => {
   const [open, setOpen] = useState(false);
@@ -115,9 +113,7 @@ export const LucianQuestionFeedbackButton: React.FC<
     try {
       await issueReportService.submitReport({
         studentId: studentId ?? null,
-        studentName:
-          studentName?.trim() ||
-          (isPreviewMode ? 'Giáo viên (Xem thử)' : 'Học sinh'),
+        studentName: studentName?.trim() || 'Học sinh',
         moduleType,
         containerId: containerId ?? null,
         containerTitle,

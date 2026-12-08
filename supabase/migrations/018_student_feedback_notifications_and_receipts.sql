@@ -1,5 +1,5 @@
 -- ============================================================================
--- Migration 017: Hệ thống Thông báo Nhận xét & Xác nhận Đã xem (Read Receipts 2 Chiều)
+-- Migration 018: Hệ thống Thông báo Nhận xét & Xác nhận Đã xem (Read Receipts 2 Chiều)
 -- Safe, idempotent, zero permission denied for anon PIN students & authenticated teachers.
 -- KHÔNG dùng biến hoặc CTE v_teacher_id.
 -- ============================================================================

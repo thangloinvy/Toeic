@@ -18,6 +18,7 @@ import type {
   SubmissionAnswerRecord,
   SubmissionRecord,
   ToeicPart,
+  VocabCardRecord,
 } from '../types';
 import { getErrorMasteryThreshold } from './errorMasteryConfig';
 
@@ -46,6 +47,7 @@ export interface StudentDiagnosticContextData {
   readingBooks?: readonly ReadingBookRecord[];
   readingSections?: readonly ReadingSectionRecord[];
   readingSubmissions?: readonly ReadingSubmissionRecord[];
+  vocabCards?: readonly VocabCardRecord[];
   classes?: readonly ClassRecord[];
   classMembers?: readonly ClassMemberRecord[];
   errorBankSummary?: StudentProgressSummary['error_bank_summary'];
@@ -99,6 +101,28 @@ export interface QuestionErrorDetailRow {
   timeSpentSeconds: number | null;
 }
 
+export interface VocabBidirectionalTelemetrySummary {
+  trackedCardsCount: number;
+  enToViCorrect: number;
+  enToViWrong: number;
+  enToViTotal: number;
+  enToViAccuracyPct: number | null;
+  viToEnCorrect: number;
+  viToEnWrong: number;
+  viToEnTotal: number;
+  viToEnAccuracyPct: number | null;
+  passiveActiveGapPct: number | null;
+  hasActiveRecallLag: boolean;
+  laggingActiveRecallWords: Array<{
+    cardId: string;
+    word: string;
+    enToViCorrect: number;
+    enToViWrong: number;
+    viToEnCorrect: number;
+    viToEnWrong: number;
+  }>;
+}
+
 export interface Layer3MasterySummary {
   totalTracked: number;
   pendingCount: number;
@@ -123,6 +147,7 @@ export interface Layer3MasterySummary {
     completedItems: number;
     totalItems: number;
   } | null;
+  vocabSrsTelemetry?: VocabBidirectionalTelemetrySummary | null;
 }
 
 export interface ScoreTrendPoint {
@@ -309,6 +334,91 @@ function resolveQuestionTextClean(eb: ErrorBankRecord, linkedQ?: QuestionRecord)
     .replace(/\[(?:mẹo|gợi ý|khuyến nghị|đề xuất)[^\]]*\]/gi, '')
     .trim();
   return stripUnrequestedCoachingText(safeQ);
+}
+
+/**
+ * Tổng hợp telemetry ôn tập từ vựng SRS theo 2 chiều:
+ * - en_to_vi: Nhận diện thụ động (Anh -> Việt)
+ * - vi_to_en: Truy xuất chủ động (Việt -> Anh)
+ */
+export function computeBidirectionalVocabTelemetry(
+  cards: readonly VocabCardRecord[]
+): VocabBidirectionalTelemetrySummary | null {
+  const approved = cards.filter((c) => (c.status ?? 'approved') === 'approved');
+  if (approved.length === 0) return null;
+
+  let enToViCorrect = 0;
+  let enToViWrong = 0;
+  let viToEnCorrect = 0;
+  let viToEnWrong = 0;
+  const laggingCandidates: Array<{
+    cardId: string;
+    word: string;
+    enToViCorrect: number;
+    enToViWrong: number;
+    viToEnCorrect: number;
+    viToEnWrong: number;
+    severity: number;
+  }> = [];
+
+  for (const c of approved) {
+    const eCor = Math.max(0, Number(c.en_to_vi_correct ?? 0) || 0);
+    const eWrg = Math.max(0, Number(c.en_to_vi_wrong ?? 0) || 0);
+    const vCor = Math.max(0, Number(c.vi_to_en_correct ?? 0) || 0);
+    const vWrg = Math.max(0, Number(c.vi_to_en_wrong ?? 0) || 0);
+
+    enToViCorrect += eCor;
+    enToViWrong += eWrg;
+    viToEnCorrect += vCor;
+    viToEnWrong += vWrg;
+
+    if (vWrg > 0 && (vWrg > vCor || (eCor >= 1 && vCor === 0))) {
+      laggingCandidates.push({
+        cardId: c.id,
+        word: c.word,
+        enToViCorrect: eCor,
+        enToViWrong: eWrg,
+        viToEnCorrect: vCor,
+        viToEnWrong: vWrg,
+        severity: vWrg * 2 + eCor - vCor,
+      });
+    }
+  }
+
+  const enToViTotal = enToViCorrect + enToViWrong;
+  const viToEnTotal = viToEnCorrect + viToEnWrong;
+  if (enToViTotal === 0 && viToEnTotal === 0) {
+    return null;
+  }
+
+  const enToViAccuracyPct =
+    enToViTotal > 0 ? round1((enToViCorrect / enToViTotal) * 100) : null;
+  const viToEnAccuracyPct =
+    viToEnTotal > 0 ? round1((viToEnCorrect / viToEnTotal) * 100) : null;
+  const passiveActiveGapPct =
+    enToViAccuracyPct !== null && viToEnAccuracyPct !== null
+      ? round1(enToViAccuracyPct - viToEnAccuracyPct)
+      : null;
+
+  const hasActiveRecallLag =
+    passiveActiveGapPct !== null && passiveActiveGapPct >= 15 && viToEnTotal >= 2;
+
+  laggingCandidates.sort((a, b) => b.severity - a.severity);
+
+  return {
+    trackedCardsCount: approved.length,
+    enToViCorrect,
+    enToViWrong,
+    enToViTotal,
+    enToViAccuracyPct,
+    viToEnCorrect,
+    viToEnWrong,
+    viToEnTotal,
+    viToEnAccuracyPct,
+    passiveActiveGapPct,
+    hasActiveRecallLag,
+    laggingActiveRecallWords: laggingCandidates.slice(0, 5).map(({ severity: _s, ...rest }) => rest),
+  };
 }
 
 /**
@@ -647,6 +757,11 @@ export function buildStudentFiveLayerDiagnosticReport(
         }
       : null;
 
+  const stuVocabCards = (contextData.vocabCards ?? []).filter((c) =>
+    belongsToStudent(c.student_id)
+  );
+  const vocabSrsTelemetry = computeBidirectionalVocabTelemetry(stuVocabCards);
+
   // --------------------------------------------------------------------------
   // LỚP 4: Nhịp độ, Tỷ lệ hoàn thành & Chuỗi điểm số (Cũ -> Mới)
   // --------------------------------------------------------------------------
@@ -828,6 +943,7 @@ export function buildStudentFiveLayerDiagnosticReport(
       recurrentCount,
       errorRedoSummary,
       listeningRedoSummary,
+      vocabSrsTelemetry,
     },
     layer4PaceAndTrend: {
       totalSubmissions: studentSubmissions.length,
@@ -942,6 +1058,30 @@ export function buildStudentFiveLayerDiagnosticReport(
     lines.push(
       `- Giao làm lại Nghe (Listening Redo): ${listeningRedoSummary.submittedTasks}/${listeningRedoSummary.totalTasks} gói đã nộp (${listeningRedoSummary.reviewedTasks} đã duyệt) | Số câu xong: ${listeningRedoSummary.completedItems}/${listeningRedoSummary.totalItems}`
     );
+  }
+  if (vocabSrsTelemetry) {
+    const enLabel =
+      vocabSrsTelemetry.enToViTotal > 0
+        ? `EN → VI (Nhận diện thụ động): ${vocabSrsTelemetry.enToViCorrect}/${vocabSrsTelemetry.enToViTotal} (${vocabSrsTelemetry.enToViAccuracyPct}%)`
+        : 'EN → VI (Nhận diện thụ động): chưa có lượt ôn';
+    const viLabel =
+      vocabSrsTelemetry.viToEnTotal > 0
+        ? `VI → EN (Truy xuất chủ động): ${vocabSrsTelemetry.viToEnCorrect}/${vocabSrsTelemetry.viToEnTotal} (${vocabSrsTelemetry.viToEnAccuracyPct}%)`
+        : 'VI → EN (Truy xuất chủ động): chưa có lượt ôn';
+    const gapLabel =
+      vocabSrsTelemetry.passiveActiveGapPct !== null
+        ? ` | Chênh lệch 2 chiều: ${vocabSrsTelemetry.passiveActiveGapPct >= 0 ? '+' : ''}${vocabSrsTelemetry.passiveActiveGapPct} điểm %`
+        : '';
+    lines.push(`- Ôn từ vựng SRS 2 chiều: ${enLabel} | ${viLabel}${gapLabel}`);
+    if (vocabSrsTelemetry.laggingActiveRecallWords.length > 0) {
+      const wordsStr = vocabSrsTelemetry.laggingActiveRecallWords
+        .map(
+          (w) =>
+            `${w.word} (VI→EN ${w.viToEnCorrect}/${w.viToEnCorrect + w.viToEnWrong}; EN→VI ${w.enToViCorrect}/${w.enToViCorrect + w.enToViWrong})`
+        )
+        .join(', ');
+      lines.push(`- Từ vựng truy xuất chủ động (VI → EN) thấp: ${wordsStr}`);
+    }
   }
 
   lines.push('');
@@ -1060,6 +1200,19 @@ export function buildStudentFiveLayerDiagnosticReport(
     ty_le_chinh_xac_pct: '',
     chi_tiet: `Resolved:${resolvedCount};Relapsed:${relapsedCount}`,
   });
+  if (vocabSrsTelemetry) {
+    rowsForExport.push({
+      lop_du_lieu: 'Lop_3_SRS_2_chieu',
+      hoc_sinh: student.name,
+      ky_nang: 'Vocab_SRS',
+      part: '',
+      nhan_loi: `EN->VI:${vocabSrsTelemetry.enToViAccuracyPct ?? ''}%|VI->EN:${vocabSrsTelemetry.viToEnAccuracyPct ?? ''}%|Gap:${vocabSrsTelemetry.passiveActiveGapPct ?? ''}`,
+      so_cau_sai: vocabSrsTelemetry.enToViWrong + vocabSrsTelemetry.viToEnWrong,
+      tong_lan_sai: vocabSrsTelemetry.viToEnWrong,
+      ty_le_chinh_xac_pct: vocabSrsTelemetry.viToEnAccuracyPct ?? '',
+      chi_tiet: `EN->VI ${vocabSrsTelemetry.enToViCorrect}/${vocabSrsTelemetry.enToViTotal} | VI->EN ${vocabSrsTelemetry.viToEnCorrect}/${vocabSrsTelemetry.viToEnTotal}`,
+    });
+  }
   for (const pt of scoreTrend) {
     rowsForExport.push({
       lop_du_lieu: 'Lop_4_Nhip_do_diem_so',

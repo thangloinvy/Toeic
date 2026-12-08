@@ -37,6 +37,7 @@ import {
   StudentRecord,
   TRACK_META,
   getClassColorOption,
+  isTestStudentAccount,
 } from '../../types';
 import { speedReadingService } from '../../services/modules/speedReadingService';
 import {
@@ -48,7 +49,7 @@ import {
 import { ConfirmModal } from '../ui/ConfirmModal';
 import { Modal } from '../ui/Modal';
 import { ClassroomProjectorModal } from './ClassroomProjectorModal';
-import { SpeedReadingPlayer } from './SpeedReadingPlayer';
+import { buildStudentHubLink } from '../../utils/routing';
 
 interface TeacherSpeedReadingTabProps {
   teacherId: string;
@@ -104,9 +105,8 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
 
-  // Active Projector / Preview Player / Delete state
+  // Active Projector / Delete state
   const [projectorTask, setProjectorTask] = useState<SpeedReadingTaskRecord | null>(null);
-  const [previewTask, setPreviewTask] = useState<SpeedReadingTaskRecord | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<SpeedReadingTaskRecord | null>(null);
 
   // Composer Modal state
@@ -157,7 +157,7 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
   }, [teacherId]);
 
   const realStudents = useMemo(
-    () => students.filter((s) => !s.is_demo_account),
+    () => students.filter((s) => !isTestStudentAccount(s)),
     [students]
   );
 
@@ -355,33 +355,6 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
 
   const activeClasses = classes.filter((c) => !c.is_archived);
 
-  if (previewTask) {
-    return (
-      <div className="space-y-4">
-        <div className="px-4 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-xs font-semibold text-amber-900 flex items-center justify-between">
-          <span>
-            Đang xem thử bài Đọc nhanh với tư cách Học sinh (Preview Zero-Write — không lưu vào DB)
-          </span>
-          <button
-            type="button"
-            onClick={() => setPreviewTask(null)}
-            className="underline font-bold"
-          >
-            Đóng xem thử
-          </button>
-        </div>
-        <SpeedReadingPlayer
-          task={previewTask}
-          studentId="preview-teacher"
-          pinCode=""
-          isPreviewMode={true}
-          onExit={() => setPreviewTask(null)}
-          onNotify={onNotify}
-        />
-      </div>
-    );
-  }
-
   return (
     <div className="space-y-5">
       {/* Header */}
@@ -529,11 +502,11 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={() => setPreviewTask(t)}
+                    onClick={() => window.open(buildStudentHubLink(), '_blank', 'noopener')}
                     className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-amber-50 text-amber-900 border border-amber-200 hover:bg-amber-100"
                   >
                     <Eye className="w-3.5 h-3.5" />
-                    <span>Xem thử</span>
+                    <span>Mở link Học sinh</span>
                   </button>
                 </div>
               </div>
@@ -933,7 +906,7 @@ export const TeacherSpeedReadingTab: React.FC<TeacherSpeedReadingTabProps> = ({
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-bold text-amber-900 flex items-center gap-1.5">
                       <Target className="w-3.5 h-3.5" />
-                      Câu Scan {sIdx + 1} → Đang chọn: Câu [{sc.target_sentence_index + 1}]
+                      Câu Scan {sIdx + 1} → Đang chọn: Câu [{(sc.target_sentence_index ?? 0) + 1}]
                     </span>
                     <div className="flex items-center gap-2">
                       <label className="text-[11px] flex items-center gap-1">

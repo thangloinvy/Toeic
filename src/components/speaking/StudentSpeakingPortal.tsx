@@ -5,7 +5,6 @@ import {
   CheckCircle2,
   Clock,
   ExternalLink,
-  Eye,
   Mic,
   Pause,
   Play,
@@ -37,7 +36,6 @@ import { LucianQuestionFeedbackButton, LucianSentenceFocus } from '../ui/lucian'
 interface StudentSpeakingPortalProps {
   student: { id: string; name: string };
   pin: string;
-  isPreviewMode?: boolean;
   onNotify?: (msg: string, type?: 'success' | 'info' | 'error') => void;
 }
 
@@ -46,7 +44,6 @@ const FLUENCY_432_ROUNDS = [240, 180, 120] as const;
 export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
   student,
   pin,
-  isPreviewMode = false,
   onNotify,
 }) => {
   const [hub, setHub] = useState<StudentSpeakingHubPayload | null>(null);
@@ -84,7 +81,6 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
     setLoading(true);
     try {
       const payload = await speakingService.getStudentSpeakingHub(pin, {
-        isPreview: isPreviewMode,
         studentId: student.id,
       });
       setHub(payload);
@@ -98,7 +94,7 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
     } finally {
       setLoading(false);
     }
-  }, [pin, isPreviewMode, student.id, onNotify]);
+  }, [pin, student.id, onNotify]);
 
   useEffect(() => {
     void loadHub();
@@ -177,21 +173,18 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
     }
     setSubmitting(true);
     try {
-      const updated = await speakingService.submitStudentSpeakingLink(
-        {
-          pinCode: pin,
-          taskId: activeTask.id,
-          studentId: student.id,
-          recordingUrl: recordingUrl.trim(),
-          sourceType: detectSpeakingSourceType(recordingUrl),
-          externalScorePct: externalScore.trim()
-            ? Number(externalScore)
-            : null,
-          resultScreenshotUrl: screenshotUrl.trim() || null,
-          studentNote: studentNote.trim() || null,
-        },
-        { isPreview: isPreviewMode }
-      );
+      const updated = await speakingService.submitStudentSpeakingLink({
+        pinCode: pin,
+        taskId: activeTask.id,
+        studentId: student.id,
+        recordingUrl: recordingUrl.trim(),
+        sourceType: detectSpeakingSourceType(recordingUrl),
+        externalScorePct: externalScore.trim()
+          ? Number(externalScore)
+          : null,
+        resultScreenshotUrl: screenshotUrl.trim() || null,
+        studentNote: studentNote.trim() || null,
+      });
       setHub((prev) =>
         prev
           ? {
@@ -213,9 +206,7 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
       setRecordingUrl('');
       setStudentNote('');
       onNotify?.(
-        isPreviewMode
-          ? 'Chế độ Xem thử: Đã mô phỏng nộp link Speaking (không lưu vào CSDL).'
-          : 'Đã nộp bài Speaking thành công! Giáo viên sẽ nghe và gắn nhận xét theo từng giây.',
+        'Đã nộp bài Speaking thành công! Giáo viên sẽ nghe và gắn nhận xét theo từng giây.',
         'success'
       );
     } catch (err) {
@@ -255,11 +246,6 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
             <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
               {SPEAKING_TASK_MODE_LABELS[activeTask.task_mode]}
             </span>
-            {isPreviewMode ? (
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[11px] font-bold">
-                <Eye className="w-3 h-3" /> Xem thử (Không lưu CSDL)
-              </span>
-            ) : null}
           </div>
         </div>
 
@@ -278,7 +264,6 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
                 itemLabel={`Speaking · ${activeTask.title}`}
                 studentId={student.id}
                 studentName={student.name}
-                isPreviewMode={isPreviewMode}
                 compact
                 contextSnapshot={{
                   question_text:
@@ -799,7 +784,6 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
                     studentId={student.id}
                     moduleType="speaking"
                     sourceId={sub.id}
-                    isPreviewMode={isPreviewMode}
                     onNotify={onNotify}
                   />
                 </div>
@@ -827,11 +811,6 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
             </p>
           </div>
         </div>
-        {isPreviewMode ? (
-          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 text-xs font-bold">
-            <Eye className="w-3.5 h-3.5" /> Chế độ Xem thử (Không lưu CSDL)
-          </span>
-        ) : null}
       </div>
 
       {loading ? (

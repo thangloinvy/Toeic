@@ -9,7 +9,7 @@ import type {
 export interface Part6NonTargetBlank {
   question_id: string | null;
   question_number: number;
-  correct_option: string;
+  correct_option?: string;
   filled_text: string;
 }
 
@@ -65,10 +65,10 @@ export interface TargetedRedoItemPayload {
   non_target_blanks: Part6NonTargetBlank[];
   question_text: string;
   options: Record<string, string>;
-  correct_option: string;
+  correct_option?: string;
   accepted_answers?: string[];
   original_wrong_option: string | null;
-  explanation: string;
+  explanation?: string;
   evidence_sentence: string | null;
   can_shuffle: boolean;
   shuffle_lock_reason: string | null;
@@ -83,6 +83,7 @@ export interface TargetedRedoStudentAnswerEntry {
   evidence_quote?: string | null;
   is_correct: boolean;
   display_to_original?: Partial<Record<AnswerOption, AnswerOption>>;
+  option_mapping?: Partial<Record<AnswerOption, AnswerOption>>;
   shuffled_entries?: ShuffledOptionEntry[];
 }
 

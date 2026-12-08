@@ -9,6 +9,7 @@ import {
   clearSupabaseConfig,
   getSupabaseConfig,
   hasSupabaseEnvConfig,
+  isLiveSupabaseMode,
   isSupabaseConfigured,
   saveSupabaseConfig,
 } from '../../services/supabaseClient';
@@ -134,12 +135,12 @@ export const SupabaseSettingsModal: React.FC<SupabaseSettingsModalProps> = ({
           <div className="space-y-4">
             <div
               className={`p-3.5 rounded-xl border text-xs flex items-start gap-2.5 ${
-                isSupabaseConfigured()
+                isLiveSupabaseMode()
                   ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
                   : 'bg-blue-50 border-blue-200 text-blue-900'
               }`}
             >
-              {isSupabaseConfigured() ? (
+              {isLiveSupabaseMode() ? (
                 <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
               ) : (
                 <Database className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
@@ -147,12 +148,12 @@ export const SupabaseSettingsModal: React.FC<SupabaseSettingsModalProps> = ({
               <div>
                 <div className="font-semibold">
                   Trạng thái:{' '}
-                  {isSupabaseConfigured()
+                  {isLiveSupabaseMode()
                     ? 'Đang kết nối Supabase Live'
                     : 'Đang chạy Demo cục bộ (Local Sandbox)'}
                 </div>
                 <p className="mt-0.5 opacity-90">
-                  {isSupabaseConfigured()
+                  {isLiveSupabaseMode()
                     ? 'Dữ liệu Auth, bài nộp học sinh và Kho Câu yếu đồng bộ trực tiếp với PostgreSQL trên Supabase.'
                     : 'Toàn bộ bảng Supabase đang được mô phỏng đầy đủ trên trình duyệt.'}
                 </p>

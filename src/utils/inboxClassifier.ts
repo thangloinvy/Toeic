@@ -17,6 +17,7 @@ import type {
   WritingSubmissionRecord,
   WritingTaskRecord,
 } from '../types';
+import { isManualReadingGradingMode, isTestStudentAccount } from '../types';
 import type { ReviewableInboxModule } from '../services/modules/inboxReviewService';
 import { getReviewStorageKey } from '../services/modules/inboxReviewService';
 import { formatScaledScoreLabel } from './examScoringEngine';
@@ -62,6 +63,7 @@ export interface UnifiedInboxItem {
   studentId: string;
   studentName: string;
   isDemoStudent: boolean;
+  isTestStudent: boolean;
   classIds: string[];
   classNames: string[];
   track: string;
@@ -266,9 +268,11 @@ export function buildUnifiedInboxItems(
     const stu = studentMap.get(studentId);
     if (!stu) return null;
     const classes = studentClassMap.get(studentId) ?? [];
+    const testStuFlag = isTestStudentAccount(stu);
     return {
       student: stu,
-      isDemoStudent: Boolean(stu.is_demo_account),
+      isDemoStudent: testStuFlag,
+      isTestStudent: testStuFlag,
       classIds: classes.map((c) => c.id),
       classNames: classes.map((c) => c.name),
     };
@@ -409,6 +413,7 @@ export function buildUnifiedInboxItems(
       studentId: meta.student.id,
       studentName: meta.student.name,
       isDemoStudent: meta.isDemoStudent,
+      isTestStudent: meta.isTestStudent,
       classIds: meta.classIds,
       classNames: meta.classNames,
       track: a?.track ?? 'toeic',
@@ -451,7 +456,7 @@ export function buildUnifiedInboxItems(
 
     const openEndedActs = sectionActs.filter(
       (a) =>
-        a.grading_mode === 'teacher_review' ||
+        isManualReadingGradingMode(a.grading_mode) ||
         a.activity_type === 'short_answer' ||
         a.activity_type === 'writing_project'
     );
@@ -462,7 +467,8 @@ export function buildUnifiedInboxItems(
       reviewState = 'waiting_student_redo';
     } else if (
       audit.state === 'ungraded_open' ||
-      audit.state === 'partially_graded'
+      audit.state === 'partially_graded' ||
+      (rsub.status === 'submitted' && rsub.grading_status === 'pending_review')
     ) {
       reviewState = 'needs_manual_grading';
     } else if (audit.state === 'unreviewed_section') {
@@ -472,13 +478,17 @@ export function buildUnifiedInboxItems(
     }
 
     const missingLabel =
-      audit.ungradedPartTitles.length > 0
-        ? audit.state === 'partially_graded'
-          ? `Chấm dở · Còn ${audit.ungradedOpenCount} phần: ${audit.ungradedPartTitles.join(', ')}`
-          : `Chờ chấm: ${audit.ungradedPartTitles.join(', ')}`
-        : audit.state === 'unreviewed_section'
-          ? 'Mục mới làm · Chờ GV kiểm tra'
-          : null;
+      reviewState === 'needs_manual_grading' && audit.state !== 'partially_graded'
+        ? audit.ungradedPartTitles.length > 0
+          ? `Chờ chấm tự luận: ${audit.ungradedPartTitles.join(', ')}`
+          : 'Chờ chấm tự luận'
+        : audit.ungradedPartTitles.length > 0
+          ? audit.state === 'partially_graded'
+            ? `Chấm dở · Còn ${audit.ungradedOpenCount} phần: ${audit.ungradedPartTitles.join(', ')}`
+            : `Chờ chấm: ${audit.ungradedPartTitles.join(', ')}`
+          : audit.state === 'unreviewed_section'
+            ? 'Mục mới làm · Chờ GV kiểm tra'
+            : null;
 
     const fallbackSection: ReadingSectionRecord = sec ?? {
       id: rsub.section_id,
@@ -500,6 +510,7 @@ export function buildUnifiedInboxItems(
       studentId: meta.student.id,
       studentName: meta.student.name,
       isDemoStudent: meta.isDemoStudent,
+      isTestStudent: meta.isTestStudent,
       classIds: meta.classIds,
       classNames: meta.classNames,
       track: 'general',
@@ -569,6 +580,7 @@ export function buildUnifiedInboxItems(
       studentId: meta.student.id,
       studentName: meta.student.name,
       isDemoStudent: meta.isDemoStudent,
+      isTestStudent: meta.isTestStudent,
       classIds: meta.classIds,
       classNames: meta.classNames,
       track: task.track,
@@ -633,6 +645,7 @@ export function buildUnifiedInboxItems(
       studentId: meta.student.id,
       studentName: meta.student.name,
       isDemoStudent: meta.isDemoStudent,
+      isTestStudent: meta.isTestStudent,
       classIds: meta.classIds,
       classNames: meta.classNames,
       track: clinic.track,
@@ -688,6 +701,7 @@ export function buildUnifiedInboxItems(
       studentId: meta.student.id,
       studentName: meta.student.name,
       isDemoStudent: meta.isDemoStudent,
+      isTestStudent: meta.isTestStudent,
       classIds: meta.classIds,
       classNames: meta.classNames,
       track: task.track,
@@ -746,6 +760,7 @@ export function buildUnifiedInboxItems(
       studentId: meta.student.id,
       studentName: meta.student.name,
       isDemoStudent: meta.isDemoStudent,
+      isTestStudent: meta.isTestStudent,
       classIds: meta.classIds,
       classNames: meta.classNames,
       track: lr.task.track || 'toeic',
@@ -793,6 +808,7 @@ export function buildUnifiedInboxItems(
       studentId: meta.student.id,
       studentName: meta.student.name,
       isDemoStudent: meta.isDemoStudent,
+      isTestStudent: meta.isTestStudent,
       classIds: meta.classIds,
       classNames: meta.classNames,
       track: er.track || 'toeic',
@@ -832,6 +848,7 @@ export function buildUnifiedInboxItems(
       studentId: meta.student.id,
       studentName: meta.student.name,
       isDemoStudent: meta.isDemoStudent,
+      isTestStudent: meta.isTestStudent,
       classIds: meta.classIds,
       classNames: meta.classNames,
       track: task?.track ?? 'general',

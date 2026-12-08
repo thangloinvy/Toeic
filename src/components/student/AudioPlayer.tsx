@@ -6,6 +6,8 @@ interface AudioPlayerProps {
   replayCount: number;
   maxReplays?: number | null;
   onIncrementReplay: () => void;
+  /** Thông báo ngay khi audio hiện tại (N) đã sẵn sàng phát để hàng đợi tải trước N+1/N+2 */
+  onAudioReady?: (audioUrl: string) => void;
   /** Chế độ xem lại sau khi đã nộp bài: mở khóa tua/nghe lại không giới hạn */
   reviewMode?: boolean;
 }
@@ -17,14 +19,24 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
   replayCount,
   maxReplays = null,
   onIncrementReplay,
+  onAudioReady,
   reviewMode = false,
 }) => {
   const isTts = audioUrl.startsWith('tts://');
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const readyNotifiedUrlRef = useRef<string | null>(null);
+  const onAudioReadyRef = useRef(onAudioReady);
+  onAudioReadyRef.current = onAudioReady;
   const [playStatus, setPlayStatus] = useState<PlayStatus>('idle');
   const [hasStartedOnce, setHasStartedOnce] = useState(false);
   const [progress, setProgress] = useState(0);
   const timerRef = useRef<number | null>(null);
+
+  const notifyReadyOnce = (url: string) => {
+    if (readyNotifiedUrlRef.current === url) return;
+    readyNotifiedUrlRef.current = url;
+    onAudioReadyRef.current?.(url);
+  };
 
   const hasLimit = typeof maxReplays === 'number' && maxReplays >= 0;
   const remainingReplays = hasLimit ? Math.max(0, maxReplays - replayCount) : null;
@@ -54,6 +66,11 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
     if (audioRef.current) {
       audioRef.current.pause();
       audioRef.current.currentTime = 0;
+      if (!reviewMode && (isTts || audioRef.current.readyState >= 2)) {
+        notifyReadyOnce(audioUrl);
+      }
+    } else if (!reviewMode && isTts) {
+      notifyReadyOnce(audioUrl);
     }
     return () => {
       if (timerRef.current) window.clearInterval(timerRef.current);
@@ -61,7 +78,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
         window.speechSynthesis.cancel();
       }
     };
-  }, [audioUrl]);
+  }, [audioUrl, isTts, reviewMode]);
 
   const stopTtsTimer = (nextStatus: PlayStatus) => {
     if (timerRef.current) {
@@ -237,7 +254,12 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
         {!isTts ? (
           <audio
             ref={audioRef}
+            preload="auto"
             src={audioUrl}
+            onLoadedData={() => notifyReadyOnce(audioUrl)}
+            onCanPlay={() => notifyReadyOnce(audioUrl)}
+            onCanPlayThrough={() => notifyReadyOnce(audioUrl)}
+            onError={() => notifyReadyOnce(audioUrl)}
             onTimeUpdate={() => {
               const el = audioRef.current;
               if (!el || !el.duration) return;

@@ -1,5 +1,5 @@
 -- ============================================================================
--- Migration 016: Giao Làm Lại Câu Yếu Chọn Lọc (Giữ Ngữ Cảnh Chung + Xáo Trộn A-D)
+-- Migration 017: Giao Làm Lại Câu Yếu Chọn Lọc (Giữ Ngữ Cảnh Chung + Xáo Trộn A-D)
 -- Safe, idempotent, zero permission denied for anon PIN students & teachers.
 -- KHÔNG dùng biến hoặc CTE v_teacher_id.
 -- ============================================================================

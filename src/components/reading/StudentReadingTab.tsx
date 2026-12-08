@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { dataService } from '../../services/dataService';
 import {
+  isManualReadingGradingMode,
   READING_CATEGORY_LABELS,
   ReadingSectionCategory,
   ReadingSectionRecord,
@@ -30,11 +31,9 @@ import {
   StudentFeedbackNotificationRecord,
   StudentReadingBookDetailPayload,
   StudentReadingBookSummary,
-  StudentRecord,
   VocabCardRecord,
   WritingProjectStudentResponse,
 } from '../../types';
-import { evaluateReadingSection } from '../../utils/readingEngine';
 import {
   getActivityGeneralNote,
   getQuestionFeedback,
@@ -46,7 +45,7 @@ import {
   extractReadingFeedbackPreview,
 } from '../../services/modules/feedbackReceiptService';
 import { FeedbackReadTracker } from '../student/FeedbackReadTracker';
-import { QuickAddVocabDraft, QuickAddVocabModal } from '../vocab/QuickAddVocabModal';
+import { QuickAddVocabDraft } from '../vocab/QuickAddVocabModal';
 import { StudentAddSharedVocabModal } from '../vocab/StudentAddSharedVocabModal';
 import { ReadingActivityRenderer } from './ReadingActivityRenderer';
 import {
@@ -59,7 +58,6 @@ import {
 interface StudentReadingTabProps {
   student: { id: string; name: string };
   pin: string;
-  isPreviewMode?: boolean;
   initialBookId?: string | null;
   initialSectionId?: string | null;
   focusFeedbackToken?: number;
@@ -82,13 +80,12 @@ const CATEGORY_ORDER: ReadingSectionCategory[] = [
 export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
   student,
   pin,
-  isPreviewMode = false,
   initialBookId = null,
   initialSectionId = null,
   focusFeedbackToken = 0,
   feedbackNotifications = [],
   onFeedbackReceiptUpdated,
-  vocabCards,
+  vocabCards: _vocabCards,
   onVocabCardSaved,
   onNotify,
 }) => {
@@ -106,10 +103,6 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
     Record<string, Record<string, ReadingStudentActivityAnswer>>
   >({});
   const [retryingSections, setRetryingSections] = useState<Record<string, boolean>>({});
-  const [previewSubsBySec, setPreviewSubsBySec] = useState<
-    Record<string, ReadingSubmissionRecord>
-  >({});
-  const [showPreviewAnswers, setShowPreviewAnswers] = useState(false);
 
   const [savingDraft, setSavingDraft] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -118,7 +111,6 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
   const [lastAutoSavedAt, setLastAutoSavedAt] = useState<string | null>(null);
 
   // Highlight-to-Add Vocab & Evidence Snippets (#220)
-  const [quickVocabDraft, setQuickVocabDraft] = useState<QuickAddVocabDraft | null>(null);
   const [studentProposeDraft, setStudentProposeDraft] =
     useState<QuickAddVocabDraft | null>(null);
   const [evidenceSnippets, setEvidenceSnippets] = useState<string[]>([]);
@@ -170,10 +162,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
   const loadBooks = useCallback(async () => {
     setLoadingBooks(true);
     try {
-      const list = await dataService.getStudentReadingBooks(pin, {
-        isPreview: isPreviewMode,
-        studentId: student.id,
-      });
+      const list = await dataService.getStudentReadingBooks(pin);
       setBooks(list);
     } catch (err) {
       onNotify?.(
@@ -183,7 +172,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
     } finally {
       setLoadingBooks(false);
     }
-  }, [pin, isPreviewMode, student.id, onNotify]);
+  }, [pin, onNotify]);
 
   useEffect(() => {
     void loadBooks();
@@ -193,10 +182,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
     async (bookId: string, preserveActiveSec = false) => {
       setLoadingDetail(true);
       try {
-        const detail = await dataService.getReadingBookDetail(pin, bookId, {
-          isPreview: isPreviewMode,
-          studentId: student.id,
-        });
+        const detail = await dataService.getReadingBookDetail(pin, bookId);
         setBookDetail(detail);
 
         const initialDrafts: Record<
@@ -218,13 +204,13 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
               )
             : undefined;
           const firstUnlocked =
-            detail.sections.find((s) => s.is_unlocked || isPreviewMode) ??
+            detail.sections.find((s) => s.is_unlocked) ??
             detail.sections[0];
           const subBySec = new Map(detail.submissions.map((s) => [s.section_id, s]));
           // Ưu tiên hàng đầu: mở mục giáo viên yêu cầu sửa lại (Redo)
           const firstRedo = detail.sections.find(
             (s) =>
-              (s.is_unlocked || isPreviewMode) &&
+              s.is_unlocked &&
               isSubmissionRedoPendingForStudent(subBySec.get(s.id))
           );
           // Nếu không có Redo, mở mục đầu tiên chưa nộp
@@ -234,7 +220,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
               .map((s) => s.section_id)
           );
           const firstTodo = detail.sections.find(
-            (s) => (s.is_unlocked || isPreviewMode) && !submittedIds.has(s.id)
+            (s) => s.is_unlocked && !submittedIds.has(s.id)
           );
           setActiveSectionId(
             (matchedDeepSec ?? firstRedo ?? firstTodo ?? firstUnlocked)?.id ?? null
@@ -250,7 +236,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
         setLoadingDetail(false);
       }
     },
-    [pin, isPreviewMode, student.id, initialSectionId, onNotify]
+    [pin, initialSectionId, onNotify]
   );
 
   useEffect(() => {
@@ -308,17 +294,11 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
 
   const submissionBySecId = useMemo(() => {
     const map = new Map<string, ReadingSubmissionRecord>();
-    if (isPreviewMode) {
-      for (const [secId, sub] of Object.entries(previewSubsBySec)) {
-        map.set(secId, sub);
-      }
-      return map;
-    }
     for (const sub of bookDetail?.submissions ?? []) {
       map.set(sub.section_id, sub);
     }
     return map;
-  }, [bookDetail?.submissions, isPreviewMode, previewSubsBySec]);
+  }, [bookDetail?.submissions]);
 
   const activeSection: ReadingSectionRecord | undefined = useMemo(
     () => bookDetail?.sections.find((s) => s.id === activeSectionId),
@@ -421,20 +401,6 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
       return;
     }
 
-    if (isPreviewMode) {
-      setPreviewSubsBySec((prev) => ({
-        ...prev,
-        [activeSectionId]: {
-          ...activeSub,
-          answers: nextAnswers,
-          status: 'submitted',
-          updated_at: new Date().toISOString(),
-        },
-      }));
-      onNotify?.('Đã mô phỏng gửi lại câu viết lại (Xem thử — không lưu CSDL).');
-      return;
-    }
-
     setSubmittingRedo(true);
     try {
       await dataService.saveStudentReadingSection({
@@ -477,52 +443,46 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
       [activeSectionId]: nextSecAnswers,
     }));
 
-    // Auto-save nháp ngầm sau 900ms (không ghi DB khi ở Preview Mode)
-    if (!isPreviewMode) {
-      if (autoSaveTimerRef.current) {
-        window.clearTimeout(autoSaveTimerRef.current);
-      }
-      autoSaveTimerRef.current = window.setTimeout(() => {
-        void dataService
-          .saveStudentReadingSection({
-            pin,
-            bookId: activeBookId,
-            sectionId: activeSectionId,
-            answers: nextSecAnswers,
-            status: 'in_progress',
-            timeSpentSeconds: sectionElapsedRef.current[activeSectionId] ?? 0,
-          })
-          .then((saved) => {
-            setBookDetail((prev) => {
-              if (!prev) return prev;
-              const exists = prev.submissions.some((s) => s.section_id === saved.section_id);
-              return {
-                ...prev,
-                submissions: exists
-                  ? prev.submissions.map((s) =>
-                      s.section_id === saved.section_id ? saved : s
-                    )
-                  : [...prev.submissions, saved],
-              };
-            });
-            setLastAutoSavedAt(
-              new Date().toLocaleTimeString('vi-VN', {
-                hour: '2-digit',
-                minute: '2-digit',
-              })
-            );
-          })
-          .catch(() => undefined);
-      }, 900);
+    // Auto-save nháp ngầm sau 900ms
+    if (autoSaveTimerRef.current) {
+      window.clearTimeout(autoSaveTimerRef.current);
     }
+    autoSaveTimerRef.current = window.setTimeout(() => {
+      void dataService
+        .saveStudentReadingSection({
+          pin,
+          bookId: activeBookId,
+          sectionId: activeSectionId,
+          answers: nextSecAnswers,
+          status: 'in_progress',
+          timeSpentSeconds: sectionElapsedRef.current[activeSectionId] ?? 0,
+        })
+        .then((saved) => {
+          setBookDetail((prev) => {
+            if (!prev) return prev;
+            const exists = prev.submissions.some((s) => s.section_id === saved.section_id);
+            return {
+              ...prev,
+              submissions: exists
+                ? prev.submissions.map((s) =>
+                    s.section_id === saved.section_id ? saved : s
+                  )
+                : [...prev.submissions, saved],
+            };
+          });
+          setLastAutoSavedAt(
+            new Date().toLocaleTimeString('vi-VN', {
+              hour: '2-digit',
+              minute: '2-digit',
+            })
+          );
+        })
+        .catch(() => undefined);
+    }, 900);
   };
 
   const handleSaveDraftManual = async () => {
     if (!activeBookId || !activeSectionId) return;
-    if (isPreviewMode) {
-      onNotify?.('Chế độ Xem thử: Nháp chỉ lưu tạm trên RAM, không ghi vào CSDL.', 'info');
-      return;
-    }
     setSavingDraft(true);
     try {
       const saved = await dataService.saveStudentReadingSection({
@@ -562,32 +522,6 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
       window.clearTimeout(autoSaveTimerRef.current);
     }
 
-    if (isPreviewMode) {
-      const evalRes = evaluateReadingSection(activeActivities, currentSectionAnswers);
-      const fakeSub: ReadingSubmissionRecord = {
-        id: `preview-${activeSectionId}`,
-        student_id: student.id,
-        book_id: activeBookId,
-        section_id: activeSectionId,
-        answers: currentSectionAnswers,
-        auto_score: evalRes.autoScore,
-        auto_total: evalRes.autoTotal,
-        status: 'submitted',
-        time_spent_seconds: sectionElapsedRef.current[activeSectionId] ?? 0,
-        teacher_feedback: null,
-        teacher_item_notes: {},
-        submitted_at: new Date().toISOString(),
-        reviewed_at: null,
-        updated_at: new Date().toISOString(),
-      };
-      setPreviewSubsBySec((prev) => ({ ...prev, [activeSectionId]: fakeSub }));
-      setRetryingSections((prev) => ({ ...prev, [activeSectionId]: false }));
-      setShowAllExplanations(false);
-      setExpandedActivityExplanations({});
-      onNotify?.('Đã chấm thử mục này (In-memory Preview — không lưu DB)!');
-      return;
-    }
-
     setSubmitting(true);
     try {
       await dataService.saveStudentReadingSection({
@@ -615,39 +549,6 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
     }
   };
 
-  const handleSaveQuickVocab = async (payload: {
-    id?: string;
-    student_id: string;
-    word: string;
-    part_of_speech: string;
-    common_trap_meaning: string;
-    toeic_meaning: string;
-    example_sentence: string;
-    source_label: string;
-    cohort: 'recent' | 'older';
-    next_review_at: string;
-    mastery_level: number;
-  }) => {
-    if (isPreviewMode) {
-      const teacher = await dataService.getCurrentTeacher();
-      const saved = await dataService.upsertVocabCard(teacher?.id ?? 'demo-teacher', payload);
-      onVocabCardSaved?.(saved);
-      onNotify?.(`Đã lưu từ "${saved.word}" vào kho SRS học sinh!`);
-      return;
-    }
-    const saved = await dataService.addStudentVocabByPin({
-      pin,
-      word: payload.word,
-      toeicMeaning: payload.toeic_meaning,
-      commonTrapMeaning: payload.common_trap_meaning,
-      partOfSpeech: payload.part_of_speech,
-      exampleSentence: payload.example_sentence,
-      sourceLabel: payload.source_label || `Ellis Island • ${activeSection?.title ?? 'Reading'}`,
-    });
-    onVocabCardSaved?.(saved);
-    onNotify?.(`Đã thêm "${saved.word}" vào bộ Flashcard SRS của em!`);
-  };
-
   const groupedSections = useMemo(() => {
     if (!bookDetail) return [];
     return CATEGORY_ORDER.map((cat) => ({
@@ -662,12 +563,12 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
     const idx = bookDetail.sections.findIndex((s) => s.id === activeSection.id);
     if (idx < 0) return null;
     for (let i = idx + 1; i < bookDetail.sections.length; i++) {
-      if (bookDetail.sections[i].is_unlocked || isPreviewMode) {
+      if (bookDetail.sections[i].is_unlocked) {
         return bookDetail.sections[i];
       }
     }
     return null;
-  }, [bookDetail, activeSection, isPreviewMode]);
+  }, [bookDetail, activeSection]);
 
   // ==========================================================================
   // VIEW 1: BOOKSHELF LIST
@@ -812,16 +713,6 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
     (s) => s.status === 'submitted' || s.status === 'reviewed'
   ).length;
 
-  const studentForModal: StudentRecord = {
-    id: student.id,
-    name: student.name,
-    pin_code: pin,
-    current_listening: 300,
-    current_reading: 200,
-    target_score: 600,
-    created_at: '',
-  };
-
   return (
     <div className="space-y-4">
       {/* #415 Dynamic Breadcrumb */}
@@ -876,21 +767,6 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
             </div>
           </div>
         </div>
-
-        {isPreviewMode ? (
-          <button
-            type="button"
-            onClick={() => setShowPreviewAnswers((v) => !v)}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
-              showPreviewAnswers
-                ? 'bg-emerald-600 text-white border-emerald-700'
-                : 'bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100'
-            }`}
-          >
-            <Eye className="w-3.5 h-3.5" />
-            <span>{showPreviewAnswers ? 'Đang hiện đáp án mẫu' : 'Hiện đáp án mẫu (Preview)'}</span>
-          </button>
-        ) : null}
       </div>
 
       {/* 2-Column Reader Layout */}
@@ -906,7 +782,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
               {group.sections.map((sec) => {
                 const sub = submissionBySecId.get(sec.id);
                 const active = sec.id === activeSectionId;
-                const locked = !sec.is_unlocked && !isPreviewMode;
+                const locked = !sec.is_unlocked;
 
                 return (
                   <button
@@ -1007,12 +883,18 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                         className={`px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 tabular-nums ${
                           active
                             ? 'bg-white/20 text-white'
-                            : 'bg-blue-50 text-blue-700'
+                            : sub.grading_status === 'pending_review'
+                              ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                              : 'bg-blue-50 text-blue-700'
                         }`}
                       >
-                        {sub.auto_total > 0
-                          ? `Đã nộp · ${sub.auto_score}/${sub.auto_total}`
-                          : 'Đã nộp'}
+                        {sub.grading_status === 'pending_review'
+                          ? sub.auto_total > 0
+                            ? `${sub.auto_score}/${sub.auto_total} · Chờ chấm`
+                            : 'Chờ GV chấm'
+                          : sub.auto_total > 0
+                            ? `Đã nộp · ${sub.auto_score}/${sub.auto_total}`
+                            : 'Đã nộp'}
                       </span>
                     ) : sub?.status === 'in_progress' ? (
                       <span
@@ -1055,25 +937,27 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                         Điểm tự động: {activeSub.auto_score}/{activeSub.auto_total}
                       </span>
                     ) : null}
-                    {activeActivities.some((a) => a.grading_mode === 'teacher_review') ? (
+                    {activeActivities.some((a) => isManualReadingGradingMode(a.grading_mode)) ? (
                       <span
                         className={`px-3 py-1 rounded-full text-xs font-bold border ${
                           isActiveRedoPending
                             ? 'bg-amber-100 border-amber-300 text-amber-950'
                             : isActiveRedoResubmitted
                               ? 'bg-indigo-50 border-indigo-200 text-indigo-800'
-                              : activeSub.status === 'reviewed'
+                              : activeSub.status === 'reviewed' ||
+                                  activeSub.grading_status === 'teacher_graded'
                                 ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
-                                : 'bg-amber-50 border-amber-300 text-amber-800'
+                                : 'bg-amber-50 border-amber-300 text-amber-900'
                         }`}
                       >
                         {isActiveRedoPending
                           ? '↺ Thầy/Cô nhắc em gõ lại câu cần sửa'
                           : isActiveRedoResubmitted
                             ? '✓ Đã gửi câu sửa lại cho Thầy/Cô'
-                            : activeSub.status === 'reviewed'
-                              ? '✓ Giáo viên đã nhận xét'
-                              : 'Đã gửi giáo viên chấm/nhận xét'}
+                            : activeSub.status === 'reviewed' ||
+                                activeSub.grading_status === 'teacher_graded'
+                              ? '✓ Giáo viên đã chấm & nhận xét'
+                              : '⏳ Chờ giáo viên chấm tự luận'}
                       </span>
                     ) : null}
 
@@ -1121,41 +1005,37 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                         )
                       )}
                     </div>
-                    {!isPreviewMode ? (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setStudentProposeDraft({
-                            word: '',
-                            example_sentence: '',
-                            source_label: `${bookDetail.book.title} • ${activeSection.title}`,
-                          })
-                        }
-                        className="inline-flex items-center gap-1 px-3 py-1 rounded-lg text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 transition-colors"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                        <span>Lưu từ mới vào Kho chung</span>
-                      </button>
-                    ) : null}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setStudentProposeDraft({
+                          word: '',
+                          example_sentence: '',
+                          source_label: `${bookDetail.book.title} • ${activeSection.title}`,
+                        })
+                      }
+                      className="inline-flex items-center gap-1 px-3 py-1 rounded-lg text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 transition-colors"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Lưu từ mới vào Kho chung</span>
+                    </button>
                   </div>
                 ) : (
                   <div className="flex flex-wrap items-center gap-2">
-                    {!isPreviewMode ? (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setStudentProposeDraft({
-                            word: '',
-                            example_sentence: '',
-                            source_label: `${bookDetail.book.title} • ${activeSection.title}`,
-                          })
-                        }
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 transition-colors"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                        <span>Lưu từ mới vào Kho chung</span>
-                      </button>
-                    ) : null}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setStudentProposeDraft({
+                          word: '',
+                          example_sentence: '',
+                          source_label: `${bookDetail.book.title} • ${activeSection.title}`,
+                        })
+                      }
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 transition-colors"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Lưu từ mới vào Kho chung</span>
+                    </button>
                     <span className="inline-flex items-center gap-1 text-xs text-slate-500">
                       <Sparkles className="w-3.5 h-3.5 text-indigo-500" />
                       <span>
@@ -1248,7 +1128,6 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                           moduleType="reading"
                           sourceId={activeSub.id}
                           notification={activeNotif}
-                          isPreviewMode={isPreviewMode}
                           onUpdated={onFeedbackReceiptUpdated}
                           onNotify={onNotify}
                         />
@@ -1260,7 +1139,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
 
               {/* #058 Reading Progress Card + #220 Selection Highlighter Tooltip */}
               <LucianSelectionTooltip
-                enabled={isSubmittedView || isPreviewMode}
+                enabled={isSubmittedView}
                 toastMessage={selToast}
                 actions={
                   [
@@ -1280,7 +1159,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                     },
                     {
                       id: 'propose-srs',
-                      label: isPreviewMode ? 'Lưu từ vựng' : 'Lưu vào Kho chung',
+                      label: 'Lưu vào Kho chung',
                       icon: Plus,
                       accentHex: '#6A57F2',
                       onSelect: (ctx) => {
@@ -1289,11 +1168,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                           example_sentence: ctx.contextSentence,
                           source_label: `${bookDetail.book.title} • ${activeSection.title}`,
                         };
-                        if (isPreviewMode) {
-                          setQuickVocabDraft(enriched);
-                        } else {
-                          setStudentProposeDraft(enriched);
-                        }
+                        setStudentProposeDraft(enriched);
                       },
                     },
                     {
@@ -1334,15 +1209,8 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                   sections={
                     activeActivities.length > 0
                       ? activeActivities.map((act, idx) => {
-                          const rendererMode = isSubmittedView
-                            ? 'review'
-                            : isPreviewMode
-                              ? 'preview'
-                              : 'taking';
-                          const displayVal =
-                            isPreviewMode && showPreviewAnswers && act.answer_key
-                              ? (act.answer_key as ReadingStudentActivityAnswer)
-                              : currentSectionAnswers[act.id];
+                          const rendererMode = isSubmittedView ? 'review' : 'taking';
+                          const displayVal = currentSectionAnswers[act.id];
                           const isActExplainOpen =
                             expandedActivityExplanations[act.id] ??
                             showAllExplanations;
@@ -1375,20 +1243,20 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                                   sectionTitle={activeSection.title}
                                   studentId={student.id}
                                   studentName={student.name}
-                                  isPreviewMode={isPreviewMode}
                                   value={displayVal}
                                   onChange={(next) =>
                                     handleActivityAnswerChange(act.id, next)
-                                  }
-                                  showAnswerPreview={showPreviewAnswers}
-                                  showTeacherSamples={
-                                    isPreviewMode && showPreviewAnswers
                                   }
                                   teacherItemNote={getActivityGeneralNote(
                                     activeSub?.teacher_item_notes,
                                     act.id
                                   )}
                                   teacherItemNotes={activeSub?.teacher_item_notes}
+                                  submissionStatus={activeSub?.status}
+                                  submissionGradingStatus={activeSub?.grading_status}
+                                  manualEvaluation={
+                                    activeSub?.manual_evaluations?.[act.id]
+                                  }
                                   isRedoRequired={isActiveRedoPending}
                                   redoDrafts={redoDrafts}
                                   onRedoDraftChange={(compositeKey, val) =>
@@ -1509,34 +1377,21 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
         </section>
       </div>
 
-      {isPreviewMode ? (
-        <QuickAddVocabModal
-          open={Boolean(quickVocabDraft)}
-          draft={quickVocabDraft}
-          students={[studentForModal]}
-          defaultStudentId={student.id}
-          mode="teacher"
-          existingVocabCards={vocabCards}
-          onClose={() => setQuickVocabDraft(null)}
-          onSave={handleSaveQuickVocab}
-        />
-      ) : (
-        <StudentAddSharedVocabModal
-          open={Boolean(studentProposeDraft)}
-          draft={studentProposeDraft}
-          pin={pin}
-          studentId={student.id}
-          defaultSourceLabel={`${bookDetail.book.title} • ${activeSection?.title ?? 'Reading'}`}
-          onClose={() => setStudentProposeDraft(null)}
-          onSaved={(res) => {
-            onVocabCardSaved?.(res.card);
-            onNotify?.(
-              res.message,
-              res.outcome === 'added_shared' ? 'success' : 'info'
-            );
-          }}
-        />
-      )}
+      <StudentAddSharedVocabModal
+        open={Boolean(studentProposeDraft)}
+        draft={studentProposeDraft}
+        pin={pin}
+        studentId={student.id}
+        defaultSourceLabel={`${bookDetail.book.title} • ${activeSection?.title ?? 'Reading'}`}
+        onClose={() => setStudentProposeDraft(null)}
+        onSaved={(res) => {
+          onVocabCardSaved?.(res.card);
+          onNotify?.(
+            res.message,
+            res.outcome === 'added_shared' ? 'success' : 'info'
+          );
+        }}
+      />
     </div>
   );
 };

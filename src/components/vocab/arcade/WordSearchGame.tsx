@@ -25,7 +25,6 @@ interface WordSearchGameProps {
   allCards: VocabCardRecord[];
   soundEnabled: boolean;
   bestScore?: number | null;
-  isPreviewMode?: boolean;
   onCompleteSession: (result: {
     score: number;
     durationSeconds: number;
@@ -58,7 +57,6 @@ export const WordSearchGame: React.FC<WordSearchGameProps> = ({
   allCards,
   soundEnabled,
   bestScore,
-  isPreviewMode = false,
   onCompleteSession,
   onReviewMissedInFlashcard,
   onBackToArcade,
@@ -291,7 +289,6 @@ export const WordSearchGame: React.FC<WordSearchGameProps> = ({
         durationLabel={formatTimeSec(finishedResult.durationSeconds)}
         accuracy={finishedResult.accuracy}
         isNewPersonalBest={finishedResult.isNewBest}
-        isPreviewMode={isPreviewMode}
         missedWords={finishedResult.missedWords}
         allCards={allCards}
         onPlayAgain={() => startNewRound()}
@@ -417,7 +414,7 @@ export const WordSearchGame: React.FC<WordSearchGameProps> = ({
               row.map((letter, c) => {
                 const key = `${r}-${c}`;
                 const isWrong = wrongFlashCells.includes(key);
-                const isPreview = previewSet.has(key);
+                const isSelectionPreview = previewSet.has(key);
                 const isAnchor = clickAnchor?.r === r && clickAnchor?.c === c;
                 const foundColorIdx = foundCellColorMap.get(key);
 
@@ -426,7 +423,7 @@ export const WordSearchGame: React.FC<WordSearchGameProps> = ({
 
                 if (isWrong) {
                   cellClass = 'bg-rose-200 text-rose-950 border-rose-400 scale-95';
-                } else if (isPreview) {
+                } else if (isSelectionPreview) {
                   cellClass =
                     'bg-indigo-600 text-white border-indigo-700 shadow-xs scale-[1.03]';
                 } else if (foundColorIdx !== undefined) {

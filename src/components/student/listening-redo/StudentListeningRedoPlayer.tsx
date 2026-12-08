@@ -24,7 +24,6 @@ import type {
   ListeningRedoItemProgress,
   ListeningRedoWithSubmission,
 } from '../../../types';
-import { dataService } from '../../../services/dataService';
 import { listeningRedoService } from '../../../services/modules/listeningRedoService';
 import { isRealHttpAudioUrl } from '../../../utils/questionAudioResolver';
 import {
@@ -46,7 +45,6 @@ interface StudentListeningRedoPlayerProps {
   initialRecord: ListeningRedoWithSubmission;
   studentId: string;
   studentName: string;
-  isPreviewMode?: boolean;
   onExit: () => void;
   onRecordUpdated?: (updated: ListeningRedoWithSubmission) => void;
   onNotify?: (msg: string, type?: 'success' | 'info' | 'error') => void;
@@ -148,7 +146,6 @@ export const StudentListeningRedoPlayer: React.FC<
   initialRecord,
   studentId,
   studentName,
-  isPreviewMode = false,
   onExit,
   onRecordUpdated,
   onNotify,
@@ -447,30 +444,6 @@ export const StudentListeningRedoPlayer: React.FC<
         );
         setRecord(updated);
         onRecordUpdated?.(updated);
-        if (!isPreviewMode && dataService.isLiveSupabase()) {
-          void dataService
-            .syncStudentQuestionOutcomes(studentId, [
-              {
-                question_id: currentItem.question_id,
-                part: currentItem.part as 1 | 2 | 3 | 4,
-                question_text: currentItem.question_text,
-                options: currentItem.options,
-                correct_option: currentItem.correct_option,
-                selected_option: chosenOriginalKey,
-                is_correct: true,
-                is_lucky_guess: false,
-              },
-            ])
-            .then((res) => {
-              if (res.newlyMasteredIds.length > 0) {
-                onNotify?.(
-                  `🎉 Tuyệt vời! Em đã xoá thành công ${res.newlyMasteredIds.length} câu khỏi danh sách câu yếu!`,
-                  'success'
-                );
-              }
-            })
-            .catch(() => undefined);
-        }
         onNotify?.(
           updated.task.workflow_status === 'completed'
             ? 'Chúc mừng em đã hoàn thành toàn bộ phiếu Làm lại Listening!'
@@ -486,22 +459,6 @@ export const StudentListeningRedoPlayer: React.FC<
         setSavingItem(false);
       }
     } else {
-      if (!isPreviewMode && dataService.isLiveSupabase()) {
-        void dataService
-          .syncStudentQuestionOutcomes(studentId, [
-            {
-              question_id: currentItem.question_id,
-              part: currentItem.part as 1 | 2 | 3 | 4,
-              question_text: currentItem.question_text,
-              options: currentItem.options,
-              correct_option: currentItem.correct_option,
-              selected_option: chosenOriginalKey,
-              is_correct: false,
-              is_lucky_guess: false,
-            },
-          ])
-          .catch(() => undefined);
-      }
       setLockedWrongOptions((prev) =>
         prev.includes(chosenOriginalKey) ? prev : [...prev, chosenOriginalKey]
       );
@@ -589,7 +546,6 @@ export const StudentListeningRedoPlayer: React.FC<
               itemLabel={`${currentItem.part_label} (Bước ${step})`}
               studentId={studentId}
               studentName={studentName}
-              isPreviewMode={isPreviewMode}
               contextSnapshot={{
                 mode: 'listening_redo',
                 step,

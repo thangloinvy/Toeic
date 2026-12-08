@@ -9,6 +9,7 @@ import {
   Circle,
   ClipboardPaste,
   Clock,
+  Dna,
   Eye,
   EyeOff,
   FilterX,
@@ -28,6 +29,7 @@ import {
   Users,
   Wand2,
   X,
+  Zap,
 } from 'lucide-react';
 import {
   ALL_ERROR_TAG_IDS,
@@ -81,11 +83,14 @@ import {
   ToeicPart,
   TRACK_META,
   VocabCardRecord,
+  isTestStudentAccount,
 } from '../../types';
 import type { DraftQuestionInput } from '../../utils/bulkParser';
 import {
   getErrorInterventionStatus,
+  hydrateAndMigrateTeacherErrorInterventions,
   readErrorInterventions,
+  subscribeErrorInterventions,
   type ErrorInterventionMap,
 } from '../../utils/errorInterventionStore';
 import { resolveQuestionAudioUrl } from '../../utils/audioSourceResolver';
@@ -99,6 +104,10 @@ import {
   readErrorTaughtMap,
   type ErrorTaughtMap,
 } from '../../utils/errorTaughtStore';
+import {
+  LESSON_AGENDA_PRESETS,
+  type LessonAgendaPresetId,
+} from '../../utils/lessonAgendaBuilder';
 import {
   AutoTagOutput,
   autoTagErrorQuestion,
@@ -116,28 +125,78 @@ import {
   resolveListeningScript,
 } from '../../utils/listeningScriptParser';
 import { rankStudentWeaknesses } from '../../utils/recommendationEngine';
+import { Suspense } from 'react';
+import { lazyWithRetry } from '../../utils/lazyWithRetry';
 import { ConfirmModal } from '../ui/ConfirmModal';
 import { LucianElasticTabs, LucianPagination } from '../ui/lucian';
 import { Modal } from '../ui/Modal';
+import { ModalLoadingSkeleton } from '../ui/Skeleton';
 import { SmartAnswerLoopAudioPlayer } from '../ui/SmartAnswerLoopAudioPlayer';
 import { HighlightVocabContainer } from '../vocab/HighlightVocabContainer';
 import { QuickAddVocabDraft, QuickAddVocabModal } from '../vocab/QuickAddVocabModal';
-import { ErrorBankReportModal } from './ErrorBankReportModal';
-import { StudentDiagnosticReportModal } from './StudentDiagnosticReportModal';
 import { ErrorTagBadgesAndActions } from './ErrorTagEditorPopover';
 import { GradingQuestionOptionsPanel } from './GradingQuestionOptionsPanel';
 import { FilteredEmptyBanner } from './layout/FilteredEmptyBanner';
-import {
-  AssignListeningRedoModal,
-  type ListeningRedoCandidateInput,
-} from './listening-redo/AssignListeningRedoModal';
-import { AssignReadingRedoModal } from './AssignReadingRedoModal';
-import { AssignTargetedRedoModal } from './AssignTargetedRedoModal';
-import { TargetedBoosterModal } from './TargetedBoosterModal';
+import type { ListeningRedoCandidateInput } from './listening-redo/AssignListeningRedoModal';
+
+const ErrorBankReportModal = lazyWithRetry(
+  () => import('./ErrorBankReportModal').then((m) => ({ default: m.ErrorBankReportModal })),
+  'ErrorBankReportModal',
+);
+const StudentDiagnosticReportModal = lazyWithRetry(
+  () =>
+    import('./StudentDiagnosticReportModal').then((m) => ({
+      default: m.StudentDiagnosticReportModal,
+    })),
+  'StudentDiagnosticReportModal',
+);
+const AssignListeningRedoModal = lazyWithRetry(
+  () =>
+    import('./listening-redo/AssignListeningRedoModal').then((m) => ({
+      default: m.AssignListeningRedoModal,
+    })),
+  'AssignListeningRedoModal',
+);
+const AssignReadingRedoModal = lazyWithRetry(
+  () =>
+    import('./AssignReadingRedoModal').then((m) => ({
+      default: m.AssignReadingRedoModal,
+    })),
+  'AssignReadingRedoModal',
+);
+const AssignTargetedRedoModal = lazyWithRetry(
+  () =>
+    import('./AssignTargetedRedoModal').then((m) => ({
+      default: m.AssignTargetedRedoModal,
+    })),
+  'AssignTargetedRedoModal',
+);
+const TargetedBoosterModal = lazyWithRetry(
+  () =>
+    import('./TargetedBoosterModal').then((m) => ({
+      default: m.TargetedBoosterModal,
+    })),
+  'TargetedBoosterModal',
+);
+const LiveErrorTeachingModal = lazyWithRetry(
+  () =>
+    import('./LiveErrorTeachingModal').then((m) => ({
+      default: m.LiveErrorTeachingModal,
+    })),
+  'LiveErrorTeachingModal',
+);
+const TwinQuestionGeneratorModal = lazyWithRetry(
+  () =>
+    import('./TwinQuestionGeneratorModal').then((m) => ({
+      default: m.TwinQuestionGeneratorModal,
+    })),
+  'TwinQuestionGeneratorModal',
+);
 import { errorRedoService } from '../../services/modules/errorRedoService';
 import {
   formatErrorMasteryProgress,
   getErrorMasteryThreshold,
+  hasExplicitLocalMasteryThreshold,
   MASTERY_THRESHOLD_EVENT,
   setErrorMasteryThreshold,
   type ErrorMasteryThreshold,
@@ -309,7 +368,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
   const [showDemoStudents, setShowDemoStudents] = useState<boolean>(() =>
     Boolean(
       initialStudentId &&
-        students.find((s) => s.id === initialStudentId)?.is_demo_account
+        isTestStudentAccount(students.find((s) => s.id === initialStudentId))
     )
   );
   const [selectedStudentId, setSelectedStudentId] = useState<string>(
@@ -363,9 +422,57 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
     tag: string | null;
     items: ErrorBankRecord[];
   } | null>(null);
+  const [liveAgendaOpen, setLiveAgendaOpen] = useState(false);
+  const [liveAgendaPreset, setLiveAgendaPreset] =
+    useState<LessonAgendaPresetId>('standard_30m');
+  const [twinTarget, setTwinTarget] = useState<{
+    part: ToeicPart;
+    skillTag: string | null;
+    items: ErrorBankRecord[];
+  } | null>(null);
   const [interventionsMap, setInterventionsMap] = useState<ErrorInterventionMap>(() =>
     readErrorInterventions()
   );
+
+  // Cloud sync + One-Time Silent Migration cho Lịch sử Can thiệp Câu yếu
+  useEffect(() => {
+    const unsub = subscribeErrorInterventions((nextMap) => {
+      setInterventionsMap(nextMap);
+    });
+    if (teacherId) {
+      void hydrateAndMigrateTeacherErrorInterventions(teacherId)
+        .then((merged) => {
+          setInterventionsMap(merged);
+        })
+        .catch(() => {
+          // Non-blocking fallback
+        });
+    }
+    return unsub;
+  }, [teacherId]);
+
+  // Đồng bộ Cấu hình Ngưỡng Thành thạo từ Cloud
+  useEffect(() => {
+    let active = true;
+    void dataService
+      .fetchTeacherPedagogySettings()
+      .then((res) => {
+        if (!active) return;
+        if (!res.has_cloud_row && hasExplicitLocalMasteryThreshold()) {
+          const localVal = getErrorMasteryThreshold();
+          setMasteryThresholdState(localVal);
+          void dataService.saveTeacherPedagogySettings(localVal);
+        } else {
+          setMasteryThresholdState(res.mastery_streak_threshold);
+        }
+      })
+      .catch(() => {
+        // Non-blocking fallback
+      });
+    return () => {
+      active = false;
+    };
+  }, [teacherId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -464,7 +571,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
 
   // Manual quick-add form
   const [mStudentId, setMStudentId] = useState(
-    students.find((s) => !s.is_demo_account)?.id ?? students[0]?.id ?? ''
+    students.find((s) => !isTestStudentAccount(s))?.id ?? students[0]?.id ?? ''
   );
   const [mSource, setMSource] = useState('ETS 2022 – Test 2 – Q');
   const [mPart, setMPart] = useState<ToeicPart>(5);
@@ -481,7 +588,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
   const [mNote, setMNote] = useState('');
 
   const hasDemoStudents = useMemo(
-    () => students.some((s) => Boolean(s.is_demo_account)),
+    () => students.some((s) => isTestStudentAccount(s)),
     [students]
   );
 
@@ -511,7 +618,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
         : null;
 
     return students.filter((s) => {
-      if (!showDemoStudents && s.is_demo_account) return false;
+      if (!showDemoStudents && isTestStudentAccount(s)) return false;
       if (classSet && !classSet.has(s.id)) return false;
       if (
         selectedTrack !== 'all' &&
@@ -574,7 +681,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
   useEffect(() => {
     if (!initialStudentId) return;
     const stu = students.find((s) => s.id === initialStudentId);
-    if (stu?.is_demo_account) {
+    if (isTestStudentAccount(stu)) {
       setShowDemoStudents(true);
     }
     setViewMode('individual');
@@ -2076,6 +2183,44 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {viewMode === 'individual' && activeStudent ? (
+            <div className="inline-flex flex-wrap items-center gap-1 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 p-1 shadow-sm">
+              <button
+                type="button"
+                disabled={studentStatusStats.active === 0}
+                onClick={() => setLiveAgendaOpen(true)}
+                data-testid="one-click-lesson-agenda-btn"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-extrabold text-slate-950 bg-amber-300 hover:bg-amber-200 disabled:opacity-50 transition-colors"
+                title="Tự động xếp hạng câu tái phát, đổi Đúng→Sai, khoanh đại & khựng thời gian thành giáo án dạy 1:1 kèm Smart Audio Loop"
+              >
+                <Zap className="w-4 h-4" />
+                <span>Soạn tự động Ca dạy 1:1 Hôm nay</span>
+              </button>
+              {(['short_15m', 'standard_30m', 'deep_45m'] as const).map((pid) => {
+                const cfg = LESSON_AGENDA_PRESETS[pid];
+                const isSel = liveAgendaPreset === pid;
+                return (
+                  <button
+                    key={pid}
+                    type="button"
+                    disabled={studentStatusStats.active === 0}
+                    onClick={() => {
+                      setLiveAgendaPreset(pid);
+                      setLiveAgendaOpen(true);
+                    }}
+                    className={`px-2 py-1 rounded-lg text-[11px] font-extrabold transition-colors disabled:opacity-45 ${
+                      isSel
+                        ? 'bg-slate-950 text-amber-300'
+                        : 'text-white/95 hover:bg-white/20'
+                    }`}
+                  >
+                    {cfg.durationMinutes}p
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
+
           <button
             type="button"
             onClick={() => setIsCoSittingMode((v) => !v)}
@@ -2291,13 +2436,13 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                 }`}
               >
                 <span>{stu.name}</span>
-                {stu.is_demo_account ? (
+                {isTestStudentAccount(stu) ? (
                   <span
-                    className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                      isSel ? 'bg-white/20 text-white' : 'bg-amber-100 text-amber-800'
+                    className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold ${
+                      isSel ? 'bg-white/20 text-white' : 'bg-violet-100 text-violet-800 border border-violet-300'
                     }`}
                   >
-                    Demo
+                    TEST
                   </span>
                 ) : null}
                 <span
@@ -2575,6 +2720,42 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                                   : `Tạo Drill câu MỚI vá kỹ năng này (${unseenCount})`}
                               </span>
                             </button>
+                            {onCreateAssignment ? (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const matchingErrors = activeStudentErrors.filter(
+                                    (e) =>
+                                      e.primary_tag === tm.tag_id ||
+                                      (e.error_tags ?? []).includes(tm.tag_id)
+                                  );
+                                  const fallbackPart: ToeicPart =
+                                    matchingErrors[0]?.part ??
+                                    (tm.tag_id.startsWith('p1_')
+                                      ? 1
+                                      : tm.tag_id.startsWith('p2_')
+                                        ? 2
+                                        : tm.tag_id.startsWith('p34_')
+                                          ? 3
+                                          : tm.tag_id.startsWith('p7_')
+                                            ? 7
+                                            : 5);
+                                  setTwinTarget({
+                                    part: fallbackPart,
+                                    skillTag: tm.tag_id,
+                                    items:
+                                      matchingErrors.length > 0
+                                        ? matchingErrors
+                                        : activeStudentErrors.slice(0, 2),
+                                  });
+                                }}
+                                className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-[11px] font-bold shadow-2xs"
+                                title="Tạo 2–3 Câu hỏi Song sinh MỚI 100% gắn đúng skill_tag để kiểm chứng Tầng 3 Transfer Mastery"
+                              >
+                                <Dna className="w-3.5 h-3.5" />
+                                <span>Tạo Câu hỏi Song sinh (Kiểm chứng Tầng 3)</span>
+                              </button>
+                            ) : null}
                             <button
                               type="button"
                               onClick={() => {
@@ -2742,7 +2923,12 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                   const safe: ErrorMasteryThreshold = val === 1 || val === 3 ? val : 2;
                   setErrorMasteryThreshold(safe);
                   setMasteryThresholdState(safe);
-                  onNotify?.(`Đã đặt ngưỡng xoá lỗi: Đúng ${safe} lần liên tiếp.`);
+                  void dataService
+                    .saveTeacherPedagogySettings(safe)
+                    .catch((err) =>
+                      console.warn('[TeacherErrorBankTab] Save mastery threshold warning:', err)
+                    );
+                  onNotify?.(`Đã đặt ngưỡng xoá lỗi: Đúng ${safe} lần liên tiếp (đã đồng bộ Cloud).`);
                 }}
                 title="Số lần học sinh làm đúng liên tiếp để tự động xoá khỏi Kho Câu yếu"
                 className="px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg"
@@ -3190,6 +3376,27 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
                             title="Sửa đáp án chuẩn của câu hỏi này & tự động chấm lại điểm"
                           >
                             <span>🔑 Sửa đáp án đề (đang là: {item.correct_option || '?'})</span>
+                          </button>
+                        ) : null}
+
+                        {onCreateAssignment ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setTwinTarget({
+                                part: item.part,
+                                skillTag:
+                                  item.primary_tag ??
+                                  item.error_tags?.find((t) => !t.startsWith('beh_')) ??
+                                  null,
+                                items: [item],
+                              })
+                            }
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-violet-50 text-violet-800 border border-violet-200 hover:bg-violet-100 transition-colors"
+                            title="Tạo 2–3 Câu hỏi Song sinh MỚI 100% cùng bẫy & skill_tag để kiểm chứng Tầng 3"
+                          >
+                            <Dna className="w-3.5 h-3.5" />
+                            <span>Câu hỏi Song sinh (Tầng 3)</span>
                           </button>
                         ) : null}
 
@@ -4119,154 +4326,222 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
       </Modal>
 
       {/* Full-Text Error Bank Report Export Modal (Markdown / Zalo / Print A4 / CSV) */}
-      <ErrorBankReportModal
-        open={reportModalOpen}
-        onClose={() => setReportModalOpen(false)}
-        items={
-          viewMode === 'individual'
-            ? selectedIdList.length > 0
-              ? activeStudentErrors.filter((e) => selectedIdList.includes(e.id))
-              : filtered
-            : classHotspots.map((h) => h.items[0]).filter(Boolean)
-        }
-        workspaceQuestions={questions}
-        scriptOverrides={scriptOverrides}
-        meta={{
-          title:
-            viewMode === 'individual' && activeStudent
-              ? `Báo cáo Câu yếu · ${activeStudent.name}`
-              : 'Báo cáo Điểm nóng Câu sai theo Lớp',
-          studentName:
-            viewMode === 'individual'
-              ? activeStudent?.name
-              : `Tổng hợp Lớp (${scopedStudents.length} học viên)`,
-          classLabel:
-            selectedClassId !== 'all'
-              ? classes.find((c) => c.id === selectedClassId)?.name
-              : undefined,
-          filterSummary: [
-            partFilter !== 'all' ? `Part ${partFilter}` : 'Tất cả các Part',
-            statusFilter !== 'all' ? `Trạng thái: ${statusFilter}` : null,
-            selectedIdList.length > 0
-              ? `Chọn thủ công ${selectedIdList.length} câu`
-              : null,
-          ]
-            .filter(Boolean)
-            .join(' • '),
-          generatedAtLabel: new Date().toLocaleDateString('vi-VN'),
-        }}
-        onNotify={onNotify}
-      />
-
-      <StudentDiagnosticReportModal
-        open={diagnosticReportOpen}
-        onClose={() => setDiagnosticReportOpen(false)}
-        student={activeStudent}
-        allStudents={students}
-        errorBank={errorBank}
-        assignments={assignments}
-        questions={questions}
-        submissions={submissions}
-        submissionAnswers={submissionAnswers}
-        listeningRedos={listeningRedos}
-        errorRedos={effectiveErrorRedos}
-        readingBooks={readingBooks}
-        readingSections={readingSections}
-        readingSubmissions={readingSubmissions}
-        classes={classes}
-        classMembers={classMembers}
-        selectedErrorIds={selectedIdList.length > 0 ? selectedIdList : undefined}
-        onNotify={onNotify}
-      />
-
-      {activeStudent ? (
-        <AssignListeningRedoModal
-          open={listeningRedoModalOpen}
-          onClose={() => {
-            setListeningRedoModalOpen(false);
-            setListeningRedoSeedIds(null);
-            setInterventionsMap(readErrorInterventions());
-            onRefreshModules?.();
-          }}
-          student={activeStudent}
-          defaultTitle={`Làm lại Câu Nghe yếu · ${activeStudent.name}`}
-          track={
-            selectedTrack !== 'all' && selectedTrack !== 'speed_reading'
-              ? selectedTrack
-              : 'toeic'
-          }
-          candidates={listeningRedoCandidatesForActiveStudent}
-          onNotify={onNotify}
-        />
+      {reportModalOpen ? (
+        <Suspense fallback={<ModalLoadingSkeleton label="Đang mở Báo cáo Kho Câu Yếu..." />}>
+          <ErrorBankReportModal
+            open={reportModalOpen}
+            onClose={() => setReportModalOpen(false)}
+            items={
+              viewMode === 'individual'
+                ? selectedIdList.length > 0
+                  ? activeStudentErrors.filter((e) => selectedIdList.includes(e.id))
+                  : filtered
+                : classHotspots.map((h) => h.items[0]).filter(Boolean)
+            }
+            workspaceQuestions={questions}
+            scriptOverrides={scriptOverrides}
+            meta={{
+              title:
+                viewMode === 'individual' && activeStudent
+                  ? `Báo cáo Câu yếu · ${activeStudent.name}`
+                  : 'Báo cáo Điểm nóng Câu sai theo Lớp',
+              studentName:
+                viewMode === 'individual'
+                  ? activeStudent?.name
+                  : `Tổng hợp Lớp (${scopedStudents.length} học viên)`,
+              classLabel:
+                selectedClassId !== 'all'
+                  ? classes.find((c) => c.id === selectedClassId)?.name
+                  : undefined,
+              filterSummary: [
+                partFilter !== 'all' ? `Part ${partFilter}` : 'Tất cả các Part',
+                statusFilter !== 'all' ? `Trạng thái: ${statusFilter}` : null,
+                selectedIdList.length > 0
+                  ? `Chọn thủ công ${selectedIdList.length} câu`
+                  : null,
+              ]
+                .filter(Boolean)
+                .join(' • '),
+              generatedAtLabel: new Date().toLocaleDateString('vi-VN'),
+            }}
+            onNotify={onNotify}
+          />
+        </Suspense>
       ) : null}
 
-      {activeStudent && onCreateAssignment ? (
-        <AssignReadingRedoModal
-          open={readingRedoModalOpen}
-          onClose={() => setReadingRedoModalOpen(false)}
-          student={activeStudent}
-          items={readingRedoSeedItems}
-          allQuestions={questions}
-          onCreateAssignment={onCreateAssignment}
-          onAssigned={() => {
-            setInterventionsMap(readErrorInterventions());
-            onRefreshModules?.();
-          }}
-          onNotify={(m, t) => onNotify?.(m, t)}
-        />
+      {diagnosticReportOpen ? (
+        <Suspense fallback={<ModalLoadingSkeleton label="Đang mở Báo cáo Chẩn đoán 5 Lớp..." />}>
+          <StudentDiagnosticReportModal
+            open={diagnosticReportOpen}
+            onClose={() => setDiagnosticReportOpen(false)}
+            student={activeStudent}
+            allStudents={students}
+            errorBank={errorBank}
+            assignments={assignments}
+            questions={questions}
+            submissions={submissions}
+            submissionAnswers={submissionAnswers}
+            listeningRedos={listeningRedos}
+            errorRedos={effectiveErrorRedos}
+            readingBooks={readingBooks}
+            readingSections={readingSections}
+            readingSubmissions={readingSubmissions}
+            vocabCards={vocabCards}
+            classes={classes}
+            classMembers={classMembers}
+            selectedErrorIds={selectedIdList.length > 0 ? selectedIdList : undefined}
+            onNotify={onNotify}
+          />
+        </Suspense>
+      ) : null}
+
+      {activeStudent && listeningRedoModalOpen ? (
+        <Suspense fallback={<ModalLoadingSkeleton label="Đang mở Giao bài Nghe yếu..." />}>
+          <AssignListeningRedoModal
+            open={listeningRedoModalOpen}
+            onClose={() => {
+              setListeningRedoModalOpen(false);
+              setListeningRedoSeedIds(null);
+              setInterventionsMap(readErrorInterventions());
+              onRefreshModules?.();
+            }}
+            student={activeStudent}
+            defaultTitle={`Làm lại Câu Nghe yếu · ${activeStudent.name}`}
+            track={
+              selectedTrack !== 'all' && selectedTrack !== 'speed_reading'
+                ? selectedTrack
+                : 'toeic'
+            }
+            candidates={listeningRedoCandidatesForActiveStudent}
+            onNotify={onNotify}
+          />
+        </Suspense>
+      ) : null}
+
+      {activeStudent && onCreateAssignment && readingRedoModalOpen ? (
+        <Suspense fallback={<ModalLoadingSkeleton label="Đang mở Giao bài Đọc yếu..." />}>
+          <AssignReadingRedoModal
+            open={readingRedoModalOpen}
+            onClose={() => setReadingRedoModalOpen(false)}
+            student={activeStudent}
+            items={readingRedoSeedItems}
+            allQuestions={questions}
+            onCreateAssignment={onCreateAssignment}
+            onAssigned={() => {
+              setInterventionsMap(readErrorInterventions());
+              onRefreshModules?.();
+            }}
+            onNotify={(m, t) => onNotify?.(m, t)}
+          />
+        </Suspense>
       ) : null}
 
       {activeStudent && boosterTarget && onCreateAssignment ? (
-        <TargetedBoosterModal
-          open={Boolean(boosterTarget)}
-          onClose={() => setBoosterTarget(null)}
-          teacherId={teacherId}
-          student={activeStudent}
-          targetPart={boosterTarget.part}
-          targetTag={boosterTarget.tag}
-          sourceErrors={boosterTarget.items}
-          allQuestions={questions}
-          allAssignments={assignments}
-          studentSubmissions={submissions}
-          studentSubmissionAnswers={submissionAnswers}
-          studentErrorBank={activeStudentErrors}
-          structureClinics={structureClinics}
-          vocabCards={vocabCards}
-          onCreateAssignment={onCreateAssignment}
-          onSaveVocabCard={onSaveVocabCard}
-          onOpenStructureClinicBuilder={onOpenStructureClinicBuilder}
-          onRefreshModules={onRefreshModules}
-          onAssigned={() => {
-            setInterventionsMap(readErrorInterventions());
-            onRefreshModules?.();
-          }}
-          onNotify={(m, t) => onNotify?.(m, t)}
-        />
+        <Suspense fallback={<ModalLoadingSkeleton label="Đang mở Booster..." />}>
+          <TargetedBoosterModal
+            open={Boolean(boosterTarget)}
+            onClose={() => setBoosterTarget(null)}
+            teacherId={teacherId}
+            student={activeStudent}
+            targetPart={boosterTarget.part}
+            targetTag={boosterTarget.tag}
+            sourceErrors={boosterTarget.items}
+            allQuestions={questions}
+            allAssignments={assignments}
+            studentSubmissions={submissions}
+            studentSubmissionAnswers={submissionAnswers}
+            studentErrorBank={activeStudentErrors}
+            structureClinics={structureClinics}
+            vocabCards={vocabCards}
+            onCreateAssignment={onCreateAssignment}
+            onSaveVocabCard={onSaveVocabCard}
+            onOpenStructureClinicBuilder={onOpenStructureClinicBuilder}
+            onRefreshModules={onRefreshModules}
+            onAssigned={() => {
+              setInterventionsMap(readErrorInterventions());
+              onRefreshModules?.();
+            }}
+            onNotify={(m, t) => onNotify?.(m, t)}
+          />
+        </Suspense>
       ) : null}
 
       {activeStudent && targetedRedoItems && targetedRedoItems.length > 0 ? (
-        <AssignTargetedRedoModal
-          open={true}
-          onClose={() => setTargetedRedoItems(null)}
-          teacherId={teacherId}
-          student={activeStudent}
-          selectedErrors={targetedRedoItems}
-          allAssignments={assignments}
-          allQuestions={questions}
-          existingErrorRedos={effectiveErrorRedos}
-          track={resolveActiveTrackForDrill(targetedRedoItems)}
-          onAssigned={(created) => {
-            setFetchedErrorRedos((prev) => [
-              created,
-              ...prev.filter((r) => r.id !== created.id),
-            ]);
-            setInterventionsMap(readErrorInterventions());
-            setSelectedIds({});
-            setTargetedRedoItems(null);
-            onRefreshModules?.();
-          }}
-          onNotify={(m, t) => onNotify?.(m, t)}
-        />
+        <Suspense fallback={<ModalLoadingSkeleton label="Đang mở Giao làm lại câu sai..." />}>
+          <AssignTargetedRedoModal
+            open={true}
+            onClose={() => setTargetedRedoItems(null)}
+            teacherId={teacherId}
+            student={activeStudent}
+            selectedErrors={targetedRedoItems}
+            allAssignments={assignments}
+            allQuestions={questions}
+            existingErrorRedos={effectiveErrorRedos}
+            track={resolveActiveTrackForDrill(targetedRedoItems)}
+            onAssigned={(created) => {
+              setFetchedErrorRedos((prev) => [
+                created,
+                ...prev.filter((r) => r.id !== created.id),
+              ]);
+              setInterventionsMap(readErrorInterventions());
+              setSelectedIds({});
+              setTargetedRedoItems(null);
+              onRefreshModules?.();
+            }}
+            onNotify={(m, t) => onNotify?.(m, t)}
+          />
+        </Suspense>
+      ) : null}
+
+      {activeStudent && liveAgendaOpen ? (
+        <Suspense fallback={<ModalLoadingSkeleton label="Đang soạn Giáo án Ca dạy 1:1..." />}>
+          <LiveErrorTeachingModal
+            open={liveAgendaOpen}
+            onClose={() => setLiveAgendaOpen(false)}
+            student={activeStudent}
+            errorBank={activeStudentErrors}
+            questions={questions}
+            assignments={assignments}
+            submissions={submissions}
+            submissionAnswers={submissionAnswers}
+            interventionsMap={interventionsMap}
+            taughtMap={taughtMap}
+            githubAssets={githubAssets}
+            initialPreset={liveAgendaPreset}
+            onToggleTaught={handleToggleTaught}
+            onSaveLoopRange={handleSaveAnswerLoopRange}
+            onInterventionRecorded={() => {
+              setInterventionsMap(readErrorInterventions());
+              onRefreshModules?.();
+            }}
+            onOpenTwinGenerator={
+              onCreateAssignment
+                ? (target) => setTwinTarget(target)
+                : undefined
+            }
+            onNotify={(m, t) => onNotify?.(m, t)}
+          />
+        </Suspense>
+      ) : null}
+
+      {activeStudent && twinTarget && onCreateAssignment ? (
+        <Suspense fallback={<ModalLoadingSkeleton label="Đang mở Trợ lý Câu hỏi Song sinh..." />}>
+          <TwinQuestionGeneratorModal
+            open={Boolean(twinTarget)}
+            onClose={() => setTwinTarget(null)}
+            student={activeStudent}
+            targetPart={twinTarget.part}
+            targetSkillTag={twinTarget.skillTag}
+            sourceErrors={twinTarget.items}
+            track={resolveActiveTrackForDrill(twinTarget.items)}
+            onCreateAssignment={onCreateAssignment}
+            onAssigned={() => {
+              setInterventionsMap(readErrorInterventions());
+              onRefreshModules?.();
+            }}
+            onNotify={(m, t) => onNotify?.(m, t)}
+          />
+        </Suspense>
       ) : null}
     </div>
   );

@@ -21,15 +21,16 @@ import {
   Users,
   Zap,
 } from 'lucide-react';
-import type {
-  AssignmentTrack,
-  ClassMemberRecord,
-  ClassRecord,
-  QuestionIssueReportRecord,
-  StudentFeedbackNotificationRecord,
-  StudentRecord,
-  TeacherProfile,
-  TeacherTab,
+import {
+  isTestStudentAccount,
+  type AssignmentTrack,
+  type ClassMemberRecord,
+  type ClassRecord,
+  type QuestionIssueReportRecord,
+  type StudentFeedbackNotificationRecord,
+  type StudentRecord,
+  type TeacherProfile,
+  type TeacherTab,
 } from '../../../types';
 import type { UnifiedInboxItem } from '../../../utils/inboxClassifier';
 import type { PendingStudentGroup } from '../../../utils/pendingGradingAuditor';
@@ -78,7 +79,7 @@ interface TeacherTopbarProps {
     target: 'assignments' | 'writing' | 'clinic' | 'speaking' | 'speed-reading'
   ) => void;
   onCopyStudentPortalLink: () => void;
-  onPreviewStudentPortal: () => void;
+  onOpenStudentPortalLink: () => void;
   demoStudent: StudentRecord | null;
   demoBusy: boolean;
   onQuickOpenDemoStudent: () => void;
@@ -131,7 +132,7 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
   onOpenCommandPalette,
   onQuickCreateTab,
   onCopyStudentPortalLink,
-  onPreviewStudentPortal,
+  onOpenStudentPortalLink,
   demoStudent,
   demoBusy,
   onQuickOpenDemoStudent,
@@ -144,7 +145,7 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
   onSignOut,
 }) => {
   const realStudentsCount = useMemo(
-    () => students.filter((s) => !s.is_demo_account).length,
+    () => students.filter((s) => !isTestStudentAccount(s)).length,
     [students]
   );
   const activeClasses = useMemo(
@@ -155,7 +156,7 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
   const memberCountByClass = useMemo(() => {
     const map = new Map<string, number>();
     const validIds = new Set(
-      students.filter((s) => !s.is_demo_account).map((s) => s.id)
+      students.filter((s) => !isTestStudentAccount(s)).map((s) => s.id)
     );
     for (const m of classMembers) {
       if (!validIds.has(m.student_id)) continue;
@@ -447,13 +448,12 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
                 onSelect: onCopyStudentPortalLink,
               },
               {
-                id: 'preview-hub',
-                label: 'Xem thử Cổng Học sinh (Zero-Write)',
-                description: 'Trải nghiệm giao diện HS không lưu dữ liệu',
+                id: 'open-student-hub',
+                label: 'Mở link Học sinh',
+                description: 'Mở Cổng Học sinh (/student) để kiểm tra bằng PIN Học sinh Test',
                 icon: Eye,
                 pastel: 'sky',
-                disabled: students.length === 0,
-                onSelect: onPreviewStudentPortal,
+                onSelect: onOpenStudentPortalLink,
               },
               {
                 id: 'demo-student',

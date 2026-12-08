@@ -1,7 +1,19 @@
 import {
+  STUDENT_FEEDBACK_PING_EVENT,
   extractReadingFeedbackPreview,
   feedbackReceiptService,
 } from '../../services/modules/feedbackReceiptService';
+import {
+  clearSupabaseConfig,
+  getSupabaseClient,
+  hasSupabaseEnvConfig,
+  saveSupabaseConfig,
+  setSupabaseBaseFetchForTests,
+} from '../../services/supabaseClient';
+import {
+  clearStudentSessionSync,
+  saveStudentSessionSync,
+} from '../../utils/studentSessionStorage';
 
 const assert = {
   ok(cond: unknown, msg = 'Assertion failed') {
@@ -15,6 +27,128 @@ const assert = {
     }
   },
 };
+
+function createMemoryStorage(): Storage {
+  const map = new Map<string, string>();
+  return {
+    get length() {
+      return map.size;
+    },
+    clear() {
+      map.clear();
+    },
+    getItem(key: string) {
+      return map.has(key) ? map.get(key)! : null;
+    },
+    key(idx: number) {
+      return Array.from(map.keys())[idx] ?? null;
+    },
+    removeItem(key: string) {
+      map.delete(key);
+    },
+    setItem(key: string, val: string) {
+      map.set(key, String(val));
+    },
+  };
+}
+
+function setupMockDomForRealtime() {
+  const winListeners = new Map<string, Set<(ev: unknown) => void>>();
+  const docListeners = new Map<string, Set<(ev: unknown) => void>>();
+  const localStore = createMemoryStorage();
+
+  const g = globalThis as unknown as {
+    window?: unknown;
+    document?: unknown;
+    localStorage?: Storage;
+    CustomEvent?: unknown;
+  };
+  const hadWindow = Object.prototype.hasOwnProperty.call(g, 'window');
+  const prevWindow = g.window;
+  const hadDoc = Object.prototype.hasOwnProperty.call(g, 'document');
+  const prevDoc = g.document;
+  const hadLocal = Object.prototype.hasOwnProperty.call(g, 'localStorage');
+  const prevLocal = g.localStorage;
+  const hadCustom = Object.prototype.hasOwnProperty.call(g, 'CustomEvent');
+  const prevCustom = g.CustomEvent;
+
+  const mockWin = {
+    localStorage: localStore,
+    location: { search: '', hash: '' },
+    addEventListener(type: string, fn: (ev: unknown) => void) {
+      if (!winListeners.has(type)) winListeners.set(type, new Set());
+      winListeners.get(type)!.add(fn);
+    },
+    removeEventListener(type: string, fn: (ev: unknown) => void) {
+      winListeners.get(type)?.delete(fn);
+    },
+    dispatchEvent(ev: { type?: string }) {
+      for (const fn of winListeners.get(ev?.type ?? '') ?? []) fn(ev);
+      return true;
+    },
+  };
+
+  const mockDoc = {
+    visibilityState: 'visible',
+    addEventListener(type: string, fn: (ev: unknown) => void) {
+      if (!docListeners.has(type)) docListeners.set(type, new Set());
+      docListeners.get(type)!.add(fn);
+    },
+    removeEventListener(type: string, fn: (ev: unknown) => void) {
+      docListeners.get(type)?.delete(fn);
+    },
+    dispatchEvent(ev: { type?: string }) {
+      for (const fn of docListeners.get(ev?.type ?? '') ?? []) fn(ev);
+      return true;
+    },
+  };
+
+  g.window = mockWin;
+  g.document = mockDoc;
+  Object.defineProperty(g, 'localStorage', {
+    value: localStore,
+    configurable: true,
+    writable: true,
+  });
+  g.CustomEvent = class {
+    type: string;
+    detail: unknown;
+    constructor(type: string, init?: { detail?: unknown }) {
+      this.type = type;
+      this.detail = init?.detail;
+    }
+  };
+
+  setSupabaseBaseFetchForTests(
+    async () =>
+      new Response('{}', {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+  );
+
+  const restore = () => {
+    setSupabaseBaseFetchForTests(null);
+    clearSupabaseConfig();
+    if (hadWindow) g.window = prevWindow;
+    else delete g.window;
+    if (hadDoc) g.document = prevDoc;
+    else delete g.document;
+    if (hadLocal) {
+      Object.defineProperty(g, 'localStorage', {
+        value: prevLocal,
+        configurable: true,
+        writable: true,
+      });
+    } else {
+      delete g.localStorage;
+    }
+    if (hadCustom) g.CustomEvent = prevCustom;
+    else delete g.CustomEvent;
+  };
+
+  return { mockWin, mockDoc, winListeners, docListeners, restore };
+}
 
 async function main() {
   // 1. extractReadingFeedbackPreview: prioritizes overall feedback, then plain item notes, then JSON item notes, ignores __meta
@@ -115,6 +249,169 @@ async function main() {
   assert.equal(regraded?.seen_at ?? null, null, 'Re-grading must reset seen_at to null');
   assert.equal(regraded?.student_reaction ?? null, null, 'Re-grading must reset student_reaction');
   assert.equal(regraded?.requires_redo, true);
+
+  // 3. Zero-leak Realtime Broadcast ({} payload) + visibilitychange -> RPC get_student_feedback_notifications (x-student-token)
+  if (!hasSupabaseEnvConfig()) {
+    const { mockDoc, winListeners, docListeners, restore } = setupMockDomForRealtime();
+    try {
+      saveSupabaseConfig('https://mock-project.supabase.co', 'mock-anon-key');
+      saveStudentSessionSync({
+        studentId: '11111111-1111-4111-8111-111111111111',
+        pin: '4601',
+        name: 'Minh Khôi',
+        sessionToken: 'feedback-test-token-123456',
+        sessionExpiresAt: '2099-01-01T00:00:00Z',
+      });
+
+      const seenRpcHeaders: Array<{ url: string; token: string | null }> = [];
+      setSupabaseBaseFetchForTests(async (input, init) => {
+        const url =
+          typeof input === 'string'
+            ? input
+            : input instanceof URL
+              ? input.toString()
+              : input.url;
+        const headers = new Headers(
+          init?.headers ??
+            (typeof input === 'object' && !(input instanceof URL) && 'headers' in input
+              ? input.headers
+              : undefined)
+        );
+        if (url.includes('/rest/v1/rpc/upsert_student_feedback_notification')) {
+          return new Response(
+            JSON.stringify({
+              id: 'notif-live-1',
+              student_id: '11111111-1111-4111-8111-111111111111',
+              module_type: 'reading',
+              source_id: 'rsub-1',
+              title: 'Ellis Island',
+              summary_preview: 'Nhận xét thử',
+              requires_redo: false,
+              sent_at: '2026-12-08T01:00:00Z',
+              updated_at: '2026-12-08T01:00:00Z',
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+        if (url.includes('/rest/v1/rpc/get_student_feedback_notifications')) {
+          seenRpcHeaders.push({
+            url,
+            token: headers.get('x-student-token'),
+          });
+          return new Response(JSON.stringify([]), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          });
+        }
+        return new Response('{}', {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      });
+
+      const sb = getSupabaseClient()!;
+      const origChannel = sb.channel.bind(sb);
+      const origRemoveChannel = sb.removeChannel.bind(sb);
+
+      const broadcastHandlers = new Map<string, (payload?: unknown) => void>();
+      const sentBroadcasts: Array<{ event: string; payload: unknown }> = [];
+      let removedChannelCount = 0;
+
+      const fakeChannel = {
+        on(type: string, filter: { event?: string }, cb: (payload?: unknown) => void) {
+          if (type === 'broadcast' && filter?.event) {
+            broadcastHandlers.set(filter.event, cb);
+          }
+          return fakeChannel;
+        },
+        async httpSend(event: string, payload: unknown) {
+          sentBroadcasts.push({ event, payload });
+          return { success: true };
+        },
+        async send(arg: { event: string; payload: unknown }) {
+          sentBroadcasts.push({ event: arg.event, payload: arg.payload });
+          return 'ok';
+        },
+        subscribe() {
+          return fakeChannel;
+        },
+      };
+
+      (sb as unknown as { channel: (name: string) => unknown }).channel = () =>
+        fakeChannel;
+      (sb as unknown as { removeChannel: (ch: unknown) => Promise<string> }).removeChannel =
+        async () => {
+          removedChannelCount += 1;
+          return 'ok';
+        };
+
+      // Teacher saves notification -> empty {} broadcast payload sent on feedback_ping
+      await feedbackReceiptService.notifyStudentOfTeacherFeedback({
+        studentId: '11111111-1111-4111-8111-111111111111',
+        moduleType: 'reading',
+        sourceId: 'rsub-1',
+        title: 'Ellis Island',
+        summaryPreview: 'Nhận xét thử',
+      });
+      await new Promise((r) => setTimeout(r, 10));
+      assert.equal(sentBroadcasts.length, 1);
+      assert.equal(sentBroadcasts[0].event, STUDENT_FEEDBACK_PING_EVENT);
+      assert.equal(
+        Object.keys((sentBroadcasts[0].payload ?? {}) as Record<string, unknown>).length,
+        0,
+        'Broadcast feedback_ping must carry strictly empty {} payload'
+      );
+
+      const receivedEvents: Array<string | undefined> = [];
+      const unsub = feedbackReceiptService.subscribeStudentNotifications(
+        '11111111-1111-4111-8111-111111111111',
+        (payload) => {
+          receivedEvents.push(payload?.eventType);
+          void feedbackReceiptService.fetchStudentFeedbackNotifications(
+            '11111111-1111-4111-8111-111111111111'
+          );
+        }
+      );
+
+      assert.ok(
+        broadcastHandlers.has(STUDENT_FEEDBACK_PING_EVENT),
+        'Live subscription must register broadcast listener for feedback_ping'
+      );
+
+      // Broadcast event triggers RPC refresh carrying x-student-token
+      broadcastHandlers.get(STUDENT_FEEDBACK_PING_EVENT)?.({ payload: {} });
+      await new Promise((r) => setTimeout(r, 10));
+      assert.equal(receivedEvents.length, 1);
+      assert.equal(receivedEvents[0], 'BROADCAST');
+      assert.equal(seenRpcHeaders.length, 1);
+      assert.equal(seenRpcHeaders[0].token, 'feedback-test-token-123456');
+
+      // Hidden tab must NOT trigger sync; visible tab triggers VISIBILITY_SYNC -> RPC
+      mockDoc.visibilityState = 'hidden';
+      mockDoc.dispatchEvent({ type: 'visibilitychange' });
+      assert.equal(receivedEvents.length, 1);
+
+      mockDoc.visibilityState = 'visible';
+      mockDoc.dispatchEvent({ type: 'visibilitychange' });
+      await new Promise((r) => setTimeout(r, 10));
+      assert.equal(receivedEvents.length, 2);
+      assert.equal(receivedEvents[1], 'VISIBILITY_SYNC');
+      assert.equal(seenRpcHeaders.length, 2);
+      assert.equal(seenRpcHeaders[1].token, 'feedback-test-token-123456');
+
+      // Cleanup unregisters DOM listeners and removes channel
+      unsub();
+      assert.equal(docListeners.get('visibilitychange')?.size ?? 0, 0);
+      assert.equal(winListeners.get('focus')?.size ?? 0, 0);
+      assert.ok(removedChannelCount >= 2);
+
+      (sb as unknown as { channel: unknown }).channel = origChannel;
+      (sb as unknown as { removeChannel: unknown }).removeChannel = origRemoveChannel;
+      clearStudentSessionSync();
+    } finally {
+      restore();
+    }
+  }
 
   console.log('✅ All feedbackReceiptService unit tests passed!');
 }

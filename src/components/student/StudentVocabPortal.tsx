@@ -5,7 +5,6 @@ import {
   ChevronDown,
   ChevronUp,
   Clock,
-  Eye,
   KeyRound,
   Layers,
   Plus,
@@ -15,6 +14,7 @@ import {
 import { dataService } from '../../services/dataService';
 import {
   getSavedStudentSessionSync,
+  isInvalidStudentPinError,
   saveStudentSessionSync,
   subscribeStudentSession,
 } from '../../utils/studentSessionStorage';
@@ -35,6 +35,7 @@ import {
   loadBooleanPref,
   loadSavedStudyDirection,
   pickMixedCardDirection,
+  resolveVocabReviewTelemetry,
   saveBooleanPref,
   saveStudyDirection,
   speakEnglishWord,
@@ -49,9 +50,12 @@ import { LucianQuestionFeedbackButton } from '../ui/lucian';
 
 interface StudentVocabPortalProps {
   studentId?: string | null;
-  isPreviewMode?: boolean;
   embedded?: boolean;
-  embeddedStudent?: { id: string; name: string } | null;
+  embeddedStudent?: {
+    id: string;
+    name: string;
+    vocab_study_direction?: VocabStudyDirection;
+  } | null;
   embeddedCards?: VocabCardRecord[];
   embeddedPendingCards?: VocabCardRecord[];
   embeddedPin?: string;
@@ -66,7 +70,6 @@ interface StudentVocabPortalProps {
 
 export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
   studentId,
-  isPreviewMode = false,
   embedded = false,
   embeddedStudent = null,
   embeddedCards,
@@ -81,13 +84,13 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
   onNotify,
 }) => {
   const [savedSession, setSavedSession] = useState(() =>
-    embedded || isPreviewMode ? null : getSavedStudentSessionSync()
+    embedded ? null : getSavedStudentSessionSync()
   );
   const [pin, setPin] = useState(
-    () => embeddedPin || (isPreviewMode ? '' : getSavedStudentSessionSync()?.pin ?? '')
+    () => embeddedPin || (getSavedStudentSessionSync()?.pin ?? '')
   );
   const [loading, setLoading] = useState(
-    () => !embedded && !embeddedStudent && Boolean(isPreviewMode || getSavedStudentSessionSync()?.pin)
+    () => !embedded && !embeddedStudent && Boolean(getSavedStudentSessionSync()?.pin)
   );
   const [error, setError] = useState('');
   const [restoreError, setRestoreError] = useState('');
@@ -100,7 +103,6 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
     () => embeddedPendingCards ?? []
   );
   const [showPendingSection, setShowPendingSection] = useState(false);
-  const [liveClassGrading, setLiveClassGrading] = useState(false);
   const [addSharedOpen, setAddSharedOpen] = useState(false);
 
   // Active SRS Study Queue
@@ -146,6 +148,7 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
   const handleChangeStudyDirection = (nextDir: VocabStudyDirection) => {
     setStudyDirection(nextDir);
     saveStudyDirection(nextDir);
+    void dataService.saveStudentVocabStudyDirection(nextDir, pin || savedSession?.pin || '');
     if (studyMode === 'studying') {
       if (nextDir === 'mixed' && mixedDirections.length !== studyQueue.length) {
         setMixedDirections(buildMixedDirectionsForQueue(studyQueue));
@@ -165,7 +168,13 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
   // Đồng bộ dữ liệu khi nhúng trực tiếp trong StudentHub (/student)
   useEffect(() => {
     if (!embedded) return;
-    if (embeddedStudent) setStudent(embeddedStudent);
+    if (embeddedStudent) {
+      setStudent(embeddedStudent);
+      if (embeddedStudent.vocab_study_direction) {
+        setStudyDirection(embeddedStudent.vocab_study_direction);
+        saveStudyDirection(embeddedStudent.vocab_study_direction);
+      }
+    }
     if (embeddedCards) {
       setAllCards(embeddedCards.filter((c) => (c.status ?? 'approved') === 'approved'));
     }
@@ -176,45 +185,19 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
   }, [embedded, embeddedStudent, embeddedCards, embeddedPendingCards, embeddedPin]);
 
   useEffect(() => {
-    if (embedded || isPreviewMode) return;
+    if (embedded) return;
     return subscribeStudentSession((nextSess) => {
       setSavedSession(nextSess);
       if (nextSess?.pin) {
         setPin(nextSess.pin);
       }
     });
-  }, [embedded, isPreviewMode]);
+  }, [embedded]);
 
-  // Auto-load khi ở chế độ Preview (giáo viên) hoặc đã có session PIN từ bài tập
+  // Auto-load khi đã có session PIN từ bài tập
   useEffect(() => {
     if (embedded) return;
     let cancelled = false;
-    if (isPreviewMode) {
-      setLoading(true);
-      setError('');
-      setRestoreError('');
-      dataService
-        .getTeacherVocabPreview(studentId)
-        .then((payload) => {
-          if (cancelled) return;
-          setStudent(payload.student);
-          setAllCards(payload.cards.filter((c) => (c.status ?? 'approved') === 'approved'));
-          setPendingCards(payload.pending_cards ?? []);
-          setStudyMode('idle');
-        })
-        .catch((err) => {
-          if (!cancelled) {
-            setError(err instanceof Error ? err.message : 'Không thể mở Preview SRS.');
-          }
-        })
-        .finally(() => {
-          if (!cancelled) setLoading(false);
-        });
-      return () => {
-        cancelled = true;
-      };
-    }
-
     const session = getSavedStudentSessionSync();
     if (session?.pin) {
       setSavedSession(session);
@@ -226,16 +209,25 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
         .then((payload) => {
           if (cancelled) return;
           setStudent(payload.student);
+          if (payload.student.vocab_study_direction) {
+            setStudyDirection(payload.student.vocab_study_direction);
+          }
           setAllCards(payload.cards.filter((c) => (c.status ?? 'approved') === 'approved'));
           setPendingCards(payload.pending_cards ?? []);
           setStudyMode('idle');
         })
         .catch((err) => {
           if (!cancelled) {
-            // Giữ nguyên phiên Học sinh khi lỗi mạng; hiển thị nút Thử tải lại thay vì văng login
-            setRestoreError(
-              err instanceof Error ? err.message : 'Không thể tải Kho Từ vựng SRS.'
-            );
+            const msg =
+              err instanceof Error ? err.message : 'Không thể tải Kho Từ vựng SRS.';
+            if (isInvalidStudentPinError(msg)) {
+              setPin('');
+              setError(msg);
+              setRestoreError('');
+            } else {
+              // Giữ nguyên phiên Học sinh khi lỗi mạng; hiển thị nút Thử tải lại thay vì văng login
+              setRestoreError(msg);
+            }
           }
         })
         .finally(() => {
@@ -247,7 +239,7 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [embedded, isPreviewMode, studentId, reloadNonce]);
+  }, [embedded, studentId, reloadNonce]);
 
   const dueCards = useMemo(() => {
     const nowMs = Date.now();
@@ -313,10 +305,20 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
         studentId: payload.student.id,
         pin: pin.trim(),
         name: payload.student.name,
+        teacherId: payload.student.teacher_id ?? null,
+        ...(payload.session_token
+          ? {
+              sessionToken: payload.session_token,
+              sessionExpiresAt: payload.session_expires_at ?? null,
+            }
+          : {}),
       });
       if (persisted) setSavedSession(persisted);
       setRestoreError('');
       setStudent(payload.student);
+      if (payload.student.vocab_study_direction) {
+        setStudyDirection(payload.student.vocab_study_direction);
+      }
       setAllCards(payload.cards.filter((c) => (c.status ?? 'approved') === 'approved'));
       setPendingCards(payload.pending_cards ?? []);
       setStudyMode('idle');
@@ -403,30 +405,24 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
       }
 
       const nextReviewIso = new Date(nextReviewMs).toISOString();
+      const telemetry = resolveVocabReviewTelemetry(
+        choice,
+        resolvedDirection,
+        typingResult?.status ?? null
+      );
 
       try {
-        let updated: VocabCardRecord;
-        if (isPreviewMode && !liveClassGrading) {
-          // Preview Mode mặc định: chỉ cập nhật in-memory, không ghi đè tiến độ thật của HS
-          updated = {
-            ...card,
-            mastery_level: nextMastery,
-            next_review_at: nextReviewIso,
-          };
-        } else if (isPreviewMode && liveClassGrading) {
-          updated = await dataService.gradeVocabCardAsTeacher(
-            card.id,
-            nextMastery,
-            nextReviewIso
-          );
-        } else {
-          updated = await dataService.gradeStudentVocabCard(
-            card.id,
-            pin.trim(),
-            nextMastery,
-            nextReviewIso
-          );
-        }
+        const updated = await dataService.gradeStudentVocabCard(
+          card.id,
+          pin.trim(),
+          nextMastery,
+          nextReviewIso,
+          {
+            direction: telemetry.direction,
+            isCorrect: telemetry.isCorrect,
+            gradeChoice: choice,
+          }
+        );
         const nextCards = allCards.map((c) => (c.id === updated.id ? updated : c));
         setAllCards(nextCards);
         onCardsChange?.(nextCards);
@@ -462,9 +458,9 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
       studyQueue,
       currentIdx,
       grading,
-      isPreviewMode,
-      liveClassGrading,
       pin,
+      resolvedDirection,
+      typingResult,
       resetCardInteractionState,
       onCardsChange,
       onNotify,
@@ -652,41 +648,6 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
           : 'student-portal-root min-h-screen bg-slate-50 flex flex-col'
       }
     >
-      {isPreviewMode ? (
-        <div
-          className={
-            embedded
-              ? 'bg-amber-50 border border-amber-300 text-amber-950 px-4 py-2.5 rounded-2xl'
-              : 'bg-amber-500 text-slate-950 px-4 sm:px-6 py-2 border-b border-amber-600/30'
-          }
-        >
-          <div className="max-w-3xl mx-auto flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span className="font-extrabold inline-flex items-center gap-1.5">
-              <Eye className="w-4 h-4 shrink-0" />
-              <span>
-                Chế độ Xem thử SRS (Preview) —{' '}
-                {liveClassGrading
-                  ? 'Đang BẬT chấm trực tiếp trên lớp (lưu tiến độ thật)'
-                  : 'Không ghi đè tiến độ thật của học sinh'}
-              </span>
-            </span>
-            <button
-              type="button"
-              onClick={() => setLiveClassGrading((v) => !v)}
-              className={`px-2.5 py-1 rounded-lg font-bold border transition-colors ${
-                liveClassGrading
-                  ? 'bg-emerald-700 text-white border-emerald-800'
-                  : 'bg-white/90 text-slate-900 border-amber-600/30 hover:bg-white'
-              }`}
-            >
-              {liveClassGrading
-                ? '✓ Đang chấm trực tiếp trên lớp'
-                : 'Chấm trực tiếp trên lớp: TẮT'}
-            </button>
-          </div>
-        </div>
-      ) : null}
-
       {!embedded ? (
         <header className="bg-white border-b border-slate-200 px-4 sm:px-6 py-3">
           <div className="max-w-3xl mx-auto flex items-center justify-between gap-3">
@@ -705,16 +666,14 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              {!isPreviewMode ? (
-                <button
-                  type="button"
-                  onClick={() => setAddSharedOpen(true)}
-                  className="min-h-[44px] inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>➕ Thêm từ vào Kho chung</span>
-                </button>
-              ) : null}
+              <button
+                type="button"
+                onClick={() => setAddSharedOpen(true)}
+                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200"
+              >
+                <Plus className="w-4 h-4" />
+                <span>➕ Thêm từ vào Kho chung</span>
+              </button>
               <StudentFontScaleControl compact />
               <button
                 type="button"
@@ -765,16 +724,14 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
                   <p className="text-base text-slate-700">
                     Chưa có thẻ từ vựng nào trong bộ ôn hôm nay. Em có thể tự thêm từ mới vào Kho chung để học ngay!
                   </p>
-                  {!isPreviewMode ? (
-                    <button
-                      type="button"
-                      onClick={() => setAddSharedOpen(true)}
-                      className="min-h-[46px] inline-flex items-center gap-2 px-5 py-2.5 text-sm font-bold text-white bg-indigo-600 rounded-xl hover:bg-indigo-700"
-                    >
-                      <Plus className="w-4 h-4" />
-                      <span>➕ Thêm từ vào Kho chung</span>
-                    </button>
-                  ) : null}
+                  <button
+                    type="button"
+                    onClick={() => setAddSharedOpen(true)}
+                    className="min-h-[46px] inline-flex items-center gap-2 px-5 py-2.5 text-sm font-bold text-white bg-indigo-600 rounded-xl hover:bg-indigo-700"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>➕ Thêm từ vào Kho chung</span>
+                  </button>
                 </div>
               ) : (
                 <>
@@ -813,16 +770,14 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
                       <span>Ôn tập toàn bộ bộ từ ({allCards.length} từ)</span>
                     </button>
 
-                    {!isPreviewMode ? (
-                      <button
-                        type="button"
-                        onClick={() => setAddSharedOpen(true)}
-                        className="min-h-[50px] inline-flex items-center gap-2 px-5 py-3 text-base font-bold text-indigo-700 bg-indigo-50 border-2 border-indigo-200 rounded-xl hover:bg-indigo-100"
-                      >
-                        <Plus className="w-5 h-5" />
-                        <span>➕ Thêm từ vào Kho chung</span>
-                      </button>
-                    ) : null}
+                    <button
+                      type="button"
+                      onClick={() => setAddSharedOpen(true)}
+                      className="min-h-[50px] inline-flex items-center gap-2 px-5 py-3 text-base font-bold text-indigo-700 bg-indigo-50 border-2 border-indigo-200 rounded-xl hover:bg-indigo-100"
+                    >
+                      <Plus className="w-5 h-5" />
+                      <span>➕ Thêm từ vào Kho chung</span>
+                    </button>
                   </div>
                 </>
               )}
@@ -940,7 +895,6 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
                   itemLabel={currentCard.word}
                   studentId={student?.id ?? studentId ?? null}
                   studentName={student?.name}
-                  isPreviewMode={isPreviewMode}
                   contextSnapshot={{
                     mode: 'flashcard',
                     word: currentCard.word,
@@ -1093,16 +1047,14 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
         ) : null}
       </main>
 
-      {!isPreviewMode ? (
-        <StudentAddSharedVocabModal
-          open={addSharedOpen}
-          pin={pin || savedSession?.pin || ''}
-          studentId={student?.id}
-          defaultSourceLabel="Tự thêm từ Flashcard SRS"
-          onClose={() => setAddSharedOpen(false)}
-          onSaved={handleSharedVocabSaved}
-        />
-      ) : null}
+      <StudentAddSharedVocabModal
+        open={addSharedOpen}
+        pin={pin || savedSession?.pin || ''}
+        studentId={student?.id}
+        defaultSourceLabel="Tự thêm từ Flashcard SRS"
+        onClose={() => setAddSharedOpen(false)}
+        onSaved={handleSharedVocabSaved}
+      />
     </div>
   );
 };

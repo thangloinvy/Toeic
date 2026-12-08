@@ -40,7 +40,6 @@ interface WritingRewriteAndDiffViewProps {
   studentId: string;
   pinCode: string;
   viewerRole: 'student' | 'teacher';
-  isPreviewMode?: boolean;
   onBack?: () => void;
   onRewriteSubmitted?: (updated: WritingSubmissionRecord) => void;
   onNotify?: (msg: string, type?: 'success' | 'info' | 'error') => void;
@@ -55,7 +54,6 @@ export const WritingRewriteAndDiffView: React.FC<
   studentId,
   pinCode,
   viewerRole,
-  isPreviewMode = false,
   onBack,
   onRewriteSubmitted,
   onNotify,
@@ -274,25 +272,17 @@ export const WritingRewriteAndDiffView: React.FC<
 
     setSubmitting(true);
     try {
-      const updated = await writingService.submitRewrite(
-        {
-          pinCode,
-          taskId: task.id,
-          studentId,
-          existingSubmission: submission,
-          draft2Text: finalText,
-          draft2WordCount: wc,
-          flaggedSentenceFixes: fixesArray,
-          telemetry: { ...baseTel, ...risk },
-        },
-        { isPreview: isPreviewMode }
-      );
-      onNotify?.(
-        isPreviewMode
-          ? 'Đã nộp thử Bản viết lại (Preview Zero-Write).'
-          : 'Đã nộp Bản viết lại cho Giáo viên chấm hoàn tất!',
-        'success'
-      );
+      const updated = await writingService.submitRewrite({
+        pinCode,
+        taskId: task.id,
+        studentId,
+        existingSubmission: submission,
+        draft2Text: finalText,
+        draft2WordCount: wc,
+        flaggedSentenceFixes: fixesArray,
+        telemetry: { ...baseTel, ...risk },
+      });
+      onNotify?.('Đã nộp Bản viết lại cho Giáo viên chấm hoàn tất!', 'success');
       onRewriteSubmitted?.(updated);
     } catch (err) {
       onNotify?.(
@@ -386,7 +376,6 @@ export const WritingRewriteAndDiffView: React.FC<
                 studentId={studentId}
                 moduleType="writing"
                 sourceId={submission.id}
-                isPreviewMode={isPreviewMode}
                 onNotify={onNotify}
               />
             )}

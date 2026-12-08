@@ -1,5 +1,6 @@
-import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ClassManagerModal } from './classes/ClassManagerModal';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazyWithRetry } from '../../utils/lazyWithRetry';
+import { ModalLoadingSkeleton, WorkspacePanelSkeleton } from '../ui/Skeleton';
 import { TeacherSidebar } from './layout/TeacherSidebar';
 import { TeacherTopbar } from './layout/TeacherTopbar';
 import { TeacherCommandPalette } from './layout/TeacherCommandPalette';
@@ -11,40 +12,76 @@ import type { AssignmentTrack, StudentTrackId } from '../../types';
 
 const SIDEBAR_COLLAPSED_KEY = 'teacher_sidebar_collapsed_v1';
 
-const TeacherSpeedReadingTab = React.lazy(() =>
-  import('../speed-reading/TeacherSpeedReadingTab').then((m) => ({
-    default: m.TeacherSpeedReadingTab,
-  }))
+const AssignmentsTab = lazyWithRetry(
+  () => import('./AssignmentsTab').then((m) => ({ default: m.AssignmentsTab })),
+  'AssignmentsTab',
 );
-const TeacherWritingStudio = React.lazy(() =>
-  import('../writing/TeacherWritingStudio').then((m) => ({
-    default: m.TeacherWritingStudio,
-  }))
+const TeacherErrorBankTab = lazyWithRetry(
+  () => import('./TeacherErrorBankTab').then((m) => ({ default: m.TeacherErrorBankTab })),
+  'TeacherErrorBankTab',
 );
-const TeacherSpeakingHubTab = React.lazy(() =>
-  import('../speaking/TeacherSpeakingHubTab').then((m) => ({
-    default: m.TeacherSpeakingHubTab,
-  }))
+const TeacherAnalyticsTab = lazyWithRetry(
+  () => import('./TeacherAnalyticsTab').then((m) => ({ default: m.TeacherAnalyticsTab })),
+  'TeacherAnalyticsTab',
 );
-const TeacherClassesWorkspace = React.lazy(() =>
-  import('./classes/TeacherClassesWorkspace').then((m) => ({
-    default: m.TeacherClassesWorkspace,
-  }))
+const TeacherVocabTab = lazyWithRetry(
+  () => import('./TeacherVocabTab').then((m) => ({ default: m.TeacherVocabTab })),
+  'TeacherVocabTab',
 );
-const UnifiedGradingInbox = React.lazy(() =>
-  import('./inbox/UnifiedGradingInbox').then((m) => ({
-    default: m.UnifiedGradingInbox,
-  }))
+const TeacherReadingTab = lazyWithRetry(
+  () => import('./TeacherReadingTab').then((m) => ({ default: m.TeacherReadingTab })),
+  'TeacherReadingTab',
 );
-import { StudentAiReportModal } from './StudentAiReportModal';
+const TeacherSpeedReadingTab = lazyWithRetry(
+  () =>
+    import('../speed-reading/TeacherSpeedReadingTab').then((m) => ({
+      default: m.TeacherSpeedReadingTab,
+    })),
+  'TeacherSpeedReadingTab',
+);
+const TeacherWritingStudio = lazyWithRetry(
+  () =>
+    import('../writing/TeacherWritingStudio').then((m) => ({
+      default: m.TeacherWritingStudio,
+    })),
+  'TeacherWritingStudio',
+);
+const TeacherSpeakingHubTab = lazyWithRetry(
+  () =>
+    import('../speaking/TeacherSpeakingHubTab').then((m) => ({
+      default: m.TeacherSpeakingHubTab,
+    })),
+  'TeacherSpeakingHubTab',
+);
+const TeacherClassesWorkspace = lazyWithRetry(
+  () =>
+    import('./classes/TeacherClassesWorkspace').then((m) => ({
+      default: m.TeacherClassesWorkspace,
+    })),
+  'TeacherClassesWorkspace',
+);
+const UnifiedGradingInbox = lazyWithRetry(
+  () =>
+    import('./inbox/UnifiedGradingInbox').then((m) => ({
+      default: m.UnifiedGradingInbox,
+    })),
+  'UnifiedGradingInbox',
+);
+const ClassManagerModal = lazyWithRetry(
+  () => import('./classes/ClassManagerModal').then((m) => ({ default: m.ClassManagerModal })),
+  'ClassManagerModal',
+);
+const StudentAiReportModal = lazyWithRetry(
+  () => import('./StudentAiReportModal').then((m) => ({ default: m.StudentAiReportModal })),
+  'StudentAiReportModal',
+);
+const SupabaseSettingsModal = lazyWithRetry(
+  () => import('./SupabaseSettingsModal').then((m) => ({ default: m.SupabaseSettingsModal })),
+  'SupabaseSettingsModal',
+);
 import { dataService } from '../../services/dataService';
 import { getSupabaseClient } from '../../services/supabaseClient';
 import { feedbackReceiptService } from '../../services/modules/feedbackReceiptService';
-import {
-  exportDemoSnapshotJson,
-  importDemoSnapshotJson,
-  resetDemoSnapshot,
-} from '../../services/demoStore';
 import {
   AssignmentFolderRecord,
   AssignmentRecord,
@@ -63,23 +100,18 @@ import {
   VocabCardRecord,
   WorkspaceSnapshot,
   isReadingFeedbackModule,
+  isTestStudentAccount,
 } from '../../types';
 import { DraftQuestionInput, EditableQuestionDraft } from '../../utils/bulkParser';
 import { AnalyzedAnswerRow } from '../../utils/reporting';
 import { buildStudentHubLink } from '../../utils/routing';
 import { getTodayDateString } from '../../utils/srs';
 import { ConfirmModal } from '../ui/ConfirmModal';
-import { AssignmentsTab } from './AssignmentsTab';
-import { SupabaseSettingsModal } from './SupabaseSettingsModal';
-import { TeacherAnalyticsTab } from './TeacherAnalyticsTab';
-import { TeacherErrorBankTab } from './TeacherErrorBankTab';
-import { TeacherReadingTab } from './TeacherReadingTab';
-import { TeacherVocabTab } from './TeacherVocabTab';
 
 interface TeacherShellProps {
   teacher: TeacherProfile;
   onSignOut: () => void;
-  onOpenStudentLink: (code: string, options?: { preview?: boolean }) => void;
+  onOpenStudentLink: (code: string) => void;
   onNotify: (msg: string, type?: 'success' | 'error' | 'info') => void;
 }
 
@@ -175,7 +207,9 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
   const [confirmResetDemoStudentOpen, setConfirmResetDemoStudentOpen] = useState(false);
 
   const demoStudent = useMemo(
-    () => workspace?.students.find((s) => s.is_demo_account) ?? null,
+    () =>
+      workspace?.students.find((s) => isTestStudentAccount(s)) ??
+      null,
     [workspace?.students]
   );
 
@@ -207,8 +241,9 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
     }
     setDemoBusy(true);
     try {
-      const res = await classTrackService.resetDemoStudentHistory(demoStudent.id);
+      const res = await classTrackService.resetTestStudentData(demoStudent.id);
       await loadWorkspace();
+      void refreshModuleData();
       setConfirmResetDemoStudentOpen(false);
       onNotify(
         `Đã reset HS Thử nghiệm: ${res.deleted_submissions} bài nộp, ${res.deleted_error_bank} lỗi, ${res.deleted_games} game.`,
@@ -364,7 +399,7 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
 
   const handleCopyStudentPortalLink = () => {
     const stu =
-      workspace?.students.find((s) => !s.is_demo_account) ??
+      workspace?.students.find((s) => !isTestStudentAccount(s)) ??
       workspace?.students[0];
     if (!stu) return;
     const link = buildStudentHubLink();
@@ -377,16 +412,9 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
       .catch(() => onNotify(`Link Cổng Học sinh: ${link}`, 'info'));
   };
 
-  const handlePreviewStudentPortal = () => {
-    const stu =
-      workspace?.students.find((s) => !s.is_demo_account) ??
-      workspace?.students[0];
-    if (!stu) return;
-    const previewUrl = buildStudentHubLink({
-      preview: true,
-      studentId: stu.id,
-    });
-    window.open(previewUrl, '_blank', 'noopener');
+  const handleOpenStudentPortalLink = () => {
+    const hubUrl = buildStudentHubLink();
+    window.open(hubUrl, '_blank', 'noopener');
   };
 
   const handleClearGlobalFilters = () => {
@@ -417,7 +445,7 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
     }
     const realStudents = new Map(
       workspace.students
-        .filter((s) => !s.is_demo_account)
+        .filter((s) => !isTestStudentAccount(s))
         .map((s) => [s.id, s])
     );
     const classMemberSet =
@@ -771,10 +799,10 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
     return res;
   };
 
-  const handleExportJson = () => {
+  const handleExportJson = async () => {
     const jsonStr = dataService.isLiveSupabase()
       ? JSON.stringify(workspace, null, 2)
-      : exportDemoSnapshotJson();
+      : (await import('../../services/demoStore')).exportDemoSnapshotJson();
     const blob = new Blob([jsonStr], { type: 'application/json;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -789,8 +817,9 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
 
   const handleImportFile = (file: File) => {
     const reader = new FileReader();
-    reader.onload = () => {
+    reader.onload = async () => {
       try {
+        const { importDemoSnapshotJson } = await import('../../services/demoStore');
         const snap = importDemoSnapshotJson(String(reader.result ?? ''));
         setWorkspace(snap);
         onNotify('Đã khôi phục dữ liệu từ tệp JSON!');
@@ -925,7 +954,7 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
             }
           }}
           onCopyStudentPortalLink={handleCopyStudentPortalLink}
-          onPreviewStudentPortal={handlePreviewStudentPortal}
+          onOpenStudentPortalLink={handleOpenStudentPortalLink}
           demoStudent={demoStudent}
           demoBusy={demoBusy}
           onQuickOpenDemoStudent={() => void handleQuickOpenDemoStudent()}
@@ -987,9 +1016,7 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
             {activeTab === 'classes' ? (
               <Suspense
                 fallback={
-                  <div className="bg-white border border-slate-200 rounded-xl p-10 text-center text-sm text-slate-500">
-                    Đang tải Không gian Lớp học &amp; Học viên...
-                  </div>
+                  <WorkspacePanelSkeleton title="Đang tải Không gian Lớp học & Học viên..." />
                 }
               >
                 <TeacherClassesWorkspace
@@ -1004,6 +1031,7 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
                   onClearFilters={handleClearGlobalFilters}
                   onWorkspacePatch={handlePatchWorkspace}
                   onReloadWorkspace={loadWorkspace}
+                  onRefreshModules={() => void refreshModuleData()}
                   onJumpToStudentAnalytics={(stuId) => {
                     setFocusedAnalyticsStudentId(stuId);
                     setActiveTab('analytics');
@@ -1020,11 +1048,7 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
 
             {activeTab === 'submissions' ? (
               <Suspense
-                fallback={
-                  <div className="bg-white border border-slate-200 rounded-xl p-10 text-center text-sm text-slate-500">
-                    Đang tải Hộp thư Chấm bài Hợp nhất...
-                  </div>
-                }
+                fallback={<WorkspacePanelSkeleton title="Đang tải Hộp thư Chấm bài Hợp nhất..." />}
               >
                 <UnifiedGradingInbox
                   teacherId={teacher.id}
@@ -1104,35 +1128,38 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
             ) : null}
 
             {activeTab === 'assignments' ? (
-              <AssignmentsTab
-                workspace={workspace}
-                selectedClassId={selectedClassId}
-                selectedTrack={selectedTrack}
-                onClearFilters={handleClearGlobalFilters}
-                onReloadWorkspace={loadWorkspace}
-                preselectedErrorIds={preselectedErrorIds}
-                drillPreset={drillPreset}
-                builderOpenExternal={builderOpenFromErrorBank}
-                onCloseBuilderExternal={() => {
-                  setBuilderOpenFromErrorBank(false);
-                  setPreselectedErrorIds(undefined);
-                  setDrillPreset(null);
-                }}
-                onCreateAssignment={handleCreateAssignment}
-                onUpdateAssignment={handleUpdateAssignment}
-                onDeleteAssignment={handleDeleteAssignment}
-                onUpdateAssignmentStatus={handleUpdateAssignmentStatus}
-                onResetAssignmentData={handleResetAssignmentData}
-                onUpsertFolder={handleUpsertFolder}
-                onDeleteFolder={handleDeleteFolder}
-                onMoveAssignmentToFolder={handleMoveAssignmentToFolder}
-                onOpenStudentLink={onOpenStudentLink}
-                onNotify={(m, type) => onNotify(m, type)}
-              />
+              <Suspense fallback={<WorkspacePanelSkeleton title="Đang tải Kho Bài tập & Đề thi..." />}>
+                <AssignmentsTab
+                  workspace={workspace}
+                  selectedClassId={selectedClassId}
+                  selectedTrack={selectedTrack}
+                  onClearFilters={handleClearGlobalFilters}
+                  onReloadWorkspace={loadWorkspace}
+                  preselectedErrorIds={preselectedErrorIds}
+                  drillPreset={drillPreset}
+                  builderOpenExternal={builderOpenFromErrorBank}
+                  onCloseBuilderExternal={() => {
+                    setBuilderOpenFromErrorBank(false);
+                    setPreselectedErrorIds(undefined);
+                    setDrillPreset(null);
+                  }}
+                  onCreateAssignment={handleCreateAssignment}
+                  onUpdateAssignment={handleUpdateAssignment}
+                  onDeleteAssignment={handleDeleteAssignment}
+                  onUpdateAssignmentStatus={handleUpdateAssignmentStatus}
+                  onResetAssignmentData={handleResetAssignmentData}
+                  onUpsertFolder={handleUpsertFolder}
+                  onDeleteFolder={handleDeleteFolder}
+                  onMoveAssignmentToFolder={handleMoveAssignmentToFolder}
+                  onOpenStudentLink={onOpenStudentLink}
+                  onNotify={(m, type) => onNotify(m, type)}
+                />
+              </Suspense>
             ) : null}
 
             {activeTab === 'error-bank' ? (
-              <TeacherErrorBankTab
+              <Suspense fallback={<WorkspacePanelSkeleton title="Đang tải Kho Câu Yếu..." />}>
+                <TeacherErrorBankTab
                 teacherId={teacher.id}
                 errorBank={workspace.errorBank}
                 students={workspace.students}
@@ -1332,92 +1359,95 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
                   setBuilderOpenFromErrorBank(true);
                   setActiveTab('assignments');
                 }}
-              />
+                />
+              </Suspense>
             ) : null}
 
             {activeTab === 'analytics' ? (
-              <TeacherAnalyticsTab
-                workspace={workspace}
-                teacherId={teacher.id}
-                selectedClassId={selectedClassId}
-                selectedTrack={selectedTrack}
-                focusedStudentId={focusedAnalyticsStudentId}
-                onReloadWorkspace={loadWorkspace}
-                onUpsertStudent={async (stu) => {
-                  await dataService.upsertStudent(teacher.id, stu);
-                  await loadWorkspace();
-                  onNotify('Đã lưu hồ sơ học sinh.');
-                }}
-                onAddCheckpoint={async (cp: Omit<ScoreCheckpointRecord, 'id'>) => {
-                  await dataService.addCheckpoint(teacher.id, cp);
-                  await loadWorkspace();
-                  onNotify('Đã lưu mốc điểm mới.');
-                }}
-                onCreateDrillFromPreset={(preset) => {
-                  setDrillPreset(preset);
-                  setPreselectedErrorIds(preset.errorBankIds);
-                  setBuilderOpenFromErrorBank(true);
-                  setActiveTab('assignments');
-                }}
-                onInspectPartErrors={(part) => {
-                  setErrorBankPartFilter(part);
-                  setActiveTab('error-bank');
-                }}
-                onNavigateTab={(tab) => setActiveTab(tab)}
-                onNotify={(m, t) => onNotify(m, t)}
-              />
+              <Suspense fallback={<WorkspacePanelSkeleton title="Đang tải Phân tích & Điểm số..." />}>
+                <TeacherAnalyticsTab
+                  workspace={workspace}
+                  teacherId={teacher.id}
+                  selectedClassId={selectedClassId}
+                  selectedTrack={selectedTrack}
+                  focusedStudentId={focusedAnalyticsStudentId}
+                  onReloadWorkspace={loadWorkspace}
+                  onUpsertStudent={async (stu) => {
+                    await dataService.upsertStudent(teacher.id, stu);
+                    await loadWorkspace();
+                    onNotify('Đã lưu hồ sơ học sinh.');
+                  }}
+                  onAddCheckpoint={async (cp: Omit<ScoreCheckpointRecord, 'id'>) => {
+                    await dataService.addCheckpoint(teacher.id, cp);
+                    await loadWorkspace();
+                    onNotify('Đã lưu mốc điểm mới.');
+                  }}
+                  onCreateDrillFromPreset={(preset) => {
+                    setDrillPreset(preset);
+                    setPreselectedErrorIds(preset.errorBankIds);
+                    setBuilderOpenFromErrorBank(true);
+                    setActiveTab('assignments');
+                  }}
+                  onInspectPartErrors={(part) => {
+                    setErrorBankPartFilter(part);
+                    setActiveTab('error-bank');
+                  }}
+                  onNavigateTab={(tab) => setActiveTab(tab)}
+                  onNotify={(m, t) => onNotify(m, t)}
+                />
+              </Suspense>
             ) : null}
 
             {activeTab === 'vocab' ? (
-              <TeacherVocabTab
-                teacherId={teacher.id}
-                vocabCards={workspace.vocabCards}
-                vocabLibrary={workspace.vocabLibrary ?? []}
-                vocabGameSessions={workspace.vocabGameSessions ?? []}
-                students={workspace.students}
-                classes={workspace.classes ?? []}
-                classMembers={workspace.classMembers ?? []}
-                selectedClassId={selectedClassId}
-                selectedTrack={selectedTrack}
-                onClearFilters={handleClearGlobalFilters}
-                onUpsertCard={handleSaveVocabCard}
-                onBulkImportCards={handleBulkImportVocab}
-                onReloadWorkspace={loadWorkspace}
-                onNotify={(m, t) => onNotify(m, t)}
-                onDeleteCard={async (id) => {
-                  await dataService.deleteVocabCard(id);
-                  setWorkspace((p) =>
-                    p ? { ...p, vocabCards: p.vocabCards.filter((c) => c.id !== id) } : p
-                  );
-                  onNotify('Đã xóa thẻ từ vựng.', 'info');
-                }}
-              />
+              <Suspense fallback={<WorkspacePanelSkeleton title="Đang tải Kho Từ Vựng..." />}>
+                <TeacherVocabTab
+                  teacherId={teacher.id}
+                  vocabCards={workspace.vocabCards}
+                  vocabLibrary={workspace.vocabLibrary ?? []}
+                  vocabGameSessions={workspace.vocabGameSessions ?? []}
+                  students={workspace.students}
+                  classes={workspace.classes ?? []}
+                  classMembers={workspace.classMembers ?? []}
+                  selectedClassId={selectedClassId}
+                  selectedTrack={selectedTrack}
+                  onClearFilters={handleClearGlobalFilters}
+                  onUpsertCard={handleSaveVocabCard}
+                  onBulkImportCards={handleBulkImportVocab}
+                  onReloadWorkspace={loadWorkspace}
+                  onNotify={(m, t) => onNotify(m, t)}
+                  onDeleteCard={async (id) => {
+                    await dataService.deleteVocabCard(id);
+                    setWorkspace((p) =>
+                      p ? { ...p, vocabCards: p.vocabCards.filter((c) => c.id !== id) } : p
+                    );
+                    onNotify('Đã xóa thẻ từ vựng.', 'info');
+                  }}
+                />
+              </Suspense>
             ) : null}
 
             {activeTab === 'reading' ? (
-              <TeacherReadingTab
-                teacherId={teacher.id}
-                workspace={workspace}
-                selectedClassId={selectedClassId}
-                selectedTrack={selectedTrack}
-                initialFocusTarget={readingFocusTarget}
-                onInitialFocusConsumed={() => setReadingFocusTarget(null)}
-                onClearFilters={handleClearGlobalFilters}
-                feedbackReceipts={feedbackReceipts}
-                onMarkFollowupSeen={markFollowupSeen}
-                onReloadWorkspace={loadWorkspace}
-                onSaveVocabCard={handleSaveVocabCard}
-                onNotify={(m, t) => onNotify(m, t)}
-              />
+              <Suspense fallback={<WorkspacePanelSkeleton title="Đang tải Phân hệ Luyện Đọc..." />}>
+                <TeacherReadingTab
+                  teacherId={teacher.id}
+                  workspace={workspace}
+                  selectedClassId={selectedClassId}
+                  selectedTrack={selectedTrack}
+                  initialFocusTarget={readingFocusTarget}
+                  onInitialFocusConsumed={() => setReadingFocusTarget(null)}
+                  onClearFilters={handleClearGlobalFilters}
+                  feedbackReceipts={feedbackReceipts}
+                  onMarkFollowupSeen={markFollowupSeen}
+                  onReloadWorkspace={loadWorkspace}
+                  onSaveVocabCard={handleSaveVocabCard}
+                  onNotify={(m, t) => onNotify(m, t)}
+                />
+              </Suspense>
             ) : null}
 
             {activeTab === 'speed-reading' ? (
               <Suspense
-                fallback={
-                  <div className="bg-white border border-slate-200 rounded-xl p-10 text-center text-sm text-slate-500">
-                    Đang tải Trạm Luyện Đọc Nhanh...
-                  </div>
-                }
+                fallback={<WorkspacePanelSkeleton title="Đang tải Trạm Luyện Đọc Nhanh..." />}
               >
                 <TeacherSpeedReadingTab
                   teacherId={teacher.id}
@@ -1432,13 +1462,7 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
             ) : null}
 
             {activeTab === 'writing' ? (
-              <Suspense
-                fallback={
-                  <div className="bg-white border border-slate-200 rounded-xl p-10 text-center text-sm text-slate-500">
-                    Đang tải IELTS Writing Studio...
-                  </div>
-                }
-              >
+              <Suspense fallback={<WorkspacePanelSkeleton title="Đang tải IELTS Writing Studio..." />}>
                 <TeacherWritingStudio
                   teacherId={teacher.id}
                   classes={workspace.classes ?? []}
@@ -1459,13 +1483,7 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
             ) : null}
 
             {activeTab === 'speaking' ? (
-              <Suspense
-                fallback={
-                  <div className="bg-white border border-slate-200 rounded-xl p-10 text-center text-sm text-slate-500">
-                    Đang tải Speaking & Shadowing Hub...
-                  </div>
-                }
-              >
+              <Suspense fallback={<WorkspacePanelSkeleton title="Đang tải Speaking & Shadowing Hub..." />}>
                 <TeacherSpeakingHubTab
                   teacherId={teacher.id}
                   classes={workspace.classes ?? []}
@@ -1497,28 +1515,34 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
         }}
         onOpenAiReport={() => setAiReportOpen(true)}
         onQuickOpenDemoStudent={() => void handleQuickOpenDemoStudent()}
-        onPreviewStudentPortal={handlePreviewStudentPortal}
+        onOpenStudentPortalLink={handleOpenStudentPortalLink}
         onOpenClassManager={() => setClassManagerOpen(true)}
         onOpenSupabaseSettings={() => setSupabaseModalOpen(true)}
         onExportJson={handleExportJson}
       />
 
-      <SupabaseSettingsModal
-        open={supabaseModalOpen}
-        onClose={() => setSupabaseModalOpen(false)}
-        onConfigChanged={(msg, requiresReauth) => {
-          onNotify(msg, 'info');
-          if (requiresReauth) onSignOut();
-        }}
-      />
+      {supabaseModalOpen ? (
+        <Suspense fallback={<ModalLoadingSkeleton label="Đang mở Cấu hình Supabase..." />}>
+          <SupabaseSettingsModal
+            open={supabaseModalOpen}
+            onClose={() => setSupabaseModalOpen(false)}
+            onConfigChanged={(msg, requiresReauth) => {
+              onNotify(msg, 'info');
+              if (requiresReauth) onSignOut();
+            }}
+          />
+        </Suspense>
+      ) : null}
 
-      {workspace ? (
-        <StudentAiReportModal
-          open={aiReportOpen}
-          onClose={() => setAiReportOpen(false)}
-          workspace={workspace}
-          onNotify={onNotify}
-        />
+      {workspace && aiReportOpen ? (
+        <Suspense fallback={<ModalLoadingSkeleton label="Đang mở Báo cáo AI..." />}>
+          <StudentAiReportModal
+            open={aiReportOpen}
+            onClose={() => setAiReportOpen(false)}
+            workspace={workspace}
+            onNotify={onNotify}
+          />
+        </Suspense>
       ) : null}
 
       <ConfirmModal
@@ -1526,7 +1550,8 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
         title="Khôi phục dữ liệu mẫu ban đầu?"
         message="Đưa học sinh mẫu Minh Khôi (460 → 600), bài Micro-Homework HW-460 đã nộp sẵn, DRILL-P5, Error Bank và 8 từ đa nghĩa về trạng thái khởi tạo."
         confirmLabel="Khôi phục dữ liệu mẫu"
-        onConfirm={() => {
+        onConfirm={async () => {
+          const { resetDemoSnapshot } = await import('../../services/demoStore');
           const fresh = resetDemoSnapshot();
           setWorkspace(fresh);
           setResetDemoOpen(false);
@@ -1535,17 +1560,19 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
         onCancel={() => setResetDemoOpen(false)}
       />
 
-      {workspace && (
-        <ClassManagerModal
-          open={classManagerOpen}
-          onClose={() => setClassManagerOpen(false)}
-          teacherId={teacher.id}
-          classes={workspace.classes ?? []}
-          classMembers={workspace.classMembers ?? []}
-          students={workspace.students}
-          onReloadWorkspace={loadWorkspace}
-          onNotify={onNotify}
-        />
+      {workspace && classManagerOpen && (
+        <Suspense fallback={<ModalLoadingSkeleton label="Đang mở Quản lý Lớp học..." />}>
+          <ClassManagerModal
+            open={classManagerOpen}
+            onClose={() => setClassManagerOpen(false)}
+            teacherId={teacher.id}
+            classes={workspace.classes ?? []}
+            classMembers={workspace.classMembers ?? []}
+            students={workspace.students}
+            onReloadWorkspace={loadWorkspace}
+            onNotify={onNotify}
+          />
+        </Suspense>
       )}
 
       <ConfirmModal

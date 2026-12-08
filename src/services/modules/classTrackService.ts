@@ -3,23 +3,31 @@ import {
   ClassMemberRecord,
   ClassRecord,
   ClassroomProgressStatus,
+  ResetTestStudentResult,
   StudentRecord,
   StudentTrackId,
   SubmissionRecord,
   SubmissionStatus,
   TRACK_META,
   TrackTargets,
+  isTestStudentAccount,
+  normalizeStudentRecord,
+  resolveNextTestStudentFlag,
 } from '../../types';
 import { buildStudentHubLink } from '../../utils/routing';
-import { getSupabaseClient, isSupabaseConfigured } from '../supabaseClient';
+import {
+  demoCreateQuickTestStudent,
+  demoResetTestStudentData,
+  generateUniqueSixDigitPin,
+  loadDemoSnapshot,
+  makeId,
+  saveDemoSnapshot,
+} from '../demoStore';
+import { getSupabaseClient, isLiveSupabaseMode as isLiveSupabase } from '../supabaseClient';
 import {
   formatPermissionError,
   resolveAuthenticatedTeacherId,
 } from './teacherAuthGuard';
-
-function isLiveSupabase(): boolean {
-  return isSupabaseConfigured() && getSupabaseClient() !== null;
-}
 
 export interface UpsertClassInput {
   id?: string;
@@ -45,6 +53,8 @@ export interface UpdateStudentProfileInput {
   baseline_scores?: Partial<Record<StudentTrackId, number | null>>;
   current_scores?: Partial<Record<StudentTrackId, number | null>>;
   is_demo_account?: boolean;
+  is_test_student?: boolean;
+  isTestStudent?: boolean;
 }
 
 export const classTrackService = {
@@ -53,7 +63,11 @@ export const classTrackService = {
     classMembers: ClassMemberRecord[];
   }> {
     if (!isLiveSupabase()) {
-      return { classes: [], classMembers: [] };
+      const snap = loadDemoSnapshot();
+      return {
+        classes: snap.classes ?? [],
+        classMembers: snap.classMembers ?? [],
+      };
     }
     const sb = getSupabaseClient()!;
     const [clsRes, memRes] = await Promise.all([
@@ -83,9 +97,49 @@ export const classTrackService = {
 
   async upsertClass(teacherId: string, input: UpsertClassInput): Promise<ClassRecord> {
     if (!isLiveSupabase()) {
-      throw new Error(
-        'Quản lý Lớp học & Đa mục tiêu yêu cầu kết nối Supabase Live và chạy migration 001_multi_class_multi_track.sql.'
-      );
+      const snap = loadDemoSnapshot();
+      const supported =
+        input.supported_tracks.length > 0
+          ? input.supported_tracks
+          : (['toeic'] as StudentTrackId[]);
+      if (input.id) {
+        let updated: ClassRecord | null = null;
+        snap.classes = (snap.classes ?? []).map((c) => {
+          if (c.id === input.id) {
+            updated = {
+              ...c,
+              name: input.name.trim(),
+              description: input.description?.trim() || null,
+              primary_track: input.primary_track,
+              supported_tracks: supported,
+              color: input.color || 'indigo',
+              is_archived: Boolean(input.is_archived),
+              schedule_note: input.schedule_note?.trim() || null,
+              default_target_label: input.default_target_label?.trim() || null,
+            };
+            return updated;
+          }
+          return c;
+        });
+        saveDemoSnapshot(snap);
+        if (!updated) throw new Error('Không tìm thấy lớp học cần cập nhật.');
+        return updated;
+      }
+      const created: ClassRecord = {
+        id: makeId('cls'),
+        name: input.name.trim(),
+        description: input.description?.trim() || null,
+        primary_track: input.primary_track,
+        supported_tracks: supported,
+        color: input.color || 'indigo',
+        is_archived: Boolean(input.is_archived),
+        schedule_note: input.schedule_note?.trim() || null,
+        default_target_label: input.default_target_label?.trim() || null,
+        created_at: new Date().toISOString(),
+      };
+      snap.classes = [...(snap.classes ?? []), created];
+      saveDemoSnapshot(snap);
+      return created;
     }
     const sb = getSupabaseClient()!;
     const authTeacherId = await resolveAuthenticatedTeacherId(sb, teacherId);
@@ -139,7 +193,15 @@ export const classTrackService = {
   },
 
   async deleteClass(classId: string): Promise<void> {
-    if (!isLiveSupabase()) return;
+    if (!isLiveSupabase()) {
+      const snap = loadDemoSnapshot();
+      snap.classes = (snap.classes ?? []).filter((c) => c.id !== classId);
+      snap.classMembers = (snap.classMembers ?? []).filter(
+        (m) => m.class_id !== classId
+      );
+      saveDemoSnapshot(snap);
+      return;
+    }
     const sb = getSupabaseClient()!;
     const authTeacherId = await resolveAuthenticatedTeacherId(sb);
     const { error } = await sb
@@ -163,18 +225,12 @@ export const classTrackService = {
     createdStudents: StudentRecord[];
     createdMembers: ClassMemberRecord[];
   }> {
-    if (!isLiveSupabase()) {
-      throw new Error('Nhập hàng loạt học sinh yêu cầu kết nối Supabase Live.');
-    }
     const cleanNames = params.rawNames
       .map((s) => s.trim())
       .filter(Boolean);
     if (cleanNames.length === 0) {
       return { createdStudents: [], createdMembers: [] };
     }
-
-    const sb = getSupabaseClient()!;
-    const authTeacherId = await resolveAuthenticatedTeacherId(sb, teacherId);
 
     const usedPins = new Set(
       params.existingPinCodes.map((p) => p.trim().toUpperCase()).filter(Boolean)
@@ -203,6 +259,44 @@ export const classTrackService = {
       };
     }
 
+    if (!isLiveSupabase()) {
+      const snap = loadDemoSnapshot();
+      const nowIso = new Date().toISOString();
+      const createdStudents: StudentRecord[] = cleanNames.map((name) => {
+        const pin = generateUniquePin(usedPins);
+        usedPins.add(pin);
+        return normalizeStudentRecord<StudentRecord>({
+          id: makeId('stu'),
+          name,
+          pin_code: pin,
+          current_listening: 0,
+          current_reading: 0,
+          target_score: 600,
+          active_tracks: defaultTracks,
+          track_targets: trackTargets,
+          baseline_scores: {},
+          current_scores: {},
+          is_demo_account: false,
+          is_test_student: false,
+          isTestStudent: false,
+          created_at: nowIso,
+        });
+      });
+      const createdMembers: ClassMemberRecord[] = createdStudents.map((stu) => ({
+        id: makeId('cm'),
+        class_id: params.classRecord.id,
+        student_id: stu.id,
+        joined_at: nowIso,
+      }));
+      snap.students = [...snap.students, ...createdStudents];
+      snap.classMembers = [...(snap.classMembers ?? []), ...createdMembers];
+      saveDemoSnapshot(snap);
+      return { createdStudents, createdMembers };
+    }
+
+    const sb = getSupabaseClient()!;
+    const authTeacherId = await resolveAuthenticatedTeacherId(sb, teacherId);
+
     const fullRows = cleanNames.map((name) => {
       const pin = generateUniquePin(usedPins);
       usedPins.add(pin);
@@ -218,6 +312,7 @@ export const classTrackService = {
         baseline_scores: {},
         current_scores: {},
         is_demo_account: false,
+        is_test_student: false,
       };
     });
 
@@ -228,7 +323,7 @@ export const classTrackService = {
 
     if (
       stuErr &&
-      /(active_tracks|track_targets|is_demo_account|baseline_scores|current_scores)/i.test(
+      /(active_tracks|track_targets|is_demo_account|is_test_student|baseline_scores|current_scores)/i.test(
         stuErr.message
       )
     ) {
@@ -239,6 +334,7 @@ export const classTrackService = {
           baseline_scores: _bs,
           current_scores: _cs,
           is_demo_account: _id,
+          is_test_student: _it,
           ...rest
         }) => rest
       );
@@ -280,7 +376,14 @@ export const classTrackService = {
   },
 
   async archiveClass(classId: string, archived: boolean): Promise<void> {
-    if (!isLiveSupabase()) return;
+    if (!isLiveSupabase()) {
+      const snap = loadDemoSnapshot();
+      snap.classes = (snap.classes ?? []).map((c) =>
+        c.id === classId ? { ...c, is_archived: archived } : c
+      );
+      saveDemoSnapshot(snap);
+      return;
+    }
     const sb = getSupabaseClient()!;
     await resolveAuthenticatedTeacherId(sb);
     const { error } = await sb
@@ -293,7 +396,22 @@ export const classTrackService = {
   },
 
   async setClassMembers(classId: string, studentIds: string[]): Promise<void> {
-    if (!isLiveSupabase()) return;
+    if (!isLiveSupabase()) {
+      const snap = loadDemoSnapshot();
+      const nowIso = new Date().toISOString();
+      const uniqueIds = Array.from(new Set(studentIds.filter(Boolean)));
+      snap.classMembers = [
+        ...(snap.classMembers ?? []).filter((m) => m.class_id !== classId),
+        ...uniqueIds.map((studentId) => ({
+          id: `cm-${classId}-${studentId}`,
+          class_id: classId,
+          student_id: studentId,
+          joined_at: nowIso,
+        })),
+      ];
+      saveDemoSnapshot(snap);
+      return;
+    }
     const sb = getSupabaseClient()!;
     await resolveAuthenticatedTeacherId(sb);
     const { error: delErr } = await sb
@@ -319,7 +437,22 @@ export const classTrackService = {
   },
 
   async setStudentClasses(studentId: string, classIds: string[]): Promise<void> {
-    if (!isLiveSupabase()) return;
+    if (!isLiveSupabase()) {
+      const snap = loadDemoSnapshot();
+      const nowIso = new Date().toISOString();
+      const uniqueIds = Array.from(new Set(classIds.filter(Boolean)));
+      snap.classMembers = [
+        ...(snap.classMembers ?? []).filter((m) => m.student_id !== studentId),
+        ...uniqueIds.map((classId) => ({
+          id: `cm-${classId}-${studentId}`,
+          class_id: classId,
+          student_id: studentId,
+          joined_at: nowIso,
+        })),
+      ];
+      saveDemoSnapshot(snap);
+      return;
+    }
     const sb = getSupabaseClient()!;
     await resolveAuthenticatedTeacherId(sb);
     const { error: delErr } = await sb
@@ -348,9 +481,63 @@ export const classTrackService = {
     teacherId: string,
     student: UpdateStudentProfileInput
   ): Promise<StudentRecord> {
+    const resolvedTestFlag = isTestStudentAccount(student);
+    const activeTracks =
+      student.active_tracks && student.active_tracks.length > 0
+        ? student.active_tracks
+        : (['toeic'] as StudentTrackId[]);
+
     if (!isLiveSupabase()) {
-      throw new Error('Cập nhật hồ sơ học sinh đa mục tiêu yêu cầu kết nối Supabase Live.');
+      const snap = loadDemoSnapshot();
+      if (student.id) {
+        let updated: StudentRecord | null = null;
+        snap.students = snap.students.map((s) => {
+          if (s.id === student.id) {
+            const nextFlag = resolveNextTestStudentFlag(student, s);
+            updated = normalizeStudentRecord<StudentRecord>({
+              ...s,
+              name: student.name.trim(),
+              pin_code: student.pin_code.trim().toUpperCase(),
+              current_listening: Math.max(0, Math.round(student.current_listening)),
+              current_reading: Math.max(0, Math.round(student.current_reading)),
+              target_score: Math.max(0, Math.round(student.target_score)),
+              active_tracks: activeTracks,
+              track_targets: student.track_targets ?? {},
+              baseline_scores: student.baseline_scores ?? {},
+              current_scores: student.current_scores ?? {},
+              is_demo_account: nextFlag,
+              is_test_student: nextFlag,
+              isTestStudent: nextFlag,
+            });
+            return updated;
+          }
+          return s;
+        });
+        saveDemoSnapshot(snap);
+        if (!updated) throw new Error('Không tìm thấy hồ sơ học sinh.');
+        return updated;
+      }
+      const created = normalizeStudentRecord<StudentRecord>({
+        id: makeId('stu'),
+        name: student.name.trim(),
+        pin_code: student.pin_code.trim().toUpperCase(),
+        current_listening: Math.max(0, Math.round(student.current_listening)),
+        current_reading: Math.max(0, Math.round(student.current_reading)),
+        target_score: Math.max(0, Math.round(student.target_score)),
+        active_tracks: activeTracks,
+        track_targets: student.track_targets ?? {},
+        baseline_scores: student.baseline_scores ?? {},
+        current_scores: student.current_scores ?? {},
+        is_demo_account: resolvedTestFlag,
+        is_test_student: resolvedTestFlag,
+        isTestStudent: resolvedTestFlag,
+        created_at: new Date().toISOString(),
+      });
+      snap.students = [...snap.students, created];
+      saveDemoSnapshot(snap);
+      return created;
     }
+
     const sb = getSupabaseClient()!;
     const authTeacherId = await resolveAuthenticatedTeacherId(sb, teacherId);
     const fullPayload = {
@@ -360,14 +547,12 @@ export const classTrackService = {
       current_listening: Math.max(0, Math.round(student.current_listening)),
       current_reading: Math.max(0, Math.round(student.current_reading)),
       target_score: Math.max(0, Math.round(student.target_score)),
-      active_tracks:
-        student.active_tracks && student.active_tracks.length > 0
-          ? student.active_tracks
-          : (['toeic'] as StudentTrackId[]),
+      active_tracks: activeTracks,
       track_targets: student.track_targets ?? {},
       baseline_scores: student.baseline_scores ?? {},
       current_scores: student.current_scores ?? {},
-      is_demo_account: Boolean(student.is_demo_account),
+      is_demo_account: resolvedTestFlag,
+      is_test_student: resolvedTestFlag,
     };
 
     const runSave = async (payload: Record<string, unknown>) => {
@@ -386,7 +571,7 @@ export const classTrackService = {
     let { data, error } = await runSave(fullPayload);
     if (
       error &&
-      /(active_tracks|track_targets|is_demo_account|baseline_scores|current_scores)/i.test(
+      /(active_tracks|track_targets|is_demo_account|is_test_student|baseline_scores|current_scores)/i.test(
         error.message
       )
     ) {
@@ -396,6 +581,7 @@ export const classTrackService = {
         baseline_scores: _bs,
         current_scores: _cs,
         is_demo_account: _id,
+        is_test_student: _it,
         ...legacyPayload
       } = fullPayload;
       const retry = await runSave(legacyPayload);
@@ -406,47 +592,128 @@ export const classTrackService = {
     if (error || !data) {
       throw new Error(error?.message || 'Không thể lưu hồ sơ học sinh.');
     }
-    return data as StudentRecord;
+    return normalizeStudentRecord(data as StudentRecord);
+  },
+
+  async createQuickTestStudent(
+    teacherId?: string,
+    options?: { name?: string }
+  ): Promise<StudentRecord> {
+    if (!isLiveSupabase()) {
+      return demoCreateQuickTestStudent(options);
+    }
+    const sb = getSupabaseClient()!;
+    const authTeacherId = await resolveAuthenticatedTeacherId(sb, teacherId);
+
+    const { data: existingRows, error: pinsErr } = await sb
+      .from('students')
+      .select('pin_code')
+      .eq('teacher_id', authTeacherId);
+    if (pinsErr) {
+      throw new Error(pinsErr.message);
+    }
+
+    const usedPins = new Set(
+      (existingRows ?? []).map((r) => String(r.pin_code ?? '').trim().toUpperCase())
+    );
+    const pinCode = generateUniqueSixDigitPin(usedPins);
+
+    return this.updateStudentTracksAndProfile(authTeacherId, {
+      name: options?.name?.trim() || 'Học sinh Kiểm thử',
+      pin_code: pinCode,
+      current_listening: 0,
+      current_reading: 0,
+      target_score: 650,
+      active_tracks: ['toeic', 'ielts', 'thptqg', 'communication'],
+      track_targets: {
+        toeic: { target: 650 },
+        ielts: { target_overall: 6.5 },
+        thptqg: { target_score: 8.5 },
+      },
+      is_demo_account: true,
+      is_test_student: true,
+      isTestStudent: true,
+    });
   },
 
   async createOrGetDemoStudent(teacherId: string): Promise<StudentRecord> {
     if (!isLiveSupabase()) {
-      throw new Error('Tài khoản Học sinh Thử nghiệm trên DB thật yêu cầu kết nối Supabase Live.');
+      const snap = loadDemoSnapshot();
+      const existing = snap.students.find((s) => isTestStudentAccount(s));
+      if (existing) return normalizeStudentRecord(existing);
+      return this.createQuickTestStudent(teacherId);
     }
     const sb = getSupabaseClient()!;
     const authTeacherId = await resolveAuthenticatedTeacherId(sb, teacherId);
-    const { data: existingList, error: findErr } = await sb
+    let { data: existingList, error: findErr } = await sb
       .from('students')
       .select('*')
       .eq('teacher_id', authTeacherId)
-      .eq('is_demo_account', true)
+      .or('is_test_student.eq.true,is_demo_account.eq.true')
       .order('created_at', { ascending: true })
       .limit(1);
 
+    if (findErr && /is_test_student/i.test(findErr.message)) {
+      const retry = await sb
+        .from('students')
+        .select('*')
+        .eq('teacher_id', authTeacherId)
+        .eq('is_demo_account', true)
+        .order('created_at', { ascending: true })
+        .limit(1);
+      existingList = retry.data;
+      findErr = retry.error;
+    }
+
     if (findErr && /is_demo_account/i.test(findErr.message)) {
       throw new Error(
-        'Vui lòng chạy file migration 001_multi_class_multi_track.sql trên Supabase trước khi tạo Tài khoản Học sinh Thử nghiệm.'
+        'Vui lòng chạy file migration 024 / 026 trên Supabase trước khi tạo Tài khoản Học sinh Test.'
       );
     }
     if (findErr) throw new Error(findErr.message);
 
     if (existingList && existingList.length > 0) {
-      return existingList[0] as StudentRecord;
+      const found = existingList[0] as StudentRecord;
+      if (!found.is_test_student) {
+        const { data: promoted } = await sb
+          .from('students')
+          .update({ is_test_student: true })
+          .eq('id', found.id)
+          .eq('teacher_id', authTeacherId)
+          .select()
+          .single();
+        if (promoted) return normalizeStudentRecord(promoted as StudentRecord);
+      }
+      return normalizeStudentRecord(found);
     }
 
-    return this.updateStudentTracksAndProfile(authTeacherId, {
-      name: 'Học sinh Thử nghiệm (Demo)',
-      pin_code: '9999',
-      current_listening: 300,
-      current_reading: 200,
-      target_score: 650,
-      active_tracks: ['toeic', 'ielts'],
-      track_targets: {
-        toeic: { current_l: 300, current_r: 200, target: 650 },
-        ielts: { current_overall: 5.0, target_overall: 6.5 },
-      },
-      is_demo_account: true,
+    return this.createQuickTestStudent(authTeacherId);
+  },
+
+  async resetTestStudentData(studentId: string): Promise<ResetTestStudentResult> {
+    if (!isLiveSupabase()) {
+      return demoResetTestStudentData(studentId);
+    }
+    const sb = getSupabaseClient()!;
+    const { data, error } = await sb.rpc('reset_test_student_data', {
+      p_student_id: studentId,
     });
+
+    if (error) {
+      throw new Error(error.message);
+    }
+
+    const res = (data ?? {}) as Record<string, unknown>;
+    return {
+      student_id: String(res.student_id ?? studentId),
+      total_deleted: Number(res.total_deleted ?? 0),
+      deleted_submissions: Number(res.deleted_submissions ?? 0),
+      deleted_submission_answers: Number(res.deleted_submission_answers ?? 0),
+      deleted_error_bank: Number(res.deleted_error_bank ?? 0),
+      deleted_games: Number(res.deleted_games ?? 0),
+      deleted_reading: Number(res.deleted_reading ?? 0),
+      deleted_vocab_cards: Number(res.deleted_vocab_cards ?? 0),
+    };
   },
 
   async resetDemoStudentHistory(studentId: string): Promise<{
@@ -455,54 +722,12 @@ export const classTrackService = {
     deleted_games: number;
     deleted_reading: number;
   }> {
-    if (!isLiveSupabase()) {
-      return {
-        deleted_submissions: 0,
-        deleted_error_bank: 0,
-        deleted_games: 0,
-        deleted_reading: 0,
-      };
-    }
-    const sb = getSupabaseClient()!;
-    const { data, error } = await sb.rpc('reset_demo_student_history', {
-      p_student_id: studentId,
-    });
-
-    if (!error && data) {
-      return data as {
-        deleted_submissions: number;
-        deleted_error_bank: number;
-        deleted_games: number;
-        deleted_reading: number;
-      };
-    }
-
-    if (error && !/function .* does not exist|schema cache/i.test(error.message)) {
-      throw new Error(error.message);
-    }
-
-    // Fallback direct deletes (with teacher RLS) if RPC hasn't been deployed yet
-    const { data: stu } = await sb
-      .from('students')
-      .select('id, is_demo_account')
-      .eq('id', studentId)
-      .single();
-    if (!stu?.is_demo_account) {
-      throw new Error('Chỉ được xóa sạch lịch sử của Tài khoản Học sinh Thử nghiệm.');
-    }
-
-    const [sRes, eRes, gRes, rRes] = await Promise.all([
-      sb.from('submissions').delete().eq('student_id', studentId).select('id'),
-      sb.from('error_bank').delete().eq('student_id', studentId).select('id'),
-      sb.from('vocab_game_sessions').delete().eq('student_id', studentId).select('id'),
-      sb.from('reading_submissions').delete().eq('student_id', studentId).select('id'),
-    ]);
-
+    const res = await this.resetTestStudentData(studentId);
     return {
-      deleted_submissions: sRes.data?.length ?? 0,
-      deleted_error_bank: eRes.data?.length ?? 0,
-      deleted_games: gRes.data?.length ?? 0,
-      deleted_reading: rRes.data?.length ?? 0,
+      deleted_submissions: res.deleted_submissions,
+      deleted_error_bank: res.deleted_error_bank,
+      deleted_games: res.deleted_games,
+      deleted_reading: res.deleted_reading,
     };
   },
 
@@ -586,7 +811,7 @@ export function resolveTargetStudentsForAssignment(
   options?: { includeDemoAccounts?: boolean }
 ): StudentRecord[] {
   const includeDemo = Boolean(options?.includeDemoAccounts);
-  const pool = includeDemo ? students : students.filter((s) => !s.is_demo_account);
+  const pool = includeDemo ? students : students.filter((s) => !isTestStudentAccount(s));
 
   const classIds = new Set(assignment.target_class_ids ?? []);
   const directIds = new Set(assignment.assigned_student_ids ?? []);

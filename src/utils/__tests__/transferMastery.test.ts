@@ -567,33 +567,49 @@ console.log('Running transferMastery.test.ts...');
 }
 
 // ============================================================================
-// TEST 6: Demo Sandbox & ?mode=preview Zero-Write
+// TEST 6: Demo Sandbox Error Review Persistence
 // ============================================================================
 (async () => {
   resetDemoSnapshot();
   const snapBefore = loadDemoSnapshot();
-  const stu = snapBefore.students[0];
-  const eb = snapBefore.errorBank.find((e) => e.student_id === stu.id) ?? snapBefore.errorBank[0];
+  const eb =
+    snapBefore.errorBank.find((e) =>
+      snapBefore.students.some((s) => s.id === e.student_id)
+    ) ?? snapBefore.errorBank[0];
   assert.ok(eb);
+  const stu = snapBefore.students.find((s) => s.id === eb.student_id)!;
+  assert.ok(stu);
 
-  const lsBefore = JSON.stringify(Array.from(memStorage.entries()));
   const after26h = new Date(
     new Date(eb.created_at).getTime() + SPACING_LOCK_MS + 7200_000
   ).toISOString();
 
-  const demoPrev = demoRecordErrorReviewAttempt(stu.pin_code, eb.id, true, true, {
-    isPreview: true,
+  const demoRes = demoRecordErrorReviewAttempt(stu.pin_code, eb.id, true, true, {
     nowIsoOverride: after26h,
+    selectedOption: eb.correct_option,
   });
-  assert.equal(demoPrev.status, 'resolved');
+  assert.equal(demoRes.status, 'resolved');
 
-  const svcPrev = await dataService.recordErrorReviewAttempt(stu.pin_code, eb.id, true, true, {
-    isPreview: true,
+  const snapAfterDemo = loadDemoSnapshot();
+  assert.equal(
+    snapAfterDemo.errorBank.find((e) => e.id === eb.id)?.status,
+    'resolved',
+    'Demo Sandbox must persist error review result to storage'
+  );
+
+  resetDemoSnapshot();
+  await dataService.unlockErrorReviewEarly(eb.id);
+  const svcRes = await dataService.recordErrorReviewAttempt(stu.pin_code, eb.id, true, true, {
+    selectedOption: eb.correct_option,
   });
-  assert.equal(svcPrev.status, 'resolved');
+  assert.equal(svcRes.status, 'resolved');
 
-  const lsAfter = JSON.stringify(Array.from(memStorage.entries()));
-  assert.equal(lsAfter, lsBefore, 'Preview mode must strictly perform ZERO writes to storage');
-  console.log('✓ Test 6 passed: Demo Sandbox & ?mode=preview Zero-Write');
+  const snapAfterSvc = loadDemoSnapshot();
+  assert.equal(
+    snapAfterSvc.errorBank.find((e) => e.id === eb.id)?.status,
+    'resolved',
+    'dataService Demo fallback must persist error review result to storage'
+  );
+  console.log('✓ Test 6 passed: Demo Sandbox Error Review Persistence');
   console.log('ALL transferMastery TESTS PASSED!');
 })();

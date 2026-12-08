@@ -28,6 +28,7 @@ import {
   ReadingAnswerKey,
   ReadingBookRecord,
   ReadingBookStatus,
+  ReadingManualEvaluationEntry,
   ReadingSectionCategory,
   ReadingSectionRecord,
   ReadingStudentActivityAnswer,
@@ -67,6 +68,12 @@ import {
 const SmartBulkImportModal = React.lazy(() =>
   import('../SmartBulkImportModal').then((m) => ({
     default: m.SmartBulkImportModal,
+  }))
+);
+
+const ReadingBulkAnswerKeyModal = React.lazy(() =>
+  import('./reading/ReadingBulkAnswerKeyModal').then((m) => ({
+    default: m.ReadingBulkAnswerKeyModal,
   }))
 );
 
@@ -158,6 +165,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
 
   // Add Book / Add Section Modals
   const [smartImportOpen, setSmartImportOpen] = useState(false);
+  const [bulkAnswerKeyOpen, setBulkAnswerKeyOpen] = useState(false);
   const [bookModalOpen, setBookModalOpen] = useState(false);
   const [newBookTitle, setNewBookTitle] = useState('');
   const [newBookLevel, setNewBookLevel] = useState('Graded Reader • A2 / B1');
@@ -177,6 +185,9 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
   } | null>(null);
   const [feedbackDraft, setFeedbackDraft] = useState('');
   const [itemNotesDraft, setItemNotesDraft] = useState<ReadingTeacherItemNotesMap>({});
+  const [manualEvaluationsDraft, setManualEvaluationsDraft] = useState<
+    Record<string, ReadingManualEvaluationEntry>
+  >({});
   const [savingReview, setSavingReview] = useState(false);
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
 
@@ -195,6 +206,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
     );
     setFeedbackDraft(sub?.teacher_feedback ?? '');
     setItemNotesDraft(sub?.teacher_item_notes ?? {});
+    setManualEvaluationsDraft(sub?.manual_evaluations ?? {});
     setReviewCell({
       studentId: initialFocusTarget.studentId,
       sectionId: initialFocusTarget.sectionId,
@@ -404,6 +416,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
     );
     setFeedbackDraft(sub?.teacher_feedback ?? '');
     setItemNotesDraft(sub?.teacher_item_notes ?? {});
+    setManualEvaluationsDraft(sub?.manual_evaluations ?? {});
     setReviewCell({ studentId, sectionId, focusActivityId: focusActivityId ?? null });
   };
 
@@ -470,6 +483,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
     markAllRemainingGraded?: boolean;
     keepPendingPartial?: boolean;
     overrideItemNotes?: ReadingTeacherItemNotesMap;
+    manualEvaluations?: Record<string, ReadingManualEvaluationEntry>;
   }) => {
     if (!activeReviewSub) return;
     setSavingReview(true);
@@ -498,11 +512,18 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
       requested_at: redoRequired ? nowIso : prevMeta?.requested_at,
       resolved_at: redoRequired ? undefined : nowIso,
     });
+    const nextManualEvaluations =
+      options?.manualEvaluations ?? manualEvaluationsDraft;
     try {
       await dataService.reviewReadingSubmission({
         submissionId: activeReviewSub.id,
         teacherFeedback: feedbackDraft,
         teacherItemNotes: nextNotes,
+        manualEvaluations: nextManualEvaluations,
+        gradingStatus: options?.keepPendingPartial
+          ? 'pending_review'
+          : 'teacher_graded',
+        redoRequired,
       });
       const preview =
         extractReadingFeedbackPreview(feedbackDraft, nextNotes) ||
@@ -658,8 +679,6 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
               type="button"
               onClick={() => {
                 const url = buildStudentHubLink({
-                  preview: true,
-                  studentId: students[0]?.id ?? null,
                   bookId: selectedBook.id,
                 });
                 window.open(url, '_blank', 'noopener');
@@ -667,7 +686,18 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-300 text-xs sm:text-sm font-semibold text-amber-950"
             >
               <Eye className="w-4 h-4" />
-              <span>Xem thử (Preview)</span>
+              <span>Mở link Học sinh</span>
+            </button>
+          ) : null}
+
+          {selectedBook ? (
+            <button
+              type="button"
+              onClick={() => setBulkAnswerKeyOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-xs sm:text-sm font-bold text-white shadow-2xs"
+            >
+              <Key className="w-4 h-4" />
+              <span>Cài đáp án hàng loạt (Dán Answer Key)</span>
             </button>
           ) : null}
 
@@ -1090,6 +1120,15 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
+                    onClick={() => setBulkAnswerKeyOpen(true)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-xs font-bold text-white shadow-2xs"
+                  >
+                    <Key className="w-3.5 h-3.5" />
+                    <span>Cài đáp án hàng loạt (Dán Answer Key)</span>
+                  </button>
+
+                  <button
+                    type="button"
                     onClick={() => setSectionModalOpen(true)}
                     className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-xs font-bold text-indigo-700"
                   >
@@ -1285,6 +1324,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
           initialFocusActivityId={reviewCell.focusActivityId ?? null}
           feedbackDraft={feedbackDraft}
           itemNotesDraft={itemNotesDraft}
+          manualEvaluationsDraft={manualEvaluationsDraft}
           savingReview={savingReview}
           hasPrevInQueue={Boolean(prevQueueCell)}
           hasNextPendingInQueue={Boolean(nextPendingQueueCell)}
@@ -1293,6 +1333,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
           }
           onChangeFeedbackDraft={setFeedbackDraft}
           onChangeItemNotesDraft={setItemNotesDraft}
+          onChangeManualEvaluationsDraft={setManualEvaluationsDraft}
           onSaveReview={handleSaveTeacherReview}
           onNavigatePrev={() => {
             if (prevQueueCell) {
@@ -1478,6 +1519,22 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                   : `Đã thêm ${res.sectionsAdded} mục (${res.activitiesAdded} bài tập) vào sách "${res.book.title}"!`,
                 'success'
               );
+            }}
+          />
+        </Suspense>
+      ) : null}
+
+      {bulkAnswerKeyOpen && selectedBook ? (
+        <Suspense fallback={null}>
+          <ReadingBulkAnswerKeyModal
+            open={bulkAnswerKeyOpen}
+            onClose={() => setBulkAnswerKeyOpen(false)}
+            book={selectedBook}
+            sections={sections}
+            activities={activities}
+            onNotify={onNotify}
+            onApplied={async () => {
+              await onReloadWorkspace();
             }}
           />
         </Suspense>

@@ -36,7 +36,6 @@ interface VocabGravityGameProps {
   allCards: VocabCardRecord[];
   soundEnabled: boolean;
   bestScore?: number | null;
-  isPreviewMode?: boolean;
   onCompleteSession: (result: {
     score: number;
     durationSeconds: number;
@@ -72,7 +71,6 @@ export const VocabGravityGame: React.FC<VocabGravityGameProps> = ({
   allCards,
   soundEnabled,
   bestScore,
-  isPreviewMode = false,
   onCompleteSession,
   onReviewMissedInFlashcard,
   onBackToArcade,
@@ -525,7 +523,6 @@ export const VocabGravityGame: React.FC<VocabGravityGameProps> = ({
         durationLabel={`${summaryData.durationSeconds}s`}
         accuracy={summaryData.accuracy}
         isNewPersonalBest={summaryData.isNewBest}
-        isPreviewMode={isPreviewMode}
         missedWords={summaryData.missedWords}
         allCards={allCards}
         onPlayAgain={startGame}

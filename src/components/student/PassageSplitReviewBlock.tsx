@@ -23,13 +23,10 @@ type ReviewItem = StudentSubmissionResult['review_items'][number];
 interface PassageSplitReviewBlockProps {
   unit: QuestionDisplayUnit<ReviewItem>;
   reviewFontPx: string;
-  isPreviewMode: boolean;
   assignmentId?: string;
   assignmentTitle?: string;
   studentId?: string | null;
   studentName?: string;
-  audioReplays: Record<string, number>;
-  timeSpentByQ: Record<string, number>;
   showAllExplanations: boolean;
   expandedExplanations: Record<string, boolean>;
   onToggleExplanation: (questionId: string, nextOpen: boolean) => void;
@@ -38,13 +35,10 @@ interface PassageSplitReviewBlockProps {
 export const PassageSplitReviewBlock: React.FC<PassageSplitReviewBlockProps> = ({
   unit,
   reviewFontPx,
-  isPreviewMode,
   assignmentId,
   assignmentTitle,
   studentId,
   studentName,
-  audioReplays,
-  timeSpentByQ,
   showAllExplanations,
   expandedExplanations,
   onToggleExplanation,
@@ -357,12 +351,6 @@ export const PassageSplitReviewBlock: React.FC<PassageSplitReviewBlockProps> = (
                         Không chắc / Khoanh đại
                       </span>
                     ) : null}
-                    {isPreviewMode ? (
-                      <span className="px-2 py-0.5 text-[0.72em] font-medium bg-slate-100 text-slate-600 rounded-full">
-                        Nghe lại: {audioReplays[item.question_id] ?? 0}x •{' '}
-                        {timeSpentByQ[item.question_id] ?? 0}s
-                      </span>
-                    ) : null}
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2 text-[0.82em] font-bold">
@@ -389,7 +377,6 @@ export const PassageSplitReviewBlock: React.FC<PassageSplitReviewBlockProps> = (
                       itemLabel={`Câu ${qNum} (Part ${item.part})`}
                       studentId={studentId}
                       studentName={studentName}
-                      isPreviewMode={isPreviewMode}
                       contextSnapshot={{
                         mode: 'review',
                         part: item.part,

@@ -8,6 +8,7 @@ import {
   ChevronRight,
   ChevronUp,
   Clock,
+  Download,
   Eye,
   EyeOff,
   Flag,
@@ -17,11 +18,12 @@ import {
   LayoutList,
   Lock,
   PlayCircle,
+  RefreshCw,
   RotateCcw,
   Send,
-  Share2,
   SquareCheck,
   Volume2,
+  WifiOff,
   XCircle,
 } from 'lucide-react';
 import {
@@ -29,11 +31,25 @@ import {
   getExamDraftStorageKey,
 } from '../../services/dataService';
 import {
+  AudioPrefetchQueue,
+  extractPrefetchPlanForUnit,
+  resolvePlayablePrefetchUrl,
+} from '../../utils/audioPrefetchQueue';
+import {
+  buildEmergencySubmissionBackupJson,
+  buildExamDraftKey,
+  createDebouncedDraftSaver,
+  examDraftStore,
+  generateClientAttemptId,
+  isTransientNetworkSubmitError,
+  type PersistedExamDraft,
+} from '../../utils/examDraftStore';
+import {
   getSavedStudentSessionSync,
+  isInvalidStudentPinError,
   saveStudentSessionSync,
   subscribeStudentSession,
 } from '../../utils/studentSessionStorage';
-import { loadDemoSnapshot } from '../../services/demoStore';
 import {
   AnswerOption,
   ASSIGNMENT_TYPE_LABELS,
@@ -44,13 +60,10 @@ import {
   StudentExamStartPayload,
   StudentPublicExamInfo,
   StudentQuestionPayload,
-  StudentRecord,
   StudentSubmissionResult,
   TagAttemptSubmitItem,
   TimeLogByPartSeconds,
-  VocabCardRecord,
 } from '../../types';
-import { buildStudentExamLink } from '../../utils/routing';
 import {
   autoTagErrorQuestion,
   classifyQuestionTargetTags,
@@ -69,7 +82,7 @@ import { AnnotatedScriptViewer } from '../AnnotatedScriptViewer';
 import { ConfirmModal } from '../ui/ConfirmModal';
 import { ChunkedTextRenderer } from '../vocab/ChunkedTextRenderer';
 import { HighlightVocabContainer } from '../vocab/HighlightVocabContainer';
-import { QuickAddVocabDraft, QuickAddVocabModal } from '../vocab/QuickAddVocabModal';
+import { QuickAddVocabDraft } from '../vocab/QuickAddVocabModal';
 import { StudentAddSharedVocabModal } from '../vocab/StudentAddSharedVocabModal';
 import { AudioPlayer } from './AudioPlayer';
 import { PassageSplitReviewBlock } from './PassageSplitReviewBlock';
@@ -78,12 +91,7 @@ import { SplitReadingAnnotator } from '../exam/question-types/SplitReadingAnnota
 import { ThptRichPassageRenderer } from '../exam/question-types/ThptRichPassageRenderer';
 import { StudentFontScaleControl } from './StudentFontScaleControl';
 import { LucianQuestionFeedbackButton } from '../ui/lucian';
-import {
-  computeSectionBreakdown,
-  computeSubmissionScaledScore,
-  formatScaledScoreLabel,
-  gradeQuestionAnswer,
-} from '../../utils/examScoringEngine';
+import { formatScaledScoreLabel } from '../../utils/examScoringEngine';
 import {
   extractQuestionNumber,
   groupQuestionsForDisplay,
@@ -93,7 +101,6 @@ import {
 
 interface StudentExamPortalProps {
   assignmentCode: string | null;
-  isPreviewMode?: boolean;
   onGoToTeacherPortal: () => void;
   onGoToStudentHub?: () => void;
   onGoToVocabPortal?: (studentId?: string | null) => void;
@@ -103,9 +110,12 @@ interface StudentExamPortalProps {
 
 interface ExamDraftState {
   pin: string;
+  clientAttemptId?: string;
   startedAt: string;
   currentIndex: number;
   elapsedTotal: number;
+  remainingSeconds?: number;
+  status?: 'in_progress' | 'pending_sync';
   answers: Record<string, AnswerOption | (string & {})>;
   textAnswers?: Record<string, string>;
   multiAnswers?: Record<string, string[]>;
@@ -116,6 +126,14 @@ interface ExamDraftState {
   audioReplays: Record<string, number>;
   tabSwitchCount: number;
   timeLogByPart: TimeLogByPartSeconds;
+}
+
+interface OfflineSyncBannerState {
+  active: boolean;
+  isOnline: boolean;
+  retrying: boolean;
+  lastError: string | null;
+  pendingAt: string | null;
 }
 
 function draftKey(code: string): string {
@@ -144,7 +162,6 @@ function formatClock(sec: number): string {
 
 export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
   assignmentCode,
-  isPreviewMode = false,
   onGoToTeacherPortal,
   onGoToStudentHub,
   onGoToVocabPortal,
@@ -156,18 +173,9 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
   const [loadingInfo, setLoadingInfo] = useState(false);
   const [infoError, setInfoError] = useState('');
 
-  // Teacher Preview Sandbox Controls (in-memory only)
-  const [showPreviewAnswers, setShowPreviewAnswers] = useState(false);
-  const [simulateReplayLimit, setSimulateReplayLimit] = useState(false);
-  const [previewResetKey, setPreviewResetKey] = useState(0);
-  const [publishingFromPreview, setPublishingFromPreview] = useState(false);
-
-  // Highlight-to-Add Vocab (chỉ bật ở Preview hoặc sau khi đã nộp bài)
-  const [quickVocabDraft, setQuickVocabDraft] = useState<QuickAddVocabDraft | null>(null);
+  // Highlight-to-Add Vocab (Đề xuất từ vào Kho chung)
   const [studentProposeDraft, setStudentProposeDraft] =
     useState<QuickAddVocabDraft | null>(null);
-  const [vocabCardsList, setVocabCardsList] = useState<VocabCardRecord[]>([]);
-  const [vocabStudents, setVocabStudents] = useState<StudentRecord[]>([]);
   const [dueVocabCount, setDueVocabCount] = useState<number>(0);
 
   // Show / Hide Explanations on Submitted Review (Default: Hidden)
@@ -194,97 +202,19 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
     Record<string, QuestionChunkHighlight[]>
   >({});
 
-  const handleAddChunkHighlight = async (
-    questionId: string,
-    hl: Omit<QuestionChunkHighlight, 'id'>
-  ) => {
-    const prev = chunkHighlightsMap[questionId] ?? [];
-    const filtered = prev.filter(
-      (c) =>
-        c.targetField !== hl.targetField ||
-        c.endOffset <= hl.startOffset ||
-        c.startOffset >= hl.endOffset
-    );
-    const next = [
-      ...filtered,
-      { ...hl, id: `chk-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}` },
-    ].sort((a, b) => a.startOffset - b.startOffset);
-    setChunkHighlightsMap((m) => ({ ...m, [questionId]: next }));
-    await dataService.updateQuestionChunks(questionId, next).catch(() => undefined);
-    onNotify?.('Đã lưu tách cụm màu vào câu hỏi.');
-  };
-
-  const handleRemoveChunkHighlight = async (questionId: string, highlightId: string) => {
-    const prev = chunkHighlightsMap[questionId] ?? [];
-    const next = prev.filter((c) => c.id !== highlightId);
-    setChunkHighlightsMap((m) => ({ ...m, [questionId]: next }));
-    await dataService.updateQuestionChunks(questionId, next).catch(() => undefined);
-  };
-
-  const handleClearQuestionChunks = async (questionId: string) => {
-    setChunkHighlightsMap((m) => ({ ...m, [questionId]: [] }));
-    await dataService.updateQuestionChunks(questionId, []).catch(() => undefined);
-    onNotify?.('Đã xóa toàn bộ màu của câu.');
-  };
-
   const openQuickVocabModal = (draft: QuickAddVocabDraft) => {
-    if (!isPreviewMode) {
-      setStudentProposeDraft(draft);
-      return;
-    }
-    if (!dataService.isLiveSupabase()) {
-      const snap = loadDemoSnapshot();
-      setVocabCardsList(snap.vocabCards);
-      setVocabStudents(snap.students);
-    } else {
-      void dataService.getCurrentTeacher().then(async (teacher) => {
-        if (!teacher) return;
-        try {
-          const snap = await dataService.fetchWorkspace();
-          setVocabCardsList(snap.vocabCards);
-          setVocabStudents(snap.students);
-        } catch {
-          // ignore
-        }
-      });
-    }
-    setQuickVocabDraft(draft);
+    setStudentProposeDraft(draft);
   };
 
-  const handleSaveQuickVocabFromPortal = async (
-    card: Omit<VocabCardRecord, 'id' | 'created_at'> & { id?: string }
-  ) => {
-    const teacher = await dataService.getCurrentTeacher();
-    if (dataService.isLiveSupabase() && !teacher) {
-      throw new Error(
-        'Vui lòng đăng nhập tài khoản Giáo viên để đồng bộ thẻ từ vựng lên Supabase.'
-      );
-    }
-    const teacherId = teacher?.id ?? 'demo-teacher';
-    const saved = await dataService.upsertVocabCard(teacherId, card);
-    setVocabCardsList((prev) => {
-      const exists = prev.some((c) => c.id === saved.id);
-      return exists ? prev.map((c) => (c.id === saved.id ? saved : c)) : [saved, ...prev];
-    });
-    onNotify?.(
-      card.id
-        ? `Đã cập nhật "${saved.word}" trong bộ từ vựng.`
-        : `Đã thêm "${saved.word}" vào bộ từ vựng`
-    );
-  };
-
-  const [savedSession, setSavedSession] = useState(() =>
-    isPreviewMode ? null : getSavedStudentSessionSync()
-  );
-  const [pin, setPin] = useState(() =>
-    isPreviewMode ? '' : getSavedStudentSessionSync()?.pin ?? ''
-  );
+  const [savedSession, setSavedSession] = useState(() => getSavedStudentSessionSync());
+  const [pin, setPin] = useState(() => getSavedStudentSessionSync()?.pin ?? '');
   const pinRef = useRef(pin);
   pinRef.current = pin;
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState('');
   const [autoStartError, setAutoStartError] = useState('');
   const [reloadNonce, setReloadNonce] = useState(0);
+  const [allowDraftPinEntry, setAllowDraftPinEntry] = useState(false);
 
   const [phase, setPhase] = useState<'pin' | 'ready' | 'taking' | 'submitted'>('pin');
   const [examPayload, setExamPayload] = useState<StudentExamStartPayload | null>(null);
@@ -376,11 +306,17 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
     window.setTimeout(() => setSpeakerTesting(false), 900);
   };
 
-  const handleBeginTakingExam = (useSavedDraft: boolean) => {
+  const handleBeginTakingExam = async (useSavedDraft: boolean) => {
     if (!examPayload) return;
     stopSpeakerTestAudio();
+    submittedCleanupRef.current = false;
+    autoSubmittedAttemptRef.current = null;
+    setSubmitError('');
 
     if (useSavedDraft && pendingDraftState) {
+      const attemptId = pendingDraftState.clientAttemptId || generateClientAttemptId();
+      clientAttemptIdRef.current = attemptId;
+      setClientAttemptId(attemptId);
       setStartedAt(pendingDraftState.startedAt || new Date().toISOString());
       setCurrentIndex(
         Math.min(
@@ -401,20 +337,40 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
       setTimeLogByPart(pendingDraftState.timeLogByPart ?? {});
       setPreReadRunning(false);
       setPreReadRemaining(null);
+      setRestoredBannerOpen(true);
+      if (pendingDraftState.status === 'pending_sync') {
+        setOfflineSyncState({
+          active: true,
+          isOnline: typeof navigator === 'undefined' ? true : navigator.onLine,
+          retrying: false,
+          lastError: null,
+          pendingAt: new Date().toISOString(),
+        });
+      } else {
+        setOfflineSyncState((prev) => ({ ...prev, active: false, retrying: false, lastError: null }));
+      }
       setPhase('taking');
       return;
     }
 
     if (!useSavedDraft) {
-      try {
-        localStorage.removeItem(draftKey(examPayload.assignment.code));
-      } catch {
-        // ignore
-      }
+      debouncedSaverRef.current.cancel();
+      await examDraftStore.deleteExamDraft(examPayload.student.id, examPayload.assignment.code);
       setPendingDraftState(null);
       setHasSavedDraft(false);
     }
 
+    const freshAttemptId = generateClientAttemptId();
+    clientAttemptIdRef.current = freshAttemptId;
+    setClientAttemptId(freshAttemptId);
+    setRestoredBannerOpen(false);
+    setOfflineSyncState({
+      active: false,
+      isOnline: typeof navigator === 'undefined' ? true : navigator.onLine,
+      retrying: false,
+      lastError: null,
+      pendingAt: null,
+    });
     setStartedAt(new Date().toISOString());
     setCurrentIndex(0);
     setElapsedTotal(0);
@@ -463,7 +419,24 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
   }, [phase, preReadRunning]);
   const [submitResult, setSubmitResult] = useState<StudentSubmissionResult | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState('');
   const [confirmSubmitOpen, setConfirmSubmitOpen] = useState(false);
+  const [clientAttemptId, setClientAttemptId] = useState('');
+  const clientAttemptIdRef = useRef('');
+  const [restoredBannerOpen, setRestoredBannerOpen] = useState(false);
+  const [offlineSyncState, setOfflineSyncState] = useState<OfflineSyncBannerState>(() => ({
+    active: false,
+    isOnline: typeof navigator === 'undefined' ? true : navigator.onLine,
+    retrying: false,
+    lastError: null,
+    pendingAt: null,
+  }));
+  const debouncedSaverRef = useRef(createDebouncedDraftSaver({ debounceMs: 250 }));
+  const submittedCleanupRef = useRef(false);
+  const submitInFlightRef = useRef(false);
+  const autoSubmittedAttemptRef = useRef<string | null>(null);
+  const latestDraftRef = useRef<PersistedExamDraft | null>(null);
+  const prefetchQueueRef = useRef<AudioPrefetchQueue | null>(null);
   const [reviewFont, setReviewFont] = useState<'sm' | 'md' | 'lg'>(() => {
     try {
       const v = localStorage.getItem('toeic_review_font');
@@ -507,41 +480,84 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
 
   const activeCode = (assignmentCode ?? '').trim().toUpperCase();
 
-  const resetInMemoryExamState = () => {
-    setStartedAt(new Date().toISOString());
-    setCurrentIndex(0);
-    setElapsedTotal(0);
-    setAnswers({});
-    setTextAnswers({});
-    setMultiAnswers({});
-    setInitialOptions({});
-    setLuckyGuesses({});
-    setTimeSpentByQ({});
-    setAnswerChanges({});
-    setAudioReplays({});
-    setTabSwitchCount(0);
-    setTimeLogByPart({});
-    setTabAlertBanner(false);
-    setHighlightedQId(null);
-    setSubmitResult(null);
-    setPreReadRunning(false);
-    setPreReadRemaining(null);
-    setPreReadRevealed(false);
-    setPreviewResetKey((k) => k + 1);
-  };
-
   // Sync student session across browser tabs & routes
   useEffect(() => {
-    if (isPreviewMode) return;
     return subscribeStudentSession((nextSess) => {
       setSavedSession(nextSess);
       if (nextSess?.pin) {
         setPin(nextSess.pin);
       }
     });
-  }, [isPreviewMode]);
+  }, []);
 
-  // Fetch public info (or auto-enter Teacher Preview bypassing PIN & localStorage)
+  // Dọn các bản nháp đề thi quá hạn 14 ngày trong IndexedDB khi khởi tạo cổng thi
+  useEffect(() => {
+    void examDraftStore.pruneExpiredExamDrafts();
+  }, []);
+
+  const applyRestoredDraft = (
+    payload: StudentExamStartPayload,
+    draft: PersistedExamDraft,
+  ) => {
+    const limitSec = Math.max(0, payload.assignment.time_limit_minutes * 60);
+    const derivedElapsed =
+      Number.isFinite(draft.elapsedTotal) && draft.elapsedTotal >= 0
+        ? draft.elapsedTotal
+        : limitSec > 0
+          ? Math.max(0, limitSec - (draft.remainingSeconds ?? limitSec))
+          : 0;
+    const attemptId = draft.clientAttemptId || generateClientAttemptId();
+    clientAttemptIdRef.current = attemptId;
+    submittedCleanupRef.current = false;
+    autoSubmittedAttemptRef.current = null;
+
+    setClientAttemptId(attemptId);
+    setStartedAt(draft.startedAt || new Date().toISOString());
+    setCurrentIndex(
+      Math.min(
+        draft.currentIndex ?? 0,
+        Math.max(0, payload.questions.length - 1),
+      ),
+    );
+    setElapsedTotal(derivedElapsed);
+    setAnswers(draft.answers ?? {});
+    setTextAnswers(draft.textAnswers ?? {});
+    setMultiAnswers(draft.multiAnswers ?? {});
+    setInitialOptions(draft.initialOptions ?? {});
+    setLuckyGuesses(draft.luckyGuesses ?? {});
+    setTimeSpentByQ(draft.timeSpentByQ ?? {});
+    setAnswerChanges(draft.answerChanges ?? {});
+    setAudioReplays(draft.audioReplays ?? {});
+    setTabSwitchCount(draft.tabSwitchCount ?? 0);
+    setTimeLogByPart(draft.timeLogByPart ?? {});
+    setPreReadRunning(false);
+    setPreReadRemaining(null);
+    setSubmitError('');
+    setPendingDraftState(draft);
+    setHasSavedDraft(true);
+    setRestoredBannerOpen(true);
+
+    if (draft.status === 'pending_sync') {
+      setOfflineSyncState({
+        active: true,
+        isOnline: typeof navigator === 'undefined' ? true : navigator.onLine,
+        retrying: false,
+        lastError: draft.lastSyncError ?? null,
+        pendingAt: draft.pendingSyncAt ?? new Date().toISOString(),
+      });
+    } else {
+      setOfflineSyncState({
+        active: false,
+        isOnline: typeof navigator === 'undefined' ? true : navigator.onLine,
+        retrying: false,
+        lastError: null,
+        pendingAt: null,
+      });
+    }
+    setPhase('taking');
+  };
+
+  // Fetch public info
   useEffect(() => {
     if (!activeCode) {
       setPublicInfo(null);
@@ -560,43 +576,6 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
     setExamPayload(null);
     setSubmitResult(null);
     setPhase('pin');
-
-    if (isPreviewMode) {
-      dataService
-        .startTeacherPreview(activeCode)
-        .then((payload) => {
-          if (cancelled) return;
-          setExamPayload(payload);
-          setPublicInfo({
-            id: payload.assignment.id,
-            code: payload.assignment.code,
-            title: payload.assignment.title,
-            type: payload.assignment.type,
-            status: payload.assignment.status ?? 'draft',
-            time_limit_minutes: payload.assignment.time_limit_minutes,
-            show_result_immediately: payload.assignment.show_result_immediately,
-            student_name: payload.student.name,
-            question_count: payload.questions.length,
-          });
-          setHasSavedDraft(false);
-          resetInMemoryExamState();
-          setPhase('taking');
-        })
-        .catch((err) => {
-          if (!cancelled) {
-            setInfoError(
-              err instanceof Error ? err.message : 'Không thể mở chế độ Kiểm tra thử.'
-            );
-            setPhase('pin');
-          }
-        })
-        .finally(() => {
-          if (!cancelled) setLoadingInfo(false);
-        });
-      return () => {
-        cancelled = true;
-      };
-    }
 
     dataService
       .getAssignmentPublicInfo(activeCode)
@@ -626,9 +605,10 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
         }
 
         // Tự động bỏ qua bước nhập lại mã PIN nếu học sinh đã đăng nhập Cổng Học sinh (/student)
+        // Kể cả bài Nháp: server RPC start_student_exam sẽ kiểm tra is_test_student trước khi cho mở đề.
         const hubSession = getSavedStudentSessionSync();
         const sessionPin = hubSession?.pin?.trim() || detectedPin || pinRef.current.trim();
-        if (sessionPin && (info.status ?? 'published') === 'published') {
+        if (sessionPin) {
           setPin(sessionPin);
           try {
             const payload = await dataService.startStudentExam(activeCode, sessionPin);
@@ -638,36 +618,48 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
               studentId: payload.student.id,
               pin: sessionPin,
               name: payload.student.name,
+              teacherId: payload.student.teacher_id ?? null,
+              ...(payload.session_token
+                ? {
+                    sessionToken: payload.session_token,
+                    sessionExpiresAt: payload.session_expires_at ?? null,
+                  }
+                : {}),
             });
             if (persisted) setSavedSession(persisted);
 
-            let matchedDraft: ExamDraftState | null = null;
-            const rawDraft = localStorage.getItem(draftKey(payload.assignment.code));
-            if (rawDraft) {
-              try {
-                const draft = JSON.parse(rawDraft) as ExamDraftState;
-                if (draft.pin?.trim().toUpperCase() === sessionPin.toUpperCase()) {
-                  matchedDraft = draft;
-                }
-              } catch {
-                // ignore corrupt draft
-              }
-            }
+            const idbDraft = await examDraftStore.loadExamDraft({
+              studentId: payload.student.id,
+              assignmentCode: payload.assignment.code,
+              fallbackPin: sessionPin,
+            });
+            if (cancelled) return;
 
-            setPendingDraftState(matchedDraft);
-            setHasSavedDraft(Boolean(matchedDraft));
-            setSpeakerTested(false);
-            setAutoStartError('');
-            // KHÓA ĐỒNG HỒ: Dừng ở màn hình Chuẩn bị ('ready'), chưa bắt đầu tính giờ!
-            setPhase('ready');
+            if (idbDraft) {
+              applyRestoredDraft(payload, idbDraft);
+            } else {
+              setPendingDraftState(null);
+              setHasSavedDraft(false);
+              setRestoredBannerOpen(false);
+              setSpeakerTested(false);
+              setAutoStartError('');
+              // KHÓA ĐỒNG HỒ: Dừng ở màn hình Chuẩn bị ('ready'), chưa bắt đầu tính giờ!
+              setPhase('ready');
+            }
           } catch (startErr) {
             if (!cancelled) {
-              // Giữ nguyên phiên Học sinh khi lỗi mạng / chưa khớp quyền, hiển thị Thử tải lại thay vì đá văng
-              setAutoStartError(
+              const msg =
                 startErr instanceof Error
                   ? startErr.message
-                  : 'Không thể tự động tải đề bài. Em hãy bấm Thử tải lại nhé.'
-              );
+                  : 'Không thể tự động tải đề bài. Em hãy bấm Thử tải lại nhé.';
+              if (isInvalidStudentPinError(msg)) {
+                setPin('');
+                setStartError(msg);
+                setAutoStartError('');
+              } else {
+                // Giữ nguyên phiên Học sinh khi lỗi mạng / chưa khớp quyền, hiển thị Thử tải lại thay vì đá văng
+                setAutoStartError(msg);
+              }
             }
           }
         }
@@ -684,7 +676,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [activeCode, isPreviewMode, reloadNonce]);
+  }, [activeCode, reloadNonce]);
 
   const displayUnits = useMemo(
     () => (examPayload ? groupQuestionsForDisplay(examPayload.questions) : []),
@@ -706,11 +698,69 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
   activeUnitRef.current = activeUnit;
   const groupTickRef = useRef(0);
 
-  // Per-question timer + global elapsed timer + Part time-log
+  // Snapshot bản nháp hiện tại dùng cho Auto-Save 250ms, pagehide flush và Offline Shield
+  if (phase === 'taking' && examPayload) {
+    const limitSecNow = Math.max(0, examPayload.assignment.time_limit_minutes * 60);
+    const activeAttemptId =
+      clientAttemptId || clientAttemptIdRef.current || generateClientAttemptId();
+    if (!clientAttemptIdRef.current) {
+      clientAttemptIdRef.current = activeAttemptId;
+    }
+    latestDraftRef.current = {
+      draftKey: buildExamDraftKey(examPayload.student.id, examPayload.assignment.code),
+      studentId: examPayload.student.id,
+      studentName: examPayload.student.name,
+      assignmentId: examPayload.assignment.id,
+      assignmentCode: examPayload.assignment.code,
+      assignmentTitle: examPayload.assignment.title,
+      clientAttemptId: activeAttemptId,
+      status: offlineSyncState.active ? 'pending_sync' : 'in_progress',
+      pin: pin || getSavedStudentSessionSync()?.pin || '',
+      startedAt: startedAt || new Date().toISOString(),
+      updatedAt: Date.now(),
+      remainingSeconds: Math.max(0, limitSecNow - elapsedTotal),
+      elapsedTotal,
+      currentIndex,
+      answers,
+      textAnswers,
+      multiAnswers,
+      initialOptions,
+      luckyGuesses,
+      timeSpentByQ,
+      answerChanges,
+      audioReplays,
+      tabSwitchCount,
+      timeLogByPart,
+      pendingSyncAt: offlineSyncState.pendingAt,
+      lastSyncError: offlineSyncState.lastError,
+    };
+  } else {
+    latestDraftRef.current = null;
+  }
+
+  // Per-question timer + global elapsed timer + Part time-log (khóa khi đang nộp / chờ đồng bộ offline)
+  const isClockPaused = submitting || offlineSyncState.active;
   useEffect(() => {
-    if (phase !== 'taking') return;
+    if (phase !== 'taking' || isClockPaused) return;
     const interval = window.setInterval(() => {
-      setElapsedTotal((t) => t + 1);
+      setElapsedTotal((t) => {
+        const nextTotal = t + 1;
+        if (latestDraftRef.current && !submittedCleanupRef.current) {
+          const limitSecNow = examPayload
+            ? Math.max(0, examPayload.assignment.time_limit_minutes * 60)
+            : 0;
+          latestDraftRef.current = {
+            ...latestDraftRef.current,
+            elapsedTotal: nextTotal,
+            remainingSeconds: Math.max(0, limitSecNow - nextTotal),
+            updatedAt: Date.now(),
+          };
+          if (nextTotal % 2 === 0) {
+            void examDraftStore.saveExamDraft(latestDraftRef.current);
+          }
+        }
+        return nextTotal;
+      });
       const unit = activeUnitRef.current;
       const q = activeQuestionRef.current;
       if (unit && unit.kind === 'group' && unit.questions.length > 0) {
@@ -738,63 +788,81 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
       }
     }, 1000);
     return () => window.clearInterval(interval);
-  }, [phase]);
+  }, [phase, isClockPaused, examPayload]);
 
-  // Tab switch detection via visibilitychange API
+  // Tab switch detection + immediate IndexedDB flush when page goes hidden / closes
   useEffect(() => {
     if (phase !== 'taking') return;
+    const flushDraftNow = () => {
+      if (submittedCleanupRef.current || !latestDraftRef.current) return;
+      debouncedSaverRef.current.flushSync(latestDraftRef.current);
+    };
     const handleVisibility = () => {
       if (document.hidden) {
+        flushDraftNow();
         setTabSwitchCount((c) => c + 1);
         setTabAlertBanner(true);
       }
     };
     document.addEventListener('visibilitychange', handleVisibility);
-    return () => document.removeEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('pagehide', flushDraftNow);
+    window.addEventListener('beforeunload', flushDraftNow);
+    return () => {
+      flushDraftNow();
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('pagehide', flushDraftNow);
+      window.removeEventListener('beforeunload', flushDraftNow);
+    };
   }, [phase]);
 
-  // Auto-save draft to localStorage (Zero-Write in Preview Mode)
+  // Auto-save debounced 250ms vào IndexedDB khi có tương tác chọn/đổi đáp án, cờ, audio, chuyển câu
   useEffect(() => {
-    if (isPreviewMode || phase !== 'taking' || !examPayload) return;
-    const draft: ExamDraftState = {
-      pin,
-      startedAt,
-      currentIndex,
-      elapsedTotal,
-      answers,
-      textAnswers,
-      multiAnswers,
-      initialOptions,
-      luckyGuesses,
-      timeSpentByQ,
-      answerChanges,
-      audioReplays,
-      tabSwitchCount,
-      timeLogByPart,
-    };
-    try {
-      localStorage.setItem(draftKey(examPayload.assignment.code), JSON.stringify(draft));
-    } catch {
-      // ignore storage limits
+    if (phase !== 'taking' || !examPayload || submittedCleanupRef.current || !latestDraftRef.current) {
+      return;
     }
+    debouncedSaverRef.current.schedule(latestDraftRef.current);
   }, [
     phase,
     examPayload,
     pin,
     startedAt,
     currentIndex,
-    elapsedTotal,
     answers,
     textAnswers,
     multiAnswers,
     initialOptions,
     luckyGuesses,
-    timeSpentByQ,
     answerChanges,
     audioReplays,
     tabSwitchCount,
-    timeLogByPart,
+    offlineSyncState.active,
   ]);
+
+  // Smart Sequential Audio Prefetching (N+1 -> N+2, max concurrency = 1)
+  useEffect(() => {
+    if (phase !== 'taking') {
+      prefetchQueueRef.current?.dispose();
+      prefetchQueueRef.current = null;
+      return;
+    }
+    if (!prefetchQueueRef.current) {
+      prefetchQueueRef.current = new AudioPrefetchQueue();
+    }
+    const plan = extractPrefetchPlanForUnit(displayUnits, activeUnitIdx, 2);
+    prefetchQueueRef.current.syncActiveUnit({
+      unitIndex: activeUnitIdx,
+      part: plan.part,
+      currentAudioUrl: plan.currentAudioUrl,
+      upcomingAudioUrls: plan.upcomingAudioUrls,
+    });
+  }, [phase, displayUnits, activeUnitIdx]);
+
+  useEffect(() => {
+    return () => {
+      prefetchQueueRef.current?.dispose();
+      prefetchQueueRef.current = null;
+    };
+  }, []);
 
   const handleStartExam = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -809,28 +877,32 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
         studentId: payload.student.id,
         pin: pin.trim(),
         name: payload.student.name,
+        teacherId: payload.student.teacher_id ?? null,
+        ...(payload.session_token
+          ? {
+              sessionToken: payload.session_token,
+              sessionExpiresAt: payload.session_expires_at ?? null,
+            }
+          : {}),
       });
       if (persisted) setSavedSession(persisted);
 
-      // Check saved draft for this assignment + PIN without starting clocks yet
-      let matchedDraft: ExamDraftState | null = null;
-      const rawDraft = localStorage.getItem(draftKey(payload.assignment.code));
-      if (rawDraft) {
-        try {
-          const draft = JSON.parse(rawDraft) as ExamDraftState;
-          if (draft.pin?.trim().toUpperCase() === pin.trim().toUpperCase()) {
-            matchedDraft = draft;
-          }
-        } catch {
-          // ignore corrupt draft
-        }
-      }
+      const idbDraft = await examDraftStore.loadExamDraft({
+        studentId: payload.student.id,
+        assignmentCode: payload.assignment.code,
+        fallbackPin: pin.trim(),
+      });
 
-      setPendingDraftState(matchedDraft);
-      setHasSavedDraft(Boolean(matchedDraft));
-      setSpeakerTested(false);
-      // KHÓA ĐỒNG HỒ: Chuyển vào màn hình Chuẩn bị ('ready'), chỉ tính giờ khi bấm nút Bắt đầu làm bài
-      setPhase('ready');
+      if (idbDraft) {
+        applyRestoredDraft(payload, idbDraft);
+      } else {
+        setPendingDraftState(null);
+        setHasSavedDraft(false);
+        setRestoredBannerOpen(false);
+        setSpeakerTested(false);
+        // KHÓA ĐỒNG HỒ: Chuyển vào màn hình Chuẩn bị ('ready'), chỉ tính giờ khi bấm nút Bắt đầu làm bài
+        setPhase('ready');
+      }
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Không thể bắt đầu làm bài.';
       if (msg.includes('ASSIGNMENT_NOT_PUBLISHED')) {
@@ -869,88 +941,26 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
     });
   };
 
-  const handleConfirmSubmit = async () => {
-    if (!examPayload) return;
+  const performExamSubmission = async (
+    reason: 'manual' | 'timeout' | 'auto_online' | 'manual_retry' = 'manual',
+  ) => {
+    if (!examPayload || submitInFlightRef.current) return;
+    submitInFlightRef.current = true;
     setConfirmSubmitOpen(false);
     setSubmitting(true);
+    setSubmitError('');
+    if (reason === 'auto_online' || reason === 'manual_retry') {
+      setOfflineSyncState((prev) => ({ ...prev, retrying: true }));
+    }
+
+    const attemptId =
+      clientAttemptIdRef.current || clientAttemptId || generateClientAttemptId();
+    clientAttemptIdRef.current = attemptId;
+    if (clientAttemptId !== attemptId) {
+      setClientAttemptId(attemptId);
+    }
 
     try {
-      if (isPreviewMode) {
-        // Preview Mode: hoàn toàn in-memory, tuyệt đối không ghi DB hay localStorage
-        const reviewItems = examPayload.questions.map((q) => {
-          const picked = answers[q.id] ?? null;
-          const txtAns = textAnswers[q.id] ?? null;
-          const multiAns = multiAnswers[q.id] ?? null;
-          const correctOpt = q.correct_option ?? '';
-          const isCorrect = gradeQuestionAnswer(q, {
-            selected_option: picked,
-            text_answer: txtAns,
-            multi_selected_options: multiAns,
-          });
-          return {
-            question_id: q.id,
-            order_index: q.order_index,
-            part: q.part,
-            group_id: q.group_id ?? null,
-            source_label: q.source_label,
-            audio_url: q.audio_url ?? null,
-            passage_text: q.passage_text ?? null,
-            question_text: q.question_text,
-            options: q.options,
-            selected_option:
-              picked ??
-              (txtAns ? txtAns.trim() : null) ??
-              (multiAns && multiAns.length > 0 ? multiAns.join(',') : null),
-            text_answer: txtAns,
-            multi_selected_options: multiAns,
-            correct_option: correctOpt,
-            accepted_answers: q.accepted_answers,
-            question_format: q.question_format,
-            word_limit_rule: q.word_limit_rule ?? null,
-            shared_options_pool: q.shared_options_pool ?? null,
-            is_correct: isCorrect,
-            is_lucky_guess: Boolean(luckyGuesses[q.id]),
-            explanation: q.explanation ?? '',
-            evidence_sentence: q.evidence_sentence ?? null,
-          };
-        });
-        const scoreCorrect = reviewItems.filter((r) => r.is_correct).length;
-        const listeningCnt = examPayload.questions.filter(
-          (q) => q.skill_section === 'listening'
-        ).length;
-        const readingCnt = examPayload.questions.length - listeningCnt;
-        const primarySkill = listeningCnt > readingCnt ? 'listening' : 'reading';
-        const scaledInfo = computeSubmissionScaledScore(
-          examPayload.assignment.track,
-          scoreCorrect,
-          examPayload.questions.length,
-          primarySkill
-        );
-        const breakdown = computeSectionBreakdown(
-          reviewItems.map((r) => ({
-            question_format: r.question_format,
-            is_correct: r.is_correct,
-          }))
-        );
-        resetExplanationVisibility();
-        setSubmitResult({
-          submission_id: 'preview-in-memory',
-          assignment_title: examPayload.assignment.title,
-          student_name: examPayload.student.name,
-          score_correct: scoreCorrect,
-          score_total: examPayload.questions.length,
-          scaled_score: scaledInfo.scaled_score,
-          score_scale_type: scaledInfo.score_scale_type,
-          is_estimated_band: scaledInfo.is_estimated_band,
-          section_breakdown: breakdown,
-          total_seconds: elapsedTotal,
-          show_result_immediately: true,
-          review_items: reviewItems,
-        });
-        setPhase('submitted');
-        return;
-      }
-
       const items: StudentAnswerSubmitItem[] = examPayload.questions.map((q) => {
         const txt = textAnswers[q.id]?.trim() || null;
         const multi = multiAnswers[q.id]?.length ? multiAnswers[q.id] : null;
@@ -1084,16 +1094,30 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
         }
       );
 
-      const rawRes = await dataService.submitStudentExam({
-        code: examPayload.assignment.code,
-        pin: pin.trim(),
-        startedAt,
-        totalSeconds: elapsedTotal,
-        tabSwitchCount,
-        timeLogByPart,
-        answers: items,
-        autoAnalysis,
-        tagAttempts,
+      const SUBMIT_TIMEOUT_MS = 20_000;
+      let timeoutHandle: number | null = null;
+      const rawRes = await Promise.race([
+        dataService.submitStudentExam({
+          code: examPayload.assignment.code,
+          pin: pin.trim(),
+          startedAt,
+          totalSeconds: elapsedTotal,
+          tabSwitchCount,
+          timeLogByPart,
+          answers: items,
+          autoAnalysis,
+          tagAttempts,
+          clientAttemptId: attemptId,
+        }),
+        new Promise<never>((_, reject) => {
+          timeoutHandle = window.setTimeout(() => {
+            reject(new Error('Network request timeout'));
+          }, SUBMIT_TIMEOUT_MS);
+        }),
+      ]).finally(() => {
+        if (timeoutHandle !== null) {
+          window.clearTimeout(timeoutHandle);
+        }
       });
 
       // Làm giàu chẩn đoán Listening ngay trên review_items (hữu ích khi Live Supabase vừa trả audio_script & đáp án đúng)
@@ -1135,7 +1159,23 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
         }),
       };
 
-      localStorage.removeItem(draftKey(examPayload.assignment.code));
+      submittedCleanupRef.current = true;
+      debouncedSaverRef.current.cancel();
+      await examDraftStore.deleteExamDraft(
+        examPayload.student.id,
+        examPayload.assignment.code,
+      );
+      setPendingDraftState(null);
+      setHasSavedDraft(false);
+      setRestoredBannerOpen(false);
+      setOfflineSyncState({
+        active: false,
+        isOnline: typeof navigator === 'undefined' ? true : navigator.onLine,
+        retrying: false,
+        lastError: null,
+        pendingAt: null,
+      });
+      setSubmitError('');
       const effectivePin =
         pin.trim() || getSavedStudentSessionSync()?.pin || '';
       if (effectivePin) {
@@ -1159,11 +1199,161 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
       setSubmitResult(res);
       setPhase('submitted');
     } catch (err) {
-      setStartError(err instanceof Error ? err.message : 'Lỗi khi nộp bài.');
+      const msg = err instanceof Error ? err.message : 'Lỗi khi nộp bài.';
+      const isOnlineNow = typeof navigator === 'undefined' ? true : navigator.onLine;
+      if (isTransientNetworkSubmitError(err, isOnlineNow)) {
+        const snapshotToLock: PersistedExamDraft = latestDraftRef.current ?? {
+          draftKey: buildExamDraftKey(examPayload.student.id, examPayload.assignment.code),
+          studentId: examPayload.student.id,
+          studentName: examPayload.student.name,
+          assignmentId: examPayload.assignment.id,
+          assignmentCode: examPayload.assignment.code,
+          assignmentTitle: examPayload.assignment.title,
+          clientAttemptId: attemptId,
+          status: 'pending_sync',
+          pin: pin.trim() || getSavedStudentSessionSync()?.pin || '',
+          startedAt: startedAt || new Date().toISOString(),
+          updatedAt: Date.now(),
+          remainingSeconds: Math.max(
+            0,
+            examPayload.assignment.time_limit_minutes * 60 - elapsedTotal,
+          ),
+          elapsedTotal,
+          currentIndex,
+          answers,
+          textAnswers,
+          multiAnswers,
+          initialOptions,
+          luckyGuesses,
+          timeSpentByQ,
+          answerChanges,
+          audioReplays,
+          tabSwitchCount,
+          timeLogByPart,
+        };
+        const pendingDraft = await examDraftStore.markExamDraftPendingSync({
+          draft: snapshotToLock,
+          errorMessage: msg,
+        });
+        latestDraftRef.current = pendingDraft;
+        setPendingDraftState(pendingDraft);
+        setOfflineSyncState({
+          active: true,
+          isOnline: isOnlineNow,
+          retrying: false,
+          lastError: msg,
+          pendingAt: pendingDraft.pendingSyncAt ?? new Date().toISOString(),
+        });
+      } else {
+        setSubmitError(msg);
+        setOfflineSyncState((prev) => ({
+          ...prev,
+          retrying: false,
+          lastError: prev.active ? msg : prev.lastError,
+        }));
+      }
     } finally {
+      submitInFlightRef.current = false;
       setSubmitting(false);
     }
   };
+
+  const performSubmissionRef = useRef(performExamSubmission);
+  performSubmissionRef.current = performExamSubmission;
+
+  const handleConfirmSubmit = () => {
+    void performExamSubmission('manual');
+  };
+
+  const handleRestartFromScratch = async () => {
+    await handleBeginTakingExam(false);
+    onNotify?.('Đã xóa bản nháp cũ và bắt đầu lại từ đầu.', 'info');
+  };
+
+  const handleDownloadEmergencyBackup = () => {
+    if (!examPayload) return;
+    const draftSnapshot: PersistedExamDraft = latestDraftRef.current ?? {
+      draftKey: buildExamDraftKey(examPayload.student.id, examPayload.assignment.code),
+      studentId: examPayload.student.id,
+      studentName: examPayload.student.name,
+      assignmentId: examPayload.assignment.id,
+      assignmentCode: examPayload.assignment.code,
+      assignmentTitle: examPayload.assignment.title,
+      clientAttemptId:
+        clientAttemptIdRef.current || clientAttemptId || generateClientAttemptId(),
+      status: offlineSyncState.active ? 'pending_sync' : 'in_progress',
+      pin: pin.trim() || getSavedStudentSessionSync()?.pin || '',
+      startedAt: startedAt || new Date().toISOString(),
+      updatedAt: Date.now(),
+      remainingSeconds: Math.max(
+        0,
+        examPayload.assignment.time_limit_minutes * 60 - elapsedTotal,
+      ),
+      elapsedTotal,
+      currentIndex,
+      answers,
+      textAnswers,
+      multiAnswers,
+      initialOptions,
+      luckyGuesses,
+      timeSpentByQ,
+      answerChanges,
+      audioReplays,
+      tabSwitchCount,
+      timeLogByPart,
+      pendingSyncAt: offlineSyncState.pendingAt,
+      lastSyncError: offlineSyncState.lastError,
+    };
+    const jsonContent = buildEmergencySubmissionBackupJson(draftSnapshot);
+    const blob = new Blob([jsonContent], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `toeic-backup-${examPayload.assignment.code}-${Date.now()}.json`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    onNotify?.('Đã tải file sao lưu bài làm .json về máy.', 'success');
+  };
+
+  // Tự động nộp khi hết giờ làm bài
+  useEffect(() => {
+    if (phase !== 'taking' || !examPayload || submitting || offlineSyncState.active) return;
+    const limitSecNow = examPayload.assignment.time_limit_minutes * 60;
+    const activeAttemptId = clientAttemptIdRef.current || clientAttemptId;
+    if (
+      limitSecNow > 0 &&
+      elapsedTotal >= limitSecNow &&
+      autoSubmittedAttemptRef.current !== activeAttemptId
+    ) {
+      autoSubmittedAttemptRef.current = activeAttemptId || '__timeout__';
+      void performSubmissionRef.current('timeout');
+    }
+  }, [phase, examPayload, elapsedTotal, submitting, offlineSyncState.active, clientAttemptId]);
+
+  // Lắng nghe sự kiện có mạng trở lại để tự động nộp các bản nháp pending_sync
+  useEffect(() => {
+    if (phase !== 'taking') return;
+    const handleOnline = () => {
+      setOfflineSyncState((prev) => ({ ...prev, isOnline: true }));
+      if (offlineSyncState.active) {
+        void performSubmissionRef.current('auto_online');
+      }
+    };
+    const handleOffline = () => {
+      setOfflineSyncState((prev) => ({ ...prev, isOnline: false }));
+    };
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    if (offlineSyncState.active && typeof navigator !== 'undefined' && navigator.onLine) {
+      void performSubmissionRef.current('auto_online');
+    }
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, [phase, offlineSyncState.active]);
 
   const isQuestionDone = (q: StudentQuestionPayload) => {
     return (
@@ -1298,7 +1488,9 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                   ← Nhập mã bài tập khác
                 </button>
               </div>
-            ) : !isPreviewMode && publicInfo.status && publicInfo.status !== 'published' ? (
+            ) : publicInfo.status &&
+              publicInfo.status !== 'published' &&
+              !allowDraftPinEntry ? (
               <div className="py-6 text-center space-y-4">
                 <div className="w-12 h-12 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center mx-auto">
                   <Lock className="w-6 h-6" />
@@ -1309,13 +1501,20 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                     Bài tập này đang được giáo viên kiểm tra và chưa mở chính thức. Vui lòng quay lại sau.
                   </p>
                 </div>
-                <div className="flex items-center justify-center gap-3 pt-1">
+                <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
                   <button
                     type="button"
                     onClick={() => onSelectAssignmentCode('')}
                     className="text-xs font-semibold text-blue-600 hover:underline"
                   >
                     ← Nhập mã bài tập khác
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAllowDraftPinEntry(true)}
+                    className="text-xs font-semibold text-amber-700 hover:text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-200 px-3 py-1.5 rounded-lg"
+                  >
+                    Đăng nhập bằng Học sinh Test
                   </button>
                   <button
                     type="button"
@@ -1328,6 +1527,11 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
               </div>
             ) : (
               <form onSubmit={handleStartExam} className="space-y-5">
+                {publicInfo.status && publicInfo.status !== 'published' ? (
+                  <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 font-medium">
+                    Đề đang ở trạng thái Nháp — chỉ Tài khoản Học sinh Test (cùng giáo viên) mới được phép mở và làm thử.
+                  </div>
+                ) : null}
                 <div className="space-y-2 pb-4 border-b border-slate-100">
                   <div className="flex items-center justify-between gap-2">
                     <span className="px-2.5 py-0.5 text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200 rounded-full">
@@ -1597,7 +1801,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
 
                 <button
                   type="button"
-                  onClick={() => handleBeginTakingExam(true)}
+                  onClick={() => void handleBeginTakingExam(true)}
                   className="w-full py-3.5 px-5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-sm sm:text-base font-extrabold inline-flex items-center justify-center gap-2 shadow-xs transition-colors"
                 >
                   <PlayCircle className="w-5 h-5" />
@@ -1609,7 +1813,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                 <div className="text-center">
                   <button
                     type="button"
-                    onClick={() => handleBeginTakingExam(false)}
+                    onClick={() => void handleBeginTakingExam(false)}
                     className="text-xs font-semibold text-slate-500 hover:text-slate-800 hover:underline"
                   >
                     Xóa bản nháp này và làm mới từ đầu
@@ -1619,7 +1823,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
             ) : (
               <button
                 type="button"
-                onClick={() => handleBeginTakingExam(false)}
+                onClick={() => void handleBeginTakingExam(false)}
                 className="w-full py-3.5 px-5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm sm:text-base font-extrabold inline-flex items-center justify-center gap-2 shadow-xs transition-colors"
               >
                 <PlayCircle className="w-5 h-5" />
@@ -1645,7 +1849,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
         ? Math.round((submitResult.score_correct / submitResult.score_total) * 100)
         : 0;
 
-    const reviewUnits = groupQuestionsForDisplay(submitResult.review_items);
+    const reviewUnits = groupQuestionsForDisplay(submitResult.review_items ?? []);
     const hasSplitPassageCluster = reviewUnits.some(
       (u) => (u.part === 6 || u.part === 7) && Boolean(u.sharedPassageText?.trim())
     );
@@ -1715,16 +1919,10 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                   Không chắc / Khoanh đại
                 </span>
               ) : null}
-              {isPreviewMode ? (
-                <span className="px-2 py-0.5 text-[0.75em] font-medium bg-slate-100 text-slate-600 rounded-full">
-                  Nghe lại: {audioReplays[item.question_id] ?? 0}x •{' '}
-                  {timeSpentByQ[item.question_id] ?? 0}s
-                </span>
-              ) : null}
             </div>
             <div className="flex flex-wrap items-center gap-2 text-[0.85em] font-bold">
               <span className="text-slate-500">
-                Chọn: {item.selected_option ?? '—'} → Đúng: {item.correct_option}
+                Chọn: {item.selected_option ?? '—'} → Đúng: {item.correct_option ?? '—'}
               </span>
               {item.is_correct ? (
                 <span className="text-emerald-700 inline-flex items-center gap-1">
@@ -1748,7 +1946,6 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                 itemLabel={`Câu ${extractQuestionNumber(item, item.order_index || idx + 1)} (Part ${item.part})`}
                 studentId={examPayload?.student.id ?? null}
                 studentName={examPayload?.student.name}
-                isPreviewMode={isPreviewMode}
                 contextSnapshot={{
                   mode: 'review',
                   part: item.part,
@@ -1898,42 +2095,16 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
           } mx-auto space-y-5`}
         >
           <div className="max-w-3xl mx-auto space-y-4">
-          {isPreviewMode ? (
-            <div className="bg-amber-500 text-slate-950 rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 shadow-sm">
-              <span className="text-xs font-extrabold tracking-wide uppercase inline-flex items-center gap-1.5">
-                <Eye className="w-4 h-4" />
-                KẾT QUẢ GIẢ LẬP – KHÔNG LƯU VÀO HỆ THỐNG
-              </span>
-              <span className="text-xs font-semibold">
-                Dữ liệu làm thử chỉ tồn tại trên RAM và sẽ biến mất khi tải lại trang.
-              </span>
-            </div>
-          ) : null}
-
           <div className="bg-white border border-slate-200 rounded-2xl p-6 text-center space-y-4">
-            <div
-              className={`w-12 h-12 rounded-full flex items-center justify-center mx-auto ${
-                isPreviewMode
-                  ? 'bg-amber-100 text-amber-700'
-                  : 'bg-emerald-100 text-emerald-600'
-              }`}
-            >
+            <div className="w-12 h-12 rounded-full flex items-center justify-center mx-auto bg-emerald-100 text-emerald-600">
               <CheckCircle2 className="w-6 h-6" />
             </div>
             <div>
               <h1 className="text-xl font-bold text-slate-900">
-                {isPreviewMode
-                  ? 'Hoàn tất Kiểm tra thử (Preview)'
-                  : 'Đã nộp bài thành công!'}
+                Đã nộp bài thành công!
               </h1>
-              <p
-                className={`text-sm font-medium mt-1 ${
-                  isPreviewMode ? 'text-amber-700' : 'text-emerald-700'
-                }`}
-              >
-                {isPreviewMode
-                  ? 'KẾT QUẢ GIẢ LẬP – KHÔNG LƯU VÀO HỆ THỐNG.'
-                  : 'Kết quả đã được gửi tự động về giáo viên.'}
+              <p className="text-sm font-medium mt-1 text-emerald-700">
+                Kết quả đã được gửi tự động về giáo viên.
               </p>
             </div>
 
@@ -2010,7 +2181,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
             })()}
 
             <div className="flex flex-wrap justify-center gap-3 pt-2">
-              {!isPreviewMode && onGoToVocabPortal && examPayload?.student.id ? (
+              {onGoToVocabPortal && examPayload?.student.id ? (
                 <button
                   type="button"
                   onClick={() => onGoToVocabPortal(examPayload.student.id)}
@@ -2021,65 +2192,37 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                   </span>
                 </button>
               ) : null}
-              {isPreviewMode ? (
-                <>
-                  {onGoToStudentHub ? (
-                    <button
-                      type="button"
-                      onClick={onGoToStudentHub}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700"
-                    >
-                      <ArrowLeft className="w-3.5 h-3.5" />
-                      <span>Về Cổng Học sinh</span>
-                    </button>
-                  ) : null}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      resetInMemoryExamState();
-                      setPhase('taking');
-                    }}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-amber-900 bg-amber-100 border border-amber-300 rounded-lg hover:bg-amber-200"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    <span>Làm lại từ đầu (Preview)</span>
-                  </button>
-                </>
-              ) : (
-                <>
-                  {onGoToStudentHub ? (
-                    <button
-                      type="button"
-                      onClick={onGoToStudentHub}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700"
-                    >
-                      <ArrowLeft className="w-3.5 h-3.5" />
-                      <span>Về Cổng Học sinh</span>
-                    </button>
-                  ) : null}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (onGoToStudentHub) {
-                        onGoToStudentHub();
-                      } else {
-                        setPhase('pin');
-                        setSubmitResult(null);
-                        onSelectAssignmentCode('');
-                      }
-                    }}
-                    className="px-4 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50"
-                  >
-                    Làm bài khác
-                  </button>
-                </>
-              )}
+              {onGoToStudentHub ? (
+                <button
+                  type="button"
+                  onClick={onGoToStudentHub}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>Về Cổng Học sinh</span>
+                </button>
+              ) : null}
+              <button
+                type="button"
+                onClick={() => {
+                  if (onGoToStudentHub) {
+                    onGoToStudentHub();
+                  } else {
+                    setPhase('pin');
+                    setSubmitResult(null);
+                    onSelectAssignmentCode('');
+                  }
+                }}
+                className="px-4 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50"
+              >
+                Làm bài khác
+              </button>
               <button
                 type="button"
                 onClick={onGoToTeacherPortal}
                 className="px-4 py-2 text-xs font-semibold text-white bg-slate-900 rounded-lg hover:bg-slate-800"
               >
-                {isPreviewMode ? 'Về Cổng Giáo viên' : 'Về Cổng Giáo viên xem báo cáo'}
+                Về Cổng Giáo viên xem báo cáo
               </button>
             </div>
           </div>
@@ -2134,7 +2277,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
               </div>
               <HighlightVocabContainer
                 enabled
-                buttonLabel={isPreviewMode ? '+ Lưu từ vựng' : '+ Lưu từ vào Kho chung'}
+                buttonLabel="+ Lưu từ vào Kho chung"
                 onRequestQuickAdd={openQuickVocabModal}
                 className="space-y-5"
               >
@@ -2149,15 +2292,12 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                         key={`review-split-${uIdx}-${unit.questions[0]?.question_id}`}
                         unit={unit}
                         reviewFontPx={reviewFontPx}
-                        isPreviewMode={isPreviewMode}
                         assignmentId={examPayload?.assignment.id ?? publicInfo?.id}
                         assignmentTitle={
                           examPayload?.assignment.title ?? publicInfo?.title ?? 'Bài tập TOEIC'
                         }
                         studentId={examPayload?.student.id ?? null}
                         studentName={examPayload?.student.name}
-                        audioReplays={audioReplays}
-                        timeSpentByQ={timeSpentByQ}
                         showAllExplanations={showAllExplanations}
                         expandedExplanations={expandedExplanations}
                         onToggleExplanation={(qId, nextOpen) =>
@@ -2194,45 +2334,22 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
           )}
         </div>
 
-        {isPreviewMode ? (
-          <QuickAddVocabModal
-            open={Boolean(quickVocabDraft)}
-            draft={quickVocabDraft}
-            students={vocabStudents}
-            defaultStudentId={
-              examPayload?.student.id && examPayload.student.id !== 'preview-teacher'
-                ? examPayload.student.id
-                : vocabStudents[0]?.id
-            }
-            mode="teacher"
-            existingVocabCards={vocabCardsList}
-            onClose={() => setQuickVocabDraft(null)}
-            onSave={handleSaveQuickVocabFromPortal}
-          />
-        ) : (
-          <StudentAddSharedVocabModal
-            open={Boolean(studentProposeDraft)}
-            draft={studentProposeDraft}
-            pin={pin || getSavedStudentSessionSync()?.pin || ''}
-            studentId={examPayload?.student.id}
-            defaultSourceLabel={
-              examPayload?.assignment.title || activeCode || 'Bài tập TOEIC'
-            }
-            onClose={() => setStudentProposeDraft(null)}
-            onSaved={(res) => {
-              setVocabCardsList((prev) => {
-                const exists = prev.some((c) => c.id === res.card.id);
-                return exists
-                  ? prev.map((c) => (c.id === res.card.id ? res.card : c))
-                  : [res.card, ...prev];
-              });
-              onNotify?.(
-                res.message,
-                res.outcome === 'added_shared' ? 'success' : 'info'
-              );
-            }}
-          />
-        )}
+        <StudentAddSharedVocabModal
+          open={Boolean(studentProposeDraft)}
+          draft={studentProposeDraft}
+          pin={pin || getSavedStudentSessionSync()?.pin || ''}
+          studentId={examPayload?.student.id}
+          defaultSourceLabel={
+            examPayload?.assignment.title || activeCode || 'Bài tập TOEIC'
+          }
+          onClose={() => setStudentProposeDraft(null)}
+          onSaved={(res) => {
+            onNotify?.(
+              res.message,
+              res.outcome === 'added_shared' ? 'success' : 'info'
+            );
+          }}
+        />
       </div>
     );
   }
@@ -2263,17 +2380,12 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
   const jumpToQuestion = (idx: number, qId?: string) => {
     setCurrentIndex(idx);
     if (
-      !isPreviewMode &&
       examPayload.assignment.pre_read_seconds &&
       examPayload.assignment.pre_read_seconds > 0
     ) {
       setPreReadDuration(examPayload.assignment.pre_read_seconds);
       setPreReadRemaining(examPayload.assignment.pre_read_seconds);
       setPreReadRunning(true);
-      setPreReadRevealed(false);
-    } else if (isPreviewMode) {
-      setPreReadRunning(false);
-      setPreReadRemaining(null);
       setPreReadRevealed(false);
     }
     if (qId) {
@@ -2325,10 +2437,9 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
 
   const renderPreReadTimerBar = () => {
     const showControls =
-      isPreviewMode ||
-      (examPayload.assignment.pre_read_seconds !== null &&
-        examPayload.assignment.pre_read_seconds !== undefined &&
-        examPayload.assignment.pre_read_seconds > 0);
+      examPayload.assignment.pre_read_seconds !== null &&
+      examPayload.assignment.pre_read_seconds !== undefined &&
+      examPayload.assignment.pre_read_seconds > 0;
     if (!showControls) return null;
 
     const pct =
@@ -2344,44 +2455,6 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
               <Clock className="w-3.5 h-3.5 text-indigo-600" />
               <span>Luyện đọc nhanh câu hỏi</span>
             </span>
-            {isPreviewMode ? (
-              <div className="flex flex-wrap items-center gap-1">
-                {[8, 12, 20, 25].map((sec) => (
-                  <button
-                    key={sec}
-                    type="button"
-                    onClick={() => {
-                      setPreReadDuration(sec);
-                      setPreReadRemaining(sec);
-                      setPreReadRunning(false);
-                      setPreReadRevealed(false);
-                    }}
-                    className={`px-2 py-0.5 rounded font-semibold border ${
-                      preReadDuration === sec
-                        ? 'bg-indigo-600 text-white border-indigo-600'
-                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-indigo-50'
-                    }`}
-                  >
-                    {sec}s
-                  </button>
-                ))}
-                <input
-                  type="number"
-                  min={3}
-                  max={120}
-                  value={preReadDuration}
-                  onChange={(e) => {
-                    const v = Math.max(3, Math.min(120, Number(e.target.value) || 8));
-                    setPreReadDuration(v);
-                    setPreReadRemaining(v);
-                    setPreReadRunning(false);
-                    setPreReadRevealed(false);
-                  }}
-                  className="w-14 px-1.5 py-0.5 text-xs border border-slate-200 rounded text-center"
-                  title="Số giây tùy chỉnh"
-                />
-              </div>
-            ) : null}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -2401,43 +2474,16 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
               </span>
             ) : null}
 
-                {(isPreviewMode || examPayload.assignment.allow_student_toggle_mask !== false) &&
-                preReadExpired ? (
-                  <button
-                    type="button"
-                    onClick={() => setPreReadRevealed(true)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 font-semibold text-emerald-900 bg-emerald-100 border border-emerald-300 rounded-lg hover:bg-emerald-200"
-                  >
-                    <Eye className="w-3.5 h-3.5" />
-                    <span>👁 Hiện chữ câu hỏi</span>
-                  </button>
-                ) : null}
-            {isPreviewMode ? (
-              <>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPreReadRemaining(preReadDuration);
-                    setPreReadRunning(true);
-                    setPreReadRevealed(false);
-                  }}
-                  className="px-2.5 py-1 font-semibold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700"
-                >
-                  Bắt đầu đếm ngược
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPreReadRunning(false);
-                    setPreReadRemaining(null);
-                    setPreReadRevealed(false);
-                  }}
-                  className="inline-flex items-center gap-1 px-2 py-1 font-medium text-slate-600 bg-slate-100 rounded-lg hover:bg-slate-200"
-                >
-                  <RotateCcw className="w-3 h-3" />
-                  <span>Đặt lại bộ đếm</span>
-                </button>
-              </>
+            {examPayload.assignment.allow_student_toggle_mask !== false &&
+            preReadExpired ? (
+              <button
+                type="button"
+                onClick={() => setPreReadRevealed(true)}
+                className="inline-flex items-center gap-1 px-2.5 py-1 font-semibold text-emerald-900 bg-emerald-100 border border-emerald-300 rounded-lg hover:bg-emerald-200"
+              >
+                <Eye className="w-3.5 h-3.5" />
+                <span>👁 Hiện chữ câu hỏi</span>
+              </button>
             ) : null}
           </div>
         </div>
@@ -2476,13 +2522,14 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
         </div>
         {activeUnit.sharedAudioUrl ? (
           <AudioPlayer
-            key={`${anchorQ.id}-${previewResetKey}`}
+            key={anchorQ.id}
             audioUrl={activeUnit.sharedAudioUrl}
             replayCount={audioReplays[anchorQ.id] ?? 0}
-            maxReplays={
-              isPreviewMode && !simulateReplayLimit
-                ? null
-                : (examPayload.assignment.max_audio_replays ?? null)
+            maxReplays={examPayload.assignment.max_audio_replays ?? null}
+            onAudioReady={(url) =>
+              prefetchQueueRef.current?.notifyCurrentAudioReady(
+                resolvePlayablePrefetchUrl(url),
+              )
             }
             onIncrementReplay={() =>
               setAudioReplays((prev) => {
@@ -2622,7 +2669,6 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
               itemLabel={`Câu ${displayNum} (Part ${q.part})`}
               studentId={examPayload?.student.id ?? null}
               studentName={examPayload?.student.name}
-              isPreviewMode={isPreviewMode}
               contextSnapshot={{
                 mode: 'taking',
                 part: q.part,
@@ -2655,13 +2701,14 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
         {/* Audio Player for standalone Listening Parts (1 & 2) */}
         {q.audio_url && !hideAudio ? (
           <AudioPlayer
-            key={`${q.id}-${previewResetKey}`}
+            key={q.id}
             audioUrl={q.audio_url}
             replayCount={audioReplays[q.id] ?? 0}
-            maxReplays={
-              isPreviewMode && !simulateReplayLimit
-                ? null
-                : (examPayload.assignment.max_audio_replays ?? null)
+            maxReplays={examPayload.assignment.max_audio_replays ?? null}
+            onAudioReady={(url) =>
+              prefetchQueueRef.current?.notifyCurrentAudioReady(
+                resolvePlayablePrefetchUrl(url),
+              )
             }
             onIncrementReplay={() =>
               setAudioReplays((prev) => ({ ...prev, [q.id]: (prev[q.id] ?? 0) + 1 }))
@@ -2707,24 +2754,10 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                   questionId={q.id}
                   targetField="question_text"
                   highlights={chunkHighlightsMap[q.id] ?? []}
-                  canEdit={isPreviewMode}
-                  onRemoveHighlight={(hlId) => void handleRemoveChunkHighlight(q.id, hlId)}
                   className={`${
                     options?.groupTotal ? 'text-sm sm:text-[15px]' : 'text-base'
                   } font-medium text-slate-900 leading-relaxed`}
                 />
-                {isPreviewMode && (chunkHighlightsMap[q.id]?.length ?? 0) > 0 ? (
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      void handleClearQuestionChunks(q.id);
-                    }}
-                    className="text-[11px] font-medium text-slate-400 hover:text-rose-600 underline"
-                  >
-                    Xóa toàn bộ màu của câu
-                  </button>
-                ) : null}
               </>
             )}
           </div>
@@ -2736,8 +2769,6 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                 selectedOption={answers[q.id]}
                 textAnswer={textAnswers[q.id]}
                 multiSelectedOptions={multiAnswers[q.id]}
-                isPreviewMode={isPreviewMode}
-                showPreviewAnswers={showPreviewAnswers}
                 compact={Boolean(options?.groupTotal)}
                 onSelectSingle={(val) => {
                   setCurrentIndex(idx);
@@ -2754,7 +2785,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
               />
             ) : (
             <div className="space-y-3">
-              {isGuidedReadingRedo && q.part > 4 && !isPreviewMode ? (() => {
+              {isGuidedReadingRedo && q.part > 4 ? (() => {
                 const clueState = clueStepMap[q.id] ?? {
                   signal: '',
                   clueText: '',
@@ -2874,15 +2905,13 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
             <div
               data-testid={`question-options-grid-${q.id}`}
               className={`grid grid-cols-1 ${options?.groupTotal ? 'sm:grid-cols-2' : ''} gap-2.5 transition-opacity ${
-                isGuidedReadingRedo && q.part > 4 && !isPreviewMode && !clueStepMap[q.id]?.unlocked
+                isGuidedReadingRedo && q.part > 4 && !clueStepMap[q.id]?.unlocked
                   ? 'opacity-45 pointer-events-none select-none'
                   : ''
               }`}
             >
               {visibleChoices.map((opt) => {
                 const active = picked === opt;
-                const isPreviewCorrect =
-                  isPreviewMode && showPreviewAnswers && q.correct_option === opt;
                 const optionDisplayText = listeningMaskState.isListening
                   ? getListeningOptionLabelText(
                       q.part,
@@ -2896,7 +2925,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                     key={opt}
                     type="button"
                     disabled={
-                      isGuidedReadingRedo && q.part > 4 && !isPreviewMode && !clueStepMap[q.id]?.unlocked
+                      isGuidedReadingRedo && q.part > 4 && !clueStepMap[q.id]?.unlocked
                     }
                     onClick={(e) => {
                       e.stopPropagation();
@@ -2906,32 +2935,23 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                     className={`w-full text-left min-h-[48px] px-4 ${
                       options?.groupTotal ? 'py-3' : 'py-3.5'
                     } rounded-xl border-2 text-base transition-all flex items-center justify-between gap-2.5 ${
-                      isPreviewCorrect
-                        ? 'bg-emerald-50 border-emerald-500 ring-2 ring-emerald-400/50 text-emerald-950 font-semibold'
-                        : active
-                          ? 'bg-blue-50 border-blue-500 text-blue-950 font-medium'
-                          : 'bg-white border-slate-200 text-slate-900 hover:border-blue-300 hover:bg-slate-50'
+                      active
+                        ? 'bg-blue-50 border-blue-500 text-blue-950 font-medium'
+                        : 'bg-white border-slate-200 text-slate-900 hover:border-blue-300 hover:bg-slate-50'
                     }`}
                   >
                     <span className="flex items-center gap-2.5 min-w-0">
                       <span
                         className={`w-6 h-6 rounded-lg border flex items-center justify-center text-xs font-bold shrink-0 ${
-                          isPreviewCorrect
-                            ? 'bg-emerald-600 text-white border-emerald-600'
-                            : active
-                              ? 'bg-blue-600 text-white border-blue-600'
-                              : 'bg-slate-100 text-slate-700 border-slate-200'
+                          active
+                            ? 'bg-blue-600 text-white border-blue-600'
+                            : 'bg-slate-100 text-slate-700 border-slate-200'
                         }`}
                       >
                         {opt}
                       </span>
                       <span className="text-xs sm:text-sm">{optionDisplayText}</span>
                     </span>
-                    {isPreviewCorrect ? (
-                      <span className="text-[10px] font-bold px-1.5 py-0.5 bg-emerald-600 text-white rounded shrink-0">
-                        Đáp án đúng
-                      </span>
-                    ) : null}
                   </button>
                 );
               })}
@@ -2940,169 +2960,14 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
             )}
           </div>
         </div>
-
-        {isPreviewMode && showPreviewAnswers ? (
-          <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 text-xs text-emerald-950 space-y-1">
-            <div className="font-bold text-emerald-800">
-              Đáp án đúng: {q.correct_option ?? 'Chưa có'}
-            </div>
-            {q.explanation ? (
-              <p className="text-slate-700">
-                <b>Giải thích:</b> {q.explanation}
-              </p>
-            ) : null}
-            {q.evidence_sentence ? (
-              <p className="text-slate-600 italic">
-                <b>Bằng chứng:</b> "{q.evidence_sentence}"
-              </p>
-            ) : null}
-          </div>
-        ) : null}
       </div>
     );
   };
 
-  const handlePublishAndCopyStudentLink = async () => {
-    if (!examPayload) return;
-    setPublishingFromPreview(true);
-    try {
-      if ((examPayload.assignment.status ?? 'draft') !== 'published') {
-        await dataService.updateAssignmentStatus(examPayload.assignment.id, 'published');
-        setExamPayload((prev) =>
-          prev
-            ? {
-                ...prev,
-                assignment: { ...prev.assignment, status: 'published' },
-              }
-            : prev
-        );
-      }
-      const cleanLink = buildStudentExamLink(examPayload.assignment.code);
-      await navigator.clipboard?.writeText(cleanLink).catch(() => undefined);
-      onNotify?.(`Đã xuất bản bài "${examPayload.assignment.code}" & copy link học sinh!`);
-    } catch (err) {
-      onNotify?.(
-        err instanceof Error ? err.message : 'Không thể xuất bản bài tập.',
-        'error'
-      );
-    } finally {
-      setPublishingFromPreview(false);
-    }
-  };
-
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col">
-      {/* Sticky Teacher Preview Control Bar */}
-      {isPreviewMode ? (
-        <div className="sticky top-0 z-40 bg-amber-500 text-slate-950 border-b border-amber-600/30 px-4 sm:px-6 py-2 shadow-sm">
-          <div className="max-w-[1360px] mx-auto flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-xs font-extrabold">
-              <Eye className="w-4 h-4 shrink-0" />
-              <span>
-                Đang ở chế độ Kiểm tra thử – Dữ liệu sẽ không được lưu
-              </span>
-              <span className="hidden md:inline font-semibold text-amber-950/80">
-                (Mọi lượt nghe &amp; đáp án chỉ nằm trên RAM)
-              </span>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  resetInMemoryExamState();
-                  onNotify?.('Đã reset toàn bộ câu trả lời, lượt nghe và đồng hồ trong Preview.', 'info');
-                }}
-                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold bg-white/90 text-slate-900 rounded-lg hover:bg-white shadow-xs"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span>Reset làm lại từ đầu</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setShowPreviewAnswers((v) => !v)}
-                className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold rounded-lg border transition-colors ${
-                  showPreviewAnswers
-                    ? 'bg-emerald-700 text-white border-emerald-800'
-                    : 'bg-amber-100/90 text-amber-950 border-amber-600/30 hover:bg-white'
-                }`}
-              >
-                <CheckCircle2 className="w-3.5 h-3.5" />
-                <span>
-                  {showPreviewAnswers
-                    ? 'Đang hiện đáp án & Giải thích'
-                    : 'Hiện đáp án đúng & Giải thích'}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setSimulateReplayLimit((v) => !v)}
-                className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold rounded-lg border transition-colors ${
-                  simulateReplayLimit
-                    ? 'bg-indigo-700 text-white border-indigo-800'
-                    : 'bg-amber-100/90 text-amber-950 border-amber-600/30 hover:bg-white'
-                }`}
-                title={
-                  examPayload.assignment.max_audio_replays != null
-                    ? `Bài tập đang giới hạn ${examPayload.assignment.max_audio_replays} lần nghe lại`
-                    : 'Bài tập hiện không giới hạn lượt nghe lại'
-                }
-              >
-                <Volume2 className="w-3.5 h-3.5" />
-                <span>
-                  Giả lập giới hạn nghe:{' '}
-                  {simulateReplayLimit
-                    ? `BẬT (${examPayload.assignment.max_audio_replays ?? '∞'})`
-                    : 'TẮT'}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                disabled={publishingFromPreview}
-                onClick={() => void handlePublishAndCopyStudentLink()}
-                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold bg-slate-900 text-white rounded-lg hover:bg-slate-800 disabled:opacity-50"
-              >
-                <Share2 className="w-3.5 h-3.5" />
-                <span>
-                  {publishingFromPreview
-                    ? 'Đang xuất bản...'
-                    : (examPayload.assignment.status ?? 'draft') === 'published'
-                      ? 'Copy Link Học sinh'
-                      : 'Xuất bản & Copy Link Học sinh'}
-                </span>
-              </button>
-
-              {onGoToStudentHub ? (
-                <button
-                  type="button"
-                  onClick={onGoToStudentHub}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold bg-white/85 text-slate-950 rounded-lg hover:bg-white border border-amber-700/20"
-                >
-                  <ArrowLeft className="w-3.5 h-3.5" />
-                  <span>Về Cổng Học sinh</span>
-                </button>
-              ) : null}
-
-              <button
-                type="button"
-                onClick={onGoToTeacherPortal}
-                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold bg-amber-950/15 text-slate-950 rounded-lg hover:bg-amber-950/25"
-              >
-                <ArrowLeft className="w-3.5 h-3.5" />
-                <span>Thoát</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
-
       {/* Sticky CBT Header */}
-      <header
-        className={`sticky ${isPreviewMode ? 'top-[42px]' : 'top-0'} z-30 bg-white border-b border-slate-200 px-4 sm:px-6 py-3`}
-      >
+      <header className="sticky top-0 z-30 bg-white border-b border-slate-200 px-4 sm:px-6 py-3">
         <div className="max-w-[1360px] mx-auto flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
@@ -3171,13 +3036,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
               className="min-h-[44px] inline-flex items-center gap-1.5 px-4 py-2 text-sm sm:text-base font-bold text-white bg-emerald-600 rounded-xl hover:bg-emerald-700 disabled:opacity-50"
             >
               <Send className="w-3.5 h-3.5" />
-              <span>
-                {submitting
-                  ? 'Đang nộp...'
-                  : isPreviewMode
-                    ? 'Nộp bài thử'
-                    : 'Nộp bài'}
-              </span>
+              <span>{submitting ? 'Đang nộp...' : 'Nộp bài'}</span>
             </button>
           </div>
         </div>
@@ -3197,13 +3056,114 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
 
       <HighlightVocabContainer
         enabled
-        buttonLabel={isPreviewMode ? '+ Lưu từ vựng' : '+ Lưu từ vào Kho chung'}
+        buttonLabel="+ Lưu từ vào Kho chung"
         onRequestQuickAdd={openQuickVocabModal}
-        onAddChunkHighlight={
-          isPreviewMode ? (qId, hl) => void handleAddChunkHighlight(qId, hl) : undefined
-        }
         className="flex-1 max-w-[1360px] w-full mx-auto px-4 sm:px-6 py-5 space-y-4"
       >
+        {offlineSyncState.active ? (
+          <div
+            role="status"
+            data-testid="offline-submission-shield"
+            className="bg-amber-50 border-2 border-amber-400 rounded-2xl p-4 sm:p-5 shadow-xs space-y-3"
+          >
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-xl bg-amber-100 border border-amber-300 text-amber-800 flex items-center justify-center shrink-0">
+                  <WifiOff className="w-5 h-5" />
+                </div>
+                <div className="space-y-1">
+                  <div className="text-sm font-extrabold text-amber-950">
+                    Mất kết nối mạng — Bài làm của bạn đã được khóa an toàn trên máy và sẽ tự động nộp ngay khi có mạng
+                  </div>
+                  <p className="text-xs text-amber-900">
+                    Mã phiên nộp chống trùng:{' '}
+                    <span className="font-mono font-semibold">
+                      {(clientAttemptId || clientAttemptIdRef.current).slice(0, 8)}
+                    </span>
+                    {' · '}
+                    {offlineSyncState.retrying
+                      ? 'Đang tự động gửi lại bài lên máy chủ...'
+                      : offlineSyncState.isOnline
+                        ? 'Đã phát hiện có mạng trở lại — sẵn sàng nộp lại.'
+                        : 'Đang chờ Wi-Fi / 4G kết nối lại (đừng tắt trình duyệt nếu có thể).'}
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  disabled={submitting || offlineSyncState.retrying}
+                  onClick={() => void performExamSubmission('manual_retry')}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-2xs disabled:opacity-50"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${offlineSyncState.retrying ? 'animate-spin' : ''}`} />
+                  <span>{offlineSyncState.retrying ? 'Đang nộp lại...' : 'Thử nộp lại ngay'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDownloadEmergencyBackup}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-amber-100 text-amber-950 border border-amber-300 text-xs font-bold shadow-2xs"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Tải file sao lưu bài làm .json</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : null}
+
+        {restoredBannerOpen ? (
+          <div
+            role="status"
+            data-testid="restored-draft-banner"
+            className="bg-emerald-50 border border-emerald-200 rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-emerald-950"
+          >
+            <span className="inline-flex items-center gap-2 font-semibold">
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+              <span>
+                Đã khôi phục bài làm gần nhất của bạn ({answeredCount}/
+                {examPayload.questions.length} câu đã chọn).
+              </span>
+            </span>
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => void handleRestartFromScratch()}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-emerald-100 text-emerald-900 border border-emerald-300 font-bold"
+              >
+                <RotateCcw className="w-3 h-3" />
+                <span>Làm lại từ đầu</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setRestoredBannerOpen(false)}
+                className="font-semibold text-emerald-800 hover:underline"
+              >
+                Ẩn thông báo
+              </button>
+            </div>
+          </div>
+        ) : null}
+
+        {submitError ? (
+          <div
+            role="alert"
+            className="bg-rose-50 border border-rose-200 rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-rose-900"
+          >
+            <span className="inline-flex items-center gap-2 font-semibold">
+              <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+              <span>Không thể nộp bài: {submitError}</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => setSubmitError('')}
+              className="font-semibold text-rose-800 hover:underline"
+            >
+              Đóng
+            </button>
+          </div>
+        ) : null}
+
         {tabAlertBanner ? (
           <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-2.5 flex items-center justify-between text-xs text-amber-900">
             <span className="inline-flex items-center gap-1.5">
@@ -3422,10 +3382,6 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                         questionId={anchorQ.id}
                         targetField="passage_text"
                         highlights={chunkHighlightsMap[anchorQ.id] ?? []}
-                        canEdit={isPreviewMode}
-                        onRemoveHighlight={(hlId) =>
-                          void handleRemoveChunkHighlight(anchorQ.id, hlId)
-                        }
                         className="text-[15px] leading-7 text-slate-800"
                       />
                     );
@@ -3553,41 +3509,22 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
         )}
       </HighlightVocabContainer>
 
-      {isPreviewMode ? (
-        <QuickAddVocabModal
-          open={Boolean(quickVocabDraft)}
-          draft={quickVocabDraft}
-          students={vocabStudents}
-          defaultStudentId={vocabStudents[0]?.id}
-          mode="teacher"
-          existingVocabCards={vocabCardsList}
-          onClose={() => setQuickVocabDraft(null)}
-          onSave={handleSaveQuickVocabFromPortal}
-        />
-      ) : (
-        <StudentAddSharedVocabModal
-          open={Boolean(studentProposeDraft)}
-          draft={studentProposeDraft}
-          pin={pin || getSavedStudentSessionSync()?.pin || ''}
-          studentId={examPayload?.student.id}
-          defaultSourceLabel={
-            examPayload?.assignment.title || activeCode || 'Bài tập TOEIC'
-          }
-          onClose={() => setStudentProposeDraft(null)}
-          onSaved={(res) => {
-            setVocabCardsList((prev) => {
-              const exists = prev.some((c) => c.id === res.card.id);
-              return exists
-                ? prev.map((c) => (c.id === res.card.id ? res.card : c))
-                : [res.card, ...prev];
-            });
-            onNotify?.(
-              res.message,
-              res.outcome === 'added_shared' ? 'success' : 'info'
-            );
-          }}
-        />
-      )}
+      <StudentAddSharedVocabModal
+        open={Boolean(studentProposeDraft)}
+        draft={studentProposeDraft}
+        pin={pin || getSavedStudentSessionSync()?.pin || ''}
+        studentId={examPayload?.student.id}
+        defaultSourceLabel={
+          examPayload?.assignment.title || activeCode || 'Bài tập TOEIC'
+        }
+        onClose={() => setStudentProposeDraft(null)}
+        onSaved={(res) => {
+          onNotify?.(
+            res.message,
+            res.outcome === 'added_shared' ? 'success' : 'info'
+          );
+        }}
+      />
 
       <ConfirmModal
         open={confirmSubmitOpen}

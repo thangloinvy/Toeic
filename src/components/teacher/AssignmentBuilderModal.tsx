@@ -49,6 +49,7 @@ import {
   TRACK_META,
   ToeicPart,
   getChoicesForPart,
+  isTestStudentAccount,
 } from '../../types';
 import {
   DraftQuestionInput,
@@ -1408,7 +1409,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                   >
                     {checked ? '✓ ' : ''}
                     {s.name}
-                    {s.is_demo_account ? ' (Demo)' : ''}
+                    {isTestStudentAccount(s) ? ' [TEST]' : ''}
                   </button>
                 );
               })}
@@ -3084,7 +3085,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                 className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-amber-950 bg-amber-100 border border-amber-300 rounded-lg hover:bg-amber-200 disabled:opacity-40"
               >
                 <FlaskConical className="w-4 h-4" />
-                <span>Lưu nháp &amp; Kiểm tra thử</span>
+                <span>Lưu nháp &amp; Mở link Học sinh</span>
               </button>
             ) : null}
             <button

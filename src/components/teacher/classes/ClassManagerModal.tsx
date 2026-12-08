@@ -2,13 +2,9 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   Archive,
   CheckSquare,
-  Copy,
   Edit3,
-  ExternalLink,
   Plus,
-  RotateCcw,
   Save,
-  Sparkles,
   Square,
   Users,
 } from 'lucide-react';
@@ -21,11 +17,12 @@ import {
   StudentTrackId,
   TRACK_META,
   getClassColorOption,
+  isTestStudentAccount,
 } from '../../../types';
 import { classTrackService } from '../../../services/modules/classTrackService';
-import { buildStudentHubLink } from '../../../utils/routing';
 import { ConfirmModal } from '../../ui/ConfirmModal';
 import { Modal } from '../../ui/Modal';
+import { TestStudentControlCard } from './TestStudentControlCard';
 
 interface ClassManagerModalProps {
   open: boolean;
@@ -68,16 +65,10 @@ export const ClassManagerModal: React.FC<ClassManagerModalProps> = ({
   const [selectedStudentIds, setSelectedStudentIds] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
 
-  const [demoLoading, setDemoLoading] = useState(false);
-  const [confirmResetOpen, setConfirmResetOpen] = useState(false);
   const [archiveTarget, setArchiveTarget] = useState<ClassRecord | null>(null);
 
   const realStudents = useMemo(
-    () => students.filter((s) => !s.is_demo_account),
-    [students]
-  );
-  const demoStudent = useMemo(
-    () => students.find((s) => s.is_demo_account) ?? null,
+    () => students.filter((s) => !isTestStudentAccount(s)),
     [students]
   );
 
@@ -192,120 +183,23 @@ export const ClassManagerModal: React.FC<ClassManagerModalProps> = ({
     }
   };
 
-  const handleCreateOrOpenDemo = async () => {
-    setDemoLoading(true);
-    try {
-      const stu = await classTrackService.createOrGetDemoStudent(teacherId);
-      await onReloadWorkspace();
-      const hubUrl = buildStudentHubLink();
-      window.open(hubUrl, '_blank', 'noopener,noreferrer');
-      onNotify(
-        `Đã mở Cổng Học sinh — đăng nhập bằng mã PIN Thử nghiệm: ${stu.pin_code}`,
-        'success'
-      );
-    } catch (err) {
-      onNotify(
-        err instanceof Error ? err.message : 'Không thể tạo HS Thử nghiệm.',
-        'error'
-      );
-    } finally {
-      setDemoLoading(false);
-    }
-  };
-
-  const handleCopyDemoPin = async () => {
-    if (!demoStudent) return;
-    try {
-      await navigator.clipboard.writeText(demoStudent.pin_code);
-      onNotify(`Đã copy mã PIN Thử nghiệm: ${demoStudent.pin_code}`, 'success');
-    } catch {
-      onNotify(`Mã PIN Thử nghiệm là: ${demoStudent.pin_code}`, 'info');
-    }
-  };
-
-  const handleConfirmResetDemo = async () => {
-    if (!demoStudent) return;
-    setDemoLoading(true);
-    try {
-      const res = await classTrackService.resetDemoStudentHistory(demoStudent.id);
-      await onReloadWorkspace();
-      setConfirmResetOpen(false);
-      onNotify(
-        `Đã dọn sạch tài khoản Demo: ${res.deleted_submissions} bài nộp, ${res.deleted_error_bank} lỗi, ${res.deleted_games} game, ${res.deleted_reading} bài đọc.`,
-        'success'
-      );
-    } catch (err) {
-      onNotify(
-        err instanceof Error ? err.message : 'Không thể reset tài khoản Demo.',
-        'error'
-      );
-    } finally {
-      setDemoLoading(false);
-    }
-  };
-
   return (
     <>
       <Modal
         open={open}
         onClose={onClose}
-        title="Quản lý Lớp học & Tài khoản Học sinh Thử nghiệm"
+        title="Quản lý Lớp học & Tài khoản Học sinh Test"
         subtitle="Tổ chức nhiều lớp học (TOEIC, IELTS, THPT QG, Giao tiếp) và gán học sinh vào nhiều lớp song song."
         maxWidthClass="max-w-5xl"
       >
         <div className="space-y-5">
-          {/* Dedicated Demo Student Account Card */}
-          <div className="bg-violet-50 border border-violet-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="space-y-1">
-              <div className="flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-violet-700" />
-                <span className="text-sm font-semibold text-violet-950">
-                  Tài khoản Học sinh Thử nghiệm (Demo thật trên Supabase)
-                </span>
-                {demoStudent && (
-                  <span className="px-2 py-0.5 text-[11px] font-mono font-bold bg-white text-violet-800 border border-violet-300 rounded">
-                    PIN: {demoStudent.pin_code}
-                  </span>
-                )}
-              </div>
-              <p className="text-xs text-violet-800">
-                Dùng để giáo viên đóng vai học sinh làm bài, chơi game từ vựng, kiểm tra lộ trình đa mục tiêu trên DB thật mà <strong>không làm sai lệch thống kê lớp thật</strong>.
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              {demoStudent && (
-                <button
-                  type="button"
-                  onClick={handleCopyDemoPin}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-white text-violet-800 border border-violet-200 hover:bg-violet-100"
-                >
-                  <Copy className="w-3.5 h-3.5" />
-                  Copy PIN
-                </button>
-              )}
-              <button
-                type="button"
-                disabled={demoLoading}
-                onClick={handleCreateOrOpenDemo}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-violet-700 text-white hover:bg-violet-800 disabled:opacity-50"
-              >
-                <ExternalLink className="w-3.5 h-3.5" />
-                {demoStudent ? 'Mở Cổng HS Thử nghiệm' : 'Tạo & Mở HS Thử nghiệm'}
-              </button>
-              {demoStudent && (
-                <button
-                  type="button"
-                  disabled={demoLoading}
-                  onClick={() => setConfirmResetOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-rose-600 text-white hover:bg-rose-700 disabled:opacity-50"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  Reset sạch dữ liệu Demo
-                </button>
-              )}
-            </div>
-          </div>
+          <TestStudentControlCard
+            compact
+            teacherId={teacherId}
+            students={students}
+            onReloadWorkspace={onReloadWorkspace}
+            onNotify={onNotify}
+          />
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
             {/* Left: Class list */}
@@ -621,15 +515,6 @@ export const ClassManagerModal: React.FC<ClassManagerModalProps> = ({
           </div>
         </div>
       </Modal>
-
-      <ConfirmModal
-        open={confirmResetOpen}
-        title="Reset toàn bộ dữ liệu Học sinh Thử nghiệm?"
-        message="Thao tác này chỉ xóa bài nộp, lỗi Error Bank, điểm game từ vựng và bài đọc của riêng tài khoản Thử nghiệm (Demo). Dữ liệu của tất cả học sinh thật được giữ nguyên 100%."
-        confirmLabel={demoLoading ? 'Đang xóa...' : 'Xóa sạch dữ liệu Demo'}
-        onConfirm={handleConfirmResetDemo}
-        onCancel={() => setConfirmResetOpen(false)}
-      />
 
       <ConfirmModal
         open={Boolean(archiveTarget)}

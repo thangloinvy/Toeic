@@ -114,6 +114,7 @@ const ALL_CATEGORIES: ReadingSectionCategory[] = [
 
 const GRADING_MODE_LABELS: Record<ReadingGradingMode, string> = {
   auto: 'Tự chấm (Auto)',
+  manual: 'GV tự chấm (tự luận)',
   teacher_review: 'GV nhận xét',
   opinion_only: 'Quan điểm (không chấm sai)',
 };

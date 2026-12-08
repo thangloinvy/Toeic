@@ -14,6 +14,7 @@ import {
   StudentRecord,
   SubmissionRecord,
   TRACK_META,
+  isTestStudentAccount,
 } from '../../../types';
 import {
   buildZaloClassReminderText,
@@ -297,9 +298,9 @@ export const ClassroomProgressMatrix: React.FC<ClassroomProgressMatrixProps> = (
                         <td className="px-4 py-3">
                           <div className="font-semibold text-slate-900 flex items-center gap-1.5">
                             {student.name}
-                            {student.is_demo_account && (
-                              <span className="px-1.5 py-0.5 text-[10px] rounded bg-violet-100 text-violet-800">
-                                Demo
+                            {isTestStudentAccount(student) && (
+                              <span className="px-1.5 py-0.5 text-[10px] font-extrabold rounded bg-violet-100 text-violet-800 border border-violet-300">
+                                TEST
                               </span>
                             )}
                           </div>

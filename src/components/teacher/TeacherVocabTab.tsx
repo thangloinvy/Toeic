@@ -1092,16 +1092,13 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  const hubPreviewLink = buildStudentHubLink({
-                    preview: true,
-                    studentId: activeStudentObj.id,
-                  });
-                  window.open(hubPreviewLink, '_blank', 'noopener');
+                  const hubLink = buildStudentHubLink();
+                  window.open(hubLink, '_blank', 'noopener');
                 }}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-amber-900 bg-amber-50 border border-amber-300 rounded-lg hover:bg-amber-100"
               >
                 <Eye className="w-3.5 h-3.5" />
-                <span>Xem thử Cổng Học sinh</span>
+                <span>Mở link Học sinh</span>
               </button>
 
               <button

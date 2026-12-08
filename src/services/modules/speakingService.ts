@@ -19,15 +19,11 @@ import {
   detectSpeakingSourceType,
 } from '../../utils/speakingMediaResolver';
 import { getSavedStudentSessionSync } from '../../utils/studentSessionStorage';
-import { getSupabaseClient, isSupabaseConfigured } from '../supabaseClient';
+import { getSupabaseClient, isLiveSupabaseMode as isLiveSupabase } from '../supabaseClient';
 import {
   formatPermissionError,
   resolveAuthenticatedTeacherId,
 } from './teacherAuthGuard';
-
-function isLiveSupabase(): boolean {
-  return isSupabaseConfigured() && getSupabaseClient() !== null;
-}
 
 export const SAMPLE_SPEAKING_TASKS: SpeakingTaskRecord[] = [
   {
@@ -566,11 +562,10 @@ export const speakingService = {
 
   async getStudentSpeakingHub(
     pinCode: string,
-    options?: { isPreview?: boolean; studentId?: string | null }
+    options?: { studentId?: string | null }
   ): Promise<StudentSpeakingHubPayload> {
-    const effectivePin = options?.isPreview
-      ? pinCode.trim()
-      : pinCode.trim() || getSavedStudentSessionSync()?.pin || '';
+    const effectivePin =
+      pinCode.trim() || getSavedStudentSessionSync()?.pin || '';
     if (!isLiveSupabase()) {
       const { loadDemoSnapshot } = await import('../demoStore');
       const snap = loadDemoSnapshot();
@@ -602,18 +597,6 @@ export const speakingService = {
     }
 
     const sb = getSupabaseClient()!;
-    if (options?.isPreview && options.studentId) {
-      const { data, error } = await sb.rpc('get_teacher_speaking_hub_preview', {
-        p_student_id: options.studentId,
-      });
-      if (error || !data) {
-        throw new Error(
-          error?.message || 'Không thể tải danh sách Speaking (Preview).'
-        );
-      }
-      return data as StudentSpeakingHubPayload;
-    }
-
     const { data, error } = await sb.rpc('get_student_speaking_hub', {
       p_pin_code: effectivePin,
     });
@@ -627,12 +610,10 @@ export const speakingService = {
 
   async getStudentSpeakingTaskDetail(
     pinCode: string,
-    taskId: string,
-    options?: { isPreview?: boolean; studentId?: string | null }
+    taskId: string
   ): Promise<StudentSpeakingTaskDetailPayload> {
-    const effectivePin = options?.isPreview
-      ? pinCode.trim()
-      : pinCode.trim() || getSavedStudentSessionSync()?.pin || '';
+    const effectivePin =
+      pinCode.trim() || getSavedStudentSessionSync()?.pin || '';
     if (!isLiveSupabase()) {
       const task =
         SAMPLE_SPEAKING_TASKS.find((t) => t.id === taskId) ??
@@ -645,22 +626,6 @@ export const speakingService = {
     }
 
     const sb = getSupabaseClient()!;
-    if (options?.isPreview && options.studentId) {
-      const hub = await this.getStudentSpeakingHub(effectivePin, {
-        isPreview: true,
-        studentId: options.studentId,
-      });
-      const task = hub.tasks.find((t) => t.id === taskId) ?? hub.tasks[0];
-      if (!task) {
-        throw new Error('Không tìm thấy bài Speaking để xem thử.');
-      }
-      return {
-        student: hub.student,
-        task,
-        submission: task.submission ?? null,
-      };
-    }
-
     const { data, error } = await sb.rpc('get_student_speaking_task_detail', {
       p_pin_code: effectivePin,
       p_task_id: taskId,
@@ -673,19 +638,16 @@ export const speakingService = {
     return data as StudentSpeakingTaskDetailPayload;
   },
 
-  async submitStudentSpeakingLink(
-    params: {
-      pinCode: string;
-      taskId: string;
-      studentId: string;
-      recordingUrl: string;
-      sourceType?: SpeakingSourceType;
-      externalScorePct?: number | null;
-      resultScreenshotUrl?: string | null;
-      studentNote?: string | null;
-    },
-    options?: { isPreview?: boolean }
-  ): Promise<SpeakingSubmissionRecord> {
+  async submitStudentSpeakingLink(params: {
+    pinCode: string;
+    taskId: string;
+    studentId: string;
+    recordingUrl: string;
+    sourceType?: SpeakingSourceType;
+    externalScorePct?: number | null;
+    resultScreenshotUrl?: string | null;
+    studentNote?: string | null;
+  }): Promise<SpeakingSubmissionRecord> {
     const cleanUrl = assertValidSpeakingUrl(params.recordingUrl, {
       allowEmpty: false,
     })!;
@@ -695,9 +657,9 @@ export const speakingService = {
     const resolvedSource = params.sourceType ?? detectSpeakingSourceType(cleanUrl);
     const nowIso = new Date().toISOString();
 
-    if (options?.isPreview || !isLiveSupabase()) {
+    if (!isLiveSupabase()) {
       return {
-        id: `preview-spk-${Date.now()}`,
+        id: `demo-spk-${Date.now()}`,
         task_id: params.taskId,
         student_id: params.studentId,
         workflow_status: 'submitted_pending',

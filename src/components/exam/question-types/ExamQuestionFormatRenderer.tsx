@@ -8,8 +8,6 @@ interface ExamQuestionFormatRendererProps {
   selectedOption?: string;
   textAnswer?: string;
   multiSelectedOptions?: string[];
-  isPreviewMode?: boolean;
-  showPreviewAnswers?: boolean;
   compact?: boolean;
   onSelectSingle: (val: string) => void;
   onChangeText: (val: string) => void;
@@ -23,8 +21,6 @@ export const ExamQuestionFormatRenderer: React.FC<
   selectedOption,
   textAnswer = '',
   multiSelectedOptions = [],
-  isPreviewMode = false,
-  showPreviewAnswers = false,
   compact = false,
   onSelectSingle,
   onChangeText,
@@ -78,15 +74,6 @@ export const ExamQuestionFormatRenderer: React.FC<
             ) : null}
           </div>
         </div>
-
-        {isPreviewMode && showPreviewAnswers ? (
-          <div className="text-xs font-semibold text-emerald-700">
-            Đáp án chấp nhận:{' '}
-            {question.accepted_answers && question.accepted_answers.length > 0
-              ? question.accepted_answers.join(' / ')
-              : question.correct_option}
-          </div>
-        ) : null}
       </div>
     );
   }
@@ -105,10 +92,6 @@ export const ExamQuestionFormatRenderer: React.FC<
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
         {choices.map((choice) => {
           const active = selectedOption?.toUpperCase() === choice;
-          const isPreviewCorrect =
-            isPreviewMode &&
-            showPreviewAnswers &&
-            question.correct_option?.toUpperCase() === choice;
           return (
             <button
               key={choice}
@@ -118,9 +101,7 @@ export const ExamQuestionFormatRenderer: React.FC<
                 onSelectSingle(choice);
               }}
               className={`px-3 py-2.5 rounded-xl border text-xs sm:text-sm font-bold text-center transition-all ${
-                isPreviewCorrect
-                  ? 'bg-emerald-50 border-emerald-500 ring-2 ring-emerald-400/50 text-emerald-900'
-                  : active
+                active
                   ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
                   : 'bg-white border-slate-200 text-slate-700 hover:border-indigo-300 hover:bg-indigo-50/40'
               }`}
@@ -138,12 +119,6 @@ export const ExamQuestionFormatRenderer: React.FC<
     const entries = Object.entries(question.options ?? {}).filter(([, txt]) =>
       Boolean(String(txt ?? '').trim())
     );
-    const previewSet = new Set(
-      (question.accepted_answers && question.accepted_answers.length > 0
-        ? question.accepted_answers
-        : String(question.correct_option ?? '').split(/[,;\s]+/)
-      ).map((x) => x.trim().toUpperCase())
-    );
 
     return (
       <div className="space-y-2">
@@ -154,8 +129,6 @@ export const ExamQuestionFormatRenderer: React.FC<
         <div className="grid grid-cols-1 gap-2">
           {entries.map(([key, text]) => {
             const checked = multiSelectedOptions.includes(key);
-            const isPreviewCorrect =
-              isPreviewMode && showPreviewAnswers && previewSet.has(key.toUpperCase());
             return (
               <button
                 key={key}
@@ -165,9 +138,7 @@ export const ExamQuestionFormatRenderer: React.FC<
                   onToggleMulti(key);
                 }}
                 className={`w-full text-left px-3.5 py-2.5 rounded-xl border transition-all flex items-center gap-2.5 ${
-                  isPreviewCorrect
-                    ? 'bg-emerald-50 border-emerald-500 ring-1 ring-emerald-400 text-emerald-950 font-semibold'
-                    : checked
+                  checked
                     ? 'bg-indigo-50 border-indigo-500 text-indigo-950 font-medium'
                     : 'bg-white border-slate-200 text-slate-800 hover:border-indigo-300'
                 }`}
@@ -217,10 +188,6 @@ export const ExamQuestionFormatRenderer: React.FC<
         <div className="flex flex-wrap gap-2">
           {pool.map((p) => {
             const active = selectedOption?.toLowerCase() === p.key.toLowerCase();
-            const isPreviewCorrect =
-              isPreviewMode &&
-              showPreviewAnswers &&
-              question.correct_option?.toLowerCase() === p.key.toLowerCase();
             return (
               <button
                 key={p.key}
@@ -230,9 +197,7 @@ export const ExamQuestionFormatRenderer: React.FC<
                   onSelectSingle(p.key);
                 }}
                 className={`px-3 py-1.5 rounded-lg border text-xs font-bold transition-all ${
-                  isPreviewCorrect
-                    ? 'bg-emerald-600 text-white border-emerald-600'
-                    : active
+                  active
                     ? 'bg-indigo-600 text-white border-indigo-600'
                     : 'bg-white text-slate-700 border-slate-200 hover:border-indigo-400'
                 }`}
@@ -285,8 +250,6 @@ export const ExamQuestionFormatRenderer: React.FC<
       <div className={`grid grid-cols-1 ${compact ? 'sm:grid-cols-2' : ''} gap-2`}>
         {choices.map((opt) => {
           const active = selectedOption === opt;
-          const isPreviewCorrect =
-            isPreviewMode && showPreviewAnswers && question.correct_option === opt;
           return (
             <button
               key={opt}
@@ -298,9 +261,7 @@ export const ExamQuestionFormatRenderer: React.FC<
               className={`w-full text-left px-3.5 ${
                 compact ? 'py-2.5' : 'py-3'
               } rounded-xl border transition-all flex items-center justify-between gap-2.5 ${
-                isPreviewCorrect
-                  ? 'bg-emerald-50 border-emerald-500 ring-2 ring-emerald-400/50 text-emerald-950 font-semibold'
-                  : active
+                active
                   ? 'bg-blue-50 border-blue-500 text-blue-950 font-medium'
                   : 'bg-white border-slate-200 text-slate-800 hover:border-blue-300 hover:bg-slate-50'
               }`}
@@ -308,9 +269,7 @@ export const ExamQuestionFormatRenderer: React.FC<
               <span className="flex items-center gap-2.5 min-w-0">
                 <span
                   className={`w-6 h-6 rounded-lg border flex items-center justify-center text-xs font-bold shrink-0 ${
-                    isPreviewCorrect
-                      ? 'bg-emerald-600 text-white border-emerald-600'
-                      : active
+                    active
                       ? 'bg-blue-600 text-white border-blue-600'
                       : 'bg-slate-100 text-slate-700 border-slate-200'
                   }`}

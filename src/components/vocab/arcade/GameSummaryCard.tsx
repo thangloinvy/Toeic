@@ -19,7 +19,6 @@ interface GameSummaryCardProps {
   durationLabel: string;
   accuracy: number;
   isNewPersonalBest?: boolean;
-  isPreviewMode?: boolean;
   missedWords: string[];
   allCards: VocabCardRecord[];
   onPlayAgain: () => void;
@@ -33,7 +32,6 @@ export const GameSummaryCard: React.FC<GameSummaryCardProps> = ({
   durationLabel,
   accuracy,
   isNewPersonalBest = false,
-  isPreviewMode = false,
   missedWords,
   allCards,
   onPlayAgain,
@@ -70,15 +68,9 @@ export const GameSummaryCard: React.FC<GameSummaryCardProps> = ({
           ) : null}
         </div>
 
-        {isPreviewMode ? (
-          <p className="text-xs font-semibold text-amber-700">
-            Chế độ Xem thử của Giáo viên — Kết quả ván chơi này không lưu vào CSDL học sinh.
-          </p>
-        ) : (
-          <p className="text-xs text-slate-500">
-            Kết quả và danh sách từ cần chú ý đã được đồng bộ tự động về giáo viên.
-          </p>
-        )}
+        <p className="text-xs text-slate-500">
+          Kết quả và danh sách từ cần chú ý đã được đồng bộ tự động về giáo viên.
+        </p>
       </div>
 
       {/* 3 KPIs */}

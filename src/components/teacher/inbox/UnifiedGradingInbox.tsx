@@ -33,11 +33,13 @@ import {
   ErrorTag,
   ListeningRedoWithSubmission,
   PROGRESS_STATUS_META,
+  ReadingManualEvaluationEntry,
   ScoreCheckpointRecord,
   StudentFeedbackNotificationRecord,
   VocabCardRecord,
   WorkspaceSnapshot,
   isReadingFeedbackModule,
+  isTestStudentAccount,
 } from '../../../types';
 import type { ClassroomProgressStatus, TeacherTab } from '../../../types';
 import { dataService } from '../../../services/dataService';
@@ -272,9 +274,13 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
       setStatusTab('needs_action');
       setSkillFilter('all');
       setSelectedStudentId(initialStudentFilterId);
+      const targetStu = workspace.students.find((s) => s.id === initialStudentFilterId);
+      if (isTestStudentAccount(targetStu)) {
+        setShowDemoItems(true);
+      }
       onInitialStudentFilterConsumed?.();
     }
-  }, [initialStudentFilterId, onInitialStudentFilterConsumed]);
+  }, [initialStudentFilterId, workspace.students, onInitialStudentFilterConsumed]);
   const [deleteExamSubTarget, setDeleteExamSubTarget] = useState<string | null>(
     null
   );
@@ -289,6 +295,9 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
   const [readingFeedbackDraft, setReadingFeedbackDraft] = useState('');
   const [readingItemNotesDraft, setReadingItemNotesDraft] = useState<
     Record<string, unknown>
+  >({});
+  const [readingManualEvalsDraft, setReadingManualEvalsDraft] = useState<
+    Record<string, ReadingManualEvaluationEntry>
   >({});
   const [savingReadingReview, setSavingReadingReview] = useState(false);
   const [quickVocabDraft, setQuickVocabDraft] =
@@ -434,6 +443,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
       {
         studentId: string;
         studentName: string;
+        isTestStudent: boolean;
         total: number;
         skills: Map<InboxSkillType, number>;
       }
@@ -442,6 +452,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
       const entry = byStudent.get(item.studentId) ?? {
         studentId: item.studentId,
         studentName: item.studentName,
+        isTestStudent: item.isTestStudent || item.isDemoStudent,
         total: 0,
         skills: new Map<InboxSkillType, number>(),
       };
@@ -611,6 +622,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
     }
     setReadingFeedbackDraft(nextFeedback);
     setReadingItemNotesDraft(nextNotes);
+    setReadingManualEvalsDraft({ ...(sub.manual_evaluations ?? {}) });
     setActiveReadingGradeItem(item);
   };
 
@@ -619,6 +631,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
     markAllRemainingGraded?: boolean;
     keepPendingPartial?: boolean;
     overrideItemNotes?: Record<string, unknown>;
+    manualEvaluations?: Record<string, ReadingManualEvaluationEntry>;
   }) => {
     const sub = activeReadingGradeItem?.readingSubmission;
     if (!sub) return;
@@ -643,11 +656,18 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
       requested_at: redoRequired ? nowIso : prevMeta?.requested_at,
       resolved_at: redoRequired ? undefined : nowIso,
     });
+    const nextManualEvaluations =
+      options?.manualEvaluations ?? readingManualEvalsDraft;
     try {
       await dataService.reviewReadingSubmission({
         submissionId: sub.id,
         teacherFeedback: readingFeedbackDraft,
         teacherItemNotes: nextNotes,
+        manualEvaluations: nextManualEvaluations,
+        gradingStatus: options?.keepPendingPartial
+          ? 'pending_review'
+          : 'teacher_graded',
+        redoRequired,
       });
       const preview =
         extractReadingFeedbackPreview(readingFeedbackDraft, nextNotes) ||
@@ -784,7 +804,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
         .map((m) => m.student_id)
     );
     return workspace.students.filter(
-      (s) => !s.is_demo_account && memberIds.has(s.id)
+      (s) => !isTestStudentAccount(s) && memberIds.has(s.id)
     );
   }, [matrixClass, workspace.classMembers, workspace.students]);
 
@@ -1502,6 +1522,11 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
                         }`}
                       >
                         <span className="font-bold">{ds.studentName}</span>
+                        {ds.isTestStudent ? (
+                          <span className="px-1 py-0.5 rounded bg-violet-100 text-violet-800 border border-violet-300 text-[9px] font-extrabold leading-none">
+                            TEST
+                          </span>
+                        ) : null}
                         <span
                           className={
                             activeStu ? 'text-white/85' : 'text-slate-500'
@@ -1578,8 +1603,8 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
                 >
                   <span>
                     {showDemoItems
-                      ? `Đang hiện ${hiddenDemoCount} bài thử nghiệm`
-                      : `Đang ẩn ${hiddenDemoCount} bài thử nghiệm`}
+                      ? `Đang hiện ${hiddenDemoCount} bài Học sinh Test`
+                      : `Đang ẩn ${hiddenDemoCount} bài Học sinh Test`}
                   </span>
                   <span className="font-bold text-indigo-600 underline">
                     {showDemoItems ? 'Ẩn' : 'Hiện'}
@@ -1754,6 +1779,12 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
                         {item.studentName}
                       </span>
 
+                      {item.isTestStudent || item.isDemoStudent ? (
+                        <span className="px-1.5 py-0.5 rounded bg-violet-100 text-violet-800 border border-violet-300 text-[10px] font-extrabold tracking-wide">
+                          TEST
+                        </span>
+                      ) : null}
+
                       {item.classNames.map((cn) => (
                         <span
                           key={`${item.id}-cls-${cn}`}
@@ -1767,7 +1798,12 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
                         className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold ${skillMeta.cls}`}
                       >
                         <SkillIcon className="w-3 h-3" />
-                        <span>{skillMeta.label}</span>
+                        <span>
+                          {item.skill === 'reading' &&
+                          item.reviewState === 'needs_manual_grading'
+                            ? 'Đọc mở rộng • Chờ chấm tự luận'
+                            : skillMeta.label}
+                        </span>
                       </span>
 
                       {itemReceipt ? (
@@ -2495,11 +2531,13 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
           initialFocusActivityId={activeReadingGradeItem.firstUngradedActivityId ?? null}
           feedbackDraft={readingFeedbackDraft}
           itemNotesDraft={readingItemNotesDraft}
+          manualEvaluationsDraft={readingManualEvalsDraft}
           savingReview={savingReadingReview}
           hasPrevInQueue={false}
           hasNextPendingInQueue={false}
           onChangeFeedbackDraft={setReadingFeedbackDraft}
           onChangeItemNotesDraft={setReadingItemNotesDraft}
+          onChangeManualEvaluationsDraft={setReadingManualEvalsDraft}
           onSaveReview={handleSaveInlineReadingReview}
           onNavigatePrev={() => undefined}
           onNavigateNextPending={() => undefined}

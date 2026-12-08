@@ -1,5 +1,5 @@
 -- =============================================================================
--- Migration 019: Closed-Loop 2-Way Error Sync, Listening Mask Toggles & Shared Vocab
+-- Migration 020: Closed-Loop 2-Way Error Sync, Listening Mask Toggles & Shared Vocab
 -- 100% NON-DESTRUCTIVE & IDEMPOTENT
 -- =============================================================================
 

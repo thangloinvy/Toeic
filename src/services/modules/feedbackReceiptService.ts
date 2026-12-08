@@ -1,4 +1,4 @@
-import { getSupabaseClient, isSupabaseConfigured } from '../supabaseClient';
+import { getSupabaseClient, isLiveSupabaseMode as isLiveSupabase } from '../supabaseClient';
 import { loadDemoSnapshot } from '../demoStore';
 import { isGenericFeedbackPlaceholder } from '../../utils/studentCopyFormatter';
 import type {
@@ -13,15 +13,41 @@ import type {
 export const DEMO_FEEDBACK_NOTIFS_KEY =
   'toeic_cbt_feedback_notifications_demo_v1';
 export const FEEDBACK_RECEIPTS_EVENT = 'feedback-receipts-updated';
+export const STUDENT_FEEDBACK_PING_EVENT = 'feedback_ping';
+
+async function broadcastStudentFeedbackPingBestEffort(
+  studentId: string
+): Promise<void> {
+  const sb = getSupabaseClient();
+  if (!sb || !studentId) return;
+  const channel = sb.channel(`student-feedback-notifs-${studentId}`);
+  const payload: Record<string, never> = {};
+  try {
+    if (typeof channel.httpSend === 'function') {
+      await channel.httpSend(STUDENT_FEEDBACK_PING_EVENT, payload);
+    } else {
+      await channel.send({
+        type: 'broadcast',
+        event: STUDENT_FEEDBACK_PING_EVENT,
+        payload,
+      });
+    }
+  } catch {
+    try {
+      await channel.send({
+        type: 'broadcast',
+        event: STUDENT_FEEDBACK_PING_EVENT,
+        payload,
+      });
+    } catch {
+      // Best-effort zero-payload ping; student also syncs on visibility/focus via RPC
+    }
+  } finally {
+    void sb.removeChannel(channel);
+  }
+}
 
 const memoryFallbackStore = new Map<string, StudentFeedbackNotificationRecord>();
-
-function isLiveSupabase(): boolean {
-  if (typeof window === 'undefined') return false;
-  if (localStorage.getItem('toeic_cbt_force_demo') === 'true') return false;
-  if (!isSupabaseConfigured() || getSupabaseClient() === null) return false;
-  return true;
-}
 
 function makeId(prefix = 'sfn'): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -419,7 +445,10 @@ export const feedbackReceiptService = {
       throw new Error(error.message);
     }
     const row = (data ?? null) as StudentFeedbackNotificationRecord | null;
-    if (row) emitReceiptEvent(row);
+    if (row) {
+      emitReceiptEvent(row);
+      void broadcastStudentFeedbackPingBestEffort(input.studentId);
+    }
     return row;
   },
 
@@ -644,26 +673,49 @@ export const feedbackReceiptService = {
 
     const channel = sb.channel(`student-feedback-notifs-${studentId}`);
     channel.on(
-      'postgres_changes',
-      {
-        event: '*',
-        schema: 'public',
-        table: 'student_feedback_notifications',
-        filter: `student_id=eq.${studentId}`,
-      },
-      (payload) => {
-        onChange({
-          eventType: payload.eventType,
-          row:
-            payload.new && typeof payload.new === 'object'
-              ? (payload.new as StudentFeedbackNotificationRecord)
-              : null,
-        });
+      'broadcast',
+      { event: STUDENT_FEEDBACK_PING_EVENT },
+      () => {
+        onChange({ eventType: 'BROADCAST', row: null });
       }
     );
     channel.subscribe();
 
+    let lastVisibilitySyncAt = 0;
+    const triggerVisibilitySync = () => {
+      if (
+        typeof document !== 'undefined' &&
+        document.visibilityState &&
+        document.visibilityState !== 'visible'
+      ) {
+        return;
+      }
+      const now = Date.now();
+      if (now - lastVisibilitySyncAt < 1_500) return;
+      lastVisibilitySyncAt = now;
+      onChange({ eventType: 'VISIBILITY_SYNC', row: null });
+    };
+
+    if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+      document.addEventListener('visibilitychange', triggerVisibilitySync);
+    }
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('focus', triggerVisibilitySync);
+    }
+
     return () => {
+      if (
+        typeof document !== 'undefined' &&
+        typeof document.removeEventListener === 'function'
+      ) {
+        document.removeEventListener('visibilitychange', triggerVisibilitySync);
+      }
+      if (
+        typeof window !== 'undefined' &&
+        typeof window.removeEventListener === 'function'
+      ) {
+        window.removeEventListener('focus', triggerVisibilitySync);
+      }
       void sb.removeChannel(channel);
     };
   },
