@@ -45,6 +45,7 @@ import {
 import {
   countWordsInText,
   evaluateReadingActivity,
+  resolveTrueFalseItemReview,
   tokenizeHighlightPassage,
 } from '../../utils/readingEngine';
 
@@ -342,6 +343,46 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
             );
           })}
         </div>
+
+        {isReview && evaluation.hasKey ? (() => {
+          const pickedLabels = p.items
+            .map((it, idx) => (selectedSet.has(it.id) ? `#${idx + 1}` : null))
+            .filter(Boolean) as string[];
+          const correctLabels = p.items
+            .map((it, idx) => (keySet.has(it.id) ? `#${idx + 1}` : null))
+            .filter(Boolean) as string[];
+          const isExact =
+            pickedLabels.length === correctLabels.length &&
+            pickedLabels.every((lbl, i) => lbl === correctLabels[i]);
+
+          return (
+            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
+              <div className="inline-flex items-center gap-1.5">
+                <span className="font-semibold text-slate-600">
+                  {showTeacherSamples ? 'Câu trả lời của HS:' : 'Em chọn:'}
+                </span>
+                <span
+                  className={`px-2 py-0.5 rounded-md font-bold border ${
+                    pickedLabels.length === 0
+                      ? 'bg-rose-50 text-rose-700 border-rose-200'
+                      : isExact
+                        ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                        : 'bg-rose-50 text-rose-800 border-rose-200'
+                  }`}
+                >
+                  {pickedLabels.length > 0 ? pickedLabels.join(', ') : 'Chưa chọn'}
+                </span>
+              </div>
+
+              <div className="inline-flex items-center gap-1.5">
+                <span className="font-semibold text-slate-600">Đáp án đúng:</span>
+                <span className="px-2 py-0.5 rounded-md font-bold bg-emerald-100 text-emerald-900 border border-emerald-300">
+                  ✓ {correctLabels.length > 0 ? correctLabels.join(', ') : '—'}
+                </span>
+              </div>
+            </div>
+          );
+        })() : null}
       </div>
     );
   };
@@ -370,65 +411,124 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
     return (
       <div className="space-y-2.5">
         {p.items.map((item, idx) => {
-          const picked = ansMap[item.id];
-          const expected = keyMap[item.id];
-          const hasItemKey = typeof expected === 'boolean';
-          const isCorrect = hasItemKey && picked === expected;
+          const review = resolveTrueFalseItemReview(ansMap[item.id], keyMap[item.id]);
+          const picked = review.studentAnswer;
+          const cardTone =
+            isReview && review.hasKey
+              ? review.isCorrect
+                ? 'bg-emerald-50/50 border-emerald-300'
+                : 'bg-rose-50/50 border-rose-300'
+              : 'bg-white border-slate-200';
+          const explanationText = activity.item_explanations?.[item.id];
 
           return (
             <div
               key={item.id}
-              className={`p-3.5 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-                isReview && evaluation.hasKey
-                  ? isCorrect
-                    ? 'bg-emerald-50/50 border-emerald-300'
-                    : 'bg-rose-50/50 border-rose-300'
-                  : 'bg-white border-slate-200'
-              }`}
+              className={`p-3.5 rounded-xl border flex flex-col gap-2.5 ${cardTone}`}
             >
-              <div className="text-sm text-slate-800 leading-relaxed">
-                <span className="font-bold text-slate-500 mr-1.5">{idx + 1}.</span>
-                {item.text}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="text-sm text-slate-800 leading-relaxed">
+                  <span className="font-bold text-slate-500 mr-1.5">{idx + 1}.</span>
+                  {item.text}
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  {(
+                    [
+                      [true, 'True'],
+                      [false, 'False'],
+                    ] as const
+                  ).map(([boolVal, label]) => {
+                    const isPickedBtn = picked === boolVal;
+                    const isCorrectBtn = review.hasKey && review.correctAnswer === boolVal;
+
+                    let btnClass =
+                      'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100';
+                    let btnPrefix = '';
+
+                    if (isReview && review.hasKey) {
+                      if (isPickedBtn && review.isCorrect) {
+                        btnClass =
+                          'bg-emerald-600 text-white border-emerald-600 shadow-2xs';
+                        btnPrefix = '✓ ';
+                      } else if (isPickedBtn && !review.isCorrect) {
+                        btnClass =
+                          'bg-rose-600 text-white border-rose-600 line-through shadow-2xs';
+                        btnPrefix = '✗ ';
+                      } else if (isCorrectBtn && !review.isCorrect) {
+                        btnClass =
+                          'bg-emerald-100 text-emerald-900 border-emerald-500 ring-2 ring-emerald-400/50';
+                        btnPrefix = '✓ ';
+                      } else {
+                        btnClass = 'bg-white/70 text-slate-400 border-slate-200';
+                      }
+                    } else if (isPickedBtn) {
+                      btnClass = boolVal
+                        ? 'bg-emerald-600 text-white border-emerald-600 shadow-2xs'
+                        : 'bg-rose-600 text-white border-rose-600 shadow-2xs';
+                    }
+
+                    return (
+                      <button
+                        key={label}
+                        type="button"
+                        disabled={!interactive}
+                        onClick={() => setChoice(item.id, boolVal)}
+                        className={`px-3.5 py-1.5 rounded-lg text-xs font-bold border transition-all ${btnClass}`}
+                      >
+                        {btnPrefix}
+                        {label}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
-              <div className="flex items-center gap-2 shrink-0">
-                {(
-                  [
-                    [true, 'True'],
-                    [false, 'False'],
-                  ] as const
-                ).map(([boolVal, label]) => {
-                  const active = picked === boolVal;
-                  return (
-                    <button
-                      key={label}
-                      type="button"
-                      disabled={!interactive}
-                      onClick={() => setChoice(item.id, boolVal)}
-                      className={`px-3.5 py-1.5 rounded-lg text-xs font-bold border transition-all ${
-                        active
-                          ? boolVal
-                            ? 'bg-emerald-600 text-white border-emerald-600 shadow-2xs'
-                            : 'bg-rose-600 text-white border-rose-600 shadow-2xs'
-                          : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+              {isReview ? (
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-2 border-t border-slate-200/70 text-xs">
+                  <div className="inline-flex items-center gap-1.5">
+                    <span className="font-semibold text-slate-600">
+                      {showTeacherSamples ? 'Câu trả lời của HS:' : 'Em trả lời:'}
+                    </span>
+                    <span
+                      className={`px-2 py-0.5 rounded-md font-bold border ${
+                        review.status === 'correct'
+                          ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
+                          : review.status === 'wrong'
+                            ? 'bg-rose-100 text-rose-900 border-rose-300'
+                            : review.status === 'unanswered'
+                              ? 'bg-amber-50 text-amber-900 border-amber-300'
+                              : 'bg-slate-100 text-slate-800 border-slate-300'
                       }`}
                     >
-                      {label}
-                    </button>
-                  );
-                })}
+                      {review.status === 'correct'
+                        ? `✓ ${review.studentLabel} · Đúng`
+                        : review.status === 'wrong'
+                          ? `✗ ${review.studentLabel} · Sai`
+                          : review.status === 'unanswered'
+                            ? '✗ Chưa trả lời'
+                            : review.studentLabel}
+                    </span>
+                  </div>
 
-                {isReview && evaluation.hasKey && hasItemKey && !isCorrect ? (
-                  <span className="text-xs font-bold text-emerald-700 ml-1">
-                    → {expected ? 'True' : 'False'}
-                  </span>
-                ) : null}
-              </div>
-              {isReview &&
-              isExplainVisible &&
-              activity.item_explanations?.[item.id] ? (
-                <div className="mt-2 px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-950 font-medium">
-                  💡 Giải thích: {activity.item_explanations[item.id]}
+                  {review.hasKey && review.correctLabel ? (
+                    <div className="inline-flex items-center gap-1.5">
+                      <span className="font-semibold text-slate-600">Đáp án đúng:</span>
+                      <span className="px-2 py-0.5 rounded-md font-bold bg-emerald-600 text-white border border-emerald-600">
+                        ✓ {review.correctLabel}
+                      </span>
+                    </div>
+                  ) : activity.grading_mode === 'auto' ? (
+                    <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 border border-slate-200 font-semibold">
+                      Chưa cài đáp án chuẩn
+                    </span>
+                  ) : null}
+                </div>
+              ) : null}
+
+              {isReview && (isExplainVisible || showTeacherSamples) && explanationText ? (
+                <div className="px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-950 font-medium">
+                  💡 Giải thích: {explanationText}
                 </div>
               ) : null}
             </div>

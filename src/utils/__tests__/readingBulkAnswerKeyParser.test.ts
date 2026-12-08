@@ -9,7 +9,7 @@ import {
   parseReadingBulkAnswerKey,
   remapParsedAnswerKeyForActivity,
 } from '../readingBulkAnswerKeyParser';
-import { evaluateReadingSection } from '../readingEngine';
+import { evaluateReadingSection, resolveTrueFalseItemReview } from '../readingEngine';
 
 const BOOK_ID = 'book-ellis-test';
 
@@ -411,11 +411,38 @@ function testManualEvaluationAndInboxIntegration(): void {
   assert.equal(inboxGraded[0].reviewState, 'reviewed_completed');
 }
 
+function testTrueFalseItemReviewComparison(): void {
+  const correctFalse = resolveTrueFalseItemReview(false, false);
+  assert.equal(correctFalse.status, 'correct');
+  assert.equal(correctFalse.isCorrect, true);
+  assert.equal(correctFalse.studentLabel, 'False (Sai)');
+  assert.equal(correctFalse.correctLabel, 'False (Sai)');
+
+  const wrongTrue = resolveTrueFalseItemReview(true, false);
+  assert.equal(wrongTrue.status, 'wrong');
+  assert.equal(wrongTrue.isCorrect, false);
+  assert.equal(wrongTrue.studentLabel, 'True (Đúng)');
+  assert.equal(wrongTrue.correctLabel, 'False (Sai)');
+
+  const unanswered = resolveTrueFalseItemReview(undefined, true);
+  assert.equal(unanswered.status, 'unanswered');
+  assert.equal(unanswered.isCorrect, false);
+  assert.equal(unanswered.studentLabel, 'Chưa trả lời');
+  assert.equal(unanswered.correctLabel, 'True (Đúng)');
+
+  const unconfigured = resolveTrueFalseItemReview(true, undefined);
+  assert.equal(unconfigured.status, 'unconfigured');
+  assert.equal(unconfigured.hasKey, false);
+  assert.equal(unconfigured.studentLabel, 'True (Đúng)');
+  assert.equal(unconfigured.correctLabel, null);
+}
+
 function runAll(): void {
   testParseSampleReadingAnswerKey();
   testCurlyStraightQuotesAndOptionalDots();
   testFuzzyMatchAndRemapAgainstEllisIsland();
   testManualEvaluationAndInboxIntegration();
+  testTrueFalseItemReviewComparison();
   console.log('✓ readingBulkAnswerKeyParser.test.ts passed all assertions');
 }
 

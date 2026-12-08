@@ -259,3 +259,64 @@ export function evaluateReadingSection(
     hasUnconfiguredAutoItems,
   };
 }
+
+export interface TrueFalseItemReviewState {
+  studentAnswer: boolean | null;
+  correctAnswer: boolean | null;
+  hasKey: boolean;
+  isCorrect: boolean;
+  studentLabel: string;
+  correctLabel: string | null;
+  status: 'correct' | 'wrong' | 'unanswered' | 'unconfigured';
+}
+
+function normalizeOptionalBoolean(raw: unknown): boolean | null {
+  if (typeof raw === 'boolean') return raw;
+  if (typeof raw === 'string') {
+    const clean = raw.trim().toLowerCase();
+    if (clean === 'true') return true;
+    if (clean === 'false') return false;
+  }
+  return null;
+}
+
+function formatTrueFalseLabel(val: boolean | null): string {
+  if (val === true) return 'True (Đúng)';
+  if (val === false) return 'False (Sai)';
+  return 'Chưa trả lời';
+}
+
+/**
+ * Chuẩn hóa dữ liệu đối chiếu cho từng câu True/False trong chế độ chấm & xem lại:
+ * luôn trả về rõ cả câu trả lời của học sinh và đáp án chuẩn.
+ */
+export function resolveTrueFalseItemReview(
+  rawPicked: unknown,
+  rawExpected: unknown
+): TrueFalseItemReviewState {
+  const studentAnswer = normalizeOptionalBoolean(rawPicked);
+  const correctAnswer = normalizeOptionalBoolean(rawExpected);
+  const hasKey = correctAnswer !== null;
+  const isCorrect = hasKey && studentAnswer === correctAnswer;
+
+  let status: TrueFalseItemReviewState['status'];
+  if (!hasKey) {
+    status = 'unconfigured';
+  } else if (studentAnswer === null) {
+    status = 'unanswered';
+  } else if (isCorrect) {
+    status = 'correct';
+  } else {
+    status = 'wrong';
+  }
+
+  return {
+    studentAnswer,
+    correctAnswer,
+    hasKey,
+    isCorrect,
+    studentLabel: formatTrueFalseLabel(studentAnswer),
+    correctLabel: correctAnswer !== null ? formatTrueFalseLabel(correctAnswer) : null,
+    status,
+  };
+}
