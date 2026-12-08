@@ -1,0 +1,288 @@
+import { ReadingBookRecord, ReadingSectionRecord } from '../../types';
+import { ParsedReadingBookDraft } from '../../utils/readingBulkParser';
+import { getSupabaseClient } from '../supabaseClient';
+import { loadDemoStore, useLiveSupabase } from './sharedRpcHelpers';
+
+/**
+ * Helper tách biệt khỏi readingDomain.ts để giữ domain module gọn nhẹ (< 900 dòng)
+ * cho các luồng seed sách mẫu, upload ảnh minh họa WebP và bulk import/replace chương.
+ */
+
+export async function seedEllisIslandBookHelper(teacherId: string): Promise<{
+  book: ReadingBookRecord;
+  alreadyExisted: boolean;
+}> {
+  if (!useLiveSupabase()) {
+    const { demoSeedEllisIslandBook, loadDemoSnapshot } = await loadDemoStore();
+    const snapBefore = loadDemoSnapshot();
+    const existed = (snapBefore.readingBooks ?? []).find(
+      (b) => b.title.trim().toLowerCase() === 'ellis island'
+    );
+    if (existed) return { book: existed, alreadyExisted: true };
+    const book = demoSeedEllisIslandBook();
+    return { book, alreadyExisted: false };
+  }
+
+  const sb = getSupabaseClient()!;
+  const { data: existingRows, error: checkErr } = await sb
+    .from('reading_books')
+    .select('*')
+    .ilike('title', 'Ellis Island')
+    .limit(1);
+
+  if (checkErr) {
+    throw new Error(
+      `Không thể kiểm tra bảng reading_books (${checkErr.message}). Hãy chạy file supabase/schema.sql trong SQL Editor trước.`
+    );
+  }
+
+  if (existingRows && existingRows.length > 0) {
+    return {
+      book: existingRows[0] as ReadingBookRecord,
+      alreadyExisted: true,
+    };
+  }
+
+  const { buildEllisIslandSeedBundle } = await import('../../data/ellisIslandSeed');
+  const seed = buildEllisIslandSeedBundle();
+  const { data: insertedBook, error: bErr } = await sb
+    .from('reading_books')
+    .insert({
+      teacher_id: teacherId,
+      title: seed.book.title,
+      level: seed.book.level,
+      description: seed.book.description,
+      cover_url: seed.book.cover_url,
+      status: 'published',
+      show_answers_after_submit: true,
+      assigned_student_ids: [],
+    })
+    .select()
+    .single();
+
+  if (bErr || !insertedBook) {
+    throw new Error(bErr?.message || 'Không thể tạo sách Ellis Island.');
+  }
+
+  const sectionIdMap = new Map<string, string>();
+  for (const sec of seed.sections) {
+    const { data: secRow, error: sErr } = await sb
+      .from('reading_sections')
+      .insert({
+        book_id: insertedBook.id,
+        category: sec.category,
+        title: sec.title,
+        sort_order: sec.sort_order,
+        is_unlocked: sec.is_unlocked,
+      })
+      .select()
+      .single();
+    if (sErr || !secRow) {
+      throw new Error(sErr?.message || `Lỗi tạo mục ${sec.title}.`);
+    }
+    sectionIdMap.set(sec.id, secRow.id as string);
+  }
+
+  const activityInserts = seed.activities.map((act) => ({
+    section_id: sectionIdMap.get(act.section_id)!,
+    sort_order: act.sort_order,
+    title: act.title ?? null,
+    instruction: act.instruction,
+    activity_type: act.activity_type,
+    grading_mode: act.grading_mode,
+    payload: act.payload,
+    answer_key: act.answer_key,
+  }));
+
+  const { error: aErr } = await sb.from('reading_activities').insert(activityInserts);
+  if (aErr) throw new Error(aErr.message);
+
+  return {
+    book: insertedBook as ReadingBookRecord,
+    alreadyExisted: false,
+  };
+}
+
+export async function uploadReadingMediaImageHelper(
+  bookKey: string,
+  fileName: string,
+  webpBlob: Blob,
+  fallbackDataUrl: string
+): Promise<string> {
+  if (!useLiveSupabase()) {
+    return fallbackDataUrl;
+  }
+  const sb = getSupabaseClient();
+  if (!sb) return fallbackDataUrl;
+
+  const safeBookKey = bookKey.replace(/[^a-zA-Z0-9_-]/g, '') || 'reading';
+  const safeFileName =
+    fileName
+      .replace(/\.[^.]+$/, '')
+      .replace(/[^a-zA-Z0-9_-]/g, '_')
+      .slice(0, 48) || 'img';
+  const path = `${safeBookKey}/${Date.now()}_${safeFileName}.webp`;
+
+  try {
+    const { error } = await sb.storage
+      .from('reading-media')
+      .upload(path, webpBlob, {
+        contentType: webpBlob.type || 'image/webp',
+        upsert: true,
+      });
+    if (error) {
+      return fallbackDataUrl;
+    }
+    const { data } = sb.storage.from('reading-media').getPublicUrl(path);
+    return data?.publicUrl || fallbackDataUrl;
+  } catch {
+    return fallbackDataUrl;
+  }
+}
+
+export async function importReadingBookBulkHelper(
+  teacherId: string,
+  draft: ParsedReadingBookDraft,
+  targetBookId?: string | null,
+  options?: { mergeMode?: 'append' | 'replace' }
+): Promise<{
+  book: ReadingBookRecord;
+  sectionsAdded: number;
+  activitiesAdded: number;
+  firstSectionId: string | null;
+}> {
+  if (!useLiveSupabase()) {
+    const { demoImportReadingBookBulk } = await loadDemoStore();
+    return demoImportReadingBookBulk(draft, targetBookId, options);
+  }
+
+  const sb = getSupabaseClient()!;
+  let createdNewBookId: string | null = null;
+  let book: ReadingBookRecord;
+  let baseSortOrder = 0;
+
+  if (targetBookId) {
+    const { data: existingBook, error: bErr } = await sb
+      .from('reading_books')
+      .select('*')
+      .eq('id', targetBookId)
+      .single();
+    if (bErr || !existingBook) {
+      throw new Error(bErr?.message || 'Không tìm thấy sách đích để nối thêm chương.');
+    }
+    book = existingBook as ReadingBookRecord;
+
+    if (options?.mergeMode === 'replace') {
+      const { error: delErr } = await sb
+        .from('reading_sections')
+        .delete()
+        .eq('book_id', book.id);
+      if (delErr) throw new Error(delErr.message);
+      baseSortOrder = 0;
+    } else {
+      const { data: existingSecs, error: sErr } = await sb
+        .from('reading_sections')
+        .select('sort_order')
+        .eq('book_id', book.id);
+      if (sErr) throw new Error(sErr.message);
+      baseSortOrder = ((existingSecs ?? []) as Array<{ sort_order: number }>).reduce(
+        (max, s) => Math.max(max, s.sort_order ?? 0),
+        0
+      );
+    }
+  } else {
+    const { data: insertedBook, error: insErr } = await sb
+      .from('reading_books')
+      .insert({
+        teacher_id: teacherId,
+        title: draft.title.trim() || 'Sách Đọc mở rộng mới',
+        level: draft.level.trim() || 'Graded Reader • A2 / B1',
+        description: draft.description.trim() || null,
+        cover_url: null,
+        status: 'draft',
+        show_answers_after_submit: true,
+        assigned_student_ids: [],
+      })
+      .select()
+      .single();
+    if (insErr || !insertedBook) {
+      throw new Error(insErr?.message || 'Không thể tạo bản ghi sách mới.');
+    }
+    book = insertedBook as ReadingBookRecord;
+    createdNewBookId = book.id;
+  }
+
+  try {
+    const baseSectionRows = draft.sections.map((sec, idx) => ({
+      book_id: book.id,
+      category: sec.category,
+      title: sec.title.trim() || `Section ${baseSortOrder + idx + 1}`,
+      sort_order: baseSortOrder + idx + 1,
+      is_unlocked: sec.is_unlocked !== false,
+    }));
+    const extendedSectionRows = draft.sections.map((sec, idx) => ({
+      ...baseSectionRows[idx],
+      content_markdown: sec.content_markdown ?? null,
+      word_count: sec.word_count ?? 0,
+    }));
+
+    let { data: insertedSecs, error: secErr } = await sb
+      .from('reading_sections')
+      .insert(extendedSectionRows)
+      .select();
+    if (secErr && /content_markdown|word_count/i.test(secErr.message)) {
+      const retry = await sb
+        .from('reading_sections')
+        .insert(baseSectionRows)
+        .select();
+      insertedSecs = retry.data;
+      secErr = retry.error;
+    }
+    if (secErr || !insertedSecs) {
+      throw new Error(secErr?.message || 'Không thể lưu danh sách chương/mục.');
+    }
+
+    const sortedInsertedSecs = (insertedSecs as ReadingSectionRecord[]).sort(
+      (a, b) => a.sort_order - b.sort_order
+    );
+
+    const activityRows: Array<Record<string, unknown>> = [];
+    draft.sections.forEach((secDraft, sIdx) => {
+      const dbSec = sortedInsertedSecs[sIdx];
+      if (!dbSec) return;
+      secDraft.activities.forEach((actDraft, aIdx) => {
+        activityRows.push({
+          section_id: dbSec.id,
+          sort_order: aIdx + 1,
+          title: actDraft.title.trim() || `Exercise ${aIdx + 1}`,
+          instruction: actDraft.instruction.trim(),
+          activity_type: actDraft.activity_type,
+          grading_mode: actDraft.grading_mode,
+          payload: actDraft.payload,
+          answer_key: actDraft.answer_key ?? null,
+        });
+      });
+    });
+
+    if (activityRows.length > 0) {
+      const { error: actErr } = await sb
+        .from('reading_activities')
+        .insert(activityRows);
+      if (actErr) {
+        throw new Error(actErr.message);
+      }
+    }
+
+    return {
+      book,
+      sectionsAdded: sortedInsertedSecs.length,
+      activitiesAdded: activityRows.length,
+      firstSectionId: sortedInsertedSecs[0]?.id ?? null,
+    };
+  } catch (err) {
+    if (createdNewBookId) {
+      await sb.from('reading_books').delete().eq('id', createdNewBookId);
+    }
+    throw err;
+  }
+}

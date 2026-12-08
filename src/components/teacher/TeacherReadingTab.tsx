@@ -1,11 +1,14 @@
-import React, { Suspense, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
+  ArrowDown,
+  ArrowUp,
   BookOpen,
   CheckCircle2,
   Clock,
   Copy,
   Eye,
+  FileText,
   Key,
   Lock,
   Pencil,
@@ -175,14 +178,23 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
 
   // Add / Edit Book, Section & Activity Modals
   const [smartImportOpen, setSmartImportOpen] = useState(false);
+  const [smartImportInitMode, setSmartImportInitMode] = useState<'new_book' | 'append_book'>(
+    'new_book'
+  );
   const [bulkAnswerKeyOpen, setBulkAnswerKeyOpen] = useState(false);
   const [bookModalOpen, setBookModalOpen] = useState(false);
   const [editingBookTarget, setEditingBookTarget] = useState<ReadingBookRecord | null>(null);
   const [newBookTitle, setNewBookTitle] = useState('');
   const [newBookLevel, setNewBookLevel] = useState('Graded Reader • A2 / B1');
   const [newBookDesc, setNewBookDesc] = useState('');
+  const [newBookCover, setNewBookCover] = useState('');
   const [newBookStatus, setNewBookStatus] = useState<ReadingBookStatus>('draft');
   const [newBookShowAnswers, setNewBookShowAnswers] = useState(true);
+  const [deleteAllSectionsBook, setDeleteAllSectionsBook] = useState<ReadingBookRecord | null>(
+    null
+  );
+  const [reorderingSec, setReorderingSec] = useState(false);
+  const pendingSelectSecIdRef = useRef<string | null>(null);
 
   const [sectionModalOpen, setSectionModalOpen] = useState(false);
   const [editingSectionTarget, setEditingSectionTarget] = useState<ReadingSectionRecord | null>(null);
@@ -258,7 +270,17 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
 
   useEffect(() => {
     if (bookSections.length === 0) {
-      setSelectedEditorSecId('');
+      if (selectedEditorSecId) {
+        setSelectedEditorSecId('');
+      }
+      return;
+    }
+    const pendingId = pendingSelectSecIdRef.current;
+    if (pendingId && bookSections.some((s) => s.id === pendingId)) {
+      pendingSelectSecIdRef.current = null;
+      if (selectedEditorSecId !== pendingId) {
+        setSelectedEditorSecId(pendingId);
+      }
       return;
     }
     if (!selectedEditorSecId || !bookSections.some((s) => s.id === selectedEditorSecId)) {
@@ -383,6 +405,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
     setNewBookTitle('');
     setNewBookLevel('Graded Reader • A2 / B1');
     setNewBookDesc('');
+    setNewBookCover('');
     setNewBookStatus('draft');
     setNewBookShowAnswers(true);
     setBookModalOpen(true);
@@ -393,9 +416,38 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
     setNewBookTitle(book.title);
     setNewBookLevel(book.level ?? '');
     setNewBookDesc(book.description ?? '');
+    setNewBookCover(book.cover_url ?? '');
     setNewBookStatus(book.status);
     setNewBookShowAnswers(book.show_answers_after_submit ?? true);
     setBookModalOpen(true);
+  };
+
+  const handleMoveChapterInBook = async (
+    bookId: string,
+    bookSecs: ReadingSectionRecord[],
+    index: number,
+    dir: -1 | 1
+  ) => {
+    const nextIdx = index + dir;
+    if (nextIdx < 0 || nextIdx >= bookSecs.length) return;
+    const swapped = [...bookSecs];
+    const [moved] = swapped.splice(index, 1);
+    swapped.splice(nextIdx, 0, moved);
+    setReorderingSec(true);
+    try {
+      await dataService.reorderReadingSections(
+        bookId,
+        swapped.map((s) => s.id)
+      );
+      await onReloadWorkspace();
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : 'Không thể đổi thứ tự chương.',
+        'error'
+      );
+    } finally {
+      setReorderingSec(false);
+    }
   };
 
   const handleSaveBook = async (e: React.FormEvent) => {
@@ -407,7 +459,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
         title: newBookTitle.trim(),
         level: newBookLevel.trim() || null,
         description: newBookDesc.trim() || null,
-        cover_url: editingBookTarget?.cover_url ?? null,
+        cover_url: newBookCover.trim() || null,
         status: editingBookTarget ? newBookStatus : 'draft',
         show_answers_after_submit: newBookShowAnswers,
         assigned_student_ids: editingBookTarget?.assigned_student_ids ?? [],
@@ -421,6 +473,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
       setEditingBookTarget(null);
       setNewBookTitle('');
       setNewBookDesc('');
+      setNewBookCover('');
       onNotify(
         editingBookTarget
           ? `Đã cập nhật thông tin sách "${saved.title}".`
@@ -467,6 +520,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
         is_unlocked: editingSectionTarget ? editingSectionTarget.is_unlocked : true,
       });
       await onReloadWorkspace();
+      pendingSelectSecIdRef.current = saved.id;
       setSelectedEditorSecId(saved.id);
       setSectionModalOpen(false);
       setEditingSectionTarget(null);
@@ -765,20 +819,12 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
             </button>
           ) : null}
 
-          {selectedBook ? (
-            <button
-              type="button"
-              onClick={() => setBulkAnswerKeyOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-xs sm:text-sm font-bold text-white shadow-2xs"
-            >
-              <Key className="w-4 h-4" />
-              <span>Cài đáp án hàng loạt (Dán Answer Key)</span>
-            </button>
-          ) : null}
-
           <button
             type="button"
-            onClick={() => setSmartImportOpen(true)}
+            onClick={() => {
+              setSmartImportInitMode(selectedBook ? 'append_book' : 'new_book');
+              setSmartImportOpen(true);
+            }}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-xs sm:text-sm font-semibold text-white shadow-2xs"
           >
             <Sparkles className="w-4 h-4" />
@@ -1358,40 +1404,85 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                 {/* Right: Interactive Activity & Answer Key Setup */}
                 <div className="lg:col-span-8 space-y-4">
                   {selectedEditorSecId ? (
-                    <div className="bg-white border border-slate-200 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-2">
-                      <div className="text-xs font-bold text-slate-700">
-                        {bookSections.find((s) => s.id === selectedEditorSecId)?.title || 'Chương đang chọn'}{' '}
-                        <span className="text-slate-400 font-normal">
-                          ({editorActivities.length} bài tập)
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditingActivityTarget(null);
-                          setActivityEditorOpen(true);
-                        }}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                        <span>Thêm bài tập mới vào mục này</span>
-                      </button>
-                    </div>
+                    (() => {
+                      const activeSec = bookSections.find((s) => s.id === selectedEditorSecId);
+                      const secWordCount = activeSec?.word_count ?? 0;
+                      const hasStoryMarkdown = Boolean(activeSec?.content_markdown?.trim());
+                      return (
+                        <>
+                          <div className="bg-white border border-slate-200 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-slate-700">
+                              <span>{activeSec?.title || 'Chương đang chọn'}</span>
+                              <span className="text-slate-400 font-normal">
+                                ({editorActivities.length} bài tập)
+                              </span>
+                              {secWordCount > 0 ? (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-50 border border-indigo-200 text-[11px] font-semibold text-indigo-700">
+                                  <FileText className="w-3 h-3" />
+                                  {secWordCount.toLocaleString('vi-VN')} từ truyện
+                                </span>
+                              ) : null}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingActivityTarget(null);
+                                setActivityEditorOpen(true);
+                              }}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold"
+                            >
+                              <Plus className="w-3.5 h-3.5" />
+                              <span>Thêm bài tập mới vào mục này</span>
+                            </button>
+                          </div>
+
+                          {hasStoryMarkdown && activeSec?.content_markdown ? (
+                            <details className="bg-slate-50 border border-slate-200 rounded-2xl px-4 py-2.5 text-xs">
+                              <summary className="cursor-pointer font-bold text-slate-700 select-none flex items-center justify-between gap-2">
+                                <span className="inline-flex items-center gap-1.5">
+                                  <FileText className="w-3.5 h-3.5 text-indigo-600" />
+                                  Xem nội dung bài đọc gốc MinerU ({secWordCount} từ)
+                                </span>
+                                <span className="text-[11px] font-normal text-slate-500">
+                                  Bấm để mở/thu gọn
+                                </span>
+                              </summary>
+                              <div className="mt-2 pt-2 border-t border-slate-200 max-h-56 overflow-y-auto whitespace-pre-wrap text-[12px] leading-relaxed text-slate-700">
+                                {activeSec.content_markdown}
+                              </div>
+                            </details>
+                          ) : null}
+                        </>
+                      );
+                    })()
                   ) : null}
 
                   {bookSections.length === 0 ? (
                     <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center space-y-3">
                       <p className="text-xs sm:text-sm text-slate-500">
-                        Sách này chưa có chương / mục nào. Hãy bấm <b>&ldquo;Thêm chương mới&rdquo;</b> để bắt đầu soạn bài.
+                        Sách này chưa có chương / mục nào. Hãy bấm <b>&ldquo;Thêm chương đầu tiên&rdquo;</b> hoặc nhập nhanh từ file MinerU (.zip / .md) &amp; Text.
                       </p>
-                      <button
-                        type="button"
-                        onClick={openCreateSectionModal}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold"
-                      >
-                        <Plus className="w-4 h-4" />
-                        <span>Thêm chương đầu tiên</span>
-                      </button>
+                      <div className="flex flex-wrap items-center justify-center gap-2.5">
+                        <button
+                          type="button"
+                          onClick={openCreateSectionModal}
+                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold"
+                        >
+                          <Plus className="w-4 h-4" />
+                          <span>Thêm chương đầu tiên</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSmartImportInitMode('append_book');
+                            setSmartImportOpen(true);
+                          }}
+                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
+                        >
+                          <Sparkles className="w-4 h-4" />
+                          <span>Nhập nhanh chương (MD / ZIP / Text)</span>
+                        </button>
+                      </div>
                     </div>
                   ) : editorActivities.length === 0 ? (
                     <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center space-y-3">
@@ -1621,33 +1712,146 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
               className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
             />
           </div>
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              Ảnh bìa (URL hoặc để trống)
+            </label>
+            <input
+              type="text"
+              value={newBookCover}
+              onChange={(e) => setNewBookCover(e.target.value)}
+              placeholder="https://... (tùy chọn)"
+              className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+            />
+          </div>
           {editingBookTarget ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Trạng thái sách
+            <>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Trạng thái sách
+                  </label>
+                  <select
+                    value={newBookStatus}
+                    onChange={(e) =>
+                      setNewBookStatus(e.target.value as ReadingBookStatus)
+                    }
+                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white"
+                  >
+                    <option value="draft">Bản nháp (Draft)</option>
+                    <option value="published">Đã xuất bản (Published)</option>
+                  </select>
+                </div>
+                <label className="flex items-center gap-2 sm:pt-5 text-xs font-semibold text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={newBookShowAnswers}
+                    onChange={(e) => setNewBookShowAnswers(e.target.checked)}
+                    className="rounded border-slate-300 text-indigo-600"
+                  />
+                  <span>Hiện đáp án sau khi HS nộp bài</span>
                 </label>
-                <select
-                  value={newBookStatus}
-                  onChange={(e) =>
-                    setNewBookStatus(e.target.value as ReadingBookStatus)
-                  }
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white"
-                >
-                  <option value="draft">Bản nháp (Draft)</option>
-                  <option value="published">Đã xuất bản (Published)</option>
-                </select>
               </div>
-              <label className="flex items-center gap-2 sm:pt-5 text-xs font-semibold text-slate-700 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={newBookShowAnswers}
-                  onChange={(e) => setNewBookShowAnswers(e.target.checked)}
-                  className="rounded border-slate-300 text-indigo-600"
-                />
-                <span>Hiện đáp án sau khi HS nộp bài</span>
-              </label>
-            </div>
+
+              {(() => {
+                const editBookSecs = sections
+                  .filter((s) => s.book_id === editingBookTarget.id)
+                  .sort((a, b) => a.sort_order - b.sort_order);
+                return (
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-slate-800">
+                        Quản lý nhanh Chương &amp; Nội dung ({editBookSecs.length} mục)
+                      </span>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const targetId = editingBookTarget.id;
+                            setBookModalOpen(false);
+                            setEditingBookTarget(null);
+                            setSelectedBookId(targetId);
+                            setSmartImportInitMode('append_book');
+                            setSmartImportOpen(true);
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold"
+                        >
+                          <Sparkles className="w-3 h-3" />
+                          <span>Nhập / Thay thế chương (MD / ZIP)</span>
+                        </button>
+                        {editBookSecs.length > 0 ? (
+                          <button
+                            type="button"
+                            onClick={() => setDeleteAllSectionsBook(editingBookTarget)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-[11px] font-bold"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                            <span>Xóa hết chương</span>
+                          </button>
+                        ) : null}
+                      </div>
+                    </div>
+                    {editBookSecs.length === 0 ? (
+                      <div className="text-[11px] text-slate-500">
+                        Chưa có chương nào. Bạn có thể bấm nút &ldquo;Nhập / Thay thế chương&rdquo; ở trên để nạp nội dung ngay.
+                      </div>
+                    ) : (
+                      <div className="max-h-40 overflow-y-auto space-y-1 pr-1">
+                        {editBookSecs.map((sec, idx) => (
+                          <div
+                            key={sec.id}
+                            className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-[11px]"
+                          >
+                            <span className="font-semibold text-slate-800 truncate">
+                              {idx + 1}. {sec.title}
+                              {sec.word_count ? (
+                                <span className="text-slate-400 font-normal ml-1">
+                                  ({sec.word_count} từ)
+                                </span>
+                              ) : null}
+                            </span>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                disabled={reorderingSec || idx === 0}
+                                onClick={() =>
+                                  void handleMoveChapterInBook(
+                                    editingBookTarget.id,
+                                    editBookSecs,
+                                    idx,
+                                    -1
+                                  )
+                                }
+                                title="Đưa lên trên"
+                                className="p-1 rounded border border-slate-200 text-slate-600 hover:bg-slate-100 disabled:opacity-40"
+                              >
+                                <ArrowUp className="w-3 h-3" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={reorderingSec || idx === editBookSecs.length - 1}
+                                onClick={() =>
+                                  void handleMoveChapterInBook(
+                                    editingBookTarget.id,
+                                    editBookSecs,
+                                    idx,
+                                    1
+                                  )
+                                }
+                                title="Đưa xuống dưới"
+                                className="p-1 rounded border border-slate-200 text-slate-600 hover:bg-slate-100 disabled:opacity-40"
+                              >
+                                <ArrowDown className="w-3 h-3" />
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+            </>
           ) : null}
           <div className="flex justify-end gap-2 pt-2">
             <button
@@ -1785,14 +1989,21 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
             teacherId={teacherId}
             existingBooks={books}
             defaultTargetBookId={selectedBook?.id ?? null}
+            defaultReadingTargetMode={smartImportInitMode}
             onNotify={onNotify}
             onImportedReading={async (res) => {
+              pendingSelectSecIdRef.current = res.firstSectionId ?? null;
               await onReloadWorkspace();
               setSelectedBookId(res.book.id);
+              if (res.firstSectionId) {
+                setSelectedEditorSecId(res.firstSectionId);
+              }
               setSubTab('editor');
               onNotify(
                 res.mode === 'new_book'
                   ? `Đã tạo thành công sách "${res.book.title}" gồm ${res.sectionsAdded} mục và ${res.activitiesAdded} bài tập!`
+                  : res.mergeMode === 'replace'
+                  ? `Đã thay thế toàn bộ mục lục sách "${res.book.title}" bằng ${res.sectionsAdded} mục (${res.activitiesAdded} bài tập)!`
                   : `Đã thêm ${res.sectionsAdded} mục (${res.activitiesAdded} bài tập) vào sách "${res.book.title}"!`,
                 'success'
               );
@@ -1812,12 +2023,54 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
         confirmLabel="Xóa mục"
         onConfirm={async () => {
           if (!deleteSectionTarget) return;
-          await dataService.deleteReadingSection(deleteSectionTarget.id);
-          setDeleteSectionTarget(null);
-          await onReloadWorkspace();
-          onNotify('Đã xóa chương / mục.', 'info');
+          const deletedId = deleteSectionTarget.id;
+          try {
+            await dataService.deleteReadingSection(deletedId);
+            if (selectedEditorSecId === deletedId) {
+              setSelectedEditorSecId('');
+            }
+            setDeleteSectionTarget(null);
+            await onReloadWorkspace();
+            onNotify('Đã xóa chương / mục.', 'info');
+          } catch (err) {
+            onNotify(
+              err instanceof Error ? err.message : 'Không thể xóa chương / mục.',
+              'error'
+            );
+          }
         }}
         onCancel={() => setDeleteSectionTarget(null)}
+      />
+
+      <ConfirmModal
+        open={Boolean(deleteAllSectionsBook)}
+        title="Xóa toàn bộ chương của sách?"
+        message={
+          deleteAllSectionsBook
+            ? `Xóa sạch toàn bộ chương, bài tập và bài nộp hiện có trong sách "${deleteAllSectionsBook.title}" để nạp lại từ đầu? Bản thân đầu sách và trạng thái Draft/Published vẫn được giữ nguyên.`
+            : ''
+        }
+        confirmLabel="Xóa toàn bộ chương"
+        onConfirm={async () => {
+          if (!deleteAllSectionsBook) return;
+          try {
+            await dataService.deleteAllBookSections(deleteAllSectionsBook.id);
+            setSelectedEditorSecId('');
+            pendingSelectSecIdRef.current = null;
+            setDeleteAllSectionsBook(null);
+            await onReloadWorkspace();
+            onNotify(
+              'Đã xóa sạch mục lục cũ. Bạn có thể bấm "+ Thêm chương đầu tiên" hoặc "+ Nhập hàng loạt" ngay!',
+              'info'
+            );
+          } catch (err) {
+            onNotify(
+              err instanceof Error ? err.message : 'Không thể xóa toàn bộ chương.',
+              'error'
+            );
+          }
+        }}
+        onCancel={() => setDeleteAllSectionsBook(null)}
       />
 
       <ConfirmModal

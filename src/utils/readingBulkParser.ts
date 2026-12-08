@@ -41,6 +41,8 @@ export interface ParsedReadingSectionDraft {
   title: string;
   sort_order: number;
   is_unlocked: boolean;
+  content_markdown?: string | null;
+  word_count?: number | null;
   activities: ParsedReadingActivityDraft[];
 }
 

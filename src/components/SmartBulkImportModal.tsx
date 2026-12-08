@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowDown,
@@ -8,7 +8,11 @@ import {
   CheckCircle2,
   Code2,
   Copy,
+  FileArchive,
   FileText,
+  FolderOpen,
+  Image as ImageIcon,
+  Layers,
   Plus,
   Sparkles,
   Trash2,
@@ -54,6 +58,14 @@ import {
   parseReadingBulkInput,
 } from '../utils/readingBulkParser';
 import {
+  MinerUImageAsset,
+  compressReadingIllustrationToWebp,
+  countMarkdownWords,
+  loadMinerUFiles,
+  parseMinerUMarkdownToChapters,
+  rewriteMarkdownImageUrls,
+} from '../utils/readingMinerUImporter';
+import {
   SAMPLE_THPTQG_JSON,
   SAMPLE_THPTQG_MARKDOWN,
   parseThptqgBulkInput,
@@ -69,7 +81,9 @@ export interface ReadingBulkImportSuccess {
   book: ReadingBookRecord;
   sectionsAdded: number;
   activitiesAdded: number;
+  firstSectionId?: string | null;
   mode: 'new_book' | 'append_book';
+  mergeMode?: 'append' | 'replace';
 }
 
 interface SmartBulkImportModalProps {
@@ -80,6 +94,7 @@ interface SmartBulkImportModalProps {
   teacherId?: string;
   existingBooks?: ReadingBookRecord[];
   defaultTargetBookId?: string | null;
+  defaultReadingTargetMode?: 'new_book' | 'append_book';
   onImportedReading?: (res: ReadingBulkImportSuccess) => Promise<void> | void;
   // TOEIC / Exam-specific props
   defaultAudioBaseUrl?: string;
@@ -126,6 +141,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
   teacherId = 'demo-teacher',
   existingBooks = [],
   defaultTargetBookId = null,
+  defaultReadingTargetMode,
   onImportedReading,
   defaultAudioBaseUrl,
   defaultTrack,
@@ -142,14 +158,39 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
   const [isDragging, setIsDragging] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  // Reading target mode
+  // Reading target mode & MinerU state
   const [readingTargetMode, setReadingTargetMode] = useState<'new_book' | 'append_book'>('new_book');
+  const [readingMergeMode, setReadingMergeMode] = useState<'append' | 'replace'>('append');
+  const [replaceConfirmed, setReplaceConfirmed] = useState(false);
   const [targetBookId, setTargetBookId] = useState<string>(
     defaultTargetBookId || existingBooks[0]?.id || ''
   );
   const [bookTitleInput, setBookTitleInput] = useState('');
   const [bookLevelInput, setBookLevelInput] = useState('Graded Reader • A2 / B1');
   const [bookDescInput, setBookDescInput] = useState('');
+  const [minerUImages, setMinerUImages] = useState<MinerUImageAsset[]>([]);
+  const [preferMinerUChapterMode, setPreferMinerUChapterMode] = useState(false);
+  const [uploadProgressMsg, setUploadProgressMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open || domain !== 'reading') return;
+    setParseError('');
+    setReplaceConfirmed(false);
+    const hasDefaultTarget = Boolean(
+      defaultTargetBookId && existingBooks.some((b) => b.id === defaultTargetBookId)
+    );
+    const resolvedMode: 'new_book' | 'append_book' =
+      defaultReadingTargetMode ??
+      (hasDefaultTarget ? 'append_book' : 'new_book');
+    setReadingTargetMode(resolvedMode);
+    if (hasDefaultTarget && defaultTargetBookId) {
+      setTargetBookId(defaultTargetBookId);
+    } else if (!targetBookId && existingBooks[0]) {
+      setTargetBookId(existingBooks[0].id);
+    } else if (targetBookId && !existingBooks.some((b) => b.id === targetBookId)) {
+      setTargetBookId(existingBooks[0]?.id ?? '');
+    }
+  }, [open, domain, defaultTargetBookId, defaultReadingTargetMode, existingBooks, targetBookId]);
 
   // Reading preview draft
   const [readingDraft, setReadingDraft] = useState<ParsedReadingBookDraft | null>(null);
@@ -189,28 +230,103 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
     setStep('input');
     setParseError('');
     setSaving(false);
+    setUploadProgressMsg(null);
     onClose();
   };
 
-  const handleFileDropOrPick = async (file: File) => {
+  const handleFilesSelected = async (fileList: FileList | File[]) => {
+    const files = Array.from(fileList);
+    if (files.length === 0) return;
+    setParseError('');
+
+    if (
+      domain === 'reading' &&
+      (files.length > 1 || files.some((f) => /\.zip$/i.test(f.name)))
+    ) {
+      try {
+        const loaded = await loadMinerUFiles(files);
+        setRawText(loaded.markdownText);
+        setMinerUImages(loaded.images);
+        setPreferMinerUChapterMode(true);
+        if (!bookTitleInput.trim() && loaded.bookNameHint) {
+          setBookTitleInput(loaded.bookNameHint);
+        }
+        onNotify?.(
+          loaded.images.length > 0
+            ? `Đã nạp file MinerU kèm ${loaded.images.length} ảnh minh họa!`
+            : 'Đã nạp thành công file Markdown từ gói MinerU!',
+          'success'
+        );
+      } catch (err) {
+        setParseError(
+          err instanceof Error ? err.message : 'Không thể giải nén/đọc gói MinerU.'
+        );
+      }
+      return;
+    }
+
+    const file = files[0];
     const text = await file.text();
     setRawText(text);
-    setParseError('');
-    if (domain === 'reading' && !bookTitleInput.trim()) {
-      const baseName = file.name.replace(/\.(md|markdown|txt|json)$/i, '').replace(/[_-]+/g, ' ').trim();
-      if (baseName) setBookTitleInput(baseName);
+    setMinerUImages([]);
+    if (domain === 'reading') {
+      if (!bookTitleInput.trim()) {
+        const baseName = file.name
+          .replace(/\.(md|markdown|txt|json)$/i, '')
+          .replace(/[_-]+/g, ' ')
+          .trim();
+        if (baseName) setBookTitleInput(baseName);
+      }
+      if (/!\[[^\]]*\]\([^)]+\)/.test(text)) {
+        setPreferMinerUChapterMode(true);
+      }
     }
   };
 
   const handleAnalyze = () => {
     setParseError('');
     if (!rawText.trim()) {
-      setParseError('Vui lòng dán nội dung Text, Markdown hoặc JSON trước khi phân tích.');
+      setParseError('Vui lòng dán nội dung Text, Markdown, JSON hoặc tải gói MinerU (.zip) trước khi phân tích.');
       return;
     }
 
     if (domain === 'reading') {
       try {
+        const fmt = detectInputFormat(rawText.trim());
+        const hasMarkdownImages = /!\[[^\]]*\]\([^)]+\)/.test(rawText);
+        const shouldUseMinerU =
+          fmt !== 'json' &&
+          (preferMinerUChapterMode || minerUImages.length > 0 || hasMarkdownImages);
+
+        if (shouldUseMinerU) {
+          const minerURes = parseMinerUMarkdownToChapters(rawText, {
+            fallbackTitle: bookTitleInput.trim() || undefined,
+          });
+          const draft: ParsedReadingBookDraft = {
+            title: bookTitleInput.trim() || minerURes.bookTitle,
+            level: bookLevelInput.trim() || 'Graded Reader • A2 / B1',
+            description:
+              bookDescInput.trim() ||
+              `Nhập từ MinerU (${minerURes.chapters.length} chương, ${minerURes.chapters.reduce((s, c) => s + c.word_count, 0)} từ)`,
+            sections: minerURes.chapters.map((ch) => ({
+              tempId: ch.tempId,
+              category: ch.category,
+              title: ch.title,
+              sort_order: ch.sort_order,
+              is_unlocked: true,
+              content_markdown: ch.content_markdown,
+              word_count: ch.word_count,
+              activities: ch.activities,
+            })),
+            globalWarnings: [],
+          };
+          if (!bookTitleInput.trim()) setBookTitleInput(draft.title);
+          if (!bookDescInput.trim()) setBookDescInput(draft.description);
+          setReadingDraft(draft);
+          setStep('preview');
+          return;
+        }
+
         const parsed = parseReadingBulkInput(rawText, {
           fallbackTitle: bookTitleInput.trim() || undefined,
           fallbackLevel: bookLevelInput.trim() || undefined,
@@ -265,36 +381,99 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
   const handleCommitReading = async () => {
     if (!readingDraft || readingDraft.sections.length === 0) return;
     if (readingTargetMode === 'append_book' && !targetBookId) {
-      setParseError('Vui lòng chọn cuốn sách đích để nối thêm chương.');
+      setParseError('Vui lòng chọn cuốn sách đích để nhập chương.');
+      return;
+    }
+    if (
+      readingTargetMode === 'append_book' &&
+      readingMergeMode === 'replace' &&
+      !replaceConfirmed
+    ) {
+      setParseError(
+        'Vui lòng tick xác nhận thay thế toàn bộ chương cũ trước khi lưu.'
+      );
       return;
     }
 
     setSaving(true);
     setParseError('');
     try {
+      // Nén & tải lên Storage các ảnh minh họa MinerU đã chọn giữ lại
+      const urlByRef: Record<string, string> = {};
+      const excludedRefs = new Set<string>();
+      const keptImages = minerUImages.filter((im) => !im.excluded);
+      const droppedImages = minerUImages.filter((im) => im.excluded);
+
+      for (const drop of droppedImages) {
+        excludedRefs.add(drop.normalizedPath);
+        excludedRefs.add(drop.fileName.toLowerCase());
+      }
+
+      if (keptImages.length > 0) {
+        const bookStorageKey = targetBookId || `draft_${Date.now()}`;
+        for (let idx = 0; idx < keptImages.length; idx += 1) {
+          const asset = keptImages[idx];
+          setUploadProgressMsg(
+            `Đang nén WebP & tải ảnh ${idx + 1}/${keptImages.length}...`
+          );
+          const compressed = await compressReadingIllustrationToWebp(asset.blob, {
+            maxWidth: 800,
+            quality: 0.78,
+          });
+          const uploadedUrl = await dataService.uploadReadingMediaImage(
+            bookStorageKey,
+            asset.fileName,
+            compressed.blob,
+            compressed.dataUrl
+          );
+          urlByRef[asset.normalizedPath] = uploadedUrl;
+          urlByRef[asset.fileName.toLowerCase()] = uploadedUrl;
+        }
+      }
+      setUploadProgressMsg(null);
+
       const finalDraft: ParsedReadingBookDraft = {
         ...readingDraft,
         title: bookTitleInput.trim() || readingDraft.title,
         level: bookLevelInput.trim() || readingDraft.level,
         description: bookDescInput.trim() || readingDraft.description,
+        sections: readingDraft.sections.map((sec) => {
+          if (!sec.content_markdown) return sec;
+          const rewrittenMd = rewriteMarkdownImageUrls(
+            sec.content_markdown,
+            urlByRef,
+            excludedRefs
+          );
+          return {
+            ...sec,
+            content_markdown: rewrittenMd,
+            word_count: countMarkdownWords(rewrittenMd),
+          };
+        }),
       };
+
       const result = await dataService.importReadingBookBulk(
         teacherId,
         finalDraft,
-        readingTargetMode === 'append_book' ? targetBookId : null
+        readingTargetMode === 'append_book' ? targetBookId : null,
+        readingTargetMode === 'append_book' ? { mergeMode: readingMergeMode } : undefined
       );
       await onImportedReading?.({
         ...result,
         mode: readingTargetMode,
+        mergeMode: readingTargetMode === 'append_book' ? readingMergeMode : undefined,
       });
       setRawText('');
       setReadingDraft(null);
+      setMinerUImages([]);
+      setReplaceConfirmed(false);
       setStep('input');
       onClose();
     } catch (err) {
       setParseError(err instanceof Error ? err.message : 'Không thể lưu dữ liệu hàng loạt.');
     } finally {
       setSaving(false);
+      setUploadProgressMsg(null);
     }
   };
 
@@ -349,8 +528,12 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
   };
 
   const readingTotals = useMemo(() => {
-    if (!readingDraft) return { sections: 0, activities: 0, warningActs: 0 };
+    if (!readingDraft) return { sections: 0, activities: 0, warningActs: 0, totalWords: 0 };
     const activities = readingDraft.sections.reduce((s, sec) => s + sec.activities.length, 0);
+    const totalWords = readingDraft.sections.reduce(
+      (s, sec) => s + (sec.word_count ?? 0),
+      0
+    );
     const warningActs = readingDraft.sections.reduce(
       (s, sec) =>
         s +
@@ -359,8 +542,32 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
         ).length,
       0
     );
-    return { sections: readingDraft.sections.length, activities, warningActs };
+    return { sections: readingDraft.sections.length, activities, warningActs, totalWords };
   }, [readingDraft]);
+
+  const mergeWithPrevSection = (idx: number) => {
+    if (idx <= 0) return;
+    setReadingDraft((prev) => {
+      if (!prev) return prev;
+      const next = [...prev.sections];
+      const cur = next[idx];
+      const target = next[idx - 1];
+      const combinedMd = [target.content_markdown, cur.content_markdown]
+        .filter(Boolean)
+        .join('\n\n');
+      next[idx - 1] = {
+        ...target,
+        content_markdown: combinedMd || null,
+        word_count: combinedMd ? countMarkdownWords(combinedMd) : target.word_count,
+        activities: [...target.activities, ...cur.activities],
+      };
+      next.splice(idx, 1);
+      return {
+        ...prev,
+        sections: next.map((s, i) => ({ ...s, sort_order: i + 1 })),
+      };
+    });
+  };
 
   const toeicPartSummary = useMemo(() => {
     const counts = new Map<number, number>();
@@ -439,20 +646,21 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
             {/* Reading target selector */}
             {domain === 'reading' ? (
               <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
-                <div className="flex flex-wrap items-center gap-4 text-xs font-semibold text-slate-800">
-                  <label className="inline-flex items-center gap-2 cursor-pointer">
-                    <input
-                      type="radio"
-                      checked={readingTargetMode === 'new_book'}
-                      onChange={() => setReadingTargetMode('new_book')}
-                      className="text-indigo-600"
-                    />
-                    <span>Tạo sách mới (mặc định trạng thái Bản nháp)</span>
-                  </label>
-                  {existingBooks.length > 0 ? (
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-4 text-xs font-semibold text-slate-800">
                     <label className="inline-flex items-center gap-2 cursor-pointer">
                       <input
                         type="radio"
+                        checked={readingTargetMode === 'new_book'}
+                        onChange={() => setReadingTargetMode('new_book')}
+                        className="text-indigo-600"
+                      />
+                      <span>Chế độ A: Tạo đầu sách mới (Draft)</span>
+                    </label>
+                    <label className="inline-flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="radio"
+                        disabled={existingBooks.length === 0}
                         checked={readingTargetMode === 'append_book'}
                         onChange={() => {
                           setReadingTargetMode('append_book');
@@ -462,9 +670,21 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                         }}
                         className="text-indigo-600"
                       />
-                      <span>Thêm chương/bài vào sách đang có</span>
+                      <span>
+                        Chế độ B: Nhập vào đầu sách đã có sẵn ({existingBooks.length})
+                      </span>
                     </label>
-                  ) : null}
+                  </div>
+
+                  <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-800 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={preferMinerUChapterMode}
+                      onChange={(e) => setPreferMinerUChapterMode(e.target.checked)}
+                      className="rounded border-slate-300 text-indigo-600"
+                    />
+                    <span>Chế độ truyện MinerU (Giữ toàn văn, ảnh &amp; đếm Word Count)</span>
+                  </label>
                 </div>
 
                 {readingTargetMode === 'new_book' ? (
@@ -492,17 +712,61 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                     />
                   </div>
                 ) : (
-                  <select
-                    value={targetBookId}
-                    onChange={(e) => setTargetBookId(e.target.value)}
-                    className="w-full sm:w-96 px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg font-medium"
-                  >
-                    {existingBooks.map((b) => (
-                      <option key={b.id} value={b.id}>
-                        {b.title} ({b.status === 'published' ? 'Đã xuất bản' : 'Bản nháp'})
-                      </option>
-                    ))}
-                  </select>
+                  <div className="space-y-2.5">
+                    <div className="flex flex-wrap items-center gap-3">
+                      <select
+                        value={targetBookId}
+                        onChange={(e) => setTargetBookId(e.target.value)}
+                        className="w-full sm:w-96 px-3 py-2 text-xs bg-white border border-indigo-300 rounded-lg font-bold text-slate-900"
+                      >
+                        {existingBooks.map((b) => (
+                          <option key={b.id} value={b.id}>
+                            {b.title} ({b.status === 'published' ? 'Đã xuất bản' : 'Bản nháp — Draft'})
+                          </option>
+                        ))}
+                      </select>
+
+                      <div className="flex flex-wrap items-center gap-3 text-xs font-semibold text-slate-700">
+                        <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                          <input
+                            type="radio"
+                            checked={readingMergeMode === 'append'}
+                            onChange={() => {
+                              setReadingMergeMode('append');
+                              setReplaceConfirmed(false);
+                            }}
+                            className="text-indigo-600"
+                          />
+                          <span>Thêm nối tiếp (Append)</span>
+                        </label>
+                        <label className="inline-flex items-center gap-1.5 cursor-pointer text-rose-700">
+                          <input
+                            type="radio"
+                            checked={readingMergeMode === 'replace'}
+                            onChange={() => setReadingMergeMode('replace')}
+                            className="text-rose-600"
+                          />
+                          <span>Thay thế toàn bộ chương cũ (Replace)</span>
+                        </label>
+                      </div>
+                    </div>
+
+                    {readingMergeMode === 'replace' ? (
+                      <label className="flex items-center gap-2 px-3 py-2 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-900 font-semibold cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={replaceConfirmed}
+                          onChange={(e) => setReplaceConfirmed(e.target.checked)}
+                          className="rounded border-rose-300 text-rose-600"
+                        />
+                        <span>
+                          Xác nhận xóa toàn bộ chương cũ của &ldquo;
+                          {existingBooks.find((b) => b.id === targetBookId)?.title ?? ''}
+                          &rdquo; và ghi đè bằng bộ chương mới sắp nhập.
+                        </span>
+                      </label>
+                    ) : null}
+                  </div>
                 )}
               </div>
             ) : null}
@@ -543,20 +807,47 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
               <div className="flex flex-wrap items-center gap-2">
                 <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-lg hover:bg-indigo-100 cursor-pointer">
                   <Upload className="w-3.5 h-3.5" />
-                  <span>Chọn file .md / .txt / .json</span>
+                  <span>
+                    {domain === 'reading'
+                      ? 'Chọn .zip (MinerU) / .md / .txt / .json'
+                      : 'Chọn file .md / .txt / .json'}
+                  </span>
                   <input
                     type="file"
-                    accept=".md,.markdown,.txt,.json,text/plain,application/json"
+                    multiple={domain === 'reading'}
+                    accept={
+                      domain === 'reading'
+                        ? '.zip,.md,.markdown,.txt,.json,.png,.jpg,.jpeg,.webp,application/zip,text/plain,application/json,image/*'
+                        : '.md,.markdown,.txt,.json,text/plain,application/json'
+                    }
                     className="hidden"
                     onChange={(e) => {
-                      const f = e.target.files?.[0];
-                      if (f) {
-                        void handleFileDropOrPick(f);
+                      if (e.target.files && e.target.files.length > 0) {
+                        void handleFilesSelected(e.target.files);
                         e.target.value = '';
                       }
                     }}
                   />
                 </label>
+
+                {domain === 'reading' ? (
+                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-sky-700 bg-sky-50 border border-sky-200 rounded-lg hover:bg-sky-100 cursor-pointer">
+                    <FolderOpen className="w-3.5 h-3.5" />
+                    <span>Chọn thư mục MinerU (.md + images/)</span>
+                    <input
+                      type="file"
+                      webkitdirectory=""
+                      multiple
+                      className="hidden"
+                      onChange={(e) => {
+                        if (e.target.files && e.target.files.length > 0) {
+                          void handleFilesSelected(e.target.files);
+                          e.target.value = '';
+                        }
+                      }}
+                    />
+                  </label>
+                ) : null}
 
                 <button
                   type="button"
@@ -631,6 +922,26 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
               </div>
             ) : null}
 
+            {domain === 'reading' && minerUImages.length > 0 ? (
+              <div className="p-3 rounded-xl bg-sky-50/70 border border-sky-200 flex flex-wrap items-center justify-between gap-2 text-xs text-sky-950">
+                <span className="inline-flex items-center gap-1.5 font-bold">
+                  <FileArchive className="w-4 h-4 text-sky-600" />
+                  <span>
+                    Đã nạp {minerUImages.length} ảnh từ gói MinerU (tự loại{' '}
+                    {minerUImages.filter((im) => Boolean(im.autoExcludedReason)).length}{' '}
+                    ảnh nghi rác/icon — bạn có thể lọc lại ở bước Xem trước).
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setMinerUImages([])}
+                  className="text-rose-700 hover:underline font-semibold"
+                >
+                  Xóa ảnh đã nạp
+                </button>
+              </div>
+            ) : null}
+
             {/* Drag-and-drop textarea */}
             <div
               onDragOver={(e) => {
@@ -641,8 +952,9 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
               onDrop={(e) => {
                 e.preventDefault();
                 setIsDragging(false);
-                const f = e.dataTransfer.files?.[0];
-                if (f) void handleFileDropOrPick(f);
+                if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+                  void handleFilesSelected(e.dataTransfer.files);
+                }
               }}
               className={`rounded-xl border-2 transition-colors ${
                 isDragging
@@ -697,13 +1009,18 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                 <div className="text-sm font-bold text-indigo-950">
                   {readingTargetMode === 'new_book'
                     ? `Sách mới: ${bookTitleInput || readingDraft.title}`
-                    : `Nối vào sách: ${
+                    : `${
+                        readingMergeMode === 'replace' ? 'Thay thế chương' : 'Nối vào sách'
+                      }: ${
                         existingBooks.find((b) => b.id === targetBookId)?.title ?? ''
                       }`}
                 </div>
                 <div className="text-xs text-indigo-800 flex flex-wrap items-center gap-2">
                   <span>
                     <b>{readingTotals.sections}</b> mục · <b>{readingTotals.activities}</b> bài tập
+                    {readingTotals.totalWords > 0
+                      ? ` · ${readingTotals.totalWords.toLocaleString()} từ`
+                      : ''}
                   </span>
                   {readingTotals.warningActs > 0 ? (
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 font-semibold">
@@ -728,6 +1045,81 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                 <span>Quay lại sửa text gốc</span>
               </button>
             </div>
+
+            {/* MinerU Image Manager (Preview & Toggle keep/drop junk before WebP compression) */}
+            {minerUImages.length > 0 ? (
+              <div className="p-3.5 rounded-xl bg-white border border-slate-200 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="inline-flex items-center gap-1.5 font-extrabold text-slate-800">
+                    <ImageIcon className="w-4 h-4 text-indigo-600" />
+                    <span>
+                      Ảnh minh họa MinerU ({minerUImages.filter((x) => !x.excluded).length}/
+                      {minerUImages.length} ảnh sẽ nén .webp max 800px &amp; tải lên)
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setMinerUImages((prev) =>
+                        prev.map((im) => ({ ...im, excluded: Boolean(im.autoExcludedReason) }))
+                      )
+                    }
+                    className="text-indigo-700 hover:underline font-semibold"
+                  >
+                    Tự động bỏ ảnh rác/icon
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-2.5 max-h-44 overflow-y-auto pr-1">
+                  {minerUImages.map((img) => (
+                    <label
+                      key={img.id}
+                      className={`rounded-xl border p-2 flex flex-col gap-1 cursor-pointer transition-all text-[11px] ${
+                        img.excluded
+                          ? 'bg-slate-50 border-slate-200 opacity-55'
+                          : 'bg-emerald-50/40 border-emerald-300'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-1">
+                        <input
+                          type="checkbox"
+                          checked={!img.excluded}
+                          onChange={(e) =>
+                            setMinerUImages((prev) =>
+                              prev.map((x) =>
+                                x.id === img.id
+                                  ? { ...x, excluded: !e.target.checked }
+                                  : x
+                              )
+                            )
+                          }
+                          className="rounded border-slate-300 text-emerald-600"
+                        />
+                        <span className="truncate font-semibold text-slate-700">
+                          {img.fileName}
+                        </span>
+                      </div>
+                      {img.previewUrl ? (
+                        <img
+                          src={img.previewUrl}
+                          alt={img.fileName}
+                          className="w-full h-14 object-contain bg-white rounded border border-slate-100"
+                        />
+                      ) : null}
+                      <div className="text-[10px] text-slate-500 truncate">
+                        {img.width ? `${img.width}×${img.height} · ` : ''}
+                        {Math.max(1, Math.round(img.sizeBytes / 1024))} KB
+                      </div>
+                      {img.autoExcludedReason ? (
+                        <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-bold text-[10px] truncate">
+                          {img.autoExcludedReason}
+                        </span>
+                      ) : null}
+                    </label>
+                  ))}
+                </div>
+              </div>
+            ) : null}
 
             {/* Sections list */}
             <div className="max-h-[54vh] overflow-y-auto pr-1 space-y-3 clean-scroll">
@@ -766,8 +1158,24 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                           </option>
                         ))}
                       </select>
+                      {typeof sec.word_count === 'number' && sec.word_count > 0 ? (
+                        <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200 text-[11px] font-bold">
+                          {sec.word_count.toLocaleString()} từ
+                        </span>
+                      ) : null}
                     </div>
                     <div className="flex items-center gap-1">
+                      {sIdx > 0 ? (
+                        <button
+                          type="button"
+                          onClick={() => mergeWithPrevSection(sIdx)}
+                          className="px-2 py-0.5 rounded bg-white border border-slate-200 hover:bg-indigo-50 text-[11px] font-semibold text-indigo-700 mr-1"
+                          title="Gộp chương này vào cuối chương phía trên (nếu bị cắt nhầm tiêu đề)"
+                        >
+                          <Layers className="w-3 h-3 inline mr-0.5" />
+                          Gộp lên
+                        </button>
+                      ) : null}
                       <button
                         type="button"
                         disabled={sIdx === 0}
@@ -805,6 +1213,18 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                       </button>
                     </div>
                   </div>
+
+                  {/* Section Story Markdown Preview (MinerU) */}
+                  {sec.content_markdown ? (
+                    <div className="px-3.5 py-2.5 bg-slate-50/70 border-b border-slate-200 text-xs text-slate-700 space-y-1">
+                      <div className="font-bold text-slate-800">
+                        Văn bản truyện chương này ({sec.word_count ?? countMarkdownWords(sec.content_markdown)} từ):
+                      </div>
+                      <p className="line-clamp-3 whitespace-pre-line font-sans text-slate-600">
+                        {sec.content_markdown}
+                      </p>
+                    </div>
+                  ) : null}
 
                   {/* Activities */}
                   <div className="p-3 space-y-3">
@@ -1213,7 +1633,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                   <CheckCircle2 className="w-4 h-4" />
                   <span>
                     {saving
-                      ? 'Đang lưu...'
+                      ? uploadProgressMsg || 'Đang lưu...'
                       : `Lưu toàn bộ vào hệ thống (${readingTotals.sections} mục / ${readingTotals.activities} bài tập)`}
                   </span>
                 </button>

@@ -2403,16 +2403,19 @@ export function demoSeedEllisIslandBook(): ReadingBookRecord {
 
 export function demoImportReadingBookBulk(
   draft: ParsedReadingBookDraft,
-  targetBookId?: string | null
+  targetBookId?: string | null,
+  options?: { mergeMode?: 'append' | 'replace' }
 ): {
   book: ReadingBookRecord;
   sectionsAdded: number;
   activitiesAdded: number;
+  firstSectionId: string | null;
 } {
   const snap = loadDemoSnapshot();
   const books = snap.readingBooks ?? [];
-  const sections = snap.readingSections ?? [];
-  const activities = snap.readingActivities ?? [];
+  let sections = snap.readingSections ?? [];
+  let activities = snap.readingActivities ?? [];
+  let submissions = snap.readingSubmissions ?? [];
 
   let book: ReadingBookRecord;
   let baseSortOrder = 0;
@@ -2423,11 +2426,21 @@ export function demoImportReadingBookBulk(
       throw new Error('Không tìm thấy cuốn sách đích để thêm chương mới.');
     }
     book = existing;
-    const existingBookSecs = sections.filter((s) => s.book_id === existing.id);
-    baseSortOrder = existingBookSecs.reduce(
-      (max, s) => Math.max(max, s.sort_order),
-      0
-    );
+    if (options?.mergeMode === 'replace') {
+      const removedSecIds = new Set(
+        sections.filter((s) => s.book_id === existing.id).map((s) => s.id)
+      );
+      sections = sections.filter((s) => s.book_id !== existing.id);
+      activities = activities.filter((a) => !removedSecIds.has(a.section_id));
+      submissions = submissions.filter((sub) => !removedSecIds.has(sub.section_id));
+      baseSortOrder = 0;
+    } else {
+      const existingBookSecs = sections.filter((s) => s.book_id === existing.id);
+      baseSortOrder = existingBookSecs.reduce(
+        (max, s) => Math.max(max, s.sort_order),
+        0
+      );
+    }
   } else {
     book = {
       id: makeId('rb'),
@@ -2455,6 +2468,8 @@ export function demoImportReadingBookBulk(
       title: secDraft.title.trim() || `Section ${baseSortOrder + sIdx + 1}`,
       sort_order: baseSortOrder + sIdx + 1,
       is_unlocked: secDraft.is_unlocked !== false,
+      content_markdown: secDraft.content_markdown ?? null,
+      word_count: secDraft.word_count ?? 0,
     });
 
     secDraft.activities.forEach((actDraft, aIdx) => {
@@ -2474,12 +2489,14 @@ export function demoImportReadingBookBulk(
 
   snap.readingSections = [...sections, ...newSections];
   snap.readingActivities = [...activities, ...newActivities];
+  snap.readingSubmissions = submissions;
   saveDemoSnapshot(snap);
 
   return {
     book,
     sectionsAdded: newSections.length,
     activitiesAdded: newActivities.length,
+    firstSectionId: newSections[0]?.id ?? null,
   };
 }
 
@@ -2543,13 +2560,19 @@ export function demoUpsertReadingSection(
       return updated;
     }
   }
+  const maxSort = list
+    .filter((s) => s.book_id === section.book_id)
+    .reduce((mx, s) => Math.max(mx, s.sort_order), 0);
   const created: ReadingSectionRecord = {
     id: section.id || makeId('rs'),
     book_id: section.book_id,
     category: section.category,
     title: section.title.trim(),
-    sort_order: section.sort_order,
+    sort_order:
+      section.sort_order && section.sort_order > 0 ? section.sort_order : maxSort + 1,
     is_unlocked: section.is_unlocked,
+    content_markdown: section.content_markdown ?? null,
+    word_count: section.word_count ?? 0,
   };
   snap.readingSections = [...list, created];
   saveDemoSnapshot(snap);
@@ -2565,6 +2588,37 @@ export function demoDeleteReadingSection(sectionId: string): void {
   snap.readingSubmissions = (snap.readingSubmissions ?? []).filter(
     (sub) => sub.section_id !== sectionId
   );
+  saveDemoSnapshot(snap);
+}
+
+export function demoDeleteAllBookSections(bookId: string): void {
+  const snap = loadDemoSnapshot();
+  const removedSecIds = new Set(
+    (snap.readingSections ?? []).filter((s) => s.book_id === bookId).map((s) => s.id)
+  );
+  snap.readingSections = (snap.readingSections ?? []).filter(
+    (s) => s.book_id !== bookId
+  );
+  snap.readingActivities = (snap.readingActivities ?? []).filter(
+    (a) => !removedSecIds.has(a.section_id)
+  );
+  snap.readingSubmissions = (snap.readingSubmissions ?? []).filter(
+    (sub) => sub.book_id !== bookId && !removedSecIds.has(sub.section_id)
+  );
+  saveDemoSnapshot(snap);
+}
+
+export function demoReorderReadingSections(
+  bookId: string,
+  orderedSectionIds: string[]
+): void {
+  const snap = loadDemoSnapshot();
+  const orderMap = new Map(orderedSectionIds.map((id, idx) => [id, idx + 1]));
+  snap.readingSections = (snap.readingSections ?? []).map((sec) => {
+    if (sec.book_id !== bookId) return sec;
+    const nextOrder = orderMap.get(sec.id);
+    return nextOrder !== undefined ? { ...sec, sort_order: nextOrder } : sec;
+  });
   saveDemoSnapshot(snap);
 }
 

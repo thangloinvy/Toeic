@@ -74,6 +74,8 @@ export interface ReadingSectionRecord {
   title: string;
   sort_order: number;
   is_unlocked: boolean;
+  content_markdown?: string | null;
+  word_count?: number | null;
 }
 
 // ----------------------------------------------------------------------------
@@ -310,6 +312,8 @@ export interface ReadingSubmissionRecord {
   grading_status?: ReadingSubmissionGradingStatus;
   manual_evaluations?: Record<string, ReadingManualEvaluationEntry>;
   time_spent_seconds: number;
+  reading_duration_seconds?: number | null;
+  reading_wpm?: number | null;
   teacher_feedback: string | null;
   teacher_item_notes: ReadingTeacherItemNotesMap;
   submitted_at: string | null;
@@ -346,6 +350,8 @@ export interface StudentReadingBookSummary {
     auto_score: number;
     auto_total: number;
     time_spent_seconds: number;
+    reading_duration_seconds?: number | null;
+    reading_wpm?: number | null;
     submitted_at: string | null;
     reviewed_at: string | null;
   }>;
