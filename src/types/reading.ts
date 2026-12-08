@@ -9,12 +9,12 @@ export type ReadingSectionCategory =
   | 'project';
 
 export const READING_CATEGORY_LABELS: Record<ReadingSectionCategory, string> = {
-  pre_reading: 'Think Ahead',
-  chapter_check: 'Chapter Check',
-  vocabulary: 'Focus on Vocabulary',
-  language: 'Focus on Language',
-  discussion: 'Discussion',
-  project: 'Project',
+  pre_reading: 'Mở đầu / Trước khi đọc (Think Ahead)',
+  chapter_check: 'Truyện đọc & Kiểm tra chương (Chapter)',
+  vocabulary: 'Từ vựng / Glossary (Vocabulary)',
+  language: 'Ngữ pháp & Cấu trúc (Language)',
+  discussion: 'Sau khi đọc / Thảo luận (After Reading)',
+  project: 'Dự án / Viết mở rộng (Project)',
 };
 
 export type ReadingActivityType =
