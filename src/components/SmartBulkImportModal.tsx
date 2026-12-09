@@ -946,6 +946,17 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                   </div>
                 ) : (
                   <div className="space-y-2.5">
+                    {(() => {
+                      const pickedBook = existingBooks.find((b) => b.id === targetBookId);
+                      return pickedBook ? (
+                        <div className="px-3 py-2 rounded-lg bg-amber-50 border border-amber-300 text-xs text-amber-950 font-semibold flex items-center gap-2">
+                          <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" />
+                          <span>
+                            Bạn đang nối thêm chương vào sách có sẵn: <b>&ldquo;{pickedBook.title}&rdquo;</b>. Nếu muốn up một cuốn sách mới riêng biệt, hãy chọn <b>&ldquo;Chế độ A: Tạo đầu sách mới&rdquo;</b> ở trên.
+                          </span>
+                        </div>
+                      ) : null;
+                    })()}
                     <div className="flex flex-wrap items-center gap-3">
                       <select
                         value={targetBookId}

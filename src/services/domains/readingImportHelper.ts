@@ -173,6 +173,16 @@ export async function importReadingBookBulkHelper(
     book = existingBook as ReadingBookRecord;
 
     if (options?.mergeMode === 'replace') {
+      const { count: subCount, error: cntErr } = await sb
+        .from('reading_submissions')
+        .select('id', { count: 'exact', head: true })
+        .eq('book_id', book.id);
+      if (cntErr) throw new Error(cntErr.message);
+      if ((subCount ?? 0) > 0) {
+        throw new Error(
+          `BẢO VỆ DỮ LIỆU: Sách "${book.title}" đang có ${subCount} bài làm của học sinh nên hệ thống từ chối ghi đè toàn bộ. Hãy chọn "Tạo đầu sách mới" hoặc "Thêm nối tiếp".`
+        );
+      }
       const { error: delErr } = await sb
         .from('reading_sections')
         .delete()
@@ -283,6 +293,155 @@ export async function importReadingBookBulkHelper(
     if (createdNewBookId) {
       await sb.from('reading_books').delete().eq('id', createdNewBookId);
     }
+    throw err;
+  }
+}
+
+async function normalizeBookSectionOrder(bookId: string): Promise<number> {
+  const sb = getSupabaseClient()!;
+  const { data: rows, error } = await sb
+    .from('reading_sections')
+    .select('id, sort_order')
+    .eq('book_id', bookId)
+    .order('sort_order', { ascending: true });
+  if (error) throw new Error(error.message);
+  const list = (rows ?? []) as Array<{ id: string; sort_order: number }>;
+  await Promise.all(
+    list.map((row, idx) =>
+      row.sort_order === idx + 1
+        ? Promise.resolve()
+        : sb
+            .from('reading_sections')
+            .update({ sort_order: idx + 1 })
+            .eq('id', row.id)
+            .eq('book_id', bookId)
+    )
+  );
+  return list.length;
+}
+
+export async function safeDeleteReadingSectionsHelper(
+  bookId: string,
+  candidateSectionIds: string[]
+): Promise<{ deletedCount: number; skippedProtectedCount: number; remainingCount: number }> {
+  if (!useLiveSupabase()) {
+    const { demoSafeDeleteReadingSections } = await loadDemoStore();
+    return demoSafeDeleteReadingSections(bookId, candidateSectionIds);
+  }
+
+  const sb = getSupabaseClient()!;
+  const { data: liveSubs, error: subErr } = await sb
+    .from('reading_submissions')
+    .select('section_id')
+    .eq('book_id', bookId);
+  if (subErr) throw new Error(subErr.message);
+
+  const protectedIds = new Set(
+    ((liveSubs ?? []) as Array<{ section_id: string }>).map((s) => s.section_id)
+  );
+  const uniqueIds = Array.from(new Set(candidateSectionIds));
+  const safeIds = uniqueIds.filter((id) => !protectedIds.has(id));
+  const skippedProtectedCount = uniqueIds.length - safeIds.length;
+
+  if (safeIds.length > 0) {
+    const { error: delErr } = await sb
+      .from('reading_sections')
+      .delete()
+      .eq('book_id', bookId)
+      .in('id', safeIds);
+    if (delErr) throw new Error(delErr.message);
+  }
+
+  const remainingCount = await normalizeBookSectionOrder(bookId);
+  return {
+    deletedCount: safeIds.length,
+    skippedProtectedCount,
+    remainingCount,
+  };
+}
+
+export async function safeMoveReadingSectionsToNewBookHelper(
+  teacherId: string,
+  sourceBookId: string,
+  candidateSectionIds: string[],
+  newBookTitle: string
+): Promise<{ newBook: ReadingBookRecord; movedCount: number; skippedProtectedCount: number }> {
+  if (!useLiveSupabase()) {
+    const { demoSafeMoveReadingSectionsToNewBook } = await loadDemoStore();
+    return demoSafeMoveReadingSectionsToNewBook(
+      sourceBookId,
+      candidateSectionIds,
+      newBookTitle
+    );
+  }
+
+  const sb = getSupabaseClient()!;
+  const { data: liveSubs, error: subErr } = await sb
+    .from('reading_submissions')
+    .select('section_id')
+    .eq('book_id', sourceBookId);
+  if (subErr) throw new Error(subErr.message);
+
+  const protectedIds = new Set(
+    ((liveSubs ?? []) as Array<{ section_id: string }>).map((s) => s.section_id)
+  );
+  const uniqueIds = Array.from(new Set(candidateSectionIds));
+  const safeIds = uniqueIds.filter((id) => !protectedIds.has(id));
+  const skippedProtectedCount = uniqueIds.length - safeIds.length;
+
+  if (safeIds.length === 0) {
+    throw new Error('Không có mục nào chưa có bài làm để tách sang sách mới.');
+  }
+
+  const { data: sourceSecs, error: srcErr } = await sb
+    .from('reading_sections')
+    .select('id, sort_order')
+    .eq('book_id', sourceBookId)
+    .in('id', safeIds)
+    .order('sort_order', { ascending: true });
+  if (srcErr) throw new Error(srcErr.message);
+  const orderedSafeIds = ((sourceSecs ?? []) as Array<{ id: string }>).map((s) => s.id);
+  if (orderedSafeIds.length === 0) {
+    throw new Error('Không tìm thấy các chương hợp lệ trong sách nguồn.');
+  }
+
+  const { data: createdBook, error: insErr } = await sb
+    .from('reading_books')
+    .insert({
+      teacher_id: teacherId,
+      title: newBookTitle.trim() || 'Sách tách từ bản nhập nhầm',
+      level: 'Graded Reader • A2 / B1',
+      description: null,
+      cover_url: null,
+      status: 'draft',
+      show_answers_after_submit: true,
+      assigned_student_ids: [],
+    })
+    .select()
+    .single();
+  if (insErr || !createdBook) {
+    throw new Error(insErr?.message || 'Không thể tạo sách mới để tách chương.');
+  }
+
+  const newBook = createdBook as ReadingBookRecord;
+  try {
+    for (let i = 0; i < orderedSafeIds.length; i++) {
+      const { error: mvErr } = await sb
+        .from('reading_sections')
+        .update({ book_id: newBook.id, sort_order: i + 1 })
+        .eq('id', orderedSafeIds[i])
+        .eq('book_id', sourceBookId);
+      if (mvErr) throw new Error(mvErr.message);
+    }
+
+    await normalizeBookSectionOrder(sourceBookId);
+    return {
+      newBook,
+      movedCount: orderedSafeIds.length,
+      skippedProtectedCount,
+    };
+  } catch (err) {
+    await sb.from('reading_books').delete().eq('id', newBook.id);
     throw err;
   }
 }

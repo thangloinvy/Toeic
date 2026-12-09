@@ -26,6 +26,8 @@ import { setLocalReviewedAt } from '../modules/inboxReviewService';
 import { getSupabaseClient } from '../supabaseClient';
 import {
   importReadingBookBulkHelper,
+  safeDeleteReadingSectionsHelper,
+  safeMoveReadingSectionsToNewBookHelper,
   seedEllisIslandBookHelper,
   uploadReadingMediaImageHelper,
 } from './readingImportHelper';
@@ -530,8 +532,39 @@ export const readingDomain = {
       return;
     }
     const sb = getSupabaseClient()!;
+    const { count: subCount, error: cntErr } = await sb
+      .from('reading_submissions')
+      .select('id', { count: 'exact', head: true })
+      .eq('book_id', bookId);
+    if (cntErr) throw new Error(cntErr.message);
+    if ((subCount ?? 0) > 0) {
+      throw new Error(
+        `BẢO VỆ DỮ LIỆU: Sách này đang có ${subCount} bài làm của học sinh nên không thể xóa toàn bộ chương. Hãy dùng "Hoàn tác / Dọn chương nhầm" để chỉ xóa các chương chưa có bài làm.`
+      );
+    }
     const { error } = await sb.from('reading_sections').delete().eq('book_id', bookId);
     if (error) throw new Error(error.message);
+  },
+
+  async safeDeleteReadingSections(
+    bookId: string,
+    candidateSectionIds: string[]
+  ): Promise<{ deletedCount: number; skippedProtectedCount: number; remainingCount: number }> {
+    return safeDeleteReadingSectionsHelper(bookId, candidateSectionIds);
+  },
+
+  async safeMoveReadingSectionsToNewBook(
+    teacherId: string,
+    sourceBookId: string,
+    candidateSectionIds: string[],
+    newBookTitle: string
+  ): Promise<{ newBook: ReadingBookRecord; movedCount: number; skippedProtectedCount: number }> {
+    return safeMoveReadingSectionsToNewBookHelper(
+      teacherId,
+      sourceBookId,
+      candidateSectionIds,
+      newBookTitle
+    );
   },
 
   async reorderReadingSections(

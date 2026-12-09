@@ -16,6 +16,7 @@ import {
   Lock,
   Pencil,
   Plus,
+  RotateCcw,
   Save,
   Settings2,
   Sparkles,
@@ -75,6 +76,10 @@ import { QuickAddVocabDraft, QuickAddVocabModal } from '../vocab/QuickAddVocabMo
 import { LucianBreadcrumb } from '../ui/lucian';
 import { collectBookBase64Images } from '../../utils/readingBase64MediaOptimizer';
 import {
+  auditBookSectionsForRollback,
+  selectSafeRollbackSectionIds,
+} from '../../utils/readingSafeRollback';
+import {
   TeacherReadingGradingModal,
   getReadingGradeDraftKey,
 } from './reading/TeacherReadingGradingModal';
@@ -100,6 +105,12 @@ const ReadingBookInsightsModal = React.lazy(() =>
 const ReadingAiExtractActivitiesModal = React.lazy(() =>
   import('./reading/ReadingAiExtractActivitiesModal').then((m) => ({
     default: m.ReadingAiExtractActivitiesModal,
+  }))
+);
+
+const ReadingSafeRollbackModal = React.lazy(() =>
+  import('./reading/ReadingSafeRollbackModal').then((m) => ({
+    default: m.ReadingSafeRollbackModal,
   }))
 );
 
@@ -218,6 +229,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
   const [audioManagerOpen, setAudioManagerOpen] = useState(false);
   const [mediaOptimizerOpen, setMediaOptimizerOpen] = useState(false);
   const [aiExtractModalOpen, setAiExtractModalOpen] = useState(false);
+  const [rollbackModalOpen, setRollbackModalOpen] = useState(false);
   const [analyticsStudentTarget, setAnalyticsStudentTarget] = useState<{
     id: string;
     name: string;
@@ -315,6 +327,18 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
         : 0,
     [selectedBook, bookSections]
   );
+
+  const bookSafeRollbackCandidatesCount = useMemo(() => {
+    if (!selectedBook) return 0;
+    const bookSubs = submissions.filter((s) => s.book_id === selectedBook.id);
+    if (bookSubs.length === 0) return 0;
+    const audits = auditBookSectionsForRollback(
+      bookSections,
+      bookSubs,
+      workspace.students
+    );
+    return selectSafeRollbackSectionIds(audits, 'ellis_extras').length;
+  }, [selectedBook, bookSections, submissions, workspace.students]);
 
   useEffect(() => {
     if (bookSections.length === 0) {
@@ -872,7 +896,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
           <button
             type="button"
             onClick={() => {
-              setSmartImportInitMode(selectedBook ? 'append_book' : 'new_book');
+              setSmartImportInitMode('new_book');
               setSmartImportOpen(true);
             }}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-xs sm:text-sm font-semibold text-white shadow-2xs"
@@ -1015,6 +1039,25 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                     {bookBase64ImagesCount}
                   </span>
                 )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setRollbackModalOpen(true)}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-xs font-bold ${
+                  bookSafeRollbackCandidatesCount > 0
+                    ? 'bg-rose-50 hover:bg-rose-100 border-rose-300 text-rose-900'
+                    : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-700'
+                }`}
+                title="Kiểm tra & hoàn tác an toàn các chương vừa nhập nhầm (bảo vệ 100% bài làm học sinh)"
+              >
+                <RotateCcw className="w-3.5 h-3.5 text-rose-600" />
+                <span>Hoàn tác / Dọn chương nhầm</span>
+                {bookSafeRollbackCandidatesCount > 0 ? (
+                  <span className="ml-0.5 px-1.5 py-0.2 rounded-full bg-rose-600 text-white text-[10px] leading-tight">
+                    {bookSafeRollbackCandidatesCount}
+                  </span>
+                ) : null}
               </button>
 
               <button
@@ -2326,6 +2369,25 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
           </Suspense>
         );
       })() : null}
+
+      {rollbackModalOpen && selectedBook ? (
+        <Suspense fallback={null}>
+          <ReadingSafeRollbackModal
+            open={rollbackModalOpen}
+            onClose={() => setRollbackModalOpen(false)}
+            teacherId={teacherId}
+            book={selectedBook}
+            sections={bookSections}
+            submissions={submissions.filter((s) => s.book_id === selectedBook.id)}
+            students={workspace.students}
+            onNotify={onNotify}
+            onCompleted={async (nextBookId) => {
+              await onReloadWorkspace();
+              if (nextBookId) setSelectedBookId(nextBookId);
+            }}
+          />
+        </Suspense>
+      ) : null}
 
       <QuickAddVocabModal
         open={Boolean(quickVocabDraft)}

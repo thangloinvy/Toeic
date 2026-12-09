@@ -2648,6 +2648,120 @@ export function demoReorderReadingSections(
   saveDemoSnapshot(snap);
 }
 
+export function demoSafeDeleteReadingSections(
+  bookId: string,
+  candidateSectionIds: string[]
+): { deletedCount: number; skippedProtectedCount: number; remainingCount: number } {
+  const snap = loadDemoSnapshot();
+  const subs = snap.readingSubmissions ?? [];
+  const protectedIds = new Set(
+    subs.filter((s) => s.book_id === bookId).map((s) => s.section_id)
+  );
+  const candidateSet = new Set(candidateSectionIds);
+  const safeDeleteSet = new Set<string>();
+  let skippedProtectedCount = 0;
+
+  for (const id of candidateSet) {
+    if (protectedIds.has(id)) {
+      skippedProtectedCount += 1;
+    } else {
+      safeDeleteSet.add(id);
+    }
+  }
+
+  let deletedCount = 0;
+  const remainingSections = (snap.readingSections ?? [])
+    .filter((s) => {
+      if (s.book_id === bookId && safeDeleteSet.has(s.id)) {
+        deletedCount += 1;
+        return false;
+      }
+      return true;
+    })
+    .sort((a, b) => a.sort_order - b.sort_order);
+
+  let seq = 1;
+  snap.readingSections = remainingSections.map((s) =>
+    s.book_id === bookId ? { ...s, sort_order: seq++ } : s
+  );
+  snap.readingActivities = (snap.readingActivities ?? []).filter(
+    (a) => !safeDeleteSet.has(a.section_id)
+  );
+  saveDemoSnapshot(snap);
+
+  return {
+    deletedCount,
+    skippedProtectedCount,
+    remainingCount: (snap.readingSections ?? []).filter((s) => s.book_id === bookId)
+      .length,
+  };
+}
+
+export function demoSafeMoveReadingSectionsToNewBook(
+  sourceBookId: string,
+  candidateSectionIds: string[],
+  newBookTitle: string
+): { newBook: ReadingBookRecord; movedCount: number; skippedProtectedCount: number } {
+  const snap = loadDemoSnapshot();
+  const subs = snap.readingSubmissions ?? [];
+  const protectedIds = new Set(
+    subs.filter((s) => s.book_id === sourceBookId).map((s) => s.section_id)
+  );
+
+  const uniqueCandidates = Array.from(new Set(candidateSectionIds));
+  const safeSet = new Set<string>();
+  let skippedProtectedCount = 0;
+  for (const id of uniqueCandidates) {
+    if (protectedIds.has(id)) {
+      skippedProtectedCount += 1;
+    } else {
+      safeSet.add(id);
+    }
+  }
+
+  const targetSecs = (snap.readingSections ?? [])
+    .filter((s) => s.book_id === sourceBookId && safeSet.has(s.id))
+    .sort((a, b) => a.sort_order - b.sort_order);
+
+  if (targetSecs.length === 0) {
+    throw new Error('Không có mục nào chưa có bài làm để tách sang sách mới.');
+  }
+
+  const newBook: ReadingBookRecord = {
+    id: `rb-${Date.now().toString(36)}`,
+    title: newBookTitle.trim() || 'Sách tách từ bản nhập nhầm',
+    level: 'Graded Reader • A2 / B1',
+    description: null,
+    cover_url: null,
+    status: 'draft',
+    show_answers_after_submit: true,
+    assigned_student_ids: [],
+    created_at: new Date().toISOString(),
+  };
+
+  let movedOrder = 1;
+  let sourceOrder = 1;
+  snap.readingSections = (snap.readingSections ?? [])
+    .slice()
+    .sort((a, b) => a.sort_order - b.sort_order)
+    .map((sec) => {
+      if (sec.book_id !== sourceBookId) return sec;
+      if (safeSet.has(sec.id)) {
+        return { ...sec, book_id: newBook.id, sort_order: movedOrder++ };
+      }
+      return { ...sec, sort_order: sourceOrder++ };
+    });
+
+  snap.readingBooks = [...(snap.readingBooks ?? []), newBook];
+  saveDemoSnapshot(snap);
+
+  return {
+    newBook,
+    movedCount: targetSecs.length,
+    skippedProtectedCount,
+  };
+}
+
 export function demoUpsertReadingActivity(
   activity: Omit<ReadingActivityRecord, 'id'> & { id?: string }
 ): ReadingActivityRecord {
