@@ -2033,7 +2033,7 @@ function analyzePart2(
 
   // Ưu tiên 1 Nguyên nhân gốc (root_cause) mạnh nhất làm primary_tag ở vị trí đầu,
   // các thẻ còn lại xếp thuần theo confidence giảm dần để không bị root_cause thứ yếu (0.90) đẩy bay các bẫy chính (0.94–0.96).
-  const byConfidenceDesc = [...scored].sort((a, b) => b.confidence - a.confidence);
+  const byConfidenceDesc = scored.toSorted((a, b) => b.confidence - a.confidence);
   const topRoot = byConfidenceDesc.find(
     (s) => ERROR_TAXONOMY[s.tag]?.dimension === 'root_cause'
   );
@@ -2424,7 +2424,7 @@ function analyzePart34(
   }
 
   // Ưu tiên 1 Nguyên nhân gốc (root_cause) mạnh nhất làm primary_tag, giữ nguyên thứ tự confidence cho các bẫy thành phần
-  const byConfidenceDesc = [...scored].sort((a, b) => b.confidence - a.confidence);
+  const byConfidenceDesc = scored.toSorted((a, b) => b.confidence - a.confidence);
   const topRoot = byConfidenceDesc.find(
     (s) => ERROR_TAXONOMY[s.tag]?.dimension === 'root_cause'
   );

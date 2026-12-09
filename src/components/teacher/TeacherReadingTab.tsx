@@ -1065,7 +1065,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                         stuSubs.reduce((acc, s) => acc + (s.time_spent_seconds ?? 0), 0) / 60
                       )
                     );
-                    const latestSub = [...stuSubs].sort((a, b) =>
+                    const latestSub = stuSubs.toSorted((a, b) =>
                       b.updated_at.localeCompare(a.updated_at)
                     )[0];
                     const pct =

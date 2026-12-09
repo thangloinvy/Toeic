@@ -58,7 +58,7 @@ export const QuickAnswerKeyAuditModal: React.FC<QuickAnswerKeyAuditModalProps> =
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const sortedQuestions = useMemo(
-    () => [...questions].sort((a, b) => a.order_index - b.order_index),
+    () => questions.toSorted((a, b) => a.order_index - b.order_index),
     [questions]
   );
 

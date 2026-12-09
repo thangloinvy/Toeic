@@ -1589,14 +1589,21 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                 ) : null}
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  <label
+                    htmlFor="student-exam-pin"
+                    className="block text-xs font-semibold text-slate-700 mb-1.5"
+                  >
                     Nhập Mã PIN 4 số của em
                   </label>
                   <div className="relative">
                     <KeyRound className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                     <input
+                      id="student-exam-pin"
+                      name="pin"
                       type="password"
                       inputMode="numeric"
+                      autoComplete="current-password"
+                      enterKeyHint="done"
                       maxLength={8}
                       value={pin}
                       onChange={(e) => setPin(e.target.value)}

@@ -212,7 +212,7 @@ export const TargetedBoosterModal: React.FC<TargetedBoosterModalProps> = ({
 
   const sortedClinics = useMemo(() => {
     const tagLower = `${tagLabel} ${targetTag ?? ''}`.toLowerCase();
-    return [...structureClinics].sort((a, b) => {
+    return structureClinics.toSorted((a, b) => {
       const aHit =
         `${a.title} ${a.target_structure}`.toLowerCase().includes(tagLower) ? 1 : 0;
       const bHit =

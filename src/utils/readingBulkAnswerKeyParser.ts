@@ -597,7 +597,7 @@ function buildBlockFromBody(params: {
     );
 
     if (orderOrMatch === 'ordering') {
-      const sorted = [...numbered].sort(
+      const sorted = numbered.toSorted(
         (a, b) => Number(a.parsed.number) - Number(b.parsed.number)
       );
       const answerArr = sorted.map((it) => it.parsed.value.toLowerCase());
@@ -1139,7 +1139,7 @@ export function buildScaffoldForAnswerKeyBlock(
 
   // Gap-fill / Choose the correct words: sinh phiếu điền cụm từ (word_bank xếp alphabet chống lộ)
   const words = block.items.map((it) => String(it.value).trim()).filter(Boolean);
-  const sortedBank = [...words].sort((a, b) =>
+  const sortedBank = words.toSorted((a, b) =>
     a.toLowerCase().localeCompare(b.toLowerCase())
   );
   const payload: FillWordBankPayload = {

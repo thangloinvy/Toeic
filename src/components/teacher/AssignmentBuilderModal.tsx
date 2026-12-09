@@ -300,7 +300,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
       setPreReadSeconds(editingAssignment.pre_read_seconds ?? null);
       setListeningMaskMode(editingAssignment.listening_mask_mode ?? 'exam_standard');
       setAllowStudentToggleMask(editingAssignment.allow_student_toggle_mask ?? true);
-      const sorted = [...(initialQuestions ?? [])].sort(
+      const sorted = (initialQuestions ?? []).toSorted(
         (a, b) => a.order_index - b.order_index
       );
       setQuestions(

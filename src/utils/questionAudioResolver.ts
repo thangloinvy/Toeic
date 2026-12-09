@@ -197,7 +197,7 @@ export function buildWorkspaceQuestionLookup(
   const byTestCode = new Map<string, QuestionRecord[]>();
   const bySourceNorm = new Map<string, QuestionRecord[]>();
 
-  const sorted = [...questions].sort(
+  const sorted = questions.toSorted(
     (a, b) => scoreQuestionRichness(b) - scoreQuestionRichness(a)
   );
 

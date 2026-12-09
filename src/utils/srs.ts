@@ -38,7 +38,7 @@ export function buildOralQuizDeck(cards: VocabCardRecord[], maxCount = 8): Vocab
   const today = getTodayDateString();
 
   const sortByDue = (arr: VocabCardRecord[]) =>
-    [...arr].sort((a, b) => {
+    arr.toSorted((a, b) => {
       const aDue = a.next_review_at.slice(0, 10) <= today ? 0 : 1;
       const bDue = b.next_review_at.slice(0, 10) <= today ? 0 : 1;
       if (aDue !== bDue) return aDue - bDue;

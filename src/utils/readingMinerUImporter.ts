@@ -1323,7 +1323,7 @@ export async function loadMinerUFiles(files: File[]): Promise<{
     // Ưu tiên full.md hoặc file .md dung lượng lớn nhất
     const primaryMd =
       mdEntries.find((e) => /^full\.md$/i.test(e.name)) ??
-      [...mdEntries].sort((a, b) => b.bytes.length - a.bytes.length)[0];
+      mdEntries.toSorted((a, b) => b.bytes.length - a.bytes.length)[0];
 
     const imageEntries = entries.filter((e) =>
       /\.(png|jpe?g|webp|gif|bmp|svg)$/i.test(e.name)

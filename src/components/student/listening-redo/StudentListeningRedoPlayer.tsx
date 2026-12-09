@@ -923,6 +923,9 @@ export const StudentListeningRedoPlayer: React.FC<
                       togglePlayAudio();
                     } else if (e.key === 'Enter' && !e.shiftKey) {
                       e.preventDefault();
+                      if (e.nativeEvent.isComposing || e.keyCode === 229) {
+                        return;
+                      }
                       handleCheckStep1();
                     }
                   }}

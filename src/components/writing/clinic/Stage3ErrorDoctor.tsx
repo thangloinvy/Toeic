@@ -553,6 +553,9 @@ export const Stage3ErrorDoctor: React.FC<Stage3ErrorDoctorProps> = ({
                             onKeyDown={(e) => {
                               if (e.key === 'Enter' && typed.trim()) {
                                 e.preventDefault();
+                                if (e.nativeEvent.isComposing || e.keyCode === 229) {
+                                  return;
+                                }
                                 handleSubmitSpotAndFix(currentItem);
                               }
                             }}

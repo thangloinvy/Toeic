@@ -268,7 +268,13 @@ export const TeacherSidebar: React.FC<TeacherSidebarProps> = ({
               onChange={(e) => setBrandDraft(e.target.value)}
               onBlur={commitBrandName}
               onKeyDown={(e) => {
-                if (e.key === 'Enter') commitBrandName();
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  if (e.nativeEvent.isComposing || e.keyCode === 229) {
+                    return;
+                  }
+                  commitBrandName();
+                }
                 if (e.key === 'Escape') {
                   setBrandDraft(brandName);
                   setEditingBrand(false);

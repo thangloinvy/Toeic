@@ -185,7 +185,7 @@ export function auditReadingSubmissionPendingParts(
   const answers = (sub.answers ?? {}) as Record<string, unknown>;
   const notes = (sub.teacher_item_notes ?? {}) as ReadingTeacherItemNotesMap;
 
-  const sortedActs = [...sectionActivities].sort(
+  const sortedActs = sectionActivities.toSorted(
     (a, b) => a.sort_order - b.sort_order
   );
   const actById = new Map(sortedActs.map((a) => [a.id, a]));

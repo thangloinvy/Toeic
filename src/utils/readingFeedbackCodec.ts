@@ -259,7 +259,7 @@ export function buildStructuredZaloReport(params: {
     lines.push(`• Trạng thái: ✅ Thầy/cô đã chấm và gửi nhận xét chi tiết`);
   }
 
-  const orderedActs = [...params.activities].sort((a, b) => a.sort_order - b.sort_order);
+  const orderedActs = params.activities.toSorted((a, b) => a.sort_order - b.sort_order);
 
   for (let idx = 0; idx < orderedActs.length; idx++) {
     const act = orderedActs[idx];

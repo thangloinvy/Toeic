@@ -1251,7 +1251,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     const cards = hubData?.vocab_cards ?? [];
     if (cards.length === 0) return [];
     const now = Date.now();
-    const sorted = [...cards].sort((a, b) => {
+    const sorted = cards.toSorted((a, b) => {
       const aDue = new Date(a.next_review_at).getTime() <= now ? 0 : 1;
       const bDue = new Date(b.next_review_at).getTime() <= now ? 0 : 1;
       return aDue - bDue;
@@ -1788,14 +1788,21 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                 ) : null}
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                  <label
+                    htmlFor="student-hub-pin"
+                    className="block text-xs font-bold text-slate-700 mb-1.5"
+                  >
                     Mã PIN học sinh
                   </label>
                   <div className="relative">
                     <KeyRound className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                     <input
+                      id="student-hub-pin"
+                      name="pin"
                       type="password"
                       inputMode="numeric"
+                      autoComplete="current-password"
+                      enterKeyHint="done"
                       maxLength={8}
                       value={pinInput}
                       onChange={(e) => setPinInput(e.target.value)}

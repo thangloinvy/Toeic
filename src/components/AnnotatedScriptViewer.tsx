@@ -57,7 +57,7 @@ function renderHighlightedText(
     wrong_speaker: 2,
     answer: 1,
   };
-  const sorted = [...validSpans].sort(
+  const sorted = validSpans.toSorted(
     (a, b) =>
       priority[b.kind] - priority[a.kind] || b.quote.length - a.quote.length
   );

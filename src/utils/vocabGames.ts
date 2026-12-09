@@ -153,7 +153,7 @@ export function generateWordSearchPuzzle(
   const size = maxWordLen <= 9 ? 10 : Math.max(12, maxWordLen);
 
   // Sắp xếp từ dài đặt trước để tỷ lệ đặt thành công cao nhất
-  const sortedToPlace = [...picked].sort((a, b) => b.gridWord.length - a.gridWord.length);
+  const sortedToPlace = picked.toSorted((a, b) => b.gridWord.length - a.gridWord.length);
   const dirs = difficulty === 'easy' ? EASY_DIRS : HARD_DIRS;
 
   const grid: string[][] = Array.from({ length: size }, () =>

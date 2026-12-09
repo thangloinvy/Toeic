@@ -371,7 +371,7 @@ export const speakingService = {
           : {}),
     };
 
-    const sortedNotes = [...params.timestampNotes].sort(
+    const sortedNotes = params.timestampNotes.toSorted(
       (a, b) => a.second_mark - b.second_mark
     );
 

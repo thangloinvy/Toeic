@@ -271,7 +271,7 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
   }, [overflowMenuOpen]);
 
   const orderedActivities = useMemo(
-    () => [...activities].sort((a, b) => a.sort_order - b.sort_order),
+    () => activities.toSorted((a, b) => a.sort_order - b.sort_order),
     [activities]
   );
 

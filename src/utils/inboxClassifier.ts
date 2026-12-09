@@ -864,7 +864,7 @@ export function buildUnifiedInboxItems(
 }
 
 export function sortInboxItems(items: readonly UnifiedInboxItem[]): UnifiedInboxItem[] {
-  return [...items].sort((a, b) => {
+  return items.toSorted((a, b) => {
     const pa = REVIEW_STATE_PRIORITY[a.reviewState];
     const pb = REVIEW_STATE_PRIORITY[b.reviewState];
     if (pa !== pb) return pa - pb;

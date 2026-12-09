@@ -144,7 +144,7 @@ export const TimestampedAudioReviewer: React.FC<TimestampedAudioReviewerProps> =
   };
 
   const sortedNotes = useMemo(
-    () => [...timestampNotes].sort((a, b) => a.second_mark - b.second_mark),
+    () => timestampNotes.toSorted((a, b) => a.second_mark - b.second_mark),
     [timestampNotes]
   );
 

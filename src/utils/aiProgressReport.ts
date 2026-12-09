@@ -355,7 +355,7 @@ export function buildStudentProgressReport(
     const prev = lastAnswerByQ.get(r.question.id);
     if (!prev || r.submittedAt > prev.submittedAt) lastAnswerByQ.set(r.question.id, r);
   }
-  const sortedForSample = [...activeErrors].sort(
+  const sortedForSample = activeErrors.toSorted(
     (a, b) =>
       Number(b.tag_verified) - Number(a.tag_verified) ||
       (b.wrong_count ?? 1) - (a.wrong_count ?? 1) ||

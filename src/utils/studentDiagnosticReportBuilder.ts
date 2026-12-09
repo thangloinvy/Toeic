@@ -667,8 +667,8 @@ export function buildStudentFiveLayerDiagnosticReport(
     .sort((a, b) => b.questionCount - a.questionCount || b.totalWrongAttempts - a.totalWrongAttempts);
 
   const questionDetails: QuestionErrorDetailRow[] = includeQuestionDetails
-    ? [...scopedErrors]
-        .sort((a, b) => a.part - b.part || (b.wrong_count ?? 1) - (a.wrong_count ?? 1))
+    ? scopedErrors
+        .toSorted((a, b) => a.part - b.part || (b.wrong_count ?? 1) - (a.wrong_count ?? 1))
         .map((eb) => {
           const linkedQ = eb.question_id ? questionById.get(eb.question_id) : undefined;
           const part = (linkedQ?.part ?? eb.part) as ToeicPart;

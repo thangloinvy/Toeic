@@ -669,7 +669,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
   }, [scopedStudents, scopedErrorBank]);
 
   const sortedScopedStudents = useMemo(() => {
-    return [...scopedStudents].sort((a, b) => {
+    return scopedStudents.toSorted((a, b) => {
       const ca = studentCountsMap.get(a.id)?.active ?? 0;
       const cb = studentCountsMap.get(b.id)?.active ?? 0;
       if (cb !== ca) return cb - ca;
@@ -757,7 +757,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
       in_transfer: 3,
       mastered: 4,
     };
-    return [...tagMasteries].sort(
+    return tagMasteries.toSorted(
       (a, b) =>
         rankOrder[a.status] - rankOrder[b.status] ||
         b.unseen_wrong_count - a.unseen_wrong_count

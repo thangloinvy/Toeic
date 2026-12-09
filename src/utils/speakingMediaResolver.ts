@@ -222,7 +222,7 @@ export function buildSpeakingZaloFeedbackMessage(params: {
     if (bits.length > 0) lines.push(`⭐ Đánh giá: ${bits.join(' | ')}`);
   }
 
-  const sortedNotes = [...params.timestampNotes].sort(
+  const sortedNotes = params.timestampNotes.toSorted(
     (a, b) => a.second_mark - b.second_mark
   );
   if (sortedNotes.length > 0) {

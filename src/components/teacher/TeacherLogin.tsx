@@ -110,9 +110,17 @@ export const TeacherLogin: React.FC<TeacherLoginProps> = ({
           <form onSubmit={handleSubmit} className="space-y-3.5">
             {mode === 'signup' ? (
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">Họ và tên</label>
+                <label
+                  htmlFor="teacher-full-name"
+                  className="block text-xs font-medium text-slate-700 mb-1"
+                >
+                  Họ và tên
+                </label>
                 <input
+                  id="teacher-full-name"
+                  name="fullName"
                   type="text"
+                  autoComplete="name"
                   required
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
@@ -123,11 +131,20 @@ export const TeacherLogin: React.FC<TeacherLoginProps> = ({
             ) : null}
 
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">Email</label>
+              <label
+                htmlFor="teacher-email"
+                className="block text-xs font-medium text-slate-700 mb-1"
+              >
+                Email
+              </label>
               <div className="relative">
                 <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
+                  id="teacher-email"
+                  name="email"
                   type="email"
+                  autoComplete={mode === 'login' ? 'username' : 'email'}
+                  spellCheck={false}
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
@@ -137,11 +154,19 @@ export const TeacherLogin: React.FC<TeacherLoginProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">Mật khẩu</label>
+              <label
+                htmlFor="teacher-password"
+                className="block text-xs font-medium text-slate-700 mb-1"
+              >
+                Mật khẩu
+              </label>
               <div className="relative">
                 <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
+                  id="teacher-password"
+                  name="password"
                   type="password"
+                  autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}

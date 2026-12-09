@@ -26,8 +26,8 @@ export const SpeedReadingProgressChart: React.FC<SpeedReadingProgressChartProps>
   subtitle = 'Theo dõi đồng thời tốc độ đọc thực tế (WPM) và độ hiểu ý chính (mốc xanh >= 70%)',
 }) => {
   const chartData = useMemo(() => {
-    return [...attempts]
-      .sort((a, b) => a.created_at.localeCompare(b.created_at))
+    return attempts
+      .toSorted((a, b) => a.created_at.localeCompare(b.created_at))
       .map((a, idx) => ({
         index: idx + 1,
         label: `#${idx + 1} (${formatDateVi(a.created_at).slice(0, 5)})`,

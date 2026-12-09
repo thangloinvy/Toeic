@@ -126,7 +126,7 @@ export function analyzeSubmission(
     }
   }
 
-  const orderedQuestions = [...questions].sort((a, b) => a.order_index - b.order_index);
+  const orderedQuestions = questions.toSorted((a, b) => a.order_index - b.order_index);
   const rows: AnalyzedAnswerRow[] = [];
 
   for (const q of orderedQuestions) {

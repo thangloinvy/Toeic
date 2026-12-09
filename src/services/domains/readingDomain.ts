@@ -114,7 +114,7 @@ export const readingDomain = {
         res.status === 'fulfilled' && !res.value.error && res.value.data
           ? (res.value.data as unknown as StudentReadingBookDetailPayload)
           : null;
-      const sortedSecs = [...(detail?.sections ?? [])].sort(
+      const sortedSecs = (detail?.sections ?? []).toSorted(
         (a, c) => a.sort_order - c.sort_order
       );
       const bookSubs = Array.isArray(detail?.submissions) ? detail.submissions : [];
@@ -157,8 +157,7 @@ export const readingDomain = {
       const latestNote =
         redoSubs.find((rs) => rs.teacher_feedback?.trim())?.teacher_feedback ??
         bookSubs
-          .slice()
-          .sort((a, c) =>
+          .toSorted((a, c) =>
             (c.reviewed_at || c.updated_at).localeCompare(a.reviewed_at || a.updated_at)
           )
           .map((sub) =>

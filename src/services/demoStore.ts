@@ -1559,8 +1559,7 @@ export function demoGetStudentReadingBooks(pin: string): StudentReadingBookSumma
     const latestAnyNote =
       latestRedoNote ||
       bSubs
-        .slice()
-        .sort((a, b) =>
+        .toSorted((a, b) =>
           (b.reviewed_at || b.updated_at).localeCompare(a.reviewed_at || a.updated_at)
         )
         .map((sub) =>
