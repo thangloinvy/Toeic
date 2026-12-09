@@ -8,7 +8,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "db:start": "npx --yes supabase start --exclude studio,mailpit,logflare,vector,imgproxy,edge-runtime",
+    "db:start": "npx --yes supabase start --exclude gotrue,realtime,storage-api,imgproxy,kong,mailpit,postgrest,studio,edge-runtime,logflare,vector,supavisor",
     "db:stop": "npx --yes supabase stop --no-backup",
     "db:reset": "npx --yes supabase db reset",
     "db:types": "node scripts/gen-db-types.mjs",

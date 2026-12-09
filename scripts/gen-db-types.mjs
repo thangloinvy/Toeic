@@ -22,16 +22,18 @@ function readExistingOutput() {
 }
 
 function runSupabaseGenTypes() {
-  const res = spawnSync(
-    'npx',
-    ['--yes', 'supabase', 'gen', 'types', 'typescript', '--local', '--schema', 'public'],
-    {
-      cwd: ROOT_DIR,
-      encoding: 'utf8',
-      env: process.env,
-      maxBuffer: 16 * 1024 * 1024,
-    }
-  );
+  const spawnArgs = ['gen', 'types', 'typescript', '--local', '--schema', 'public'];
+  const spawnOptions = {
+    cwd: ROOT_DIR,
+    encoding: 'utf8',
+    env: process.env,
+    maxBuffer: 16 * 1024 * 1024,
+  };
+
+  let res = spawnSync('supabase', spawnArgs, spawnOptions);
+  if (res.error && res.error.code === 'ENOENT') {
+    res = spawnSync('npx', ['--yes', 'supabase', ...spawnArgs], spawnOptions);
+  }
 
   if (res.error) {
     return {

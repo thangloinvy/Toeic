@@ -68,13 +68,17 @@ jobs:
           if [ "$TARGET" = "ai-coach" ] || [ "$TARGET" = "all" ]; then
             echo "Deploying ai-coach..."
             supabase functions deploy ai-coach \
-              --project-ref "$SUPABASE_PROJECT_REF" \
-              --no-verify-jwt
+              --remote="$SUPABASE_PROJECT_REF" \
+              --no-verify-jwt \
+              --use-api \
+              --yes
           fi
 
           if [ "$TARGET" = "resolve-media-url" ] || [ "$TARGET" = "all" ]; then
             echo "Deploying resolve-media-url..."
             supabase functions deploy resolve-media-url \
-              --project-ref "$SUPABASE_PROJECT_REF" \
-              --no-verify-jwt
+              --remote="$SUPABASE_PROJECT_REF" \
+              --no-verify-jwt \
+              --use-api \
+              --yes
           fi

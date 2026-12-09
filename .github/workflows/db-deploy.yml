@@ -42,7 +42,7 @@ jobs:
 
       - name: Verify clean migration boot on local Postgres 17
         run: |
-          supabase start --exclude studio,mailpit,logflare,vector,imgproxy,edge-runtime
+          supabase start --exclude gotrue,realtime,storage-api,imgproxy,kong,mailpit,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
           supabase stop --no-backup
 
   deploy-production-db:
