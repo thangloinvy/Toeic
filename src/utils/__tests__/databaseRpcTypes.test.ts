@@ -81,11 +81,11 @@ function extractDeclaredGeneratedFunctions(tsContent: string): Set<string> {
   assert.ok(dbMatch?.index !== undefined, 'database.generated.ts must declare type Database = { ... }');
   const dbBlock = extractBalancedBlock(tsContent, dbMatch.index + dbMatch[0].length - 1);
 
-  const pubMatch = dbBlock.match(/\bpublic\s*:\s*\{/);
+  const pubMatch = dbBlock.match(/(?:^|[\s{;,])(?:"public"|'public'|public)\s*:\s*\{/);
   assert.ok(pubMatch?.index !== undefined, 'database.generated.ts Database must declare public: { ... }');
   const pubBlock = extractBalancedBlock(dbBlock, pubMatch.index + pubMatch[0].length - 1);
 
-  const fnSectionMatch = pubBlock.match(/\bFunctions\s*:\s*\{/);
+  const fnSectionMatch = pubBlock.match(/(?:^|[\s{;,])(?:"Functions"|'Functions'|Functions)\s*:\s*\{/);
   assert.ok(fnSectionMatch?.index !== undefined, 'database.generated.ts public schema must declare Functions: { ... }');
   const functionsBody = extractBalancedBlock(
     pubBlock,
@@ -113,7 +113,7 @@ function extractDeclaredGeneratedFunctions(tsContent: string): Set<string> {
       skeleton += ' ';
     } else if (ch === '}' || ch === ']' || ch === ')') {
       depth = Math.max(0, depth - 1);
-      skeleton += ' ';
+      skeleton += depth === 0 ? '\n' : ' ';
     } else if (depth === 0) {
       skeleton += ch;
     }
@@ -246,6 +246,35 @@ assert.deepEqual(
   [...syntheticFns].sort(),
   ['overloaded_array_fn', 'overloaded_union_fn', 'single_sig_fn'],
   'AST extractor must handle single-signature, union-overloaded, and array-overloaded RPCs'
+);
+
+const syntheticCli350Sample = `
+export type Database = {
+  __InternalSupabase: {
+    PostgrestVersion: "14.1"
+  }
+  "public": {
+    Tables: {}
+    Views: {
+      [_ in never]: never
+    }
+    Functions: {
+      "fn_a":
+{ Args: { p_id: string }; Returns: boolean },
+      "fn_b":
+{ Args: { p_pin: string }; Returns: Json } | { Args: { p_pin: string; p_id: string }; Returns: Json }
+    }
+    Enums: {
+      [_ in never]: never
+    }
+  }
+}
+`;
+const syntheticCli350Fns = extractDeclaredGeneratedFunctions(syntheticCli350Sample);
+assert.deepEqual(
+  [...syntheticCli350Fns].sort(),
+  ['fn_a', 'fn_b'],
+  'Balanced-brace extractor must handle quoted "public" and "fn_name" keys emitted by Supabase CLI v3.5.0'
 );
 
 const generatedContent = fs.readFileSync(GENERATED_TYPES_PATH, 'utf8');

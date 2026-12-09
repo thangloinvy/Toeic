@@ -36,6 +36,7 @@ if (testFiles.length === 0) {
 
 let passed = 0;
 let failed = 0;
+const failedFiles = [];
 const suiteStart = Date.now();
 
 console.log(`Running ${testFiles.length} test suites via jiti...\n`);
@@ -53,6 +54,7 @@ for (const file of testFiles) {
 
   if (res.error || res.signal || res.status !== 0) {
     failed += 1;
+    failedFiles.push(relPath);
     const reason = res.error
       ? res.error.message
       : res.signal
@@ -69,6 +71,6 @@ const totalMs = Date.now() - suiteStart;
 console.log(`==================================================`);
 console.log(`Passed ${passed}/${testFiles.length} test suites in ${totalMs}ms`);
 if (failed > 0) {
-  console.error(`Failed ${failed} test suite(s).`);
+  console.error(`Failed ${failed} test suite(s): ${failedFiles.join(', ')}`);
   process.exit(1);
 }
