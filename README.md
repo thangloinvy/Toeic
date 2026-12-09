@@ -13,8 +13,8 @@ Trước khi sửa bất kỳ file nào trong repository, đọc kỹ 2 rule ki�
 ### 5 Bất biến Kỹ thuật Không được Phá vỡ
 1. **Dual-Mode ("Thin Demo Adapter"):** `isLiveSupabaseMode()` tại `src/services/supabaseClient.ts` là nguồn sự thật duy nhất quyết định nhánh **Live Supabase** hay **Demo Sandbox**. Mọi hàm service mới trong `src/services/domains/*` hoặc `src/services/modules/*` bắt buộc phải có chữ ký TypeScript đồng bộ 100% và fallback trả về dữ liệu mock/in-memory tối thiểu tại `src/services/demoStore.ts` (không nhân bản thuật toán phức tạp sang `demoStore.ts`).
 2. **QA bằng Tài khoản Học sinh Test (`is_test_student`):** Chế độ `?mode=preview` / `isPreviewMode` và các Preview RPC cũ đã bị gỡ bỏ hoàn toàn ở Migration `025`. Mọi kiểm thử luồng học sinh từ phía giáo viên phải chạy qua tài khoản `is_test_student = true` (reset sạch dữ liệu qua RPC `reset_test_student_data` mà giữ nguyên PIN và session).
-3. **Mốc SQL Migration & Chuẩn Idempotent:** Migration mới nhất hiện tại là `032_reading_wpm_submit_rpc.sql`. Mọi file migration mới bắt buộc đánh số từ **`033_<ten_mo_ta>.sql`**, không sửa ngược file lịch sử, phải chạy lại an toàn nhiều lần (`IF NOT EXISTS`, `CREATE OR REPLACE`), quét `pg_proc` (`nspname = 'public'`) để drop các overload RPC cũ trước khi đổi chữ ký (tránh lỗi `PGRST203`), và kết thúc bằng `NOTIFY pgrst, 'reload schema';`.
-4. **TypeScript Nghiêm ngặt:** Dự án bật `strict: true`, `noUnusedLocals`, `noUnusedParameters` (`typescript` 7.x).
+3. **Mốc SQL Migration & Database-as-Code:** Mốc hiện tại là `000_base_schema.sql` .. `032_reading_wpm_submit_rpc.sql`. Mọi file migration mới bắt buộc đánh số từ **`033_<ten_mo_ta>.sql`**, tuyệt đối **không chạy SQL bằng tay trên trình duyệt cho production** (mọi thay đổi đi qua `supabase start` Docker cục bộ → `npm run db:types` → GitHub Actions `supabase db push`), quét `pg_proc` (`nspname = 'public'`) để drop overload RPC cũ trước khi đổi chữ ký (tránh lỗi `PGRST203`), và kết thúc bằng `NOTIFY pgrst, 'reload schema';`.
+4. **TypeScript Nghiêm ngặt & Strict RPC Typing:** Dự án bật `strict: true`, `noUnusedLocals`, `noUnusedParameters` (`typescript` 7.x). `src/services/supabaseClient.ts` gắn generic `TypedSupabaseDatabase` (`src/types/supabaseDatabase.ts`) sinh từ `src/types/database.generated.ts`, kiểm tra chặt 100% tên hàm, tham số đầu vào và kiểu trả về của mọi lệnh `.rpc(...)` ngay lúc code.
 5. **Cổng Kiểm tra Bắt buộc (Exit Code `0`):** Mọi thay đổi mã nguồn phải vượt qua cả 3 lệnh: `npm test`, `npm run typecheck`, và `npm run build` (sau đó commit & push lên nhánh hiện tại trừ khi được yêu cầu giữ local).
 
 ---
@@ -77,7 +77,7 @@ flowchart LR
   - `dataService.ts`: Facade tương thích ngược re-export 10 domain modules trong `src/services/domains/`: `sharedRpcHelpers.ts`, `studentAuthDomain.ts`, `examDomain.ts`, `questionMaintenanceDomain.ts`, `errorBankDomain.ts`, `vocabSrsDomain.ts`, `vocabLibraryDomain.ts`, `readingDomain.ts`, `readingImportHelper.ts`, `analyticsDomain.ts`.
   - `src/services/modules/`: 11 module chuyên biệt (`classTrackService.ts`, `errorRedoService.ts`, `feedbackReceiptService.ts`, `inboxReviewService.ts`, `issueReportService.ts`, `listeningRedoService.ts`, `speakingService.ts`, `speedReadingService.ts`, `structureClinicService.ts`, `teacherAuthGuard.ts`, `writingService.ts`).
   - `audioUrlService.ts` (giải quyết media/audio URL), `demoStore.ts` (Thin Demo Adapter).
-- **`src/types/`**: Định nghĩa kiểu dữ liệu miền (`index.ts`, `reading.ts`, `classTrack.ts`, `examFormats.ts`, `errorRedo.ts`, `listeningRedo.ts`, `feedbackReceipt.ts`, `issueReport.ts`, `speaking.ts`, `speedReading.ts`, `structureClinic.ts`, `writing.ts`).
+- **`src/types/`**: Định nghĩa kiểu dữ liệu miền (`index.ts`, `reading.ts`, `classTrack.ts`, `examFormats.ts`, `errorRedo.ts`, `listeningRedo.ts`, `feedbackReceipt.ts`, `issueReport.ts`, `speaking.ts`, `speedReading.ts`, `structureClinic.ts`, `writing.ts`) và kiểu Schema/RPC sinh tự động từ Postgres (`database.generated.ts`, `supabaseDatabase.ts`).
 - **`src/utils/`**: Chứa các engine/parser thuần (nhiều module được kiểm thử trực tiếp trong `src/utils/__tests__/`), nổi bật: `examDraftStore.ts`, `examScoringEngine.ts`, `audioPrefetchQueue.ts`, `transferMasteryEngine.ts`, `lessonAgendaBuilder.ts`, `twinQuestionGenerator.ts`, `dailySessionPlanner.ts`, `studentDiagnosticReportBuilder.ts`, `weeklyShareCardBuilder.ts`, `weeklyShareCardCanvas.ts`, `readingMinerUImporter.ts`, `readingBulkParser.ts`, `readingBulkAnswerKeyParser.ts`, `multiSelectRemediationEngine.ts`, `readingWpmHelper.ts`, `zipReader.ts`, `pwaSwPolicy.ts`.
 
 ---
@@ -131,23 +131,33 @@ Chi tiết xem tại `.agents/rules/02-supabase-security-and-migrations.md`; tó
 
 ---
 
-## 6. Cơ sở dữ liệu & Thứ tự SQL Migrations (`supabase/`)
+## 6. Quy trình Database-as-Code, CI/CD & SQL Migrations (`supabase/`, `.github/workflows/`)
 
-Khi khởi tạo hoặc đồng bộ CSDL mới trên Supabase SQL Editor, chạy tuần tự:
-1. `supabase/schema.sql` (schema nền tảng + bảng & RPC cơ sở)
-2. Toàn bộ các migration trong `supabase/migrations/` theo đúng số thứ tự **`001` → `032`**:
-   - `001` ➔ `021`: Multi-class/multi-track, Speed Reading Lab, IELTS/THPTQG engine, Writing Studio, Speaking Hub, Structure Clinic, cô lập Error Bank, Issue Reports, Listening Redo, Inbox tracking, Answer Key regrade, Milestone tracker, Targeted Error Redo, Feedback Receipts, Closed-loop Error Sync, Transfer Mastery (`021`).
-   - `022` ➔ `024`: Bảo mật RLS 3 giai đoạn (`student_sessions` + `x-student-token`, khóa bảng theo `current_student_id()`, ẩn PIN & đáp án gốc khỏi `anon`, chấm điểm server-side).
-   - `025_drop_teacher_preview_rpcs.sql`: Gỡ bỏ hoàn toàn 7 Preview RPC và chế độ `?mode=preview`.
-   - `026_test_student_management_and_reset.sql`: Hoàn thiện quản lý & reset an toàn Tài khoản Học sinh Test (`is_test_student`).
-   - `027_pin_rate_limit_and_cloud_pedagogy_sync.sql`: Chống Brute-Force PIN (`public.pin_auth_rate_limits`), đồng bộ Cloud `public.error_interventions`, `public.teacher_pedagogy_settings`, và telemetry SRS 2 chiều (`EN→VI` / `VI→EN`).
-   - `028_idempotent_exam_submission.sql`: Bổ sung `submissions.client_attempt_id` + partial unique index + RPC `submit_student_exam` idempotent chống nộp trùng bài.
-   - `029_reading_bulk_answer_key_and_manual_grading.sql`: Luồng chấm điểm kép Extensive Reading (auto + `manual` tự luận `pending_review`), ẩn `possible_answers`/`teacher_reference` trong `get_reading_book_detail`, bổ sung RPC `teacher_bulk_apply_reading_answer_key` và `teacher_grade_reading_submission`.
-   - `030_reading_multiselect_remediation_masking.sql`: Ẩn server-side các trường remediation (`correction`, `evidence`, `keywords`) của câu chọn nhiều đáp án trong `get_reading_book_detail` trước khi nộp.
-   - `031_reading_mineru_content_wpm_and_storage.sql`: Bổ sung `content_markdown` & `word_count` cho `reading_sections`, cột WPM cho `reading_submissions`, cấu hình Storage bucket `reading-media` + RLS policy, và cập nhật `get_reading_book_detail`.
-   - `032_reading_wpm_submit_rpc.sql`: Mở rộng `save_student_reading_section` để nhận và lưu `reading_duration_seconds` + `reading_wpm`.
+**Nguyên tắc cốt lõi:** Không chạy SQL bằng tay trên trình duyệt (Supabase SQL Editor) cho môi trường production. Toàn bộ vòng đời CSDL đi qua Supabase CLI + Docker cục bộ + GitHub Actions:
 
-> **Lưu ý cho Agent:** Khi cần thêm migration mới, tạo file bắt đầu từ **`supabase/migrations/033_<ten_mo_ta>.sql`**.
+1. **Phát triển & Sinh Type cục bộ (`supabase/config.toml` + Docker):**
+   - `npm run db:start` chạy `supabase start` (Postgres 17), tự động nạp `000_base_schema.sql` ➔ `032_reading_wpm_submit_rpc.sql`.
+   - `npm run db:reset` chạy lại toàn bộ migration từ đầu để kiểm tra tính idempotent.
+   - `npm run db:types` chạy `supabase gen types typescript --local --schema public > src/types/database.generated.ts` (qua `scripts/gen-db-types.mjs`), từ đó `src/types/supabaseDatabase.ts` ép kiểu chặt cho `getSupabaseClient()`. Mọi `.rpc(...)` sai tên hàm, sai/thiếu tham số hoặc sai kiểu trả về sẽ báo lỗi ngay ở `npm run typecheck`.
+2. **GitHub Actions CI/CD (`.github/workflows/`):**
+   - [ci-verify.yml](.github/workflows/ci-verify.yml): Tự động chạy trên PR & `push` lên `main` — bật Docker `supabase start`, chạy `npm run db:types` kiểm tra schema drift, sau đó chạy `npm run typecheck`, `npm test` và `npm run build`.
+   - [db-deploy.yml](.github/workflows/db-deploy.yml): Khi có thay đổi ở `supabase/migrations/**` được merge vào `main`, workflow kiểm tra khởi tạo sạch trên Docker cục bộ trước, rồi tự động chạy `supabase db push --remote="$SUPABASE_PROJECT_REF" --password="$SUPABASE_DB_PASSWORD" --yes`. Hỗ trợ kích hoạt tay với `dry_run` hoặc `repair_baseline` (dùng 1 lần đầu để đánh dấu lịch sử `000..032` trên DB production đã tạo trước đó).
+   - **GitHub Secrets bắt buộc** (*Settings → Secrets and variables → Actions*): `SUPABASE_ACCESS_TOKEN`, `SUPABASE_PROJECT_REF` (ví dụ `lfldozgfbjmkzpejhhdx`), `SUPABASE_DB_PASSWORD`.
+
+### Danh mục SQL Migrations (`supabase/migrations/000` → `032`)
+- `000_base_schema.sql`: Bản đóng gói nguyên trạng từ `supabase/schema.sql` để `supabase start` / `db reset` dựng được toàn bộ CSDL từ con số 0.
+- `001` ➔ `021`: Multi-class/multi-track, Speed Reading Lab, IELTS/THPTQG engine, Writing Studio, Speaking Hub, Structure Clinic, cô lập Error Bank, Issue Reports, Listening Redo, Inbox tracking, Answer Key regrade, Milestone tracker, Targeted Error Redo, Feedback Receipts, Closed-loop Error Sync, Transfer Mastery (`021`).
+- `022` ➔ `024`: Bảo mật RLS 3 giai đoạn (`student_sessions` + `x-student-token`, khóa bảng theo `current_student_id()`, ẩn PIN & đáp án gốc khỏi `anon`, chấm điểm server-side).
+- `025_drop_teacher_preview_rpcs.sql`: Gỡ bỏ hoàn toàn 7 Preview RPC và chế độ `?mode=preview`.
+- `026_test_student_management_and_reset.sql`: Hoàn thiện quản lý & reset an toàn Tài khoản Học sinh Test (`is_test_student`).
+- `027_pin_rate_limit_and_cloud_pedagogy_sync.sql`: Chống Brute-Force PIN (`public.pin_auth_rate_limits`), đồng bộ Cloud `public.error_interventions`, `public.teacher_pedagogy_settings`, và telemetry SRS 2 chiều (`EN→VI` / `VI→EN`).
+- `028_idempotent_exam_submission.sql`: Bổ sung `submissions.client_attempt_id` + partial unique index + RPC `submit_student_exam` idempotent chống nộp trùng bài.
+- `029_reading_bulk_answer_key_and_manual_grading.sql`: Luồng chấm điểm kép Extensive Reading (auto + `manual` tự luận `pending_review`), ẩn `possible_answers`/`teacher_reference` trong `get_reading_book_detail`, bổ sung RPC `teacher_bulk_apply_reading_answer_key` và `teacher_grade_reading_submission`.
+- `030_reading_multiselect_remediation_masking.sql`: Ẩn server-side các trường remediation (`correction`, `evidence`, `keywords`) của câu chọn nhiều đáp án trong `get_reading_book_detail` trước khi nộp.
+- `031_reading_mineru_content_wpm_and_storage.sql`: Bổ sung `content_markdown` & `word_count` cho `reading_sections`, cột WPM cho `reading_submissions`, cấu hình Storage bucket `reading-media` + RLS policy, và cập nhật `get_reading_book_detail`.
+- `032_reading_wpm_submit_rpc.sql`: Mở rộng `save_student_reading_section` để nhận và lưu `reading_duration_seconds` + `reading_wpm`.
+
+> **Lưu ý cho Agent:** Khi cần thêm migration mới, tạo file bắt đầu từ **`supabase/migrations/033_<ten_mo_ta>.sql`**, chạy `npm run db:reset && npm run db:types` và kiểm tra bằng `npm run verify`.
 
 ---
 
@@ -161,13 +171,17 @@ npm install
 #    Bỏ qua hoặc để trống nếu chỉ chạy Demo Mode cục bộ
 cp .env.example .env
 
-# 3. Chạy dev server
+# 3. (Cần Docker Desktop / OrbStack) Khởi động Supabase cục bộ & sinh types
+npm run db:start
+npm run db:types
+
+# 4. Chạy dev server
 npm run dev
 
-# 4. Chạy toàn bộ 25 bộ Unit Tests (src/utils/__tests__/*.test.ts qua jiti)
+# 5. Chạy toàn bộ 26 bộ Unit Tests (src/utils/__tests__/*.test.ts qua jiti)
 npm test
 
-# 5. Kiểm tra TypeScript & build production
+# 6. Kiểm tra TypeScript (bao gồm strict .rpc()) & build production
 npm run typecheck
 npm run build
 ```

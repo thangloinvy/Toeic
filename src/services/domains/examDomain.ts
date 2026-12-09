@@ -653,7 +653,7 @@ export const examDomain = {
     }
     let payload: StudentExamStartPayload;
     try {
-      payload = unwrapPinAuthRpcPayload(data as StudentExamStartPayload);
+      payload = unwrapPinAuthRpcPayload(data as unknown as StudentExamStartPayload);
     } catch (rpcErr) {
       const msg = rpcErr instanceof Error ? rpcErr.message : String(rpcErr ?? '');
       if (
@@ -736,6 +736,6 @@ export const examDomain = {
       error = legacyRes.error;
     }
     if (error) throw new Error(error.message);
-    return data as StudentSubmissionResult;
+    return data as unknown as StudentSubmissionResult;
   },
 };

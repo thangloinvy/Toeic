@@ -7,7 +7,15 @@
     "typecheck": "tsc --noEmit",
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "db:start": "npx --yes supabase start --exclude studio,mailpit,logflare,vector,imgproxy,edge-runtime",
+    "db:stop": "npx --yes supabase stop --no-backup",
+    "db:reset": "npx --yes supabase db reset",
+    "db:types": "node scripts/gen-db-types.mjs",
+    "db:types:check": "node scripts/gen-db-types.mjs --check --allow-bootstrap",
+    "db:push:dry": "npx --yes supabase db push --remote --dry-run",
+    "verify": "npm run typecheck && npm test && npm run build",
+    "verify:with-db": "npm run db:types && npm run typecheck && npm test && npm run build"
   },
   "keywords": [],
   "author": "",

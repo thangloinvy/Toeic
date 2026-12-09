@@ -445,7 +445,7 @@ export const writingService = {
         )
       );
     }
-    return data as WritingSubmissionRecord;
+    return data as unknown as WritingSubmissionRecord;
   },
 
   // ---------------- Student RPCs ----------------
@@ -502,7 +502,7 @@ export const writingService = {
       throw new Error(error.message);
     }
 
-    return data as StudentWritingHubPayload;
+    return data as unknown as StudentWritingHubPayload;
   },
 
   async getStudentWritingTaskDetail(
@@ -530,7 +530,7 @@ export const writingService = {
     if (error || !data) {
       throw new Error(error?.message || 'Không thể tải chi tiết bài Writing.');
     }
-    return data as StudentWritingTaskDetailPayload;
+    return data as unknown as StudentWritingTaskDetailPayload;
   },
 
   async submitDraft1(params: {
@@ -576,7 +576,7 @@ export const writingService = {
     if (error || !data) {
       throw new Error(error?.message || 'Không thể nộp bài Draft 1.');
     }
-    return data as WritingSubmissionRecord;
+    return data as unknown as WritingSubmissionRecord;
   },
 
   async submitRewrite(params: {
@@ -616,6 +616,6 @@ export const writingService = {
     if (error || !data) {
       throw new Error(error?.message || 'Không thể nộp bản viết lại (Draft 2).');
     }
-    return data as WritingSubmissionRecord;
+    return data as unknown as WritingSubmissionRecord;
   },
 };

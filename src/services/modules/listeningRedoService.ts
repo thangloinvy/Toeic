@@ -278,7 +278,7 @@ export const listeningRedoService = {
       );
     }
 
-    return Array.isArray(data) ? (data as ListeningRedoWithSubmission[]) : [];
+    return Array.isArray(data) ? (data as unknown as ListeningRedoWithSubmission[]) : [];
   },
 
   async fetchStudentRedoDetail(
@@ -396,7 +396,7 @@ export const listeningRedoService = {
       );
     }
 
-    return data as ListeningRedoWithSubmission;
+    return data as unknown as ListeningRedoWithSubmission;
   },
 
   async deleteTask(redoTaskId: string): Promise<void> {

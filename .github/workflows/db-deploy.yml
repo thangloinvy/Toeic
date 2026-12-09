@@ -1,0 +1,114 @@
+name: Supabase Production DB Deploy
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'supabase/migrations/**'
+      - 'supabase/config.toml'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Chỉ kiểm tra thử (supabase db push --dry-run), không áp dụng lên production'
+        required: false
+        type: boolean
+        default: false
+      repair_baseline:
+        description: 'Chạy 1 lần đầu tiên: đánh dấu lịch sử migration 000..032 là applied trên DB cũ trước khi push migration mới'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supabase-db-deploy
+  cancel-in-progress: false
+
+jobs:
+  preflight-local-migrations:
+    name: Pre-flight Local Docker Migration Check
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: '3.5.0'
+
+      - name: Verify clean migration boot on local Postgres 17
+        run: |
+          supabase start --exclude studio,mailpit,logflare,vector,imgproxy,edge-runtime
+          supabase stop --no-backup
+
+  deploy-production-db:
+    name: Push Migrations to Production Supabase
+    runs-on: ubuntu-latest
+    needs: preflight-local-migrations
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: '3.5.0'
+
+      - name: Validate required GitHub Secrets
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: |
+          MISSING=0
+          for VAR in SUPABASE_ACCESS_TOKEN SUPABASE_PROJECT_REF SUPABASE_DB_PASSWORD; do
+            if [ -z "${!VAR}" ]; then
+              echo "::error::Missing required GitHub Secret: $VAR"
+              MISSING=1
+            fi
+          done
+          if [ "$MISSING" -ne 0 ]; then
+            echo "::error::Configure SUPABASE_ACCESS_TOKEN, SUPABASE_PROJECT_REF, and SUPABASE_DB_PASSWORD in GitHub Repo -> Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+
+      - name: Repair legacy baseline migration history (000..032) if requested
+        if: github.event_name == 'workflow_dispatch' && inputs.repair_baseline == true
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: |
+          BASELINE_VERSIONS=$(ls supabase/migrations/0[0-2][0-9]_*.sql supabase/migrations/03[0-2]_*.sql 2>/dev/null | xargs -n1 basename | sed -E 's/^([0-9]+)_.*/\1/' | tr '\n' ' ')
+          echo "Marking baseline versions as applied on remote: $BASELINE_VERSIONS"
+          supabase migration repair \
+            --remote="$SUPABASE_PROJECT_REF" \
+            --password="$SUPABASE_DB_PASSWORD" \
+            --status applied \
+            $BASELINE_VERSIONS \
+            --yes
+
+      - name: Run supabase db push (dry-run or apply)
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.dry_run }}" = "true" ]; then
+            echo "Running supabase db push --dry-run..."
+            supabase db push \
+              --remote="$SUPABASE_PROJECT_REF" \
+              --password="$SUPABASE_DB_PASSWORD" \
+              --dry-run
+          else
+            echo "Applying pending migrations to production Supabase via supabase db push..."
+            supabase db push \
+              --remote="$SUPABASE_PROJECT_REF" \
+              --password="$SUPABASE_DB_PASSWORD" \
+              --yes
+          fi

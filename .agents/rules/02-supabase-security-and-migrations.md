@@ -5,9 +5,13 @@ description: Supabase SQL migration numbering (post-026), idempotency standards,
 
 # 02 — Supabase Security & SQL Migrations (`toeic-1on1-coach`)
 
-## 1. Migration Baseline & Numbering
-- **Mốc migration hiện tại:** `026_test_student_management_and_reset.sql` (đã hoàn tất chuỗi RLS `022–024`, dọn Preview RPC ở `025`, và chuẩn hóa reset/login Học sinh Test ở `026`).
-- Mọi file migration mới từ **Sprint 1** trở đi phải đánh số tuần tự bắt đầu từ **`027_<ten_mo_ta>.sql`**.
+## 1. Migration Baseline, Database-as-Code & Numbering
+- **Mốc migration hiện tại:** `000_base_schema.sql` .. `032_reading_wpm_submit_rpc.sql` (chứa toàn bộ schema gốc, chuỗi bảo mật RLS `022–024`, dọn Preview RPC ở `025`, test student `026`, cloud pedagogy & rate limit `027`, idempotent exam `028`, và Extensive Reading v1.8.0 `029–032`).
+- Mọi file migration mới phải đánh số tuần tự bắt đầu từ **`033_<ten_mo_ta>.sql`**.
+- **TUYỆT ĐỐI KHÔNG chạy SQL bằng tay trên trình duyệt (Supabase SQL Editor) cho môi trường production.** Mọi thay đổi schema / RPC bắt buộc thực hiện qua file trong `supabase/migrations/`:
+  1. Kiểm thử cục bộ trên Docker Postgres 17 bằng `npm run db:start` / `npm run db:reset` (`supabase start` / `supabase db reset`).
+  2. Chạy `npm run db:types` (`supabase gen types typescript --local --schema public > src/types/database.generated.ts`) để cập nhật type cho mọi `.rpc(...)` thông qua `src/types/supabaseDatabase.ts`.
+  3. Vượt qua `npm run typecheck && npm test && npm run build` và đẩy lên nhánh `main` để `.github/workflows/db-deploy.yml` chạy `supabase db push --remote` tự động.
 - Không sửa ngược các file migration lịch sử đã chạy trên Supabase Cloud trừ khi người dùng yêu cầu rõ ràng.
 
 ---

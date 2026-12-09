@@ -106,7 +106,7 @@ export const questionMaintenanceDomain = {
     const sb = getSupabaseClient()!;
     const rpcRes = await sb.rpc('save_and_sync_question_audio_script', {
       p_question_id: questionId,
-      p_audio_script: clean,
+      p_audio_script: clean ?? '',
       p_question_code: questionCode ?? null,
     });
 

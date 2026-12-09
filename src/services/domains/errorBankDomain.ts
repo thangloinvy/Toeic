@@ -503,7 +503,7 @@ export const errorBankDomain = {
       }
       throw new Error(error.message);
     }
-    return data as StudentWeaknessProfilePayload;
+    return data as unknown as StudentWeaknessProfilePayload;
   },
 
   async syncStudentQuestionOutcomes(
@@ -579,7 +579,7 @@ export const errorBankDomain = {
     if (error) {
       throw new Error(error.message);
     }
-    return data as ErrorReviewAttemptResult;
+    return data as unknown as ErrorReviewAttemptResult;
   },
 
   async unlockErrorReviewEarly(errorBankId: string): Promise<void> {

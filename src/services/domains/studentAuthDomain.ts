@@ -595,7 +595,7 @@ export const studentAuthDomain = {
     }
     let raw: StudentHubPayload;
     try {
-      raw = unwrapPinAuthRpcPayload(data as StudentHubPayload);
+      raw = unwrapPinAuthRpcPayload(data as unknown as StudentHubPayload);
     } catch (rpcErr) {
       const msg = rpcErr instanceof Error ? rpcErr.message : String(rpcErr ?? '');
       if (

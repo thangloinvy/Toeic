@@ -83,7 +83,7 @@ export const readingDomain = {
       throw new Error(error.message);
     }
 
-    const summaries = ((data ?? []) as StudentReadingBookSummary[]).map((s) => ({
+    const summaries = ((data ?? []) as unknown as StudentReadingBookSummary[]).map((s) => ({
       ...s,
       redo_sections: s.redo_sections ?? 0,
       redo_section_titles: s.redo_section_titles ?? [],
@@ -112,7 +112,7 @@ export const readingDomain = {
       const res = detailResults[idx];
       const detail =
         res.status === 'fulfilled' && !res.value.error && res.value.data
-          ? (res.value.data as StudentReadingBookDetailPayload)
+          ? (res.value.data as unknown as StudentReadingBookDetailPayload)
           : null;
       const sortedSecs = [...(detail?.sections ?? [])].sort(
         (a, c) => a.sort_order - c.sort_order
@@ -235,7 +235,7 @@ export const readingDomain = {
       p_book_id: bookId,
     });
     if (error) throw new Error(error.message);
-    return data as StudentReadingBookDetailPayload;
+    return data as unknown as StudentReadingBookDetailPayload;
   },
 
   async saveStudentReadingSection(params: {
@@ -292,7 +292,7 @@ export const readingDomain = {
       error = legacy.error;
     }
     if (error) throw new Error(error.message);
-    const wrapped = data as { submission: ReadingSubmissionRecord };
+    const wrapped = data as unknown as { submission: ReadingSubmissionRecord };
     return wrapped.submission;
   },
 
@@ -321,7 +321,7 @@ export const readingDomain = {
       p_source_label: params.sourceLabel?.trim() ?? 'Extensive Reading',
     });
     if (error) throw new Error(error.message);
-    return data as VocabCardRecord;
+    return data as unknown as VocabCardRecord;
   },
 
   async seedEllisIslandBook(teacherId: string): Promise<{
@@ -707,7 +707,7 @@ export const readingDomain = {
       created_sections_count: 0,
       created_activities_count: 0,
       regraded_submissions_count: 0,
-    }) as BulkApplyReadingAnswerKeyResult;
+    }) as unknown as BulkApplyReadingAnswerKeyResult;
   },
 
   async reviewReadingSubmission(params: {
@@ -734,7 +734,7 @@ export const readingDomain = {
       p_redo_required: Boolean(params.redoRequired),
     });
     if (!rpcRes.error && rpcRes.data) {
-      return rpcRes.data as ReadingSubmissionRecord;
+      return rpcRes.data as unknown as ReadingSubmissionRecord;
     }
 
     if (rpcRes.error && !isMissingRpcError(rpcRes.error.message)) {

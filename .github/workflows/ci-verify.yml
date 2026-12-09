@@ -1,0 +1,102 @@
+name: CI Verify & DB Typecheck
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      commit_synced_types:
+        description: 'Ghi đè & commit lại src/types/database.generated.ts từ Postgres Docker cục bộ lên nhánh hiện tại'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ci-verify-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Local Supabase + Typegen + Typecheck + Tests + Build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Setup Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: '3.5.0'
+
+      - name: Start local Docker Supabase (apply 000..latest migrations)
+        run: |
+          supabase start --exclude studio,mailpit,logflare,vector,imgproxy,edge-runtime
+
+      - name: Generate TypeScript database types from local Postgres
+        run: npm run db:types
+
+      - name: Verify database.generated.ts matches migrations (or sync on manual trigger)
+        id: check_types
+        run: |
+          IS_BOOTSTRAP=false
+          if grep -q "BOOTSTRAP_PENDING_DOCKER_SYNC" <(git show HEAD:src/types/database.generated.ts 2>/dev/null || true); then
+            IS_BOOTSTRAP=true
+          fi
+
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.commit_synced_types }}" = "true" ]; then
+            if ! git diff --quiet src/types/database.generated.ts; then
+              git config user.name "github-actions[bot]"
+              git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+              git add src/types/database.generated.ts
+              git commit -m "chore(db): sync database.generated.ts from local Supabase schema"
+              git push
+              echo "Committed and pushed freshly generated src/types/database.generated.ts."
+            else
+              echo "src/types/database.generated.ts is already up to date."
+            fi
+          elif [ "$IS_BOOTSTRAP" = "true" ]; then
+            echo "::notice::Committed database.generated.ts carries BOOTSTRAP_PENDING_DOCKER_SYNC; continuing verification against freshly generated live Postgres 17 types. Trigger CI with commit_synced_types=true (or run npm run db:types locally) to lock the live generated file."
+          else
+            git diff --exit-code src/types/database.generated.ts || {
+              echo "::error::Schema drift detected! Migrations changed without regenerating src/types/database.generated.ts. Run 'npm run db:types' locally (with Docker running) or trigger CI Verify with commit_synced_types=true."
+              exit 1
+            }
+          fi
+
+      - name: Upload live generated database.generated.ts artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: database-generated-ts
+          path: src/types/database.generated.ts
+          retention-days: 7
+
+      - name: TypeScript Strict Check (including .rpc() signatures)
+        run: npm run typecheck
+
+      - name: Run Unit Tests
+        run: npm test
+
+      - name: Build Production Bundle
+        run: npm run build
+
+      - name: Stop local Supabase stack
+        if: always()
+        run: supabase stop --no-backup || true

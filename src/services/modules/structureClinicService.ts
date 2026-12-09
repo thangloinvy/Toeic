@@ -264,7 +264,7 @@ export const structureClinicService = {
         formatClinicError(error?.message, 'Không thể lưu nhận xét Phiếu Cấu trúc.')
       );
     }
-    return data as StructureClinicSubmissionRecord;
+    return data as unknown as StructureClinicSubmissionRecord;
   },
 
   async getStudentStructureClinics(
@@ -341,7 +341,7 @@ export const structureClinicService = {
       );
     }
 
-    const payload = res.data as StudentStructureClinicHubPayload;
+    const payload = res.data as unknown as StudentStructureClinicHubPayload;
     return {
       student: payload.student,
       clinics: (payload.clinics ?? []) as StudentStructureClinicItem[],
@@ -401,7 +401,7 @@ export const structureClinicService = {
       );
     }
 
-    const parsed = data as {
+    const parsed = data as unknown as {
       clinic: StructureClinicRecord;
       submission: StructureClinicSubmissionRecord | null;
     };
@@ -457,7 +457,7 @@ export const structureClinicService = {
         formatClinicError(error?.message, 'Không thể nộp bài Phòng khám Cấu trúc.')
       );
     }
-    return data as StructureClinicSubmissionRecord;
+    return data as unknown as StructureClinicSubmissionRecord;
   },
 };
 

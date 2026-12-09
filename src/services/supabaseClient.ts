@@ -1,4 +1,5 @@
 import { SupabaseClient, createClient } from '@supabase/supabase-js';
+import type { TypedSupabaseDatabase } from '../types/supabaseDatabase';
 import {
   clearStudentSessionSync,
   getSavedStudentSessionSync,
@@ -22,7 +23,7 @@ export interface SupabaseRuntimeConfig {
   anonKey: string;
 }
 
-let cachedClient: SupabaseClient | null = null;
+let cachedClient: SupabaseClient<TypedSupabaseDatabase> | null = null;
 let cachedKey = '';
 let customBaseFetchForTests: typeof fetch | null = null;
 let inflightTokenUpgrade: Promise<string | null> | null = null;
@@ -439,7 +440,7 @@ function createSupabaseFetch(cfg: SupabaseRuntimeConfig): typeof fetch {
   };
 }
 
-export function getSupabaseClient(): SupabaseClient | null {
+export function getSupabaseClient(): SupabaseClient<TypedSupabaseDatabase> | null {
   const cfg = getSupabaseConfig();
   if (!cfg.url || !cfg.anonKey) return null;
 
@@ -449,7 +450,7 @@ export function getSupabaseClient(): SupabaseClient | null {
   }
 
   disposeCachedClient();
-  cachedClient = createClient(cfg.url, cfg.anonKey, {
+  cachedClient = createClient<TypedSupabaseDatabase>(cfg.url, cfg.anonKey, {
     auth: {
       persistSession: true,
       autoRefreshToken: true,

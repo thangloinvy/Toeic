@@ -300,7 +300,7 @@ export const analyticsDomain = {
       });
 
       if (!error && data) {
-        return calculateStudentProgress(data as StudentProgressSummary);
+        return calculateStudentProgress(data as unknown as StudentProgressSummary);
       }
     }
 

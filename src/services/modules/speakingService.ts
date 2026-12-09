@@ -323,7 +323,7 @@ export const speakingService = {
       if (error || !data) {
         throw new Error(error?.message || 'Không thể cập nhật lượt nộp Zalo.');
       }
-      return data as SpeakingSubmissionRecord;
+      return data as unknown as SpeakingSubmissionRecord;
     }
 
     const { data, error } = await sb
@@ -346,7 +346,7 @@ export const speakingService = {
     if (error || !data) {
       throw new Error(error?.message || 'Không thể lưu bài nộp Zalo.');
     }
-    return data as SpeakingSubmissionRecord;
+    return data as unknown as SpeakingSubmissionRecord;
   },
 
   async saveTeacherSpeakingGrading(params: {
@@ -398,7 +398,7 @@ export const speakingService = {
         formatPermissionError(error?.message, 'Không thể lưu điểm Speaking.')
       );
     }
-    return data as SpeakingSubmissionRecord;
+    return data as unknown as SpeakingSubmissionRecord;
   },
 
   /**
@@ -605,7 +605,7 @@ export const speakingService = {
         error?.message || 'Không thể tải danh sách bài Speaking & Shadowing.'
       );
     }
-    return data as StudentSpeakingHubPayload;
+    return data as unknown as StudentSpeakingHubPayload;
   },
 
   async getStudentSpeakingTaskDetail(
@@ -635,7 +635,7 @@ export const speakingService = {
         error?.message || 'Không thể tải chi tiết bài Speaking.'
       );
     }
-    return data as StudentSpeakingTaskDetailPayload;
+    return data as unknown as StudentSpeakingTaskDetailPayload;
   },
 
   async submitStudentSpeakingLink(params: {
@@ -708,6 +708,6 @@ export const speakingService = {
         error?.message || 'Không thể nộp link bài Speaking. Vui lòng thử lại.'
       );
     }
-    return data as SpeakingSubmissionRecord;
+    return data as unknown as SpeakingSubmissionRecord;
   },
 };

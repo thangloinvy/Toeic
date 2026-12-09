@@ -171,7 +171,7 @@ export const speedReadingService = {
     }
 
     return (data ?? []).map((row) => {
-      const joined = row as SpeedReadingAttemptRecord & {
+      const joined = row as unknown as SpeedReadingAttemptRecord & {
         speed_reading_tasks?: { title?: string } | null;
       };
       return {
@@ -260,6 +260,6 @@ export const speedReadingService = {
       throw new Error(error?.message || 'Không thể lưu kết quả Đọc nhanh.');
     }
 
-    return data as SpeedReadingAttemptRecord;
+    return data as unknown as SpeedReadingAttemptRecord;
   },
 };

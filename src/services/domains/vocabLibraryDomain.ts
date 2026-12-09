@@ -77,7 +77,7 @@ export const vocabLibraryDomain = {
       }
       throw new Error(error.message);
     }
-    return data as StudentVocabRequestResult;
+    return data as unknown as StudentVocabRequestResult;
   },
 
   async approvePendingVocabCard(

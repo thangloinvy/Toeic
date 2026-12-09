@@ -490,7 +490,7 @@ export const vocabSrsDomain = {
       }
       throw new Error(error.message);
     }
-    return data as StudentVocabRequestResult;
+    return data as unknown as StudentVocabRequestResult;
   },
 
   async getStudentVocabDeck(
@@ -520,7 +520,7 @@ export const vocabSrsDomain = {
     }
     let payload: StudentVocabDeckPayload;
     try {
-      payload = unwrapPinAuthRpcPayload(data as StudentVocabDeckPayload);
+      payload = unwrapPinAuthRpcPayload(data as unknown as StudentVocabDeckPayload);
     } catch (rpcErr) {
       const msg = rpcErr instanceof Error ? rpcErr.message : String(rpcErr ?? '');
       if (
@@ -579,7 +579,7 @@ export const vocabSrsDomain = {
       p_grade_choice: telemetry?.gradeChoice ?? null,
     });
     if (error) throw new Error(error.message);
-    return data as VocabCardRecord;
+    return data as unknown as VocabCardRecord;
   },
 
   async gradeVocabCardAsTeacher(
@@ -602,7 +602,7 @@ export const vocabSrsDomain = {
       .select()
       .single();
     if (error) throw new Error(error.message);
-    return data as VocabCardRecord;
+    return data as unknown as VocabCardRecord;
   },
 
   async saveVocabGameSession(params: {
@@ -631,7 +631,7 @@ export const vocabSrsDomain = {
       p_missed_words: Array.from(new Set(params.missedWords.filter(Boolean))),
     });
     if (error) throw new Error(error.message);
-    const raw = data as VocabGameSessionRecord;
+    const raw = data as unknown as VocabGameSessionRecord;
     return {
       ...raw,
       accuracy: raw.accuracy !== null && raw.accuracy !== undefined ? Number(raw.accuracy) : null,
