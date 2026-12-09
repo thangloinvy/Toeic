@@ -1,5 +1,8 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   FORCE_DEMO_STORAGE_KEY,
+  clearForceDemoMode,
   clearSupabaseConfig,
   hasSupabaseEnvConfig,
   isForceDemoEnabled,
@@ -92,7 +95,13 @@ try {
       'dataService.isLiveSupabase must respect toeic_cbt_force_demo=true'
     );
 
-    // 4. Saving Supabase config clears force demo flag
+    // 4. clearForceDemoMode removes FORCE_DEMO_STORAGE_KEY and restores live mode directly
+    clearForceDemoMode();
+    assert.equal(isForceDemoEnabled(), false, 'clearForceDemoMode must clear force demo flag');
+    assert.equal(isLiveSupabaseMode(), true, 'isLiveSupabaseMode should recover after clearForceDemoMode');
+
+    // 5. Re-enable force demo, then verify saveSupabaseConfig also clears force demo flag
+    memStorage.setItem(FORCE_DEMO_STORAGE_KEY, 'true');
     saveSupabaseConfig('https://example.supabase.co/rest/v1', 'anon-test-key-2');
     assert.equal(isForceDemoEnabled(), false, 'saveSupabaseConfig must clear force demo flag');
     assert.equal(isLiveSupabaseMode(), true, 'isLiveSupabaseMode should recover after save');
@@ -102,8 +111,17 @@ try {
     assert.equal(isForceDemoEnabled(), true);
     assert.equal(isLiveSupabaseMode(), false);
     assert.equal(dataService.isLiveSupabase(), false);
-    memStorage.removeItem(FORCE_DEMO_STORAGE_KEY);
+    clearForceDemoMode();
+    assert.equal(isForceDemoEnabled(), false);
+    assert.equal(isLiveSupabaseMode(), true);
   }
+
+  // 6. Verify vite.config.ts exposes both VITE_ and NEXT_PUBLIC_ prefixes for Vercel Supabase Integration
+  const viteConfigSrc = fs.readFileSync(path.join(process.cwd(), 'vite.config.ts'), 'utf8');
+  assert.ok(
+    /envPrefix\s*:\s*\[[^\]]*['"]VITE_['"][^\]]*['"]NEXT_PUBLIC_['"]/.test(viteConfigSrc),
+    'vite.config.ts must configure envPrefix with VITE_ and NEXT_PUBLIC_'
+  );
 
   console.log('✓ dualModeConfig tests: all assertions passed');
 } finally {

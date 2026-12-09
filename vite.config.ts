@@ -9,6 +9,7 @@ const pkg = JSON.parse(
 ) as { version?: string };
 
 export default defineConfig({
+  envPrefix: ['VITE_', 'NEXT_PUBLIC_'],
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: {

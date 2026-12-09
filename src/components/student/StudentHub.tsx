@@ -32,6 +32,11 @@ import {
   getExamDraftStorageKey,
 } from '../../services/dataService';
 import {
+  clearForceDemoMode,
+  isForceDemoEnabled,
+  isSupabaseConfigured,
+} from '../../services/supabaseClient';
+import {
   getSavedStudentSessionSync,
   saveStudentSessionSync,
   subscribeStudentSession,
@@ -1814,17 +1819,37 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                   </div>
 
                   {!dataService.isLiveSupabase() ? (
-                    <div className="flex items-center justify-between mt-2">
-                      <span className="text-[11px] text-slate-500">
-                        Mã PIN Demo (Minh Khôi): <b>4601</b>
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setPinInput('4601')}
-                        className="text-[11px] font-bold text-indigo-600 hover:underline"
-                      >
-                        Điền nhanh 4601
-                      </button>
+                    <div className="mt-2 space-y-2">
+                      {isForceDemoEnabled() && isSupabaseConfigured() ? (
+                        <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-medium text-amber-900">
+                            Trình duyệt đang giữ Chế độ Demo cũ nên chưa đăng nhập tài khoản thật.
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              clearForceDemoMode();
+                              setLoginError('');
+                              window.location.reload();
+                            }}
+                            className="shrink-0 px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold"
+                          >
+                            Chuyển về Supabase Live
+                          </button>
+                        </div>
+                      ) : null}
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] text-slate-500">
+                          Mã PIN Demo (Minh Khôi): <b>4601</b>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setPinInput('4601')}
+                          className="text-[11px] font-bold text-indigo-600 hover:underline"
+                        >
+                          Điền nhanh 4601
+                        </button>
+                      </div>
                     </div>
                   ) : null}
                 </div>

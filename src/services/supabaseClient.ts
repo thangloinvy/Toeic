@@ -113,6 +113,7 @@ export function getBuildTimeSupabaseEnv(): SupabaseRuntimeConfig {
   );
   const envKey = String(
     import.meta.env.VITE_SUPABASE_ANON_KEY ??
+      import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ??
       import.meta.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ??
       import.meta.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ??
       ''
@@ -177,6 +178,17 @@ export function saveSupabaseConfig(url: string, anonKey: string): void {
 export function clearSupabaseConfig(): void {
   try {
     getSafeStorage()?.removeItem(CFG_KEY);
+    disposeCachedClient();
+    rejectedPinKeys.clear();
+    transientCooldownUntil = 0;
+  } catch {
+    // ignore
+  }
+}
+
+export function clearForceDemoMode(): void {
+  try {
+    getSafeStorage()?.removeItem(FORCE_DEMO_STORAGE_KEY);
     disposeCachedClient();
     rejectedPinKeys.clear();
     transientCooldownUntil = 0;

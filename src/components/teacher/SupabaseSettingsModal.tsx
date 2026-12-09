@@ -6,9 +6,11 @@ import {
   saveAudioBaseUrl,
 } from '../../services/audioUrlService';
 import {
+  clearForceDemoMode,
   clearSupabaseConfig,
   getSupabaseConfig,
   hasSupabaseEnvConfig,
+  isForceDemoEnabled,
   isLiveSupabaseMode,
   isSupabaseConfigured,
   saveSupabaseConfig,
@@ -60,6 +62,12 @@ export const SupabaseSettingsModal: React.FC<SupabaseSettingsModalProps> = ({
     setUrl('');
     setAnonKey('');
     onConfigChanged('Đã chuyển về Chế độ Demo cục bộ.', true);
+    onClose();
+  };
+
+  const handleResumeLiveSupabase = () => {
+    clearForceDemoMode();
+    onConfigChanged('Đã tắt Chế độ Demo và kết nối lại Supabase Live!', true);
     onClose();
   };
 
@@ -242,6 +250,15 @@ export const SupabaseSettingsModal: React.FC<SupabaseSettingsModalProps> = ({
                   >
                     Đóng
                   </button>
+                  {isForceDemoEnabled() && isSupabaseConfigured() ? (
+                    <button
+                      type="button"
+                      onClick={handleResumeLiveSupabase}
+                      className="px-4 py-2 text-xs font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700"
+                    >
+                      Tắt Demo &amp; Về Supabase Live
+                    </button>
+                  ) : null}
                   {!hasEnv ? (
                     <button
                       type="submit"
