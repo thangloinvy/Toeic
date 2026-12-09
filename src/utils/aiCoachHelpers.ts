@@ -14,10 +14,22 @@ import {
   type ShortAnswerPayload,
   type ShortAnswerStudentResponse,
   type StudentRecord,
+  type TextHighlightPayload,
   type ToeicPart,
+  type TrueFalsePayload,
   type WritingProjectPayload,
   type WritingProjectStudentResponse,
+  type FillWordBankPayload,
+  type InlineChoicePayload,
+  type MatchingPayload,
+  type OrderingPayload,
+  type ReadingActivityPayload,
+  type ReadingActivityType,
+  type ReadingAnswerKey,
+  type ReadingGradingMode,
+  type ReadingSectionCategory,
 } from '../types';
+import type { ParsedReadingActivityDraft } from './readingBulkParser';
 import { isMultiSelectRemediationState } from './multiSelectRemediationEngine';
 import { setActivityExplicitlyGraded } from './pendingGradingAuditor';
 import { setQuestionFeedback } from './readingFeedbackCodec';
@@ -782,4 +794,487 @@ export function buildDemoAiTwinQuestions(
     });
   }
   return { questions: items };
+}
+
+// ============================================================================
+// Phase 3: 1-Click AI Extract Reading Activities & Suggested Answer Keys
+// ============================================================================
+
+export interface AiExtractReadingActivitiesRequest {
+  bookTitle: string;
+  sectionTitle: string;
+  sectionCategory: ReadingSectionCategory;
+  sectionMarkdown: string;
+  storyContextExcerpt?: string;
+  customHint?: string;
+}
+
+export interface AiExtractReadingActivitiesResponse {
+  summary_note: string;
+  activities: ParsedReadingActivityDraft[];
+}
+
+export function stripBase64ImagesForAiPrompt(markdown: string): string {
+  return String(markdown ?? '')
+    .replace(/!\[([^\]]*)\]\(data:image\/[a-zA-Z0-9.+-]+;base64,[^)]+\)/gi, '[$1]')
+    .replace(/data:image\/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9+/=\s]+/gi, '[image-omitted]')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+const VALID_AI_READING_ACTIVITY_TYPES: ReadonlySet<ReadingActivityType> = new Set([
+  'multi_select',
+  'true_false',
+  'fill_word_bank',
+  'ordering',
+  'matching',
+  'inline_choice',
+  'text_highlight',
+  'short_answer',
+  'writing_project',
+]);
+
+function normalizeItemExplanations(raw: unknown): Record<string, string> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    const cleanKey = String(k ?? '').trim();
+    const cleanVal = String(v ?? '').trim();
+    if (cleanKey && cleanVal) {
+      out[cleanKey] = cleanVal;
+    }
+  }
+  return out;
+}
+
+export function sanitizeAiExtractReadingActivitiesResponse(
+  raw: unknown
+): AiExtractReadingActivitiesResponse {
+  const obj =
+    raw && typeof raw === 'object' && !Array.isArray(raw)
+      ? (raw as Record<string, unknown>)
+      : {};
+
+  const summaryNote =
+    typeof obj.summary_note === 'string' && obj.summary_note.trim()
+      ? obj.summary_note.trim()
+      : 'Đã bóc tách bài tập & đáp án tham khảo bằng AI Co-Pilot.';
+
+  const rawList = Array.isArray(obj.activities) ? obj.activities : [];
+  const activities: ParsedReadingActivityDraft[] = [];
+
+  rawList.forEach((entry, idx) => {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return;
+    const item = entry as Record<string, unknown>;
+    const rawType = String(item.activity_type ?? 'short_answer').trim() as ReadingActivityType;
+    const activityType: ReadingActivityType = VALID_AI_READING_ACTIVITY_TYPES.has(rawType)
+      ? rawType
+      : 'short_answer';
+
+    const title =
+      typeof item.title === 'string' && item.title.trim()
+        ? item.title.trim()
+        : `Hoạt động ${activities.length + 1}`;
+    const instruction =
+      typeof item.instruction === 'string' && item.instruction.trim()
+        ? item.instruction.trim()
+        : 'Answer the questions below.';
+
+    const rawPayload =
+      item.payload && typeof item.payload === 'object' && !Array.isArray(item.payload)
+        ? (item.payload as Record<string, unknown>)
+        : {};
+    const rawKey = item.answer_key;
+    const rawGrading = String(item.grading_mode ?? '').trim();
+
+    let payload: ReadingActivityPayload;
+    let answerKey: ReadingAnswerKey = null;
+    let gradingMode: ReadingGradingMode =
+      rawGrading === 'manual' ||
+      rawGrading === 'teacher_review' ||
+      rawGrading === 'opinion_only'
+        ? (rawGrading as ReadingGradingMode)
+        : 'auto';
+
+    if (activityType === 'true_false') {
+      const items = (Array.isArray(rawPayload.items) ? rawPayload.items : [])
+        .map((it, iIdx) => {
+          if (!it || typeof it !== 'object') return null;
+          const o = it as Record<string, unknown>;
+          const id = String(o.id ?? iIdx + 1).trim();
+          const text = String(o.text ?? '').trim();
+          return id && text ? { id, text } : null;
+        })
+        .filter((x): x is { id: string; text: string } => Boolean(x));
+      if (items.length === 0) return;
+      payload = { items } as TrueFalsePayload;
+
+      if (rawKey && typeof rawKey === 'object' && !Array.isArray(rawKey)) {
+        const keyMap: Record<string, boolean> = {};
+        for (const it of items) {
+          const val = (rawKey as Record<string, unknown>)[it.id];
+          if (typeof val === 'boolean') keyMap[it.id] = val;
+          else if (typeof val === 'string') {
+            if (/^true$/i.test(val.trim())) keyMap[it.id] = true;
+            else if (/^false$/i.test(val.trim())) keyMap[it.id] = false;
+          }
+        }
+        if (Object.keys(keyMap).length > 0) answerKey = keyMap;
+      }
+    } else if (activityType === 'multi_select') {
+      const items = (Array.isArray(rawPayload.items) ? rawPayload.items : [])
+        .map((it, iIdx) => {
+          if (!it || typeof it !== 'object') return null;
+          const o = it as Record<string, unknown>;
+          const id = String(o.id ?? iIdx + 1).trim();
+          const text = String(o.text ?? '').trim();
+          if (!id || !text) return null;
+          return {
+            id,
+            text,
+            ...(typeof o.evidence === 'string' && o.evidence.trim()
+              ? { evidence: o.evidence.trim() }
+              : {}),
+            ...(typeof o.correction === 'string' && o.correction.trim()
+              ? { correction: o.correction.trim() }
+              : {}),
+          };
+        })
+        .filter((x): x is MultiSelectPayload['items'][number] => Boolean(x));
+      if (items.length === 0) return;
+
+      const maxSel = Number(rawPayload.max_select);
+      const validIds = new Set(items.map((i) => i.id));
+      const keyArr = Array.isArray(rawKey)
+        ? rawKey.map((v) => String(v).trim()).filter((v) => validIds.has(v))
+        : [];
+      payload = {
+        items,
+        ...(Number.isFinite(maxSel) && maxSel > 0 ? { max_select: maxSel } : {}),
+        ...(typeof rawPayload.passage === 'string' && rawPayload.passage.trim()
+          ? { passage: rawPayload.passage.trim() }
+          : {}),
+      } as MultiSelectPayload;
+      answerKey = keyArr.length > 0 ? keyArr : null;
+    } else if (activityType === 'fill_word_bank') {
+      const variantRaw = String(rawPayload.variant ?? 'sentence_list');
+      const variant =
+        variantRaw === 'replace_underlined' || variantRaw === 'cloze_passage'
+          ? variantRaw
+          : 'sentence_list';
+      const wordBank = Array.isArray(rawPayload.word_bank)
+        ? rawPayload.word_bank.map((w) => String(w ?? '').trim()).filter(Boolean)
+        : [];
+
+      if (variant === 'cloze_passage') {
+        const passage = String(rawPayload.passage ?? '').trim();
+        if (!passage) return;
+        const blankIds = Array.isArray(rawPayload.blank_ids)
+          ? rawPayload.blank_ids.map((b) => String(b).trim()).filter(Boolean)
+          : Array.from(passage.matchAll(/\{\{(\d+)\}\}/g)).map((m) => m[1]);
+        payload = {
+          variant: 'cloze_passage',
+          reusable: Boolean(rawPayload.reusable),
+          word_bank: wordBank,
+          passage,
+          blank_ids: blankIds,
+        } as FillWordBankPayload;
+      } else {
+        const items = (Array.isArray(rawPayload.items) ? rawPayload.items : [])
+          .map((it, iIdx) => {
+            if (!it || typeof it !== 'object') return null;
+            const o = it as Record<string, unknown>;
+            const id = String(o.id ?? iIdx + 1).trim();
+            const text = String(o.text ?? '').trim();
+            return id && text ? { id, text } : null;
+          })
+          .filter((x): x is { id: string; text: string } => Boolean(x));
+        if (items.length === 0) return;
+        payload = {
+          variant,
+          reusable: Boolean(rawPayload.reusable),
+          word_bank: wordBank,
+          items,
+        } as FillWordBankPayload;
+      }
+
+      if (rawKey && typeof rawKey === 'object' && !Array.isArray(rawKey)) {
+        const keyMap: Record<string, string> = {};
+        for (const [k, v] of Object.entries(rawKey as Record<string, unknown>)) {
+          const cleanV = String(v ?? '').trim();
+          if (cleanV) keyMap[String(k).trim()] = cleanV;
+        }
+        if (Object.keys(keyMap).length > 0) answerKey = keyMap;
+      }
+    } else if (activityType === 'ordering') {
+      const items = (Array.isArray(rawPayload.items) ? rawPayload.items : [])
+        .map((it, iIdx) => {
+          if (!it || typeof it !== 'object') return null;
+          const o = it as Record<string, unknown>;
+          const id = String(o.id ?? String.fromCharCode(97 + iIdx)).trim();
+          const text = String(o.text ?? '').trim();
+          if (!id || !text) return null;
+          return {
+            id,
+            label:
+              typeof o.label === 'string' && o.label.trim()
+                ? o.label.trim()
+                : id,
+            text,
+          };
+        })
+        .filter((x): x is { id: string; label: string; text: string } =>
+          Boolean(x)
+        );
+      if (items.length === 0) return;
+      payload = { items } as OrderingPayload;
+      const validIds = new Set(items.map((i) => i.id));
+      if (Array.isArray(rawKey)) {
+        const ord = rawKey.map((v) => String(v).trim()).filter((v) => validIds.has(v));
+        if (ord.length > 0) answerKey = ord;
+      }
+    } else if (activityType === 'matching') {
+      const leftSource = Array.isArray(rawPayload.left_items)
+        ? rawPayload.left_items
+        : Array.isArray(rawPayload.left)
+          ? rawPayload.left
+          : [];
+      const rightSource = Array.isArray(rawPayload.right_items)
+        ? rawPayload.right_items
+        : Array.isArray(rawPayload.right)
+          ? rawPayload.right
+          : [];
+      const leftItems = leftSource
+        .map((it, iIdx) => {
+          if (!it || typeof it !== 'object') return null;
+          const o = it as Record<string, unknown>;
+          const id = String(o.id ?? iIdx + 1).trim();
+          const text = String(o.text ?? '').trim();
+          return id && text ? { id, text } : null;
+        })
+        .filter((x): x is { id: string; text: string } => Boolean(x));
+      const rightItems = rightSource
+        .map((it, iIdx) => {
+          if (!it || typeof it !== 'object') return null;
+          const o = it as Record<string, unknown>;
+          const id = String(o.id ?? String.fromCharCode(97 + iIdx)).trim();
+          const text = String(o.text ?? '').trim();
+          return id && text ? { id, text } : null;
+        })
+        .filter((x): x is { id: string; text: string } => Boolean(x));
+      if (leftItems.length === 0 || rightItems.length === 0) return;
+      payload = {
+        left_items: leftItems,
+        right_items: rightItems,
+      } as MatchingPayload;
+
+      if (rawKey && typeof rawKey === 'object' && !Array.isArray(rawKey)) {
+        const keyMap: Record<string, string> = {};
+        for (const [k, v] of Object.entries(rawKey as Record<string, unknown>)) {
+          const cleanV = String(v ?? '').trim();
+          if (cleanV) keyMap[String(k).trim()] = cleanV;
+        }
+        if (Object.keys(keyMap).length > 0) answerKey = keyMap;
+      }
+    } else if (activityType === 'inline_choice') {
+      const items = (Array.isArray(rawPayload.items) ? rawPayload.items : [])
+        .map((it, iIdx) => {
+          if (!it || typeof it !== 'object') return null;
+          const o = it as Record<string, unknown>;
+          const id = String(o.id ?? iIdx + 1).trim();
+          const optsRaw = Array.isArray(o.options) ? o.options : [];
+          const optA = String(optsRaw[0] ?? '').trim();
+          const optB = String(optsRaw[1] ?? '').trim();
+          if (!id || !optA || !optB) return null;
+          const rawTpl = String(o.template ?? o.text ?? '').trim();
+          const template = rawTpl.includes('{{')
+            ? rawTpl
+            : rawTpl
+              ? `${rawTpl} {{${optA}|${optB}}}`
+              : `{{${optA}|${optB}}}`;
+          return {
+            id,
+            template,
+            options: [optA, optB] as [string, string],
+          };
+        })
+        .filter((x): x is InlineChoicePayload['items'][number] => Boolean(x));
+      if (items.length === 0) return;
+      payload = { items } as InlineChoicePayload;
+
+      if (rawKey && typeof rawKey === 'object' && !Array.isArray(rawKey)) {
+        const keyMap: Record<string, string> = {};
+        for (const [k, v] of Object.entries(rawKey as Record<string, unknown>)) {
+          const cleanV = String(v ?? '').trim();
+          if (cleanV) keyMap[String(k).trim()] = cleanV;
+        }
+        if (Object.keys(keyMap).length > 0) answerKey = keyMap;
+      }
+    } else if (activityType === 'text_highlight') {
+      const text = String(rawPayload.text ?? '').trim();
+      if (!text) return;
+      payload = {
+        text,
+        ...(typeof rawPayload.target_hint === 'string' && rawPayload.target_hint.trim()
+          ? { target_hint: rawPayload.target_hint.trim() }
+          : {}),
+      } as TextHighlightPayload;
+      if (Array.isArray(rawKey)) {
+        answerKey = rawKey.map((v) => String(v).trim()).filter(Boolean);
+      }
+    } else if (activityType === 'writing_project') {
+      gradingMode = gradingMode === 'opinion_only' ? 'opinion_only' : 'manual';
+      answerKey = null;
+      payload = {
+        ...(typeof rawPayload.prompt_hint === 'string' && rawPayload.prompt_hint.trim()
+          ? { prompt_hint: rawPayload.prompt_hint.trim() }
+          : typeof rawPayload.writing_prompt === 'string' && rawPayload.writing_prompt.trim()
+            ? { prompt_hint: rawPayload.writing_prompt.trim() }
+            : {}),
+      } as WritingProjectPayload;
+    } else {
+      // short_answer
+      const questions = (Array.isArray(rawPayload.questions) ? rawPayload.questions : [])
+        .map((q, qIdx) => {
+          if (!q || typeof q !== 'object') return null;
+          const o = q as Record<string, unknown>;
+          const id = String(o.id ?? qIdx + 1).trim();
+          const prompt = String(o.prompt ?? '').trim();
+          if (!id || !prompt) return null;
+          return {
+            id,
+            prompt,
+            ...(typeof o.sample_answer === 'string' && o.sample_answer.trim()
+              ? { sample_answer: o.sample_answer.trim() }
+              : {}),
+          };
+        })
+        .filter((x): x is NonNullable<ShortAnswerPayload['questions']>[number] =>
+          Boolean(x)
+        );
+      gradingMode = gradingMode === 'opinion_only' ? 'opinion_only' : 'manual';
+      answerKey = null;
+      payload = {
+        questions:
+          questions.length > 0
+            ? questions
+            : [{ id: '1', prompt: instruction }],
+        ...(typeof rawPayload.reference_note === 'string' && rawPayload.reference_note.trim()
+          ? { reference_note: rawPayload.reference_note.trim() }
+          : {}),
+      } as ShortAnswerPayload;
+    }
+
+    if (gradingMode === 'auto' && answerKey === null) {
+      gradingMode = 'manual';
+    }
+
+    const warnings: string[] = [];
+    if (gradingMode === 'auto' && answerKey !== null) {
+      warnings.push('Đáp án do AI gợi ý — Thầy/cô kiểm tra lại trước khi lưu.');
+    }
+
+    activities.push({
+      tempId: `ai-act-${Date.now().toString(36)}-${idx + 1}`,
+      sort_order: activities.length + 1,
+      title,
+      instruction,
+      activity_type: activityType,
+      grading_mode: gradingMode,
+      payload,
+      answer_key: answerKey,
+      item_explanations: normalizeItemExplanations(item.item_explanations),
+      confidence: gradingMode === 'auto' ? 0.85 : 0.9,
+      warnings,
+      rawBlock: instruction,
+    });
+  });
+
+  return {
+    summary_note: summaryNote,
+    activities,
+  };
+}
+
+/**
+ * Thin Demo Adapter: Mô phỏng bóc tách bài tập từ Markdown khi chạy Demo Mode.
+ */
+export function buildDemoAiExtractReadingActivities(
+  request: AiExtractReadingActivitiesRequest
+): AiExtractReadingActivitiesResponse {
+  const cleanMd = stripBase64ImagesForAiPrompt(request.sectionMarkdown);
+  const lines = cleanMd
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  const numberedQuestions = lines
+    .filter((l) => /^\d+[.)]\s+/.test(l))
+    .map((l, idx) => ({
+      id: String(idx + 1),
+      prompt: l.replace(/^\d+[.)]\s+/, '').trim(),
+      sample_answer: '(Gợi ý Demo AI — học sinh trả lời dựa theo nội dung chương truyện.)',
+    }));
+
+  if (/true\s*(?:or|\/)\s*false/i.test(cleanMd) && numberedQuestions.length >= 2) {
+    const tfItems = numberedQuestions.map((q) => ({ id: q.id, text: q.prompt }));
+    const tfKey: Record<string, boolean> = {};
+    tfItems.forEach((it, idx) => {
+      tfKey[it.id] = idx % 2 === 0;
+    });
+    return {
+      summary_note: `[Demo AI] Tách được 1 bài True/False (${tfItems.length} câu) từ "${request.sectionTitle}".`,
+      activities: [
+        {
+          tempId: `demo-ai-${Date.now().toString(36)}-1`,
+          sort_order: 1,
+          title: `${request.sectionTitle} • True / False`,
+          instruction: 'Are the sentences true or false?',
+          activity_type: 'true_false',
+          grading_mode: 'auto',
+          payload: { items: tfItems },
+          answer_key: tfKey,
+          item_explanations: {},
+          confidence: 0.85,
+          warnings: ['Đáp án do AI gợi ý — Thầy/cô kiểm tra lại trước khi lưu.'],
+          rawBlock: cleanMd.slice(0, 400),
+        },
+      ],
+    };
+  }
+
+  return {
+    summary_note: `[Demo AI] Đã chuyển nội dung "${request.sectionTitle}" thành 1 hoạt động trả lời mở.`,
+    activities: [
+      {
+        tempId: `demo-ai-${Date.now().toString(36)}-1`,
+        sort_order: 1,
+        title: `${request.sectionTitle} • Hoạt động đọc hiểu`,
+        instruction:
+          lines.find((l) => /\?$/.test(l) || /^(think|read|answer)/i.test(l)) ??
+          'Answer the questions based on the story.',
+        activity_type: 'short_answer',
+        grading_mode: 'manual',
+        payload: {
+          questions:
+            numberedQuestions.length > 0
+              ? numberedQuestions
+              : [
+                  {
+                    id: '1',
+                    prompt:
+                      lines.find((l) => /\?$/.test(l)) ??
+                      `What happens in "${request.sectionTitle}"?`,
+                    sample_answer: 'Students’ own answers based on the chapter.',
+                  },
+                ],
+        },
+        answer_key: null,
+        item_explanations: {},
+        confidence: 0.9,
+        warnings: [],
+        rawBlock: cleanMd.slice(0, 400),
+      },
+    ],
+  };
 }

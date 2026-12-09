@@ -4,12 +4,17 @@ import {
   isLiveSupabaseMode,
 } from '../supabaseClient';
 import {
+  buildDemoAiExtractReadingActivities,
   buildDemoAiReadingDraft,
   buildDemoAiTwinQuestions,
+  sanitizeAiExtractReadingActivitiesResponse,
   sanitizeAiReadingGradingResponse,
   sanitizeAiTwinQuestionsResponse,
+  stripBase64ImagesForAiPrompt,
   type AiCoachMeta,
   type AiCoachProvider,
+  type AiExtractReadingActivitiesRequest,
+  type AiExtractReadingActivitiesResponse,
   type AiReadingGradingDraftResponse,
   type AiReadingGradingRequest,
   type AiTwinQuestionsRequest,
@@ -29,7 +34,10 @@ export interface TeacherAiUsageSummary {
 }
 
 async function invokeAiCoachEdgeFunction<T>(
-  action: 'grade_reading_submission' | 'generate_twin_questions',
+  action:
+    | 'grade_reading_submission'
+    | 'generate_twin_questions'
+    | 'extract_reading_activities',
   payload: unknown
 ): Promise<{ raw: unknown; meta: AiCoachMeta }> {
   const sb = getSupabaseClient();
@@ -183,6 +191,47 @@ export const aiCoachService = {
         skillTag: request.skillTag,
         twinCount: request.twinCount,
       }),
+      meta,
+    };
+  },
+
+  async extractReadingActivitiesFromMarkdown(
+    request: AiExtractReadingActivitiesRequest
+  ): Promise<AiCoachResponseEnvelope<AiExtractReadingActivitiesResponse>> {
+    if (!isLiveSupabaseMode()) {
+      const demo = buildDemoAiExtractReadingActivities(request);
+      return {
+        data: demo,
+        meta: {
+          provider: 'demo',
+          model: 'demo-adapter',
+          latency_ms: 140,
+          usage: {
+            prompt_tokens: 0,
+            completion_tokens: 0,
+            total_tokens: 0,
+            today_used: 1,
+            daily_limit: 100,
+          },
+        },
+      };
+    }
+
+    const sanitizedReq: AiExtractReadingActivitiesRequest = {
+      ...request,
+      sectionMarkdown: stripBase64ImagesForAiPrompt(request.sectionMarkdown),
+      storyContextExcerpt: request.storyContextExcerpt
+        ? stripBase64ImagesForAiPrompt(request.storyContextExcerpt)
+        : undefined,
+    };
+
+    const { raw, meta } =
+      await invokeAiCoachEdgeFunction<AiExtractReadingActivitiesResponse>(
+        'extract_reading_activities',
+        sanitizedReq
+      );
+    return {
+      data: sanitizeAiExtractReadingActivitiesResponse(raw),
       meta,
     };
   },

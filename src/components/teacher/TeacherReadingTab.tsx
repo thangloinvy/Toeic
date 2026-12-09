@@ -97,6 +97,12 @@ const ReadingBookInsightsModal = React.lazy(() =>
   }))
 );
 
+const ReadingAiExtractActivitiesModal = React.lazy(() =>
+  import('./reading/ReadingAiExtractActivitiesModal').then((m) => ({
+    default: m.ReadingAiExtractActivitiesModal,
+  }))
+);
+
 const SmartBulkImportModal = React.lazy(() =>
   import('../SmartBulkImportModal').then((m) => ({
     default: m.SmartBulkImportModal,
@@ -211,6 +217,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
   const [bulkAnswerKeyOpen, setBulkAnswerKeyOpen] = useState(false);
   const [audioManagerOpen, setAudioManagerOpen] = useState(false);
   const [mediaOptimizerOpen, setMediaOptimizerOpen] = useState(false);
+  const [aiExtractModalOpen, setAiExtractModalOpen] = useState(false);
   const [analyticsStudentTarget, setAnalyticsStudentTarget] = useState<{
     id: string;
     name: string;
@@ -1527,17 +1534,30 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                                 </span>
                               ) : null}
                             </div>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setEditingActivityTarget(null);
-                                setActivityEditorOpen(true);
-                              }}
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold"
-                            >
-                              <Plus className="w-3.5 h-3.5" />
-                              <span>Thêm bài tập mới vào mục này</span>
-                            </button>
+                            <div className="flex flex-wrap items-center gap-2">
+                              {hasStoryMarkdown && activeSec?.content_markdown ? (
+                                <button
+                                  type="button"
+                                  onClick={() => setAiExtractModalOpen(true)}
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 text-xs font-bold"
+                                  title="Dùng AI quét Markdown của chương để tách câu hỏi & gợi ý đáp án"
+                                >
+                                  <Sparkles className="w-3.5 h-3.5 text-amber-600" />
+                                  <span>AI bóc tách bài tập</span>
+                                </button>
+                              ) : null}
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingActivityTarget(null);
+                                  setActivityEditorOpen(true);
+                                }}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold"
+                              >
+                                <Plus className="w-3.5 h-3.5" />
+                                <span>Thêm bài tập mới vào mục này</span>
+                              </button>
+                            </div>
                           </div>
 
                           {hasStoryMarkdown && activeSec?.content_markdown ? (
@@ -2286,6 +2306,26 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
           />
         </Suspense>
       ) : null}
+
+      {aiExtractModalOpen && selectedBook && selectedEditorSecId ? (() => {
+        const targetSec = bookSections.find((s) => s.id === selectedEditorSecId);
+        if (!targetSec) return null;
+        return (
+          <Suspense fallback={null}>
+            <ReadingAiExtractActivitiesModal
+              open={aiExtractModalOpen}
+              onClose={() => setAiExtractModalOpen(false)}
+              book={selectedBook}
+              section={targetSec}
+              existingActivitiesCount={editorActivities.length}
+              onNotify={onNotify}
+              onSaved={async () => {
+                await onReloadWorkspace();
+              }}
+            />
+          </Suspense>
+        );
+      })() : null}
 
       <QuickAddVocabModal
         open={Boolean(quickVocabDraft)}

@@ -1,13 +1,16 @@
 import assert from 'node:assert/strict';
 import {
   applyAiReadingDraftToGradingState,
+  buildDemoAiExtractReadingActivities,
   buildDemoAiReadingDraft,
   buildDemoAiTwinQuestions,
   buildReadingGradingAiPayload,
   buildTwinQuestionAiRequestPayload,
   formatAiTwinQuestionsAsPasteJson,
+  sanitizeAiExtractReadingActivitiesResponse,
   sanitizeAiReadingGradingResponse,
   sanitizeAiTwinQuestionsResponse,
+  stripBase64ImagesForAiPrompt,
 } from '../aiCoachHelpers';
 import { parseTwinQuestionsInput } from '../twinQuestionGenerator';
 import { getActivityGeneralNote, getQuestionFeedback } from '../readingFeedbackCodec';
@@ -295,4 +298,81 @@ assert.equal(parsedTwin.errors.length, 0);
 assert.equal(parsedTwin.valid.length, 3);
 assert.deepEqual(parsedTwin.valid[0].target_tags, ['p56_word_form']);
 
-console.log('✓ aiCoachHelpers.test.ts: All reading grading + twin generation AI helper assertions passed!');
+// 6. Phase 3 AI Extract Reading Activities: Base64 stripping, Sanitizer, & Demo Adapter
+const rawMdWithImg = `# Chapter 1 Activities
+![Illustration](data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAA==)
+1. Robin lived in Sherwood Forest.
+2. King Henry helped the poor.`;
+const strippedForAi = stripBase64ImagesForAiPrompt(rawMdWithImg);
+assert.equal(strippedForAi.includes('base64,'), false, 'Base64 payload must be stripped before calling AI');
+assert.ok(strippedForAi.includes('1. Robin lived in Sherwood Forest.'));
+
+const sanitizedExtract = sanitizeAiExtractReadingActivitiesResponse({
+  summary_note: 'Tách thành công 5 dạng bài',
+  activities: [
+    {
+      title: 'True/False',
+      instruction: 'Are they true or false?',
+      activity_type: 'true_false',
+      grading_mode: 'auto',
+      payload: { items: [{ id: '1', text: 'Robin helped poor people.' }] },
+      answer_key: { '1': 'true' },
+      item_explanations: { '1': 'He stole from the rich to give to the poor.' },
+    },
+    {
+      title: 'Open Cloze',
+      instruction: 'Complete with one word.',
+      activity_type: 'fill_word_bank',
+      grading_mode: 'auto',
+      payload: {
+        variant: 'cloze_passage',
+        reusable: false,
+        word_bank: [],
+        passage: 'He {{1}} want to harm anyone.',
+      },
+      answer_key: { '1': "didn't | did not" },
+    },
+    {
+      title: 'Matching',
+      instruction: 'Match halves',
+      activity_type: 'matching',
+      grading_mode: 'auto',
+      payload: {
+        left: [{ id: '1', text: 'Robin' }],
+        right: [{ id: 'a', text: 'lived in Sherwood' }],
+      },
+      answer_key: { '1': 'a' },
+    },
+    {
+      title: 'Think',
+      instruction: 'Think carefully.',
+      activity_type: 'short_answer',
+      grading_mode: 'manual',
+      payload: { questions: [{ id: 'q1', prompt: 'Why did villagers love Robin?' }] },
+      answer_key: null,
+    },
+    {
+      title: 'Malformed should skip',
+      activity_type: 'true_false',
+      payload: { items: [] },
+    },
+  ],
+});
+
+assert.equal(sanitizedExtract.activities.length, 4, 'Malformed empty activity should be skipped');
+assert.deepEqual(sanitizedExtract.activities[0].answer_key, { '1': true });
+assert.equal(sanitizedExtract.activities[1].activity_type, 'fill_word_bank');
+assert.deepEqual(sanitizedExtract.activities[1].answer_key, { '1': "didn't | did not" });
+assert.equal(sanitizedExtract.activities[2].activity_type, 'matching');
+assert.equal(sanitizedExtract.activities[3].grading_mode, 'manual');
+
+const demoExtracted = buildDemoAiExtractReadingActivities({
+  bookTitle: 'Robin Hood',
+  sectionTitle: 'Chapter 1 Check',
+  sectionCategory: 'chapter_check',
+  sectionMarkdown: `Are the sentences true or false?\n1. Robin lived in London.\n2. Little John was tall.`,
+});
+assert.equal(demoExtracted.activities.length, 1);
+assert.equal(demoExtracted.activities[0].activity_type, 'true_false');
+
+console.log('✓ aiCoachHelpers.test.ts: All reading grading, twin generation & AI extract assertions passed!');

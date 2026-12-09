@@ -14,6 +14,7 @@ import {
   FolderOpen,
   Image as ImageIcon,
   Layers,
+  Loader2,
   Plus,
   SlidersHorizontal,
   Sparkles,
@@ -22,6 +23,7 @@ import {
   X,
 } from 'lucide-react';
 import { dataService } from '../services/dataService';
+import { aiCoachService } from '../services/modules/aiCoachService';
 import {
   AnswerOption,
   AssignmentTrack,
@@ -215,6 +217,9 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
   const [readingDraft, setReadingDraft] = useState<ParsedReadingBookDraft | null>(null);
   const [openRawBlocks, setOpenRawBlocks] = useState<Record<string, boolean>>({});
   const [newChipDrafts, setNewChipDrafts] = useState<Record<string, string>>({});
+  const [aiExtractingSecIds, setAiExtractingSecIds] = useState<Record<string, boolean>>({});
+  const [aiBulkProgress, setAiBulkProgress] = useState<string | null>(null);
+  const [aiExtractNotice, setAiExtractNotice] = useState<string | null>(null);
 
   // TOEIC preview draft
   const [toeicQuestions, setToeicQuestions] = useState<DraftQuestionInput[]>([]);
@@ -664,6 +669,72 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
         sections: next.map((s, i) => ({ ...s, sort_order: i + 1 })),
       };
     });
+  };
+
+  const handleAiExtractSectionActivities = async (secTempId: string) => {
+    if (!readingDraft) return;
+    const sec = readingDraft.sections.find((s) => s.tempId === secTempId);
+    if (!sec || !sec.content_markdown?.trim()) return;
+
+    setAiExtractingSecIds((prev) => ({ ...prev, [secTempId]: true }));
+    setAiExtractNotice(null);
+    try {
+      const res = await aiCoachService.extractReadingActivitiesFromMarkdown({
+        bookTitle: bookTitleInput.trim() || readingDraft.title,
+        sectionTitle: sec.title,
+        sectionCategory: sec.category,
+        sectionMarkdown: sec.content_markdown,
+      });
+
+      if (res.data.activities.length > 0) {
+        setReadingDraft((prev) => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            sections: prev.sections.map((item) => {
+              if (item.tempId !== secTempId) return item;
+              const startOrder = item.activities.length + 1;
+              const appended = res.data.activities.map((a, idx) => ({
+                ...a,
+                sort_order: startOrder + idx,
+              }));
+              return {
+                ...item,
+                activities: [...item.activities, ...appended],
+              };
+            }),
+          };
+        });
+      }
+      setAiExtractNotice(
+        `${sec.title}: đã bóc tách thêm ${res.data.activities.length} bài tập (${res.meta.provider}).`
+      );
+    } catch (err) {
+      setAiExtractNotice(
+        err instanceof Error
+          ? `Lỗi AI tại "${sec.title}": ${err.message}`
+          : `Không thể gọi AI tại "${sec.title}".`
+      );
+    } finally {
+      setAiExtractingSecIds((prev) => ({ ...prev, [secTempId]: false }));
+    }
+  };
+
+  const handleAiExtractSelectedSections = async () => {
+    if (!readingDraft) return;
+    const targets = readingDraft.sections.filter(
+      (s) => selectedSectionIds.has(s.tempId) && Boolean(s.content_markdown?.trim())
+    );
+    if (targets.length === 0) return;
+
+    setAiExtractNotice(null);
+    for (let i = 0; i < targets.length; i++) {
+      setAiBulkProgress(
+        `AI đang phân tích ${i + 1}/${targets.length}: ${targets[i].title}...`
+      );
+      await handleAiExtractSectionActivities(targets[i].tempId);
+    }
+    setAiBulkProgress(null);
   };
 
   const toggleSelectSection = (tempId: string) => {
@@ -1451,6 +1522,27 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                     <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
+                        disabled={
+                          Boolean(aiBulkProgress) ||
+                          !readingDraft.sections.some(
+                            (s) =>
+                              selectedSectionIds.has(s.tempId) &&
+                              Boolean(s.content_markdown?.trim())
+                          )
+                        }
+                        onClick={() => void handleAiExtractSelectedSections()}
+                        className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 border border-amber-300 text-amber-950 font-bold text-[11px] disabled:opacity-40 transition-all"
+                        title="Dùng AI bóc tách bài tập & đáp án gợi ý từ nội dung Markdown của các mục đã chọn"
+                      >
+                        {aiBulkProgress ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Sparkles className="w-3.5 h-3.5 text-amber-700" />
+                        )}
+                        <span>AI tách bài tập</span>
+                      </button>
+                      <button
+                        type="button"
                         disabled={selectedSectionIds.size < 2}
                         onClick={handleMergeSelectedSections}
                         className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[11px] disabled:opacity-40 transition-all"
@@ -1469,6 +1561,17 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                       </button>
                     </div>
                   </div>
+
+                  {aiBulkProgress || aiExtractNotice ? (
+                    <div className="px-3.5 py-2 rounded-xl bg-amber-50 border border-amber-200 text-xs font-semibold text-amber-950 flex items-center gap-2">
+                      {aiBulkProgress ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-700 shrink-0" />
+                      ) : (
+                        <Sparkles className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+                      )}
+                      <span>{aiBulkProgress ?? aiExtractNotice}</span>
+                    </div>
+                  ) : null}
 
                   <div className="max-h-[54vh] overflow-y-auto pr-1 space-y-3 clean-scroll">
                     {displayedSections.length === 0 ? (
@@ -1583,6 +1686,22 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                       ) : null}
                     </div>
                     <div className="flex items-center gap-1">
+                      {sec.content_markdown?.trim() ? (
+                        <button
+                          type="button"
+                          disabled={Boolean(aiExtractingSecIds[sec.tempId])}
+                          onClick={() => void handleAiExtractSectionActivities(sec.tempId)}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-50 border border-amber-300 hover:bg-amber-100 text-[11px] font-bold text-amber-900 mr-1 disabled:opacity-50"
+                          title="Dùng AI bóc tách bài tập & gợi ý đáp án từ nội dung Markdown mục này"
+                        >
+                          {aiExtractingSecIds[sec.tempId] ? (
+                            <Loader2 className="w-3 h-3 animate-spin" />
+                          ) : (
+                            <Sparkles className="w-3 h-3 text-amber-700" />
+                          )}
+                          <span>AI tách bài tập</span>
+                        </button>
+                      ) : null}
                       {sIdx > 0 ? (
                         <button
                           type="button"

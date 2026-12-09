@@ -21,7 +21,10 @@ const MAX_BODY_BYTES = 120 * 1024;
 const PROVIDER_TIMEOUT_MS = 45_000;
 
 type AiProvider = 'gemini' | 'openai' | 'openrouter';
-type AiAction = 'grade_reading_submission' | 'generate_twin_questions';
+type AiAction =
+  | 'grade_reading_submission'
+  | 'generate_twin_questions'
+  | 'extract_reading_activities';
 
 class HttpError extends Error {
   status: number;
@@ -552,6 +555,80 @@ Trả về DUY NHẤT 1 JSON object đúng cấu trúc:
   };
 }
 
+function stripBase64ForPrompt(raw: string): string {
+  return String(raw ?? '')
+    .replace(/!\[([^\]]*)\]\(data:image\/[a-zA-Z0-9.+-]+;base64,[^)]+\)/gi, '[$1]')
+    .replace(/data:image\/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9+/=\s]+/gi, '[image-omitted]')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+function buildExtractReadingActivitiesPrompts(payload: Record<string, unknown>): {
+  systemPrompt: string;
+  userPrompt: string;
+} {
+  const bookTitle = String(payload.bookTitle ?? 'Graded Reader');
+  const sectionTitle = String(payload.sectionTitle ?? '');
+  const sectionCategory = String(payload.sectionCategory ?? 'chapter_check');
+  const customHint = String(payload.customHint ?? '').trim();
+  const sectionMarkdown = stripBase64ForPrompt(String(payload.sectionMarkdown ?? '')).slice(
+    0,
+    18000
+  );
+  const storyContextExcerpt = stripBase64ForPrompt(
+    String(payload.storyContextExcerpt ?? '')
+  ).slice(0, 4000);
+
+  const systemPrompt = `Bạn là chuyên gia biên soạn sách Graded Readers & bài tập B1 Preliminary (Cambridge / Dominoes / Oxford Bookworms).
+Nhiệm vụ: Đọc nội dung Markdown của một chương/mục trong sách "${bookTitle}" (${sectionTitle}, category="${sectionCategory}"), bóc tách TOÀN BỘ các bài tập / hoạt động (Before you read, Think, Chapter Check, Vocabulary, Grammar, Discussion, Writing/Project) thành JSON chuẩn hóa và gợi ý đáp án tham khảo.
+
+QUY TẮC BÓC TÁCH BẮT BUỘC:
+1. Chọn đúng "activity_type" từ danh sách sau:
+   - "true_false": Bài đúng/sai. payload={ "items": [{ "id": "1", "text": "..." }] }, answer_key={ "1": true, "2": false }.
+   - "multi_select": Tick nhiều câu đúng ("Choose the 4 true sentences"). payload={ "max_select": 4, "items": [{ "id": "1", "text": "...", "evidence": "trích câu gốc nếu có" }] }, answer_key=["1","3","4","6"].
+   - "fill_word_bank": Điền từ (có word bank hoặc Open Cloze gõ từ). payload={ "variant": "sentence_list"|"replace_underlined"|"cloze_passage", "reusable": false, "word_bank": ["..."], "items": [{ "id": "1", "text": "Câu có _____" }] } (nếu cloze_passage dùng "passage" có {{1}}, {{2}} và "blank_ids":["1","2"]). answer_key={ "1": "didn't | did not" } (hỗ trợ biến thể bằng dấu | cho Open Cloze).
+   - "ordering": Sắp xếp sự kiện ("Put sentences a-f in order"). payload={ "items": [{ "id": "a", "label": "a", "text": "..." }] }, answer_key=["c","a","b"].
+   - "matching": Nối cột A-B ("Match the sentence halves"). payload={ "left_items": [{ "id": "1", "text": "..." }], "right_items": [{ "id": "a", "text": "..." }] }, answer_key={ "1": "c" }.
+   - "inline_choice": Chọn 1 trong 2 từ trong câu ("Choose the correct words"). payload={ "items": [{ "id": "1", "template": "He was a {{rich|poor}} man.", "options": ["rich", "poor"] }] }, answer_key={ "1": "poor" }.
+   - "short_answer": Câu hỏi mở, Think, Thảo luận, hoặc Sắp xếp từ thành câu B1 ("Word Unscramble"). Lưu ý: nếu là bài sắp xếp từ có dấu "/", hãy GIỮ NGUYÊN dấu "/" trong "prompt" (ví dụ: "1. Robin / did / Why / go / ?") để hệ thống render thẻ từ chạm ghép! Với câu hỏi mở/Think/Students' own answers, đặt "grading_mode": "manual", "answer_key": null và điền "sample_answer" gợi ý ngắn gọn.
+   - "writing_project": Đề viết đoạn văn/bài viết mở rộng. payload={ "prompt_hint": "..." }, grading_mode="manual", answer_key=null.
+2. ID các items dùng chuỗi số hoặc chữ ngắn ("1", "2", "a", "b") khớp 100% với keys trong "answer_key".
+3. Chỉ điền "answer_key" khi bạn chắc chắn hoặc suy ra được rõ ràng từ ngữ cảnh bài đọc; nếu bài là câu hỏi mở không có đáp án cố định, đặt "grading_mode": "manual" và "answer_key": null.
+4. Thêm "item_explanations" ngắn gọn (tiếng Việt hoặc trích dẫn tiếng Anh) nếu có cơ sở rõ ràng trong truyện.
+
+Trả về DUY NHẤT 1 JSON object đúng schema:
+{
+  "summary_note": "Tóm tắt 1 câu số bài tập & dạng bài đã tách được",
+  "activities": [
+    {
+      "title": "Tên bài tập (VD: Chapter Check • Ex 1)",
+      "instruction": "Đề lệnh tiếng Anh gốc",
+      "activity_type": "true_false",
+      "grading_mode": "auto",
+      "payload": {},
+      "answer_key": {},
+      "item_explanations": {}
+    }
+  ]
+}`;
+
+  return {
+    systemPrompt,
+    userPrompt: JSON.stringify(
+      {
+        bookTitle,
+        sectionTitle,
+        sectionCategory,
+        customHint: customHint || undefined,
+        storyContextExcerpt: storyContextExcerpt || undefined,
+        sectionMarkdown,
+      },
+      null,
+      2
+    ),
+  };
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') {
     return new Response(null, { status: 204, headers: CORS_HEADERS });
@@ -589,7 +666,8 @@ Deno.serve(async (req: Request) => {
     const requestedAction = String(body.action ?? '').trim();
     if (
       requestedAction !== 'grade_reading_submission' &&
-      requestedAction !== 'generate_twin_questions'
+      requestedAction !== 'generate_twin_questions' &&
+      requestedAction !== 'extract_reading_activities'
     ) {
       throw new HttpError(
         400,
@@ -641,7 +719,9 @@ Deno.serve(async (req: Request) => {
     const prompts =
       action === 'grade_reading_submission'
         ? buildGradeReadingPrompts(payloadObj)
-        : buildGenerateTwinPrompts(payloadObj);
+        : action === 'generate_twin_questions'
+          ? buildGenerateTwinPrompts(payloadObj)
+          : buildExtractReadingActivitiesPrompts(payloadObj);
 
     const completion = await callConfiguredLlm({
       provider: providerCfg.provider,
@@ -649,8 +729,8 @@ Deno.serve(async (req: Request) => {
       apiKey: providerCfg.apiKey,
       systemPrompt: prompts.systemPrompt,
       userPrompt: prompts.userPrompt,
-      temperature: action === 'grade_reading_submission' ? 0.25 : 0.6,
-      maxOutputTokens: action === 'grade_reading_submission' ? 2400 : 2200,
+      temperature: action === 'generate_twin_questions' ? 0.6 : 0.2,
+      maxOutputTokens: action === 'extract_reading_activities' ? 4096 : 2400,
     });
 
     const latencyMs = Date.now() - startedAt;

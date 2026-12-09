@@ -31,6 +31,7 @@ export interface ParsedReadingActivityDraft {
   grading_mode: ReadingGradingMode;
   payload: ReadingActivityPayload;
   answer_key: ReadingAnswerKey;
+  item_explanations?: Record<string, string>;
   confidence: number;
   warnings: string[];
   rawBlock: string;
