@@ -111,7 +111,7 @@ async function invokeAiCoachEdgeFunction<T>(
 
   const meta: AiCoachMeta = {
     provider: parsed.meta?.provider ?? 'gemini',
-    model: parsed.meta?.model ?? 'gemini-2.5-flash',
+    model: parsed.meta?.model ?? 'gemini-3.5-flash-lite',
     latency_ms: Number(parsed.meta?.latency_ms ?? 0),
     usage: {
       prompt_tokens: Number(parsed.meta?.usage?.prompt_tokens ?? 0),

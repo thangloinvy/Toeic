@@ -91,7 +91,7 @@ function resolveProviderConfig(provider: AiProvider): {
     }
     return {
       provider,
-      model: customModel || 'google/gemini-2.5-flash',
+      model: customModel || 'google/gemini-3.5-flash-lite',
       apiKey,
     };
   }
@@ -104,9 +104,10 @@ function resolveProviderConfig(provider: AiProvider): {
       'Chưa cấu hình GEMINI_API_KEY trên Supabase Edge Function Secrets.'
     );
   }
+  const cleanGeminiModel = customModel.replace(/^models\//i, '');
   return {
     provider: 'gemini',
-    model: customModel || 'gemini-2.5-flash',
+    model: cleanGeminiModel || 'gemini-3.5-flash-lite',
     apiKey,
   };
 }
@@ -298,6 +299,7 @@ interface LlmCompletionResult {
   promptTokens: number;
   completionTokens: number;
   totalTokens: number;
+  usedModel?: string;
 }
 
 async function callConfiguredLlm(params: {
@@ -310,74 +312,96 @@ async function callConfiguredLlm(params: {
   maxOutputTokens: number;
 }): Promise<LlmCompletionResult> {
   if (params.provider === 'gemini') {
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-      params.model
-    )}:generateContent?key=${encodeURIComponent(params.apiKey)}`;
+    const baseModel = params.model.replace(/^models\//i, '');
+    const candidateModels = [
+      baseModel,
+      ...['gemini-3.5-flash-lite', 'gemini-3-flash-preview', 'gemini-2.5-flash-lite'].filter(
+        (m) => m !== baseModel
+      ),
+    ];
 
-    const res = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        systemInstruction: {
-          parts: [{ text: params.systemPrompt }],
-        },
-        contents: [
-          {
-            role: 'user',
-            parts: [{ text: params.userPrompt }],
+    let lastMsg = 'Gemini API error';
+    for (let i = 0; i < candidateModels.length; i++) {
+      const modelId = candidateModels[i];
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+        modelId
+      )}:generateContent?key=${encodeURIComponent(params.apiKey)}`;
+
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          systemInstruction: {
+            parts: [{ text: params.systemPrompt }],
           },
-        ],
-        generationConfig: {
-          temperature: params.temperature,
-          maxOutputTokens: params.maxOutputTokens,
-          responseMimeType: 'application/json',
-        },
-      }),
-      signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
-    });
+          contents: [
+            {
+              role: 'user',
+              parts: [{ text: params.userPrompt }],
+            },
+          ],
+          generationConfig: {
+            temperature: params.temperature,
+            maxOutputTokens: params.maxOutputTokens,
+            responseMimeType: 'application/json',
+          },
+        }),
+        signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
+      });
 
-    const rawBody = await res.json().catch(() => null);
-    if (!res.ok) {
-      const msg =
-        (rawBody as { error?: { message?: string } } | null)?.error?.message ||
-        `Gemini API HTTP ${res.status}`;
-      throw new HttpError(502, 'AI_PROVIDER_ERROR', msg);
+      const rawBody = await res.json().catch(() => null);
+      if (!res.ok) {
+        const msg =
+          (rawBody as { error?: { message?: string } } | null)?.error?.message ||
+          `Gemini API HTTP ${res.status}`;
+        lastMsg = msg;
+        const shouldTryFallback =
+          (res.status === 400 || res.status === 404) &&
+          /no longer available|not found|deprecated|not supported/i.test(msg);
+        if (shouldTryFallback && i < candidateModels.length - 1) {
+          continue;
+        }
+        throw new HttpError(502, 'AI_PROVIDER_ERROR', msg);
+      }
+
+      const candidates = (
+        rawBody as {
+          candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+          usageMetadata?: {
+            promptTokenCount?: number;
+            candidatesTokenCount?: number;
+            totalTokenCount?: number;
+          };
+        } | null
+      )?.candidates;
+      const text =
+        candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('\n') ?? '';
+      const usage = (
+        rawBody as {
+          usageMetadata?: {
+            promptTokenCount?: number;
+            candidatesTokenCount?: number;
+            totalTokenCount?: number;
+          };
+        } | null
+      )?.usageMetadata;
+
+      const promptTokens = Number(usage?.promptTokenCount ?? 0);
+      const completionTokens = Number(usage?.candidatesTokenCount ?? 0);
+      const totalTokens = Number(
+        usage?.totalTokenCount ?? promptTokens + completionTokens
+      );
+
+      return {
+        json: extractJsonObject(text),
+        promptTokens,
+        completionTokens,
+        totalTokens,
+        usedModel: modelId,
+      };
     }
 
-    const candidates = (
-      rawBody as {
-        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-        usageMetadata?: {
-          promptTokenCount?: number;
-          candidatesTokenCount?: number;
-          totalTokenCount?: number;
-        };
-      } | null
-    )?.candidates;
-    const text =
-      candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('\n') ?? '';
-    const usage = (
-      rawBody as {
-        usageMetadata?: {
-          promptTokenCount?: number;
-          candidatesTokenCount?: number;
-          totalTokenCount?: number;
-        };
-      } | null
-    )?.usageMetadata;
-
-    const promptTokens = Number(usage?.promptTokenCount ?? 0);
-    const completionTokens = Number(usage?.candidatesTokenCount ?? 0);
-    const totalTokens = Number(
-      usage?.totalTokenCount ?? promptTokens + completionTokens
-    );
-
-    return {
-      json: extractJsonObject(text),
-      promptTokens,
-      completionTokens,
-      totalTokens,
-    };
+    throw new HttpError(502, 'AI_PROVIDER_ERROR', lastMsg);
   }
 
   const endpoint =
@@ -734,13 +758,14 @@ Deno.serve(async (req: Request) => {
     });
 
     const latencyMs = Date.now() - startedAt;
+    const actualModel = completion.usedModel ?? providerCfg.model;
     await insertUsageLogBestEffort({
       supabaseUrl: authCtx.supabaseUrl,
       serviceRoleKey: authCtx.serviceRoleKey,
       teacherId: authCtx.teacherId,
       action,
       provider: providerCfg.provider,
-      model: providerCfg.model,
+      model: actualModel,
       promptTokens: completion.promptTokens,
       completionTokens: completion.completionTokens,
       totalTokens: completion.totalTokens,
@@ -753,7 +778,7 @@ Deno.serve(async (req: Request) => {
       data: completion.json,
       meta: {
         provider: providerCfg.provider,
-        model: providerCfg.model,
+        model: actualModel,
         latency_ms: latencyMs,
         usage: {
           prompt_tokens: completion.promptTokens,
