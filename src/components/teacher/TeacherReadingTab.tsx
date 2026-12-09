@@ -3,6 +3,7 @@ import {
   AlertCircle,
   ArrowDown,
   ArrowUp,
+  BarChart3,
   BookOpen,
   CheckCircle2,
   Clock,
@@ -87,6 +88,12 @@ const ReadingAudioManagerModal = React.lazy(() =>
 const ReadingMediaOptimizerModal = React.lazy(() =>
   import('./reading/ReadingMediaOptimizerModal').then((m) => ({
     default: m.ReadingMediaOptimizerModal,
+  }))
+);
+
+const ReadingBookInsightsModal = React.lazy(() =>
+  import('../reading/ReadingBookInsightsModal').then((m) => ({
+    default: m.ReadingBookInsightsModal,
   }))
 );
 
@@ -204,6 +211,10 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
   const [bulkAnswerKeyOpen, setBulkAnswerKeyOpen] = useState(false);
   const [audioManagerOpen, setAudioManagerOpen] = useState(false);
   const [mediaOptimizerOpen, setMediaOptimizerOpen] = useState(false);
+  const [analyticsStudentTarget, setAnalyticsStudentTarget] = useState<{
+    id: string;
+    name: string;
+  } | null>(null);
   const [bookModalOpen, setBookModalOpen] = useState(false);
   const [editingBookTarget, setEditingBookTarget] = useState<ReadingBookRecord | null>(null);
   const [newBookTitle, setNewBookTitle] = useState('');
@@ -1147,6 +1158,22 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                                   <Gauge className="w-3 h-3" />
                                   TB {avgWpm} WPM
                                 </span>
+                              ) : null}
+                              {stuSubs.length > 0 ? (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setAnalyticsStudentTarget({
+                                      id: stu.id,
+                                      name: stu.name,
+                                    })
+                                  }
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white hover:bg-indigo-50 text-indigo-700 border border-indigo-200 text-[11px] font-bold transition-colors"
+                                  title="Xem biểu đồ tốc độ đọc WPM × Độ chính xác theo từng chương"
+                                >
+                                  <BarChart3 className="w-3 h-3" />
+                                  <span>Biểu đồ WPM</span>
+                                </button>
                               ) : null}
                             </div>
                             <div className="text-xs text-slate-500 flex flex-wrap items-center gap-3">
@@ -2237,6 +2264,25 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
             onOptimized={async () => {
               await onReloadWorkspace();
             }}
+          />
+        </Suspense>
+      ) : null}
+
+      {analyticsStudentTarget && selectedBook ? (
+        <Suspense fallback={null}>
+          <ReadingBookInsightsModal
+            open={Boolean(analyticsStudentTarget)}
+            onClose={() => setAnalyticsStudentTarget(null)}
+            initialTab="analytics"
+            readOnlyAnalyticsOnly
+            bookTitle={selectedBook.title}
+            sections={bookSections}
+            submissions={submissions.filter(
+              (s) =>
+                s.book_id === selectedBook.id &&
+                s.student_id === analyticsStudentTarget.id
+            )}
+            studentName={analyticsStudentTarget.name}
           />
         </Suspense>
       ) : null}

@@ -12,8 +12,11 @@ import {
   Eye,
   EyeOff,
   GripVertical,
+  Keyboard,
+  MapPin,
   MessageSquareQuote,
   RotateCcw,
+  Shuffle,
   Sparkles,
   XCircle,
 } from 'lucide-react';
@@ -46,7 +49,10 @@ import {
 } from '../../types/reading';
 import {
   countWordsInText,
+  evaluateGapAnswerDetail,
   evaluateReadingActivity,
+  extractUnscrambleTokensFromPrompt,
+  joinUnscrambleTokens,
   resolveTrueFalseItemReview,
   tokenizeHighlightPassage,
 } from '../../utils/readingEngine';
@@ -85,8 +91,174 @@ interface ReadingActivityRendererProps {
   savingRemediation?: boolean;
   externalSelectedEvidence?: { itemId: string; text: string; nonce: number } | null;
   onActiveEvidenceTargetChange?: (itemId: string | null) => void;
+  onJumpToEvidence?: (evidenceText: string) => void;
   sectionPassage?: string;
 }
+
+interface WordChipUnscrambleControlProps {
+  tokens: string[];
+  value: string;
+  disabled?: boolean;
+  onChange: (nextVal: string) => void;
+}
+
+const WordChipUnscrambleControl: React.FC<WordChipUnscrambleControlProps> = ({
+  tokens,
+  value,
+  disabled = false,
+  onChange,
+}) => {
+  const [manualTyping, setManualTyping] = useState(false);
+  const [pickedIndices, setPickedIndices] = useState<number[]>(() => {
+    const remaining = String(value ?? '').trim().toLowerCase();
+    if (!remaining) return [];
+    const matched: number[] = [];
+    let cursor = remaining;
+    for (let step = 0; step < tokens.length; step++) {
+      let foundIdx = -1;
+      for (let idx = 0; idx < tokens.length; idx++) {
+        if (matched.includes(idx)) continue;
+        const tokLow = tokens[idx].toLowerCase();
+        if (cursor.startsWith(tokLow)) {
+          foundIdx = idx;
+          cursor = cursor.slice(tokLow.length).trimStart();
+          break;
+        }
+      }
+      if (foundIdx === -1) break;
+      matched.push(foundIdx);
+    }
+    return matched;
+  });
+
+  const handlePickIndex = (idx: number) => {
+    if (disabled) return;
+    if (pickedIndices.includes(idx)) return;
+    const next = [...pickedIndices, idx];
+    setPickedIndices(next);
+    onChange(joinUnscrambleTokens(next.map((i) => tokens[i])));
+  };
+
+  const handleRemovePosition = (pos: number) => {
+    if (disabled) return;
+    const next = pickedIndices.filter((_, i) => i !== pos);
+    setPickedIndices(next);
+    onChange(joinUnscrambleTokens(next.map((i) => tokens[i])));
+  };
+
+  const handleClear = () => {
+    if (disabled) return;
+    setPickedIndices([]);
+    onChange('');
+  };
+
+  if (manualTyping) {
+    return (
+      <div className="space-y-1.5">
+        <div className="flex justify-end">
+          <button
+            type="button"
+            onClick={() => setManualTyping(false)}
+            className="inline-flex items-center gap-1 text-[11px] font-bold text-indigo-700 hover:underline"
+          >
+            <Shuffle className="w-3 h-3" />
+            <span>Chuyển sang chạm ghép thẻ từ</span>
+          </button>
+        </div>
+        <textarea
+          rows={2}
+          disabled={disabled}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder="Gõ lại câu hoàn chỉnh..."
+          className="w-full px-3.5 py-2.5 text-sm leading-relaxed bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div className="p-3 rounded-xl bg-indigo-50/50 border border-indigo-200/80 space-y-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="inline-flex items-center gap-1 text-[11px] font-extrabold uppercase tracking-wide text-indigo-800">
+          <Shuffle className="w-3.5 h-3.5" />
+          <span>Chạm từng thẻ từ để sắp xếp câu</span>
+        </span>
+        <div className="flex items-center gap-2">
+          {pickedIndices.length > 0 && !disabled ? (
+            <button
+              type="button"
+              onClick={handleClear}
+              className="text-[11px] font-bold text-rose-700 hover:underline"
+            >
+              Xóa ghép
+            </button>
+          ) : null}
+          {!disabled ? (
+            <button
+              type="button"
+              onClick={() => setManualTyping(true)}
+              className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-600 hover:text-indigo-700"
+            >
+              <Keyboard className="w-3 h-3" />
+              <span>Gõ tay</span>
+            </button>
+          ) : null}
+        </div>
+      </div>
+
+      {/* Selected answer area */}
+      <div className="min-h-[42px] p-2 rounded-lg bg-white border border-indigo-200 flex flex-wrap items-center gap-1.5">
+        {pickedIndices.length === 0 ? (
+          <span className="text-xs text-slate-400 italic px-1">
+            Chạm các thẻ từ bên dưới theo đúng thứ tự...
+          </span>
+        ) : (
+          pickedIndices.map((tokIdx, pos) => (
+            <button
+              key={`${tokIdx}-${pos}`}
+              type="button"
+              disabled={disabled}
+              onClick={() => handleRemovePosition(pos)}
+              className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-rose-600 text-white text-xs sm:text-sm font-bold shadow-2xs transition-colors disabled:opacity-70"
+              title="Bấm để bỏ từ này"
+            >
+              {tokens[tokIdx]}
+            </button>
+          ))
+        )}
+      </div>
+
+      {/* Available word chips */}
+      <div className="flex flex-wrap gap-1.5">
+        {tokens.map((tok, idx) => {
+          const used = pickedIndices.includes(idx);
+          return (
+            <button
+              key={`${tok}-${idx}`}
+              type="button"
+              disabled={disabled || used}
+              onClick={() => handlePickIndex(idx)}
+              className={`px-2.5 py-1 rounded-lg text-xs sm:text-sm font-bold border transition-all ${
+                used
+                  ? 'bg-slate-100 text-slate-400 border-slate-200 line-through cursor-default'
+                  : 'bg-white text-slate-800 border-slate-300 hover:border-indigo-400 hover:bg-indigo-50 shadow-2xs'
+              }`}
+            >
+              {tok}
+            </button>
+          );
+        })}
+      </div>
+
+      {value ? (
+        <div className="text-xs text-slate-600">
+          Câu đang ghép: <b className="text-slate-900">{value}</b>
+        </div>
+      ) : null}
+    </div>
+  );
+};
 
 const PAIR_COLORS = [
   'bg-indigo-100 text-indigo-900 border-indigo-300',
@@ -157,6 +329,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
   savingRemediation = false,
   externalSelectedEvidence = null,
   onActiveEvidenceTargetChange,
+  onJumpToEvidence,
   sectionPassage,
 }) => {
   const interactive = mode === 'taking' || mode === 'preview' || mode === 'key_editor';
@@ -363,9 +536,27 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
                   >
                     {checked ? <Check className="w-3.5 h-3.5" /> : null}
                   </div>
-                  <span className="text-sm text-slate-800 leading-relaxed">
-                    {item.text}
-                  </span>
+                  <div className="space-y-1">
+                    <span className="text-sm text-slate-800 leading-relaxed block">
+                      {item.text}
+                    </span>
+                    {isReview &&
+                    (isExplainVisible || showTeacherSamples) &&
+                    item.evidence &&
+                    onJumpToEvidence ? (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onJumpToEvidence(item.evidence!);
+                        }}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white hover:bg-indigo-50 border border-indigo-200 text-[11px] font-bold text-indigo-700"
+                      >
+                        <MapPin className="w-3 h-3" />
+                        <span>Xem bằng chứng trong truyện</span>
+                      </button>
+                    ) : null}
+                  </div>
                 </div>
 
                 {isReview && evaluation.hasKey ? (
@@ -438,6 +629,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
             saving={savingRemediation}
             externalSelectedEvidence={externalSelectedEvidence}
             onActiveEvidenceTargetChange={onActiveEvidenceTargetChange}
+            onJumpToEvidence={onJumpToEvidence}
             onSaveState={onSaveMultiSelectRemediation}
           />
         ) : null}
@@ -585,8 +777,18 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
               ) : null}
 
               {isReview && (isExplainVisible || showTeacherSamples) && explanationText ? (
-                <div className="px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-950 font-medium">
-                  💡 Giải thích: {explanationText}
+                <div className="px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-950 font-medium flex flex-wrap items-center justify-between gap-2">
+                  <span>💡 Giải thích: {explanationText}</span>
+                  {onJumpToEvidence ? (
+                    <button
+                      type="button"
+                      onClick={() => onJumpToEvidence(explanationText)}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white hover:bg-amber-100 border border-amber-300 text-[11px] font-bold text-amber-900 shrink-0"
+                    >
+                      <MapPin className="w-3 h-3" />
+                      <span>Tìm trong truyện</span>
+                    </button>
+                  ) : null}
                 </div>
               ) : null}
             </div>
@@ -650,9 +852,8 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
     const renderSelectControl = (blankId: string, inlineLabel?: string) => {
       const currentVal = ansMap[blankId] ?? '';
       const expected = keyMap[blankId];
-      const isCorrect =
-        Boolean(expected) &&
-        currentVal.trim().toLowerCase() === expected.trim().toLowerCase();
+      const gapDetail = evaluateGapAnswerDetail(currentVal, expected);
+      const isCorrect = gapDetail.isCorrect;
 
       let selectBorder = 'border-indigo-300 bg-indigo-50/60 text-indigo-950';
       if (activeBlankId === blankId && interactive) {
@@ -661,11 +862,13 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
       if (isReview && evaluation.hasKey) {
         selectBorder = isCorrect
           ? 'border-emerald-500 bg-emerald-50 text-emerald-950'
-          : 'border-rose-500 bg-rose-50 text-rose-950';
+          : gapDetail.isNearMiss
+            ? 'border-amber-500 bg-amber-50 text-amber-950'
+            : 'border-rose-500 bg-rose-50 text-rose-950';
       }
 
       return (
-        <span className="inline-flex items-center gap-1.5 align-baseline mx-1">
+        <span className="inline-flex flex-wrap items-center gap-1.5 align-baseline mx-1">
           {inlineLabel ? (
             <span className="text-xs font-bold text-slate-400">({inlineLabel})</span>
           ) : null}
@@ -704,9 +907,18 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
           )}
 
           {isReview && evaluation.hasKey && expected && !isCorrect ? (
-            <span className="text-xs font-extrabold text-emerald-700 bg-emerald-100 px-1.5 py-0.5 rounded">
-              ✓ {expected}
-            </span>
+            <>
+              {gapDetail.isNearMiss ? (
+                <span className="text-[11px] font-bold text-amber-900 bg-amber-100 border border-amber-300 px-1.5 py-0.5 rounded">
+                  {gapDetail.hintReason === 'apostrophe_hyphen'
+                    ? 'Gần đúng · dấu nháy/gạch nối'
+                    : 'Gần đúng · lệch 1 ký tự'}
+                </span>
+              ) : null}
+              <span className="text-xs font-extrabold text-emerald-700 bg-emerald-100 px-1.5 py-0.5 rounded">
+                ✓ {gapDetail.primaryExpected}
+              </span>
+            </>
           ) : null}
         </span>
       );
@@ -759,24 +971,40 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
           <div className="space-y-2.5">
             {p.items.map((item, idx) => {
               const segments = item.text.split(/_{3,}/);
+              const chipTokens =
+                (p.word_bank ?? []).length === 0
+                  ? extractUnscrambleTokensFromPrompt(item.text)
+                  : null;
               return (
                 <div
                   key={item.id}
-                  className="p-3.5 rounded-xl bg-white border border-slate-200 text-sm text-slate-800 leading-loose"
+                  className="p-3.5 rounded-xl bg-white border border-slate-200 text-sm text-slate-800 leading-loose space-y-2"
                 >
-                  <span className="font-bold text-slate-500 mr-1.5">{idx + 1}.</span>
-                  {segments.length > 1 ? (
-                    <>
-                      <span>{segments[0]}</span>
-                      {renderSelectControl(item.id)}
-                      <span>{segments.slice(1).join('')}</span>
-                    </>
-                  ) : (
-                    <>
-                      <span>{item.text} </span>
-                      {renderSelectControl(item.id)}
-                    </>
-                  )}
+                  <div>
+                    <span className="font-bold text-slate-500 mr-1.5">{idx + 1}.</span>
+                    {segments.length > 1 ? (
+                      <>
+                        <span>{segments[0]}</span>
+                        {renderSelectControl(item.id)}
+                        <span>{segments.slice(1).join('')}</span>
+                      </>
+                    ) : chipTokens && interactive ? (
+                      <span>{item.text}</span>
+                    ) : (
+                      <>
+                        <span>{item.text} </span>
+                        {renderSelectControl(item.id)}
+                      </>
+                    )}
+                  </div>
+                  {chipTokens && interactive && segments.length <= 1 ? (
+                    <WordChipUnscrambleControl
+                      tokens={chipTokens}
+                      value={ansMap[item.id] ?? ''}
+                      disabled={!interactive}
+                      onChange={(nextVal) => setBlankWord(item.id, nextVal)}
+                    />
+                  ) : null}
                 </div>
               );
             })}
@@ -1476,23 +1704,39 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
             {p.questions.map((q, qIdx) => {
               const studentAnsText = responses[q.id] ?? '';
               const existingRedoText = ans.redo_rewrites?.[q.id];
+              const chipTokens = interactive
+                ? extractUnscrambleTokensFromPrompt(q.prompt)
+                : null;
               return (
                 <div key={q.id} className="space-y-2">
                   <label className="block text-sm sm:text-base font-bold text-[#16151B]">
                     {q.prompt}
                   </label>
                   {interactive ? (
-                    <textarea
-                      rows={2}
-                      value={studentAnsText}
-                      onChange={(e) =>
-                        updateAnswer({
-                          responses: { ...responses, [q.id]: e.target.value },
-                        })
-                      }
-                      placeholder={q.placeholder ?? 'Type your answer in English...'}
-                      className="w-full px-3.5 py-2.5 text-[16px] leading-relaxed bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                    />
+                    chipTokens ? (
+                      <WordChipUnscrambleControl
+                        tokens={chipTokens}
+                        value={studentAnsText}
+                        disabled={!interactive}
+                        onChange={(nextVal) =>
+                          updateAnswer({
+                            responses: { ...responses, [q.id]: nextVal },
+                          })
+                        }
+                      />
+                    ) : (
+                      <textarea
+                        rows={2}
+                        value={studentAnsText}
+                        onChange={(e) =>
+                          updateAnswer({
+                            responses: { ...responses, [q.id]: e.target.value },
+                          })
+                        }
+                        placeholder={q.placeholder ?? 'Type your answer in English...'}
+                        className="w-full px-3.5 py-2.5 text-[16px] leading-relaxed bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      />
+                    )
                   ) : (
                     <div className="rounded-2xl bg-[var(--ux-surface-2)] p-4 ring-1 ring-[var(--ux-line)] text-[17px] leading-relaxed font-medium text-[#16151B] whitespace-pre-wrap break-words">
                       {studentAnsText.trim() ? (

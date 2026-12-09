@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   Highlighter,
   Loader2,
+  MapPin,
   RotateCcw,
   Sparkles,
 } from 'lucide-react';
@@ -32,6 +33,7 @@ interface MultiSelectRemediationPanelProps {
   saving?: boolean;
   externalSelectedEvidence?: { itemId: string; text: string; nonce: number } | null;
   onActiveEvidenceTargetChange?: (itemId: string | null) => void;
+  onJumpToEvidence?: (evidenceText: string) => void;
   onSaveState?: (next: MultiSelectRemediationState) => Promise<void> | void;
 }
 
@@ -51,6 +53,7 @@ export const MultiSelectRemediationPanel: React.FC<
   saving = false,
   externalSelectedEvidence,
   onActiveEvidenceTargetChange,
+  onJumpToEvidence,
   onSaveState,
 }) => {
   const savedItems = useMemo(() => savedState?.items ?? {}, [savedState]);
@@ -421,13 +424,25 @@ export const MultiSelectRemediationPanel: React.FC<
                             </span>
                           </div>
                         ) : null}
-                        <div>
-                          <span className="font-bold text-slate-700">
-                            Bằng chứng:{' '}
-                          </span>
-                          <span className="text-slate-900 italic">
-                            &ldquo;{savedItem.evidence_text || '—'}&rdquo;
-                          </span>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <span className="font-bold text-slate-700">
+                              Bằng chứng:{' '}
+                            </span>
+                            <span className="text-slate-900 italic">
+                              &ldquo;{savedItem.evidence_text || '—'}&rdquo;
+                            </span>
+                          </div>
+                          {onJumpToEvidence && savedItem.evidence_text ? (
+                            <button
+                              type="button"
+                              onClick={() => onJumpToEvidence(savedItem.evidence_text)}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-[11px] font-bold text-indigo-700 shrink-0"
+                            >
+                              <MapPin className="w-3 h-3" />
+                              <span>Xem trong truyện</span>
+                            </button>
+                          ) : null}
                         </div>
                       </div>
 
@@ -443,9 +458,21 @@ export const MultiSelectRemediationPanel: React.FC<
                             </div>
                           ) : null}
                           {task.evidence ? (
-                            <div>
-                              <span className="font-bold">Bằng chứng: </span>
-                              <span className="italic">&ldquo;{task.evidence}&rdquo;</span>
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div>
+                                <span className="font-bold">Bằng chứng: </span>
+                                <span className="italic">&ldquo;{task.evidence}&rdquo;</span>
+                              </div>
+                              {onJumpToEvidence ? (
+                                <button
+                                  type="button"
+                                  onClick={() => onJumpToEvidence(task.evidence!)}
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white hover:bg-emerald-100 border border-emerald-300 text-[11px] font-bold text-emerald-800 shrink-0"
+                                >
+                                  <MapPin className="w-3 h-3" />
+                                  <span>Xem trong truyện</span>
+                                </button>
+                              ) : null}
                             </div>
                           ) : null}
                         </div>
@@ -632,9 +659,21 @@ export const MultiSelectRemediationPanel: React.FC<
                           </p>
                         ) : null}
                         {task.evidence ? (
-                          <p className="italic">
-                            <b>Bằng chứng gốc:</b> &ldquo;{task.evidence}&rdquo;
-                          </p>
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="italic">
+                              <b>Bằng chứng gốc:</b> &ldquo;{task.evidence}&rdquo;
+                            </p>
+                            {onJumpToEvidence ? (
+                              <button
+                                type="button"
+                                onClick={() => onJumpToEvidence(task.evidence!)}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white hover:bg-emerald-50 border border-emerald-300 text-[11px] font-bold text-emerald-800 shrink-0"
+                              >
+                                <MapPin className="w-3 h-3" />
+                                <span>Xem trong truyện</span>
+                              </button>
+                            ) : null}
+                          </div>
                         ) : null}
                       </div>
                     </div>

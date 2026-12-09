@@ -1,7 +1,8 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
+  BarChart3,
   BookOpen,
   CheckCircle2,
   ChevronLeft,
@@ -64,11 +65,18 @@ import {
   SplitLayoutChoice,
 } from './ReadingChapterStoryPanel';
 import { isCharacterOrIntroSection } from '../../utils/readingStoryParser';
+import { extractBookGlossaryEntries } from '../../utils/readingAnalyticsAndVault';
 import {
   calculateReadingWpm,
   computeAverageReadingWpm,
   stripMarkdownForEvidenceMatching,
 } from '../../utils/readingWpmHelper';
+
+const ReadingBookInsightsModal = React.lazy(() =>
+  import('./ReadingBookInsightsModal').then((m) => ({
+    default: m.ReadingBookInsightsModal,
+  }))
+);
 import {
   LucianBreadcrumb,
   LucianReadingProgressCard,
@@ -106,7 +114,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
   focusFeedbackToken = 0,
   feedbackNotifications = [],
   onFeedbackReceiptUpdated,
-  vocabCards: _vocabCards,
+  vocabCards = [],
   onVocabCardSaved,
   onNotify,
 }) => {
@@ -191,6 +199,42 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
   const [timedReadingBySec, setTimedReadingBySec] = useState<
     Record<string, { durationSeconds: number; wpm: number }>
   >({});
+  const storyContainerRef = useRef<HTMLDivElement | null>(null);
+  const [highlightedEvidence, setHighlightedEvidence] = useState<{
+    query: string;
+    nonce: number;
+  } | null>(null);
+  const [insightsModalTab, setInsightsModalTab] = useState<
+    'analytics' | 'vault' | null
+  >(null);
+
+  const handleJumpToEvidence = useCallback((query: string) => {
+    const clean = query.trim();
+    if (!clean) return;
+    setHighlightedEvidence({ query: clean, nonce: Date.now() });
+    storyContainerRef.current?.scrollIntoView({
+      behavior: 'smooth',
+      block: 'nearest',
+    });
+  }, []);
+
+  const bookVaultCount = useMemo(
+    () =>
+      bookDetail
+        ? extractBookGlossaryEntries(
+            bookDetail.book.title,
+            bookDetail.sections,
+            vocabCards
+          ).length
+        : 0,
+    [bookDetail, vocabCards]
+  );
+
+  const bookAvgWpm = useMemo(
+    () =>
+      bookDetail ? computeAverageReadingWpm(bookDetail.submissions) : 0,
+    [bookDetail]
+  );
 
   useEffect(() => {
     if (!activeSectionId) return;
@@ -967,6 +1011,33 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
             </div>
           </div>
         </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setInsightsModalTab('analytics')}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-xs font-bold text-emerald-900 transition-colors"
+            title="Xem biểu đồ tốc độ đọc WPM & độ chính xác qua từng chương"
+          >
+            <BarChart3 className="w-3.5 h-3.5 text-emerald-600" />
+            <span>Tiến độ WPM</span>
+            {bookAvgWpm > 0 ? (
+              <span className="px-1.5 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-extrabold tabular-nums">
+                {bookAvgWpm}
+              </span>
+            ) : null}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setInsightsModalTab('vault')}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-xs font-bold text-indigo-900 transition-colors"
+            title="Xem toàn bộ từ vựng trong sách & Ôn nhanh 60 giây"
+          >
+            <BookOpen className="w-3.5 h-3.5 text-indigo-600" />
+            <span>Kho từ sách ({bookVaultCount})</span>
+          </button>
+        </div>
       </div>
 
       {/* Top Horizontal Progress & Section Navigation Strip */}
@@ -1276,6 +1347,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
 
             const storyPanelNode = hasStoryPanel ||
               Boolean(activeSection.audio_url || bookDetail.book.audio_url) ? (
+              <div ref={storyContainerRef}>
               <ReadingChapterStoryPanel
                 section={activeSection}
                 bookAudioUrl={bookDetail.book.audio_url}
@@ -1308,6 +1380,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                 isSubmittedView={isSubmittedView}
                 fontSize={reviewFont}
                 highlightForEvidenceActive={Boolean(activeEvidenceTarget)}
+                highlightedEvidence={highlightedEvidence}
                 liveTimerRef={liveStoryTimerRef}
                 onTimedReadingUpdate={(durationSeconds, wpm, isFinalized) => {
                   setTimedReadingBySec((prev) => ({
@@ -1348,6 +1421,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                   }
                 }}
               />
+              </div>
             ) : null;
 
             const readingProgressCardNode = (
@@ -1449,6 +1523,9 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                                   setActiveEvidenceTarget(
                                     itemId ? { activityId: act.id, itemId } : null
                                   )
+                                }
+                                onJumpToEvidence={
+                                  hasStoryPanel ? handleJumpToEvidence : undefined
                                 }
                                 sectionPassage={activeSectionPlainPassage}
                                 onSaveMultiSelectRemediation={(nextState) =>
@@ -1877,6 +1954,30 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
           })()
         ) : null}
       </section>
+
+      {insightsModalTab ? (
+        <Suspense fallback={null}>
+          <ReadingBookInsightsModal
+            open={Boolean(insightsModalTab)}
+            onClose={() => setInsightsModalTab(null)}
+            initialTab={insightsModalTab}
+            bookTitle={bookDetail.book.title}
+            sections={bookDetail.sections}
+            submissions={bookDetail.submissions}
+            currentSectionId={activeSectionId}
+            studentVocabCards={vocabCards}
+            studentName={student.name}
+            onSaveWordToFlashcards={(draft) => {
+              setStudentProposeDraft({
+                word: draft.word,
+                meaning: draft.meaning,
+                example_sentence: draft.exampleSentence,
+                source_label: draft.sourceLabel,
+              });
+            }}
+          />
+        </Suspense>
+      ) : null}
 
       <StudentAddSharedVocabModal
         open={Boolean(studentProposeDraft)}

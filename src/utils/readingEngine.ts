@@ -57,8 +57,117 @@ export interface ActivityEvaluationResult {
 function normalizeGapAnswer(val: unknown): string {
   return String(val ?? '')
     .trim()
+    .replace(/[’‘`]/g, "'")
     .replace(/\s+/g, ' ')
+    .replace(/[.!]+$/, '')
+    .trim()
     .toLowerCase();
+}
+
+function stripGapPunctAndSpaces(normalized: string): string {
+  return normalized.replace(/['’‘\-\s]+/g, '');
+}
+
+function levenshteinDist1Max(a: string, b: string): number {
+  if (a === b) return 0;
+  if (Math.abs(a.length - b.length) > 1) return 2;
+  const rows = a.length + 1;
+  const cols = b.length + 1;
+  const dp: number[] = Array.from({ length: cols }, (_, j) => j);
+  for (let i = 1; i < rows; i++) {
+    let prevDiag = dp[0];
+    dp[0] = i;
+    for (let j = 1; j < cols; j++) {
+      const temp = dp[j];
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      dp[j] = Math.min(dp[j] + 1, dp[j - 1] + 1, prevDiag + cost);
+      prevDiag = temp;
+    }
+  }
+  return dp[cols - 1];
+}
+
+export function splitAcceptedGapVariants(expectedRaw: string): string[] {
+  return String(expectedRaw ?? '')
+    .split('|')
+    .map((part) => part.trim())
+    .filter(Boolean);
+}
+
+export interface GapAnswerEvaluationDetail {
+  isCorrect: boolean;
+  isNearMiss: boolean;
+  hintReason: 'apostrophe_hyphen' | 'typo' | null;
+  primaryExpected: string;
+  acceptedVariants: string[];
+}
+
+export function evaluateGapAnswerDetail(
+  actualRaw: unknown,
+  expectedRaw: unknown
+): GapAnswerEvaluationDetail {
+  const acceptedVariants = splitAcceptedGapVariants(String(expectedRaw ?? ''));
+  const primaryExpected = acceptedVariants[0] ?? '';
+  const actualNorm = normalizeGapAnswer(actualRaw);
+
+  if (!actualNorm || acceptedVariants.length === 0) {
+    return {
+      isCorrect: false,
+      isNearMiss: false,
+      hintReason: null,
+      primaryExpected,
+      acceptedVariants,
+    };
+  }
+
+  for (const variant of acceptedVariants) {
+    if (normalizeGapAnswer(variant) === actualNorm) {
+      return {
+        isCorrect: true,
+        isNearMiss: false,
+        hintReason: null,
+        primaryExpected,
+        acceptedVariants,
+      };
+    }
+  }
+
+  if (actualNorm.length >= 2) {
+    const actualStripped = stripGapPunctAndSpaces(actualNorm);
+    for (const variant of acceptedVariants) {
+      const varNorm = normalizeGapAnswer(variant);
+      if (actualStripped && actualStripped === stripGapPunctAndSpaces(varNorm)) {
+        return {
+          isCorrect: false,
+          isNearMiss: true,
+          hintReason: 'apostrophe_hyphen',
+          primaryExpected,
+          acceptedVariants,
+        };
+      }
+    }
+
+    for (const variant of acceptedVariants) {
+      const varNorm = normalizeGapAnswer(variant);
+      if (varNorm.length >= 4 && levenshteinDist1Max(actualNorm, varNorm) <= 1) {
+        return {
+          isCorrect: false,
+          isNearMiss: true,
+          hintReason: 'typo',
+          primaryExpected,
+          acceptedVariants,
+        };
+      }
+    }
+  }
+
+  return {
+    isCorrect: false,
+    isNearMiss: false,
+    hintReason: null,
+    primaryExpected,
+    acceptedVariants,
+  };
 }
 
 /**
@@ -191,9 +300,7 @@ export function evaluateReadingActivity(
     let score = 0;
     const entries = Object.entries(keyObj);
     for (const [k, expected] of entries) {
-      const actualNorm = normalizeGapAnswer(ansObj[k]);
-      const expectedNorm = normalizeGapAnswer(expected);
-      const ok = Boolean(actualNorm) && actualNorm === expectedNorm;
+      const ok = evaluateGapAnswerDetail(ansObj[k], expected).isCorrect;
       itemCorrectMap[k] = ok;
       if (ok) score += 1;
     }
@@ -319,4 +426,44 @@ export function resolveTrueFalseItemReview(
     correctLabel: correctAnswer !== null ? formatTrueFalseLabel(correctAnswer) : null,
     status,
   };
+}
+
+/**
+ * Tách các cụm từ rời phân tách bằng `/` (dạng bài sắp xếp từ thành câu B1) thành danh sách word chips.
+ * Ví dụ: `"1. Robin / did / Why / Sherwood / go to / ?"` -> `['Robin', 'did', 'Why', 'Sherwood', 'go to', '?']`.
+ */
+export function extractUnscrambleTokensFromPrompt(prompt: string): string[] | null {
+  const raw = String(prompt ?? '').trim();
+  if (!raw || !raw.includes('/')) return null;
+  if (/https?:\/\//i.test(raw)) return null;
+
+  const cleaned = raw.replace(/^(?:\(?\s*(?:\d+|[a-z])\s*[.):-]\s*)/i, '').trim();
+  if (!cleaned.includes('/')) return null;
+
+  const tokens = cleaned
+    .split('/')
+    .map((t) => t.trim())
+    .filter(Boolean);
+
+  if (tokens.length < 3) return null;
+  if (tokens.some((t) => t.split(/\s+/).length > 4 || t.length > 48)) {
+    return null;
+  }
+  return tokens;
+}
+
+export function joinUnscrambleTokens(tokens: string[]): string {
+  let out = '';
+  for (const raw of tokens) {
+    const tok = raw.trim();
+    if (!tok) continue;
+    if (!out) {
+      out = tok;
+    } else if (/^[.,?!;:’'’)\]]+$/.test(tok)) {
+      out += tok;
+    } else {
+      out += ` ${tok}`;
+    }
+  }
+  return out;
 }

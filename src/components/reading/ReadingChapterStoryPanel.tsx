@@ -9,6 +9,7 @@ import {
   FileText,
   Gauge,
   Highlighter,
+  MapPin,
   Maximize2,
   Moon,
   Pause,
@@ -27,6 +28,7 @@ import type { ReadingSectionRecord } from '../../types/reading';
 import { resolveAudioUrl } from '../../services/audioUrlService';
 import { speakEnglishWord } from '../../utils/vocabStudy';
 import { formatAudioTimestamp } from '../../utils/readingAudioSegmenter';
+import { findEvidenceBlockIndex } from '../../utils/readingEvidenceLocator';
 import {
   StoryFootnoteItem,
   attachGlossaryTermsToTokens,
@@ -63,6 +65,7 @@ interface ReadingChapterStoryPanelProps {
   splitLayoutChoice?: SplitLayoutChoice;
   onChangeSplitLayoutChoice?: (next: SplitLayoutChoice) => void;
   highlightForEvidenceActive?: boolean;
+  highlightedEvidence?: { query: string; nonce: number } | null;
   liveTimerRef?: React.MutableRefObject<LiveTimedReadingSnapshot>;
   onQuickSaveGlossaryWord?: (draft: {
     word: string;
@@ -109,6 +112,7 @@ export const ReadingChapterStoryPanel: React.FC<
   splitLayoutChoice,
   onChangeSplitLayoutChoice,
   highlightForEvidenceActive = false,
+  highlightedEvidence = null,
   liveTimerRef,
   onQuickSaveGlossaryWord,
   onTimedReadingUpdate,
@@ -155,6 +159,9 @@ export const ReadingChapterStoryPanel: React.FC<
   >({});
 
   const lastSectionIdRef = useRef<string>(section.id);
+  const blockRefs = useRef<Record<number, HTMLElement | null>>({});
+  const [activeHighlightIdx, setActiveHighlightIdx] = useState<number | null>(null);
+  const [highlightMissNotice, setHighlightMissNotice] = useState<string | null>(null);
 
   // Audio player state (Teacher-provided MP3 only)
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -188,6 +195,8 @@ export const ReadingChapterStoryPanel: React.FC<
       setStoryExpanded(true);
       setActivePopover(null);
       setExpandedFootnotes({});
+      setActiveHighlightIdx(null);
+      setHighlightMissNotice(null);
       setAudioPlaying(false);
       setAudioCurrentSec(segStartSec);
       setAudioError('');
@@ -264,6 +273,36 @@ export const ReadingChapterStoryPanel: React.FC<
     () => buildParagraphFootnoteMaps(blocks),
     [blocks]
   );
+
+  // Two-way Jump-to-Evidence: locate and highlight paragraph matching query
+  useEffect(() => {
+    if (!highlightedEvidence?.query?.trim()) return;
+    setStoryExpanded(true);
+    const hitIdx = findEvidenceBlockIndex(blocks, highlightedEvidence.query);
+    if (hitIdx !== null) {
+      setHighlightMissNotice(null);
+      setActiveHighlightIdx(hitIdx);
+      const scrollTimer = window.setTimeout(() => {
+        blockRefs.current[hitIdx]?.scrollIntoView({
+          behavior: 'smooth',
+          block: 'center',
+        });
+      }, 60);
+      const clearTimer = window.setTimeout(() => {
+        setActiveHighlightIdx((cur) => (cur === hitIdx ? null : cur));
+      }, 3400);
+      return () => {
+        window.clearTimeout(scrollTimer);
+        window.clearTimeout(clearTimer);
+      };
+    }
+    setActiveHighlightIdx(null);
+    setHighlightMissNotice(
+      'Không tìm thấy câu trích dẫn khớp trực tiếp trong chương này.'
+    );
+    const missTimer = window.setTimeout(() => setHighlightMissNotice(null), 3000);
+    return () => window.clearTimeout(missTimer);
+  }, [highlightedEvidence, blocks]);
 
   const effectiveSegmentEnd =
     segEndSec ?? (audioFileDurationSec > segStartSec ? audioFileDurationSec : 0);
@@ -895,6 +934,13 @@ export const ReadingChapterStoryPanel: React.FC<
         </div>
       ) : null}
 
+      {highlightMissNotice ? (
+        <div className="px-4 py-2 bg-amber-50 border-b border-amber-200 flex items-center gap-2 text-xs font-semibold text-amber-900">
+          <MapPin className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+          <span>{highlightMissNotice}</span>
+        </div>
+      ) : null}
+
       {hasStoryContent && storyExpanded ? (
         <div
           className={`p-5 sm:p-7 space-y-4 select-text clean-scroll ${
@@ -970,21 +1016,35 @@ export const ReadingChapterStoryPanel: React.FC<
             }
 
             if (blk.kind === 'callout') {
+              const isHighlighted = activeHighlightIdx === idx;
               return (
                 <div
                   key={idx}
+                  ref={(el) => {
+                    blockRefs.current[idx] = el;
+                  }}
                   data-testid="reading-story-callout"
-                  className={`my-3 rounded-xl border-l-4 border-indigo-500 px-4 py-3.5 space-y-1 ${
-                    themeMode === 'dark'
-                      ? 'bg-indigo-950/50 text-indigo-100'
-                      : themeMode === 'sepia'
-                        ? 'bg-[#EFE3CC] text-[#2B2118]'
-                        : 'bg-indigo-50/75 text-slate-800'
+                  className={`my-3 rounded-xl border-l-4 px-4 py-3.5 space-y-1 transition-all duration-300 ${
+                    isHighlighted
+                      ? 'border-amber-500 ring-2 ring-amber-400 bg-amber-100/80 text-slate-900 shadow-sm'
+                      : themeMode === 'dark'
+                        ? 'border-indigo-500 bg-indigo-950/50 text-indigo-100'
+                        : themeMode === 'sepia'
+                          ? 'border-indigo-500 bg-[#EFE3CC] text-[#2B2118]'
+                          : 'border-indigo-500 bg-indigo-50/75 text-slate-800'
                   }`}
                 >
-                  <div className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-indigo-600">
-                    <Sparkles className="w-3.5 h-3.5" />
-                    <span>{blk.label}</span>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-indigo-600">
+                      <Sparkles className="w-3.5 h-3.5" />
+                      <span>{blk.label}</span>
+                    </div>
+                    {isHighlighted ? (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500 text-white text-[10px] font-extrabold">
+                        <MapPin className="w-3 h-3" />
+                        <span>Bằng chứng trong truyện</span>
+                      </span>
+                    ) : null}
                   </div>
                   <p className={`${textSizeClass} font-medium`}>
                     {renderRichTokens(blk.text, `c-${idx}`, footnoteMap)}
@@ -1054,8 +1114,25 @@ export const ReadingChapterStoryPanel: React.FC<
               );
             }
 
+            const isHighlighted = activeHighlightIdx === idx;
             return (
-              <p key={idx} className={`${textSizeClass} ${themeProseClass} font-normal`}>
+              <p
+                key={idx}
+                ref={(el) => {
+                  blockRefs.current[idx] = el;
+                }}
+                className={`${textSizeClass} ${
+                  isHighlighted
+                    ? 'bg-amber-100/85 text-slate-900 ring-2 ring-amber-400 rounded-xl px-3 py-2 -mx-3 transition-all duration-300 shadow-xs'
+                    : themeProseClass
+                } font-normal`}
+              >
+                {isHighlighted ? (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 mr-2 rounded-full bg-amber-500 text-white text-[10px] font-extrabold align-middle select-none">
+                    <MapPin className="w-3 h-3" />
+                    <span>Bằng chứng</span>
+                  </span>
+                ) : null}
                 {renderRichTokens(blk.text, `p-${idx}`, footnoteMap)}
               </p>
             );
