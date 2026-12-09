@@ -1,0 +1,80 @@
+name: Supabase Edge Functions Deploy
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'supabase/functions/**'
+  workflow_dispatch:
+    inputs:
+      function_name:
+        description: 'Tên Edge Function cần deploy (all, ai-coach, hoặc resolve-media-url)'
+        required: false
+        type: choice
+        default: 'ai-coach'
+        options:
+          - ai-coach
+          - resolve-media-url
+          - all
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supabase-functions-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy-functions:
+    name: Deploy Edge Functions to Supabase
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: '3.5.0'
+
+      - name: Validate required GitHub Secrets
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+        run: |
+          MISSING=0
+          for VAR in SUPABASE_ACCESS_TOKEN SUPABASE_PROJECT_REF; do
+            if [ -z "${!VAR}" ]; then
+              echo "::error::Missing required GitHub Secret: $VAR"
+              MISSING=1
+            fi
+          done
+          if [ "$MISSING" -ne 0 ]; then
+            echo "::error::Configure SUPABASE_ACCESS_TOKEN and SUPABASE_PROJECT_REF in GitHub Repo -> Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+
+      - name: Deploy selected Edge Function(s)
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+        run: |
+          TARGET="${{ inputs.function_name || 'all' }}"
+          if [ "${{ github.event_name }}" = "push" ]; then
+            TARGET="all"
+          fi
+
+          if [ "$TARGET" = "ai-coach" ] || [ "$TARGET" = "all" ]; then
+            echo "Deploying ai-coach..."
+            supabase functions deploy ai-coach \
+              --project-ref "$SUPABASE_PROJECT_REF" \
+              --no-verify-jwt
+          fi
+
+          if [ "$TARGET" = "resolve-media-url" ] || [ "$TARGET" = "all" ]; then
+            echo "Deploying resolve-media-url..."
+            supabase functions deploy resolve-media-url \
+              --project-ref "$SUPABASE_PROJECT_REF" \
+              --no-verify-jwt
+          fi

@@ -7,6 +7,7 @@ import {
   Clock,
   Copy,
   Gauge,
+  Loader2,
   Maximize2,
   MessageSquarePlus,
   MessageSquareQuote,
@@ -54,6 +55,12 @@ import {
   isActivityExplicitlyGraded,
   setActivityExplicitlyGraded,
 } from '../../../utils/pendingGradingAuditor';
+import { aiCoachService } from '../../../services/modules/aiCoachService';
+import {
+  applyAiReadingDraftToGradingState,
+  buildReadingGradingAiPayload,
+  type AiCoachMeta,
+} from '../../../utils/aiCoachHelpers';
 import { AutoGrowFeedbackBox } from '../../reading/AutoGrowFeedbackBox';
 import { ReadingActivityRenderer } from '../../reading/ReadingActivityRenderer';
 import { WordDiffComparison } from '../../reading/WordDiffComparison';
@@ -150,6 +157,12 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
   const [openCorrectionKeys, setOpenCorrectionKeys] = useState<Record<string, boolean>>({});
   const [openCommentKeys, setOpenCommentKeys] = useState<Record<string, boolean>>({});
   const [autoSaveStatus, setAutoSaveStatus] = useState<'idle' | 'saved' | 'restored'>('idle');
+  const [aiGradingLoading, setAiGradingLoading] = useState(false);
+  const [aiDraftMeta, setAiDraftMeta] = useState<{
+    meta: AiCoachMeta;
+    appliedActivityCount: number;
+    appliedItemCount: number;
+  } | null>(null);
   const [internalManualEvals, setInternalManualEvals] = useState<
     Record<string, ReadingManualEvaluationEntry>
   >(() => ({ ...(submission?.manual_evaluations ?? {}) }));
@@ -158,6 +171,7 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
 
   useEffect(() => {
     setInternalManualEvals({ ...(submission?.manual_evaluations ?? {}) });
+    setAiDraftMeta(null);
   }, [submission?.id, submission?.manual_evaluations]);
 
   const effectiveManualEvals = manualEvaluationsDraft ?? internalManualEvals;
@@ -304,6 +318,82 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
     }, 90);
     return () => window.clearTimeout(timer);
   }, [open, initialFocusActivityId]);
+
+  const handleRunAiDraftGrade = async () => {
+    if (!submission || aiGradingLoading || savingReview) return;
+    const payload = buildReadingGradingAiPayload({
+      bookTitle,
+      section,
+      student,
+      activities: orderedActivities,
+      submission,
+    });
+    if (payload.items.length === 0) {
+      onNotify(
+        'Bài này chỉ có câu trắc nghiệm tự động, không có mục tự luận hay sửa lỗi cần AI chấm nháp.',
+        'info'
+      );
+      return;
+    }
+
+    setAiGradingLoading(true);
+    try {
+      const validIds = new Set(orderedActivities.map((a) => a.id));
+      const { data: aiDraft, meta } = await aiCoachService.gradeReadingSubmissionDraft(
+        payload,
+        validIds
+      );
+
+      const merged = applyAiReadingDraftToGradingState({
+        aiDraft,
+        activities: orderedActivities,
+        submission,
+        prevFeedback: feedbackDraft,
+        prevItemNotes: itemNotesDraft,
+        prevManualEvals: effectiveManualEvals,
+      });
+
+      onChangeFeedbackDraft(merged.nextFeedback);
+      onChangeItemNotesDraft(merged.nextItemNotes);
+      if (onChangeManualEvaluationsDraft) {
+        onChangeManualEvaluationsDraft(merged.nextManualEvals);
+      } else {
+        setInternalManualEvals(merged.nextManualEvals);
+      }
+
+      if (merged.openedCommentKeys.length > 0) {
+        setOpenCommentKeys((prev) => {
+          const next = { ...prev };
+          for (const k of merged.openedCommentKeys) next[k] = true;
+          return next;
+        });
+      }
+      if (merged.openedCorrectionKeys.length > 0) {
+        setOpenCorrectionKeys((prev) => {
+          const next = { ...prev };
+          for (const k of merged.openedCorrectionKeys) next[k] = true;
+          return next;
+        });
+      }
+
+      setAiDraftMeta({
+        meta,
+        appliedActivityCount: merged.appliedActivityCount,
+        appliedItemCount: merged.appliedItemCount,
+      });
+      onNotify(
+        `AI đã tạo bản nháp cho ${merged.appliedActivityCount} phần (${merged.appliedItemCount} mục). Thầy/cô xem lại rồi bấm Lưu!`,
+        'success'
+      );
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : 'Không thể gọi AI chấm nháp.',
+        'error'
+      );
+    } finally {
+      setAiGradingLoading(false);
+    }
+  };
 
   const handleTriggerCompleteSave = () => {
     if (liveAudit && liveAudit.ungradedOpenCount > 0) {
@@ -757,6 +847,23 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {submission ? (
+              <button
+                type="button"
+                disabled={aiGradingLoading || savingReview}
+                onClick={() => void handleRunAiDraftGrade()}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 disabled:opacity-55 text-white text-xs font-extrabold shadow-xs transition-all"
+                title="Dùng AI tạo nhận xét & điểm gợi ý cho các câu tự luận và bài sửa lỗi (chưa lưu)"
+              >
+                {aiGradingLoading ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                )}
+                <span>{aiGradingLoading ? 'AI đang chấm nháp...' : 'AI chấm nháp'}</span>
+              </button>
+            ) : null}
+
             {/* Speed-Grading Navigation */}
             <div className="inline-flex items-center rounded-xl border border-[var(--ux-line-2)] bg-[var(--ux-surface-2)] p-0.5">
               <button
@@ -866,6 +973,31 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                 onMarkFollowupSeen={onMarkFollowupSeen}
                 onNotify={onNotify}
               />
+
+              {aiDraftMeta ? (
+                <div className="rounded-2xl bg-gradient-to-r from-indigo-50 via-violet-50 to-fuchsia-50 border border-indigo-200 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-indigo-950">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Sparkles className="w-4 h-4 text-indigo-600 shrink-0" aria-hidden="true" />
+                    <div className="min-w-0">
+                      <span className="font-extrabold">AI gợi ý — chưa lưu:</span>{' '}
+                      <span>
+                        Đã điền nháp cho <b>{aiDraftMeta.appliedActivityCount}</b> phần ({aiDraftMeta.appliedItemCount} mục).
+                        Thầy/cô rà soát/chỉnh sửa trực tiếp bên dưới rồi bấm <b>Lưu &amp; Gửi nhận xét</b>.
+                      </span>{' '}
+                      <span className="text-[11px] text-indigo-700 font-semibold">
+                        [{aiDraftMeta.meta.provider}/{aiDraftMeta.meta.model} · lượt hôm nay {aiDraftMeta.meta.usage.today_used}/{aiDraftMeta.meta.usage.daily_limit}]
+                      </span>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setAiDraftMeta(null)}
+                    className="px-2 py-1 rounded-lg bg-white border border-indigo-200 text-[11px] font-bold text-indigo-700 hover:bg-indigo-100 shrink-0"
+                  >
+                    Ẩn nhãn
+                  </button>
+                </div>
+              ) : null}
 
               {/* Submission Meta Bar */}
               <div className="bg-white border border-[var(--ux-line)] rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">

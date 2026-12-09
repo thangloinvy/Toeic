@@ -7,6 +7,7 @@ import {
   Copy,
   Dna,
   ExternalLink,
+  Loader2,
   Sparkles,
 } from 'lucide-react';
 import { getTagLabel, getTagShortLabel } from '../../constants/errorTaxonomy';
@@ -26,6 +27,12 @@ import {
   parseTwinQuestionsInput,
   resolveTwinTargetSkillTag,
 } from '../../utils/twinQuestionGenerator';
+import { aiCoachService } from '../../services/modules/aiCoachService';
+import {
+  buildTwinQuestionAiRequestPayload,
+  formatAiTwinQuestionsAsPasteJson,
+  type AiCoachMeta,
+} from '../../utils/aiCoachHelpers';
 import { Modal } from '../ui/Modal';
 
 export interface TwinQuestionGeneratorModalProps {
@@ -64,6 +71,8 @@ export const TwinQuestionGeneratorModal: React.FC<
   const [pasteText, setPasteText] = useState('');
   const [customTitle, setCustomTitle] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [aiGenerating, setAiGenerating] = useState(false);
+  const [aiGenMeta, setAiGenMeta] = useState<AiCoachMeta | null>(null);
   const [createdAssignment, setCreatedAssignment] =
     useState<AssignmentRecord | null>(null);
 
@@ -84,6 +93,8 @@ export const TwinQuestionGeneratorModal: React.FC<
       `Phiếu Kiểm chứng Tầng 3 · ${skillTagShort} · ${student.name}`
     );
     setSubmitting(false);
+    setAiGenerating(false);
+    setAiGenMeta(null);
     setCreatedAssignment(null);
   }, [open, student.name, skillTagShort]);
 
@@ -108,6 +119,41 @@ export const TwinQuestionGeneratorModal: React.FC<
       }),
     [pasteText, resolvedSkillTag, targetPart, sourceErrors]
   );
+
+  const handleGenerateWithAi = async () => {
+    if (aiGenerating) return;
+    setAiGenerating(true);
+    try {
+      const req = buildTwinQuestionAiRequestPayload({
+        part: targetPart,
+        skillTag: resolvedSkillTag,
+        twinCount,
+        studentName: student.name,
+        sourceErrors,
+      });
+      const res = await aiCoachService.generateTwinQuestions(req);
+      if (!res.data.questions || res.data.questions.length === 0) {
+        onNotify(
+          'AI chưa trả về câu hỏi hợp lệ — thầy/cô hãy thử bấm lại hoặc dùng Copy AI Prompt thủ công.',
+          'info'
+        );
+        return;
+      }
+      setPasteText(formatAiTwinQuestionsAsPasteJson(res.data.questions));
+      setAiGenMeta(res.meta);
+      onNotify(
+        `AI đã sinh xong ${res.data.questions.length} Câu hỏi Song sinh (${resolvedSkillTag})! Hãy rà soát ở Bước 2 rồi bấm Duyệt & Giao.`,
+        'success'
+      );
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : 'Không thể sinh câu hỏi bằng AI.',
+        'error'
+      );
+    } finally {
+      setAiGenerating(false);
+    }
+  };
 
   const handleCopyPrompt = async () => {
     try {
@@ -284,7 +330,7 @@ export const TwinQuestionGeneratorModal: React.FC<
                     1
                   </span>
                   <h3 className="text-sm font-extrabold text-slate-900">
-                    Copy Prompt chuẩn xác sang Gemini / ChatGPT (0 đồng API)
+                    Sinh trực tiếp bằng AI Server (hoặc Copy Prompt dùng tay)
                   </h3>
                 </div>
                 <div className="flex items-center gap-1.5">
@@ -311,33 +357,59 @@ export const TwinQuestionGeneratorModal: React.FC<
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
+                  disabled={aiGenerating}
+                  onClick={() => void handleGenerateWithAi()}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold shadow-xs transition-all bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 disabled:opacity-55 text-white"
+                >
+                  {aiGenerating ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Sparkles className="w-4 h-4" />
+                  )}
+                  <span>
+                    {aiGenerating
+                      ? `Đang sinh ${twinCount} câu bằng AI...`
+                      : `✨ Sinh ngay bằng AI (${twinCount} câu · ${skillTagShort})`}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
                   onClick={() => void handleCopyPrompt()}
-                  className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold shadow-xs transition-colors ${
+                  className={`inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-extrabold border transition-colors ${
                     promptCopied
-                      ? 'bg-emerald-600 text-white'
-                      : 'bg-indigo-600 hover:bg-indigo-700 text-white'
+                      ? 'bg-emerald-600 text-white border-emerald-600'
+                      : 'bg-white hover:bg-slate-50 text-slate-700 border-slate-200'
                   }`}
                 >
                   {promptCopied ? (
-                    <Check className="w-4 h-4" />
+                    <Check className="w-3.5 h-3.5" />
                   ) : (
-                    <Copy className="w-4 h-4" />
+                    <Copy className="w-3.5 h-3.5" />
                   )}
                   <span>
                     {promptCopied
-                      ? 'Đã copy Prompt! Hãy dán vào AI'
-                      : `Copy AI Prompt (${twinCount} câu · ${skillTagShort})`}
+                      ? 'Đã copy Prompt!'
+                      : 'Copy AI Prompt (dùng tay)'}
                   </span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => setShowPromptPreview((v) => !v)}
-                  className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold"
+                  className="px-3 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold"
                 >
-                  {showPromptPreview ? 'Ẩn nội dung Prompt' : 'Xem trước Prompt'}
+                  {showPromptPreview ? 'Ẩn Prompt' : 'Xem Prompt'}
                 </button>
               </div>
+
+              {aiGenMeta ? (
+                <div className="rounded-xl bg-indigo-50 border border-indigo-200 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-indigo-900">
+                  <span>
+                    <b>✨ AI gợi ý — kiểm tra trước khi giao</b> ({aiGenMeta.provider}/{aiGenMeta.model} · lượt hôm nay {aiGenMeta.usage.today_used}/{aiGenMeta.usage.daily_limit})
+                  </span>
+                </div>
+              ) : null}
 
               {showPromptPreview ? (
                 <pre className="p-3 rounded-xl bg-slate-900 text-slate-100 text-[11px] font-mono whitespace-pre-wrap max-h-52 overflow-y-auto leading-relaxed">

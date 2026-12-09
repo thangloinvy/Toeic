@@ -14,6 +14,48 @@ export type Json =
 export type Database = {
   public: {
     Tables: {
+      ai_usage_logs: {
+        Row: {
+          completion_tokens: number;
+          created_at: string;
+          error_code: string | null;
+          id: string;
+          latency_ms: number;
+          metadata: Json;
+          model: string;
+          prompt_tokens: number;
+          provider: string;
+          teacher_id: string;
+          total_tokens: number;
+        };
+        Insert: {
+          completion_tokens?: number | null;
+          created_at?: string | null;
+          error_code?: string | null;
+          id?: string | null;
+          latency_ms?: number | null;
+          metadata?: Json | null;
+          model?: string | null;
+          prompt_tokens?: number | null;
+          provider?: string | null;
+          teacher_id?: string | null;
+          total_tokens?: number | null;
+        };
+        Update: {
+          completion_tokens?: number | null;
+          created_at?: string | null;
+          error_code?: string | null;
+          id?: string | null;
+          latency_ms?: number | null;
+          metadata?: Json | null;
+          model?: string | null;
+          prompt_tokens?: number | null;
+          provider?: string | null;
+          teacher_id?: string | null;
+          total_tokens?: number | null;
+        };
+        Relationships: [];
+      };
       assignment_folders: {
         Row: {
           color: string;
@@ -2272,6 +2314,12 @@ export type Database = {
         Args: {
           p_pin_code: string;
           p_task_id: string;
+        };
+        Returns: Json;
+      };
+      get_teacher_ai_usage_summary: {
+        Args: {
+          p_days?: number;
         };
         Returns: Json;
       };

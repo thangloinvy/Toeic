@@ -13,7 +13,7 @@ Trước khi sửa bất kỳ file nào trong repository, đọc kỹ 2 rule ki�
 ### 5 Bất biến Kỹ thuật Không được Phá vỡ
 1. **Dual-Mode ("Thin Demo Adapter"):** `isLiveSupabaseMode()` tại `src/services/supabaseClient.ts` là nguồn sự thật duy nhất quyết định nhánh **Live Supabase** hay **Demo Sandbox**. Mọi hàm service mới trong `src/services/domains/*` hoặc `src/services/modules/*` bắt buộc phải có chữ ký TypeScript đồng bộ 100% và fallback trả về dữ liệu mock/in-memory tối thiểu tại `src/services/demoStore.ts` (không nhân bản thuật toán phức tạp sang `demoStore.ts`).
 2. **QA bằng Tài khoản Học sinh Test (`is_test_student`):** Chế độ `?mode=preview` / `isPreviewMode` và các Preview RPC cũ đã bị gỡ bỏ hoàn toàn ở Migration `025`. Mọi kiểm thử luồng học sinh từ phía giáo viên phải chạy qua tài khoản `is_test_student = true` (reset sạch dữ liệu qua RPC `reset_test_student_data` mà giữ nguyên PIN và session).
-3. **Mốc SQL Migration & Database-as-Code:** Mốc hiện tại là `000_base_schema.sql` .. `032_reading_wpm_submit_rpc.sql`. Mọi file migration mới bắt buộc đánh số từ **`033_<ten_mo_ta>.sql`**, tuyệt đối **không chạy SQL bằng tay trên trình duyệt cho production** (mọi thay đổi đi qua `supabase start` Docker cục bộ → `npm run db:types` → GitHub Actions `supabase db push`), quét `pg_proc` (`nspname = 'public'`) để drop overload RPC cũ trước khi đổi chữ ký (tránh lỗi `PGRST203`), và kết thúc bằng `NOTIFY pgrst, 'reload schema';`.
+3. **Mốc SQL Migration & Database-as-Code:** Mốc hiện tại là `000_base_schema.sql` .. `033_ai_coach_usage_logs.sql`. Mọi file migration mới bắt buộc đánh số từ **`034_<ten_mo_ta>.sql`**, tuyệt đối **không chạy SQL bằng tay trên trình duyệt cho production** (mọi thay đổi đi qua `supabase start` Docker cục bộ → `npm run db:types` → GitHub Actions `supabase db push`), quét `pg_proc` (`nspname = 'public'`) để drop overload RPC cũ trước khi đổi chữ ký (tránh lỗi `PGRST203`), và kết thúc bằng `NOTIFY pgrst, 'reload schema';`.
 4. **TypeScript Nghiêm ngặt & Strict RPC Typing:** Dự án bật `strict: true`, `noUnusedLocals`, `noUnusedParameters` (`typescript` 7.x). `src/services/supabaseClient.ts` gắn generic `TypedSupabaseDatabase` (`src/types/supabaseDatabase.ts`) sinh từ `src/types/database.generated.ts`, kiểm tra chặt 100% tên hàm, tham số đầu vào và kiểu trả về của mọi lệnh `.rpc(...)` ngay lúc code.
 5. **Cổng Kiểm tra Bắt buộc (Exit Code `0`):** Mọi thay đổi mã nguồn phải vượt qua cả 3 lệnh: `npm test`, `npm run typecheck`, và `npm run build` (sau đó commit & push lên nhánh hiện tại trừ khi được yêu cầu giữ local).
 
@@ -22,7 +22,7 @@ Trước khi sửa bất kỳ file nào trong repository, đọc kỹ 2 rule ki�
 ## 2. Tech Stack, Hosting & Biến Môi trường
 
 - **Frontend:** React `19.3.x`, TypeScript (`strict`), Vite `8.4.x` (code-splitting `React.lazy` + `lazyWithRetry` + Mobile PWA), Tailwind CSS v4 (`@tailwindcss/vite`), `lucide-react`, `recharts`, HTML5 Canvas 2D.
-- **Backend & Database:** Supabase (`@supabase/supabase-js` v2, PostgreSQL, Teacher Auth `authenticated`, `SECURITY DEFINER` RPCs với `x-student-token`, Realtime Broadcast, Storage bucket `reading-media`, Edge Function `supabase/functions/resolve-media-url`).
+- **Backend & Database:** Supabase (`@supabase/supabase-js` v2, PostgreSQL, Teacher Auth `authenticated`, `SECURITY DEFINER` RPCs với `x-student-token`, Realtime Broadcast, Storage bucket `reading-media`, Edge Functions `resolve-media-url` & `ai-coach`).
 - **Offline / Fallback:** Thin Demo Adapter (`src/services/demoStore.ts` + `localStorage`), tự kích hoạt khi thiếu cấu hình Supabase hoặc bật `localStorage.getItem('toeic_cbt_force_demo') === 'true'`.
 - **Hosting & Media:** Vercel SPA (`vercel.json`) và kho âm thanh ngoài qua GitHub Releases CDN (`VITE_AUDIO_BASE_URL`).
 
@@ -136,15 +136,21 @@ Chi tiết xem tại `.agents/rules/02-supabase-security-and-migrations.md`; tó
 **Nguyên tắc cốt lõi:** Không chạy SQL bằng tay trên trình duyệt (Supabase SQL Editor) cho môi trường production. Toàn bộ vòng đời CSDL đi qua Supabase CLI + Docker cục bộ + GitHub Actions:
 
 1. **Phát triển & Sinh Type cục bộ (`supabase/config.toml` + Docker):**
-   - `npm run db:start` chạy `supabase start` (Postgres 17), tự động nạp `000_base_schema.sql` ➔ `032_reading_wpm_submit_rpc.sql`.
+   - `npm run db:start` chạy `supabase start` (Postgres 17), tự động nạp `000_base_schema.sql` ➔ `033_ai_coach_usage_logs.sql`.
    - `npm run db:reset` chạy lại toàn bộ migration từ đầu để kiểm tra tính idempotent.
    - `npm run db:types` chạy `supabase gen types typescript --local --schema public > src/types/database.generated.ts` (qua `scripts/gen-db-types.mjs`), từ đó `src/types/supabaseDatabase.ts` ép kiểu chặt cho `getSupabaseClient()`. Mọi `.rpc(...)` sai tên hàm, sai/thiếu tham số hoặc sai kiểu trả về sẽ báo lỗi ngay ở `npm run typecheck`.
 2. **GitHub Actions CI/CD (`.github/workflows/`):**
    - [ci-verify.yml](.github/workflows/ci-verify.yml): Tự động chạy trên PR & `push` lên `main` — bật Docker `supabase start`, chạy `npm run db:types` kiểm tra schema drift, sau đó chạy `npm run typecheck`, `npm test` và `npm run build`.
    - [db-deploy.yml](.github/workflows/db-deploy.yml): Khi có thay đổi ở `supabase/migrations/**` được merge vào `main`, workflow kiểm tra khởi tạo sạch trên Docker cục bộ trước, rồi tự động chạy `supabase db push --remote="$SUPABASE_PROJECT_REF" --password="$SUPABASE_DB_PASSWORD" --yes`. Hỗ trợ kích hoạt tay với `dry_run` hoặc `repair_baseline` (dùng 1 lần đầu để đánh dấu lịch sử `000..032` trên DB production đã tạo trước đó).
+   - [functions-deploy.yml](.github/workflows/functions-deploy.yml): Tự động deploy Edge Functions (`ai-coach`, `resolve-media-url`) khi có thay đổi trong `supabase/functions/**`.
    - **GitHub Secrets bắt buộc** (*Settings → Secrets and variables → Actions*): `SUPABASE_ACCESS_TOKEN`, `SUPABASE_PROJECT_REF` (ví dụ `lfldozgfbjmkzpejhhdx`), `SUPABASE_DB_PASSWORD`.
+   - **Supabase Edge Function Secrets cho `ai-coach`** (*Supabase Dashboard → Edge Functions → Secrets*):
+     - `GEMINI_API_KEY` *(hoặc `OPENAI_API_KEY` / `OPENROUTER_API_KEY`)*
+     - `AI_PROVIDER` *(tùy chọn: `gemini` mặc định, `openai`, `openrouter`)*
+     - `AI_MODEL` *(tùy chọn, VD `gemini-2.5-flash` hoặc `gpt-4o-mini`)*
+     - `AI_DAILY_LIMIT` *(tùy chọn, mặc định `100` lượt/ngày/giáo viên)*
 
-### Danh mục SQL Migrations (`supabase/migrations/000` → `032`)
+### Danh mục SQL Migrations (`supabase/migrations/000` → `033`)
 - `000_base_schema.sql`: Bản đóng gói nguyên trạng từ `supabase/schema.sql` để `supabase start` / `db reset` dựng được toàn bộ CSDL từ con số 0.
 - `001` ➔ `021`: Multi-class/multi-track, Speed Reading Lab, IELTS/THPTQG engine, Writing Studio, Speaking Hub, Structure Clinic, cô lập Error Bank, Issue Reports, Listening Redo, Inbox tracking, Answer Key regrade, Milestone tracker, Targeted Error Redo, Feedback Receipts, Closed-loop Error Sync, Transfer Mastery (`021`).
 - `022` ➔ `024`: Bảo mật RLS 3 giai đoạn (`student_sessions` + `x-student-token`, khóa bảng theo `current_student_id()`, ẩn PIN & đáp án gốc khỏi `anon`, chấm điểm server-side).
@@ -156,8 +162,9 @@ Chi tiết xem tại `.agents/rules/02-supabase-security-and-migrations.md`; tó
 - `030_reading_multiselect_remediation_masking.sql`: Ẩn server-side các trường remediation (`correction`, `evidence`, `keywords`) của câu chọn nhiều đáp án trong `get_reading_book_detail` trước khi nộp.
 - `031_reading_mineru_content_wpm_and_storage.sql`: Bổ sung `content_markdown` & `word_count` cho `reading_sections`, cột WPM cho `reading_submissions`, cấu hình Storage bucket `reading-media` + RLS policy, và cập nhật `get_reading_book_detail`.
 - `032_reading_wpm_submit_rpc.sql`: Mở rộng `save_student_reading_section` để nhận và lưu `reading_duration_seconds` + `reading_wpm`.
+- `033_ai_coach_usage_logs.sql`: Bảng `public.ai_usage_logs` (RLS theo giáo viên + index đếm quota theo ngày) và RPC `get_teacher_ai_usage_summary` phục vụ Edge Function `ai-coach`.
 
-> **Lưu ý cho Agent:** Khi cần thêm migration mới, tạo file bắt đầu từ **`supabase/migrations/033_<ten_mo_ta>.sql`**, chạy `npm run db:reset && npm run db:types` và kiểm tra bằng `npm run verify`.
+> **Lưu ý cho Agent:** Khi cần thêm migration mới, tạo file bắt đầu từ **`supabase/migrations/034_<ten_mo_ta>.sql`**, chạy `npm run db:reset && npm run db:types` và kiểm tra bằng `npm run verify`.
 
 ---
 
@@ -178,7 +185,7 @@ npm run db:types
 # 4. Chạy dev server
 npm run dev
 
-# 5. Chạy toàn bộ 26 bộ Unit Tests (src/utils/__tests__/*.test.ts qua jiti)
+# 5. Chạy toàn bộ 27 bộ Unit Tests (src/utils/__tests__/*.test.ts qua jiti)
 npm test
 
 # 6. Kiểm tra TypeScript (bao gồm strict .rpc()) & build production
