@@ -26,17 +26,108 @@ function collectTsFiles(dir: string): string[] {
   return results;
 }
 
+function skipStringOrComment(source: string, i: number): number {
+  const ch = source[i];
+  const next = source[i + 1];
+  if (ch === '/' && next === '/') {
+    const nl = source.indexOf('\n', i + 2);
+    return nl === -1 ? source.length : nl + 1;
+  }
+  if (ch === '/' && next === '*') {
+    const end = source.indexOf('*/', i + 2);
+    return end === -1 ? source.length : end + 2;
+  }
+  if (ch === '"' || ch === "'" || ch === '`') {
+    let j = i + 1;
+    while (j < source.length) {
+      if (source[j] === '\\') {
+        j += 2;
+        continue;
+      }
+      if (source[j] === ch) return j + 1;
+      j += 1;
+    }
+    return source.length;
+  }
+  return -1;
+}
+
+function extractBalancedBlock(source: string, openBraceIndex: number): string {
+  assert.equal(source[openBraceIndex], '{', 'Expected opening brace');
+  let depth = 0;
+  let i = openBraceIndex;
+  while (i < source.length) {
+    const skipped = skipStringOrComment(source, i);
+    if (skipped !== -1) {
+      i = skipped;
+      continue;
+    }
+    const ch = source[i];
+    if (ch === '{') {
+      depth += 1;
+    } else if (ch === '}') {
+      depth -= 1;
+      if (depth === 0) {
+        return source.slice(openBraceIndex + 1, i);
+      }
+    }
+    i += 1;
+  }
+  throw new Error('Unbalanced brace block while parsing database.generated.ts');
+}
+
 function extractDeclaredGeneratedFunctions(tsContent: string): Set<string> {
-  const startMatch = tsContent.match(/Functions:\s*\{/);
-  const endMatch = tsContent.match(/Enums:\s*\{/);
-  assert.ok(startMatch?.index !== undefined, 'database.generated.ts must declare Functions');
-  assert.ok(endMatch?.index !== undefined, 'database.generated.ts must declare Enums');
-  const block = tsContent.slice(startMatch.index, endMatch.index);
+  const dbMatch = tsContent.match(/export\s+type\s+Database\s*=\s*\{/);
+  assert.ok(dbMatch?.index !== undefined, 'database.generated.ts must declare type Database = { ... }');
+  const dbBlock = extractBalancedBlock(tsContent, dbMatch.index + dbMatch[0].length - 1);
+
+  const pubMatch = dbBlock.match(/\bpublic\s*:\s*\{/);
+  assert.ok(pubMatch?.index !== undefined, 'database.generated.ts Database must declare public: { ... }');
+  const pubBlock = extractBalancedBlock(dbBlock, pubMatch.index + pubMatch[0].length - 1);
+
+  const fnSectionMatch = pubBlock.match(/\bFunctions\s*:\s*\{/);
+  assert.ok(fnSectionMatch?.index !== undefined, 'database.generated.ts public schema must declare Functions: { ... }');
+  const functionsBody = extractBalancedBlock(
+    pubBlock,
+    fnSectionMatch.index + fnSectionMatch[0].length - 1
+  );
+
+  // Strip nested {}, [], (), strings, and comments so only depth-0 keys remain
+  let depth = 0;
+  let skeleton = '';
+  let i = 0;
+  while (i < functionsBody.length) {
+    const skipped = skipStringOrComment(functionsBody, i);
+    if (skipped !== -1) {
+      if (depth === 0 && (functionsBody[i] === '"' || functionsBody[i] === "'")) {
+        skeleton += functionsBody.slice(i, skipped);
+      } else {
+        skeleton += ' ';
+      }
+      i = skipped;
+      continue;
+    }
+    const ch = functionsBody[i];
+    if (ch === '{' || ch === '[' || ch === '(') {
+      depth += 1;
+      skeleton += ' ';
+    } else if (ch === '}' || ch === ']' || ch === ')') {
+      depth = Math.max(0, depth - 1);
+      skeleton += ' ';
+    } else if (depth === 0) {
+      skeleton += ch;
+    }
+    i += 1;
+  }
+
   const fnNames = new Set<string>();
-  const fnRe = /^\s{6}([a-z0-9_]+):\s*\{/gm;
+  const keyRe = /(?:^|[\n;,])\s*(?:"([a-zA-Z0-9_]+)"|'([a-zA-Z0-9_]+)'|([a-zA-Z0-9_]+))\s*:/g;
   let m: RegExpExecArray | null;
-  while ((m = fnRe.exec(block))) {
-    fnNames.add(m[1]);
+  while ((m = keyRe.exec(skeleton))) {
+    const name = m[1] || m[2] || m[3];
+    if (name) {
+      fnNames.add(name);
+    }
   }
   return fnNames;
 }
@@ -115,6 +206,48 @@ export async function _verifyStrictRpcCompileContracts(
 // ============================================================================
 // Runtime Tests: Codebase RPC Coverage & Legacy Preview Exclusion Audit
 // ============================================================================
+const syntheticLiveGeneratedSample = `
+export type Database = {
+  __InternalSupabase: {
+    PostgrestVersion: "14.1"
+  }
+  public: {
+    Tables: {}
+    Views: {
+      [_ in never]: never
+    }
+    Functions: {
+      single_sig_fn: {
+        Args: { p_id: string }
+        Returns: boolean
+      }
+      overloaded_union_fn:
+        | {
+            Args: { p_pin: string }
+            Returns: Json
+          }
+        | {
+            Args: { p_pin: string; p_student_id: string }
+            Returns: Json
+          }
+      "overloaded_array_fn": {
+        Args: { p_a: number }
+        Returns: Json
+      }[]
+    }
+    Enums: {
+      [_ in never]: never
+    }
+  }
+}
+`;
+const syntheticFns = extractDeclaredGeneratedFunctions(syntheticLiveGeneratedSample);
+assert.deepEqual(
+  [...syntheticFns].sort(),
+  ['overloaded_array_fn', 'overloaded_union_fn', 'single_sig_fn'],
+  'AST extractor must handle single-signature, union-overloaded, and array-overloaded RPCs'
+);
+
 const generatedContent = fs.readFileSync(GENERATED_TYPES_PATH, 'utf8');
 const declaredFunctions = extractDeclaredGeneratedFunctions(generatedContent);
 
