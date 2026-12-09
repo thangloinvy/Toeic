@@ -1,111 +1,173 @@
-# TOEIC 1-1 CBT Coach (`toeic-1on1-coach`)
+# TOEIC 1-1 CBT Coach (`toeic-1on1-coach` — v1.8.0)
 
-Nền tảng huấn luyện và khảo thí ngôn ngữ 1-kèm-1 / nhóm nhỏ (**TOEIC Listening & Reading Part 1–7**, **IELTS**, **THPTQG**) tích hợp telemetry hành vi làm bài theo từng câu, Kho Câu yếu 3 tầng chống học vẹt (*Transfer-Verified Mastery*), Giáo án dạy 1:1 & Câu hỏi Song sinh, Phiên học dẫn dắt 15 phút chống ngộp, Từ vựng SRS 2 chiều, Phòng khám Cấu trúc câu, Writing Studio, Speaking & Shadowing Hub, Extensive Reading và Speed Reading Lab.
-
----
-
-## 1. Tech Stack
-
-- **Frontend:** React 19, TypeScript (`strict: true`, `noUnusedLocals`, `noUnusedParameters`), Vite 8 (code-splitting `React.lazy` + `lazyWithRetry` + Mobile PWA), Tailwind CSS v4 (`@tailwindcss/vite`), `lucide-react`, `recharts`, HTML5 Canvas 2D
-- **Backend & Database:** Supabase (PostgreSQL, Teacher Auth `authenticated`, `SECURITY DEFINER` RPCs với xác thực `x-student-token`, Realtime, Edge Function `resolve-media-url`)
-- **Offline / Fallback:** Thin Demo Adapter (`src/services/demoStore.ts` + `localStorage`) tự động hoạt động khi chưa cấu hình Supabase hoặc bật `toeic_cbt_force_demo`
-- **Hosting & Media:** Vercel SPA (`vercel.json` rewrite tới `/index.html` + header bảo vệ `sw.js`); kho âm thanh ngoài qua GitHub Releases CDN (`VITE_AUDIO_BASE_URL` trong `.env.example`)
+Nền tảng huấn luyện và khảo thí ngôn ngữ 1-kèm-1 / nhóm nhỏ (**TOEIC Listening & Reading Part 1–7**, **IELTS**, **THPTQG**) tích hợp telemetry hành vi làm bài theo từng câu, Kho Câu yếu 3 tầng chống học vẹt (*Transfer-Verified Mastery*), Giáo án dạy 1:1 & Câu hỏi Song sinh, Phiên học dẫn dắt 15 phút chống ngộp, **Extensive Reading v1.8.0** (nhập sách MinerU `.zip`/`.md` + `.webp`, cài đáp án hàng loạt Auto/Tự luận, làm lại sửa lỗi & tìm bằng chứng, đo tốc độ đọc WPM), Speed Reading Lab, Writing Studio, Phòng khám Cấu trúc câu, Speaking & Shadowing Hub, và Từ vựng SRS 2 chiều.
 
 ---
 
-## 2. Sơ đồ Kiến trúc & Định tuyến
+## 1. AI Agent Quickstart & Quy ước Bắt buộc (Read First)
 
-```text
-src/main.tsx (PWA Service Worker registration) -> src/App.tsx -> src/utils/routing.ts
-  ├── /                       -> Cổng Giáo viên (TeacherShell) — Supabase Auth / Demo Teacher
-  │     ├── Quản lý Lớp & Học viên Test (is_test_student + reset_test_student_data)
-  │     ├── UnifiedGradingInbox & Báo lỗi đề (issueReportService)
-  │     ├── AssignmentsTab & AssignmentBuilderModal
-  │     ├── TeacherErrorBankTab + 1-Click Lesson Agenda (lessonAgendaBuilder.ts)
-  │     │     + LiveErrorTeachingModal + SmartAnswerLoopAudioPlayer (A-B Audio Loop)
-  │     │     + TwinQuestionGeneratorModal (twinQuestionGenerator.ts — Transfer Tầng 3)
-  │     ├── TeacherAnalyticsTab + StudentDiagnosticReportModal
-  │     │     ├── Báo cáo Chẩn đoán 5 Lớp thuần túy (studentDiagnosticReportBuilder.ts)
-  │     │     └── Thẻ Tổng kết Tuần Canvas 2D 1 chạm (weeklyShareCardBuilder.ts + weeklyShareCardCanvas.ts)
-  │     └── Extensive Reading, Speed Reading, Writing Studio, Structure Clinic, Speaking Hub, Vocab SRS
-  │
-  ├── /student                -> Cổng Học sinh (StudentHub) — Phiên PIN + x-student-token
-  │     ├── Hero "Phiên học 15 phút Hôm nay" (dailySessionPlanner.ts + DailyGuidedSessionModal.tsx)
-  │     ├── Hành trình 4 Trụ cột (progressEngine.ts) & Nhiệm vụ hợp nhất (studentUnifiedTasks.ts)
-  │     ├── Ôn câu yếu 3 tầng (SelfPracticeDrill, StudentTargetedRedoPlayer, StudentListeningRedoPlayer)
-  │     └── Flashcard SRS 2 chiều (EN→VI / VI→EN) + 3 Arcade Games, Extensive/Speed Reading, Writing, Speaking
-  │
-  └── /exam/:code | /vocab/:studentId
-        ├── Phòng Thi CBT "Bất tử" (StudentExamPortal): Auto-save IndexedDB 250ms (examDraftStore.ts),
-        │     Offline Submission Shield (pending_sync + Idempotent client_attempt_id),
-        │     Smart Audio Prefetching N+1/N+2 (audioPrefetchQueue.ts)
-        └── Cổng Từ vựng độc lập (StudentVocabPortal)
+Trước khi sửa bất kỳ file nào trong repository, đọc kỹ 2 rule kiến trúc gốc:
+- `.agents/rules/01-core-architecture.md`
+- `.agents/rules/02-supabase-security-and-migrations.md`
+
+### 5 Bất biến Kỹ thuật Không được Phá vỡ
+1. **Dual-Mode ("Thin Demo Adapter"):** `isLiveSupabaseMode()` tại `src/services/supabaseClient.ts` là nguồn sự thật duy nhất quyết định nhánh **Live Supabase** hay **Demo Sandbox**. Mọi hàm service mới trong `src/services/domains/*` hoặc `src/services/modules/*` bắt buộc phải có chữ ký TypeScript đồng bộ 100% và fallback trả về dữ liệu mock/in-memory tối thiểu tại `src/services/demoStore.ts` (không nhân bản thuật toán phức tạp sang `demoStore.ts`).
+2. **QA bằng Tài khoản Học sinh Test (`is_test_student`):** Chế độ `?mode=preview` / `isPreviewMode` và các Preview RPC cũ đã bị gỡ bỏ hoàn toàn ở Migration `025`. Mọi kiểm thử luồng học sinh từ phía giáo viên phải chạy qua tài khoản `is_test_student = true` (reset sạch dữ liệu qua RPC `reset_test_student_data` mà giữ nguyên PIN và session).
+3. **Mốc SQL Migration & Chuẩn Idempotent:** Migration mới nhất hiện tại là `032_reading_wpm_submit_rpc.sql`. Mọi file migration mới bắt buộc đánh số từ **`033_<ten_mo_ta>.sql`**, không sửa ngược file lịch sử, phải chạy lại an toàn nhiều lần (`IF NOT EXISTS`, `CREATE OR REPLACE`), quét `pg_proc` (`nspname = 'public'`) để drop các overload RPC cũ trước khi đổi chữ ký (tránh lỗi `PGRST203`), và kết thúc bằng `NOTIFY pgrst, 'reload schema';`.
+4. **TypeScript Nghiêm ngặt:** Dự án bật `strict: true`, `noUnusedLocals`, `noUnusedParameters` (`typescript` 7.x).
+5. **Cổng Kiểm tra Bắt buộc (Exit Code `0`):** Mọi thay đổi mã nguồn phải vượt qua cả 3 lệnh: `npm test`, `npm run typecheck`, và `npm run build` (sau đó commit & push lên nhánh hiện tại trừ khi được yêu cầu giữ local).
+
+---
+
+## 2. Tech Stack, Hosting & Biến Môi trường
+
+- **Frontend:** React `19.3.x`, TypeScript (`strict`), Vite `8.4.x` (code-splitting `React.lazy` + `lazyWithRetry` + Mobile PWA), Tailwind CSS v4 (`@tailwindcss/vite`), `lucide-react`, `recharts`, HTML5 Canvas 2D.
+- **Backend & Database:** Supabase (`@supabase/supabase-js` v2, PostgreSQL, Teacher Auth `authenticated`, `SECURITY DEFINER` RPCs với `x-student-token`, Realtime Broadcast, Storage bucket `reading-media`, Edge Function `supabase/functions/resolve-media-url`).
+- **Offline / Fallback:** Thin Demo Adapter (`src/services/demoStore.ts` + `localStorage`), tự kích hoạt khi thiếu cấu hình Supabase hoặc bật `localStorage.getItem('toeic_cbt_force_demo') === 'true'`.
+- **Hosting & Media:** Vercel SPA (`vercel.json`) và kho âm thanh ngoài qua GitHub Releases CDN (`VITE_AUDIO_BASE_URL`).
+
+### Biến môi trường (`.env.example`)
+- `VITE_SUPABASE_URL` — URL dự án Supabase (để trống để chạy ngay Demo Mode cục bộ).
+- `VITE_SUPABASE_ANON_KEY` — Anon public key của Supabase (để trống để chạy Demo Mode).
+- `VITE_AUDIO_BASE_URL` *(tùy chọn)* — Base URL CDN chứa file audio MP3.
+
+### PWA & Service Worker (`public/sw.js`)
+Ứng dụng hỗ trợ cài đặt PWA trên iOS/Android. `public/sw.js` tuân thủ chính sách an toàn tại `src/utils/pwaSwPolicy.ts`: luôn **BYPASS** 100% các request tới `/rest/v1/`, `/auth/v1/`, `/functions/v1/`, `/storage/v1/`, `/realtime/`, request có header `x-student-token`, `Range` audio/video, cross-origin và non-GET.
+
+---
+
+## 3. Kiến trúc Hệ thống, Định tuyến & Bản đồ Thư mục (`src/`)
+
+```mermaid
+flowchart LR
+  subgraph Portals["4 Cổng Định tuyến (src/utils/routing.ts)"]
+    P1["/ -> TeacherShell (Cổng Giáo viên)"]
+    P2["/student -> StudentHub (Cổng Học sinh)"]
+    P3["/exam/:code -> StudentExamPortal (Phòng thi CBT)"]
+    P4["/vocab/:studentId -> StudentVocabPortal (Từ vựng SRS)"]
+  end
+
+  subgraph Facade["Tầng Dịch vụ & Dual-Mode"]
+    DS["src/services/dataService.ts\n(domains/* + modules/*)"]
+    GATE{"isLiveSupabaseMode()\ns(supabaseClient.ts)"}
+  end
+
+  subgraph Backends["Backend / Adapter"]
+    SB["Live Supabase\nPostgreSQL + SECURITY DEFINER RPCs\nRLS (auth.uid / x-student-token)\nRealtime + Storage (reading-media)\nEdge Function (resolve-media-url)"]
+    DEMO["Thin Demo Adapter\n(src/services/demoStore.ts + localStorage)"]
+  end
+
+  P1 & P2 & P3 & P4 --> DS --> GATE
+  GATE -- "Live" --> SB
+  GATE -- "Demo / Force Demo" --> DEMO
 ```
 
-### Tầng Dịch vụ Dữ liệu (`src/services/`) — Kiến trúc Domain Facade
-- `src/services/supabaseClient.ts`: Nguồn sự thật duy nhất cho cấu hình Supabase, chế độ Dual-Mode (`isLiveSupabaseMode()`), và cơ chế gắn header `x-student-token` cô lập riêng cho `/rest/v1/`.
-- `src/services/dataService.ts`: Facade tương thích ngược gom từ 9 domain module trong `src/services/domains/`:
-  - `sharedRpcHelpers.ts`, `studentAuthDomain.ts`, `examDomain.ts`, `questionMaintenanceDomain.ts`, `errorBankDomain.ts`, `vocabSrsDomain.ts`, `vocabLibraryDomain.ts`, `readingDomain.ts`, `analyticsDomain.ts`.
-- `src/services/modules/`: 10 service module chuyên biệt (`classTrackService`, `errorRedoService`, `feedbackReceiptService`, `inboxReviewService`, `issueReportService`, `listeningRedoService`, `speakingService`, `speedReadingService`, `structureClinicService`, `writingService`) + `teacherAuthGuard`.
+### Quy tắc Định tuyến (`src/utils/routing.ts`)
+- Hỗ trợ cả History API (`window.location.pathname`) và hash/query fallback cho môi trường `file://` (`#/student`, `#/vocab/:studentId`, `#/exam/:code`, `?exam=...`, `?portal=student_hub`, `?studentId=...&bookId=...`).
+- `/` mặc định vào `TeacherShell`; `/student` vào `StudentHub`; `/exam/:code` vào `StudentExamPortal`; `/vocab/:studentId` vào `StudentVocabPortal`.
+
+### Bản đồ Thư mục Chính (`src/`)
+- **`src/components/`**:
+  - `teacher/`: Dashboard giáo viên (`TeacherShell.tsx`, `AssignmentsTab.tsx`, `AssignmentBuilderModal.tsx`, `TeacherErrorBankTab.tsx`, `LiveErrorTeachingModal.tsx`, `TwinQuestionGeneratorModal.tsx`, `TeacherAnalyticsTab.tsx`, `StudentDiagnosticReportModal.tsx`, `WeeklyProgressSharePanel.tsx`, `TeacherVocabTab.tsx`, `TeacherReadingTab.tsx`), thư mục con `teacher/inbox/` (`UnifiedGradingInbox.tsx`, `TeacherIssueReportsPanel.tsx`), `teacher/reading/` (`ReadingActivityEditorModal.tsx`, `ReadingBulkAnswerKeyModal.tsx`, `TeacherReadingGradingModal.tsx`), `teacher/classes/`, `teacher/layout/`, `teacher/listening-redo/`.
+  - `student/`: Cổng học sinh (`StudentHub.tsx`, `StudentExamPortal.tsx`, `StudentVocabPortal.tsx`, `DailyGuidedSessionHeroCard.tsx`, `DailyGuidedSessionModal.tsx`, `StudentFeedbackBell.tsx`, `FeedbackReadTracker.tsx`, `CompactJourneyBar.tsx`, `StudentCockpitSidebar.tsx`, `error-redo/`, `listening-redo/`).
+  - `reading/`: Giao diện đọc & bài tập Extensive Reading (`StudentReadingTab.tsx`, `ReadingChapterStoryPanel.tsx`, `ReadingActivityRenderer.tsx`, `MultiSelectRemediationPanel.tsx`, `AutoGrowFeedbackBox.tsx`, `WordDiffComparison.tsx`).
+  - Các phân hệ UI chuyên biệt khác: `exam/`, `vocab/`, `writing/`, `speaking/`, `speed-reading/`, `practice/`, `ui/`, cùng các component dùng chung ở gốc `src/components/`: `SmartBulkImportModal.tsx`, `SelfPracticeDrill.tsx`, `AnnotatedScriptViewer.tsx`, `MilestoneRoadmapCard.tsx`, `UpdateMilestoneModal.tsx`.
+- **`src/services/`**:
+  - `supabaseClient.ts`: Nguồn sự thật cho `isLiveSupabaseMode()` và cấu hình client (header `x-student-token` **chỉ** được gắn cho request tới `/rest/v1/`, tuyệt đối không gửi sang `/functions/v1/` hoặc origin ngoài).
+  - `dataService.ts`: Facade tương thích ngược re-export 10 domain modules trong `src/services/domains/`: `sharedRpcHelpers.ts`, `studentAuthDomain.ts`, `examDomain.ts`, `questionMaintenanceDomain.ts`, `errorBankDomain.ts`, `vocabSrsDomain.ts`, `vocabLibraryDomain.ts`, `readingDomain.ts`, `readingImportHelper.ts`, `analyticsDomain.ts`.
+  - `src/services/modules/`: 11 module chuyên biệt (`classTrackService.ts`, `errorRedoService.ts`, `feedbackReceiptService.ts`, `inboxReviewService.ts`, `issueReportService.ts`, `listeningRedoService.ts`, `speakingService.ts`, `speedReadingService.ts`, `structureClinicService.ts`, `teacherAuthGuard.ts`, `writingService.ts`).
+  - `audioUrlService.ts` (giải quyết media/audio URL), `demoStore.ts` (Thin Demo Adapter).
+- **`src/types/`**: Định nghĩa kiểu dữ liệu miền (`index.ts`, `reading.ts`, `classTrack.ts`, `examFormats.ts`, `errorRedo.ts`, `listeningRedo.ts`, `feedbackReceipt.ts`, `issueReport.ts`, `speaking.ts`, `speedReading.ts`, `structureClinic.ts`, `writing.ts`).
+- **`src/utils/`**: Chứa các engine/parser thuần (nhiều module được kiểm thử trực tiếp trong `src/utils/__tests__/`), nổi bật: `examDraftStore.ts`, `examScoringEngine.ts`, `audioPrefetchQueue.ts`, `transferMasteryEngine.ts`, `lessonAgendaBuilder.ts`, `twinQuestionGenerator.ts`, `dailySessionPlanner.ts`, `studentDiagnosticReportBuilder.ts`, `weeklyShareCardBuilder.ts`, `weeklyShareCardCanvas.ts`, `readingMinerUImporter.ts`, `readingBulkParser.ts`, `readingBulkAnswerKeyParser.ts`, `multiSelectRemediationEngine.ts`, `readingWpmHelper.ts`, `zipReader.ts`, `pwaSwPolicy.ts`.
 
 ---
 
-## 3. Cơ chế Dual-Mode ("Thin Demo Adapter")
+## 4. Các Phân hệ Cốt lõi & Luồng Nghiệp vụ Chính
 
-Mọi service trong `src/services/domains/*` và `src/services/modules/*` đều kiểm tra trạng thái vận hành qua `isLiveSupabaseMode()` tại `src/services/supabaseClient.ts`:
-1. Nếu `localStorage.getItem('toeic_cbt_force_demo') === 'true'` (`isForceDemoEnabled()`) ➔ ép chạy **Demo Sandbox** (`src/services/demoStore.ts`).
-2. Nhánh Demo giữ đồng bộ 100% chữ ký TypeScript và trả về dữ liệu mock / in-memory an toàn tối thiểu; toàn bộ nghiệp vụ, chống race condition, concurrency và RPC chấm điểm server-side được ưu tiên tối đa trên **Live Supabase + PostgreSQL**.
-3. Mọi kiểm thử đề bài từ Cổng Giáo viên đều thực hiện trực tiếp qua **Tài khoản Học sinh Test** (`is_test_student = true`, tách biệt khỏi thống kê lớp thật và cho phép reset sạch dữ liệu test mà vẫn giữ nguyên PIN/phiên đăng nhập). Chế độ `?mode=preview` đã được gỡ bỏ hoàn toàn.
-
----
-
-## 4. Luồng Học tập Khép kín, Error Bank 3 Tầng & Dẫn dắt 1-1
-
-1. **Phòng thi CBT Zero-Data-Loss (`StudentExamPortal` ➔ `submit_student_exam`):** Auto-save từng câu vào `IndexedDB` (`250ms` debounce + flush khi `pagehide`/`visibilitychange`, tự dọn nháp quá `14` ngày), chống nộp trùng bằng `client_attempt_id` (`uuid`), tự đồng bộ lại khi có mạng (`pending_sync`), kèm Smart Audio Prefetching (`N+1`/`N+2`, hủy khi chuyển Part, tắt khi `saveData`).
-2. **Đồng bộ Kho Câu yếu (`error_bank` + `student_tag_attempts` + `student_tag_mastery`):** Câu sai hoặc đoán mò (`is_lucky_guess`) tự động vào `error_bank` qua RPC/Trigger `trg_sync_submission_answers_to_error_bank`.
-3. **Làm chủ chuyển giao 3 tầng (*Transfer-Verified Mastery*):**
-   - **Tầng 1 — `resolved` (Tối đa 5% ở Trụ cột 3):** Mở khóa ôn câu cũ sau tối thiểu 24 giờ (`unlock_review_at`), tự động xáo trộn thứ tự A–D và bắt buộc xác nhận quy tắc.
-   - **Tầng 2 — `mastered` (Tối đa 15% ở Trụ cột 3):** Đánh giá theo nhãn kỹ năng (`error_tag`) trên các câu **MỚI chưa từng gặp** (*unseen*), phân tán qua nhiều ngày khác nhau và có trộn lẫn dạng câu (*interleaved*).
+### 4.1. Phòng thi CBT Zero-Data-Loss & Kho Câu yếu 3 Tầng (*Transfer-Verified Mastery*)
+1. **Phòng thi CBT (`StudentExamPortal` → `submit_student_exam`):** Auto-save từng câu vào `IndexedDB` (`examDraftStore.ts`, `250ms` debounce + flush khi `pagehide`/`visibilitychange`, dọn nháp quá `14` ngày), chống nộp trùng bằng `client_attempt_id`, tự đồng bộ lại khi có mạng (`pending_sync`), kèm Smart Audio Prefetching (`audioPrefetchQueue.ts`: tải trước `N+1`/`N+2`, hủy khi chuyển Part, tắt khi `saveData`).
+2. **Đồng bộ Kho Câu yếu (`error_bank`, `student_tag_attempts`, `student_tag_mastery`):** Câu sai hoặc đoán mò (`is_lucky_guess`) tự động đồng bộ vào `error_bank` qua RPC/Trigger `trg_sync_submission_answers_to_error_bank`.
+3. **Làm chủ chuyển giao 3 tầng (*Transfer-Verified Mastery* — `transferMasteryEngine.ts`):**
+   - **Tầng 1 — `resolved`:** Mở khóa ôn câu cũ sau tối thiểu 24 giờ (`unlock_review_at`), tự động xáo trộn thứ tự A–D (`optionShuffler.ts`) và bắt buộc xác nhận quy tắc.
+   - **Tầng 2 — `mastered`:** Đánh giá theo nhãn kỹ năng (`error_tag`) trên các câu **mới chưa từng gặp** (*unseen*), phân tán qua nhiều ngày và trộn dạng (*interleaved*).
    - **Tầng 3 — `relapsed`:** Tự động hạ bậc cảnh báo ưu tiên #1 nếu học sinh sai lặp lại nhãn kỹ năng đã `mastered`.
 4. **Dẫn dắt 1-kèm-1 & Học viên hàng ngày:**
-   - **Giáo viên:** *1-Click Lesson Agenda* (gom câu `relapsed` / đổi Đúng→Sai / khoanh bừa + chuẩn bị A-B Audio Loop) & *Twin Question Generator* tạo câu hỏi song sinh *unseen* kiểm chứng Tầng 3.
-   - **Học sinh:** *Phiên học 15 phút Hôm nay* (`≤ 10` thẻ SRS ưu tiên `VI→EN` → `≤ 5` câu lỗi đã qua khóa 24h → `≤ 2` câu Nghe 2 bước / 1 bài phản xạ ngắn).
+   - **Giáo viên:** *1-Click Lesson Agenda* (`lessonAgendaBuilder.ts`) + `LiveErrorTeachingModal` + A-B Audio Loop + *Twin Question Generator* (`twinQuestionGenerator.ts`) + Báo cáo Chẩn đoán 5 Lớp (`studentDiagnosticReportBuilder.ts`) + Thẻ Tổng kết Tuần Canvas 2D (`weeklyShareCardBuilder.ts`, `weeklyShareCardCanvas.ts`).
+   - **Học sinh:** *Phiên học 15 phút Hôm nay* (`dailySessionPlanner.ts`, `DailyGuidedSessionModal.tsx`), Hành trình 4 trụ cột (`progressEngine.ts`), và Ôn lỗi 2 bước (`SelfPracticeDrill`, `StudentTargetedRedoPlayer`, `StudentListeningRedoPlayer`).
+
+### 4.2. Extensive Reading (Đọc mở rộng — Nâng cấp v1.8.0)
+1. **Nhập sách trọn gói từ MinerU (`SmartBulkImportModal.tsx`, `readingMinerUImporter.ts`, `zipReader.ts`, `readingImportHelper.ts`):**
+   - Hỗ trợ 2 chế độ đích: tạo đầu sách mới hoặc nhập vào sách đã có sẵn (bao gồm sách Draft) với tùy chọn **Thêm nối tiếp (Append)** hoặc **Thay thế toàn bộ (Replace)**.
+   - Hỗ trợ tải lên file `.md` + thư mục ảnh hoặc file `.zip` xuất từ MinerU. Bộ phân tích **Deterministic Two-Pass Parser** (`Cấu trúc sách chuẩn` mặc định vs `Tách theo cấp tiêu đề # / ##` dự phòng) tự gộp mục vụn `< 50` từ, gom thông tin bìa/bản quyền, xóa dòng tiêu đề lặp ở thân bài, phân loại đúng mục (`Story`/`Activity`/`Intro`/`Glossary`), tính sẵn `word_count` (bỏ qua cú pháp Markdown & thẻ ảnh), tự nén ảnh minh họa sang `.webp` (chiều rộng tối đa ~800px) và upload lên Storage bucket `reading-media`, cho phép lọc ảnh rác trước khi lưu.
+2. **Cài Đáp Án Hàng Loạt & Chấm Điểm Kép (`readingBulkAnswerKeyParser.ts`, `ReadingBulkAnswerKeyModal.tsx`, `TeacherReadingGradingModal.tsx`):**
+   - Parse chuẩn Markdown Answer Key cho Graded Readers: True/False kèm giải thích trong ngoặc `(…)`, Prose Multi-Select (`The four correct sentences are 2, 3, 4, and 6.`), Ordering vs Matching (`a–f`), Gap-fill/Word choice, và mục tự luận `Students' own answers` kèm `Possible answers` / ghi chú gợi ý cho giáo viên.
+   - Hỗ trợ cả cập nhật vào activity sẵn có lẫn tự sinh khung trả lời (*Auto-Scaffold*). Ghi atomic qua `teacher_bulk_apply_reading_answer_key`.
+   - Câu tự động chấm Server-Side trong `save_student_reading_section`; câu `grading_mode = 'manual'` chuyển trạng thái `pending_review` (không chấm 0 điểm và không đẩy vào `error_bank`), ẩn `possible_answers`/`teacher_reference` cho tới khi giáo viên chấm xong qua `teacher_grade_reading_submission` + `feedbackReceiptService`.
+3. **Chế độ Làm lại "Sửa thông tin sai & Tìm bằng chứng" (`multiSelectRemediationEngine.ts`, `MultiSelectRemediationPanel.tsx`, `ReadingChapterStoryPanel.tsx`):**
+   - Áp dụng cho bài chọn nhiều đáp án sau khi nộp có câu chọn sai (`Thừa`) hoặc bỏ sót (`Đáp án đúng`): khóa (`disabled`) toàn bộ checkbox gốc và mở thẻ sửa lỗi.
+   - Yêu cầu học sinh nhập phần **Sửa lại thông tin cho đúng** + **Bằng chứng trong bài đọc** (`15–250` ký tự để chống nộp đối phó hoặc copy đoạn dài), hỗ trợ bôi đen trực tiếp trên bài đọc để điền trích dẫn, kiểm tra chuẩn hóa câu trích dẫn có tồn tại trong bài đọc hay không, và ẩn `correction`/`evidence`/`keywords` phía server trước khi nộp (`Migration 030`).
+4. **Đo Tốc độ Đọc WPM (`readingWpmHelper.ts`, `StudentReadingTab.tsx`):**
+   - Bấm giờ đọc từng chương dựa trên `word_count` để tính và lưu `reading_duration_seconds` + `reading_wpm` qua `save_student_reading_section` (`Migration 032`), hiển thị trong Ma trận Tiến độ & Chấm bài của giáo viên.
+
+### 4.3. Các Phân hệ Kỹ năng Bổ trợ & Hộp thư Hợp nhất
+- **Vocab SRS 2 chiều (`EN→VI` / `VI→EN`) & Arcade Games (`vocabGames.ts`, `vocabStudy.ts`)**: Học từ theo ngữ cảnh, Flashcard cloze, 3 trò chơi từ vựng.
+- **Speed Reading Lab (`speedReadingService.ts`, `speedReadingEngine.ts`)**: Luyện đọc tốc độ và đo hiểu bài.
+- **Writing Studio (`writingService.ts`, `writingAntiCheat.ts`, `writingDiffEngine.ts`)**: Soạn thảo viết luận, phát hiện bất thường dán/chép, so sánh diff bài sửa.
+- **Structure Clinic (`structureClinicService.ts`, `sentenceTrapValidator.ts`)**: Sửa cấu trúc câu và nhận diện bẫy ngữ pháp.
+- **Speaking & Shadowing Hub (`speakingService.ts`, `speakingMediaResolver.ts`)**: Thu âm, shadowing và giáo viên chấm phản hồi.
+- **Hộp thư Chấm bài Hợp nhất (`UnifiedGradingInbox.tsx`, `inboxReviewService.ts`, `feedbackReceiptService.ts`)**: Gom bài chờ chấm từ Writing, Speaking, Listening Redo, Targeted Redo và Extensive Reading (`pending_review`), hỗ trợ lọc huy hiệu `[TEST]` và bắn Realtime Broadcast `feedback_ping` kèm theo dõi đã đọc (`FeedbackReadTracker`).
 
 ---
 
-## 5. Cài đặt & Các lệnh phát triển
+## 5. Bất biến Bảo mật Supabase (RLS, Auth & RPC)
+
+Chi tiết xem tại `.agents/rules/02-supabase-security-and-migrations.md`; tóm tắt các chốt chặn đang hiệu lực từ `022`–`032`:
+1. **`x-student-token` cô lập:** `src/services/supabaseClient.ts` chỉ gắn `x-student-token` cho request tới `/rest/v1/`, không bao giờ gửi ra `/functions/v1/` hoặc origin ngoài.
+2. **`public.current_student_id()` thuần `STABLE`:** Tuyệt đối không đặt `INSERT`/`UPDATE` bên trong `current_student_id()` để tối ưu PostgreSQL InitPlan. Gia hạn trượt session 90 ngày chỉ chạy trong RPC `VOLATILE` lúc đăng nhập/khởi tạo phiên; đổi `students.pin_code` tự revoke session qua trigger; chống brute-force PIN bằng `public.pin_auth_rate_limits`.
+3. **`pgcrypto` & `search_path`:** Mọi hàm `SECURITY DEFINER` dùng `gen_random_bytes` / `digest` phải khai báo `SET search_path = public, extensions` (hoặc gọi tường minh schema `extensions`).
+4. **Chặn `PUBLIC` pseudo-role cho RPC Giáo viên:** Mọi RPC quản trị đều chạy `REVOKE ALL ON FUNCTION ... FROM PUBLIC, anon;` trước `GRANT EXECUTE ... TO authenticated;` và kiểm tra `teacher_id = auth.uid()`.
+5. **Ẩn PIN & Đáp án gốc khỏi `anon`:** Role `anon` không có quyền `SELECT` trực tiếp `students.pin_code`, đáp án gốc (`questions`, `reading_activities`, `speed_reading_tasks`), hay ghi trực tiếp vào `submissions` / `submission_answers`; toàn bộ chấm điểm học sinh thực hiện server-side qua `SECURITY DEFINER` RPC.
+6. **Chốt bảo vệ `reset_test_student_data`:** Chỉ cho phép xóa dữ liệu khi `s.teacher_id = auth.uid()` và `s.is_test_student = true`, giữ nguyên bản ghi `students`, `pin_code`, và `student_sessions`.
+
+---
+
+## 6. Cơ sở dữ liệu & Thứ tự SQL Migrations (`supabase/`)
+
+Khi khởi tạo hoặc đồng bộ CSDL mới trên Supabase SQL Editor, chạy tuần tự:
+1. `supabase/schema.sql` (schema nền tảng + bảng & RPC cơ sở)
+2. Toàn bộ các migration trong `supabase/migrations/` theo đúng số thứ tự **`001` → `032`**:
+   - `001` ➔ `021`: Multi-class/multi-track, Speed Reading Lab, IELTS/THPTQG engine, Writing Studio, Speaking Hub, Structure Clinic, cô lập Error Bank, Issue Reports, Listening Redo, Inbox tracking, Answer Key regrade, Milestone tracker, Targeted Error Redo, Feedback Receipts, Closed-loop Error Sync, Transfer Mastery (`021`).
+   - `022` ➔ `024`: Bảo mật RLS 3 giai đoạn (`student_sessions` + `x-student-token`, khóa bảng theo `current_student_id()`, ẩn PIN & đáp án gốc khỏi `anon`, chấm điểm server-side).
+   - `025_drop_teacher_preview_rpcs.sql`: Gỡ bỏ hoàn toàn 7 Preview RPC và chế độ `?mode=preview`.
+   - `026_test_student_management_and_reset.sql`: Hoàn thiện quản lý & reset an toàn Tài khoản Học sinh Test (`is_test_student`).
+   - `027_pin_rate_limit_and_cloud_pedagogy_sync.sql`: Chống Brute-Force PIN (`public.pin_auth_rate_limits`), đồng bộ Cloud `public.error_interventions`, `public.teacher_pedagogy_settings`, và telemetry SRS 2 chiều (`EN→VI` / `VI→EN`).
+   - `028_idempotent_exam_submission.sql`: Bổ sung `submissions.client_attempt_id` + partial unique index + RPC `submit_student_exam` idempotent chống nộp trùng bài.
+   - `029_reading_bulk_answer_key_and_manual_grading.sql`: Luồng chấm điểm kép Extensive Reading (auto + `manual` tự luận `pending_review`), ẩn `possible_answers`/`teacher_reference` trong `get_reading_book_detail`, bổ sung RPC `teacher_bulk_apply_reading_answer_key` và `teacher_grade_reading_submission`.
+   - `030_reading_multiselect_remediation_masking.sql`: Ẩn server-side các trường remediation (`correction`, `evidence`, `keywords`) của câu chọn nhiều đáp án trong `get_reading_book_detail` trước khi nộp.
+   - `031_reading_mineru_content_wpm_and_storage.sql`: Bổ sung `content_markdown` & `word_count` cho `reading_sections`, cột WPM cho `reading_submissions`, cấu hình Storage bucket `reading-media` + RLS policy, và cập nhật `get_reading_book_detail`.
+   - `032_reading_wpm_submit_rpc.sql`: Mở rộng `save_student_reading_section` để nhận và lưu `reading_duration_seconds` + `reading_wpm`.
+
+> **Lưu ý cho Agent:** Khi cần thêm migration mới, tạo file bắt đầu từ **`supabase/migrations/033_<ten_mo_ta>.sql`**.
+
+---
+
+## 7. Cài đặt, Kiểm thử & Quy trình Xác minh
 
 ```bash
 # 1. Cài đặt dependencies
 npm install
 
 # 2. (Tùy chọn) Tạo .env từ mẫu để kết nối Supabase & kho Audio CDN
+#    Bỏ qua hoặc để trống nếu chỉ chạy Demo Mode cục bộ
 cp .env.example .env
 
 # 3. Chạy dev server
 npm run dev
 
-# 4. Chạy toàn bộ Unit Tests (src/utils/__tests__/*.test.ts qua jiti)
+# 4. Chạy toàn bộ 25 bộ Unit Tests (src/utils/__tests__/*.test.ts qua jiti)
 npm test
 
 # 5. Kiểm tra TypeScript & build production
 npm run typecheck
 npm run build
 ```
-
-### PWA & Service Worker (`public/sw.js`)
-Ứng dụng hỗ trợ cài đặt PWA trên iOS/Android (`manifest.webmanifest`, `apple-touch-icon`). `public/sw.js` tuân thủ chính sách cache an toàn (`src/utils/pwaSwPolicy.ts`): luôn **BYPASS** 100% request tới `/rest/v1/`, `/auth/v1/`, `/functions/v1/`, `/storage/v1/`, `/realtime/`, request có header `x-student-token`, `Range` audio/video, cross-origin và non-GET.
-
----
-
-## 6. Thứ tự chạy SQL Migrations (`supabase/`)
-
-Khi khởi tạo hoặc đồng bộ CSDL mới trên Supabase SQL Editor, chạy tuần tự:
-1. `supabase/schema.sql` (schema nền tảng + bảng & RPC cơ sở)
-2. Toàn bộ các migration trong `supabase/migrations/` theo đúng số thứ tự:
-   - `001_multi_class_multi_track.sql` ➔ `021_transfer_mastery.sql`
-   - `022` ➔ `024`: Bảo mật RLS 3 giai đoạn (`x-student-token` trong `student_sessions`, khóa 15+ bảng theo `current_student_id()`, ẩn PIN & đáp án gốc khỏi `anon`, chấm điểm server-side).
-   - `025_drop_teacher_preview_rpcs.sql`: Gỡ bỏ hoàn toàn 7 Preview RPC và chế độ `?mode=preview`.
-   - `026_test_student_management_and_reset.sql`: Hoàn thiện quản lý & reset an toàn Tài khoản Học sinh Test (`is_test_student`).
-   - `027_pin_rate_limit_and_cloud_pedagogy_sync.sql`: Chống Brute-Force dò mã PIN trong PostgreSQL (`public.pin_auth_rate_limits`), đồng bộ Cloud `public.error_interventions`, `public.teacher_pedagogy_settings`, và telemetry 2 chiều SRS (`EN→VI` / `VI→EN`).
-   - `028_idempotent_exam_submission.sql`: Bổ sung `submissions.client_attempt_id` + partial unique index + RPC `submit_student_exam` idempotent chống nộp trùng bài khi mất/chập chờn mạng.
