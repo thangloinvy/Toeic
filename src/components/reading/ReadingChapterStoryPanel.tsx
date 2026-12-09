@@ -5,18 +5,32 @@ import {
   ChevronDown,
   ChevronUp,
   Clock,
+  Columns2,
   FileText,
   Gauge,
   Highlighter,
+  Maximize2,
+  Moon,
   Pause,
   Play,
+  Plus,
   RotateCcw,
+  Sparkles,
+  Sun,
+  Users,
+  Volume2,
   X,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
 import type { ReadingSectionRecord } from '../../types/reading';
+import { resolveAudioUrl } from '../../services/audioUrlService';
+import { speakEnglishWord } from '../../utils/vocabStudy';
+import { formatAudioTimestamp } from '../../utils/readingAudioSegmenter';
 import {
+  StoryFootnoteItem,
+  attachGlossaryTermsToTokens,
+  buildParagraphFootnoteMaps,
   isCharacterOrIntroSection,
   parseReadingStoryBlocks,
   parseStoryInlineTokens,
@@ -34,15 +48,27 @@ export interface LiveTimedReadingSnapshot {
   finalized: boolean;
 }
 
+export type ReadingThemeMode = 'light' | 'sepia' | 'dark';
+export type SplitLayoutChoice = 'balanced' | 'story_wide' | 'story_full';
+
 interface ReadingChapterStoryPanelProps {
   section: ReadingSectionRecord;
+  bookAudioUrl?: string | null;
+  characterSections?: ReadingSectionRecord[];
   savedDurationSeconds?: number;
   savedWpm?: number;
   isSubmittedView: boolean;
   fontSize?: 'sm' | 'md' | 'lg';
   layoutMode?: 'split' | 'full';
+  splitLayoutChoice?: SplitLayoutChoice;
+  onChangeSplitLayoutChoice?: (next: SplitLayoutChoice) => void;
   highlightForEvidenceActive?: boolean;
   liveTimerRef?: React.MutableRefObject<LiveTimedReadingSnapshot>;
+  onQuickSaveGlossaryWord?: (draft: {
+    word: string;
+    meaning: string;
+    exampleSentence: string;
+  }) => void;
   onTimedReadingUpdate?: (
     durationSeconds: number,
     wpm: number,
@@ -50,64 +76,64 @@ interface ReadingChapterStoryPanelProps {
   ) => void;
 }
 
-function renderStoryInlineContent(text: string): React.ReactNode {
-  const tokens = parseStoryInlineTokens(text);
-  return tokens.map((tok, idx) => {
-    if (tok.kind === 'strong') {
-      return (
-        <strong key={idx} className="font-bold text-slate-950">
-          {tok.text}
-        </strong>
-      );
-    }
-    if (tok.kind === 'em') {
-      return (
-        <em key={idx} className="italic">
-          {tok.text}
-        </em>
-      );
-    }
-    if (tok.kind === 'sup') {
-      return (
-        <sup
-          key={idx}
-          className="ml-0.5 mr-0.5 inline-flex items-center px-1 rounded bg-indigo-50 border border-indigo-200/80 text-[10px] font-extrabold text-indigo-700 leading-tight align-super select-none"
-        >
-          {tok.text}
-        </sup>
-      );
-    }
-    if (tok.kind === 'sub') {
-      return (
-        <sub key={idx} className="text-[11px] align-sub select-none">
-          {tok.text}
-        </sub>
-      );
-    }
-    if (tok.kind === 'br') {
-      return <br key={idx} />;
-    }
-    return <React.Fragment key={idx}>{tok.text}</React.Fragment>;
-  });
+const READING_THEME_STORAGE_KEY = 'toeic_reading_theme_v1';
+
+interface ActiveGlossaryPopoverState {
+  key: string;
+  headword: string;
+  gloss: string;
+  rawText: string;
+  sentence: string;
+}
+
+function stripRawMarkupForContext(raw: string): string {
+  return String(raw ?? '')
+    .replace(/<(?:sup|sub)\b[^>]*>[\s\S]*?<\/(?:sup|sub)>/gi, '')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\*\*/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 export const ReadingChapterStoryPanel: React.FC<
   ReadingChapterStoryPanelProps
 > = ({
   section,
+  bookAudioUrl = null,
+  characterSections = [],
   savedDurationSeconds = 0,
   savedWpm = 0,
   isSubmittedView,
   fontSize = 'md',
   layoutMode = 'full',
+  splitLayoutChoice,
+  onChangeSplitLayoutChoice,
   highlightForEvidenceActive = false,
   liveTimerRef,
+  onQuickSaveGlossaryWord,
   onTimedReadingUpdate,
 }) => {
   const wordCount = Math.max(0, section.word_count ?? 0);
   const storyMarkdown = section.content_markdown?.trim() ?? '';
   const hasStoryContent = Boolean(storyMarkdown);
   const isCharacterIntro = isCharacterOrIntroSection(section);
+
+  const [themeMode, setThemeMode] = useState<ReadingThemeMode>(() => {
+    try {
+      const saved = localStorage.getItem(READING_THEME_STORAGE_KEY);
+      return saved === 'sepia' || saved === 'dark' ? saved : 'light';
+    } catch {
+      return 'light';
+    }
+  });
+  const changeThemeMode = (next: ReadingThemeMode) => {
+    setThemeMode(next);
+    try {
+      localStorage.setItem(READING_THEME_STORAGE_KEY, next);
+    } catch {
+      // ignore storage errors
+    }
+  };
 
   const [storyExpanded, setStoryExpanded] = useState(true);
   const [elapsed, setElapsed] = useState<number>(Math.max(0, savedDurationSeconds));
@@ -117,11 +143,40 @@ export const ReadingChapterStoryPanel: React.FC<
     Math.max(0, savedDurationSeconds)
   );
   const [timerHint, setTimerHint] = useState<string | null>(null);
-  const [zoomedImage, setZoomedImage] = useState<{ url: string; alt: string } | null>(null);
+  const [zoomedImage, setZoomedImage] = useState<{ url: string; alt: string } | null>(
+    null
+  );
   const [zoomScale, setZoomScale] = useState<number>(1);
+  const [characterDrawerOpen, setCharacterDrawerOpen] = useState(false);
+  const [activePopover, setActivePopover] =
+    useState<ActiveGlossaryPopoverState | null>(null);
+  const [expandedFootnotes, setExpandedFootnotes] = useState<
+    Record<number, boolean>
+  >({});
+
   const lastSectionIdRef = useRef<string>(section.id);
 
-  // Sync timer reset / persisted snapshot whenever section changes or DB updates
+  // Audio player state (Teacher-provided MP3 only)
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const resolvedAudioUrl = useMemo(
+    () => resolveAudioUrl(section.audio_url || bookAudioUrl),
+    [section.audio_url, bookAudioUrl]
+  );
+  const segStartSec = Math.max(0, Number(section.audio_start_sec ?? 0) || 0);
+  const segEndSec =
+    section.audio_end_sec !== null &&
+    section.audio_end_sec !== undefined &&
+    Number(section.audio_end_sec) > segStartSec
+      ? Number(section.audio_end_sec)
+      : null;
+
+  const [audioPlaying, setAudioPlaying] = useState(false);
+  const [audioCurrentSec, setAudioCurrentSec] = useState(segStartSec);
+  const [audioFileDurationSec, setAudioFileDurationSec] = useState(0);
+  const [audioRate, setAudioRate] = useState<number>(1);
+  const [audioError, setAudioError] = useState<string>('');
+
+  // Sync timer & popover reset whenever section changes
   useEffect(() => {
     if (lastSectionIdRef.current !== section.id) {
       lastSectionIdRef.current = section.id;
@@ -131,12 +186,25 @@ export const ReadingChapterStoryPanel: React.FC<
       setFinalizedDuration(Math.max(0, savedDurationSeconds));
       setFinalizedWpm(Math.max(0, savedWpm));
       setStoryExpanded(true);
+      setActivePopover(null);
+      setExpandedFootnotes({});
+      setAudioPlaying(false);
+      setAudioCurrentSec(segStartSec);
+      setAudioError('');
+      if (audioRef.current) {
+        audioRef.current.pause();
+        try {
+          audioRef.current.currentTime = segStartSec;
+        } catch {
+          // wait for metadata
+        }
+      }
     } else if (savedWpm > 0 && finalizedWpm === 0 && !running) {
       setFinalizedWpm(savedWpm);
       setFinalizedDuration(Math.max(0, savedDurationSeconds));
       setElapsed(Math.max(0, savedDurationSeconds));
     }
-  }, [section.id, savedDurationSeconds, savedWpm, finalizedWpm, running]);
+  }, [section.id, savedDurationSeconds, savedWpm, finalizedWpm, running, segStartSec]);
 
   // Expand story automatically when student triggers evidence highlighting
   useEffect(() => {
@@ -165,24 +233,90 @@ export const ReadingChapterStoryPanel: React.FC<
     }
   }, [elapsed, running, finalizedWpm, liveTimerRef]);
 
-  // Close image Lightbox on Escape
+  // Close zoom lightbox or glossary popover on Escape
   useEffect(() => {
-    if (!zoomedImage) return;
+    if (!zoomedImage && !activePopover && !characterDrawerOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setZoomedImage(null);
+        if (zoomedImage) setZoomedImage(null);
+        else if (activePopover) setActivePopover(null);
+        else if (characterDrawerOpen) setCharacterDrawerOpen(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [zoomedImage]);
+  }, [zoomedImage, activePopover, characterDrawerOpen]);
+
+  // Dismiss popover on outside click
+  useEffect(() => {
+    if (!activePopover) return;
+    const onDocClick = () => setActivePopover(null);
+    window.addEventListener('click', onDocClick);
+    return () => window.removeEventListener('click', onDocClick);
+  }, [activePopover]);
 
   const blocks = useMemo(
     () => (hasStoryContent ? parseReadingStoryBlocks(storyMarkdown) : []),
     [hasStoryContent, storyMarkdown]
   );
 
-  if (!hasStoryContent && wordCount <= 0) {
+  const blockFootnoteMaps = useMemo(
+    () => buildParagraphFootnoteMaps(blocks),
+    [blocks]
+  );
+
+  const effectiveSegmentEnd =
+    segEndSec ?? (audioFileDurationSec > segStartSec ? audioFileDurationSec : 0);
+  const segmentLength = Math.max(0, effectiveSegmentEnd - segStartSec);
+  const chapterElapsedSec = Math.max(
+    0,
+    Math.min(
+      segmentLength > 0 ? segmentLength : Number.MAX_SAFE_INTEGER,
+      audioCurrentSec - segStartSec
+    )
+  );
+
+  const togglePlayChapterAudio = async () => {
+    const el = audioRef.current;
+    if (!el || !resolvedAudioUrl) return;
+    setAudioError('');
+    if (audioPlaying) {
+      el.pause();
+      setAudioPlaying(false);
+      return;
+    }
+    try {
+      if (
+        el.currentTime < segStartSec ||
+        (effectiveSegmentEnd > segStartSec && el.currentTime >= effectiveSegmentEnd - 0.3)
+      ) {
+        el.currentTime = segStartSec;
+      }
+      el.playbackRate = audioRate;
+      await el.play();
+      setAudioPlaying(true);
+    } catch {
+      setAudioError('Không thể phát file MP3 này. Hãy kiểm tra kết nối hoặc link audio.');
+      setAudioPlaying(false);
+    }
+  };
+
+  const rewindAudio5s = () => {
+    const el = audioRef.current;
+    if (!el) return;
+    const next = Math.max(segStartSec, el.currentTime - 5);
+    el.currentTime = next;
+    setAudioCurrentSec(next);
+  };
+
+  const changeAudioRate = (nextRate: number) => {
+    setAudioRate(nextRate);
+    if (audioRef.current) {
+      audioRef.current.playbackRate = nextRate;
+    }
+  };
+
+  if (!hasStoryContent && wordCount <= 0 && !resolvedAudioUrl) {
     return null;
   }
 
@@ -216,46 +350,343 @@ export const ReadingChapterStoryPanel: React.FC<
         ? 'text-[19px] leading-[1.82]'
         : 'text-[17px] leading-[1.78]';
 
+  // Theme styles
+  const themeCardClass =
+    themeMode === 'sepia'
+      ? 'bg-[#FBF6EC] border-[#E4D7BE]'
+      : themeMode === 'dark'
+        ? 'bg-[#181A20] border-slate-700'
+        : 'bg-white border-slate-200';
+  const themeHeaderClass =
+    themeMode === 'sepia'
+      ? 'bg-[#F3E9D6] border-[#E4D7BE]'
+      : themeMode === 'dark'
+        ? 'bg-[#21242D] border-slate-700'
+        : 'bg-slate-50 border-slate-200';
+  const themeProseClass =
+    themeMode === 'sepia'
+      ? 'text-[#2B2118]'
+      : themeMode === 'dark'
+        ? 'text-slate-200'
+        : 'text-slate-800';
+  const themeHeadingClass =
+    themeMode === 'sepia'
+      ? 'text-[#1F160E]'
+      : themeMode === 'dark'
+        ? 'text-white'
+        : 'text-slate-900';
+
+  const renderRichTokens = (
+    rawText: string,
+    blockKey: string,
+    footnoteMap: Map<string, StoryFootnoteItem>
+  ): React.ReactNode => {
+    const baseTokens = parseStoryInlineTokens(rawText);
+    const segments = attachGlossaryTermsToTokens(baseTokens, footnoteMap);
+    const contextSentence = stripRawMarkupForContext(rawText);
+
+    return segments.map((seg, idx) => {
+      if (seg.kind === 'glossary_term') {
+        const popKey = `${blockKey}-g-${idx}`;
+        const isOpen = activePopover?.key === popKey;
+        const wordSpan = (
+          <span
+            className={`border-b-2 border-dotted cursor-pointer transition-colors ${
+              themeMode === 'dark'
+                ? 'border-indigo-400 hover:bg-indigo-900/50'
+                : 'border-indigo-400 hover:bg-indigo-50/90'
+            } ${
+              seg.styleVariant === 'strong'
+                ? 'font-bold'
+                : seg.styleVariant === 'em'
+                  ? 'italic'
+                  : seg.styleVariant === 'u'
+                    ? 'underline underline-offset-4'
+                    : ''
+            } rounded-xs px-0.5`}
+          >
+            {seg.displayWord}
+            <sup className="ml-0.5 inline-flex items-center px-1 rounded bg-indigo-100 text-[10px] font-extrabold text-indigo-800 leading-tight align-super select-none">
+              {seg.marker}
+            </sup>
+          </span>
+        );
+
+        return (
+          <span key={idx} className="relative inline-block">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setActivePopover((prev) =>
+                  prev?.key === popKey
+                    ? null
+                    : {
+                        key: popKey,
+                        headword: seg.headword,
+                        gloss: seg.gloss,
+                        rawText: seg.rawFootnoteText,
+                        sentence: contextSentence,
+                      }
+                );
+              }}
+              className="inline text-left font-inherit focus:outline-none"
+              title="Bấm xem nghĩa từ & lưu Flashcard"
+            >
+              {wordSpan}
+            </button>
+
+            {isOpen && activePopover ? (
+              <span
+                role="dialog"
+                aria-label={`Chú thích từ ${activePopover.headword}`}
+                onClick={(e) => e.stopPropagation()}
+                className="select-none absolute left-0 top-full mt-1.5 z-40 w-72 sm:w-80 rounded-2xl bg-white text-slate-900 border-2 border-indigo-200 shadow-xl p-3.5 space-y-2.5 text-left font-normal"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="text-sm font-extrabold text-indigo-950">
+                      {activePopover.headword}
+                    </div>
+                    <p className="text-xs text-slate-700 leading-relaxed mt-0.5">
+                      {activePopover.gloss || 'Từ vựng đánh dấu trong truyện'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActivePopover(null)}
+                    className="p-1 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                    aria-label="Đóng chú thích"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 pt-1.5 border-t border-slate-100">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void speakEnglishWord(activePopover.headword || seg.displayWord)
+                    }
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-800"
+                  >
+                    <Volume2 className="w-3.5 h-3.5 text-indigo-600" />
+                    <span>Phát âm</span>
+                  </button>
+
+                  {onQuickSaveGlossaryWord ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const chosen = activePopover;
+                        setActivePopover(null);
+                        onQuickSaveGlossaryWord({
+                          word: chosen.headword || seg.displayWord,
+                          meaning: chosen.gloss || chosen.rawText,
+                          exampleSentence: chosen.sentence,
+                        });
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-xs font-bold text-white"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Lưu Flashcard</span>
+                    </button>
+                  ) : null}
+                </div>
+              </span>
+            ) : null}
+          </span>
+        );
+      }
+
+      if (seg.kind === 'strong') {
+        return (
+          <strong key={idx} className="font-bold">
+            {seg.text}
+          </strong>
+        );
+      }
+      if (seg.kind === 'em') {
+        return (
+          <em key={idx} className="italic">
+            {seg.text}
+          </em>
+        );
+      }
+      if (seg.kind === 'u') {
+        return (
+          <u key={idx} className="decoration-2 decoration-indigo-500 underline-offset-4">
+            {seg.text}
+          </u>
+        );
+      }
+      if (seg.kind === 'sup') {
+        return (
+          <sup
+            key={idx}
+            className="ml-0.5 mr-0.5 inline-flex items-center px-1 rounded bg-indigo-50 border border-indigo-200/80 text-[10px] font-extrabold text-indigo-700 leading-tight align-super select-none"
+          >
+            {seg.text}
+          </sup>
+        );
+      }
+      if (seg.kind === 'sub') {
+        return (
+          <sub key={idx} className="text-[11px] align-sub select-none">
+            {seg.text}
+          </sub>
+        );
+      }
+      if (seg.kind === 'br') {
+        return <br key={idx} />;
+      }
+      return <React.Fragment key={idx}>{seg.text}</React.Fragment>;
+    });
+  };
+
   return (
     <div
       data-testid="reading-chapter-story-panel"
-      className="bg-white border-2 border-slate-200 rounded-2xl overflow-hidden shadow-2xs"
+      className={`border-2 rounded-2xl overflow-hidden shadow-2xs transition-colors ${themeCardClass}`}
     >
-      {/* Top Bar: Story Header + Timed Reading Stopwatch */}
-      <div className="px-4 sm:px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+      {/* Top Bar: Story Header + Character Drawer + Theme + Split Ratio + Timed Reading */}
+      <div
+        className={`px-4 sm:px-5 py-3 border-b flex flex-wrap items-center justify-between gap-2.5 ${themeHeaderClass}`}
+      >
         <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-extrabold text-slate-900">
+          <span
+            className={`inline-flex items-center gap-1.5 text-xs sm:text-sm font-extrabold ${themeHeadingClass}`}
+          >
             <BookOpen className="w-4 h-4 text-indigo-600" />
-            <span>Bài đọc chương truyện</span>
+            <span>Bài đọc</span>
           </span>
+
           {wordCount > 0 ? (
-            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-indigo-50 border border-indigo-200 text-[11px] font-bold text-indigo-800 tabular-nums">
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-50 border border-indigo-200 text-[11px] font-bold text-indigo-800 tabular-nums">
               <FileText className="w-3 h-3" />
               <span>{wordCount.toLocaleString('vi-VN')} từ</span>
             </span>
           ) : null}
+
+          {characterSections.length > 0 && !(isCharacterIntro && layoutMode === 'full') ? (
+            <button
+              type="button"
+              onClick={() => setCharacterDrawerOpen(true)}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-indigo-200 hover:bg-indigo-50 text-[11px] font-bold text-indigo-700"
+              title="Mở nhanh trang Giới thiệu nhân vật"
+            >
+              <Users className="w-3.5 h-3.5" />
+              <span>Nhân vật</span>
+            </button>
+          ) : null}
+
+          {/* Theme Switcher: Sáng / Sepia / Tối */}
+          <div className="inline-flex items-center gap-0.5 bg-white/80 p-0.5 rounded-lg border border-slate-200">
+            <button
+              type="button"
+              onClick={() => changeThemeMode('light')}
+              className={`px-2 py-0.5 rounded text-[11px] font-bold inline-flex items-center gap-1 ${
+                themeMode === 'light'
+                  ? 'bg-indigo-600 text-white'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+              title="Nền sáng"
+            >
+              <Sun className="w-3 h-3" />
+              <span className="hidden sm:inline">Sáng</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => changeThemeMode('sepia')}
+              className={`px-2 py-0.5 rounded text-[11px] font-bold ${
+                themeMode === 'sepia'
+                  ? 'bg-amber-700 text-white'
+                  : 'text-amber-900/80 hover:text-amber-950'
+              }`}
+              title="Giấy kem dịu mắt"
+            >
+              Sepia
+            </button>
+            <button
+              type="button"
+              onClick={() => changeThemeMode('dark')}
+              className={`px-2 py-0.5 rounded text-[11px] font-bold inline-flex items-center gap-1 ${
+                themeMode === 'dark'
+                  ? 'bg-slate-900 text-white'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+              title="Nền tối đọc ban đêm"
+            >
+              <Moon className="w-3 h-3" />
+              <span className="hidden sm:inline">Tối</span>
+            </button>
+          </div>
+
+          {onChangeSplitLayoutChoice && splitLayoutChoice ? (
+            <div className="hidden lg:inline-flex items-center gap-0.5 bg-white/80 p-0.5 rounded-lg border border-slate-200">
+              <button
+                type="button"
+                onClick={() => onChangeSplitLayoutChoice('balanced')}
+                className={`px-2 py-0.5 rounded text-[11px] font-bold inline-flex items-center gap-1 ${
+                  splitLayoutChoice === 'balanced'
+                    ? 'bg-indigo-600 text-white'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+                title="Chia đều 50/50"
+              >
+                <Columns2 className="w-3 h-3" />
+                <span>50/50</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onChangeSplitLayoutChoice('story_wide')}
+                className={`px-2 py-0.5 rounded text-[11px] font-bold ${
+                  splitLayoutChoice === 'story_wide'
+                    ? 'bg-indigo-600 text-white'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+                title="Ưu tiên khung truyện 65%"
+              >
+                65/35
+              </button>
+              <button
+                type="button"
+                onClick={() => onChangeSplitLayoutChoice('story_full')}
+                className={`px-2 py-0.5 rounded text-[11px] font-bold inline-flex items-center gap-1 ${
+                  splitLayoutChoice === 'story_full'
+                    ? 'bg-indigo-600 text-white'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+                title="Đọc toàn màn hình trước khi làm bài"
+              >
+                <Maximize2 className="w-3 h-3" />
+                <span>Đọc rộng</span>
+              </button>
+            </div>
+          ) : null}
+
           {hasStoryContent ? (
             <button
               type="button"
               onClick={() => setStoryExpanded((v) => !v)}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-[11px] font-bold text-slate-700"
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-[11px] font-bold text-slate-700"
             >
               {storyExpanded ? (
                 <>
                   <ChevronUp className="w-3.5 h-3.5" />
-                  <span>Thu gọn truyện</span>
+                  <span className="hidden sm:inline">Thu gọn</span>
                 </>
               ) : (
                 <>
                   <ChevronDown className="w-3.5 h-3.5" />
-                  <span>Mở lại bài đọc</span>
+                  <span>Mở bài đọc</span>
                 </>
               )}
             </button>
           ) : null}
         </div>
 
-        {/* Timed Reading Controls (when chapter has word_count > 0) */}
+        {/* Timed Reading Controls */}
         {wordCount > 0 ? (
           <div className="flex flex-wrap items-center gap-2">
             {finalizedWpm > 0 ? (
@@ -281,8 +712,8 @@ export const ReadingChapterStoryPanel: React.FC<
                 ) : null}
               </div>
             ) : (
-              <div className="inline-flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-xs font-extrabold text-slate-800 tabular-nums">
+              <div className="inline-flex flex-wrap items-center gap-1.5">
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-xs font-extrabold text-slate-800 tabular-nums">
                   <Clock
                     className={`w-3.5 h-3.5 ${
                       running ? 'text-indigo-600 animate-pulse' : 'text-slate-400'
@@ -298,16 +729,16 @@ export const ReadingChapterStoryPanel: React.FC<
                       setTimerHint(null);
                       setRunning(true);
                     }}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-2xs"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-2xs"
                   >
                     <Play className="w-3.5 h-3.5" />
-                    <span>{elapsed > 0 ? 'Đọc tiếp' : 'Bắt đầu bấm giờ đọc'}</span>
+                    <span>{elapsed > 0 ? 'Đọc tiếp' : 'Bấm giờ đọc'}</span>
                   </button>
                 ) : (
                   <button
                     type="button"
                     onClick={() => setRunning(false)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 border border-amber-300 text-amber-950 text-xs font-bold"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 border border-amber-300 text-amber-950 text-xs font-bold"
                   >
                     <Pause className="w-3.5 h-3.5" />
                     <span>Tạm dừng</span>
@@ -318,7 +749,7 @@ export const ReadingChapterStoryPanel: React.FC<
                   <button
                     type="button"
                     onClick={handleFinishReading}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-2xs"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-2xs"
                   >
                     <CheckCircle2 className="w-3.5 h-3.5" />
                     <span>Đã đọc xong</span>
@@ -329,6 +760,125 @@ export const ReadingChapterStoryPanel: React.FC<
           </div>
         ) : null}
       </div>
+
+      {/* Teacher-provided MP3 Audio Player (with chapter segment start/end clamping) */}
+      {resolvedAudioUrl ? (
+        <div
+          data-testid="reading-chapter-audio-player"
+          className="px-4 py-2.5 bg-indigo-50/85 border-b border-indigo-200 flex flex-wrap items-center gap-2.5"
+        >
+          <audio
+            ref={audioRef}
+            src={resolvedAudioUrl}
+            preload="metadata"
+            onLoadedMetadata={(e) => {
+              const el = e.currentTarget;
+              if (Number.isFinite(el.duration)) {
+                setAudioFileDurationSec(el.duration);
+              }
+              if (segStartSec > 0 && el.currentTime < segStartSec) {
+                el.currentTime = segStartSec;
+                setAudioCurrentSec(segStartSec);
+              }
+            }}
+            onTimeUpdate={(e) => {
+              const el = e.currentTarget;
+              setAudioCurrentSec(el.currentTime);
+              if (segEndSec !== null && el.currentTime >= segEndSec) {
+                el.pause();
+                el.currentTime = segEndSec;
+                setAudioCurrentSec(segEndSec);
+                setAudioPlaying(false);
+              }
+            }}
+            onEnded={() => setAudioPlaying(false)}
+            onError={() => {
+              setAudioError('Không tải được file MP3 từ đường dẫn đã cài.');
+              setAudioPlaying(false);
+            }}
+          />
+
+          <button
+            type="button"
+            onClick={() => void togglePlayChapterAudio()}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold shadow-2xs shrink-0"
+          >
+            {audioPlaying ? (
+              <>
+                <Pause className="w-3.5 h-3.5" />
+                <span>Tạm dừng</span>
+              </>
+            ) : (
+              <>
+                <Volume2 className="w-3.5 h-3.5" />
+                <span>Nghe truyện</span>
+              </>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={rewindAudio5s}
+            className="px-2 py-1 rounded-lg bg-white border border-indigo-200 hover:bg-indigo-100 text-[11px] font-bold text-indigo-800 shrink-0"
+            title="Tua lùi 5 giây"
+          >
+            -5s
+          </button>
+
+          <div className="flex items-center gap-2 flex-1 min-w-[140px]">
+            <input
+              type="range"
+              min={0}
+              max={Math.max(1, segmentLength || Math.round(audioFileDurationSec) || 1)}
+              step={1}
+              value={Math.floor(chapterElapsedSec)}
+              onChange={(e) => {
+                const offset = Number(e.target.value);
+                const target = segStartSec + offset;
+                if (audioRef.current) {
+                  audioRef.current.currentTime = target;
+                }
+                setAudioCurrentSec(target);
+              }}
+              aria-label="Thanh tua audio chương truyện"
+              className="flex-1 accent-indigo-600 cursor-pointer"
+            />
+            <span className="text-[11px] font-bold text-indigo-900 tabular-nums shrink-0">
+              {formatAudioTimestamp(chapterElapsedSec)}
+              {segmentLength > 0 ? ` / ${formatAudioTimestamp(segmentLength)}` : ''}
+            </span>
+          </div>
+
+          <div className="inline-flex items-center gap-0.5 bg-white p-0.5 rounded-lg border border-indigo-200 shrink-0">
+            {[0.75, 0.9, 1, 1.15].map((r) => (
+              <button
+                key={r}
+                type="button"
+                onClick={() => changeAudioRate(r)}
+                className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold tabular-nums ${
+                  audioRate === r
+                    ? 'bg-indigo-600 text-white'
+                    : 'text-indigo-800 hover:bg-indigo-50'
+                }`}
+              >
+                {r}x
+              </button>
+            ))}
+          </div>
+
+          {segEndSec !== null ? (
+            <span className="text-[10px] font-bold text-indigo-700 bg-white px-2 py-0.5 rounded-full border border-indigo-200 tabular-nums">
+              Mốc {formatAudioTimestamp(segStartSec)}–{formatAudioTimestamp(segEndSec)}
+            </span>
+          ) : null}
+
+          {audioError ? (
+            <span className="w-full text-[11px] font-semibold text-rose-700">
+              {audioError}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
 
       {timerHint ? (
         <div className="px-4 py-2 bg-amber-50 border-b border-amber-200 text-xs font-semibold text-amber-900">
@@ -349,27 +899,31 @@ export const ReadingChapterStoryPanel: React.FC<
         <div
           className={`p-5 sm:p-7 space-y-4 select-text clean-scroll ${
             layoutMode === 'split'
-              ? 'max-h-[65vh] lg:max-h-[calc(100vh-14.5rem)] overflow-y-auto'
+              ? 'max-h-[65vh] lg:max-h-[calc(100vh-15.5rem)] overflow-y-auto'
               : isCharacterIntro
                 ? 'overflow-y-visible'
-                : 'max-h-[72vh] overflow-y-auto'
+                : 'max-h-[75vh] overflow-y-auto'
           }`}
         >
           {blocks.map((blk, idx) => {
+            const footnoteMap = blockFootnoteMaps[idx] ?? new Map();
+
             if (blk.kind === 'heading') {
               return blk.level <= 2 ? (
                 <h3
                   key={idx}
-                  className="text-lg sm:text-xl font-extrabold text-slate-900 pt-1"
+                  className={`text-lg sm:text-xl font-extrabold pt-1 ${themeHeadingClass}`}
                 >
-                  {blk.text}
+                  {renderRichTokens(blk.text, `h-${idx}`, footnoteMap)}
                 </h3>
               ) : (
                 <h4
                   key={idx}
-                  className="text-base font-bold text-indigo-900 pt-0.5"
+                  className={`text-base font-bold pt-0.5 ${
+                    themeMode === 'dark' ? 'text-indigo-300' : 'text-indigo-900'
+                  }`}
                 >
-                  {blk.text}
+                  {renderRichTokens(blk.text, `h-${idx}`, footnoteMap)}
                 </h4>
               );
             }
@@ -406,8 +960,7 @@ export const ReadingChapterStoryPanel: React.FC<
                       <span>Phóng to</span>
                     </button>
                   </div>
-                  {blk.alt &&
-                  !/^minh họa chương truyện$/i.test(blk.alt) ? (
+                  {blk.alt && !/^minh họa chương truyện$/i.test(blk.alt) ? (
                     <figcaption className="mt-1.5 text-xs text-slate-500 italic">
                       {blk.alt}
                     </figcaption>
@@ -416,49 +969,178 @@ export const ReadingChapterStoryPanel: React.FC<
               );
             }
 
+            if (blk.kind === 'callout') {
+              return (
+                <div
+                  key={idx}
+                  data-testid="reading-story-callout"
+                  className={`my-3 rounded-xl border-l-4 border-indigo-500 px-4 py-3.5 space-y-1 ${
+                    themeMode === 'dark'
+                      ? 'bg-indigo-950/50 text-indigo-100'
+                      : themeMode === 'sepia'
+                        ? 'bg-[#EFE3CC] text-[#2B2118]'
+                        : 'bg-indigo-50/75 text-slate-800'
+                  }`}
+                >
+                  <div className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-indigo-600">
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>{blk.label}</span>
+                  </div>
+                  <p className={`${textSizeClass} font-medium`}>
+                    {renderRichTokens(blk.text, `c-${idx}`, footnoteMap)}
+                  </p>
+                </div>
+              );
+            }
+
             if (blk.kind === 'footnote_group') {
+              const isExpanded = Boolean(expandedFootnotes[idx]);
               return (
                 <div
                   key={idx}
                   data-testid="reading-story-footnotes"
-                  className="my-2 rounded-xl bg-amber-50/60 border border-amber-200/80 px-4 py-3 space-y-1.5 select-none"
+                  className={`my-2 rounded-xl border select-none overflow-hidden ${
+                    themeMode === 'dark'
+                      ? 'bg-amber-950/30 border-amber-700/60'
+                      : 'bg-amber-50/60 border-amber-200/80'
+                  }`}
                 >
-                  <div className="text-[11px] font-extrabold uppercase tracking-wider text-amber-800">
-                    Chú thích từ vựng
-                  </div>
-                  <div className="space-y-1">
-                    {blk.items.map((note, noteIdx) => (
-                      <div
-                        key={noteIdx}
-                        className="flex items-start gap-2 text-xs sm:text-[13px] text-slate-700 leading-relaxed"
-                      >
-                        {note.marker ? (
-                          <span className="mt-0.5 inline-flex items-center justify-center w-5 h-5 rounded-full bg-amber-200/80 text-amber-950 text-[11px] font-extrabold shrink-0">
-                            {note.marker}
-                          </span>
-                        ) : (
-                          <span className="mt-2 w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />
-                        )}
-                        <span className="font-medium">{note.text}</span>
-                      </div>
-                    ))}
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setExpandedFootnotes((prev) => ({
+                        ...prev,
+                        [idx]: !isExpanded,
+                      }))
+                    }
+                    className={`w-full px-4 py-2 flex items-center justify-between gap-2 text-left text-[11px] font-extrabold uppercase tracking-wider ${
+                      themeMode === 'dark'
+                        ? 'text-amber-300 hover:bg-amber-950/50'
+                        : 'text-amber-900 hover:bg-amber-100/60'
+                    }`}
+                  >
+                    <span>
+                      Chú thích từ vựng trang này ({blk.items.length} từ — chạm vào từ gạch chân trong bài để xem nhanh)
+                    </span>
+                    {isExpanded ? (
+                      <ChevronUp className="w-4 h-4 shrink-0" />
+                    ) : (
+                      <ChevronDown className="w-4 h-4 shrink-0" />
+                    )}
+                  </button>
+
+                  {isExpanded ? (
+                    <div className="px-4 pb-3 pt-1 space-y-1 border-t border-amber-200/50">
+                      {blk.items.map((note, noteIdx) => (
+                        <div
+                          key={noteIdx}
+                          className={`flex items-start gap-2 text-xs sm:text-[13px] leading-relaxed ${
+                            themeMode === 'dark' ? 'text-slate-200' : 'text-slate-700'
+                          }`}
+                        >
+                          {note.marker ? (
+                            <span className="mt-0.5 inline-flex items-center justify-center w-5 h-5 rounded-full bg-amber-200/80 text-amber-950 text-[11px] font-extrabold shrink-0">
+                              {note.marker}
+                            </span>
+                          ) : (
+                            <span className="mt-2 w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />
+                          )}
+                          <span className="font-medium">{note.text}</span>
+                        </div>
+                      ))}
+                    </div>
+                  ) : null}
                 </div>
               );
             }
 
             return (
-              <p
-                key={idx}
-                className={`${textSizeClass} text-slate-800 font-normal`}
-              >
-                {renderStoryInlineContent(blk.text)}
+              <p key={idx} className={`${textSizeClass} ${themeProseClass} font-normal`}>
+                {renderRichTokens(blk.text, `p-${idx}`, footnoteMap)}
               </p>
             );
           })}
         </div>
       ) : null}
 
+      {/* Character Reference Drawer Modal */}
+      {characterDrawerOpen ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Giới thiệu nhân vật"
+          onClick={() => setCharacterDrawerOpen(false)}
+          className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-4xl w-full max-h-[88vh] flex flex-col overflow-hidden"
+          >
+            <div className="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Users className="w-4 h-4 text-indigo-600" />
+                <span className="text-sm font-extrabold text-slate-900">
+                  Giới thiệu nhân vật &amp; Mở đầu sách
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCharacterDrawerOpen(false)}
+                className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-200 hover:text-slate-900"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-5 overflow-y-auto space-y-5 clean-scroll">
+              {characterSections.map((charSec) => {
+                const charBlocks = parseReadingStoryBlocks(
+                  charSec.content_markdown ?? ''
+                );
+                return (
+                  <div
+                    key={charSec.id}
+                    className="border border-slate-200 rounded-xl p-4 space-y-3"
+                  >
+                    <h4 className="text-sm font-extrabold text-indigo-900">
+                      {charSec.title}
+                    </h4>
+                    {charBlocks.map((cb, cbIdx) => {
+                      if (cb.kind === 'image') {
+                        return (
+                          <img
+                            key={cbIdx}
+                            src={cb.url}
+                            alt={cb.alt}
+                            referrerPolicy="no-referrer"
+                            onClick={() => {
+                              setZoomScale(1);
+                              setZoomedImage({ url: cb.url, alt: cb.alt });
+                            }}
+                            className="w-full max-h-[70vh] object-contain rounded-xl border border-slate-200 cursor-zoom-in bg-slate-50"
+                          />
+                        );
+                      }
+                      if (cb.kind === 'paragraph' || cb.kind === 'heading') {
+                        return (
+                          <p
+                            key={cbIdx}
+                            className="text-sm text-slate-700 leading-relaxed"
+                          >
+                            {stripRawMarkupForContext(cb.text)}
+                          </p>
+                        );
+                      }
+                      return null;
+                    })}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Image Zoom Lightbox Modal */}
       {zoomedImage ? (
         <div
           role="dialog"

@@ -9,15 +9,29 @@ export type StoryBlock =
   | { kind: 'heading'; level: number; text: string }
   | { kind: 'image'; alt: string; url: string }
   | { kind: 'footnote_group'; items: StoryFootnoteItem[] }
+  | { kind: 'callout'; label: string; text: string }
   | { kind: 'paragraph'; text: string };
 
 export type StoryInlineToken =
   | { kind: 'text'; text: string }
   | { kind: 'strong'; text: string }
   | { kind: 'em'; text: string }
+  | { kind: 'u'; text: string }
   | { kind: 'sup'; text: string }
   | { kind: 'sub'; text: string }
   | { kind: 'br' };
+
+export type StoryGlossarySegment =
+  | StoryInlineToken
+  | {
+      kind: 'glossary_term';
+      displayWord: string;
+      marker: string;
+      headword: string;
+      gloss: string;
+      rawFootnoteText: string;
+      styleVariant?: 'strong' | 'em' | 'u';
+    };
 
 const NAMED_HTML_ENTITIES: Record<string, string> = {
   nbsp: ' ',
@@ -122,6 +136,25 @@ function parseStandaloneImageLine(
   return null;
 }
 
+function tryParseCalloutParagraph(joined: string): StoryBlock | null {
+  const match = joined.match(
+    /^(?:\*\*|<(?:strong|b)\b[^>]*>)?\s*(Think|Story Notes)\b(?:\*\*|<\/(?:strong|b)>)?\s*:?\s+([\s\S]+)$/i
+  );
+  if (!match) return null;
+
+  const rawLabel = match[1].trim();
+  const label = /^story\s+notes$/i.test(rawLabel) ? 'Story Notes' : 'Think';
+  let body = match[2].trim();
+
+  body = body
+    .replace(/^(?:\*\*|<\/?(?:strong|b)\b[^>]*>)+\s*/i, '')
+    .replace(/\*\*/g, '')
+    .trim();
+
+  if (!body) return null;
+  return { kind: 'callout', label, text: body };
+}
+
 export function parseReadingStoryBlocks(markdown: string): StoryBlock[] {
   const lines = String(markdown ?? '').replace(/\r\n/g, '\n').split('\n');
   const blocks: StoryBlock[] = [];
@@ -130,7 +163,12 @@ export function parseReadingStoryBlocks(markdown: string): StoryBlock[] {
   const flushParagraph = () => {
     const joined = paraLines.join(' ').replace(/\s+/g, ' ').trim();
     if (joined) {
-      blocks.push({ kind: 'paragraph', text: joined });
+      const callout = tryParseCalloutParagraph(joined);
+      if (callout) {
+        blocks.push(callout);
+      } else {
+        blocks.push({ kind: 'paragraph', text: joined });
+      }
     }
     paraLines = [];
   };
@@ -161,12 +199,12 @@ export function parseReadingStoryBlocks(markdown: string): StoryBlock[] {
     const headingMatch = line.match(/^(#{1,4})\s+(.+)$/);
     if (headingMatch) {
       flushParagraph();
-      const headingText = stripAllHtmlTags(headingMatch[2].replace(/\*\*/g, ''));
-      if (headingText) {
+      const headingRaw = decodeBasicHtmlEntities(headingMatch[2].replace(/\*\*/g, '').trim());
+      if (headingRaw && stripAllHtmlTags(headingRaw)) {
         blocks.push({
           kind: 'heading',
           level: headingMatch[1].length,
-          text: headingText,
+          text: headingRaw,
         });
       }
       continue;
@@ -189,7 +227,7 @@ export function parseReadingStoryBlocks(markdown: string): StoryBlock[] {
 }
 
 const INLINE_TOKEN_RE =
-  /(<br\s*\/?>|<sup\b[^>]*>[\s\S]*?<\/sup>|<sub\b[^>]*>[\s\S]*?<\/sub>|<(?:strong|b)\b[^>]*>[\s\S]*?<\/(?:strong|b)>|<(?:em|i)\b[^>]*>[\s\S]*?<\/(?:em|i)>|\*\*[^*]+\*\*|\*[^*]+\*)/gi;
+  /(<br\s*\/?>|<sup\b[^>]*>[\s\S]*?<\/sup>|<sub\b[^>]*>[\s\S]*?<\/sub>|<u\b[^>]*>[\s\S]*?<\/u>|<(?:strong|b)\b[^>]*>[\s\S]*?<\/(?:strong|b)>|<(?:em|i)\b[^>]*>[\s\S]*?<\/(?:em|i)>|\*\*[^*]+\*\*|\*[^*]+\*)/gi;
 
 export function parseStoryInlineTokens(rawText: string): StoryInlineToken[] {
   const input = String(rawText ?? '');
@@ -222,6 +260,9 @@ export function parseStoryInlineTokens(rawText: string): StoryInlineToken[] {
     } else if (/^<sub\b/i.test(tok)) {
       const inner = stripAllHtmlTags(tok.replace(/^<sub\b[^>]*>|<\/sub>$/gi, ''));
       if (inner) tokens.push({ kind: 'sub', text: inner });
+    } else if (/^<u\b/i.test(tok)) {
+      const inner = stripAllHtmlTags(tok.replace(/^<u\b[^>]*>|<\/u>$/gi, ''));
+      if (inner) tokens.push({ kind: 'u', text: inner });
     } else if (/^<(?:strong|b)\b/i.test(tok)) {
       const inner = stripAllHtmlTags(
         tok.replace(/^<(?:strong|b)\b[^>]*>|<\/(?:strong|b)>$/gi, '')
@@ -250,4 +291,138 @@ export function parseStoryInlineTokens(rawText: string): StoryInlineToken[] {
   }
 
   return tokens;
+}
+
+export function splitFootnoteHeadwordAndGloss(rawText: string): {
+  headword: string;
+  gloss: string;
+} {
+  const clean = String(rawText ?? '').replace(/\s+/g, ' ').trim();
+  if (!clean) return { headword: '', gloss: '' };
+
+  const infMatch = clean.match(/^(to\s+[a-z'’-]+)\s+([\s\S]+)$/i);
+  if (infMatch) {
+    return {
+      headword: infMatch[1].trim(),
+      gloss: infMatch[2].trim(),
+    };
+  }
+
+  const compoundMatch = clean.match(/^([a-z'’-]+\s+and\s+[a-z'’-]+)\s+([\s\S]+)$/i);
+  if (compoundMatch) {
+    return {
+      headword: compoundMatch[1].trim(),
+      gloss: compoundMatch[2].trim(),
+    };
+  }
+
+  const parenMatch = clean.match(/^([a-z'’-]+(?:\s+[a-z'’-]+)?)\s+(\([\s\S]+)$/i);
+  if (parenMatch && parenMatch[1].split(/\s+/).length <= 2) {
+    return {
+      headword: parenMatch[1].trim(),
+      gloss: parenMatch[2].trim(),
+    };
+  }
+
+  const parts = clean.split(/\s+/);
+  if (parts.length === 1) {
+    return { headword: parts[0], gloss: '' };
+  }
+  return {
+    headword: parts[0],
+    gloss: parts.slice(1).join(' '),
+  };
+}
+
+export function buildParagraphFootnoteMaps(
+  blocks: StoryBlock[]
+): Array<Map<string, StoryFootnoteItem>> {
+  const maps: Array<Map<string, StoryFootnoteItem>> = blocks.map(() => new Map());
+
+  const findNextGroup = (startIdx: number): StoryFootnoteItem[] | null => {
+    for (let j = startIdx + 1; j < blocks.length; j++) {
+      const b = blocks[j];
+      if (b.kind === 'footnote_group') {
+        return b.items;
+      }
+    }
+    return null;
+  };
+
+  const findPrevGroup = (startIdx: number): StoryFootnoteItem[] | null => {
+    for (let j = startIdx - 1; j >= 0; j--) {
+      const b = blocks[j];
+      if (b.kind === 'footnote_group') {
+        return b.items;
+      }
+    }
+    return null;
+  };
+
+  for (let i = 0; i < blocks.length; i++) {
+    const blk = blocks[i];
+    if (blk.kind === 'footnote_group' || blk.kind === 'image') continue;
+
+    const nextItems = findNextGroup(i);
+    const prevItems = findPrevGroup(i);
+
+    if (prevItems) {
+      for (const item of prevItems) {
+        if (item.marker) maps[i].set(item.marker, item);
+      }
+    }
+    if (nextItems) {
+      for (const item of nextItems) {
+        if (item.marker) maps[i].set(item.marker, item);
+      }
+    }
+  }
+
+  return maps;
+}
+
+export function attachGlossaryTermsToTokens(
+  tokens: StoryInlineToken[],
+  footnoteMap: Map<string, StoryFootnoteItem>
+): StoryGlossarySegment[] {
+  if (!footnoteMap || footnoteMap.size === 0) return tokens;
+
+  const out: StoryGlossarySegment[] = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const cur = tokens[i];
+    const next = tokens[i + 1];
+
+    if (
+      next &&
+      next.kind === 'sup' &&
+      footnoteMap.has(next.text) &&
+      (cur.kind === 'text' || cur.kind === 'strong' || cur.kind === 'em' || cur.kind === 'u')
+    ) {
+      const note = footnoteMap.get(next.text)!;
+      const wordMatch = cur.text.match(/^([\s\S]*?)([A-Za-zÀ-ỹ][A-Za-zÀ-ỹ'’-]*)\s*$/);
+      if (wordMatch) {
+        const prefix = wordMatch[1];
+        const displayWord = wordMatch[2];
+        if (prefix) {
+          out.push({ kind: cur.kind, text: prefix } as StoryInlineToken);
+        }
+        const parsedNote = splitFootnoteHeadwordAndGloss(note.text);
+        out.push({
+          kind: 'glossary_term',
+          displayWord,
+          marker: next.text,
+          headword: parsedNote.headword || displayWord,
+          gloss: parsedNote.gloss,
+          rawFootnoteText: note.text,
+          styleVariant: cur.kind === 'text' ? undefined : cur.kind,
+        });
+        i += 1;
+        continue;
+      }
+    }
+
+    out.push(cur);
+  }
+
+  return out;
 }

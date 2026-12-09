@@ -15,6 +15,7 @@ export interface QuickAddVocabDraft {
   word: string;
   example_sentence: string;
   source_label?: string;
+  meaning?: string;
 }
 
 interface QuickAddVocabModalProps {

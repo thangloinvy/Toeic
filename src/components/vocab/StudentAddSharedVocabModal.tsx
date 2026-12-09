@@ -77,7 +77,7 @@ export const StudentAddSharedVocabModal: React.FC<
     setWord(initialWord);
     setPartOfSpeech('');
     setIpaText(initialWord ? getCachedIpa(initialWord) ?? '' : '');
-    setToeicMeaning('');
+    setToeicMeaning(draft?.meaning?.trim() ?? '');
     setCommonTrapMeaning('');
     setExampleSentence(draft?.example_sentence?.trim() ?? '');
     setMediaUrl('');

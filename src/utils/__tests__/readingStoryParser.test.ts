@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
 import {
+  attachGlossaryTermsToTokens,
+  buildParagraphFootnoteMaps,
   decodeBasicHtmlEntities,
   isCharacterOrIntroSection,
   parseReadingStoryBlocks,
   parseStoryInlineTokens,
+  splitFootnoteHeadwordAndGloss,
 } from '../readingStoryParser';
 import { stripMarkdownForEvidenceMatching } from '../readingWpmHelper';
 import { countMarkdownWords } from '../readingMinerUImporter';
@@ -135,4 +138,81 @@ if (mediaBlocks[2].kind === 'paragraph') {
 }
 assert.equal(decodeBasicHtmlEntities('&ldquo;Hello&rdquo;&nbsp;&#39;Robin&#39;'), '“Hello” ’Robin’'.replace('’Robin’', "'Robin'"));
 
-console.log('✓ readingStoryParser.test.ts: All DocVortex footnote, superscript, evidence, word count & image tests passed!');
+// 7. Page-scoped glossary mapping across multiple pages, heading <sup>, <u>, and Think callout
+const multiPageSample = `# Robin Hood in the 20<sup>th</sup> and 21<sup>st</sup> century
+
+The Sheriff called him ‘The Outlaw<sup>1</sup> Robin Hood’ in <u>Nottingham</u>.
+
+<small><span class="docvortex-page-footnote" data-block-type="page_footnote">1 outlaw criminal</span></small>
+
+Nearby, a young man was about to shoot a deer<sup>1</sup> with his bow and arrow<sup>2</sup>.
+
+<small><span class="docvortex-page-footnote" data-block-type="page_footnote">1 deer large wild animal</span></small>
+<small><span class="docvortex-page-footnote" data-block-type="page_footnote">2 bow and arrow hunting weapon</span></small>
+
+**Think What good things did Robin Hood do for poor people?**`;
+
+const multiBlocks = parseReadingStoryBlocks(multiPageSample);
+const multiMaps = buildParagraphFootnoteMaps(multiBlocks);
+
+const hIdx = multiBlocks.findIndex((b) => b.kind === 'heading');
+assert.notEqual(hIdx, -1, 'Heading with <sup> should parse cleanly');
+if (hIdx >= 0 && multiBlocks[hIdx].kind === 'heading') {
+  const hTokens = parseStoryInlineTokens(multiBlocks[hIdx].text);
+  assert.equal(
+    hTokens.some((t) => t.kind === 'sup' && t.text === 'th'),
+    true,
+    'Heading should preserve inline <sup>th</sup> token'
+  );
+}
+
+const p1Idx = multiBlocks.findIndex(
+  (b) => b.kind === 'paragraph' && b.text.includes('Outlaw<sup>1</sup>')
+);
+assert.notEqual(p1Idx, -1);
+const p1Paragraph = multiBlocks[p1Idx];
+if (p1Paragraph.kind === 'paragraph') {
+  const p1Tokens = parseStoryInlineTokens(p1Paragraph.text);
+  assert.equal(
+    p1Tokens.some((t) => t.kind === 'u' && t.text === 'Nottingham'),
+    true,
+    'Paragraph should parse <u>Nottingham</u> token'
+  );
+  const p1Glossary = attachGlossaryTermsToTokens(p1Tokens, multiMaps[p1Idx]);
+  const outlawTerm = p1Glossary.find((g) => g.kind === 'glossary_term');
+  assert.equal(outlawTerm?.kind, 'glossary_term');
+  if (outlawTerm?.kind === 'glossary_term') {
+    assert.equal(outlawTerm.displayWord, 'Outlaw');
+    assert.equal(outlawTerm.headword, 'outlaw');
+    assert.equal(outlawTerm.gloss, 'criminal');
+  }
+}
+
+const p2Idx = multiBlocks.findIndex(
+  (b) => b.kind === 'paragraph' && b.text.includes('deer<sup>1</sup>')
+);
+assert.notEqual(p2Idx, -1);
+const p2Paragraph = multiBlocks[p2Idx];
+if (p2Paragraph.kind === 'paragraph') {
+  const p2Glossary = attachGlossaryTermsToTokens(
+    parseStoryInlineTokens(p2Paragraph.text),
+    multiMaps[p2Idx]
+  );
+  const terms = p2Glossary.filter((g) => g.kind === 'glossary_term');
+  assert.equal(terms.length, 2, 'Page 2 paragraph should resolve both page-2 glossary terms');
+  if (terms[0].kind === 'glossary_term' && terms[1].kind === 'glossary_term') {
+    assert.equal(terms[0].headword, 'deer', 'Page 2 marker 1 should map to page 2 deer footnote, not page 1 outlaw');
+    assert.equal(terms[0].gloss, 'large wild animal');
+    assert.equal(terms[1].headword, 'bow and arrow');
+    assert.equal(terms[1].gloss, 'hunting weapon');
+  }
+}
+
+const calloutBlock = multiBlocks.find((b) => b.kind === 'callout');
+assert.equal(calloutBlock?.kind, 'callout', 'Bold Think prompt should parse as a callout block');
+
+const infSplit = splitFootnoteHeadwordAndGloss('to outwit to be cleverer than someone');
+assert.equal(infSplit.headword, 'to outwit');
+assert.equal(infSplit.gloss, 'to be cleverer than someone');
+
+console.log('✓ readingStoryParser.test.ts: All DocVortex footnote, glossary popover, superscript, callout & image tests passed!');

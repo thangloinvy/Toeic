@@ -362,7 +362,7 @@ export const readingDomain = {
       return demoUpsertReadingBook(book);
     }
     const sb = getSupabaseClient()!;
-    const payload = {
+    const baseBookPayload = {
       teacher_id: teacherId,
       title: book.title.trim(),
       level: book.level ?? null,
@@ -372,21 +372,44 @@ export const readingDomain = {
       show_answers_after_submit: book.show_answers_after_submit ?? true,
       assigned_student_ids: book.assigned_student_ids ?? [],
     };
+    const extendedBookPayload = {
+      ...baseBookPayload,
+      audio_url: book.audio_url ?? null,
+    };
     if (book.id) {
-      const { data, error } = await sb
+      let { data, error } = await sb
         .from('reading_books')
-        .update(payload)
+        .update(extendedBookPayload)
         .eq('id', book.id)
         .select()
         .single();
+      if (error && /audio_url/i.test(error.message)) {
+        const retry = await sb
+          .from('reading_books')
+          .update(baseBookPayload)
+          .eq('id', book.id)
+          .select()
+          .single();
+        data = retry.data;
+        error = retry.error;
+      }
       if (error) throw new Error(error.message);
       return data as ReadingBookRecord;
     }
-    const { data, error } = await sb
+    let { data, error } = await sb
       .from('reading_books')
-      .insert(payload)
+      .insert(extendedBookPayload)
       .select()
       .single();
+    if (error && /audio_url/i.test(error.message)) {
+      const retry = await sb
+        .from('reading_books')
+        .insert(baseBookPayload)
+        .select()
+        .single();
+      data = retry.data;
+      error = retry.error;
+    }
     if (error) throw new Error(error.message);
     return data as ReadingBookRecord;
   },
@@ -435,6 +458,9 @@ export const readingDomain = {
       ...basePayload,
       content_markdown: section.content_markdown ?? null,
       word_count: section.word_count ?? 0,
+      audio_url: section.audio_url ?? null,
+      audio_start_sec: section.audio_start_sec ?? null,
+      audio_end_sec: section.audio_end_sec ?? null,
     };
 
     if (section.id) {
@@ -444,7 +470,12 @@ export const readingDomain = {
         .eq('id', section.id)
         .select()
         .single();
-      if (error && /content_markdown|word_count/i.test(error.message)) {
+      if (
+        error &&
+        /content_markdown|word_count|audio_url|audio_start_sec|audio_end_sec/i.test(
+          error.message
+        )
+      ) {
         const retry = await sb
           .from('reading_sections')
           .update(basePayload)
@@ -463,7 +494,12 @@ export const readingDomain = {
       .insert(extendedPayload)
       .select()
       .single();
-    if (error && /content_markdown|word_count/i.test(error.message)) {
+    if (
+      error &&
+      /content_markdown|word_count|audio_url|audio_start_sec|audio_end_sec/i.test(
+        error.message
+      )
+    ) {
       const retry = await sb
         .from('reading_sections')
         .insert(basePayload)

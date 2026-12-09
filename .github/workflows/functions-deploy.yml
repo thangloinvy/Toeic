@@ -8,12 +8,13 @@ on:
   workflow_dispatch:
     inputs:
       function_name:
-        description: 'Tên Edge Function cần deploy (all, ai-coach, hoặc resolve-media-url)'
+        description: 'Tên Edge Function cần deploy (all, ai-coach, upload-github-release-asset, hoặc resolve-media-url)'
         required: false
         type: choice
         default: 'ai-coach'
         options:
           - ai-coach
+          - upload-github-release-asset
           - resolve-media-url
           - all
 
@@ -68,6 +69,15 @@ jobs:
           if [ "$TARGET" = "ai-coach" ] || [ "$TARGET" = "all" ]; then
             echo "Deploying ai-coach..."
             supabase functions deploy ai-coach \
+              --remote="$SUPABASE_PROJECT_REF" \
+              --no-verify-jwt \
+              --use-api \
+              --yes
+          fi
+
+          if [ "$TARGET" = "upload-github-release-asset" ] || [ "$TARGET" = "all" ]; then
+            echo "Deploying upload-github-release-asset..."
+            supabase functions deploy upload-github-release-asset \
               --remote="$SUPABASE_PROJECT_REF" \
               --no-verify-jwt \
               --use-api \

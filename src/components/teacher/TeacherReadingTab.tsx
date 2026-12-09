@@ -10,6 +10,7 @@ import {
   Eye,
   FileText,
   Gauge,
+  ImageDown,
   Key,
   Lock,
   Pencil,
@@ -20,6 +21,7 @@ import {
   Trash2,
   Unlock,
   Users,
+  Volume2,
 } from 'lucide-react';
 import { dataService } from '../../services/dataService';
 import {
@@ -70,10 +72,23 @@ import { ConfirmModal } from '../ui/ConfirmModal';
 import { Modal } from '../ui/Modal';
 import { QuickAddVocabDraft, QuickAddVocabModal } from '../vocab/QuickAddVocabModal';
 import { LucianBreadcrumb } from '../ui/lucian';
+import { collectBookBase64Images } from '../../utils/readingBase64MediaOptimizer';
 import {
   TeacherReadingGradingModal,
   getReadingGradeDraftKey,
 } from './reading/TeacherReadingGradingModal';
+
+const ReadingAudioManagerModal = React.lazy(() =>
+  import('./reading/ReadingAudioManagerModal').then((m) => ({
+    default: m.ReadingAudioManagerModal,
+  }))
+);
+
+const ReadingMediaOptimizerModal = React.lazy(() =>
+  import('./reading/ReadingMediaOptimizerModal').then((m) => ({
+    default: m.ReadingMediaOptimizerModal,
+  }))
+);
 
 const SmartBulkImportModal = React.lazy(() =>
   import('../SmartBulkImportModal').then((m) => ({
@@ -187,6 +202,8 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
     'new_book'
   );
   const [bulkAnswerKeyOpen, setBulkAnswerKeyOpen] = useState(false);
+  const [audioManagerOpen, setAudioManagerOpen] = useState(false);
+  const [mediaOptimizerOpen, setMediaOptimizerOpen] = useState(false);
   const [bookModalOpen, setBookModalOpen] = useState(false);
   const [editingBookTarget, setEditingBookTarget] = useState<ReadingBookRecord | null>(null);
   const [newBookTitle, setNewBookTitle] = useState('');
@@ -271,6 +288,14 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
         .filter((s) => s.book_id === selectedBookId)
         .sort((a, b) => a.sort_order - b.sort_order),
     [sections, selectedBookId]
+  );
+
+  const bookBase64ImagesCount = useMemo(
+    () =>
+      selectedBook
+        ? collectBookBase64Images(selectedBook.title, bookSections).length
+        : 0,
+    [selectedBook, bookSections]
   );
 
   useEffect(() => {
@@ -943,6 +968,35 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
               >
                 <Pencil className="w-3.5 h-3.5 text-indigo-600" />
                 <span>Sửa sách</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setAudioManagerOpen(true)}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-xs font-bold text-slate-700"
+                title="Gắn MP3 cả truyện hoặc từng chương và tự chia mốc thời gian"
+              >
+                <Volume2 className="w-3.5 h-3.5 text-indigo-600" />
+                <span>Audio MP3</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setMediaOptimizerOpen(true)}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-xs font-bold ${
+                  bookBase64ImagesCount > 0
+                    ? 'bg-amber-50 hover:bg-amber-100 border-amber-300 text-amber-900'
+                    : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-700'
+                }`}
+                title="Nén ảnh Base64 sang .webp và xuất GitHub Release"
+              >
+                <ImageDown className="w-3.5 h-3.5 text-amber-600" />
+                <span>Tối ưu ảnh WebP</span>
+                {bookBase64ImagesCount > 0 && (
+                  <span className="ml-0.5 px-1.5 py-0.2 rounded-full bg-amber-600 text-white text-[10px] leading-tight">
+                    {bookBase64ImagesCount}
+                  </span>
+                )}
               </button>
 
               <button
@@ -2150,6 +2204,37 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
             activities={activities}
             onNotify={onNotify}
             onApplied={async () => {
+              await onReloadWorkspace();
+            }}
+          />
+        </Suspense>
+      ) : null}
+
+      {audioManagerOpen && selectedBook ? (
+        <Suspense fallback={null}>
+          <ReadingAudioManagerModal
+            open={audioManagerOpen}
+            onClose={() => setAudioManagerOpen(false)}
+            teacherId={teacherId}
+            book={selectedBook}
+            sections={bookSections}
+            onNotify={(kind, msg) => onNotify(msg, kind)}
+            onSaved={async () => {
+              await onReloadWorkspace();
+            }}
+          />
+        </Suspense>
+      ) : null}
+
+      {mediaOptimizerOpen && selectedBook ? (
+        <Suspense fallback={null}>
+          <ReadingMediaOptimizerModal
+            open={mediaOptimizerOpen}
+            onClose={() => setMediaOptimizerOpen(false)}
+            book={selectedBook}
+            sections={bookSections}
+            onNotify={(kind, msg) => onNotify(msg, kind)}
+            onOptimized={async () => {
               await onReloadWorkspace();
             }}
           />

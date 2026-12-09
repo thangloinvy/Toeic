@@ -71,6 +71,7 @@ export interface ReadingBookRecord {
   level: string | null;
   description: string | null;
   cover_url: string | null;
+  audio_url?: string | null;
   status: ReadingBookStatus;
   show_answers_after_submit?: boolean;
   assigned_student_ids: string[];
@@ -86,6 +87,9 @@ export interface ReadingSectionRecord {
   is_unlocked: boolean;
   content_markdown?: string | null;
   word_count?: number | null;
+  audio_url?: string | null;
+  audio_start_sec?: number | null;
+  audio_end_sec?: number | null;
 }
 
 // ----------------------------------------------------------------------------

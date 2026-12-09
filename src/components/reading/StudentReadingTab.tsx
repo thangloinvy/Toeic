@@ -61,7 +61,9 @@ import { ReadingActivityRenderer } from './ReadingActivityRenderer';
 import {
   LiveTimedReadingSnapshot,
   ReadingChapterStoryPanel,
+  SplitLayoutChoice,
 } from './ReadingChapterStoryPanel';
+import { isCharacterOrIntroSection } from '../../utils/readingStoryParser';
 import {
   calculateReadingWpm,
   computeAverageReadingWpm,
@@ -184,6 +186,8 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
     running: false,
     finalized: false,
   });
+  const [splitLayoutChoice, setSplitLayoutChoice] =
+    useState<SplitLayoutChoice>('balanced');
   const [timedReadingBySec, setTimedReadingBySec] = useState<
     Record<string, { durationSeconds: number; wpm: number }>
   >({});
@@ -1265,10 +1269,32 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                 </div>
               ) : null;
 
-            const storyPanelNode = hasStoryPanel ? (
+            const characterSections = bookDetail.sections.filter(
+              (s) =>
+                isCharacterOrIntroSection(s) && Boolean(s.content_markdown?.trim())
+            );
+
+            const storyPanelNode = hasStoryPanel ||
+              Boolean(activeSection.audio_url || bookDetail.book.audio_url) ? (
               <ReadingChapterStoryPanel
                 section={activeSection}
-                layoutMode={isSplitLayout ? 'split' : 'full'}
+                bookAudioUrl={bookDetail.book.audio_url}
+                characterSections={characterSections}
+                layoutMode={
+                  isSplitLayout && splitLayoutChoice !== 'story_full' ? 'split' : 'full'
+                }
+                splitLayoutChoice={isSplitLayout ? splitLayoutChoice : undefined}
+                onChangeSplitLayoutChoice={
+                  isSplitLayout ? setSplitLayoutChoice : undefined
+                }
+                onQuickSaveGlossaryWord={(draft) => {
+                  setStudentProposeDraft({
+                    word: draft.word,
+                    meaning: draft.meaning,
+                    example_sentence: draft.exampleSentence,
+                    source_label: `${bookDetail.book.title} • ${activeSection.title}`,
+                  });
+                }}
                 savedDurationSeconds={
                   timedReadingBySec[activeSection.id]?.durationSeconds ??
                   activeSub?.reading_duration_seconds ??
@@ -1790,15 +1816,41 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                     ] as LucianSelectionAction[]
                   }
                 >
-                  {isSplitLayout ? (
+                  {isSplitLayout && splitLayoutChoice === 'story_full' ? (
+                    <div className="max-w-5xl mx-auto space-y-4">
+                      {storyPanelNode}
+                      <div className="flex justify-end">
+                        <button
+                          type="button"
+                          onClick={() => setSplitLayoutChoice('balanced')}
+                          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-extrabold shadow-xs"
+                        >
+                          <span>Làm bài tập chương này ({activeActivities.length})</span>
+                          <ArrowRight className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  ) : isSplitLayout ? (
                     <div
                       data-testid="reading-split-workspace"
                       className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start"
                     >
-                      <div className="lg:col-span-6 xl:col-span-7 lg:sticky lg:top-20 min-w-0">
+                      <div
+                        className={
+                          splitLayoutChoice === 'story_wide'
+                            ? 'lg:col-span-7 xl:col-span-8 lg:sticky lg:top-20 min-w-0'
+                            : 'lg:col-span-6 lg:sticky lg:top-20 min-w-0'
+                        }
+                      >
                         {storyPanelNode}
                       </div>
-                      <div className="lg:col-span-6 xl:col-span-5 space-y-4 min-w-0">
+                      <div
+                        className={
+                          splitLayoutChoice === 'story_wide'
+                            ? 'lg:col-span-5 xl:col-span-4 space-y-4 min-w-0'
+                            : 'lg:col-span-6 space-y-4 min-w-0'
+                        }
+                      >
                         {redoBannerNode}
                         {teacherFeedbackNode}
                         {readingProgressCardNode}

@@ -2542,6 +2542,7 @@ export function demoUpsertReadingBook(
     level: book.level ?? null,
     description: book.description ?? null,
     cover_url: book.cover_url ?? null,
+    audio_url: book.audio_url ?? null,
     status: book.status,
     show_answers_after_submit: book.show_answers_after_submit ?? true,
     assigned_student_ids: book.assigned_student_ids ?? [],
@@ -2595,6 +2596,9 @@ export function demoUpsertReadingSection(
     is_unlocked: section.is_unlocked,
     content_markdown: section.content_markdown ?? null,
     word_count: section.word_count ?? 0,
+    audio_url: section.audio_url ?? null,
+    audio_start_sec: section.audio_start_sec ?? null,
+    audio_end_sec: section.audio_end_sec ?? null,
   };
   snap.readingSections = [...list, created];
   saveDemoSnapshot(snap);

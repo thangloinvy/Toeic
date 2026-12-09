@@ -304,28 +304,28 @@ isOneToOne: false
                   ]
                 },"reading_books": {
                   Row: {
-                    "assigned_student_ids": Json | null,"cover_url": string | null,"created_at": string | null,"description": string | null,"id": string,"level": string | null,"show_answers_after_submit": boolean,"status": string,"teacher_id": string | null,"title": string
+                    "assigned_student_ids": Json | null,"audio_url": string | null,"cover_url": string | null,"created_at": string | null,"description": string | null,"id": string,"level": string | null,"show_answers_after_submit": boolean,"status": string,"teacher_id": string | null,"title": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "assigned_student_ids"?: Json | null,"cover_url"?: string | null,"created_at"?: string | null,"description"?: string | null,"id"?: string,"level"?: string | null,"show_answers_after_submit"?: boolean,"status"?: string,"teacher_id"?: string | null,"title": string
+                    "assigned_student_ids"?: Json | null,"audio_url"?: string | null,"cover_url"?: string | null,"created_at"?: string | null,"description"?: string | null,"id"?: string,"level"?: string | null,"show_answers_after_submit"?: boolean,"status"?: string,"teacher_id"?: string | null,"title": string
                   }
                   Update: {
-                    "assigned_student_ids"?: Json | null,"cover_url"?: string | null,"created_at"?: string | null,"description"?: string | null,"id"?: string,"level"?: string | null,"show_answers_after_submit"?: boolean,"status"?: string,"teacher_id"?: string | null,"title"?: string
+                    "assigned_student_ids"?: Json | null,"audio_url"?: string | null,"cover_url"?: string | null,"created_at"?: string | null,"description"?: string | null,"id"?: string,"level"?: string | null,"show_answers_after_submit"?: boolean,"status"?: string,"teacher_id"?: string | null,"title"?: string
                   }
                   Relationships: [
                     
                   ]
                 },"reading_sections": {
                   Row: {
-                    "book_id": string,"category": string,"content_markdown": string | null,"id": string,"is_unlocked": boolean,"sort_order": number,"title": string,"word_count": number
+                    "audio_end_sec": number | null,"audio_start_sec": number | null,"audio_url": string | null,"book_id": string,"category": string,"content_markdown": string | null,"id": string,"is_unlocked": boolean,"sort_order": number,"title": string,"word_count": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "book_id": string,"category": string,"content_markdown"?: string | null,"id"?: string,"is_unlocked"?: boolean,"sort_order"?: number,"title": string,"word_count"?: number
+                    "audio_end_sec"?: number | null,"audio_start_sec"?: number | null,"audio_url"?: string | null,"book_id": string,"category": string,"content_markdown"?: string | null,"id"?: string,"is_unlocked"?: boolean,"sort_order"?: number,"title": string,"word_count"?: number
                   }
                   Update: {
-                    "book_id"?: string,"category"?: string,"content_markdown"?: string | null,"id"?: string,"is_unlocked"?: boolean,"sort_order"?: number,"title"?: string,"word_count"?: number
+                    "audio_end_sec"?: number | null,"audio_start_sec"?: number | null,"audio_url"?: string | null,"book_id"?: string,"category"?: string,"content_markdown"?: string | null,"id"?: string,"is_unlocked"?: boolean,"sort_order"?: number,"title"?: string,"word_count"?: number
                   }
                   Relationships: [
                     {
