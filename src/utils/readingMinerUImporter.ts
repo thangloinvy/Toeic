@@ -94,6 +94,7 @@ export function countMarkdownWords(markdown: string): number {
   const cleaned = String(markdown ?? '')
     .replace(/!\[[^\]]*\]\([^)]+\)/g, ' ')
     .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/<(?:sup|sub)\b[^>]*>[\s\S]*?<\/(?:sup|sub)>/gi, '')
     .replace(/<[^>]+>/g, ' ')
     .replace(/^#{1,6}\s+/gm, '')
     .replace(/[*_`~>|\\-]+/g, ' ')

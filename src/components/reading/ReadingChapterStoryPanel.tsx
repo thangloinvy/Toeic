@@ -11,8 +11,16 @@ import {
   Pause,
   Play,
   RotateCcw,
+  X,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import type { ReadingSectionRecord } from '../../types/reading';
+import {
+  isCharacterOrIntroSection,
+  parseReadingStoryBlocks,
+  parseStoryInlineTokens,
+} from '../../utils/readingStoryParser';
 import {
   MIN_TIMED_READING_SECONDS,
   calculateReadingWpm,
@@ -32,6 +40,7 @@ interface ReadingChapterStoryPanelProps {
   savedWpm?: number;
   isSubmittedView: boolean;
   fontSize?: 'sm' | 'md' | 'lg';
+  layoutMode?: 'split' | 'full';
   highlightForEvidenceActive?: boolean;
   liveTimerRef?: React.MutableRefObject<LiveTimedReadingSnapshot>;
   onTimedReadingUpdate?: (
@@ -41,81 +50,44 @@ interface ReadingChapterStoryPanelProps {
   ) => void;
 }
 
-type StoryBlock =
-  | { kind: 'heading'; level: number; text: string }
-  | { kind: 'image'; alt: string; url: string }
-  | { kind: 'paragraph'; text: string };
-
-function parseStoryMarkdownBlocks(markdown: string): StoryBlock[] {
-  const lines = String(markdown ?? '').replace(/\r\n/g, '\n').split('\n');
-  const blocks: StoryBlock[] = [];
-  let paraLines: string[] = [];
-
-  const flushParagraph = () => {
-    const joined = paraLines.join(' ').replace(/\s+/g, ' ').trim();
-    if (joined) {
-      blocks.push({ kind: 'paragraph', text: joined });
-    }
-    paraLines = [];
-  };
-
-  for (const rawLine of lines) {
-    const line = rawLine.trim();
-    if (!line) {
-      flushParagraph();
-      continue;
-    }
-
-    const imgMatch = line.match(/^!\[([^\]]*)\]\(([^)]+)\)$/);
-    if (imgMatch) {
-      flushParagraph();
-      const url = imgMatch[2].trim().replace(/^<|>$/g, '');
-      if (url) {
-        blocks.push({
-          kind: 'image',
-          alt: imgMatch[1].trim() || 'Minh họa chương truyện',
-          url,
-        });
-      }
-      continue;
-    }
-
-    const headingMatch = line.match(/^(#{1,4})\s+(.+)$/);
-    if (headingMatch) {
-      flushParagraph();
-      blocks.push({
-        kind: 'heading',
-        level: headingMatch[1].length,
-        text: headingMatch[2].replace(/\*\*/g, '').trim(),
-      });
-      continue;
-    }
-
-    paraLines.push(line);
-  }
-
-  flushParagraph();
-  return blocks;
-}
-
-function renderInlineEmphasis(text: string): React.ReactNode {
-  const tokens = text.split(/(\*\*[^*]+\*\*|\*[^*]+\*)/g);
+function renderStoryInlineContent(text: string): React.ReactNode {
+  const tokens = parseStoryInlineTokens(text);
   return tokens.map((tok, idx) => {
-    if (tok.startsWith('**') && tok.endsWith('**') && tok.length > 4) {
+    if (tok.kind === 'strong') {
       return (
         <strong key={idx} className="font-bold text-slate-950">
-          {tok.slice(2, -2)}
+          {tok.text}
         </strong>
       );
     }
-    if (tok.startsWith('*') && tok.endsWith('*') && tok.length > 2) {
+    if (tok.kind === 'em') {
       return (
         <em key={idx} className="italic">
-          {tok.slice(1, -1)}
+          {tok.text}
         </em>
       );
     }
-    return <React.Fragment key={idx}>{tok}</React.Fragment>;
+    if (tok.kind === 'sup') {
+      return (
+        <sup
+          key={idx}
+          className="ml-0.5 mr-0.5 inline-flex items-center px-1 rounded bg-indigo-50 border border-indigo-200/80 text-[10px] font-extrabold text-indigo-700 leading-tight align-super select-none"
+        >
+          {tok.text}
+        </sup>
+      );
+    }
+    if (tok.kind === 'sub') {
+      return (
+        <sub key={idx} className="text-[11px] align-sub select-none">
+          {tok.text}
+        </sub>
+      );
+    }
+    if (tok.kind === 'br') {
+      return <br key={idx} />;
+    }
+    return <React.Fragment key={idx}>{tok.text}</React.Fragment>;
   });
 }
 
@@ -127,6 +99,7 @@ export const ReadingChapterStoryPanel: React.FC<
   savedWpm = 0,
   isSubmittedView,
   fontSize = 'md',
+  layoutMode = 'full',
   highlightForEvidenceActive = false,
   liveTimerRef,
   onTimedReadingUpdate,
@@ -134,6 +107,7 @@ export const ReadingChapterStoryPanel: React.FC<
   const wordCount = Math.max(0, section.word_count ?? 0);
   const storyMarkdown = section.content_markdown?.trim() ?? '';
   const hasStoryContent = Boolean(storyMarkdown);
+  const isCharacterIntro = isCharacterOrIntroSection(section);
 
   const [storyExpanded, setStoryExpanded] = useState(true);
   const [elapsed, setElapsed] = useState<number>(Math.max(0, savedDurationSeconds));
@@ -143,6 +117,8 @@ export const ReadingChapterStoryPanel: React.FC<
     Math.max(0, savedDurationSeconds)
   );
   const [timerHint, setTimerHint] = useState<string | null>(null);
+  const [zoomedImage, setZoomedImage] = useState<{ url: string; alt: string } | null>(null);
+  const [zoomScale, setZoomScale] = useState<number>(1);
   const lastSectionIdRef = useRef<string>(section.id);
 
   // Sync timer reset / persisted snapshot whenever section changes or DB updates
@@ -189,8 +165,20 @@ export const ReadingChapterStoryPanel: React.FC<
     }
   }, [elapsed, running, finalizedWpm, liveTimerRef]);
 
+  // Close image Lightbox on Escape
+  useEffect(() => {
+    if (!zoomedImage) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setZoomedImage(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [zoomedImage]);
+
   const blocks = useMemo(
-    () => (hasStoryContent ? parseStoryMarkdownBlocks(storyMarkdown) : []),
+    () => (hasStoryContent ? parseReadingStoryBlocks(storyMarkdown) : []),
     [hasStoryContent, storyMarkdown]
   );
 
@@ -358,7 +346,15 @@ export const ReadingChapterStoryPanel: React.FC<
       ) : null}
 
       {hasStoryContent && storyExpanded ? (
-        <div className="p-5 sm:p-7 max-h-[65vh] overflow-y-auto space-y-4 select-text">
+        <div
+          className={`p-5 sm:p-7 space-y-4 select-text clean-scroll ${
+            layoutMode === 'split'
+              ? 'max-h-[65vh] lg:max-h-[calc(100vh-14.5rem)] overflow-y-auto'
+              : isCharacterIntro
+                ? 'overflow-y-visible'
+                : 'max-h-[72vh] overflow-y-auto'
+          }`}
+        >
           {blocks.map((blk, idx) => {
             if (blk.kind === 'heading') {
               return blk.level <= 2 ? (
@@ -381,13 +377,35 @@ export const ReadingChapterStoryPanel: React.FC<
             if (blk.kind === 'image') {
               return (
                 <figure key={idx} className="my-3 flex flex-col items-center">
-                  <img
-                    src={blk.url}
-                    alt={blk.alt}
-                    loading="lazy"
-                    referrerPolicy="no-referrer"
-                    className="max-h-96 rounded-xl border border-slate-200 shadow-xs object-contain bg-slate-50"
-                  />
+                  <div className="relative group w-full flex justify-center">
+                    <img
+                      src={blk.url}
+                      alt={blk.alt}
+                      loading="lazy"
+                      referrerPolicy="no-referrer"
+                      onClick={() => {
+                        setZoomScale(1);
+                        setZoomedImage({ url: blk.url, alt: blk.alt });
+                      }}
+                      className={
+                        isCharacterIntro
+                          ? 'w-full max-w-4xl max-h-[82vh] h-auto object-contain rounded-xl border border-slate-200 shadow-sm bg-white cursor-zoom-in transition-transform'
+                          : 'w-full max-h-[540px] h-auto object-contain rounded-xl border border-slate-200 shadow-xs bg-slate-50 cursor-zoom-in transition-transform'
+                      }
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setZoomScale(1);
+                        setZoomedImage({ url: blk.url, alt: blk.alt });
+                      }}
+                      className="absolute top-2.5 right-2.5 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-900/75 hover:bg-slate-900 text-white text-[11px] font-bold shadow-xs transition-opacity opacity-85 group-hover:opacity-100"
+                      title="Phóng to hình ảnh"
+                    >
+                      <ZoomIn className="w-3.5 h-3.5" />
+                      <span>Phóng to</span>
+                    </button>
+                  </div>
                   {blk.alt &&
                   !/^minh họa chương truyện$/i.test(blk.alt) ? (
                     <figcaption className="mt-1.5 text-xs text-slate-500 italic">
@@ -398,15 +416,121 @@ export const ReadingChapterStoryPanel: React.FC<
               );
             }
 
+            if (blk.kind === 'footnote_group') {
+              return (
+                <div
+                  key={idx}
+                  data-testid="reading-story-footnotes"
+                  className="my-2 rounded-xl bg-amber-50/60 border border-amber-200/80 px-4 py-3 space-y-1.5 select-none"
+                >
+                  <div className="text-[11px] font-extrabold uppercase tracking-wider text-amber-800">
+                    Chú thích từ vựng
+                  </div>
+                  <div className="space-y-1">
+                    {blk.items.map((note, noteIdx) => (
+                      <div
+                        key={noteIdx}
+                        className="flex items-start gap-2 text-xs sm:text-[13px] text-slate-700 leading-relaxed"
+                      >
+                        {note.marker ? (
+                          <span className="mt-0.5 inline-flex items-center justify-center w-5 h-5 rounded-full bg-amber-200/80 text-amber-950 text-[11px] font-extrabold shrink-0">
+                            {note.marker}
+                          </span>
+                        ) : (
+                          <span className="mt-2 w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />
+                        )}
+                        <span className="font-medium">{note.text}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              );
+            }
+
             return (
               <p
                 key={idx}
                 className={`${textSizeClass} text-slate-800 font-normal`}
               >
-                {renderInlineEmphasis(blk.text)}
+                {renderStoryInlineContent(blk.text)}
               </p>
             );
           })}
+        </div>
+      ) : null}
+
+      {zoomedImage ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Phóng to hình minh họa"
+          onClick={() => setZoomedImage(null)}
+          className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-xs flex flex-col p-4 sm:p-6"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="flex flex-wrap items-center justify-between gap-2 pb-3 text-white"
+          >
+            <div className="text-xs sm:text-sm font-bold text-slate-200 truncate max-w-md">
+              {zoomedImage.alt}
+            </div>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() =>
+                  setZoomScale((s) => Math.max(1, Number((s - 0.25).toFixed(2))))
+                }
+                disabled={zoomScale <= 1}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 disabled:opacity-40 text-xs font-bold"
+              >
+                <ZoomOut className="w-3.5 h-3.5" />
+                <span>Thu nhỏ</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setZoomScale(1)}
+                className="px-2.5 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-xs font-bold tabular-nums"
+              >
+                {Math.round(zoomScale * 100)}%
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  setZoomScale((s) => Math.min(2.25, Number((s + 0.5).toFixed(2))))
+                }
+                disabled={zoomScale >= 2.25}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 disabled:opacity-40 text-xs font-bold"
+              >
+                <ZoomIn className="w-3.5 h-3.5" />
+                <span>Phóng to</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setZoomedImage(null)}
+                className="ml-1 inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold"
+              >
+                <X className="w-4 h-4" />
+                <span>Đóng</span>
+              </button>
+            </div>
+          </div>
+
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="flex-1 overflow-auto flex items-center justify-center p-2"
+          >
+            <img
+              src={zoomedImage.url}
+              alt={zoomedImage.alt}
+              referrerPolicy="no-referrer"
+              style={{
+                width: zoomScale === 1 ? 'auto' : `${Math.round(zoomScale * 100)}%`,
+                maxWidth: zoomScale === 1 ? '100%' : 'none',
+                maxHeight: zoomScale === 1 ? '85vh' : 'none',
+              }}
+              className="rounded-xl shadow-2xl object-contain bg-white transition-all"
+            />
+          </div>
         </div>
       ) : null}
     </div>

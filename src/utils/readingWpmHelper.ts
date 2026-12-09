@@ -54,6 +54,8 @@ export function stripMarkdownForEvidenceMatching(markdown: string): string {
     .replace(/\r\n/g, '\n')
     .replace(/!\[[^\]]*\]\([^)]+\)/g, ' ')
     .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/<small\b[^>]*>\s*<span\b[^>]*page_footnote[^>]*>[\s\S]*?<\/span>\s*<\/small>/gi, ' ')
+    .replace(/<(?:sup|sub)\b[^>]*>[\s\S]*?<\/(?:sup|sub)>/gi, '')
     .replace(/<[^>]+>/g, ' ')
     .replace(/^#{1,6}\s+/gm, '')
     .replace(/(\*\*|__|\*|_|`)/g, '')

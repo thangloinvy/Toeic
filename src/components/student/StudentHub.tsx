@@ -2036,9 +2036,11 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         />
         <div
           className={`relative z-10 mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-4 ${
-            activeTab === 'writing' || activeSelfPractice
-              ? 'max-w-[1380px] lg:px-10'
-              : 'max-w-6xl'
+            activeTab === 'reading'
+              ? 'max-w-[1440px] lg:px-8'
+              : activeTab === 'writing' || activeSelfPractice
+                ? 'max-w-[1380px] lg:px-10'
+                : 'max-w-6xl'
           }`}
         >
           {/* Left: Compact Studio Brand (No duplicate student avatar or redundant badges) */}
@@ -2117,11 +2119,13 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         } ${
           activeTab === 'writing'
             ? 'max-w-[1380px] px-0 pt-0'
-            : activeErrorRedo
-              ? 'max-w-[1400px] px-4 sm:px-6 pt-7'
-              : activeSelfPractice || activeListeningRedo
-                ? 'max-w-[1360px] px-4 sm:px-6 pt-7'
-                : 'max-w-6xl px-4 sm:px-6 pt-7'
+            : activeTab === 'reading'
+              ? 'max-w-[1440px] px-4 sm:px-6 pt-6'
+              : activeErrorRedo
+                ? 'max-w-[1400px] px-4 sm:px-6 pt-7'
+                : activeSelfPractice || activeListeningRedo
+                  ? 'max-w-[1360px] px-4 sm:px-6 pt-7'
+                  : 'max-w-6xl px-4 sm:px-6 pt-7'
         }`}
       >
 
