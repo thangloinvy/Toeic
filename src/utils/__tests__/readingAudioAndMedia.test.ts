@@ -1,10 +1,15 @@
 import assert from 'node:assert/strict';
 import type { ReadingSectionRecord } from '../../types/reading';
 import {
+  autoMatchAudioUrlsToSections,
   computeProportionalChapterSegments,
   formatAudioTimestamp,
+  isDefaultStoryAudioSection,
   parseAudioTimestamp,
+  parsePastedChapterTimestamps,
+  resolveEffectiveSectionAudio,
   snapSegmentsToNearestSilence,
+  updateSegmentBoundaryWithCascade,
 } from '../readingAudioSegmenter';
 import {
   collectBookBase64Images,
@@ -138,7 +143,282 @@ async function run(): Promise<void> {
   assert.equal(dv.getUint32(eocdOffset, true), 0x06054b50, 'EOCD signature');
   assert.equal(dv.getUint16(eocdOffset + 10, true), 2, 'Total ZIP entry count');
 
-  console.log('✓ readingAudioAndMedia.test.ts: All audio segmentation, Base64 WebP & ZIP tests passed!');
+  // 6. Story-Chapter-First role filter (chapters ON, intro/exercises/glossary OFF)
+  assert.equal(
+    isDefaultStoryAudioSection({
+      title: 'Thông tin đầu sách',
+      category: 'pre_reading',
+      word_count: 35,
+      content_markdown: 'Oxford Bookworms',
+    }),
+    false
+  );
+  assert.equal(
+    isDefaultStoryAudioSection({
+      title: 'Book brief',
+      category: 'pre_reading',
+      word_count: 140,
+      content_markdown: 'This book introduces Robin Hood...',
+    }),
+    false
+  );
+  assert.equal(
+    isDefaultStoryAudioSection({
+      title: 'People in the story',
+      category: 'pre_reading',
+      word_count: 60,
+      content_markdown: 'Robin, Sheriff...',
+    }),
+    false
+  );
+  assert.equal(
+    isDefaultStoryAudioSection({
+      title: 'Before Reading',
+      category: 'pre_reading',
+      word_count: 90,
+      content_markdown: 'Think about...',
+    }),
+    false
+  );
+  assert.equal(
+    isDefaultStoryAudioSection({
+      title: 'Chapter 1 Check',
+      category: 'chapter_check',
+      word_count: 95,
+      content_markdown: '1. True or false?',
+    }),
+    false
+  );
+  assert.equal(
+    isDefaultStoryAudioSection({
+      title: 'Glossary',
+      category: 'vocabulary',
+      word_count: 180,
+      content_markdown: 'outlaw - criminal',
+    }),
+    false
+  );
+  assert.equal(
+    isDefaultStoryAudioSection({
+      title: 'Prologue',
+      category: 'pre_reading',
+      word_count: 120,
+      content_markdown: 'Long ago in Nottingham...',
+    }),
+    true
+  );
+  assert.equal(
+    isDefaultStoryAudioSection({
+      title: 'Chapter 1: Into Sherwood',
+      category: 'chapter_check',
+      word_count: 420,
+      content_markdown: 'Robin walked through the forest...',
+    }),
+    true
+  );
+
+  // 7. Intro & Outro offset proportional segmentation
+  const offsetSegs = computeProportionalChapterSegments(
+    [
+      {
+        id: 'intro-1',
+        title: 'Book brief',
+        word_count: 120,
+        content_markdown: 'Summary...',
+        category: 'pre_reading',
+      },
+      {
+        id: 'ch-1',
+        title: 'Chapter 1',
+        word_count: 300,
+        content_markdown: 'Chapter 1...',
+        category: 'chapter_check',
+      },
+      {
+        id: 'ch-2',
+        title: 'Chapter 2',
+        word_count: 600,
+        content_markdown: 'Chapter 2...',
+        category: 'chapter_check',
+      },
+      {
+        id: 'act-end',
+        title: 'Activities',
+        word_count: 150,
+        content_markdown: '1. Match...',
+        category: 'discussion',
+      },
+    ],
+    950,
+    { introOffsetSec: 20, outroTrimSec: 30 }
+  );
+  assert.equal(offsetSegs[0].included, false, 'Book brief excluded by default');
+  assert.equal(offsetSegs[3].included, false, 'Activities excluded by default');
+  assert.equal(offsetSegs[1].startSec, 20, 'Starts after 20s intro offset');
+  assert.equal(offsetSegs[1].endSec, 320, '300/900 of 900s = 300s -> ends at 320s');
+  assert.equal(offsetSegs[2].startSec, 320);
+  assert.equal(offsetSegs[2].endSec, 920, 'Ends before 30s outro trim');
+
+  // 8. Cascade boundary update keeps adjacent chapters gapless & non-overlapping
+  const cascaded = updateSegmentBoundaryWithCascade(
+    offsetSegs,
+    'ch-2',
+    'startSec',
+    350,
+    true
+  );
+  assert.equal(cascaded[1].endSec, 350);
+  assert.equal(cascaded[2].startSec, 350);
+
+  // 9. Pasted timestamp parser
+  const pasted = parsePastedChapterTimestamps(
+    '00:25 Chapter 1: Into Sherwood\n04:10 - Chapter 2\n',
+    offsetSegs,
+    600
+  );
+  assert.equal(pasted.matchedCount, 2);
+  assert.equal(pasted.segments[1].startSec, 25);
+  assert.equal(pasted.segments[1].endSec, 250);
+  assert.equal(pasted.segments[2].startSec, 250);
+  assert.equal(pasted.segments[2].endSec, 600);
+
+  // 10. Multi-file auto-match targets story chapters and skips supplementary items
+  const multiMatch = autoMatchAudioUrlsToSections(
+    [
+      {
+        id: 's-brief',
+        title: 'Book brief',
+        category: 'pre_reading',
+        word_count: 100,
+        content_markdown: 'Brief...',
+      },
+      {
+        id: 's-pro',
+        title: 'Prologue',
+        category: 'pre_reading',
+        word_count: 120,
+        content_markdown: 'Prologue text...',
+      },
+      {
+        id: 's-c1',
+        title: 'Chapter 1',
+        category: 'chapter_check',
+        word_count: 350,
+        content_markdown: 'Robin...',
+      },
+      {
+        id: 's-c2',
+        title: 'Chapter 2',
+        category: 'chapter_check',
+        word_count: 400,
+        content_markdown: 'Sheriff...',
+      },
+      {
+        id: 's-act',
+        title: 'Activities',
+        category: 'discussion',
+        word_count: 80,
+        content_markdown: 'Questions...',
+      },
+    ],
+    [
+      { name: '00_prologue.mp3', url: 'https://cdn.example.com/00_prologue.mp3' },
+      { name: 'robin_ch02.mp3', url: 'https://cdn.example.com/robin_ch02.mp3' },
+      { name: 'robin_ch01.mp3', url: 'https://cdn.example.com/robin_ch01.mp3' },
+    ]
+  );
+  assert.equal(multiMatch.matchedCount, 3);
+  assert.equal(multiMatch.urlBySectionId['s-pro'], 'https://cdn.example.com/00_prologue.mp3');
+  assert.equal(multiMatch.urlBySectionId['s-c1'], 'https://cdn.example.com/robin_ch01.mp3');
+  assert.equal(multiMatch.urlBySectionId['s-c2'], 'https://cdn.example.com/robin_ch02.mp3');
+  assert.equal(multiMatch.urlBySectionId['s-brief'], undefined);
+  assert.equal(multiMatch.urlBySectionId['s-act'], undefined);
+
+  // 11. Effective audio resolver avoids standalone/segment conflicts & hides unchecked supplementary audio
+  const allSegmentedSections = [
+    { audio_start_sec: 20, audio_end_sec: 320 },
+    { audio_start_sec: null, audio_end_sec: null },
+  ];
+  const standaloneAudio = resolveEffectiveSectionAudio(
+    {
+      title: 'Chapter 1',
+      category: 'chapter_check',
+      word_count: 300,
+      content_markdown: 'Story...',
+      audio_url: 'https://cdn.example.com/ch1.mp3',
+      audio_start_sec: 120,
+      audio_end_sec: 450,
+    },
+    'https://cdn.example.com/full-book.mp3',
+    allSegmentedSections
+  );
+  assert.deepEqual(standaloneAudio, {
+    url: 'https://cdn.example.com/ch1.mp3',
+    mode: 'section_standalone',
+    startSec: 0,
+    endSec: null,
+  });
+
+  const bookSegmentedAudio = resolveEffectiveSectionAudio(
+    {
+      title: 'Chapter 1',
+      category: 'chapter_check',
+      word_count: 300,
+      content_markdown: 'Story...',
+      audio_url: null,
+      audio_start_sec: 20,
+      audio_end_sec: 320,
+    },
+    'https://cdn.example.com/full-book.mp3',
+    allSegmentedSections
+  );
+  assert.deepEqual(bookSegmentedAudio, {
+    url: 'https://cdn.example.com/full-book.mp3',
+    mode: 'book_segment',
+    startSec: 20,
+    endSec: 320,
+  });
+
+  const uncheckedExerciseAudio = resolveEffectiveSectionAudio(
+    {
+      title: 'After Reading Activities',
+      category: 'discussion',
+      word_count: 150,
+      content_markdown: 'Answer questions...',
+      audio_url: null,
+      audio_start_sec: null,
+      audio_end_sec: null,
+    },
+    'https://cdn.example.com/full-book.mp3',
+    allSegmentedSections
+  );
+  assert.equal(
+    uncheckedExerciseAudio,
+    null,
+    'Supplementary sections without timestamps must NOT leak full book audio'
+  );
+
+  const legacyUnsegmentedStory = resolveEffectiveSectionAudio(
+    {
+      title: 'Chapter 1',
+      category: 'chapter_check',
+      word_count: 300,
+      content_markdown: 'Story...',
+      audio_url: null,
+      audio_start_sec: null,
+      audio_end_sec: null,
+    },
+    'https://cdn.example.com/full-book.mp3',
+    [{ audio_start_sec: null, audio_end_sec: null }]
+  );
+  assert.deepEqual(legacyUnsegmentedStory, {
+    url: 'https://cdn.example.com/full-book.mp3',
+    mode: 'book_full_fallback',
+    startSec: 0,
+    endSec: null,
+  });
+
+  console.log('✓ readingAudioAndMedia.test.ts: All audio segmentation, alignment, auto-match, Base64 WebP & ZIP tests passed!');
 }
 
 void run();

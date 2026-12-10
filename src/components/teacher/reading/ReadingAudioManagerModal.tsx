@@ -1,10 +1,16 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  BookOpen,
+  ClipboardPaste,
   Clock,
+  Crosshair,
   FolderGit2,
+  Link2,
   Loader2,
   Music,
+  Pause,
   Play,
+  RotateCcw,
   Save,
   Sparkles,
   Square,
@@ -16,16 +22,23 @@ import { dataService } from '../../../services/dataService';
 import {
   assertNoBase64MediaUrl,
   fetchGitHubReleaseAudioAssets,
+  resolveAudioUrl,
   type GitHubReleaseAsset,
 } from '../../../services/audioUrlService';
 import type { ReadingBookRecord, ReadingSectionRecord } from '../../../types/reading';
 import {
+  type AudioUrlCandidate,
   type ChapterAudioSegment,
+  autoMatchAudioUrlsToSections,
+  classifySectionAudioRole,
   computeProportionalChapterSegments,
   detectAudioSilenceMidpointsBestEffort,
   formatAudioTimestamp,
+  isDefaultStoryAudioSection,
   parseAudioTimestamp,
+  parsePastedChapterTimestamps,
   snapSegmentsToNearestSilence,
+  updateSegmentBoundaryWithCascade,
 } from '../../../utils/readingAudioSegmenter';
 
 interface ReadingAudioManagerModalProps {
@@ -56,7 +69,11 @@ function probeAudioDuration(url: string): Promise<number> {
       if (settled) return;
       settled = true;
       cleanup();
-      reject(new Error('Quá thời gian đọc metadata audio. Bạn có thể tự nhập tổng thời lượng (mm:ss).'));
+      reject(
+        new Error(
+          'Quá thời gian đọc metadata audio. Bạn có thể tự nhập tổng thời lượng (mm:ss).'
+        )
+      );
     }, 10000);
 
     audio.onloadedmetadata = () => {
@@ -74,10 +91,14 @@ function probeAudioDuration(url: string): Promise<number> {
       settled = true;
       window.clearTimeout(timer);
       cleanup();
-      reject(new Error('Không thể tải metadata từ URL audio này. Hãy kiểm tra link hoặc tự nhập thời lượng.'));
+      reject(
+        new Error(
+          'Không thể tải metadata từ URL audio này. Hãy kiểm tra link hoặc tự nhập thời lượng.'
+        )
+      );
     };
 
-    audio.src = url;
+    audio.src = resolveAudioUrl(url) ?? url;
   });
 }
 
@@ -98,9 +119,21 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
   const [tab, setTab] = useState<AudioManagerTab>('book');
   const [bookAudioUrl, setBookAudioUrl] = useState('');
   const [totalDurationInput, setTotalDurationInput] = useState('');
+  const [introOffsetInput, setIntroOffsetInput] = useState('00:00');
+  const [outroTrimInput, setOutroTrimInput] = useState('00:00');
+  const [cascadeAdjacent, setCascadeAdjacent] = useState(true);
   const [segments, setSegments] = useState<ChapterAudioSegment[]>([]);
-  const [timeDrafts, setTimeDrafts] = useState<Record<string, { start: string; end: string }>>({});
+  const [timeDrafts, setTimeDrafts] = useState<Record<string, { start: string; end: string }>>(
+    {}
+  );
   const [perSectionUrls, setPerSectionUrls] = useState<Record<string, string>>({});
+
+  // Paste timestamps & bulk per-section URL helpers
+  const [timestampPasteOpen, setTimestampPasteOpen] = useState(false);
+  const [timestampPasteText, setTimestampPasteText] = useState('');
+  const [bulkUrlsPasteOpen, setBulkUrlsPasteOpen] = useState(false);
+  const [bulkUrlsPasteText, setBulkUrlsPasteText] = useState('');
+  const [matchSummaryNote, setMatchSummaryNote] = useState<string | null>(null);
 
   // GitHub Release quick picker
   const [releaseInput, setReleaseInput] = useState('');
@@ -112,10 +145,18 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
   const [analysisNote, setAnalysisNote] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
-  // Preview audio
+  // Studio Scrubber (Tab 1 full book audio playback for Tap-to-Mark)
+  const studioAudioRef = useRef<HTMLAudioElement | null>(null);
+  const [studioPlaying, setStudioPlaying] = useState(false);
+  const [studioCurrentSec, setStudioCurrentSec] = useState(0);
+  const [studioDurationSec, setStudioDurationSec] = useState(0);
+  const [studioRate, setStudioRate] = useState<number>(1);
+  const [studioError, setStudioError] = useState<string>('');
+
+  // Quick 6s snippet preview (both Start/End preview and Per-section preview)
   const previewAudioRef = useRef<HTMLAudioElement | null>(null);
   const previewStopTimerRef = useRef<number | null>(null);
-  const [previewSectionId, setPreviewSectionId] = useState<string | null>(null);
+  const [previewKey, setPreviewKey] = useState<string | null>(null);
 
   const stopPreview = () => {
     if (previewStopTimerRef.current !== null) {
@@ -125,12 +166,20 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
     if (previewAudioRef.current) {
       previewAudioRef.current.pause();
     }
-    setPreviewSectionId(null);
+    setPreviewKey(null);
+  };
+
+  const stopStudioAudio = () => {
+    if (studioAudioRef.current) {
+      studioAudioRef.current.pause();
+    }
+    setStudioPlaying(false);
   };
 
   useEffect(() => {
     if (!open) {
       stopPreview();
+      stopStudioAudio();
       return;
     }
 
@@ -138,6 +187,13 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
     const urlMap: Record<string, string> = {};
     const draftMap: Record<string, { start: string; end: string }> = {};
     let maxEnd = 0;
+
+    const anySavedSegments = sortedSections.some(
+      (sec) =>
+        typeof sec.audio_start_sec === 'number' &&
+        typeof sec.audio_end_sec === 'number' &&
+        sec.audio_end_sec > sec.audio_start_sec
+    );
 
     const initialSegs: ChapterAudioSegment[] = sortedSections.map((sec) => {
       urlMap[sec.id] = sec.audio_url ?? '';
@@ -152,18 +208,15 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
         start: hasSaved ? formatAudioTimestamp(startSec) : '00:00',
         end: hasSaved ? formatAudioTimestamp(endSec) : '00:00',
       };
+      const role = classifySectionAudioRole(sec);
       return {
         sectionId: sec.id,
         title: sec.title,
         wordCount: Math.max(0, Number(sec.word_count ?? 0) || 0),
         startSec,
         endSec,
-        included:
-          hasSaved ||
-          sec.category === 'pre_reading' ||
-          sec.category === 'chapter_check' ||
-          sec.category === 'vocabulary' ||
-          Boolean(sec.content_markdown?.trim()),
+        role,
+        included: anySavedSegments ? hasSaved : role === 'story_chapter',
       };
     });
 
@@ -171,7 +224,20 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
     setSegments(initialSegs);
     setTimeDrafts(draftMap);
     setTotalDurationInput(maxEnd > 0 ? formatAudioTimestamp(maxEnd) : '');
+    setIntroOffsetInput('00:00');
+    setOutroTrimInput('00:00');
+    setCascadeAdjacent(true);
+    setTimestampPasteOpen(false);
+    setTimestampPasteText('');
+    setBulkUrlsPasteOpen(false);
+    setBulkUrlsPasteText('');
+    setMatchSummaryNote(null);
     setAnalysisNote(null);
+    setStudioPlaying(false);
+    setStudioCurrentSec(0);
+    setStudioDurationSec(maxEnd > 0 ? maxEnd : 0);
+    setStudioRate(1);
+    setStudioError('');
 
     const hasPerSectionOnly =
       !book.audio_url && sortedSections.some((s) => Boolean(s.audio_url?.trim()));
@@ -181,8 +247,24 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
   useEffect(() => {
     return () => {
       stopPreview();
+      stopStudioAudio();
     };
   }, []);
+
+  const resolvedStudioUrl = useMemo(() => {
+    const clean = bookAudioUrl.trim();
+    return clean ? resolveAudioUrl(clean) : null;
+  }, [bookAudioUrl]);
+
+  const storyChapterCount = useMemo(
+    () => sortedSections.filter((s) => isDefaultStoryAudioSection(s)).length,
+    [sortedSections]
+  );
+
+  const includedCount = useMemo(
+    () => segments.filter((s) => s.included).length,
+    [segments]
+  );
 
   const syncDraftsFromSegments = (nextSegs: ChapterAudioSegment[]) => {
     const nextDrafts: Record<string, { start: string; end: string }> = {};
@@ -210,10 +292,26 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
         onNotify('success', `Tìm thấy ${summary.assets.length} file audio từ Release.`);
       }
     } catch (err) {
-      onNotify('error', err instanceof Error ? err.message : 'Không đọc được GitHub Release.');
+      onNotify(
+        'error',
+        err instanceof Error ? err.message : 'Không đọc được GitHub Release.'
+      );
     } finally {
       setLoadingRelease(false);
     }
+  };
+
+  const handleSelectStoryChaptersOnly = () => {
+    setSegments((prev) =>
+      prev.map((seg) => ({
+        ...seg,
+        included: seg.role === 'story_chapter',
+      }))
+    );
+    onNotify(
+      'info',
+      `Đã chọn lại đúng ${storyChapterCount} chương truyện chính (bỏ qua phần bài tập & phụ lục).`
+    );
   };
 
   const handleAutoSplitChapters = async () => {
@@ -233,47 +331,43 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
     setAnalysisNote(null);
     try {
       let durationSec = parseAudioTimestamp(totalDurationInput) ?? 0;
+      if (durationSec <= 0 && studioDurationSec > 0) {
+        durationSec = Math.round(studioDurationSec);
+        setTotalDurationInput(formatAudioTimestamp(durationSec));
+      }
       if (durationSec <= 0) {
         durationSec = await probeAudioDuration(cleanUrl);
         setTotalDurationInput(formatAudioTimestamp(durationSec));
       }
 
-      const activeInputSections = sortedSections.filter((sec) => {
-        const cur = segments.find((s) => s.sectionId === sec.id);
-        return cur ? cur.included : true;
-      });
-
-      const proportional = computeProportionalChapterSegments(
-        activeInputSections,
-        durationSec
+      const activeIds = new Set(
+        segments.filter((s) => s.included).map((s) => s.sectionId)
       );
-      const propMap = new Map(proportional.map((p) => [p.sectionId, p]));
+      if (activeIds.size === 0) {
+        onNotify('error', 'Hãy tick ít nhất 1 chương truyện để chia mốc audio.');
+        return;
+      }
 
-      let merged: ChapterAudioSegment[] = sortedSections.map((sec) => {
-        const hit = propMap.get(sec.id);
-        const cur = segments.find((s) => s.sectionId === sec.id);
-        return (
-          hit ?? {
-            sectionId: sec.id,
-            title: sec.title,
-            wordCount: Math.max(0, Number(sec.word_count ?? 0) || 0),
-            startSec: 0,
-            endSec: 0,
-            included: cur?.included ?? false,
-          }
-        );
+      const introOffsetSec = parseAudioTimestamp(introOffsetInput) ?? 0;
+      const outroTrimSec = parseAudioTimestamp(outroTrimInput) ?? 0;
+
+      let merged = computeProportionalChapterSegments(sortedSections, durationSec, {
+        introOffsetSec,
+        outroTrimSec,
+        includedIds: activeIds,
       });
 
-      // Best-effort RMS silence snapping (falls back seamlessly if host lacks CORS)
-      const silenceMidpoints = await detectAudioSilenceMidpointsBestEffort(cleanUrl);
+      const silenceMidpoints = await detectAudioSilenceMidpointsBestEffort(
+        resolveAudioUrl(cleanUrl) ?? cleanUrl
+      );
       if (silenceMidpoints.length > 0) {
         merged = snapSegmentsToNearestSilence(merged, silenceMidpoints, 12);
         setAnalysisNote(
-          `Đã đọc thời lượng ${formatAudioTimestamp(durationSec)}, chia theo số từ và tự khớp ${silenceMidpoints.length} khoảng lặng trên waveform.`
+          `Đã chia ${activeIds.size} chương trên tổng ${formatAudioTimestamp(durationSec)} (Intro ${formatAudioTimestamp(introOffsetSec)}, Outro ${formatAudioTimestamp(outroTrimSec)}) và khớp ${silenceMidpoints.length} khoảng lặng.`
         );
       } else {
         setAnalysisNote(
-          `Đã đọc thời lượng ${formatAudioTimestamp(durationSec)} và chia tỷ lệ theo word_count từng chương. Hãy bấm ▶ Nghe 6s để tinh chỉnh ±5s nếu cần.`
+          `Đã chia ${activeIds.size} chương trên tổng ${formatAudioTimestamp(durationSec)} (Intro ${formatAudioTimestamp(introOffsetSec)}, Outro ${formatAudioTimestamp(outroTrimSec)}). Hãy nghe trên thanh Scrubber và bấm "Đặt bắt đầu" để chốt chuẩn từng giây.`
         );
       }
 
@@ -289,10 +383,48 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
     }
   };
 
+  const handleApplyPastedTimestamps = () => {
+    const parsedDur =
+      parseAudioTimestamp(totalDurationInput) ??
+      (studioDurationSec > 0 ? Math.round(studioDurationSec) : undefined);
+    const res = parsePastedChapterTimestamps(timestampPasteText, segments, parsedDur);
+    if (res.matchedCount === 0) {
+      onNotify('error', res.warnings[0] ?? 'Không nhận diện được mốc thời gian nào.');
+      return;
+    }
+    setSegments(res.segments);
+    syncDraftsFromSegments(res.segments);
+    setTimestampPasteOpen(false);
+    setAnalysisNote(
+      `Đã áp dụng bảng timestamp cho ${res.matchedCount} chương truyện.${
+        res.warnings.length > 0 ? ` (${res.warnings[0]})` : ''
+      }`
+    );
+    onNotify('success', `Đã khớp nhanh mốc thời gian cho ${res.matchedCount} chương!`);
+  };
+
   const handleToggleInclude = (sectionId: string, included: boolean) => {
     setSegments((prev) =>
       prev.map((seg) => (seg.sectionId === sectionId ? { ...seg, included } : seg))
     );
+  };
+
+  const applySegmentBoundaryChange = (
+    sectionId: string,
+    field: 'startSec' | 'endSec',
+    nextSec: number
+  ) => {
+    setSegments((prev) => {
+      const updated = updateSegmentBoundaryWithCascade(
+        prev,
+        sectionId,
+        field,
+        nextSec,
+        cascadeAdjacent
+      );
+      syncDraftsFromSegments(updated);
+      return updated;
+    });
   };
 
   const handleTimeDraftBlur = (
@@ -302,35 +434,10 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
   ) => {
     const parsed = parseAudioTimestamp(rawValue);
     if (parsed === null) {
-      const existing = segments.find((s) => s.sectionId === sectionId);
-      setTimeDrafts((prev) => ({
-        ...prev,
-        [sectionId]: {
-          start: formatAudioTimestamp(existing?.startSec ?? 0),
-          end: formatAudioTimestamp(existing?.endSec ?? 0),
-        },
-      }));
+      syncDraftsFromSegments(segments);
       return;
     }
-
-    setSegments((prev) =>
-      prev.map((seg) => {
-        if (seg.sectionId !== sectionId) return seg;
-        const next = { ...seg, [field]: parsed };
-        if (next.endSec < next.startSec) {
-          if (field === 'startSec') next.endSec = next.startSec;
-          else next.startSec = next.endSec;
-        }
-        setTimeDrafts((dPrev) => ({
-          ...dPrev,
-          [sectionId]: {
-            start: formatAudioTimestamp(next.startSec),
-            end: formatAudioTimestamp(next.endSec),
-          },
-        }));
-        return next;
-      })
-    );
+    applySegmentBoundaryChange(sectionId, field, parsed);
   };
 
   const handleNudgeTime = (
@@ -338,50 +445,51 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
     field: 'startSec' | 'endSec',
     deltaSec: number
   ) => {
-    setSegments((prev) =>
-      prev.map((seg) => {
-        if (seg.sectionId !== sectionId) return seg;
-        const nextVal = Math.max(0, seg[field] + deltaSec);
-        const next = { ...seg, [field]: nextVal };
-        if (next.endSec < next.startSec) {
-          if (field === 'startSec') next.endSec = next.startSec;
-          else next.startSec = next.endSec;
-        }
-        setTimeDrafts((dPrev) => ({
-          ...dPrev,
-          [sectionId]: {
-            start: formatAudioTimestamp(next.startSec),
-            end: formatAudioTimestamp(next.endSec),
-          },
-        }));
-        return next;
-      })
+    const cur = segments.find((s) => s.sectionId === sectionId);
+    if (!cur) return;
+    applySegmentBoundaryChange(sectionId, field, Math.max(0, cur[field] + deltaSec));
+  };
+
+  const handleStampFromStudioCursor = (sectionId: string) => {
+    const cursorSec = Math.max(0, Math.floor(studioCurrentSec));
+    applySegmentBoundaryChange(sectionId, 'startSec', cursorSec);
+    const secTitle = segments.find((s) => s.sectionId === sectionId)?.title ?? 'chương';
+    onNotify(
+      'info',
+      `Đã đặt mốc bắt đầu "${secTitle}" tại ${formatAudioTimestamp(cursorSec)}${
+        cascadeAdjacent ? ' (tự nối End chương trước)' : ''
+      }.`
     );
   };
 
-  const handleTogglePreview = async (seg: ChapterAudioSegment) => {
-    if (previewSectionId === seg.sectionId) {
+  const playSnippetPreview = async (
+    key: string,
+    url: string,
+    startSec: number
+  ) => {
+    if (previewKey === key) {
       stopPreview();
       return;
     }
-    const cleanUrl = bookAudioUrl.trim();
-    if (!cleanUrl) {
-      onNotify('info', 'Hãy nhập link MP3 cả truyện trước khi nghe thử.');
+    const resolved = resolveAudioUrl(url) ?? url;
+    if (!resolved) {
+      onNotify('info', 'Chưa có link MP3 hợp lệ để nghe thử.');
       return;
     }
 
+    stopStudioAudio();
     stopPreview();
     if (!previewAudioRef.current) {
       previewAudioRef.current = new Audio();
     }
     const audio = previewAudioRef.current;
     try {
-      if (audio.src !== cleanUrl) {
-        audio.src = cleanUrl;
+      if (audio.src !== resolved) {
+        audio.src = resolved;
       }
-      audio.currentTime = Math.max(0, seg.startSec);
+      audio.currentTime = Math.max(0, startSec);
       await audio.play();
-      setPreviewSectionId(seg.sectionId);
+      setPreviewKey(key);
       previewStopTimerRef.current = window.setTimeout(() => {
         stopPreview();
       }, 6000);
@@ -389,6 +497,88 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
       stopPreview();
       onNotify('error', 'Trình duyệt không phát được link MP3 này.');
     }
+  };
+
+  // Studio Scrubber controls
+  const toggleStudioPlay = async () => {
+    const el = studioAudioRef.current;
+    if (!el || !resolvedStudioUrl) return;
+    stopPreview();
+    setStudioError('');
+    if (studioPlaying) {
+      el.pause();
+      setStudioPlaying(false);
+      return;
+    }
+    try {
+      el.playbackRate = studioRate;
+      await el.play();
+      setStudioPlaying(true);
+    } catch {
+      setStudioError('Không tải được file MP3 từ link này để nghe trực tiếp.');
+      setStudioPlaying(false);
+    }
+  };
+
+  const seekStudioBy = (deltaSec: number) => {
+    const el = studioAudioRef.current;
+    const maxSec = studioDurationSec > 0 ? studioDurationSec : Number.MAX_SAFE_INTEGER;
+    const target = Math.max(0, Math.min(maxSec, studioCurrentSec + deltaSec));
+    if (el) {
+      try {
+        el.currentTime = target;
+      } catch {
+        // ignore if metadata not ready
+      }
+    }
+    setStudioCurrentSec(target);
+  };
+
+  const handleAutoMatchCandidates = (candidates: AudioUrlCandidate[]) => {
+    const result = autoMatchAudioUrlsToSections(sortedSections, candidates);
+    if (result.matchedCount === 0) {
+      onNotify(
+        'info',
+        'Không khớp được tên file audio nào vào các chương truyện. Hãy kiểm tra số chương trong tên file (VD: ch01.mp3, chapter-2.mp3).'
+      );
+      setMatchSummaryNote(
+        `Chưa khớp tự động được file nào (${result.unmatchedCandidates.length} file chờ gán tay).`
+      );
+      return;
+    }
+
+    setPerSectionUrls((prev) => ({
+      ...prev,
+      ...result.urlBySectionId,
+    }));
+    const note = `Đã tự động khớp ${result.matchedCount} file MP3 vào đúng ${result.matchedCount} chương truyện chính${
+      result.unmatchedCandidates.length > 0
+        ? ` (${result.unmatchedCandidates.length} file còn lại chưa dùng).`
+        : '.'
+    }`;
+    setMatchSummaryNote(note);
+    onNotify('success', note);
+  };
+
+  const handleApplyBulkPastedUrls = () => {
+    const lines = bulkUrlsPasteText
+      .replace(/\r\n/g, '\n')
+      .split('\n')
+      .map((l) => l.trim())
+      .filter((l) => Boolean(l) && /^https?:\/\/|^\//i.test(l));
+
+    if (lines.length === 0) {
+      onNotify('error', 'Không tìm thấy URL hợp lệ nào (mỗi dòng 1 link http/https).');
+      return;
+    }
+
+    handleAutoMatchCandidates(
+      lines.map((url) => ({
+        name: '',
+        url,
+      }))
+    );
+    setBulkUrlsPasteOpen(false);
   };
 
   const handleSaveBookAudio = async () => {
@@ -441,7 +631,7 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
       await onSaved();
       onNotify(
         'success',
-        `Đã lưu MP3 sách & cập nhật mốc thời gian cho ${updatedCount} chương.`
+        `Đã lưu MP3 sách & cập nhật mốc thời gian cho ${updatedCount} mục.`
       );
       onClose();
     } catch (err) {
@@ -462,20 +652,22 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
       let updatedCount = 0;
       for (const sec of sortedSections) {
         const cleanUrl = (perSectionUrls[sec.id] ?? '').trim();
-        if ((sec.audio_url ?? '') !== cleanUrl) {
+        const needsClearSegment =
+          Boolean(cleanUrl) &&
+          (sec.audio_start_sec !== null || sec.audio_end_sec !== null);
+        if ((sec.audio_url ?? '') !== cleanUrl || needsClearSegment) {
           await dataService.upsertReadingSection({
             ...sec,
             audio_url: cleanUrl || null,
+            audio_start_sec: cleanUrl ? null : sec.audio_start_sec ?? null,
+            audio_end_sec: cleanUrl ? null : sec.audio_end_sec ?? null,
           });
           updatedCount += 1;
         }
       }
 
       await onSaved();
-      onNotify(
-        'success',
-        `Đã cập nhật MP3 riêng cho ${updatedCount} chương.`
-      );
+      onNotify('success', `Đã cập nhật MP3 riêng cho ${updatedCount} chương.`);
       onClose();
     } catch (err) {
       onNotify('error', err instanceof Error ? err.message : 'Lỗi khi lưu MP3 từng chương.');
@@ -488,44 +680,67 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
     <Modal
       open={open}
       onClose={onClose}
-      title="Quản lý Audio MP3 & Chia mốc chương"
-      subtitle={`Sách: ${book.title} (${sortedSections.length} mục)`}
-      maxWidthClass="max-w-4xl"
+      title="Phòng Căn Chỉnh & Gắn Audio Truyện"
+      subtitle={`Sách: ${book.title} · ${storyChapterCount} chương truyện / ${sortedSections.length} mục`}
+      maxWidthClass="max-w-5xl"
     >
       <div className="space-y-4">
         {/* Tabs */}
-        <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
-          <button
-            type="button"
-            onClick={() => setTab('book')}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-colors ${
-              tab === 'book'
-                ? 'bg-indigo-600 text-white shadow-sm'
-                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-            }`}
-          >
-            <Volume2 className="w-4 h-4" />
-            <span>1. 1 MP3 cả truyện (Tự ngắt chương)</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('per_section')}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-colors ${
-              tab === 'per_section'
-                ? 'bg-indigo-600 text-white shadow-sm'
-                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-            }`}
-          >
-            <Music className="w-4 h-4" />
-            <span>2. MP3 riêng từng chương</span>
-          </button>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setTab('book')}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-colors ${
+                tab === 'book'
+                  ? 'bg-indigo-600 text-white shadow-sm'
+                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+              }`}
+            >
+              <Volume2 className="w-4 h-4" />
+              <span>1. 1 MP3 cả truyện (Căn mốc chương)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab('per_section')}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-colors ${
+                tab === 'per_section'
+                  ? 'bg-indigo-600 text-white shadow-sm'
+                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+              }`}
+            >
+              <Music className="w-4 h-4" />
+              <span>2. Nhiều file MP3 từng chương</span>
+            </button>
+          </div>
+
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-indigo-50 border border-indigo-200 text-[11px] font-bold text-indigo-800">
+            <BookOpen className="w-3.5 h-3.5" />
+            <span>Mặc định chỉ gắn cho chương truyện chính</span>
+          </span>
         </div>
 
         {/* Optional GitHub Release Quick Picker */}
         <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3 space-y-2">
-          <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
-            <FolderGit2 className="w-4 h-4 text-indigo-600" />
-            <span>Lấy nhanh link MP3 từ GitHub Release (tuỳ chọn)</span>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
+              <FolderGit2 className="w-4 h-4 text-indigo-600" />
+              <span>Lấy nhanh link MP3 từ GitHub Release (tuỳ chọn)</span>
+            </div>
+            {tab === 'per_section' && releaseAssets.length > 0 ? (
+              <button
+                type="button"
+                onClick={() =>
+                  handleAutoMatchCandidates(
+                    releaseAssets.map((a) => ({ name: a.name, url: a.downloadUrl }))
+                  )
+                }
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-extrabold shadow-2xs"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>Tự động khớp {releaseAssets.length} file vào chương truyện</span>
+              </button>
+            ) : null}
           </div>
           <div className="flex flex-col sm:flex-row gap-2">
             <input
@@ -577,11 +792,11 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
 
         {tab === 'book' ? (
           <div className="space-y-4">
-            {/* Book MP3 URL + Auto-split controls */}
-            <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
-              <div className="md:col-span-6 space-y-1">
+            {/* Book MP3 URL + Intro/Outro + Auto-split controls */}
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end">
+              <div className="md:col-span-5 space-y-1">
                 <label className="block text-xs font-bold text-slate-700">
-                  Link MP3 cả truyện (ưu tiên mp3 chuẩn, học sinh nghe toàn bộ theo mốc)
+                  Link MP3 cả truyện
                 </label>
                 <input
                   type="url"
@@ -593,34 +808,257 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
               </div>
 
               <div className="md:col-span-2 space-y-1">
-                <label className="block text-xs font-bold text-slate-700">
-                  Tổng dài (tuỳ chọn)
+                <label className="block text-[11px] font-bold text-slate-700">
+                  Tổng dài
                 </label>
                 <input
                   type="text"
                   value={totalDurationInput}
                   onChange={(e) => setTotalDurationInput(e.target.value)}
                   placeholder="32:10"
-                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs text-slate-900 font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  className="w-full rounded-xl border border-slate-300 px-2.5 py-2 text-xs text-slate-900 font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 />
               </div>
 
-              <div className="md:col-span-4">
+              <div className="md:col-span-1 space-y-1">
+                <label
+                  className="block text-[11px] font-bold text-slate-700"
+                  title="Bỏ qua nhạc dạo hoặc lời giới thiệu đầu sách"
+                >
+                  Intro
+                </label>
+                <input
+                  type="text"
+                  value={introOffsetInput}
+                  onChange={(e) => setIntroOffsetInput(e.target.value)}
+                  placeholder="00:00"
+                  className="w-full rounded-xl border border-slate-300 px-2 py-2 text-xs text-slate-900 font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+
+              <div className="md:col-span-1 space-y-1">
+                <label
+                  className="block text-[11px] font-bold text-slate-700"
+                  title="Cắt bớt nhạc kết hoặc lời cảm ơn cuối sách"
+                >
+                  Outro
+                </label>
+                <input
+                  type="text"
+                  value={outroTrimInput}
+                  onChange={(e) => setOutroTrimInput(e.target.value)}
+                  placeholder="00:00"
+                  className="w-full rounded-xl border border-slate-300 px-2 py-2 text-xs text-slate-900 font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+
+              <div className="md:col-span-3">
                 <button
                   type="button"
                   onClick={() => void handleAutoSplitChapters()}
                   disabled={analyzing || sortedSections.length === 0}
-                  className="w-full inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-300 text-xs font-bold text-amber-900 disabled:opacity-50"
+                  className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-300 text-xs font-bold text-amber-900 disabled:opacity-50"
                 >
                   {analyzing ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
                   ) : (
                     <Wand2 className="w-4 h-4" />
                   )}
-                  <span>Đọc thời lượng & Tự ngắt chương</span>
+                  <span>Tự chia {includedCount} mục</span>
                 </button>
               </div>
             </div>
+
+            {/* Live Studio Audio Scrubber Bar (Tap-to-Mark) */}
+            {resolvedStudioUrl ? (
+              <div className="rounded-xl border border-indigo-200 bg-indigo-50/70 p-3 space-y-2">
+                <audio
+                  ref={studioAudioRef}
+                  src={resolvedStudioUrl}
+                  preload="metadata"
+                  onLoadedMetadata={(e) => {
+                    const dur = Math.round(e.currentTarget.duration || 0);
+                    if (dur > 0) {
+                      setStudioDurationSec(dur);
+                      if (!totalDurationInput.trim()) {
+                        setTotalDurationInput(formatAudioTimestamp(dur));
+                      }
+                    }
+                  }}
+                  onTimeUpdate={(e) => {
+                    setStudioCurrentSec(e.currentTarget.currentTime);
+                  }}
+                  onEnded={() => setStudioPlaying(false)}
+                  onError={() => {
+                    setStudioPlaying(false);
+                    setStudioError(
+                      'Trình duyệt không phát trực tiếp được URL này (kiểm tra CORS/link).'
+                    );
+                  }}
+                />
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void toggleStudioPlay()}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold shadow-2xs shrink-0"
+                  >
+                    {studioPlaying ? (
+                      <>
+                        <Pause className="w-3.5 h-3.5" />
+                        <span>Tạm dừng</span>
+                      </>
+                    ) : (
+                      <>
+                        <Play className="w-3.5 h-3.5" />
+                        <span>Nghe dò mốc</span>
+                      </>
+                    )}
+                  </button>
+
+                  <div className="inline-flex items-center gap-1 shrink-0">
+                    {[-5, -1, 1, 5].map((delta) => (
+                      <button
+                        key={delta}
+                        type="button"
+                        onClick={() => seekStudioBy(delta)}
+                        className="px-2 py-1 rounded-lg bg-white border border-indigo-200 hover:bg-indigo-100 text-[11px] font-bold text-indigo-800"
+                      >
+                        {delta > 0 ? `+${delta}s` : `${delta}s`}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="flex items-center gap-2 flex-1 min-w-[170px]">
+                    <input
+                      type="range"
+                      min={0}
+                      max={Math.max(1, studioDurationSec || 100)}
+                      step={1}
+                      value={Math.min(
+                        Math.floor(studioCurrentSec),
+                        Math.max(1, studioDurationSec || 100)
+                      )}
+                      onChange={(e) => {
+                        const target = Number(e.target.value);
+                        if (studioAudioRef.current) {
+                          studioAudioRef.current.currentTime = target;
+                        }
+                        setStudioCurrentSec(target);
+                      }}
+                      aria-label="Thanh dò giây audio cả truyện"
+                      className="flex-1 accent-indigo-600 cursor-pointer"
+                    />
+                    <span className="text-xs font-extrabold text-indigo-950 font-mono tabular-nums shrink-0">
+                      {formatAudioTimestamp(studioCurrentSec)}
+                      {studioDurationSec > 0
+                        ? ` / ${formatAudioTimestamp(studioDurationSec)}`
+                        : ''}
+                    </span>
+                  </div>
+
+                  <div className="inline-flex items-center gap-0.5 bg-white p-0.5 rounded-lg border border-indigo-200 shrink-0">
+                    {[1, 1.5, 2].map((r) => (
+                      <button
+                        key={r}
+                        type="button"
+                        onClick={() => {
+                          setStudioRate(r);
+                          if (studioAudioRef.current) {
+                            studioAudioRef.current.playbackRate = r;
+                          }
+                        }}
+                        className={`px-2 py-0.5 rounded text-[11px] font-extrabold tabular-nums ${
+                          studioRate === r
+                            ? 'bg-indigo-600 text-white'
+                            : 'text-indigo-800 hover:bg-indigo-50'
+                        }`}
+                      >
+                        {r}x
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-indigo-900/80">
+                  <span>
+                    Mẹo: Bật tốc độ <strong>1.5x / 2x</strong> để rà tới đầu mỗi chương, rồi bấm{' '}
+                    <strong>📍 Đặt bắt đầu</strong> ngay trên dòng chương đó!
+                  </span>
+                  {studioError ? (
+                    <span className="font-semibold text-rose-700">{studioError}</span>
+                  ) : null}
+                </div>
+              </div>
+            ) : null}
+
+            {/* Toolbar: Filter story-only + Cascade toggle + Paste Timestamp toggle */}
+            <div className="flex flex-wrap items-center justify-between gap-2.5 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={handleSelectStoryChaptersOnly}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-slate-300 hover:border-indigo-300 text-[11px] font-bold text-slate-700"
+                >
+                  <RotateCcw className="w-3.5 h-3.5 text-indigo-600" />
+                  <span>Chỉ chọn {storyChapterCount} chương truyện</span>
+                </button>
+
+                <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={cascadeAdjacent}
+                    onChange={(e) => setCascadeAdjacent(e.target.checked)}
+                    className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                  />
+                  <span>Nối liền chương (End trước = Start sau)</span>
+                </label>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setTimestampPasteOpen((v) => !v)}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-colors ${
+                  timestampPasteOpen
+                    ? 'bg-indigo-600 border-indigo-600 text-white'
+                    : 'bg-white border-slate-300 hover:border-indigo-300 text-slate-700'
+                }`}
+              >
+                <ClipboardPaste className="w-3.5 h-3.5" />
+                <span>Dán bảng mốc Timestamp</span>
+              </button>
+            </div>
+
+            {timestampPasteOpen ? (
+              <div className="rounded-xl border border-indigo-200 bg-white p-3 space-y-2">
+                <div className="text-xs font-bold text-slate-800">
+                  Dán danh sách mốc thời gian (mỗi dòng 1 chương — VD: <code className="font-mono bg-slate-100 px-1 rounded">00:18 Chapter 1</code> hoặc <code className="font-mono bg-slate-100 px-1 rounded">Chapter 2: 03:45</code>)
+                </div>
+                <textarea
+                  rows={4}
+                  value={timestampPasteText}
+                  onChange={(e) => setTimestampPasteText(e.target.value)}
+                  placeholder={'00:15 Chapter 1\n03:42 Chapter 2\n07:10 Chapter 3'}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setTimestampPasteOpen(false)}
+                    className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-bold text-slate-600"
+                  >
+                    Đóng
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleApplyPastedTimestamps}
+                    className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-xs font-bold text-white"
+                  >
+                    Áp dụng bảng mốc
+                  </button>
+                </div>
+              </div>
+            ) : null}
 
             {analysisNote && (
               <div className="flex items-start gap-2 rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-xs text-emerald-800">
@@ -630,15 +1068,15 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
             )}
 
             {/* Chapter timestamps table */}
-            <div className="overflow-x-auto rounded-xl border border-slate-200">
+            <div className="overflow-x-auto rounded-xl border border-slate-200 max-h-[380px] overflow-y-auto">
               <table className="w-full text-left border-collapse text-xs">
-                <thead>
+                <thead className="sticky top-0 z-10">
                   <tr className="bg-slate-50 border-b border-slate-200 text-slate-600">
-                    <th className="px-3 py-2.5 font-bold w-10 text-center">Áp dụng</th>
-                    <th className="px-3 py-2.5 font-bold">Chương / Mục</th>
-                    <th className="px-3 py-2.5 font-bold">Bắt đầu (mm:ss)</th>
-                    <th className="px-3 py-2.5 font-bold">Kết thúc (mm:ss)</th>
-                    <th className="px-3 py-2.5 font-bold text-right">Nghe thử</th>
+                    <th className="px-2.5 py-2.5 font-bold w-10 text-center">Áp dụng</th>
+                    <th className="px-3 py-2.5 font-bold">Mục / Vai trò</th>
+                    <th className="px-2.5 py-2.5 font-bold">Bắt đầu (mm:ss)</th>
+                    <th className="px-2.5 py-2.5 font-bold">Kết thúc (mm:ss)</th>
+                    <th className="px-2.5 py-2.5 font-bold text-right">Đặt &amp; Nghe thử</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -647,13 +1085,15 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                       start: formatAudioTimestamp(seg.startSec),
                       end: formatAudioTimestamp(seg.endSec),
                     };
-                    const isPlaying = previewSectionId === seg.sectionId;
+                    const isStartPlaying = previewKey === `${seg.sectionId}:start`;
+                    const isEndPlaying = previewKey === `${seg.sectionId}:end`;
+                    const isStory = seg.role === 'story_chapter';
                     return (
                       <tr
                         key={seg.sectionId}
                         className={seg.included ? 'bg-white' : 'bg-slate-50/70 opacity-60'}
                       >
-                        <td className="px-3 py-2 text-center">
+                        <td className="px-2.5 py-2 text-center">
                           <input
                             type="checkbox"
                             checked={seg.included}
@@ -664,24 +1104,46 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                           />
                         </td>
                         <td className="px-3 py-2">
-                          <div className="font-bold text-slate-800">{seg.title}</div>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-bold text-slate-800">{seg.title}</span>
+                            <span
+                              className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${
+                                isStory
+                                  ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                                  : 'bg-slate-100 text-slate-600 border-slate-200'
+                              }`}
+                            >
+                              {isStory ? '📖 Chương truyện' : '📝 Phụ lục / BT'}
+                            </span>
+                          </div>
                           <div className="text-[11px] text-slate-500">
-                            {seg.wordCount} từ • Thời lượng đoạn:{' '}
+                            {seg.wordCount} từ • Thời lượng:{' '}
                             {seg.included && seg.endSec > seg.startSec
                               ? formatAudioTimestamp(seg.endSec - seg.startSec)
-                              : 'Chưa gán'}
+                              : seg.included
+                                ? 'Chưa gán'
+                                : 'Bỏ qua (ẩn audio phía HS)'}
                           </div>
                         </td>
-                        <td className="px-3 py-2">
-                          <div className="inline-flex items-center gap-1">
+                        <td className="px-2.5 py-2">
+                          <div className="inline-flex items-center gap-0.5">
                             <button
                               type="button"
                               disabled={!seg.included}
                               onClick={() => handleNudgeTime(seg.sectionId, 'startSec', -5)}
-                              className="px-1.5 py-1 rounded bg-slate-100 hover:bg-slate-200 text-[11px] font-bold text-slate-700 disabled:opacity-40"
+                              className="px-1 py-1 rounded bg-slate-100 hover:bg-slate-200 text-[10px] font-bold text-slate-700 disabled:opacity-40"
                               title="Lùi 5 giây"
                             >
                               -5s
+                            </button>
+                            <button
+                              type="button"
+                              disabled={!seg.included}
+                              onClick={() => handleNudgeTime(seg.sectionId, 'startSec', -1)}
+                              className="px-1 py-1 rounded bg-slate-100 hover:bg-slate-200 text-[10px] font-bold text-slate-700 disabled:opacity-40"
+                              title="Lùi 1 giây"
+                            >
+                              -1s
                             </button>
                             <input
                               type="text"
@@ -699,29 +1161,47 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                               onBlur={(e) =>
                                 handleTimeDraftBlur(seg.sectionId, 'startSec', e.target.value)
                               }
-                              className="w-16 text-center font-mono rounded-lg border border-slate-300 px-1.5 py-1 text-xs"
+                              className="w-14 text-center font-mono rounded-lg border border-slate-300 px-1 py-1 text-xs"
                             />
                             <button
                               type="button"
                               disabled={!seg.included}
+                              onClick={() => handleNudgeTime(seg.sectionId, 'startSec', 1)}
+                              className="px-1 py-1 rounded bg-slate-100 hover:bg-slate-200 text-[10px] font-bold text-slate-700 disabled:opacity-40"
+                              title="Tiến 1 giây"
+                            >
+                              +1s
+                            </button>
+                            <button
+                              type="button"
+                              disabled={!seg.included}
                               onClick={() => handleNudgeTime(seg.sectionId, 'startSec', 5)}
-                              className="px-1.5 py-1 rounded bg-slate-100 hover:bg-slate-200 text-[11px] font-bold text-slate-700 disabled:opacity-40"
+                              className="px-1 py-1 rounded bg-slate-100 hover:bg-slate-200 text-[10px] font-bold text-slate-700 disabled:opacity-40"
                               title="Tiến 5 giây"
                             >
                               +5s
                             </button>
                           </div>
                         </td>
-                        <td className="px-3 py-2">
-                          <div className="inline-flex items-center gap-1">
+                        <td className="px-2.5 py-2">
+                          <div className="inline-flex items-center gap-0.5">
                             <button
                               type="button"
                               disabled={!seg.included}
                               onClick={() => handleNudgeTime(seg.sectionId, 'endSec', -5)}
-                              className="px-1.5 py-1 rounded bg-slate-100 hover:bg-slate-200 text-[11px] font-bold text-slate-700 disabled:opacity-40"
+                              className="px-1 py-1 rounded bg-slate-100 hover:bg-slate-200 text-[10px] font-bold text-slate-700 disabled:opacity-40"
                               title="Lùi 5 giây"
                             >
                               -5s
+                            </button>
+                            <button
+                              type="button"
+                              disabled={!seg.included}
+                              onClick={() => handleNudgeTime(seg.sectionId, 'endSec', -1)}
+                              className="px-1 py-1 rounded bg-slate-100 hover:bg-slate-200 text-[10px] font-bold text-slate-700 disabled:opacity-40"
+                              title="Lùi 1 giây"
+                            >
+                              -1s
                             </button>
                             <input
                               type="text"
@@ -739,42 +1219,97 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                               onBlur={(e) =>
                                 handleTimeDraftBlur(seg.sectionId, 'endSec', e.target.value)
                               }
-                              className="w-16 text-center font-mono rounded-lg border border-slate-300 px-1.5 py-1 text-xs"
+                              className="w-14 text-center font-mono rounded-lg border border-slate-300 px-1 py-1 text-xs"
                             />
                             <button
                               type="button"
                               disabled={!seg.included}
+                              onClick={() => handleNudgeTime(seg.sectionId, 'endSec', 1)}
+                              className="px-1 py-1 rounded bg-slate-100 hover:bg-slate-200 text-[10px] font-bold text-slate-700 disabled:opacity-40"
+                              title="Tiến 1 giây"
+                            >
+                              +1s
+                            </button>
+                            <button
+                              type="button"
+                              disabled={!seg.included}
                               onClick={() => handleNudgeTime(seg.sectionId, 'endSec', 5)}
-                              className="px-1.5 py-1 rounded bg-slate-100 hover:bg-slate-200 text-[11px] font-bold text-slate-700 disabled:opacity-40"
+                              className="px-1 py-1 rounded bg-slate-100 hover:bg-slate-200 text-[10px] font-bold text-slate-700 disabled:opacity-40"
                               title="Tiến 5 giây"
                             >
                               +5s
                             </button>
                           </div>
                         </td>
-                        <td className="px-3 py-2 text-right">
-                          <button
-                            type="button"
-                            disabled={!seg.included || !bookAudioUrl.trim()}
-                            onClick={() => void handleTogglePreview(seg)}
-                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border disabled:opacity-40 ${
-                              isPlaying
-                                ? 'bg-rose-50 text-rose-700 border-rose-300'
-                                : 'bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100'
-                            }`}
-                          >
-                            {isPlaying ? (
-                              <>
+                        <td className="px-2.5 py-2 text-right">
+                          <div className="inline-flex items-center justify-end gap-1 flex-wrap">
+                            {resolvedStudioUrl ? (
+                              <button
+                                type="button"
+                                disabled={!seg.included}
+                                onClick={() => handleStampFromStudioCursor(seg.sectionId)}
+                                title={`Gán mốc đang nghe (${formatAudioTimestamp(studioCurrentSec)}) làm Bắt đầu`}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-300 text-[10px] font-extrabold text-amber-900 disabled:opacity-40"
+                              >
+                                <Crosshair className="w-3 h-3" />
+                                <span>Đặt bắt đầu</span>
+                              </button>
+                            ) : null}
+
+                            <button
+                              type="button"
+                              disabled={!seg.included || !bookAudioUrl.trim()}
+                              onClick={() =>
+                                void playSnippetPreview(
+                                  `${seg.sectionId}:start`,
+                                  bookAudioUrl.trim(),
+                                  seg.startSec
+                                )
+                              }
+                              className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-bold border disabled:opacity-40 ${
+                                isStartPlaying
+                                  ? 'bg-rose-50 text-rose-700 border-rose-300'
+                                  : 'bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100'
+                              }`}
+                              title="Nghe 6 giây đầu chương"
+                            >
+                              {isStartPlaying ? (
                                 <Square className="w-3 h-3" />
-                                <span>Dừng</span>
-                              </>
-                            ) : (
-                              <>
+                              ) : (
                                 <Play className="w-3 h-3" />
-                                <span>Nghe 6s</span>
-                              </>
-                            )}
-                          </button>
+                              )}
+                              <span>Đầu</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              disabled={
+                                !seg.included ||
+                                !bookAudioUrl.trim() ||
+                                seg.endSec <= seg.startSec + 2
+                              }
+                              onClick={() =>
+                                void playSnippetPreview(
+                                  `${seg.sectionId}:end`,
+                                  bookAudioUrl.trim(),
+                                  Math.max(seg.startSec, seg.endSec - 6)
+                                )
+                              }
+                              className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-bold border disabled:opacity-40 ${
+                                isEndPlaying
+                                  ? 'bg-rose-50 text-rose-700 border-rose-300'
+                                  : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                              }`}
+                              title="Nghe 6 giây cuối chương để kiểm tra điểm chuyển giao"
+                            >
+                              {isEndPlaying ? (
+                                <Square className="w-3 h-3" />
+                              ) : (
+                                <Play className="w-3 h-3" />
+                              )}
+                              <span>Cuối</span>
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     );
@@ -783,11 +1318,11 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
               </table>
             </div>
 
-            <div className="flex items-center justify-between pt-2 border-t border-slate-200">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200">
               <div className="inline-flex items-center gap-1.5 text-[11px] text-slate-500">
                 <Clock className="w-3.5 h-3.5" />
                 <span>
-                  Học sinh mở chương nào sẽ tự động tua đúng `startSec` và dừng ở `endSec`.
+                  Chỉ các mục được tick mới hiện Audio cho học sinh; mục bỏ tick sẽ tự động ẩn trình phát.
                 </span>
               </div>
               <div className="flex items-center gap-2">
@@ -804,45 +1339,156 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                   disabled={saving}
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-xs font-bold text-white disabled:opacity-50"
                 >
-                  {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-                  <span>Lưu Audio & Mốc chương</span>
+                  {saving ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Save className="w-4 h-4" />
+                  )}
+                  <span>Lưu Audio &amp; Mốc chương</span>
                 </button>
               </div>
             </div>
           </div>
         ) : (
           <div className="space-y-4">
-            <div className="text-xs text-slate-600">
-              Nếu mỗi chương có 1 file MP3 riêng, hãy dán link tương ứng bên dưới (ưu tiên hơn link cả truyện nếu cả hai cùng tồn tại).
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+              <div className="text-xs text-slate-700">
+                Mỗi chương có 1 file MP3 riêng — hệ thống ưu tiên phát trực tiếp file riêng và bỏ qua mốc cắt cũ.
+              </div>
+              <button
+                type="button"
+                onClick={() => setBulkUrlsPasteOpen((v) => !v)}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-colors ${
+                  bulkUrlsPasteOpen
+                    ? 'bg-indigo-600 border-indigo-600 text-white'
+                    : 'bg-white border-slate-300 hover:border-indigo-300 text-slate-700'
+                }`}
+              >
+                <Link2 className="w-3.5 h-3.5" />
+                <span>Dán hàng loạt link MP3</span>
+              </button>
             </div>
-            <div className="space-y-2.5 max-h-[420px] overflow-y-auto pr-1">
-              {sortedSections.map((sec, idx) => (
-                <div
-                  key={sec.id}
-                  className="rounded-xl border border-slate-200 bg-white p-3 space-y-1.5"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-slate-800">
-                      #{idx + 1} • {sec.title}
-                    </span>
-                    <span className="text-[11px] text-slate-500">
-                      {sec.word_count ?? 0} từ
-                    </span>
-                  </div>
-                  <input
-                    type="url"
-                    value={perSectionUrls[sec.id] ?? ''}
-                    onChange={(e) =>
-                      setPerSectionUrls((prev) => ({
-                        ...prev,
-                        [sec.id]: e.target.value,
-                      }))
-                    }
-                    placeholder="https://.../chapter-1.mp3"
-                    className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  />
+
+            {bulkUrlsPasteOpen ? (
+              <div className="rounded-xl border border-indigo-200 bg-white p-3 space-y-2">
+                <div className="text-xs font-bold text-slate-800">
+                  Dán nhiều URL MP3 (mỗi dòng 1 link) để tự động khớp vào các chương truyện:
                 </div>
-              ))}
+                <textarea
+                  rows={4}
+                  value={bulkUrlsPasteText}
+                  onChange={(e) => setBulkUrlsPasteText(e.target.value)}
+                  placeholder={
+                    'https://cdn.example.com/robin-hood-ch01.mp3\nhttps://cdn.example.com/robin-hood-ch02.mp3'
+                  }
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setBulkUrlsPasteOpen(false)}
+                    className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-bold text-slate-600"
+                  >
+                    Đóng
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleApplyBulkPastedUrls}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-xs font-bold text-white"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>Tự động khớp vào chương truyện</span>
+                  </button>
+                </div>
+              </div>
+            ) : null}
+
+            {matchSummaryNote ? (
+              <div className="flex items-start gap-2 rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-xs text-emerald-800">
+                <Sparkles className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                <span>{matchSummaryNote}</span>
+              </div>
+            ) : null}
+
+            <div className="space-y-2.5 max-h-[420px] overflow-y-auto pr-1">
+              {sortedSections.map((sec, idx) => {
+                const isStory = isDefaultStoryAudioSection(sec);
+                const curUrl = perSectionUrls[sec.id] ?? '';
+                const isPlaying = previewKey === `sec:${sec.id}`;
+                return (
+                  <div
+                    key={sec.id}
+                    className={`rounded-xl border p-3 space-y-1.5 ${
+                      isStory
+                        ? 'border-slate-200 bg-white'
+                        : 'border-slate-200/80 bg-slate-50/70'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="text-xs font-bold text-slate-800 truncate">
+                          #{idx + 1} • {sec.title}
+                        </span>
+                        <span
+                          className={`px-1.5 py-0.5 rounded text-[10px] font-bold border shrink-0 ${
+                            isStory
+                              ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                              : 'bg-slate-100 text-slate-600 border-slate-200'
+                          }`}
+                        >
+                          {isStory ? '📖 Chương truyện' : '📝 Phụ lục / BT'}
+                        </span>
+                      </div>
+                      <span className="text-[11px] text-slate-500">
+                        {sec.word_count ?? 0} từ
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="url"
+                        value={curUrl}
+                        onChange={(e) =>
+                          setPerSectionUrls((prev) => ({
+                            ...prev,
+                            [sec.id]: e.target.value,
+                          }))
+                        }
+                        placeholder={
+                          isStory
+                            ? 'https://.../chapter-1.mp3'
+                            : 'Để trống nếu mục này không có audio riêng'
+                        }
+                        className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      />
+                      {curUrl.trim() ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void playSnippetPreview(`sec:${sec.id}`, curUrl.trim(), 0)
+                          }
+                          className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold border shrink-0 ${
+                            isPlaying
+                              ? 'bg-rose-50 text-rose-700 border-rose-300'
+                              : 'bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100'
+                          }`}
+                        >
+                          {isPlaying ? (
+                            <>
+                              <Square className="w-3 h-3" />
+                              <span>Dừng</span>
+                            </>
+                          ) : (
+                            <>
+                              <Play className="w-3 h-3" />
+                              <span>Nghe</span>
+                            </>
+                          )}
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
 
             <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200">
@@ -859,7 +1505,11 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                 disabled={saving}
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-xs font-bold text-white disabled:opacity-50"
               >
-                {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+                {saving ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Save className="w-4 h-4" />
+                )}
                 <span>Lưu MP3 từng chương</span>
               </button>
             </div>

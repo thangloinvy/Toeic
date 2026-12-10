@@ -1,4 +1,6 @@
-import type { ReadingSectionCategory } from '../types/reading';
+import type { ReadingSectionCategory, ReadingSectionRecord } from '../types/reading';
+
+export type SectionAudioRole = 'story_chapter' | 'supplementary';
 
 export interface ChapterAudioSegment {
   sectionId: string;
@@ -7,6 +9,200 @@ export interface ChapterAudioSegment {
   startSec: number;
   endSec: number;
   included: boolean;
+  role?: SectionAudioRole;
+}
+
+export interface ProportionalSegmentOptions {
+  introOffsetSec?: number;
+  outroTrimSec?: number;
+  includedIds?: ReadonlySet<string>;
+}
+
+export interface AudioUrlCandidate {
+  name: string;
+  url: string;
+}
+
+export interface AudioAutoMatchDetail {
+  sectionId: string;
+  sectionTitle: string;
+  fileName: string;
+  url: string;
+  reason: string;
+}
+
+export interface AudioAutoMatchResult {
+  urlBySectionId: Record<string, string>;
+  matchedCount: number;
+  matchedDetails: AudioAutoMatchDetail[];
+  unmatchedCandidates: AudioUrlCandidate[];
+}
+
+export interface EffectiveSectionAudio {
+  url: string;
+  mode: 'section_standalone' | 'book_segment' | 'book_full_fallback';
+  startSec: number;
+  endSec: number | null;
+}
+
+const NUMBER_WORDS_MAP: Record<string, number> = {
+  one: 1,
+  two: 2,
+  three: 3,
+  four: 4,
+  five: 5,
+  six: 6,
+  seven: 7,
+  eight: 8,
+  nine: 9,
+  ten: 10,
+  eleven: 11,
+  twelve: 12,
+  thirteen: 13,
+  fourteen: 14,
+  fifteen: 15,
+};
+
+const ROMAN_NUMERALS_MAP: Record<string, number> = {
+  i: 1,
+  ii: 2,
+  iii: 3,
+  iv: 4,
+  v: 5,
+  vi: 6,
+  vii: 7,
+  viii: 8,
+  ix: 9,
+  x: 10,
+  xi: 11,
+  xii: 12,
+};
+
+const EXPLICIT_NON_STORY_TITLE_RE =
+  /^(?:thông tin đầu sách|thông tin sách|cover|title page|copyright|contents|table of contents|credits|syllabus|book brief|about the author|about the book|people in the story|characters|before\s+(?:you\s+)?read(?:ing)?|think ahead|pre[\s-]?reading|while[\s-]?reading|after[\s-]?reading(?:\s+activities)?|activities|exercises?|chapter\s*\d*\s*(?:check|activities|exercises?|quiz|questions)|test(?:\s+yourself)?|exit test|projects?|glossary|word\s+list|vocabulary|language|grammar|discussion|dossier|focus on|beyond the story|answer\s+keys?|key\s+to)/i;
+
+const STORY_CHAPTER_TITLE_RE =
+  /^(?:(?:chapter|chap\.?|ch\.?|part|story|episode|scene)\s*(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|[ivxlc]+)\b|prologue\b|epilogue\b)/i;
+
+const CHECK_OR_EXERCISE_SUFFIX_RE =
+  /\b(?:check|activities|exercises?|quiz|questions?|answers?|workbook)\s*$/i;
+
+function normalizeMatchText(raw: string): string {
+  return String(raw ?? '')
+    .toLowerCase()
+    .replace(/['’`]/g, '')
+    .replace(/[^a-z0-9\u00c0-\u024f\s]+/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function parseSectionOrderNumber(title: string): number | null {
+  const clean = String(title ?? '').trim().toLowerCase();
+  const numMatch = clean.match(
+    /(?:chapter|chap\.?|ch\.?|part|story|episode|scene)\s*(\d+)\b/i
+  );
+  if (numMatch) {
+    return Number(numMatch[1]);
+  }
+  const wordMatch = clean.match(
+    /(?:chapter|chap\.?|ch\.?|part|story|episode)\s+([a-z]+)\b/i
+  );
+  if (wordMatch) {
+    const token = wordMatch[1].toLowerCase();
+    if (NUMBER_WORDS_MAP[token]) return NUMBER_WORDS_MAP[token];
+    if (ROMAN_NUMERALS_MAP[token]) return ROMAN_NUMERALS_MAP[token];
+  }
+  const leadingNum = clean.match(/^(\d+)[\.\):\-]\s+/);
+  if (leadingNum) return Number(leadingNum[1]);
+  return null;
+}
+
+function extractFilenameFromCandidate(cand: AudioUrlCandidate): string {
+  const rawName = String(cand.name ?? '').trim();
+  if (rawName) return rawName;
+  const rawUrl = String(cand.url ?? '').trim();
+  if (!rawUrl) return '';
+  try {
+    const withoutQuery = rawUrl.split('?')[0].split('#')[0];
+    const lastSeg = withoutQuery.split('/').pop() || rawUrl;
+    return decodeURIComponent(lastSeg);
+  } catch {
+    return rawUrl;
+  }
+}
+
+function extractChapterNumberFromAudioFilename(fileName: string): number | null {
+  const base = fileName.replace(/\.[a-z0-9]{2,5}$/i, '').toLowerCase();
+  const explicitMatch = base.match(
+    /(?:chapter|chap|ch|part|track|trk|cd|unit|lesson)[\s._-]*0?(\d{1,2})\b/i
+  );
+  if (explicitMatch) {
+    return Number(explicitMatch[1]);
+  }
+  const wordMatch = base.match(
+    /(?:chapter|chap|ch|part)[\s._-]*(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b/i
+  );
+  if (wordMatch) {
+    return NUMBER_WORDS_MAP[wordMatch[1]] ?? null;
+  }
+  const leadingNum = base.match(/^0?(\d{1,2})(?:[\s._\-]|$)/);
+  if (leadingNum) {
+    return Number(leadingNum[1]);
+  }
+  const trailingNum = base.match(/(?:^|[\s._\-])0?(\d{1,2})$/);
+  if (trailingNum) {
+    return Number(trailingNum[1]);
+  }
+  return null;
+}
+
+/**
+ * Phân loại mục đọc theo chính sách Audiobook Story-Chapter-First:
+ * Mặc định CHỈ tự động chọn các chương truyện chính; loại bỏ Thông tin đầu sách,
+ * Book brief, People in the story, Before/After Reading, Activities, Glossary, Test...
+ */
+export function isDefaultStoryAudioSection(sec: {
+  title: string;
+  category?: ReadingSectionCategory;
+  word_count?: number | null;
+  content_markdown?: string | null;
+}): boolean {
+  const title = String(sec.title ?? '').trim();
+  const words = Math.max(0, Number(sec.word_count ?? 0) || 0);
+  const hasStoryText = Boolean(sec.content_markdown?.trim());
+
+  if (words <= 0 && !hasStoryText) {
+    return false;
+  }
+
+  if (EXPLICIT_NON_STORY_TITLE_RE.test(title) || CHECK_OR_EXERCISE_SUFFIX_RE.test(title)) {
+    return false;
+  }
+
+  if (STORY_CHAPTER_TITLE_RE.test(title)) {
+    return true;
+  }
+
+  // Numbered story section title (e.g., "1. The Arrival") with substantial narrative prose
+  if (/^\d+[\.\):]\s+\S+/.test(title) && words >= 80) {
+    return true;
+  }
+
+  // Fallback for sections categorized as chapter_check with substantial non-reference story prose
+  if (sec.category === 'chapter_check' && words >= 120) {
+    return true;
+  }
+
+  return false;
+}
+
+export function classifySectionAudioRole(sec: {
+  title: string;
+  category?: ReadingSectionCategory;
+  word_count?: number | null;
+  content_markdown?: string | null;
+}): SectionAudioRole {
+  return isDefaultStoryAudioSection(sec) ? 'story_chapter' : 'supplementary';
 }
 
 export function formatAudioTimestamp(sec: number): string {
@@ -48,7 +244,8 @@ export function computeProportionalChapterSegments(
     audio_start_sec?: number | null;
     audio_end_sec?: number | null;
   }>,
-  totalDurationSec: number
+  totalDurationSec: number,
+  options?: ProportionalSegmentOptions
 ): ChapterAudioSegment[] {
   const totalSec = Math.max(0, Math.round(Number(totalDurationSec) || 0));
   if (sections.length === 0) return [];
@@ -56,17 +253,16 @@ export function computeProportionalChapterSegments(
   const withFlags = sections.map((sec) => {
     const words = Math.max(0, Number(sec.word_count ?? 0) || 0);
     const hasStory = Boolean(sec.content_markdown?.trim()) || words > 0;
-    const isStoryOrPre =
-      sec.category === 'pre_reading' ||
-      sec.category === 'chapter_check' ||
-      sec.category === 'vocabulary' ||
-      hasStory;
-    const included = hasStory && isStoryOrPre;
+    const role = classifySectionAudioRole(sec);
+    const included = options?.includedIds
+      ? options.includedIds.has(sec.id)
+      : role === 'story_chapter';
     return {
       sectionId: sec.id,
       title: sec.title,
       wordCount: words > 0 ? words : hasStory ? 50 : 0,
       included,
+      role,
     };
   });
 
@@ -75,25 +271,40 @@ export function computeProportionalChapterSegments(
     return withFlags.map((s) => ({ ...s, startSec: 0, endSec: 0 }));
   }
 
-  const totalWords = active.reduce((sum, s) => sum + Math.max(1, s.wordCount), 0);
-  const minSlice = totalSec >= active.length * 10 ? 10 : Math.max(1, Math.floor(totalSec / active.length));
+  const windowStart = Math.min(
+    Math.max(0, Math.round(options?.introOffsetSec ?? 0)),
+    Math.max(0, totalSec - 1)
+  );
+  const windowEnd = Math.max(
+    windowStart + 1,
+    totalSec - Math.max(0, Math.round(options?.outroTrimSec ?? 0))
+  );
+  const effectiveDuration = Math.max(1, windowEnd - windowStart);
 
-  // First compute exact floating slices, then round monotonically to cover [0, totalSec]
-  let cursor = 0;
+  const totalWords = active.reduce((sum, s) => sum + Math.max(1, s.wordCount), 0);
+  const minSlice =
+    effectiveDuration >= active.length * 10
+      ? 10
+      : Math.max(1, Math.floor(effectiveDuration / active.length));
+
+  let cursor = windowStart;
   const allocated = new Map<string, { startSec: number; endSec: number }>();
 
   active.forEach((item, idx) => {
     const startSec = cursor;
     let endSec: number;
     if (idx === active.length - 1) {
-      endSec = totalSec;
+      endSec = windowEnd;
     } else {
       const remainingItems = active.length - 1 - idx;
-      const maxAllowedEnd = totalSec - remainingItems * minSlice;
+      const maxAllowedEnd = windowEnd - remainingItems * minSlice;
       const proportional = Math.round(
-        (Math.max(1, item.wordCount) / totalWords) * totalSec
+        (Math.max(1, item.wordCount) / totalWords) * effectiveDuration
       );
-      endSec = Math.min(maxAllowedEnd, Math.max(startSec + minSlice, startSec + proportional));
+      endSec = Math.min(
+        maxAllowedEnd,
+        Math.max(startSec + minSlice, startSec + proportional)
+      );
     }
     allocated.set(item.sectionId, { startSec, endSec });
     cursor = endSec;
@@ -107,6 +318,432 @@ export function computeProportionalChapterSegments(
       endSec: range?.endSec ?? 0,
     };
   });
+}
+
+/**
+ * Cập nhật mốc startSec / endSec và tự động nối liền với chương liền kề khi bật `cascadeAdjacent`
+ * (End chương trước = Start chương sau), tránh khoảng hở hoặc chồng lấn giữa các chương.
+ */
+export function updateSegmentBoundaryWithCascade(
+  segments: ChapterAudioSegment[],
+  sectionId: string,
+  field: 'startSec' | 'endSec',
+  nextSec: number,
+  cascadeAdjacent = true
+): ChapterAudioSegment[] {
+  const safeVal = Math.max(0, Math.round(Number(nextSec) || 0));
+  const next = segments.map((s) => ({ ...s }));
+  const targetIdx = next.findIndex((s) => s.sectionId === sectionId);
+  if (targetIdx < 0) return next;
+
+  const activeIndices = next
+    .map((s, idx) => (s.included ? idx : -1))
+    .filter((idx) => idx >= 0);
+  const activePos = activeIndices.indexOf(targetIdx);
+  const prevIdx = activePos > 0 ? activeIndices[activePos - 1] : -1;
+  const nextIdx =
+    activePos >= 0 && activePos < activeIndices.length - 1
+      ? activeIndices[activePos + 1]
+      : -1;
+
+  const cur = next[targetIdx];
+  if (field === 'startSec') {
+    cur.startSec = safeVal;
+    if (cur.endSec > 0 && cur.endSec < safeVal) {
+      cur.endSec = safeVal;
+    }
+    if (cascadeAdjacent && prevIdx >= 0) {
+      next[prevIdx].endSec = safeVal;
+      if (next[prevIdx].startSec > safeVal) {
+        next[prevIdx].startSec = safeVal;
+      }
+    }
+  } else {
+    cur.endSec = safeVal;
+    if (cur.startSec > safeVal) {
+      cur.startSec = safeVal;
+    }
+    if (cascadeAdjacent && nextIdx >= 0) {
+      next[nextIdx].startSec = safeVal;
+      if (next[nextIdx].endSec > 0 && next[nextIdx].endSec < safeVal) {
+        next[nextIdx].endSec = safeVal;
+      }
+    }
+  }
+
+  return next;
+}
+
+/**
+ * Parse bảng mốc thời gian giáo viên dán vào (hỗ trợ `00:18 Chapter 1`, `Chapter 2: 03:45`,
+ * `00:18 - 03:45 Chapter 1`, hoặc danh sách các mốc `mm:ss` liên tiếp theo thứ tự chương).
+ */
+export function parsePastedChapterTimestamps(
+  rawText: string,
+  segments: ChapterAudioSegment[],
+  totalDurationSec?: number
+): {
+  segments: ChapterAudioSegment[];
+  matchedCount: number;
+  warnings: string[];
+} {
+  const lines = String(rawText ?? '')
+    .replace(/\r\n/g, '\n')
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  if (lines.length === 0 || segments.length === 0) {
+    return {
+      segments,
+      matchedCount: 0,
+      warnings: ['Chưa có dòng mốc thời gian hợp lệ để áp dụng.'],
+    };
+  }
+
+  interface ParsedCue {
+    startSec: number;
+    endSec: number | null;
+    label: string;
+    rawLine: string;
+  }
+
+  const cues: ParsedCue[] = [];
+  const timeTokenRe = /\b(\d{1,2}:\d{2}(?::\d{2})?)\b/g;
+
+  for (const line of lines) {
+    const matches = [...line.matchAll(timeTokenRe)];
+    if (matches.length === 0) continue;
+
+    const firstStart = parseAudioTimestamp(matches[0][1]);
+    if (firstStart === null) continue;
+
+    let explicitEnd: number | null = null;
+    if (matches.length >= 2) {
+      const candidateEnd = parseAudioTimestamp(matches[1][1]);
+      if (candidateEnd !== null && candidateEnd > firstStart) {
+        explicitEnd = candidateEnd;
+      }
+    }
+
+    const label = line
+      .replace(/\b\d{1,2}:\d{2}(?::\d{2})?\b/g, ' ')
+      .replace(/[-–—>|()\[\]]+/g, ' ')
+      .replace(/^[:.\s]+|[:.\s]+$/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    cues.push({
+      startSec: firstStart,
+      endSec: explicitEnd,
+      label,
+      rawLine: line,
+    });
+  }
+
+  if (cues.length === 0) {
+    return {
+      segments,
+      matchedCount: 0,
+      warnings: ['Không nhận diện được định dạng mm:ss hoặc hh:mm:ss nào trong văn bản đã dán.'],
+    };
+  }
+
+  const nextSegs = segments.map((s) => ({ ...s }));
+  const includedPool = nextSegs.filter((s) => s.included);
+  const usedIds = new Set<string>();
+  const warnings: string[] = [];
+
+  const matchedQueue: Array<{ segIdx: number; startSec: number; endSec: number | null }> = [];
+
+  cues.forEach((cue, cueIdx) => {
+    let targetIdx = -1;
+    const normLabel = normalizeMatchText(cue.label);
+    const cueChapNum = cue.label ? parseSectionOrderNumber(cue.label) : null;
+
+    if (normLabel) {
+      // 1. Exact or chapter-number match among included segments first, then all segments
+      const pools = [
+        nextSegs.filter((s) => s.included && !usedIds.has(s.sectionId)),
+        nextSegs.filter((s) => !usedIds.has(s.sectionId)),
+      ];
+
+      for (const pool of pools) {
+        if (targetIdx >= 0) break;
+
+        if (/^prologue\b/i.test(normLabel)) {
+          const hit = pool.find((s) => /^prologue\b/i.test(normalizeMatchText(s.title)));
+          if (hit) targetIdx = nextSegs.findIndex((s) => s.sectionId === hit.sectionId);
+        } else if (/^epilogue\b/i.test(normLabel)) {
+          const hit = pool.find((s) => /^epilogue\b/i.test(normalizeMatchText(s.title)));
+          if (hit) targetIdx = nextSegs.findIndex((s) => s.sectionId === hit.sectionId);
+        }
+
+        if (targetIdx < 0 && cueChapNum !== null) {
+          const hit = pool.find(
+            (s) =>
+              s.role !== 'supplementary' &&
+              parseSectionOrderNumber(s.title) === cueChapNum
+          );
+          if (hit) targetIdx = nextSegs.findIndex((s) => s.sectionId === hit.sectionId);
+        }
+
+        if (targetIdx < 0) {
+          const hit = pool.find((s) => {
+            const nt = normalizeMatchText(s.title);
+            return nt && (nt === normLabel || nt.includes(normLabel) || normLabel.includes(nt));
+          });
+          if (hit) targetIdx = nextSegs.findIndex((s) => s.sectionId === hit.sectionId);
+        }
+      }
+    }
+
+    // 2. Positional fallback onto next unused included story segment
+    if (targetIdx < 0) {
+      const candidate = includedPool.find((s) => !usedIds.has(s.sectionId));
+      if (candidate) {
+        targetIdx = nextSegs.findIndex((s) => s.sectionId === candidate.sectionId);
+      } else if (cueIdx < nextSegs.length && !usedIds.has(nextSegs[cueIdx].sectionId)) {
+        targetIdx = cueIdx;
+      }
+    }
+
+    if (targetIdx >= 0) {
+      usedIds.add(nextSegs[targetIdx].sectionId);
+      nextSegs[targetIdx].included = true;
+      matchedQueue.push({
+        segIdx: targetIdx,
+        startSec: cue.startSec,
+        endSec: cue.endSec,
+      });
+    } else {
+      warnings.push(`Không khớp được dòng "${cue.rawLine}" vào chương nào.`);
+    }
+  });
+
+  // Sort chronological start times if cues were out of order? Preserve queue order and derive endSec cleanly
+  for (let i = 0; i < matchedQueue.length; i++) {
+    const item = matchedQueue[i];
+    const nextItem = matchedQueue[i + 1];
+    const derivedEnd =
+      item.endSec !== null
+        ? item.endSec
+        : nextItem && nextItem.startSec > item.startSec
+          ? nextItem.startSec
+          : totalDurationSec && totalDurationSec > item.startSec
+            ? Math.round(totalDurationSec)
+            : item.startSec + 60;
+
+    nextSegs[item.segIdx].startSec = item.startSec;
+    nextSegs[item.segIdx].endSec = Math.max(item.startSec + 1, derivedEnd);
+  }
+
+  return {
+    segments: nextSegs,
+    matchedCount: matchedQueue.length,
+    warnings,
+  };
+}
+
+/**
+ * Tự động khớp danh sách file audio (từ GitHub Release hoặc danh sách URL dán hàng loạt)
+ * vào đúng các chương truyện chính (ch01 -> Chapter 1, prologue -> Prologue...),
+ * không bao giờ gắn nhầm sang mục bài tập/giới thiệu nếu không có tiêu đề khớp đích danh.
+ */
+export function autoMatchAudioUrlsToSections(
+  sections: Array<{
+    id: string;
+    title: string;
+    category?: ReadingSectionCategory;
+    word_count?: number | null;
+    content_markdown?: string | null;
+  }>,
+  candidates: readonly AudioUrlCandidate[]
+): AudioAutoMatchResult {
+  const cleanedCandidates = candidates
+    .map((c) => ({
+      name: extractFilenameFromCandidate(c),
+      url: String(c.url ?? '').trim(),
+    }))
+    .filter((c) => Boolean(c.url));
+
+  const storySections = sections.filter((s) => isDefaultStoryAudioSection(s));
+  const usedSectionIds = new Set<string>();
+  const usedUrls = new Set<string>();
+  const urlBySectionId: Record<string, string> = {};
+  const matchedDetails: AudioAutoMatchDetail[] = [];
+
+  const claim = (
+    sec: { id: string; title: string },
+    cand: AudioUrlCandidate,
+    reason: string
+  ) => {
+    usedSectionIds.add(sec.id);
+    usedUrls.add(cand.url);
+    urlBySectionId[sec.id] = cand.url;
+    matchedDetails.push({
+      sectionId: sec.id,
+      sectionTitle: sec.title,
+      fileName: cand.name,
+      url: cand.url,
+      reason,
+    });
+  };
+
+  // Pass 1: Prologue / Epilogue / explicit non-chapter intro only if explicitly named
+  for (const cand of cleanedCandidates) {
+    if (usedUrls.has(cand.url)) continue;
+    const base = cand.name.replace(/\.[a-z0-9]{2,5}$/i, '').toLowerCase();
+    if (/prologue/i.test(base)) {
+      const hit = sections.find(
+        (s) => !usedSectionIds.has(s.id) && /\bprologue\b/i.test(s.title)
+      );
+      if (hit) claim(hit, cand, 'Khớp từ khóa Prologue');
+    } else if (/epilogue/i.test(base)) {
+      const hit = sections.find(
+        (s) => !usedSectionIds.has(s.id) && /\bepilogue\b/i.test(s.title)
+      );
+      if (hit) claim(hit, cand, 'Khớp từ khóa Epilogue');
+    }
+  }
+
+  // Pass 2: Match explicit chapter/part number in filename against story chapters
+  for (const cand of cleanedCandidates) {
+    if (usedUrls.has(cand.url)) continue;
+    const fileNum = extractChapterNumberFromAudioFilename(cand.name);
+    if (fileNum === null) continue;
+    const hit = storySections.find(
+      (s) =>
+        !usedSectionIds.has(s.id) &&
+        parseSectionOrderNumber(s.title) === fileNum
+    );
+    if (hit) {
+      claim(hit, cand, `Khớp số chương #${fileNum}`);
+    }
+  }
+
+  // Pass 3: Fuzzy normalized title match against remaining story sections
+  for (const cand of cleanedCandidates) {
+    if (usedUrls.has(cand.url)) continue;
+    const normFile = normalizeMatchText(cand.name.replace(/\.[a-z0-9]{2,5}$/i, ''));
+    if (normFile.length < 3) continue;
+    const hit = storySections.find((s) => {
+      if (usedSectionIds.has(s.id)) return false;
+      const normTitle = normalizeMatchText(s.title);
+      return (
+        normTitle.length >= 3 &&
+        (normFile.includes(normTitle) || normTitle.includes(normFile))
+      );
+    });
+    if (hit) {
+      claim(hit, cand, 'Khớp theo tiêu đề chương');
+    }
+  }
+
+  // Pass 4: Ordered sequential fallback strictly on unmatched story chapters (never activities/front matter)
+  const remainingCandidates = cleanedCandidates.filter((c) => !usedUrls.has(c.url));
+  const remainingStories = storySections.filter((s) => !usedSectionIds.has(s.id));
+  if (
+    remainingCandidates.length > 0 &&
+    remainingStories.length > 0 &&
+    remainingCandidates.length === remainingStories.length &&
+    remainingCandidates.every((c) => !/(?:glossary|activities|exercises|answer|key)/i.test(c.name))
+  ) {
+    const naturallySorted = [...remainingCandidates].sort((a, b) =>
+      a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' })
+    );
+    naturallySorted.forEach((cand, idx) => {
+      const targetSec = remainingStories[idx];
+      if (targetSec) {
+        claim(targetSec, cand, 'Khớp theo thứ tự chương truyện');
+      }
+    });
+  }
+
+  const unmatchedCandidates = cleanedCandidates.filter((c) => !usedUrls.has(c.url));
+  return {
+    urlBySectionId,
+    matchedCount: matchedDetails.length,
+    matchedDetails,
+    unmatchedCandidates,
+  };
+}
+
+/**
+ * Quyết định nguồn Audio thực sự được phát cho học sinh ở mỗi mục:
+ * - Có MP3 riêng (`section.audio_url`) -> phát file riêng từ 00:00 (bỏ qua mốc sách tránh xung đột).
+ * - Có MP3 cả sách + mốc đoạn (`audio_end_sec > audio_start_sec`) -> phát đúng đoạn `[startSec, endSec]`.
+ * - Sách cũ chỉ gắn `book.audio_url` chưa chia mốc -> chỉ fallback trên các chương truyện chính.
+ * - Các mục phụ lục/bài tập không được gắn audio -> trả null (ẩn hoàn toàn trình phát).
+ */
+export function resolveEffectiveSectionAudio(
+  section: Pick<
+    ReadingSectionRecord,
+    | 'title'
+    | 'category'
+    | 'word_count'
+    | 'content_markdown'
+    | 'audio_url'
+    | 'audio_start_sec'
+    | 'audio_end_sec'
+  >,
+  bookAudioUrl: string | null | undefined,
+  allBookSections?: ReadonlyArray<
+    Pick<ReadingSectionRecord, 'audio_start_sec' | 'audio_end_sec'>
+  >
+): EffectiveSectionAudio | null {
+  const secUrl = String(section.audio_url ?? '').trim();
+  if (secUrl) {
+    return {
+      url: secUrl,
+      mode: 'section_standalone',
+      startSec: 0,
+      endSec: null,
+    };
+  }
+
+  const bookUrl = String(bookAudioUrl ?? '').trim();
+  if (!bookUrl) return null;
+
+  const startSec = Math.max(0, Number(section.audio_start_sec ?? 0) || 0);
+  const hasExplicitSegment =
+    typeof section.audio_end_sec === 'number' &&
+    section.audio_end_sec > startSec;
+
+  if (hasExplicitSegment) {
+    return {
+      url: bookUrl,
+      mode: 'book_segment',
+      startSec,
+      endSec: Number(section.audio_end_sec),
+    };
+  }
+
+  // Check whether this book already has segmented chapters defined elsewhere
+  const anyBookSegmentsConfigured = Boolean(
+    allBookSections?.some(
+      (s) =>
+        typeof s.audio_end_sec === 'number' &&
+        s.audio_end_sec > Math.max(0, Number(s.audio_start_sec ?? 0) || 0)
+    )
+  );
+
+  if (anyBookSegmentsConfigured) {
+    // Unchecked / supplementary sections MUST stay silent rather than playing full book MP3
+    return null;
+  }
+
+  // Legacy book with unsegmented book.audio_url -> only surface player on actual story chapters
+  if (isDefaultStoryAudioSection(section)) {
+    return {
+      url: bookUrl,
+      mode: 'book_full_fallback',
+      startSec: 0,
+      endSec: null,
+    };
+  }
+
+  return null;
 }
 
 export function snapSegmentsToNearestSilence(

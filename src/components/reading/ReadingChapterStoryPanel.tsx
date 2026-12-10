@@ -27,7 +27,10 @@ import {
 import type { ReadingSectionRecord } from '../../types/reading';
 import { resolveAudioUrl } from '../../services/audioUrlService';
 import { speakEnglishWord } from '../../utils/vocabStudy';
-import { formatAudioTimestamp } from '../../utils/readingAudioSegmenter';
+import {
+  formatAudioTimestamp,
+  resolveEffectiveSectionAudio,
+} from '../../utils/readingAudioSegmenter';
 import { findEvidenceBlockIndex } from '../../utils/readingEvidenceLocator';
 import {
   StoryFootnoteItem,
@@ -56,6 +59,9 @@ export type SplitLayoutChoice = 'balanced' | 'story_wide' | 'story_full';
 interface ReadingChapterStoryPanelProps {
   section: ReadingSectionRecord;
   bookAudioUrl?: string | null;
+  allBookSections?: ReadonlyArray<
+    Pick<ReadingSectionRecord, 'audio_start_sec' | 'audio_end_sec'>
+  >;
   characterSections?: ReadingSectionRecord[];
   savedDurationSeconds?: number;
   savedWpm?: number;
@@ -103,6 +109,7 @@ export const ReadingChapterStoryPanel: React.FC<
 > = ({
   section,
   bookAudioUrl = null,
+  allBookSections,
   characterSections = [],
   savedDurationSeconds = 0,
   savedWpm = 0,
@@ -165,23 +172,56 @@ export const ReadingChapterStoryPanel: React.FC<
 
   // Audio player state (Teacher-provided MP3 only)
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const resolvedAudioUrl = useMemo(
-    () => resolveAudioUrl(section.audio_url || bookAudioUrl),
-    [section.audio_url, bookAudioUrl]
+  const effectiveAudio = useMemo(
+    () => resolveEffectiveSectionAudio(section, bookAudioUrl, allBookSections),
+    [section, bookAudioUrl, allBookSections]
   );
-  const segStartSec = Math.max(0, Number(section.audio_start_sec ?? 0) || 0);
-  const segEndSec =
-    section.audio_end_sec !== null &&
-    section.audio_end_sec !== undefined &&
-    Number(section.audio_end_sec) > segStartSec
-      ? Number(section.audio_end_sec)
-      : null;
+  const resolvedAudioUrl = useMemo(
+    () => (effectiveAudio ? resolveAudioUrl(effectiveAudio.url) : null),
+    [effectiveAudio]
+  );
+  const segStartSec = effectiveAudio?.startSec ?? 0;
+  const segEndSec = effectiveAudio?.endSec ?? null;
+  const audioPosStorageKey = `toeic_reading_audio_pos:${section.book_id}:${section.id}`;
+  const lastAudioSaveMsRef = useRef<number>(0);
 
   const [audioPlaying, setAudioPlaying] = useState(false);
+  const [audioFinished, setAudioFinished] = useState(false);
   const [audioCurrentSec, setAudioCurrentSec] = useState(segStartSec);
   const [audioFileDurationSec, setAudioFileDurationSec] = useState(0);
   const [audioRate, setAudioRate] = useState<number>(1);
   const [audioError, setAudioError] = useState<string>('');
+
+  const persistAudioPos = (sec: number) => {
+    try {
+      window.localStorage.setItem(audioPosStorageKey, String(Math.floor(sec)));
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  const clearSavedAudioPos = () => {
+    try {
+      window.localStorage.removeItem(audioPosStorageKey);
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  const readSavedAudioPos = (maxEnd: number): number | null => {
+    try {
+      const raw = window.localStorage.getItem(audioPosStorageKey);
+      if (!raw) return null;
+      const num = Number(raw);
+      if (!Number.isFinite(num)) return null;
+      if (num > segStartSec + 2 && (maxEnd <= segStartSec || num < maxEnd - 2)) {
+        return num;
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  };
 
   // Sync timer & popover reset whenever section changes
   useEffect(() => {
@@ -198,12 +238,15 @@ export const ReadingChapterStoryPanel: React.FC<
       setActiveHighlightIdx(null);
       setHighlightMissNotice(null);
       setAudioPlaying(false);
-      setAudioCurrentSec(segStartSec);
+      setAudioFinished(false);
+      const savedPos = readSavedAudioPos(segEndSec ?? 0);
+      const initSec = savedPos ?? segStartSec;
+      setAudioCurrentSec(initSec);
       setAudioError('');
       if (audioRef.current) {
         audioRef.current.pause();
         try {
-          audioRef.current.currentTime = segStartSec;
+          audioRef.current.currentTime = initSec;
         } catch {
           // wait for metadata
         }
@@ -213,7 +256,7 @@ export const ReadingChapterStoryPanel: React.FC<
       setFinalizedDuration(Math.max(0, savedDurationSeconds));
       setElapsed(Math.max(0, savedDurationSeconds));
     }
-  }, [section.id, savedDurationSeconds, savedWpm, finalizedWpm, running, segStartSec]);
+  }, [section.id, savedDurationSeconds, savedWpm, finalizedWpm, running, segStartSec, segEndSec]);
 
   // Expand story automatically when student triggers evidence highlighting
   useEffect(() => {
@@ -322,15 +365,19 @@ export const ReadingChapterStoryPanel: React.FC<
     if (audioPlaying) {
       el.pause();
       setAudioPlaying(false);
+      persistAudioPos(el.currentTime);
       return;
     }
     try {
       if (
+        audioFinished ||
         el.currentTime < segStartSec ||
         (effectiveSegmentEnd > segStartSec && el.currentTime >= effectiveSegmentEnd - 0.3)
       ) {
         el.currentTime = segStartSec;
+        setAudioCurrentSec(segStartSec);
       }
+      setAudioFinished(false);
       el.playbackRate = audioRate;
       await el.play();
       setAudioPlaying(true);
@@ -346,6 +393,28 @@ export const ReadingChapterStoryPanel: React.FC<
     const next = Math.max(segStartSec, el.currentTime - 5);
     el.currentTime = next;
     setAudioCurrentSec(next);
+    setAudioFinished(false);
+    persistAudioPos(next);
+  };
+
+  const forwardAudio5s = () => {
+    const el = audioRef.current;
+    if (!el) return;
+    const maxBound =
+      effectiveSegmentEnd > segStartSec
+        ? effectiveSegmentEnd
+        : Number.MAX_SAFE_INTEGER;
+    const next = Math.min(maxBound, Math.max(segStartSec, el.currentTime + 5));
+    el.currentTime = next;
+    setAudioCurrentSec(next);
+    if (effectiveSegmentEnd > segStartSec && next >= effectiveSegmentEnd - 0.2) {
+      el.pause();
+      setAudioPlaying(false);
+      setAudioFinished(true);
+      clearSavedAudioPos();
+    } else {
+      persistAudioPos(next);
+    }
   };
 
   const changeAudioRate = (nextRate: number) => {
@@ -812,25 +881,39 @@ export const ReadingChapterStoryPanel: React.FC<
             preload="metadata"
             onLoadedMetadata={(e) => {
               const el = e.currentTarget;
-              if (Number.isFinite(el.duration)) {
-                setAudioFileDurationSec(el.duration);
+              const fileDur = Number.isFinite(el.duration) ? el.duration : 0;
+              if (fileDur > 0) {
+                setAudioFileDurationSec(fileDur);
               }
-              if (segStartSec > 0 && el.currentTime < segStartSec) {
-                el.currentTime = segStartSec;
-                setAudioCurrentSec(segStartSec);
+              const saved = readSavedAudioPos(segEndSec ?? fileDur);
+              const startTarget = saved ?? segStartSec;
+              if (startTarget > 0 && Math.abs(el.currentTime - startTarget) > 0.5) {
+                el.currentTime = startTarget;
+                setAudioCurrentSec(startTarget);
               }
             }}
             onTimeUpdate={(e) => {
               const el = e.currentTarget;
               setAudioCurrentSec(el.currentTime);
+              const now = Date.now();
+              if (now - lastAudioSaveMsRef.current >= 2000) {
+                lastAudioSaveMsRef.current = now;
+                persistAudioPos(el.currentTime);
+              }
               if (segEndSec !== null && el.currentTime >= segEndSec) {
                 el.pause();
                 el.currentTime = segEndSec;
                 setAudioCurrentSec(segEndSec);
                 setAudioPlaying(false);
+                setAudioFinished(true);
+                clearSavedAudioPos();
               }
             }}
-            onEnded={() => setAudioPlaying(false)}
+            onEnded={() => {
+              setAudioPlaying(false);
+              setAudioFinished(true);
+              clearSavedAudioPos();
+            }}
             onError={() => {
               setAudioError('Không tải được file MP3 từ đường dẫn đã cài.');
               setAudioPlaying(false);
@@ -847,6 +930,11 @@ export const ReadingChapterStoryPanel: React.FC<
                 <Pause className="w-3.5 h-3.5" />
                 <span>Tạm dừng</span>
               </>
+            ) : audioFinished ? (
+              <>
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Nghe lại chương này</span>
+              </>
             ) : (
               <>
                 <Volume2 className="w-3.5 h-3.5" />
@@ -862,6 +950,14 @@ export const ReadingChapterStoryPanel: React.FC<
             title="Tua lùi 5 giây"
           >
             -5s
+          </button>
+          <button
+            type="button"
+            onClick={forwardAudio5s}
+            className="px-2 py-1 rounded-lg bg-white border border-indigo-200 hover:bg-indigo-100 text-[11px] font-bold text-indigo-800 shrink-0"
+            title="Tua tiến 5 giây"
+          >
+            +5s
           </button>
 
           <div className="flex items-center gap-2 flex-1 min-w-[140px]">

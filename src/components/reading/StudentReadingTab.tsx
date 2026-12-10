@@ -13,6 +13,7 @@ import {
   Eye,
   EyeOff,
   Gauge,
+  Headphones,
   Highlighter,
   Lock,
   MessageSquareQuote,
@@ -72,6 +73,7 @@ import {
   computeAverageReadingWpm,
   stripMarkdownForEvidenceMatching,
 } from '../../utils/readingWpmHelper';
+import { resolveEffectiveSectionAudio } from '../../utils/readingAudioSegmenter';
 
 const ReadingBookInsightsModal = React.lazy(() =>
   import('./ReadingBookInsightsModal').then((m) => ({
@@ -1093,6 +1095,13 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                 const sub = submissionBySecId.get(sec.id);
                 const active = sec.id === activeSectionId;
                 const locked = !sec.is_unlocked;
+                const secHasAudio = Boolean(
+                  resolveEffectiveSectionAudio(
+                    sec,
+                    bookDetail.book.audio_url,
+                    bookDetail.sections
+                  )
+                );
 
                 return (
                   <button
@@ -1137,6 +1146,15 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                       />
                     )}
                     <span className="max-w-[180px] truncate">{sec.title}</span>
+
+                    {secHasAudio && !locked ? (
+                      <Headphones
+                        className={`w-3.5 h-3.5 shrink-0 ${
+                          active ? 'text-indigo-200' : 'text-indigo-500'
+                        }`}
+                        aria-label="Chương có Audio"
+                      />
+                    ) : null}
 
                     {sub?.reading_wpm && sub.reading_wpm > 0 ? (
                       <span
@@ -1338,11 +1356,18 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
             );
 
             const storyPanelNode = hasStoryPanel ||
-              Boolean(activeSection.audio_url || bookDetail.book.audio_url) ? (
+              Boolean(
+                resolveEffectiveSectionAudio(
+                  activeSection,
+                  bookDetail.book.audio_url,
+                  bookDetail.sections
+                )
+              ) ? (
               <div ref={storyContainerRef}>
               <ReadingChapterStoryPanel
                 section={activeSection}
                 bookAudioUrl={bookDetail.book.audio_url}
+                allBookSections={bookDetail.sections}
                 characterSections={characterSections}
                 layoutMode={
                   isSplitLayout && splitLayoutChoice !== 'story_full' ? 'split' : 'full'
