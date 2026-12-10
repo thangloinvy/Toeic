@@ -1,0 +1,846 @@
+import type {
+  ReadingActivityRecord,
+  ReadingSectionRecord,
+} from '../types/reading';
+import { extractBase64ImagesFromMarkdown } from './readingBase64MediaOptimizer';
+import {
+  matchParsedAnswerKeysToBook,
+  parseReadingBulkAnswerKey,
+  remapParsedAnswerKeyForActivity,
+} from './readingBulkAnswerKeyParser';
+import type {
+  ParsedReadingSectionDraft,
+  SectionPedagogicalIntent,
+} from './readingBulkParser';
+import type { MinerUImageAsset } from './readingMinerUImporter';
+
+export interface SmartOrganizeOptions {
+  skipMetadata: boolean;
+  autoReorderBackActivities: boolean;
+  trimExercisesFromStory: boolean;
+}
+
+export interface SmartOrganizeSummary {
+  totalSections: number;
+  storyCount: number;
+  exerciseCount: number;
+  readOnlyCount: number;
+  skippedMetadataCount: number;
+  reorderedOrPairedCount: number;
+  trimmedStoryCount: number;
+}
+
+function normalizePathSafe(raw: string): string {
+  const cleaned = String(raw ?? '')
+    .trim()
+    .replace(/\\/g, '/')
+    .replace(/^\.\/+/, '')
+    .replace(/^\/+/, '')
+    .replace(/[#?].*$/, '');
+  try {
+    return decodeURIComponent(cleaned).toLowerCase();
+  } catch {
+    return cleaned.toLowerCase();
+  }
+}
+
+function countPlainWords(markdown: string): number {
+  const cleaned = String(markdown ?? '')
+    .replace(/!\[[^\]]*\]\([^)]+\)/g, ' ')
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/<(?:sup|sub)\b[^>]*>[\s\S]*?<\/(?:sup|sub)>/gi, '')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/[*_`~>|\\-]+/g, ' ')
+    .trim();
+  if (!cleaned) return 0;
+  return cleaned
+    .split(/\s+/)
+    .filter((w) => /[a-zA-Z0-9\u00C0-\u024F\u1E00-\u1EFF]/.test(w)).length;
+}
+
+function normalizeTitle(title: string): string {
+  return String(title ?? '')
+    .replace(/<[^>]+>/g, '')
+    .replace(/\*\*/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function classifySectionPedagogicalIntent(
+  sec: Pick<
+    ParsedReadingSectionDraft,
+    'title' | 'category' | 'sectionRole' | 'content_markdown' | 'activities'
+  >
+): SectionPedagogicalIntent {
+  const title = normalizeTitle(sec.title);
+  const low = title.toLowerCase();
+
+  if (
+    sec.sectionRole === 'front_matter' ||
+    sec.sectionRole === 'back_matter' ||
+    /^(?:thông tin (?:đầu|cuối) sách|copyright|contents|table of contents|credits|in this (?:reader|book)|about this book|audio tracks?|publisher)\b/i.test(
+      low
+    )
+  ) {
+    return 'metadata_skip';
+  }
+
+  if (
+    sec.sectionRole === 'intro' ||
+    sec.sectionRole === 'grammar' ||
+    /^(?:book\s*brief|about\s+the\s+author|people\s+in\s+the\s+story|main\s+characters|characters|character\s+list|map|timeline|syllabus|grammar\s+and\s+structures)\b/i.test(
+      low
+    ) ||
+    (/(?:book\s*brief|about\s+the\s+author|people\s+in\s+the\s+story)\s*$/i.test(
+      low
+    ) &&
+      low.length <= 90)
+  ) {
+    return 'read_only_reference';
+  }
+
+  if (
+    (sec.sectionRole === 'vocabulary' ||
+      /^(?:glossary|word\s*list|key\s+vocabulary)\b/i.test(low)) &&
+    !/\b(?:exercises?|activities|practice)\b/i.test(low) &&
+    sec.activities.length === 0
+  ) {
+    // Glossary with only definitions (no numbered exercise rubrics) is read-only
+    const md = sec.content_markdown ?? '';
+    const hasInteractivePrompt =
+      /(?:^|\n)\s*(?:\*\*|#{1,4}\s*)?(?:1\s+[A-Z]|Complete|Choose|Match|Circle|Tick)/m.test(
+        md
+      );
+    if (!hasInteractivePrompt) {
+      return 'read_only_reference';
+    }
+  }
+
+  if (
+    sec.sectionRole === 'activity' ||
+    /^(?:before\s+(?:you\s+)?read(?:ing)?|think\s+ahead|beyond\s+the\s+story|pre-?reading|while[\s-]+reading|after[\s-]+reading|activities|exercises?|chapter\s*\d*\s*check|test(?:\s+yourself)?|exit\s+test|final\s+test|review\s+test|projects?|discussion|focus\s+on\s+(?:vocabulary|language)|comprehension|quiz)\b/i.test(
+      low
+    ) ||
+    /\b(?:chapter|part|unit)\s+\d+\s*(?:check|activities|exercises|quiz)\b/i.test(
+      low
+    ) ||
+    /\b(?:activities|exercises)\s+(?:for|on)\s+(?:chapter|chapters|part)\b/i.test(
+      low
+    )
+  ) {
+    return 'exercise_block';
+  }
+
+  if (
+    sec.sectionRole === 'story' ||
+    sec.sectionRole === 'dossier' ||
+    /^(?:chapter|part|unit|lesson|story|section)\s+(?:\d+|[ivxlcdm]+\b|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b/i.test(
+      low
+    ) ||
+    /^(?:prologue|epilogue|focus\s+on\b|dossier\b)/i.test(low)
+  ) {
+    return 'story_chapter';
+  }
+
+  const proseWords = countPlainWords(sec.content_markdown ?? '');
+  if (proseWords < 55 && sec.activities.length > 0) {
+    return 'exercise_block';
+  }
+  return 'story_chapter';
+}
+
+const INLINE_EXERCISE_HEADING_RE =
+  /^(?:#{1,4}\s+|\*\*\s*)(?:Chapter\s*\d*\s*Check|Activities|Exercises?|Reading\s+Comprehension|Comprehension|After[\s-]+Reading(?:\s+Activities)?|While[\s-]+Reading(?:\s+Activities)?|Focus\s+on\s+(?:Vocabulary|Language)|Vocabulary\s+Check|Grammar\s+Check)\b[^\n]*$/im;
+
+export function detectSectionHasExercises(
+  sec: Pick<
+    ParsedReadingSectionDraft,
+    'title' | 'activities' | 'content_markdown' | 'aiSourceMarkdown'
+  >,
+  intent: SectionPedagogicalIntent
+): boolean {
+  if (intent === 'metadata_skip' || intent === 'read_only_reference') {
+    return false;
+  }
+  if (intent === 'exercise_block') return true;
+  if (sec.activities.length > 0 || Boolean(sec.aiSourceMarkdown?.trim())) {
+    return true;
+  }
+  const md = sec.content_markdown ?? '';
+  if (INLINE_EXERCISE_HEADING_RE.test(md)) return true;
+  if (/(?:^|\n)\s*\*\*?\s*\d+\s+[A-Z][^?\n]*\?\s*(?:\*\*?)?(?:\n|$)/m.test(md)) {
+    return true;
+  }
+  return false;
+}
+
+const NUMBER_WORDS: Record<string, number> = {
+  one: 1,
+  two: 2,
+  three: 3,
+  four: 4,
+  five: 5,
+  six: 6,
+  seven: 7,
+  eight: 8,
+  nine: 9,
+  ten: 10,
+  eleven: 11,
+  twelve: 12,
+};
+
+const ROMAN_VALUES: Record<string, number> = {
+  i: 1,
+  ii: 2,
+  iii: 3,
+  iv: 4,
+  v: 5,
+  vi: 6,
+  vii: 7,
+  viii: 8,
+  ix: 9,
+  x: 10,
+  xi: 11,
+  xii: 12,
+};
+
+function parseChapterNumberToken(raw: string): number | null {
+  const low = raw.trim().toLowerCase();
+  if (/^\d+$/.test(low)) return Number(low);
+  if (NUMBER_WORDS[low] !== undefined) return NUMBER_WORDS[low];
+  if (ROMAN_VALUES[low] !== undefined) return ROMAN_VALUES[low];
+  return null;
+}
+
+export function extractReferencedChapterNumbers(title: string): number[] {
+  const clean = normalizeTitle(title);
+  const nums = new Set<number>();
+
+  // Range: "Chapters 1-2", "Chapters 1–3", "Chapters 3 and 4", "Chapters 1 & 2", "While Reading: Chapters 1 and 2"
+  const rangeRe =
+    /\b(?:chapters?|parts?|units?)\s+(\d+)(?:\s*(?:[-–—,]|and|&)\s*(\d+))+/gi;
+  let rm: RegExpExecArray | null;
+  while ((rm = rangeRe.exec(clean)) !== null) {
+    const seg = rm[0];
+    const sepDash = seg.match(/(\d+)\s*[-–—]\s*(\d+)/);
+    if (sepDash) {
+      const a = Number(sepDash[1]);
+      const b = Number(sepDash[2]);
+      if (a > 0 && b >= a && b - a <= 20) {
+        for (let k = a; k <= b; k++) nums.add(k);
+        continue;
+      }
+    }
+    for (const d of seg.matchAll(/\d+/g)) {
+      const v = Number(d[0]);
+      if (v > 0) nums.add(v);
+    }
+  }
+
+  // Single chapter number / word / roman
+  const singleRe =
+    /\b(?:chapter|part|unit)\s+(\d+|[ivxlcdm]+\b|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b/gi;
+  let sm: RegExpExecArray | null;
+  while ((sm = singleRe.exec(clean)) !== null) {
+    const val = parseChapterNumberToken(sm[1]);
+    if (val !== null && val > 0) nums.add(val);
+  }
+
+  return Array.from(nums).sort((a, b) => a - b);
+}
+
+/**
+ * Tách khối Answer Key ở cuối file Markdown (nếu nằm chung với truyện)
+ * để KHÔNG nhập thành chương cho học sinh xem, mà dùng tự khớp đáp án.
+ */
+export function extractTrailingAnswerKeyFromMarkdown(markdown: string): {
+  contentMarkdown: string;
+  answerKeyMarkdown: string | null;
+} {
+  const raw = String(markdown ?? '');
+  if (!raw.trim()) return { contentMarkdown: raw, answerKeyMarkdown: null };
+
+  const lines = raw.replace(/\r\n/g, '\n').split('\n');
+  const minStartLine = Math.floor(lines.length * 0.35);
+
+  for (let i = minStartLine; i < lines.length; i++) {
+    const line = lines[i].trim();
+    if (
+      /^#{1,2}\s+(?:Answer\s+Keys?|Key(?:\s+to\s+(?:the\s+)?(?:Exercises|Activities|Questions))?|Answers(?:\s+to\s+the\s+Activities)?)\s*:?\s*$/i.test(
+        line
+      )
+    ) {
+      const rest = lines.slice(i).join('\n').trim();
+      if (countPlainWords(rest) >= 8) {
+        return {
+          contentMarkdown: lines.slice(0, i).join('\n').trim(),
+          answerKeyMarkdown: rest,
+        };
+      }
+    }
+  }
+
+  return { contentMarkdown: raw, answerKeyMarkdown: null };
+}
+
+/**
+ * Cắt phần bài tập dính liền ở cuối một chương truyện (cột Trái chỉ giữ truyện, tranh và footnote).
+ * Lưu lại toàn văn gốc và đoạn bài tập đã cắt để phục vụ AI extract + khôi phục tức thì.
+ */
+export function stripInlineExercisesFromStoryMarkdown(markdown: string): {
+  cleanedStoryMarkdown: string;
+  strippedExerciseMarkdown: string | null;
+  wasTrimmed: boolean;
+} {
+  const raw = String(markdown ?? '').replace(/\r\n/g, '\n');
+  if (!raw.trim()) {
+    return {
+      cleanedStoryMarkdown: raw,
+      strippedExerciseMarkdown: null,
+      wasTrimmed: false,
+    };
+  }
+
+  const lines = raw.split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const trimmed = lines[i].trim();
+    if (!trimmed) continue;
+
+    const isInlineHeading =
+      /^(?:#{1,4}\s+|\*\*\s*)(?:Chapter\s*\d*\s*Check|Activities|Exercises?|Reading\s+Comprehension|Comprehension|While[\s-]+Reading(?:\s+Activities)?|After[\s-]+Reading(?:\s+Activities)?|Focus\s+on\s+(?:Vocabulary|Language)|Vocabulary\s+Practice|Grammar\s+Practice)\b/i.test(
+        trimmed
+      );
+    if (!isInlineHeading) continue;
+
+    const beforeText = lines.slice(0, i).join('\n').trim();
+    const afterText = lines.slice(i).join('\n').trim();
+    if (countPlainWords(beforeText) >= 40 && countPlainWords(afterText) >= 8) {
+      return {
+        cleanedStoryMarkdown: beforeText,
+        strippedExerciseMarkdown: afterText,
+        wasTrimmed: true,
+      };
+    }
+  }
+
+  return {
+    cleanedStoryMarkdown: raw,
+    strippedExerciseMarkdown: null,
+    wasTrimmed: false,
+  };
+}
+
+function isBeforeReadingTitle(title: string): boolean {
+  return /^(?:before\s+(?:you\s+)?read(?:ing)?|think\s+ahead|beyond\s+the\s+story|pre-?reading)\b/i.test(
+    normalizeTitle(title)
+  );
+}
+
+function isGlossaryTitle(title: string): boolean {
+  return /^(?:glossary|word\s*list|key\s+vocabulary)\b/i.test(
+    normalizeTitle(title)
+  );
+}
+
+function isProjectOrExitTitle(title: string): boolean {
+  return /^(?:projects?|exit\s+test|final\s+test|review\s+test)\b/i.test(
+    normalizeTitle(title)
+  );
+}
+
+export function organizeReadingBookSectionsSmart(
+  inputSections: ParsedReadingSectionDraft[],
+  options: SmartOrganizeOptions
+): {
+  sections: ParsedReadingSectionDraft[];
+  summary: SmartOrganizeSummary;
+} {
+  // Deep clone sections safely and normalize base content to originalContentMarkdown if present
+  const working: ParsedReadingSectionDraft[] = inputSections.map((sec) => {
+    const fullOriginal = sec.originalContentMarkdown ?? sec.content_markdown ?? null;
+    const intent = classifySectionPedagogicalIntent({
+      ...sec,
+      content_markdown: fullOriginal,
+    });
+    const excluded = options.skipMetadata && intent === 'metadata_skip';
+    return {
+      ...sec,
+      content_markdown: fullOriginal,
+      originalContentMarkdown: fullOriginal,
+      word_count: fullOriginal ? countPlainWords(fullOriginal) : sec.word_count ?? 0,
+      sectionIntent: intent,
+      excludedFromImport: excluded,
+      reorderedNote: undefined,
+      aiSourceMarkdown: sec.aiSourceMarkdown ?? null,
+    };
+  });
+
+  let finalList: ParsedReadingSectionDraft[] = working;
+  let reorderedOrPairedCount = 0;
+
+  if (options.autoReorderBackActivities) {
+    // Identify story chapters and their numbers
+    const storyByChapterNum = new Map<number, ParsedReadingSectionDraft>();
+    const storyIndices: number[] = [];
+    working.forEach((sec, idx) => {
+      if (sec.sectionIntent === 'story_chapter') {
+        storyIndices.push(idx);
+        const chNums = extractReferencedChapterNumbers(sec.title);
+        if (chNums.length > 0 && !storyByChapterNum.has(chNums[0])) {
+          storyByChapterNum.set(chNums[0], sec);
+        }
+      }
+    });
+
+    const firstStoryIdx = storyIndices.length > 0 ? storyIndices[0] : -1;
+
+    const metaBucket: ParsedReadingSectionDraft[] = [];
+    const introBucket: ParsedReadingSectionDraft[] = [];
+    const beforeReadingBucket: ParsedReadingSectionDraft[] = [];
+    const storyChapters: ParsedReadingSectionDraft[] = [];
+    const afterChapterBlocks = new Map<number, ParsedReadingSectionDraft[]>();
+    const dossierBucket: ParsedReadingSectionDraft[] = [];
+    const afterReadingBucket: ParsedReadingSectionDraft[] = [];
+    const projectBucket: ParsedReadingSectionDraft[] = [];
+    const glossaryBucket: ParsedReadingSectionDraft[] = [];
+
+    for (let idx = 0; idx < working.length; idx++) {
+      const sec = working[idx];
+      if (sec.sectionIntent === 'metadata_skip') {
+        metaBucket.push(sec);
+        continue;
+      }
+      if (sec.sectionIntent === 'read_only_reference') {
+        if (isGlossaryTitle(sec.title)) {
+          glossaryBucket.push(sec);
+        } else {
+          introBucket.push(sec);
+        }
+        continue;
+      }
+
+      if (sec.sectionIntent === 'story_chapter') {
+        if (sec.sectionRole === 'dossier' || /^(?:focus\s+on|dossier)\b/i.test(normalizeTitle(sec.title))) {
+          dossierBucket.push(sec);
+        } else {
+          storyChapters.push(sec);
+        }
+        continue;
+      }
+
+      // exercise_block
+      if (isBeforeReadingTitle(sec.title)) {
+        if (firstStoryIdx >= 0 && idx > firstStoryIdx) {
+          sec.reorderedNote = '🔀 Đã đưa từ cuối sách → đầu sách (Trước khi đọc)';
+          reorderedOrPairedCount += 1;
+        }
+        beforeReadingBucket.push(sec);
+        continue;
+      }
+
+      const refChs = extractReferencedChapterNumbers(sec.title);
+      if (refChs.length === 1 && storyByChapterNum.has(refChs[0])) {
+        // 1-1 match (e.g. Chapter 2 Check -> merge straight into Chapter 2's Right column!)
+        const targetStory = storyByChapterNum.get(refChs[0])!;
+        const extraAiText = sec.content_markdown?.trim();
+        targetStory.activities = [
+          ...targetStory.activities,
+          ...sec.activities.map((a, aIdx) => ({
+            ...a,
+            sort_order: targetStory.activities.length + aIdx + 1,
+          })),
+        ];
+        if (extraAiText) {
+          targetStory.aiSourceMarkdown = [
+            targetStory.aiSourceMarkdown || targetStory.content_markdown,
+            `## ${sec.title}\n\n${extraAiText}`,
+          ]
+            .filter(Boolean)
+            .join('\n\n');
+        }
+        targetStory.hasExercises = true;
+        targetStory.reorderedNote = `🔀 Đã ghép "${sec.title}" vào cột Phải chương này`;
+        reorderedOrPairedCount += 1;
+        continue;
+      }
+
+      if (refChs.length >= 2) {
+        const anchorCh = refChs[refChs.length - 1];
+        if (storyByChapterNum.has(anchorCh)) {
+          sec.reorderedNote = `🔀 Đã dời từ cuối sách → ngay sau Chapter ${anchorCh}`;
+          reorderedOrPairedCount += 1;
+          const list = afterChapterBlocks.get(anchorCh) ?? [];
+          list.push(sec);
+          afterChapterBlocks.set(anchorCh, list);
+          continue;
+        }
+      }
+
+      if (isProjectOrExitTitle(sec.title)) {
+        projectBucket.push(sec);
+      } else {
+        afterReadingBucket.push(sec);
+      }
+    }
+
+    const interleavedStories: ParsedReadingSectionDraft[] = [];
+    for (const ch of storyChapters) {
+      interleavedStories.push(ch);
+      const chNums = extractReferencedChapterNumbers(ch.title);
+      if (chNums.length > 0) {
+        const pairedAfter = afterChapterBlocks.get(chNums[0]) ?? [];
+        interleavedStories.push(...pairedAfter);
+        afterChapterBlocks.delete(chNums[0]);
+      }
+    }
+
+    // Any remaining chapter-keyed blocks whose chapter wasn't encountered
+    for (const leftover of afterChapterBlocks.values()) {
+      afterReadingBucket.push(...leftover);
+    }
+
+    finalList = [
+      ...metaBucket,
+      ...introBucket,
+      ...beforeReadingBucket,
+      ...interleavedStories,
+      ...dossierBucket,
+      ...afterReadingBucket,
+      ...projectBucket,
+      ...glossaryBucket,
+    ];
+  }
+
+  let trimmedStoryCount = 0;
+  let storyCount = 0;
+  let exerciseCount = 0;
+  let readOnlyCount = 0;
+  let skippedMetadataCount = 0;
+
+  const finalized = finalList.map((sec, idx) => {
+    const intent = sec.sectionIntent ?? classifySectionPedagogicalIntent(sec);
+    let nextContent = sec.originalContentMarkdown ?? sec.content_markdown ?? null;
+    let nextWordCount = nextContent ? countPlainWords(nextContent) : sec.word_count ?? 0;
+    let nextAiSource = sec.aiSourceMarkdown ?? null;
+
+    if (
+      options.trimExercisesFromStory &&
+      intent === 'story_chapter' &&
+      nextContent
+    ) {
+      const trimmed = stripInlineExercisesFromStoryMarkdown(nextContent);
+      if (trimmed.wasTrimmed && trimmed.strippedExerciseMarkdown) {
+        nextAiSource = [trimmed.strippedExerciseMarkdown, nextAiSource]
+          .filter(Boolean)
+          .join('\n\n');
+        nextContent = trimmed.cleanedStoryMarkdown;
+        nextWordCount = countPlainWords(nextContent);
+        trimmedStoryCount += 1;
+      }
+    }
+
+    const hasExercises = detectSectionHasExercises(
+      {
+        ...sec,
+        content_markdown: sec.originalContentMarkdown ?? nextContent,
+        aiSourceMarkdown: nextAiSource,
+      },
+      intent
+    );
+
+    if (sec.excludedFromImport) skippedMetadataCount += 1;
+    else if (intent === 'read_only_reference') readOnlyCount += 1;
+    else if (intent === 'story_chapter') storyCount += 1;
+    else if (intent === 'exercise_block') exerciseCount += 1;
+
+    return {
+      ...sec,
+      sort_order: idx + 1,
+      sectionIntent: intent,
+      hasExercises,
+      content_markdown: nextContent,
+      word_count: nextWordCount,
+      aiSourceMarkdown: nextAiSource,
+    };
+  });
+
+  return {
+    sections: finalized,
+    summary: {
+      totalSections: finalized.length,
+      storyCount,
+      exerciseCount,
+      readOnlyCount,
+      skippedMetadataCount,
+      reorderedOrPairedCount,
+      trimmedStoryCount,
+    },
+  };
+}
+
+/**
+ * Tự động áp dụng chuỗi Markdown Answer Key (phát hiện từ file thứ 2 hoặc cuối file .md trong ZIP)
+ * trực tiếp vào các hoạt động vừa tách trong bảng Xem trước.
+ */
+export function applyAnswerKeyMarkdownToDraftSections(
+  sections: ParsedReadingSectionDraft[],
+  answerKeyMarkdown: string
+): {
+  sections: ParsedReadingSectionDraft[];
+  appliedCount: number;
+  totalBlocks: number;
+} {
+  const cleanKey = String(answerKeyMarkdown ?? '').trim();
+  if (!cleanKey || sections.length === 0) {
+    return { sections, appliedCount: 0, totalBlocks: 0 };
+  }
+
+  const parsed = parseReadingBulkAnswerKey(cleanKey);
+  if (parsed.blocks.length === 0) {
+    return { sections, appliedCount: 0, totalBlocks: 0 };
+  }
+
+  const epSections: ReadingSectionRecord[] = sections.map((s) => ({
+    id: s.tempId,
+    book_id: 'draft-book',
+    category: s.category,
+    title: s.title,
+    sort_order: s.sort_order,
+    is_unlocked: s.is_unlocked,
+    content_markdown: s.content_markdown ?? null,
+    word_count: s.word_count ?? 0,
+  }));
+
+  const epActivities: ReadingActivityRecord[] = [];
+  for (const s of sections) {
+    for (const a of s.activities) {
+      epActivities.push({
+        id: a.tempId,
+        section_id: s.tempId,
+        sort_order: a.sort_order,
+        title: a.title,
+        instruction: a.instruction,
+        activity_type: a.activity_type,
+        grading_mode: a.grading_mode,
+        payload: a.payload,
+        answer_key: a.answer_key,
+        item_explanations: a.item_explanations,
+      });
+    }
+  }
+
+  if (epActivities.length === 0) {
+    return { sections, appliedCount: 0, totalBlocks: parsed.blocks.length };
+  }
+
+  const matches = matchParsedAnswerKeysToBook(
+    parsed.blocks,
+    epSections,
+    epActivities
+  );
+
+  const patchByActId = new Map<
+    string,
+    {
+      answer_key: ReadingActivityRecord['answer_key'];
+      grading_mode: ReadingActivityRecord['grading_mode'];
+      item_explanations: Record<string, string>;
+    }
+  >();
+
+  for (const m of matches) {
+    if (m.action === 'skip' || !m.matchedActivity) continue;
+    const targetAct = m.matchedActivity;
+    const remapped = remapParsedAnswerKeyForActivity(
+      m.block,
+      targetAct,
+      m.effectiveGradingMode
+    );
+    patchByActId.set(targetAct.id, {
+      answer_key: remapped.mappedAnswerKey,
+      grading_mode: m.effectiveGradingMode,
+      item_explanations: {
+        ...(targetAct.item_explanations ?? {}),
+        ...(remapped.itemExplanations ?? m.block.itemExplanations),
+      },
+    });
+  }
+
+  if (patchByActId.size === 0) {
+    return { sections, appliedCount: 0, totalBlocks: parsed.blocks.length };
+  }
+
+  const nextSections = sections.map((sec) => ({
+    ...sec,
+    activities: sec.activities.map((act) => {
+      const patch = patchByActId.get(act.tempId);
+      if (!patch) return act;
+      return {
+        ...act,
+        answer_key: patch.answer_key,
+        grading_mode: patch.grading_mode,
+        item_explanations: patch.item_explanations,
+        warnings: act.warnings.filter(
+          (w) => !/chưa có đáp án|AI gợi ý/i.test(w)
+        ),
+      };
+    }),
+  }));
+
+  return {
+    sections: nextSections,
+    appliedCount: patchByActId.size,
+    totalBlocks: parsed.blocks.length,
+  };
+}
+
+export function annotateZipImagesAndDetectCover(
+  sections: ParsedReadingSectionDraft[],
+  images: MinerUImageAsset[]
+): {
+  images: MinerUImageAsset[];
+  suggestedCoverImageId: string | null;
+  missingImageRefs: string[];
+} {
+  if (images.length === 0 && sections.length === 0) {
+    return { images, suggestedCoverImageId: null, missingImageRefs: [] };
+  }
+
+  // Collect every markdown image reference & which section uses it
+  const refUsageByNorm = new Map<
+    string,
+    { sectionTitle: string; isHighRes: boolean }
+  >();
+  const refUsageByBase = new Map<
+    string,
+    { sectionTitle: string; isHighRes: boolean }
+  >();
+  const allMdRefs: string[] = [];
+
+  for (const sec of sections) {
+    const md = sec.originalContentMarkdown ?? sec.content_markdown ?? '';
+    if (!md) continue;
+    const isHighRes =
+      sec.sectionIntent === 'metadata_skip' ||
+      sec.sectionIntent === 'read_only_reference' ||
+      sec.sectionRole === 'dossier';
+
+    const re = /!\[[^\]]*\]\(([^)]+)\)/g;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(md)) !== null) {
+      const rawUrl = m[1].trim().replace(/^<|>$/g, '');
+      if (/^https?:\/\//i.test(rawUrl)) continue;
+
+      if (/^data:image\//i.test(rawUrl)) {
+        const cleanData = rawUrl.replace(/\s+/g, '');
+        allMdRefs.push(cleanData);
+        if (!refUsageByNorm.has(cleanData)) {
+          refUsageByNorm.set(cleanData, {
+            sectionTitle: sec.title,
+            isHighRes,
+          });
+        }
+        continue;
+      }
+
+      const norm = normalizePathSafe(rawUrl);
+      const base = norm.split('/').pop() ?? norm;
+      allMdRefs.push(rawUrl);
+      if (norm && !refUsageByNorm.has(norm)) {
+        refUsageByNorm.set(norm, { sectionTitle: sec.title, isHighRes });
+      }
+      if (base && !refUsageByBase.has(base)) {
+        refUsageByBase.set(base, { sectionTitle: sec.title, isHighRes });
+      }
+    }
+  }
+
+  // Also check base64 tokens outside standard ![alt](...) if any
+  for (const sec of sections) {
+    const md = sec.originalContentMarkdown ?? sec.content_markdown ?? '';
+    for (const b64 of extractBase64ImagesFromMarkdown(md)) {
+      if (!refUsageByNorm.has(b64.dataUrl)) {
+        refUsageByNorm.set(b64.dataUrl, {
+          sectionTitle: sec.title,
+          isHighRes:
+            sec.sectionIntent === 'metadata_skip' ||
+            sec.sectionIntent === 'read_only_reference',
+        });
+      }
+    }
+  }
+
+  const knownAssetKeys = new Set<string>();
+  let suggestedCoverId: string | null = null;
+  let bestCoverScore = -1;
+
+  const annotated = images.map((img, idx) => {
+    const norm = img.isBase64Embedded
+      ? img.normalizedPath
+      : normalizePathSafe(img.rawPath);
+    const base = img.isBase64Embedded
+      ? img.normalizedPath
+      : norm.split('/').pop() ?? norm;
+    if (norm) knownAssetKeys.add(norm);
+    if (base) knownAssetKeys.add(base);
+
+    const hit = refUsageByNorm.get(norm) ?? refUsageByBase.get(base);
+    const isUnusedInMarkdown = !hit;
+
+    // Score potential cover: filename mentions cover/bia, portrait aspect ratio, appears early or in metadata_skip
+    let coverScore = 0;
+    const isPortrait =
+      typeof img.width === 'number' &&
+      typeof img.height === 'number' &&
+      img.height >= img.width * 1.15 &&
+      img.width >= 200;
+    if (/(?:cover|bia|front)/i.test(img.fileName)) coverScore += 50;
+    if (isPortrait) coverScore += 25;
+    if (hit && /thông tin|cover|intro|book brief/i.test(hit.sectionTitle)) {
+      coverScore += 20;
+    }
+    if (idx <= 2) coverScore += 10 - idx * 3;
+    if (coverScore > bestCoverScore && !img.autoExcludedReason && (isPortrait || /(?:cover|bia)/i.test(img.fileName))) {
+      bestCoverScore = coverScore;
+      suggestedCoverId = img.id;
+    }
+
+    const isSuggestedCover = img.id === suggestedCoverId;
+    const shouldAutoExclude =
+      Boolean(img.autoExcludedReason) || isUnusedInMarkdown;
+
+    return {
+      ...img,
+      usedInSectionTitle: hit?.sectionTitle,
+      isHighResTarget: Boolean(hit?.isHighRes || isSuggestedCover),
+      isUnusedInMarkdown,
+      isSuggestedCover,
+      excluded: img.autoExcludedReason ? true : shouldAutoExclude,
+      autoExcludedReason:
+        img.autoExcludedReason ??
+        (isUnusedInMarkdown ? 'Ảnh thừa (không được nhúng trong .md)' : undefined),
+    };
+  });
+
+  // Compute missing refs (referenced in .md but missing from ZIP/upload)
+  const missingSet = new Set<string>();
+  for (const rawRef of allMdRefs) {
+    if (/^data:image\//i.test(rawRef)) continue;
+    const norm = normalizePathSafe(rawRef);
+    const base = norm.split('/').pop() ?? norm;
+    if (!knownAssetKeys.has(norm) && !knownAssetKeys.has(base)) {
+      missingSet.add(rawRef);
+    }
+  }
+
+  return {
+    images: annotated.map((im) => ({
+      ...im,
+      isSuggestedCover: im.id === suggestedCoverId,
+      isHighResTarget: Boolean(im.isHighResTarget || im.id === suggestedCoverId),
+    })),
+    suggestedCoverImageId: suggestedCoverId,
+    missingImageRefs: Array.from(missingSet),
+  };
+}

@@ -4,6 +4,8 @@ import {
   ParsedReadingSectionDraft,
   parseReadingBulkInput,
 } from './readingBulkParser';
+import { extractBase64ImagesFromMarkdown } from './readingBase64MediaOptimizer';
+import { extractTrailingAnswerKeyFromMarkdown } from './readingZipSmartOrganizer';
 import { extractZipEntries } from './zipReader';
 
 export type { MinerUSectionRole };
@@ -33,6 +35,11 @@ export interface MinerUImageAsset {
   excluded: boolean;
   autoExcludedReason?: string;
   uploadedUrl?: string;
+  usedInSectionTitle?: string;
+  isHighResTarget?: boolean;
+  isUnusedInMarkdown?: boolean;
+  isBase64Embedded?: boolean;
+  isSuggestedCover?: boolean;
 }
 
 export interface MinerUChapterDraft {
@@ -73,13 +80,17 @@ function guessImageMime(fileName: string): string {
 }
 
 export function normalizeImageAssetPath(raw: string): string {
-  return String(raw ?? '')
+  const cleaned = String(raw ?? '')
     .trim()
     .replace(/\\/g, '/')
     .replace(/^\.\/+/, '')
     .replace(/^\/+/, '')
-    .replace(/[#?].*$/, '')
-    .toLowerCase();
+    .replace(/[#?].*$/, '');
+  try {
+    return decodeURIComponent(cleaned).toLowerCase();
+  } catch {
+    return cleaned.toLowerCase();
+  }
 }
 
 function getFileNameFromPath(raw: string): string {
@@ -241,8 +252,16 @@ export function rewriteMarkdownImageUrls(
   return String(markdown ?? '')
     .replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (full, alt: string, rawUrl: string) => {
       const cleanUrl = rawUrl.trim().replace(/^<|>$/g, '');
-      if (/^https?:\/\//i.test(cleanUrl) || /^data:image\//i.test(cleanUrl)) {
+      if (/^https?:\/\//i.test(cleanUrl)) {
         return full;
+      }
+      if (/^data:image\//i.test(cleanUrl)) {
+        const cleanDataKey = cleanUrl.replace(/\s+/g, '');
+        if (excludedNormalizedRefs.has(cleanDataKey)) {
+          return '';
+        }
+        const replacedDataUrl = urlByNormalizedRef[cleanDataKey];
+        return replacedDataUrl ? `![${alt}](${replacedDataUrl})` : full;
       }
       const norm = normalizeImageAssetPath(cleanUrl);
       const base = getFileNameFromPath(cleanUrl);
@@ -1300,11 +1319,77 @@ function finalizeMinerUChapters(
   };
 }
 
+async function extractEmbeddedBase64ImageAssets(
+  markdownText: string
+): Promise<MinerUImageAsset[]> {
+  const found = extractBase64ImagesFromMarkdown(markdownText);
+  if (found.length === 0) return [];
+
+  const seen = new Set<string>();
+  const assets: MinerUImageAsset[] = [];
+
+  for (let i = 0; i < found.length; i++) {
+    const item = found[i];
+    if (seen.has(item.dataUrl)) continue;
+    seen.add(item.dataUrl);
+
+    const mimeMatch = item.dataUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,/i);
+    const mimeType = mimeMatch?.[1]?.toLowerCase() ?? 'image/jpeg';
+    const ext = mimeType.includes('png')
+      ? 'png'
+      : mimeType.includes('webp')
+        ? 'webp'
+        : 'jpg';
+    const commaIdx = item.dataUrl.indexOf(',');
+    const b64 = commaIdx >= 0 ? item.dataUrl.slice(commaIdx + 1) : '';
+    let blob: Blob;
+    try {
+      const bin = atob(b64);
+      const arr = new Uint8Array(bin.length);
+      for (let k = 0; k < bin.length; k++) {
+        arr[k] = bin.charCodeAt(k);
+      }
+      blob = new Blob([arr], { type: mimeType });
+    } catch {
+      continue;
+    }
+
+    const fileName = `embedded-${String(assets.length + 1).padStart(2, '0')}.${ext}`;
+    const dims = await readImageDimensionsFromBlob(blob);
+    const autoExcludedReason = detectLikelyJunkImage({
+      fileName,
+      width: dims.width,
+      height: dims.height,
+      sizeBytes: blob.size,
+    });
+
+    assets.push({
+      id: `b64-img-${assets.length + 1}`,
+      rawPath: item.dataUrl,
+      normalizedPath: item.dataUrl,
+      fileName,
+      mimeType,
+      sizeBytes: blob.size,
+      width: dims.width,
+      height: dims.height,
+      blob,
+      previewUrl: dims.previewUrl ?? item.dataUrl,
+      excluded: Boolean(autoExcludedReason),
+      autoExcludedReason,
+      isBase64Embedded: true,
+    });
+  }
+
+  return assets;
+}
+
 /**
- * Đọc đầu vào từ MinerU (.zip chứa `.md` + `images/`, hoặc chọn file `.md` + ảnh / thư mục ảnh).
+ * Đọc đầu vào từ MinerU (.zip chứa `.md` + `images/` + tùy chọn file Answer Key, hoặc chọn file `.md` + ảnh / thư mục ảnh).
  */
 export async function loadMinerUFiles(files: File[]): Promise<{
   markdownText: string;
+  answerKeyMarkdown?: string | null;
+  answerKeyFileName?: string | null;
   bookNameHint: string;
   images: MinerUImageAsset[];
   sourceKind: 'zip' | 'md_with_images' | 'md_only';
@@ -1321,10 +1406,27 @@ export async function loadMinerUFiles(files: File[]): Promise<{
     if (mdEntries.length === 0) {
       throw new Error('Không tìm thấy file .md nào bên trong file ZIP MinerU.');
     }
-    // Ưu tiên full.md hoặc file .md dung lượng lớn nhất
+
+    const answerKeyEntry =
+      mdEntries.length >= 2
+        ? mdEntries.find((e) => /(?:answer|key)/i.test(e.name) && !/^full\.md$/i.test(e.name)) ?? null
+        : null;
+
+    const storyCandidates = mdEntries.filter((e) => e !== answerKeyEntry);
     const primaryMd =
-      mdEntries.find((e) => /^full\.md$/i.test(e.name)) ??
-      mdEntries.toSorted((a, b) => b.bytes.length - a.bytes.length)[0];
+      storyCandidates.find((e) => /^full\.md$/i.test(e.name)) ??
+      storyCandidates.toSorted((a, b) => b.bytes.length - a.bytes.length)[0];
+
+    const rawPrimaryText = primaryMd.getText();
+    const trailingSplit = extractTrailingAnswerKeyFromMarkdown(rawPrimaryText);
+    const finalMdText = trailingSplit.contentMarkdown;
+    const answerKeyMarkdown =
+      answerKeyEntry?.getText()?.trim() || trailingSplit.answerKeyMarkdown || null;
+    const answerKeyFileName = answerKeyEntry
+      ? answerKeyEntry.name
+      : trailingSplit.answerKeyMarkdown
+        ? 'Mục Answer Key cuối file .md'
+        : null;
 
     const imageEntries = entries.filter((e) =>
       /\.(png|jpe?g|webp|gif|bmp|svg)$/i.test(e.name)
@@ -1357,14 +1459,19 @@ export async function loadMinerUFiles(files: File[]): Promise<{
       });
     }
 
+    const embeddedB64Assets = await extractEmbeddedBase64ImageAssets(finalMdText);
+    const allImages = [...images, ...embeddedB64Assets];
+
     const baseBookName = zipFile.name
       .replace(/\.zip$/i, '')
       .replace(/[_-]+/g, ' ')
       .trim();
     return {
-      markdownText: primaryMd.getText(),
+      markdownText: finalMdText,
+      answerKeyMarkdown,
+      answerKeyFileName,
       bookNameHint: baseBookName,
-      images,
+      images: allImages,
       sourceKind: 'zip',
     };
   }
@@ -1374,7 +1481,13 @@ export async function loadMinerUFiles(files: File[]): Promise<{
     throw new Error('Vui lòng chọn file .zip MinerU hoặc ít nhất 1 file .md / .txt / .json.');
   }
 
-  const mdText = await mdFile.text();
+  const rawMdText = await mdFile.text();
+  const isJson = rawMdText.trim().startsWith('{') || rawMdText.trim().startsWith('[');
+  const trailingSplit = isJson
+    ? { contentMarkdown: rawMdText, answerKeyMarkdown: null }
+    : extractTrailingAnswerKeyFromMarkdown(rawMdText);
+  const mdText = trailingSplit.contentMarkdown;
+
   const imgFiles = files.filter((f) => /\.(png|jpe?g|webp|gif|bmp|svg)$/i.test(f.name));
   const images: MinerUImageAsset[] = [];
 
@@ -1409,6 +1522,9 @@ export async function loadMinerUFiles(files: File[]): Promise<{
     });
   }
 
+  const embeddedB64Assets = isJson ? [] : await extractEmbeddedBase64ImageAssets(mdText);
+  const allImages = [...images, ...embeddedB64Assets];
+
   const bookNameHint = mdFile.name
     .replace(/\.(md|markdown|txt|json)$/i, '')
     .replace(/[_-]+/g, ' ')
@@ -1416,8 +1532,12 @@ export async function loadMinerUFiles(files: File[]): Promise<{
 
   return {
     markdownText: mdText,
+    answerKeyMarkdown: trailingSplit.answerKeyMarkdown,
+    answerKeyFileName: trailingSplit.answerKeyMarkdown
+      ? 'Mục Answer Key cuối file .md'
+      : null,
     bookNameHint,
-    images,
-    sourceKind: images.length > 0 ? 'md_with_images' : 'md_only',
+    images: allImages,
+    sourceKind: allImages.length > 0 ? 'md_with_images' : 'md_only',
   };
 }

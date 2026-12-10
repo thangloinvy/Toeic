@@ -1,0 +1,228 @@
+import assert from 'node:assert/strict';
+import type { ParsedReadingSectionDraft } from '../readingBulkParser';
+import type { MinerUImageAsset } from '../readingMinerUImporter';
+import {
+  annotateZipImagesAndDetectCover,
+  applyAnswerKeyMarkdownToDraftSections,
+  classifySectionPedagogicalIntent,
+  detectSectionHasExercises,
+  extractReferencedChapterNumbers,
+  extractTrailingAnswerKeyFromMarkdown,
+  organizeReadingBookSectionsSmart,
+  stripInlineExercisesFromStoryMarkdown,
+} from '../readingZipSmartOrganizer';
+
+const makeSec = (
+  id: string,
+  title: string,
+  partial: Partial<ParsedReadingSectionDraft> = {}
+): ParsedReadingSectionDraft => ({
+  tempId: id,
+  category: 'chapter_check',
+  title,
+  sort_order: 1,
+  is_unlocked: true,
+  content_markdown:
+    'Robin walked through the green forest of Sherwood until evening fell over Nottingham and the villagers gathered safely together with their families around the fire.',
+  word_count: 25,
+  activities: [],
+  ...partial,
+});
+
+// 1. Intent & hasExercises classification
+assert.equal(
+  classifySectionPedagogicalIntent(
+    makeSec('m1', 'Thông tin đầu sách', { sectionRole: 'front_matter' })
+  ),
+  'metadata_skip'
+);
+assert.equal(
+  classifySectionPedagogicalIntent(
+    makeSec('m2', 'Copyright & Credits')
+  ),
+  'metadata_skip'
+);
+assert.equal(
+  classifySectionPedagogicalIntent(
+    makeSec('r1', 'People in the story', { sectionRole: 'intro' })
+  ),
+  'read_only_reference'
+);
+assert.equal(
+  classifySectionPedagogicalIntent(
+    makeSec('r2', 'Glossary', {
+      sectionRole: 'vocabulary',
+      content_markdown: 'outlaw: criminal\ntax: money paid to king',
+    })
+  ),
+  'read_only_reference'
+);
+assert.equal(
+  detectSectionHasExercises(
+    makeSec('r1', 'People in the story', { sectionRole: 'intro' }),
+    'read_only_reference'
+  ),
+  false
+);
+assert.equal(
+  classifySectionPedagogicalIntent(makeSec('s1', 'Chapter 1')),
+  'story_chapter'
+);
+assert.equal(
+  classifySectionPedagogicalIntent(makeSec('e1', 'Before Reading')),
+  'exercise_block'
+);
+
+assert.deepEqual(extractReferencedChapterNumbers('Chapters 2 & 3 Check'), [2, 3]);
+assert.deepEqual(extractReferencedChapterNumbers('While Reading: Chapters 1-3'), [1, 2, 3]);
+
+// 2. Back-of-book auto-reordering & 1-1 chapter pairing (Oxford/Penguin layout)
+const backOfBookSections: ParsedReadingSectionDraft[] = [
+  makeSec('fm', 'Thông tin đầu sách', { sectionRole: 'front_matter', content_markdown: 'Oxford University Press ![cover](images/cover.jpg)' }),
+  makeSec('intro', 'People in the story', { sectionRole: 'intro', content_markdown: 'Characters ![cast](images/cast.png)' }),
+  makeSec('ch1', 'Chapter 1', { sectionRole: 'story', content_markdown: 'Long story chapter 1 text ![ch1](images/ch1.jpg) ![miss](images/missing.png)' }),
+  makeSec('ch2', 'Chapter 2', { sectionRole: 'story', content_markdown: 'Long story chapter 2 text here.' }),
+  makeSec('ch3', 'Chapter 3', { sectionRole: 'story', content_markdown: 'Long story chapter 3 text here.' }),
+  makeSec('bef', 'Before Reading', { sectionRole: 'activity', category: 'pre_reading', content_markdown: '1. Look at the picture and guess.' }),
+  makeSec('chk1', 'Chapter 1 Check', {
+    sectionRole: 'activity',
+    content_markdown: 'Are the sentences true or false?\n1. Robin helped the poor.',
+    activities: [
+      {
+        tempId: 'act-ch1-tf',
+        sort_order: 1,
+        title: 'Chapter 1 Check',
+        instruction: 'True or false?',
+        activity_type: 'true_false',
+        grading_mode: 'auto',
+        payload: { items: [{ id: '1', text: 'Robin helped the poor.' }] },
+        answer_key: null,
+        confidence: 0.9,
+        warnings: ['Chưa có đáp án chuẩn'],
+        rawBlock: '',
+      },
+    ],
+  }),
+  makeSec('chk23', 'Activities: Chapters 2 & 3', { sectionRole: 'activity', content_markdown: '1. Answer about Ch 2 and 3.' }),
+  makeSec('aft', 'After Reading', { sectionRole: 'activity', category: 'discussion', content_markdown: 'Write a letter to Robin.' }),
+  makeSec('glo', 'Glossary', { sectionRole: 'vocabulary', category: 'vocabulary', content_markdown: 'archery: shooting arrows' }),
+];
+
+const organized = organizeReadingBookSectionsSmart(backOfBookSections, {
+  skipMetadata: true,
+  autoReorderBackActivities: true,
+  trimExercisesFromStory: true,
+});
+
+assert.equal(organized.summary.skippedMetadataCount, 1);
+assert.equal(organized.summary.reorderedOrPairedCount, 3, 'Before Reading hoisted + Chapter 1 paired + Chapters 2&3 moved');
+
+const titlesInOrder = organized.sections.map((s) => s.title);
+assert.deepEqual(titlesInOrder, [
+  'Thông tin đầu sách',
+  'People in the story',
+  'Before Reading',
+  'Chapter 1',
+  'Chapter 2',
+  'Chapter 3',
+  'Activities: Chapters 2 & 3',
+  'After Reading',
+  'Glossary',
+]);
+assert.equal(organized.sections[0].excludedFromImport, true);
+assert.equal(organized.sections[3].activities.length, 1, 'Chapter 1 received Chapter 1 Check activity');
+assert.equal(organized.sections[3].hasExercises, true);
+assert.ok(organized.sections[3].reorderedNote?.includes('ghép'));
+assert.ok(organized.sections[6].reorderedNote?.includes('Chapter 3'));
+
+// 3. Inline exercise trimming from story chapter
+const inlineMd = `Robin hid behind the great oak tree while the Sheriff rode past with twenty armed guards looking for outlaws in Nottingham. All the poor villagers knew that Robin Hood was a brave archer who only took gold from greedy lords to feed hungry families across the countryside.\n\n<small><span class="docvortex-page-footnote">1 outlaw criminal</span></small>\n\n## Chapter 1 Check\n\n1. Where did Robin hide?\n2. Who rode past the tree?`;
+const trimmedRes = stripInlineExercisesFromStoryMarkdown(inlineMd);
+assert.equal(trimmedRes.wasTrimmed, true);
+assert.ok(trimmedRes.cleanedStoryMarkdown.includes('docvortex-page-footnote'));
+assert.equal(trimmedRes.cleanedStoryMarkdown.includes('Where did Robin hide'), false);
+assert.ok(trimmedRes.strippedExerciseMarkdown?.includes('Where did Robin hide'));
+
+// 4. Trailing Answer Key extraction & matching into drafts
+const fullMdWithKey = `${Array.from({ length: 12 }, (_, i) => `Paragraph ${i + 1} of the story goes here with enough lines.`).join('\n')}\n\n## Answer Key\n\n**Chapter 1 Check**\n1 true (Robin helped poor villagers in Nottingham.)\n2 false. (The Sheriff hated Robin Hood.)`;
+const splitKey = extractTrailingAnswerKeyFromMarkdown(fullMdWithKey);
+assert.ok(splitKey.answerKeyMarkdown?.includes('## Answer Key'));
+assert.equal(splitKey.contentMarkdown.includes('## Answer Key'), false);
+
+const keyApply = applyAnswerKeyMarkdownToDraftSections(
+  organized.sections,
+  splitKey.answerKeyMarkdown!
+);
+assert.equal(keyApply.appliedCount, 1);
+const ch1Act = keyApply.sections[3].activities[0];
+assert.deepEqual(ch1Act.answer_key, { '1': true, '2': false });
+assert.equal(
+  ch1Act.item_explanations?.['1'],
+  'Robin helped poor villagers in Nottingham.'
+);
+
+// 5. Image context annotation, portrait cover suggestion, 1200px vs 900px, unused exclusion, missing ref report
+const fakeImages: MinerUImageAsset[] = [
+  {
+    id: 'img-cover',
+    rawPath: 'images/cover.jpg',
+    normalizedPath: 'images/cover.jpg',
+    fileName: 'cover.jpg',
+    mimeType: 'image/jpeg',
+    sizeBytes: 50000,
+    width: 600,
+    height: 900,
+    blob: new Blob(['a']),
+    excluded: false,
+  },
+  {
+    id: 'img-cast',
+    rawPath: 'images/cast.png',
+    normalizedPath: 'images/cast.png',
+    fileName: 'cast.png',
+    mimeType: 'image/png',
+    sizeBytes: 40000,
+    width: 1000,
+    height: 800,
+    blob: new Blob(['b']),
+    excluded: false,
+  },
+  {
+    id: 'img-ch1',
+    rawPath: 'images/ch1.jpg',
+    normalizedPath: 'images/ch1.jpg',
+    fileName: 'ch1.jpg',
+    mimeType: 'image/jpeg',
+    sizeBytes: 35000,
+    width: 800,
+    height: 500,
+    blob: new Blob(['c']),
+    excluded: false,
+  },
+  {
+    id: 'img-unused',
+    rawPath: 'images/unused_extra.png',
+    normalizedPath: 'images/unused_extra.png',
+    fileName: 'unused_extra.png',
+    mimeType: 'image/png',
+    sizeBytes: 12000,
+    width: 300,
+    height: 300,
+    blob: new Blob(['d']),
+    excluded: false,
+  },
+];
+
+const imgAudit = annotateZipImagesAndDetectCover(organized.sections, fakeImages);
+assert.equal(imgAudit.suggestedCoverImageId, 'img-cover');
+assert.equal(imgAudit.images[0].isSuggestedCover, true);
+assert.equal(imgAudit.images[0].isHighResTarget, true);
+assert.equal(imgAudit.images[1].usedInSectionTitle, 'People in the story');
+assert.equal(imgAudit.images[1].isHighResTarget, true, 'Character page keeps 1200px');
+assert.equal(imgAudit.images[2].usedInSectionTitle, 'Chapter 1');
+assert.equal(imgAudit.images[2].isHighResTarget, false, 'Regular story illustration compresses to 900px');
+assert.equal(imgAudit.images[3].isUnusedInMarkdown, true);
+assert.equal(imgAudit.images[3].excluded, true, 'Unused image auto-excluded');
+assert.deepEqual(imgAudit.missingImageRefs, ['images/missing.png']);
+
+console.log('✓ readingZipSmartOrganizer.test.ts: All smart ZIP intent, back-of-book reorder, trimming, Answer Key & cover detection tests passed!');

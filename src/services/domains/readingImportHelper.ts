@@ -208,7 +208,7 @@ export async function importReadingBookBulkHelper(
         title: draft.title.trim() || 'Sách Đọc mở rộng mới',
         level: draft.level.trim() || 'Graded Reader • A2 / B1',
         description: draft.description.trim() || null,
-        cover_url: null,
+        cover_url: draft.cover_url?.trim() || null,
         status: 'draft',
         show_answers_after_submit: true,
         assigned_student_ids: [],
@@ -257,11 +257,12 @@ export async function importReadingBookBulkHelper(
     );
 
     const activityRows: Array<Record<string, unknown>> = [];
+    const baseActivityRows: Array<Record<string, unknown>> = [];
     draft.sections.forEach((secDraft, sIdx) => {
       const dbSec = sortedInsertedSecs[sIdx];
       if (!dbSec) return;
       secDraft.activities.forEach((actDraft, aIdx) => {
-        activityRows.push({
+        const baseRow = {
           section_id: dbSec.id,
           sort_order: aIdx + 1,
           title: actDraft.title.trim() || `Exercise ${aIdx + 1}`,
@@ -270,14 +271,25 @@ export async function importReadingBookBulkHelper(
           grading_mode: actDraft.grading_mode,
           payload: actDraft.payload,
           answer_key: actDraft.answer_key ?? null,
+        };
+        baseActivityRows.push(baseRow);
+        activityRows.push({
+          ...baseRow,
+          item_explanations: actDraft.item_explanations ?? {},
         });
       });
     });
 
     if (activityRows.length > 0) {
-      const { error: actErr } = await sb
+      let { error: actErr } = await sb
         .from('reading_activities')
         .insert(activityRows);
+      if (actErr && /item_explanations/i.test(actErr.message)) {
+        const retryAct = await sb
+          .from('reading_activities')
+          .insert(baseActivityRows);
+        actErr = retryAct.error;
+      }
       if (actErr) {
         throw new Error(actErr.message);
       }

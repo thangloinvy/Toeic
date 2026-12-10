@@ -2469,7 +2469,7 @@ export function demoImportReadingBookBulk(
       title: draft.title.trim() || 'Sách Đọc mở rộng mới',
       level: draft.level.trim() || 'Graded Reader • A2 / B1',
       description: draft.description.trim() || null,
-      cover_url: null,
+      cover_url: draft.cover_url?.trim() || null,
       status: 'draft',
       show_answers_after_submit: true,
       assigned_student_ids: [],
@@ -2505,6 +2505,7 @@ export function demoImportReadingBookBulk(
         grading_mode: actDraft.grading_mode,
         payload: actDraft.payload,
         answer_key: actDraft.answer_key ?? null,
+        item_explanations: actDraft.item_explanations ?? {},
       });
     });
   });

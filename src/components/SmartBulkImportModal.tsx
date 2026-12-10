@@ -13,9 +13,11 @@ import {
   Filter,
   FolderOpen,
   Image as ImageIcon,
+  Key,
   Layers,
   Loader2,
   Plus,
+  RotateCcw,
   SlidersHorizontal,
   Sparkles,
   Trash2,
@@ -57,6 +59,7 @@ import {
 import {
   ParsedReadingActivityDraft,
   ParsedReadingBookDraft,
+  ParsedReadingSectionDraft,
   SAMPLE_READING_JSON,
   SAMPLE_READING_MARKDOWN,
   convertReadingActivityType,
@@ -73,6 +76,13 @@ import {
   parseMinerUMarkdownToChapters,
   rewriteMarkdownImageUrls,
 } from '../utils/readingMinerUImporter';
+import {
+  SmartOrganizeOptions,
+  SmartOrganizeSummary,
+  annotateZipImagesAndDetectCover,
+  applyAnswerKeyMarkdownToDraftSections,
+  organizeReadingBookSectionsSmart,
+} from '../utils/readingZipSmartOrganizer';
 import {
   SAMPLE_THPTQG_JSON,
   SAMPLE_THPTQG_MARKDOWN,
@@ -176,18 +186,29 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
   const [bookTitleInput, setBookTitleInput] = useState('');
   const [bookLevelInput, setBookLevelInput] = useState('Graded Reader • A2 / B1');
   const [bookDescInput, setBookDescInput] = useState('');
+  const [bookCoverUrlInput, setBookCoverUrlInput] = useState('');
   const [minerUImages, setMinerUImages] = useState<MinerUImageAsset[]>([]);
   const [preferMinerUChapterMode, setPreferMinerUChapterMode] = useState(false);
   const [uploadProgressMsg, setUploadProgressMsg] = useState<string | null>(null);
 
-  // Smart chapter-split & preview bulk-action state
+  // Smart chapter-split, pedagogical intent, reordering & answer-key state
   const [splitMode, setSplitMode] = useState<MinerUSplitMode>('book_structure');
   const [autoMergeShort, setAutoMergeShort] = useState(true);
   const [shortThreshold, setShortThreshold] = useState(50);
   const [groupFrontMatter, setGroupFrontMatter] = useState(true);
+  const [skipMetadataSections, setSkipMetadataSections] = useState(true);
+  const [autoReorderBackActivities, setAutoReorderBackActivities] = useState(true);
+  const [trimExercisesFromStory, setTrimExercisesFromStory] = useState(true);
   const [customSplitKeywordsText, setCustomSplitKeywordsText] = useState('');
   const [noStandardLandmarksFound, setNoStandardLandmarksFound] = useState(false);
   const [lastAnalyzedViaMinerU, setLastAnalyzedViaMinerU] = useState(false);
+  const [detectedAnswerKeyMd, setDetectedAnswerKeyMd] = useState<string | null>(null);
+  const [detectedAnswerKeySource, setDetectedAnswerKeySource] = useState<string | null>(null);
+  const [answerKeyAppliedSummary, setAnswerKeyAppliedSummary] = useState<string | null>(null);
+  const [smartOrganizeSummary, setSmartOrganizeSummary] =
+    useState<SmartOrganizeSummary | null>(null);
+  const [missingImageRefs, setMissingImageRefs] = useState<string[]>([]);
+  const [suggestedCoverAssetId, setSuggestedCoverAssetId] = useState<string | null>(null);
   const [selectedSectionIds, setSelectedSectionIds] = useState<Set<string>>(
     () => new Set()
   );
@@ -255,6 +276,12 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
     setParseError('');
     setSaving(false);
     setUploadProgressMsg(null);
+    setDetectedAnswerKeyMd(null);
+    setDetectedAnswerKeySource(null);
+    setAnswerKeyAppliedSummary(null);
+    setSmartOrganizeSummary(null);
+    setMissingImageRefs([]);
+    setSuggestedCoverAssetId(null);
     onClose();
   };
 
@@ -271,14 +298,22 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
         const loaded = await loadMinerUFiles(files);
         setRawText(loaded.markdownText);
         setMinerUImages(loaded.images);
+        setDetectedAnswerKeyMd(loaded.answerKeyMarkdown ?? null);
+        setDetectedAnswerKeySource(loaded.answerKeyFileName ?? null);
+        setAnswerKeyAppliedSummary(null);
         setPreferMinerUChapterMode(true);
         if (!bookTitleInput.trim() && loaded.bookNameHint) {
           setBookTitleInput(loaded.bookNameHint);
         }
         onNotify?.(
-          loaded.images.length > 0
-            ? `Đã nạp file MinerU kèm ${loaded.images.length} ảnh minh họa!`
-            : 'Đã nạp thành công file Markdown từ gói MinerU!',
+          [
+            loaded.images.length > 0
+              ? `Đã nạp ${loaded.images.length} ảnh minh họa`
+              : 'Đã nạp Markdown',
+            loaded.answerKeyMarkdown ? 'phát hiện sẵn khối Answer Key' : '',
+          ]
+            .filter(Boolean)
+            .join(' & ') + '!',
           'success'
         );
       } catch (err) {
@@ -290,9 +325,34 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
     }
 
     const file = files[0];
+    if (domain === 'reading') {
+      try {
+        const loaded = await loadMinerUFiles([file]);
+        setRawText(loaded.markdownText);
+        setMinerUImages(loaded.images);
+        setDetectedAnswerKeyMd(loaded.answerKeyMarkdown ?? null);
+        setDetectedAnswerKeySource(loaded.answerKeyFileName ?? null);
+        setAnswerKeyAppliedSummary(null);
+        if (!bookTitleInput.trim() && loaded.bookNameHint) {
+          setBookTitleInput(loaded.bookNameHint);
+        }
+        if (
+          /\.(md|markdown)$/i.test(file.name) ||
+          /!\[[^\]]*\]\([^)]+\)/.test(loaded.markdownText)
+        ) {
+          setPreferMinerUChapterMode(true);
+        }
+        return;
+      } catch {
+        // Fallback to plain text read below
+      }
+    }
+
     const text = await file.text();
     setRawText(text);
     setMinerUImages([]);
+    setDetectedAnswerKeyMd(null);
+    setDetectedAnswerKeySource(null);
     if (domain === 'reading') {
       if (!bookTitleInput.trim()) {
         const baseName = file.name
@@ -312,12 +372,17 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
 
   const buildMinerUReadingDraft = (
     markdownText: string,
-    overrides?: Partial<MinerUParseOptions>
+    overrides?: Partial<MinerUParseOptions> & Partial<SmartOrganizeOptions>
   ): ParsedReadingBookDraft => {
     const resolvedSplitMode = overrides?.splitMode ?? splitMode;
     const resolvedAutoMerge = overrides?.autoMergeShortSections ?? autoMergeShort;
     const resolvedThreshold = overrides?.shortSectionWordThreshold ?? shortThreshold;
     const resolvedGroupFm = overrides?.groupFrontMatter ?? groupFrontMatter;
+    const resolvedSkipMeta = overrides?.skipMetadata ?? skipMetadataSections;
+    const resolvedReorder =
+      overrides?.autoReorderBackActivities ?? autoReorderBackActivities;
+    const resolvedTrim =
+      overrides?.trimExercisesFromStory ?? trimExercisesFromStory;
     const resolvedKeywords =
       overrides?.customKeywords ??
       customSplitKeywordsText
@@ -335,14 +400,8 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
     });
     setNoStandardLandmarksFound(Boolean(minerURes.noStandardLandmarksFound));
 
-    const totalWords = minerURes.chapters.reduce((s, c) => s + c.word_count, 0);
-    return {
-      title: bookTitleInput.trim() || minerURes.bookTitle,
-      level: bookLevelInput.trim() || 'Graded Reader • A2 / B1',
-      description:
-        bookDescInput.trim() ||
-        `Nhập từ MinerU (${minerURes.chapters.length} mục, ${totalWords.toLocaleString()} từ)`,
-      sections: minerURes.chapters.map((ch) => ({
+    const initialSections: ParsedReadingSectionDraft[] = minerURes.chapters.map(
+      (ch) => ({
         tempId: ch.tempId,
         category: ch.category,
         sectionRole: ch.sectionRole,
@@ -350,15 +409,60 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
         sort_order: ch.sort_order,
         is_unlocked: true,
         content_markdown: ch.content_markdown,
+        originalContentMarkdown: ch.content_markdown,
         word_count: ch.word_count,
         activities: ch.activities,
-      })),
+      })
+    );
+
+    const organized = organizeReadingBookSectionsSmart(initialSections, {
+      skipMetadata: resolvedSkipMeta,
+      autoReorderBackActivities: resolvedReorder,
+      trimExercisesFromStory: resolvedTrim,
+    });
+    setSmartOrganizeSummary(organized.summary);
+
+    let finalSections = organized.sections;
+    if (detectedAnswerKeyMd?.trim()) {
+      const keyRes = applyAnswerKeyMarkdownToDraftSections(
+        finalSections,
+        detectedAnswerKeyMd
+      );
+      finalSections = keyRes.sections;
+      setAnswerKeyAppliedSummary(
+        keyRes.appliedCount > 0
+          ? `Đã tự khớp ${keyRes.appliedCount}/${keyRes.totalBlocks} khối đáp án từ ${detectedAnswerKeySource ?? 'Answer Key'}.`
+          : `Phát hiện ${keyRes.totalBlocks} khối Answer Key (${detectedAnswerKeySource ?? 'cuối file'}) — bấm "AI tách bài tập" trước rồi bấm "Áp dụng lại Answer Key".`
+      );
+    } else {
+      setAnswerKeyAppliedSummary(null);
+    }
+
+    if (minerUImages.length > 0 || finalSections.length > 0) {
+      const imgAudit = annotateZipImagesAndDetectCover(finalSections, minerUImages);
+      setMinerUImages(imgAudit.images);
+      setSuggestedCoverAssetId(imgAudit.suggestedCoverImageId);
+      setMissingImageRefs(imgAudit.missingImageRefs);
+    }
+
+    const activeTotalWords = finalSections
+      .filter((s) => !s.excludedFromImport)
+      .reduce((sum, s) => sum + (s.word_count ?? 0), 0);
+
+    return {
+      title: bookTitleInput.trim() || minerURes.bookTitle,
+      level: bookLevelInput.trim() || 'Graded Reader • A2 / B1',
+      description:
+        bookDescInput.trim() ||
+        `Nhập thông minh (${finalSections.filter((s) => !s.excludedFromImport).length} mục, ${activeTotalWords.toLocaleString()} từ)`,
+      cover_url: bookCoverUrlInput.trim() || null,
+      sections: finalSections,
       globalWarnings: [],
     };
   };
 
   const reparsePreviewWithOptions = (
-    overrides?: Partial<MinerUParseOptions>,
+    overrides?: Partial<MinerUParseOptions> & Partial<SmartOrganizeOptions>,
     rawKeywordsText?: string
   ) => {
     if (!rawText.trim()) return;
@@ -371,6 +475,15 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
     }
     if (overrides?.groupFrontMatter !== undefined) {
       setGroupFrontMatter(overrides.groupFrontMatter);
+    }
+    if (overrides?.skipMetadata !== undefined) {
+      setSkipMetadataSections(overrides.skipMetadata);
+    }
+    if (overrides?.autoReorderBackActivities !== undefined) {
+      setAutoReorderBackActivities(overrides.autoReorderBackActivities);
+    }
+    if (overrides?.trimExercisesFromStory !== undefined) {
+      setTrimExercisesFromStory(overrides.trimExercisesFromStory);
     }
     if (rawKeywordsText !== undefined) {
       setCustomSplitKeywordsText(rawKeywordsText);
@@ -482,6 +595,15 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
 
   const handleCommitReading = async () => {
     if (!readingDraft || readingDraft.sections.length === 0) return;
+    const activeDraftSections = readingDraft.sections.filter(
+      (s) => !s.excludedFromImport
+    );
+    if (activeDraftSections.length === 0) {
+      setParseError(
+        'Không còn mục nào được chọn để lưu (tất cả đang bị đánh dấu bỏ qua).'
+      );
+      return;
+    }
     if (readingTargetMode === 'append_book' && !targetBookId) {
       setParseError('Vui lòng chọn cuốn sách đích để nhập chương.');
       return;
@@ -500,8 +622,9 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
     setSaving(true);
     setParseError('');
     try {
-      // Nén & tải lên Storage các ảnh minh họa MinerU đã chọn giữ lại
+      // Nén & tải lên Storage các ảnh minh họa MinerU đã chọn giữ lại (1200px cho Bìa/Nhân vật, 900px cho tranh thường)
       const urlByRef: Record<string, string> = {};
+      const urlByAssetId = new Map<string, string>();
       const excludedRefs = new Set<string>();
       const keptImages = minerUImages.filter((im) => !im.excluded);
       const droppedImages = minerUImages.filter((im) => im.excluded);
@@ -516,11 +639,11 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
         for (let idx = 0; idx < keptImages.length; idx += 1) {
           const asset = keptImages[idx];
           setUploadProgressMsg(
-            `Đang nén WebP & tải ảnh ${idx + 1}/${keptImages.length}...`
+            `Đang nén WebP (${asset.isHighResTarget ? '1200px nét cao' : '900px'}) & tải ảnh ${idx + 1}/${keptImages.length}...`
           );
           const compressed = await compressReadingIllustrationToWebp(asset.blob, {
-            maxWidth: 800,
-            quality: 0.78,
+            maxWidth: asset.isHighResTarget ? 1200 : 900,
+            quality: 0.82,
           });
           const uploadedUrl = await dataService.uploadReadingMediaImage(
             bookStorageKey,
@@ -530,17 +653,27 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
           );
           urlByRef[asset.normalizedPath] = uploadedUrl;
           urlByRef[asset.fileName.toLowerCase()] = uploadedUrl;
+          urlByAssetId.set(asset.id, uploadedUrl);
         }
       }
       setUploadProgressMsg(null);
+
+      const resolvedCoverUrl =
+        bookCoverUrlInput.trim() ||
+        (suggestedCoverAssetId ? urlByAssetId.get(suggestedCoverAssetId) ?? null : null) ||
+        readingDraft.cover_url ||
+        null;
 
       const finalDraft: ParsedReadingBookDraft = {
         ...readingDraft,
         title: bookTitleInput.trim() || readingDraft.title,
         level: bookLevelInput.trim() || readingDraft.level,
         description: bookDescInput.trim() || readingDraft.description,
-        sections: readingDraft.sections.map((sec) => {
-          if (!sec.content_markdown) return sec;
+        cover_url: resolvedCoverUrl,
+        sections: activeDraftSections.map((sec, sIdx) => {
+          if (!sec.content_markdown) {
+            return { ...sec, sort_order: sIdx + 1 };
+          }
           const rewrittenMd = rewriteMarkdownImageUrls(
             sec.content_markdown,
             urlByRef,
@@ -548,6 +681,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
           );
           return {
             ...sec,
+            sort_order: sIdx + 1,
             content_markdown: rewrittenMd,
             word_count: countMarkdownWords(rewrittenMd),
           };
@@ -566,8 +700,12 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
         mergeMode: readingTargetMode === 'append_book' ? readingMergeMode : undefined,
       });
       setRawText('');
+      setBookCoverUrlInput('');
       setReadingDraft(null);
       setMinerUImages([]);
+      setDetectedAnswerKeyMd(null);
+      setDetectedAnswerKeySource(null);
+      setAnswerKeyAppliedSummary(null);
       setReplaceConfirmed(false);
       setStep('input');
       onClose();
@@ -631,12 +769,13 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
 
   const readingTotals = useMemo(() => {
     if (!readingDraft) return { sections: 0, activities: 0, warningActs: 0, totalWords: 0 };
-    const activities = readingDraft.sections.reduce((s, sec) => s + sec.activities.length, 0);
-    const totalWords = readingDraft.sections.reduce(
+    const activeSecs = readingDraft.sections.filter((s) => !s.excludedFromImport);
+    const activities = activeSecs.reduce((s, sec) => s + sec.activities.length, 0);
+    const totalWords = activeSecs.reduce(
       (s, sec) => s + (sec.word_count ?? 0),
       0
     );
-    const warningActs = readingDraft.sections.reduce(
+    const warningActs = activeSecs.reduce(
       (s, sec) =>
         s +
         sec.activities.filter(
@@ -644,7 +783,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
         ).length,
       0
     );
-    return { sections: readingDraft.sections.length, activities, warningActs, totalWords };
+    return { sections: activeSecs.length, activities, warningActs, totalWords };
   }, [readingDraft]);
 
   const mergeWithPrevSection = (idx: number) => {
@@ -674,7 +813,14 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
   const handleAiExtractSectionActivities = async (secTempId: string) => {
     if (!readingDraft) return;
     const sec = readingDraft.sections.find((s) => s.tempId === secTempId);
-    if (!sec || !sec.content_markdown?.trim()) return;
+    const sourceMd = sec?.aiSourceMarkdown?.trim() || sec?.content_markdown?.trim() || '';
+    if (!sec || !sourceMd) return;
+    if (
+      sec.sectionIntent === 'metadata_skip' ||
+      sec.sectionIntent === 'read_only_reference'
+    ) {
+      return;
+    }
 
     setAiExtractingSecIds((prev) => ({ ...prev, [secTempId]: true }));
     setAiExtractNotice(null);
@@ -683,27 +829,33 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
         bookTitle: bookTitleInput.trim() || readingDraft.title,
         sectionTitle: sec.title,
         sectionCategory: sec.category,
-        sectionMarkdown: sec.content_markdown,
+        sectionMarkdown: sourceMd,
       });
 
       if (res.data.activities.length > 0) {
         setReadingDraft((prev) => {
           if (!prev) return prev;
-          return {
-            ...prev,
-            sections: prev.sections.map((item) => {
-              if (item.tempId !== secTempId) return item;
-              const startOrder = item.activities.length + 1;
-              const appended = res.data.activities.map((a, idx) => ({
-                ...a,
-                sort_order: startOrder + idx,
-              }));
-              return {
-                ...item,
-                activities: [...item.activities, ...appended],
-              };
-            }),
-          };
+          const updatedSecs = prev.sections.map((item) => {
+            if (item.tempId !== secTempId) return item;
+            const startOrder = item.activities.length + 1;
+            const appended = res.data.activities.map((a, idx) => ({
+              ...a,
+              sort_order: startOrder + idx,
+            }));
+            return {
+              ...item,
+              hasExercises: true,
+              activities: [...item.activities, ...appended],
+            };
+          });
+          if (detectedAnswerKeyMd?.trim()) {
+            const keyRes = applyAnswerKeyMarkdownToDraftSections(
+              updatedSecs,
+              detectedAnswerKeyMd
+            );
+            return { ...prev, sections: keyRes.sections };
+          }
+          return { ...prev, sections: updatedSecs };
         });
       }
       setAiExtractNotice(
@@ -720,11 +872,19 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
     }
   };
 
-  const handleAiExtractSelectedSections = async () => {
+  const handleAiExtractSelectedSections = async (allEligible = false) => {
     if (!readingDraft) return;
-    const targets = readingDraft.sections.filter(
-      (s) => selectedSectionIds.has(s.tempId) && Boolean(s.content_markdown?.trim())
-    );
+    const targets = readingDraft.sections.filter((s) => {
+      if (s.excludedFromImport) return false;
+      if (
+        s.sectionIntent === 'metadata_skip' ||
+        s.sectionIntent === 'read_only_reference'
+      ) {
+        return false;
+      }
+      if (!s.aiSourceMarkdown?.trim() && !s.content_markdown?.trim()) return false;
+      return allEligible ? s.hasExercises !== false : selectedSectionIds.has(s.tempId);
+    });
     if (targets.length === 0) return;
 
     setAiExtractNotice(null);
@@ -735,6 +895,20 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
       await handleAiExtractSectionActivities(targets[i].tempId);
     }
     setAiBulkProgress(null);
+  };
+
+  const handleReapplyAnswerKeyToDraft = () => {
+    if (!readingDraft || !detectedAnswerKeyMd?.trim()) return;
+    const res = applyAnswerKeyMarkdownToDraftSections(
+      readingDraft.sections,
+      detectedAnswerKeyMd
+    );
+    setReadingDraft({ ...readingDraft, sections: res.sections });
+    setAnswerKeyAppliedSummary(
+      res.appliedCount > 0
+        ? `Đã tự khớp ${res.appliedCount}/${res.totalBlocks} khối đáp án từ ${detectedAnswerKeySource ?? 'Answer Key'}.`
+        : `Chưa khớp thêm bài tập nào (tổng ${res.totalBlocks} khối Answer Key).`
+    );
   };
 
   const toggleSelectSection = (tempId: string) => {
@@ -921,28 +1095,46 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                 </div>
 
                 {readingTargetMode === 'new_book' ? (
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                    <input
-                      type="text"
-                      value={bookTitleInput}
-                      onChange={(e) => setBookTitleInput(e.target.value)}
-                      placeholder="Tên sách (tự nhận từ # Title nếu để trống)"
-                      className="px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg"
-                    />
-                    <input
-                      type="text"
-                      value={bookLevelInput}
-                      onChange={(e) => setBookLevelInput(e.target.value)}
-                      placeholder="Trình độ (VD: Graded Reader • A2 / B1)"
-                      className="px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg"
-                    />
-                    <input
-                      type="text"
-                      value={bookDescInput}
-                      onChange={(e) => setBookDescInput(e.target.value)}
-                      placeholder="Mô tả ngắn (tùy chọn)"
-                      className="px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg"
-                    />
+                  <div className="space-y-2.5">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                      <input
+                        type="text"
+                        value={bookTitleInput}
+                        onChange={(e) => setBookTitleInput(e.target.value)}
+                        placeholder="Tên sách (tự nhận từ # Title nếu để trống)"
+                        className="px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg"
+                      />
+                      <input
+                        type="text"
+                        value={bookLevelInput}
+                        onChange={(e) => setBookLevelInput(e.target.value)}
+                        placeholder="Trình độ (VD: Graded Reader • A2 / B1)"
+                        className="px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg"
+                      />
+                      <input
+                        type="text"
+                        value={bookDescInput}
+                        onChange={(e) => setBookDescInput(e.target.value)}
+                        placeholder="Mô tả ngắn (tùy chọn)"
+                        className="px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg"
+                      />
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <input
+                        type="url"
+                        value={bookCoverUrlInput}
+                        onChange={(e) => setBookCoverUrlInput(e.target.value)}
+                        placeholder="Link ảnh bìa tự thiết kế (tùy chọn, VD: https://.../cover.webp — bỏ trống để tự lấy bìa từ ZIP)"
+                        className="flex-1 min-w-[240px] px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg"
+                      />
+                      {bookCoverUrlInput.trim() ? (
+                        <img
+                          src={bookCoverUrlInput.trim()}
+                          alt="Ảnh bìa"
+                          className="w-8 h-10 object-cover rounded border border-slate-200 bg-white"
+                        />
+                      ) : null}
+                    </div>
                   </div>
                 ) : (
                   <div className="space-y-2.5">
@@ -1423,18 +1615,153 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                     </span>
                   </div>
                 ) : null}
+
+                {/* Smart Pedagogical Organizer Toggles & Book Structure Summary */}
+                <div className="pt-2 border-t border-slate-100 space-y-2">
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-slate-700">
+                    <label className="inline-flex items-center gap-1.5 cursor-pointer font-semibold">
+                      <input
+                        type="checkbox"
+                        checked={skipMetadataSections}
+                        onChange={(e) =>
+                          reparsePreviewWithOptions({ skipMetadata: e.target.checked })
+                        }
+                        className="rounded border-slate-300 text-indigo-600"
+                      />
+                      <span>Tự bỏ qua mục bìa / bản quyền / mục lục</span>
+                    </label>
+                    <label className="inline-flex items-center gap-1.5 cursor-pointer font-semibold">
+                      <input
+                        type="checkbox"
+                        checked={autoReorderBackActivities}
+                        onChange={(e) =>
+                          reparsePreviewWithOptions({
+                            autoReorderBackActivities: e.target.checked,
+                          })
+                        }
+                        className="rounded border-slate-300 text-indigo-600"
+                      />
+                      <span>Tự sắp xếp &amp; ghép bài tập cuối sách về đúng chương</span>
+                    </label>
+                    <label className="inline-flex items-center gap-1.5 cursor-pointer font-semibold">
+                      <input
+                        type="checkbox"
+                        checked={trimExercisesFromStory}
+                        onChange={(e) =>
+                          reparsePreviewWithOptions({
+                            trimExercisesFromStory: e.target.checked,
+                          })
+                        }
+                        className="rounded border-slate-300 text-indigo-600"
+                      />
+                      <span>Cắt phần bài tập khỏi cột Truyện (chỉ giữ truyện &amp; tranh)</span>
+                    </label>
+                  </div>
+
+                  {smartOrganizeSummary ? (
+                    <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                      <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200 font-bold">
+                        📖 {smartOrganizeSummary.storyCount} chương truyện
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold">
+                        📝 {smartOrganizeSummary.exerciseCount} khối bài tập
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full bg-sky-50 text-sky-800 border border-sky-200 font-bold">
+                        📘 {smartOrganizeSummary.readOnlyCount} mục Chỉ đọc
+                      </span>
+                      {smartOrganizeSummary.reorderedOrPairedCount > 0 ? (
+                        <span className="px-2 py-0.5 rounded-full bg-violet-100 text-violet-900 border border-violet-300 font-bold">
+                          🔀 Đã sắp xếp / ghép {smartOrganizeSummary.reorderedOrPairedCount} mục cuối sách
+                        </span>
+                      ) : null}
+                      {smartOrganizeSummary.trimmedStoryCount > 0 ? (
+                        <span className="px-2 py-0.5 rounded-full bg-teal-50 text-teal-800 border border-teal-200 font-bold">
+                          ✂️ Đã làm gọn {smartOrganizeSummary.trimmedStoryCount} chương
+                        </span>
+                      ) : null}
+                      {smartOrganizeSummary.skippedMetadataCount > 0 ? (
+                        <span className="px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 font-bold">
+                          🚫 Tự ẩn {smartOrganizeSummary.skippedMetadataCount} mục bìa/bản quyền
+                        </span>
+                      ) : null}
+                    </div>
+                  ) : null}
+
+                  {/* Custom Cover URL Editor (available right on Preview too) */}
+                  {readingTargetMode === 'new_book' ? (
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <span className="text-[11px] font-bold text-slate-600 shrink-0">
+                        Ảnh bìa sách:
+                      </span>
+                      <input
+                        type="url"
+                        value={bookCoverUrlInput}
+                        onChange={(e) => setBookCoverUrlInput(e.target.value)}
+                        placeholder={
+                          suggestedCoverAssetId
+                            ? 'Để trống để tự dùng ảnh bìa nhận diện từ ZIP, hoặc dán link ảnh bìa tự thiết kế...'
+                            : 'Dán link ảnh bìa do bạn tự thiết kế (https://...)...'
+                        }
+                        className="flex-1 min-w-[220px] px-2.5 py-1 text-[11px] bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                      />
+                      {bookCoverUrlInput.trim() ? (
+                        <button
+                          type="button"
+                          onClick={() => setBookCoverUrlInput('')}
+                          className="text-[11px] font-semibold text-rose-600 hover:underline"
+                        >
+                          Xóa link bìa
+                        </button>
+                      ) : null}
+                      {(() => {
+                        const coverPreview =
+                          bookCoverUrlInput.trim() ||
+                          minerUImages.find((im) => im.id === suggestedCoverAssetId && !im.excluded)
+                            ?.previewUrl;
+                        return coverPreview ? (
+                          <img
+                            src={coverPreview}
+                            alt="Xem trước ảnh bìa"
+                            className="w-7 h-9 object-cover rounded border border-slate-300 bg-white shrink-0"
+                          />
+                        ) : null;
+                      })()}
+                    </div>
+                  ) : null}
+                </div>
+              </div>
+            ) : null}
+
+            {/* Auto-Detected Answer Key Banner */}
+            {detectedAnswerKeyMd ? (
+              <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-300 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex items-center gap-2 text-emerald-950 font-semibold">
+                  <Key className="w-4 h-4 text-emerald-700 shrink-0" />
+                  <span>
+                    {answerKeyAppliedSummary ??
+                      `Phát hiện Answer Key (${detectedAnswerKeySource ?? 'cuối file'}) — đã tách khỏi mục lục học sinh.`}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleReapplyAnswerKeyToDraft}
+                  className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold"
+                >
+                  <Key className="w-3 h-3" />
+                  <span>Áp dụng lại Answer Key vào bài tập</span>
+                </button>
               </div>
             ) : null}
 
             {/* MinerU Image Manager (Preview & Toggle keep/drop junk before WebP compression) */}
-            {minerUImages.length > 0 ? (
+            {(minerUImages.length > 0 || missingImageRefs.length > 0) ? (
               <div className="p-3.5 rounded-xl bg-white border border-slate-200 space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                   <span className="inline-flex items-center gap-1.5 font-extrabold text-slate-800">
                     <ImageIcon className="w-4 h-4 text-indigo-600" />
                     <span>
-                      Ảnh minh họa MinerU ({minerUImages.filter((x) => !x.excluded).length}/
-                      {minerUImages.length} ảnh sẽ nén .webp max 800px &amp; tải lên)
+                      Ảnh minh họa &amp; Base64 ({minerUImages.filter((x) => !x.excluded).length}/
+                      {minerUImages.length} ảnh sẽ nén .webp 1200px Bìa/Nhân vật · 900px truyện)
                     </span>
                   </span>
                   <button
@@ -1446,18 +1773,29 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                     }
                     className="text-indigo-700 hover:underline font-semibold"
                   >
-                    Tự động bỏ ảnh rác/icon
+                    Tự động bỏ ảnh thừa/rác/icon
                   </button>
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-2.5 max-h-44 overflow-y-auto pr-1">
+                {missingImageRefs.length > 0 ? (
+                  <div className="px-3 py-1.5 rounded-lg bg-rose-50 border border-rose-200 text-[11px] font-semibold text-rose-800">
+                    ⚠️ Thiếu {missingImageRefs.length} ảnh được nhắc trong Markdown nhưng không có trong gói tải lên:{' '}
+                    <span className="font-mono">{missingImageRefs.slice(0, 4).join(', ')}</span>
+                    {missingImageRefs.length > 4 ? '…' : ''}
+                  </div>
+                ) : null}
+
+                {minerUImages.length > 0 ? (
+                <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-2.5 max-h-48 overflow-y-auto pr-1">
                   {minerUImages.map((img) => (
                     <label
                       key={img.id}
                       className={`rounded-xl border p-2 flex flex-col gap-1 cursor-pointer transition-all text-[11px] ${
                         img.excluded
                           ? 'bg-slate-50 border-slate-200 opacity-55'
-                          : 'bg-emerald-50/40 border-emerald-300'
+                          : img.isSuggestedCover
+                            ? 'bg-indigo-50/60 border-indigo-400'
+                            : 'bg-emerald-50/40 border-emerald-300'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-1">
@@ -1488,8 +1826,23 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                       ) : null}
                       <div className="text-[10px] text-slate-500 truncate">
                         {img.width ? `${img.width}×${img.height} · ` : ''}
-                        {Math.max(1, Math.round(img.sizeBytes / 1024))} KB
+                        {Math.max(1, Math.round(img.sizeBytes / 1024))} KB ·{' '}
+                        <b>{img.isHighResTarget ? '1200px' : '900px'}</b>
                       </div>
+                      {img.isSuggestedCover ? (
+                        <span className="px-1.5 py-0.5 rounded bg-indigo-600 text-white font-bold text-[10px] truncate">
+                          Bìa đề xuất
+                        </span>
+                      ) : img.usedInSectionTitle ? (
+                        <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold text-[10px] truncate">
+                          {img.usedInSectionTitle}
+                        </span>
+                      ) : null}
+                      {img.isBase64Embedded ? (
+                        <span className="px-1.5 py-0.5 rounded bg-sky-100 text-sky-900 font-bold text-[10px] truncate">
+                          Base64 nhúng
+                        </span>
+                      ) : null}
                       {img.autoExcludedReason ? (
                         <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-bold text-[10px] truncate">
                           {img.autoExcludedReason}
@@ -1498,6 +1851,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                     </label>
                   ))}
                 </div>
+                ) : null}
               </div>
             ) : null}
 
@@ -1531,27 +1885,55 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                     </label>
 
                     <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        disabled={
-                          Boolean(aiBulkProgress) ||
-                          !readingDraft.sections.some(
-                            (s) =>
-                              selectedSectionIds.has(s.tempId) &&
-                              Boolean(s.content_markdown?.trim())
-                          )
-                        }
-                        onClick={() => void handleAiExtractSelectedSections()}
-                        className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 border border-amber-300 text-amber-950 font-bold text-[11px] disabled:opacity-40 transition-all"
-                        title="Dùng AI bóc tách bài tập & đáp án gợi ý từ nội dung Markdown của các mục đã chọn"
-                      >
-                        {aiBulkProgress ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      {(() => {
+                        const eligibleAllCount = readingDraft.sections.filter(
+                          (s) =>
+                            !s.excludedFromImport &&
+                            s.sectionIntent !== 'metadata_skip' &&
+                            s.sectionIntent !== 'read_only_reference' &&
+                            s.hasExercises !== false &&
+                            Boolean(s.aiSourceMarkdown?.trim() || s.content_markdown?.trim())
+                        ).length;
+                        const hasSelectedEligible = readingDraft.sections.some(
+                          (s) =>
+                            selectedSectionIds.has(s.tempId) &&
+                            !s.excludedFromImport &&
+                            s.sectionIntent !== 'metadata_skip' &&
+                            s.sectionIntent !== 'read_only_reference' &&
+                            Boolean(s.aiSourceMarkdown?.trim() || s.content_markdown?.trim())
+                        );
+                        return selectedSectionIds.size > 0 ? (
+                          <button
+                            type="button"
+                            disabled={Boolean(aiBulkProgress) || !hasSelectedEligible}
+                            onClick={() => void handleAiExtractSelectedSections(false)}
+                            className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 border border-amber-300 text-amber-950 font-bold text-[11px] disabled:opacity-40 transition-all"
+                            title="Dùng AI bóc tách bài tập & đáp án gợi ý từ các mục có bài tập đã chọn (tự bỏ qua mục Chỉ đọc/Bản quyền)"
+                          >
+                            {aiBulkProgress ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <Sparkles className="w-3.5 h-3.5 text-amber-700" />
+                            )}
+                            <span>AI tách bài tập</span>
+                          </button>
                         ) : (
-                          <Sparkles className="w-3.5 h-3.5 text-amber-700" />
-                        )}
-                        <span>AI tách bài tập</span>
-                      </button>
+                          <button
+                            type="button"
+                            disabled={Boolean(aiBulkProgress) || eligibleAllCount === 0}
+                            onClick={() => void handleAiExtractSelectedSections(true)}
+                            className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 border border-amber-300 text-amber-950 font-bold text-[11px] disabled:opacity-40 transition-all"
+                            title="Tự động chạy AI tách bài tập chỉ trên các mục thực sự có bài tập (bỏ qua mục Chỉ đọc & Bản quyền)"
+                          >
+                            {aiBulkProgress ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <Sparkles className="w-3.5 h-3.5 text-amber-700" />
+                            )}
+                            <span>AI tách tất cả mục có bài tập ({eligibleAllCount})</span>
+                          </button>
+                        );
+                      })()}
                       <button
                         type="button"
                         disabled={selectedSectionIds.size < 2}
@@ -1599,9 +1981,11 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                 <div
                   key={sec.tempId}
                   className={`rounded-xl border overflow-hidden transition-colors ${
-                    isSecSelected
-                      ? 'border-indigo-400 bg-indigo-50/20'
-                      : 'border-slate-200 bg-white'
+                    sec.excludedFromImport
+                      ? 'border-slate-200 bg-slate-50/70 opacity-65'
+                      : isSecSelected
+                        ? 'border-indigo-400 bg-indigo-50/20'
+                        : 'border-slate-200 bg-white'
                   }`}
                 >
                   {/* Section header */}
@@ -1695,9 +2079,41 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                           {sec.word_count.toLocaleString()} từ
                         </span>
                       ) : null}
+                      {sec.sectionIntent === 'read_only_reference' ? (
+                        <span className="px-2 py-0.5 rounded-full bg-sky-100 text-sky-900 border border-sky-300 text-[10px] font-bold">
+                          Chỉ đọc (Không cần bài tập)
+                        </span>
+                      ) : null}
+                      {sec.reorderedNote ? (
+                        <span className="px-2 py-0.5 rounded-full bg-violet-100 text-violet-900 border border-violet-300 text-[10px] font-bold">
+                          {sec.reorderedNote}
+                        </span>
+                      ) : null}
+                      {sec.sectionIntent === 'metadata_skip' || sec.excludedFromImport ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateSection(sec.tempId, (s) => ({
+                              ...s,
+                              excludedFromImport: !s.excludedFromImport,
+                            }))
+                          }
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                            sec.excludedFromImport
+                              ? 'bg-rose-100 text-rose-800 border-rose-300'
+                              : 'bg-emerald-50 text-emerald-800 border-emerald-300'
+                          }`}
+                          title="Bấm để bật/tắt việc lưu mục này vào sách"
+                        >
+                          {sec.excludedFromImport ? '🚫 Bỏ qua khi lưu (Bấm để giữ)' : '✓ Đã chọn giữ lại'}
+                        </button>
+                      ) : null}
                     </div>
                     <div className="flex items-center gap-1">
-                      {sec.content_markdown?.trim() ? (
+                      {!sec.excludedFromImport &&
+                      sec.sectionIntent !== 'metadata_skip' &&
+                      sec.sectionIntent !== 'read_only_reference' &&
+                      (sec.aiSourceMarkdown?.trim() || sec.content_markdown?.trim()) ? (
                         <button
                           type="button"
                           disabled={Boolean(aiExtractingSecIds[sec.tempId])}
@@ -1765,8 +2181,34 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                   {/* Section Story Markdown Preview (MinerU) */}
                   {sec.content_markdown ? (
                     <div className="px-3.5 py-2.5 bg-slate-50/70 border-b border-slate-200 text-xs text-slate-700 space-y-1">
-                      <div className="font-bold text-slate-800">
-                        Văn bản truyện chương này ({sec.word_count ?? countMarkdownWords(sec.content_markdown)} từ):
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="font-bold text-slate-800">
+                          Văn bản truyện chương này ({sec.word_count ?? countMarkdownWords(sec.content_markdown)} từ):
+                        </div>
+                        {sec.originalContentMarkdown &&
+                        sec.originalContentMarkdown !== sec.content_markdown ? (
+                          <div className="flex items-center gap-2">
+                            <span className="px-2 py-0.5 rounded bg-teal-100 text-teal-900 text-[10px] font-bold">
+                              ✂️ Đã cắt phần bài tập khỏi cột Truyện
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateSection(sec.tempId, (s) => ({
+                                  ...s,
+                                  content_markdown: s.originalContentMarkdown,
+                                  word_count: s.originalContentMarkdown
+                                    ? countMarkdownWords(s.originalContentMarkdown)
+                                    : s.word_count,
+                                }))
+                              }
+                              className="inline-flex items-center gap-1 text-[11px] font-bold text-indigo-700 hover:underline"
+                            >
+                              <RotateCcw className="w-3 h-3" />
+                              <span>Khôi phục văn bản gốc</span>
+                            </button>
+                          </div>
+                        ) : null}
                       </div>
                       <p className="line-clamp-3 whitespace-pre-line font-sans text-slate-600">
                         {sec.content_markdown}

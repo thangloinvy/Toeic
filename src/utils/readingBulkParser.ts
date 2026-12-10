@@ -37,6 +37,12 @@ export interface ParsedReadingActivityDraft {
   rawBlock: string;
 }
 
+export type SectionPedagogicalIntent =
+  | 'metadata_skip'
+  | 'read_only_reference'
+  | 'story_chapter'
+  | 'exercise_block';
+
 export interface ParsedReadingSectionDraft {
   tempId: string;
   category: ReadingSectionCategory;
@@ -46,6 +52,12 @@ export interface ParsedReadingSectionDraft {
   content_markdown?: string | null;
   word_count?: number | null;
   sectionRole?: MinerUSectionRole;
+  sectionIntent?: SectionPedagogicalIntent;
+  hasExercises?: boolean;
+  excludedFromImport?: boolean;
+  reorderedNote?: string;
+  originalContentMarkdown?: string | null;
+  aiSourceMarkdown?: string | null;
   activities: ParsedReadingActivityDraft[];
 }
 
@@ -53,6 +65,7 @@ export interface ParsedReadingBookDraft {
   title: string;
   level: string;
   description: string;
+  cover_url?: string | null;
   sections: ParsedReadingSectionDraft[];
   globalWarnings: string[];
 }
