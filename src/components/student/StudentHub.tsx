@@ -9,6 +9,7 @@ import {
   FileText,
   Flame,
   Gamepad2,
+  Gauge,
   GraduationCap,
   Headphones,
   KeyRound,
@@ -120,6 +121,7 @@ import { lazyWithRetry } from '../../utils/lazyWithRetry';
 import { WorkspacePanelSkeleton } from '../ui/Skeleton';
 import { StudentFontScaleControl } from './StudentFontScaleControl';
 import { StudentErrorBoundary } from './StudentErrorBoundary';
+import { ReadingBookCover } from '../reading/ReadingBookCover';
 
 const StudentVocabPortal = lazyWithRetry(
   () => import('./StudentVocabPortal').then((m) => ({ default: m.StudentVocabPortal })),
@@ -2844,11 +2846,186 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                         const isPriorityFirst =
                           assignFilter === 'todo' &&
                           (idx === 0 || task.status === 'needs_redo');
-                        const isReadingInProgress =
-                          task.kind === 'reading' &&
-                          Boolean(task.readingProgress) &&
-                          (task.readingProgress?.completed ?? 0) > 0 &&
-                          task.status !== 'completed';
+
+                        if (task.kind === 'reading' && task.readingProgress) {
+                          const rp = task.readingProgress;
+                          const isBookRedo = task.status === 'needs_redo';
+                          const isBookDone = task.status === 'completed';
+                          const hasUnreadBookFeedback = feedbackNotifications.some(
+                            (n) =>
+                              isReadingFeedbackModule(n.module_type) &&
+                              !n.seen_at &&
+                              n.container_id === rp.bookId
+                          );
+                          const bookCardTone = isBookRedo
+                            ? 'bg-gradient-to-br from-rose-50/60 via-white to-white ring-2 ring-rose-300 hover:ring-rose-400'
+                            : isBookDone
+                              ? 'bg-gradient-to-br from-emerald-50/50 via-white to-white ring-1 ring-emerald-200 hover:ring-emerald-300'
+                              : isPriorityFirst
+                                ? 'bg-gradient-to-br from-indigo-50/75 via-white to-violet-50/30 ring-2 ring-violet-300 hover:ring-violet-400'
+                                : 'bg-gradient-to-br from-indigo-50/55 via-white to-white ring-1 ring-[var(--ux-line)] hover:ring-indigo-300';
+
+                          return (
+                            <div
+                              key={task.id}
+                              data-testid={`student-task-card-${idx}`}
+                              className={`group rounded-[22px] p-4 sm:p-5 shadow-[0_2px_12px_-3px_rgba(22,21,27,0.08)] transition-all duration-200 hover:-translate-y-0.5 space-y-3.5 ${bookCardTone}`}
+                            >
+                              <div className="flex items-start gap-3.5 sm:gap-5">
+                                {/* Left: Tactile 2:3 Book Cover */}
+                                <ReadingBookCover
+                                  title={task.title}
+                                  coverUrl={rp.coverUrl}
+                                  level={rp.level}
+                                  size="card"
+                                  completedBadge={isBookDone}
+                                  onClick={() => handleOpenUnifiedTask(task)}
+                                />
+
+                                {/* Right: Editorial Meta, Next Step & Progress */}
+                                <div className="min-w-0 flex-1 flex flex-col justify-between gap-2.5">
+                                  {/* Meta Badges Row */}
+                                  <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                                    {isPriorityFirst && idx === 0 && !isBookRedo ? (
+                                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-violet-600 text-white text-[11px] font-extrabold shadow-2xs">
+                                        <Sparkles className="w-3 h-3" aria-hidden="true" />
+                                        <span>Ưu tiên làm trước</span>
+                                      </span>
+                                    ) : null}
+
+                                    <span
+                                      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-xs font-bold ${kindMeta.badgeClass}`}
+                                    >
+                                      {KindIcon ? (
+                                        <KindIcon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                                      ) : null}
+                                      <span>{kindMeta.label}</span>
+                                    </span>
+
+                                    {rp.level ? (
+                                      <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-indigo-50 border border-indigo-200/80 text-[11px] font-bold text-indigo-700">
+                                        {rp.level}
+                                      </span>
+                                    ) : null}
+
+                                    {hasUnreadBookFeedback ? (
+                                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-violet-600 text-white text-[11px] font-extrabold shadow-2xs animate-pulse">
+                                        💬 Nhận xét mới
+                                      </span>
+                                    ) : null}
+
+                                    {isBookRedo || isBookDone ? (
+                                      <span
+                                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-xs font-bold tabular-nums ${statusMeta.badgeClass}`}
+                                      >
+                                        {isBookDone ? (
+                                          <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                                        ) : null}
+                                        <span>
+                                          {statusMeta.shortLabel}
+                                          {task.scoreLabel ? ` · ${task.scoreLabel}` : ''}
+                                        </span>
+                                      </span>
+                                    ) : null}
+                                  </div>
+
+                                  {/* Clickable Book Title & Next Chapter Cue */}
+                                  <div className="space-y-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => handleOpenUnifiedTask(task)}
+                                      className="text-left group/title focus-visible:outline-none focus-visible:underline block"
+                                    >
+                                      <h3 className="text-[17px] sm:text-[20px] font-extrabold text-[#16151B] leading-snug group-hover/title:text-indigo-700 transition-colors">
+                                        {task.title}
+                                      </h3>
+                                    </button>
+
+                                    <div
+                                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs sm:text-sm font-semibold max-w-full ${
+                                        isBookRedo
+                                          ? 'bg-rose-50/90 border-rose-200 text-rose-800'
+                                          : isBookDone
+                                            ? 'bg-emerald-50/80 border-emerald-200 text-emerald-800'
+                                            : 'bg-indigo-50/75 border-indigo-100 text-indigo-900/85'
+                                      }`}
+                                    >
+                                      <BookOpen className="w-3.5 h-3.5 shrink-0 opacity-80" aria-hidden="true" />
+                                      <span className="truncate">{task.subtitle}</span>
+                                    </div>
+                                  </div>
+
+                                  {/* Progress Bar + WPM + CTA */}
+                                  <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 pt-1">
+                                    <div className="flex-1 min-w-0 space-y-1.5">
+                                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                                        <span className="font-bold text-slate-700 tabular-nums">
+                                          Đã xong {rp.completed}/{rp.total} mục
+                                        </span>
+                                        <div className="flex items-center gap-2">
+                                          {(rp.avgWpm ?? 0) > 0 ? (
+                                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-50 border border-indigo-200 text-[11px] font-extrabold text-indigo-700 tabular-nums">
+                                              <Gauge className="w-3 h-3" aria-hidden="true" />
+                                              <span>{rp.avgWpm} WPM</span>
+                                            </span>
+                                          ) : null}
+                                          <span
+                                            className={`font-extrabold tabular-nums ${
+                                              isBookDone ? 'text-emerald-700' : 'text-indigo-700'
+                                            }`}
+                                          >
+                                            {rp.pct}%
+                                          </span>
+                                        </div>
+                                      </div>
+                                      <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
+                                        <div
+                                          style={{ width: `${rp.pct}%` }}
+                                          className={`h-full rounded-full transition-all duration-500 ${
+                                            isBookDone
+                                              ? 'bg-gradient-to-r from-emerald-500 to-teal-500'
+                                              : 'bg-gradient-to-r from-indigo-500 to-violet-500'
+                                          }`}
+                                        />
+                                      </div>
+                                    </div>
+
+                                    <button
+                                      type="button"
+                                      onClick={() => handleOpenUnifiedTask(task)}
+                                      className={`inline-flex items-center justify-center gap-2 px-4 sm:px-5 h-10 sm:h-11 rounded-xl text-sm font-semibold shrink-0 transition-all ${
+                                        isBookRedo
+                                          ? 'bg-rose-600 hover:bg-rose-700 text-white shadow-sm'
+                                          : isBookDone
+                                            ? 'bg-[var(--ux-surface-2)] hover:bg-[var(--ux-surface-3)] text-[#16151B] border border-[var(--ux-line)] shadow-none'
+                                            : isPriorityFirst
+                                              ? 'bg-[var(--ux-accent)] hover:brightness-110 text-white shadow-sm'
+                                              : 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm'
+                                      }`}
+                                    >
+                                      <span>{task.actionLabel}</span>
+                                      <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+                                    </button>
+                                  </div>
+                                </div>
+                              </div>
+
+                              {/* Optional Teacher Note Quote Inside Book Card */}
+                              {task.teacherNote ? (
+                                <div
+                                  className={`px-3.5 py-2.5 rounded-xl border text-xs sm:text-sm leading-relaxed ${
+                                    isBookRedo
+                                      ? 'bg-rose-50/70 border-rose-200 text-rose-950'
+                                      : 'bg-[var(--ux-surface-2)]/80 border-[var(--ux-line)] text-slate-700'
+                                  }`}
+                                >
+                                  <span className="font-bold text-[#16151B]">Nhắn nhủ từ thầy/cô: </span>
+                                  {task.teacherNote}
+                                </div>
+                              ) : null}
+                            </div>
+                          );
+                        }
 
                         return (
                           <div
@@ -2881,15 +3058,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                                   <span>{kindMeta.label}</span>
                                 </span>
 
-                                {isReadingInProgress && task.readingProgress ? (
-                                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs font-bold tabular-nums">
-                                    <span>
-                                      Đang đọc · Đã xong {task.readingProgress.completed}/
-                                      {task.readingProgress.total} mục (
-                                      {task.readingProgress.pct}%)
-                                    </span>
-                                  </span>
-                                ) : hasDraft && task.status === 'not_started' ? (
+                                {hasDraft && task.status === 'not_started' ? (
                                   <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-amber-100 border border-amber-300 text-xs font-bold text-amber-900">
                                     Đang làm dở
                                   </span>
@@ -2926,18 +3095,6 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                                 </span>
                               ) : null}
                             </div>
-
-                            {/* Reading Linear Progress Bar */}
-                            {task.kind === 'reading' && task.readingProgress ? (
-                              <div className="space-y-1">
-                                <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
-                                  <div
-                                    style={{ width: `${task.readingProgress.pct}%` }}
-                                    className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-500 transition-all duration-500"
-                                  />
-                                </div>
-                              </div>
-                            ) : null}
 
                             {/* Row 2: Main Title + Subtitle + CTA */}
                             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">

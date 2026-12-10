@@ -59,6 +59,7 @@ import { FeedbackReadTracker } from '../student/FeedbackReadTracker';
 import { QuickAddVocabDraft } from '../vocab/QuickAddVocabModal';
 import { StudentAddSharedVocabModal } from '../vocab/StudentAddSharedVocabModal';
 import { ReadingActivityRenderer } from './ReadingActivityRenderer';
+import { ReadingBookCover } from './ReadingBookCover';
 import {
   LiveTimedReadingSnapshot,
   ReadingChapterStoryPanel,
@@ -833,26 +834,17 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
           return (
             <div
               key={item.book.id}
-              className="bg-white border-2 border-slate-200 hover:border-indigo-300 rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-5 shadow-xs transition-all"
+              className="group bg-white border-2 border-slate-200 hover:border-indigo-300 rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-5 shadow-xs transition-all"
             >
               <div className="flex items-start gap-4">
-                {item.book.cover_url ? (
-                  <img
-                    src={item.book.cover_url}
-                    alt={item.book.title}
-                    referrerPolicy="no-referrer"
-                    className="w-20 h-28 rounded-xl object-cover border border-slate-200 shrink-0"
-                  />
-                ) : (
-                  <div className="w-20 h-28 rounded-xl bg-gradient-to-br from-indigo-700 via-indigo-800 to-slate-900 text-white p-2.5 flex flex-col justify-between shrink-0 shadow-sm">
-                    <span className="text-[9px] font-bold uppercase tracking-wider text-indigo-200">
-                      Reader
-                    </span>
-                    <div className="text-xs font-extrabold leading-tight">
-                      {item.book.title}
-                    </div>
-                  </div>
-                )}
+                <ReadingBookCover
+                  title={item.book.title}
+                  coverUrl={item.book.cover_url}
+                  level={item.book.level}
+                  size="shelf"
+                  completedBadge={pct >= 100}
+                  onClick={() => setActiveBookId(item.book.id)}
+                />
 
                 <div className="space-y-1.5 min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-1.5">

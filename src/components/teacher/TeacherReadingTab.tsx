@@ -22,8 +22,10 @@ import {
   Sparkles,
   Trash2,
   Unlock,
+  Upload,
   Users,
   Volume2,
+  X,
 } from 'lucide-react';
 import { dataService } from '../../services/dataService';
 import {
@@ -83,6 +85,9 @@ import {
   TeacherReadingGradingModal,
   getReadingGradeDraftKey,
 } from './reading/TeacherReadingGradingModal';
+import { ReadingBookCover } from '../reading/ReadingBookCover';
+import { extractBookCoverCandidatesFromSections } from '../../utils/readingCoverHelpers';
+import { compressReadingIllustrationToWebp } from '../../utils/readingMinerUImporter';
 
 const ReadingAudioManagerModal = React.lazy(() =>
   import('./reading/ReadingAudioManagerModal').then((m) => ({
@@ -240,6 +245,8 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
   const [newBookLevel, setNewBookLevel] = useState('Graded Reader • A2 / B1');
   const [newBookDesc, setNewBookDesc] = useState('');
   const [newBookCover, setNewBookCover] = useState('');
+  const [uploadingCover, setUploadingCover] = useState(false);
+  const coverFileInputRef = useRef<HTMLInputElement | null>(null);
   const [newBookStatus, setNewBookStatus] = useState<ReadingBookStatus>('draft');
   const [newBookShowAnswers, setNewBookShowAnswers] = useState(true);
   const [deleteAllSectionsBook, setDeleteAllSectionsBook] = useState<ReadingBookRecord | null>(
@@ -519,6 +526,39 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
       );
     } finally {
       setReorderingSec(false);
+    }
+  };
+
+  const handleUploadBookCoverFile = async (file: File) => {
+    if (!file.type.startsWith('image/')) {
+      onNotify('Vui lòng chọn tệp hình ảnh (PNG, JPG, WebP...).', 'error');
+      return;
+    }
+    setUploadingCover(true);
+    try {
+      const compressed = await compressReadingIllustrationToWebp(file, {
+        maxWidth: 1200,
+        quality: 0.85,
+      });
+      const safeName = `cover_${Date.now()}.webp`;
+      const uploadedUrl = await dataService.uploadReadingMediaImage(
+        editingBookTarget?.id || 'book-cover',
+        safeName,
+        compressed.blob,
+        compressed.dataUrl
+      );
+      setNewBookCover(uploadedUrl);
+      onNotify(
+        'Đã tải và tối ưu ảnh bìa sách (.webp)! Bấm Lưu thay đổi để hoàn tất.',
+        'success'
+      );
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : 'Không thể tải ảnh bìa lên.',
+        'error'
+      );
+    } finally {
+      setUploadingCover(false);
     }
   };
 
@@ -1880,16 +1920,112 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Ảnh bìa (URL hoặc để trống)
+            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+              Ảnh bìa sách (URL, tải ảnh lên hoặc chọn từ chương)
             </label>
-            <input
-              type="text"
-              value={newBookCover}
-              onChange={(e) => setNewBookCover(e.target.value)}
-              placeholder="https://... (tùy chọn)"
-              className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
-            />
+            <div className="flex items-start gap-3.5 p-3 rounded-xl border border-slate-200 bg-slate-50/60">
+              <ReadingBookCover
+                title={newBookTitle.trim() || 'Bìa sách'}
+                coverUrl={newBookCover}
+                level={newBookLevel}
+                size="preview"
+              />
+              <div className="flex-1 min-w-0 space-y-2">
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    value={newBookCover}
+                    onChange={(e) => setNewBookCover(e.target.value)}
+                    placeholder="https://... (để trống để dùng bìa gradient tự động)"
+                    className="w-full px-3 py-2 text-xs sm:text-sm border border-slate-200 rounded-lg bg-white"
+                  />
+                  {newBookCover.trim() ? (
+                    <button
+                      type="button"
+                      onClick={() => setNewBookCover('')}
+                      title="Xóa ảnh bìa"
+                      className="p-2 rounded-lg border border-slate-200 bg-white text-slate-500 hover:text-rose-600 hover:border-rose-200 transition-colors shrink-0"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  ) : null}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    ref={coverFileInputRef}
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = '';
+                      if (file) {
+                        void handleUploadBookCoverFile(file);
+                      }
+                    }}
+                  />
+                  <button
+                    type="button"
+                    disabled={uploadingCover}
+                    onClick={() => coverFileInputRef.current?.click()}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-xs font-bold text-indigo-700 transition-colors disabled:opacity-60"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>
+                      {uploadingCover
+                        ? 'Đang nén & tải lên...'
+                        : 'Tải ảnh bìa từ máy (WebP)'}
+                    </span>
+                  </button>
+                  <span className="text-[11px] text-slate-500">
+                    Tỉ lệ khuyên dùng 2:3 • tự tối ưu 1200px
+                  </span>
+                </div>
+
+                {editingBookTarget
+                  ? (() => {
+                      const coverCandidates = extractBookCoverCandidatesFromSections(
+                        sections.filter((s) => s.book_id === editingBookTarget.id)
+                      );
+                      if (coverCandidates.length === 0) return null;
+                      return (
+                        <div className="pt-1.5 space-y-1.5">
+                          <div className="text-[11px] font-bold text-slate-600">
+                            Chọn nhanh ảnh có sẵn trong sách ({coverCandidates.length}):
+                          </div>
+                          <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                            {coverCandidates.map((cand) => {
+                              const isSelected = newBookCover.trim() === cand.url;
+                              return (
+                                <button
+                                  key={cand.url}
+                                  type="button"
+                                  onClick={() => setNewBookCover(cand.url)}
+                                  title={`Dùng ảnh từ "${cand.sectionTitle}"`}
+                                  className={`relative w-10 aspect-[2/3] rounded-md overflow-hidden border-2 shrink-0 transition-all ${
+                                    isSelected
+                                      ? 'border-indigo-600 ring-2 ring-indigo-300 scale-105'
+                                      : 'border-slate-200 hover:border-indigo-400'
+                                  }`}
+                                >
+                                  <img
+                                    src={cand.url}
+                                    alt={cand.sectionTitle}
+                                    loading="lazy"
+                                    referrerPolicy="no-referrer"
+                                    className="w-full h-full object-cover"
+                                  />
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    })()
+                  : null}
+              </div>
+            </div>
           </div>
           {editingBookTarget ? (
             <>

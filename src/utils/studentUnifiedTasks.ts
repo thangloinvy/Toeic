@@ -16,6 +16,8 @@ import {
   cleanStudentTaskTitle,
   parsePedagogicalTaskOrder,
 } from './studentCopyFormatter';
+import { computeAverageReadingWpm } from './readingWpmHelper';
+import { normalizeCoverUrl } from './readingCoverHelpers';
 
 export type UnifiedStudentTaskKind =
   | 'error_redo'
@@ -55,6 +57,10 @@ export interface UnifiedStudentTask {
     nextSectionIndex: number | null;
     nextSectionTitle: string | null;
     reviewedCount: number;
+    coverUrl?: string | null;
+    level?: string | null;
+    description?: string | null;
+    avgWpm?: number;
   };
 }
 
@@ -421,6 +427,10 @@ export function buildUnifiedStudentTasks(params: {
         nextSectionIndex: rb.next_section_index ?? null,
         nextSectionTitle: rb.next_section_title ?? null,
         reviewedCount: rb.reviewed_sections,
+        coverUrl: normalizeCoverUrl(rb.book.cover_url),
+        level: rb.book.level?.trim() || null,
+        description: rb.book.description?.trim() || null,
+        avgWpm: computeAverageReadingWpm(rb.section_progress ?? []),
       },
     });
   }
