@@ -9,6 +9,7 @@ import {
   detectSectionHasExercises,
   extractReferencedChapterNumbers,
   extractTrailingAnswerKeyFromMarkdown,
+  isBookBackLoadedActivities,
   organizeReadingBookSectionsSmart,
   overrideSectionIntent,
   stripInlineExercisesFromStoryMarkdown,
@@ -306,5 +307,32 @@ assert.equal(aiApplied.changedCount, 1);
 assert.equal(aiApplied.sections[0].sectionIntent, 'metadata_skip');
 assert.equal(aiApplied.sections[0].excludedFromImport, true);
 assert.equal(aiApplied.sections[0].activities.length, 0);
+
+// 8. Interleaved book preserves original section order (auto-reorder only activates for back-loaded books)
+const interleavedSections: ParsedReadingSectionDraft[] = [
+  makeSec('il-before', 'Think Ahead', { category: 'pre_reading', sort_order: 1 }),
+  makeSec('il-ch1', 'Chapter 1', { category: 'chapter_check', sectionRole: 'story', sort_order: 2, hasExercises: false }),
+  makeSec('il-act1', 'Activities Chapter 1', { category: 'chapter_check', sectionRole: 'activity', sort_order: 3 }),
+  makeSec('il-ch2', 'Chapter 2', { category: 'chapter_check', sectionRole: 'story', sort_order: 4, hasExercises: false }),
+  makeSec('il-act2', 'Activities Chapter 2', { category: 'chapter_check', sectionRole: 'activity', sort_order: 5 }),
+  makeSec('il-glo', 'Glossary', { category: 'vocabulary', sectionRole: 'vocabulary', sort_order: 6, hasExercises: false }),
+];
+assert.equal(
+  isBookBackLoadedActivities(interleavedSections),
+  false,
+  'Interleaved books must NOT be flagged as back-loaded'
+);
+const interleavedOrg = organizeReadingBookSectionsSmart(interleavedSections, {
+  skipMetadata: true,
+  autoReorderBackActivities: true,
+  trimExercisesFromStory: true,
+});
+assert.equal(interleavedOrg.summary.isBackLoadedBook, false);
+assert.equal(interleavedOrg.summary.reorderedOrPairedCount, 0);
+assert.deepEqual(
+  interleavedOrg.sections.map((s) => s.title),
+  interleavedSections.map((s) => s.title),
+  'Interleaved book keeps 100% original publisher order'
+);
 
 console.log('✓ readingZipSmartOrganizer.test.ts: All smart ZIP intent, author/publisher suppression, AI structure & cover detection tests passed!');

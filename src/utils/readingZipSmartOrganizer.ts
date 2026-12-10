@@ -28,6 +28,7 @@ export interface SmartOrganizeSummary {
   skippedMetadataCount: number;
   reorderedOrPairedCount: number;
   trimmedStoryCount: number;
+  isBackLoadedBook?: boolean;
 }
 
 function normalizePathSafe(raw: string): string {
@@ -380,6 +381,50 @@ function isProjectOrExitTitle(title: string): boolean {
   );
 }
 
+/**
+ * Kiểm tra xem cuốn sách có kiểu "dồn toàn bộ bài tập ra cuối sách" (như Oxford Bookworms) hay không:
+ * - Có >= 2 chương truyện chính (`story_chapter`).
+ * - KHÔNG có khối bài tập xen kẽ giữa chương đầu và chương cuối.
+ * - Có ít nhất 1 bài tập thuộc dạng "Trước khi đọc" (`Before Reading`/`Think Ahead`) hoặc bài tập gắn số chương (`Chapter X Check`, `Chapters X & Y`) bị đẩy nằm sau chương truyện cuối cùng.
+ * Nếu sách đã xen kẽ bài tập theo mạch chuẩn của NXB → trả `false` để giữ nguyên 100% trật tự gốc.
+ */
+export function isBookBackLoadedActivities(
+  items: ReadonlyArray<{
+    title: string;
+    sectionIntent?: SectionPedagogicalIntent;
+  }>
+): boolean {
+  const storyIndices: number[] = [];
+  for (let i = 0; i < items.length; i += 1) {
+    if (items[i].sectionIntent === 'story_chapter') {
+      storyIndices.push(i);
+    }
+  }
+  if (storyIndices.length < 2) return false;
+
+  const firstStoryIdx = storyIndices[0];
+  const lastStoryIdx = storyIndices[storyIndices.length - 1];
+  let interleavedExerciseCount = 0;
+  let backLoadedTargetCount = 0;
+
+  for (let i = 0; i < items.length; i += 1) {
+    if (items[i].sectionIntent !== 'exercise_block') continue;
+    const title = items[i].title ?? '';
+    if (i > firstStoryIdx && i < lastStoryIdx) {
+      interleavedExerciseCount += 1;
+    } else if (i > lastStoryIdx) {
+      if (
+        isBeforeReadingTitle(title) ||
+        extractReferencedChapterNumbers(title).length > 0
+      ) {
+        backLoadedTargetCount += 1;
+      }
+    }
+  }
+
+  return interleavedExerciseCount === 0 && backLoadedTargetCount >= 1;
+}
+
 export function organizeReadingBookSectionsSmart(
   inputSections: ParsedReadingSectionDraft[],
   options: SmartOrganizeOptions
@@ -411,10 +456,11 @@ export function organizeReadingBookSectionsSmart(
     };
   });
 
+  const isBackLoadedBook = isBookBackLoadedActivities(working);
   let finalList: ParsedReadingSectionDraft[] = working;
   let reorderedOrPairedCount = 0;
 
-  if (options.autoReorderBackActivities) {
+  if (options.autoReorderBackActivities && isBackLoadedBook) {
     // Identify story chapters and their numbers
     const storyByChapterNum = new Map<number, ParsedReadingSectionDraft>();
     const storyIndices: number[] = [];
@@ -617,6 +663,7 @@ export function organizeReadingBookSectionsSmart(
       skippedMetadataCount,
       reorderedOrPairedCount,
       trimmedStoryCount,
+      isBackLoadedBook,
     },
   };
 }

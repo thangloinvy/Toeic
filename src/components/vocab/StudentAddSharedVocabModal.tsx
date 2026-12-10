@@ -71,12 +71,22 @@ export const StudentAddSharedVocabModal: React.FC<
   const wordInputRef = useRef<HTMLInputElement | null>(null);
   const meaningInputRef = useRef<HTMLInputElement | null>(null);
 
+  const normalizeDraftPos = (rawPos?: string): string => {
+    const clean = (rawPos ?? '').trim().toLowerCase();
+    if (!clean) return '';
+    if (clean === 'noun' || clean === '(n)') return '(n)';
+    if (clean === 'verb' || clean === '(v)') return '(v)';
+    if (clean === 'adjective' || clean === 'adj' || clean === '(adj)') return '(adj)';
+    if (clean === 'adverb' || clean === 'adv' || clean === '(adv)') return '(adv)';
+    return rawPos!.trim();
+  };
+
   useEffect(() => {
     if (!open) return;
     const initialWord = draft?.word?.trim() ?? '';
     setWord(initialWord);
-    setPartOfSpeech('');
-    setIpaText(initialWord ? getCachedIpa(initialWord) ?? '' : '');
+    setPartOfSpeech(normalizeDraftPos(draft?.part_of_speech));
+    setIpaText(draft?.ipa?.trim() || (initialWord ? getCachedIpa(initialWord) ?? '' : ''));
     setToeicMeaning(draft?.meaning?.trim() ?? '');
     setCommonTrapMeaning('');
     setExampleSentence(draft?.example_sentence?.trim() ?? '');

@@ -59,6 +59,14 @@ interface ReadingBookInsightsModalProps {
     exampleSentence: string;
     sourceLabel: string;
   }) => void;
+  onBulkSaveWordsToFlashcards?: (
+    entries: Array<{
+      word: string;
+      meaning: string;
+      exampleSentence: string;
+      sourceLabel: string;
+    }>
+  ) => Promise<{ savedCount: number; skippedCount: number } | void>;
 }
 
 export const ReadingBookInsightsModal: React.FC<
@@ -75,11 +83,13 @@ export const ReadingBookInsightsModal: React.FC<
   studentName,
   readOnlyAnalyticsOnly = false,
   onSaveWordToFlashcards,
+  onBulkSaveWordsToFlashcards,
 }) => {
   const [tab, setTab] = useState<ReadingInsightsTabMode>(initialTab);
   const [searchQuery, setSearchQuery] = useState('');
   const [sectionFilter, setSectionFilter] = useState<string>('all');
   const [unsavedOnly, setUnsavedOnly] = useState(false);
+  const [bulkSaving, setBulkSaving] = useState(false);
 
   // Quick 60s Warmup state
   const [warmupActive, setWarmupActive] = useState(false);
@@ -144,6 +154,30 @@ export const ReadingBookInsightsModal: React.FC<
       );
     });
   }, [vaultEntries, searchQuery, sectionFilter, unsavedOnly]);
+
+  const unsavedVaultEntries = useMemo(
+    () => vaultEntries.filter((entry) => !entry.isSavedInFlashcards),
+    [vaultEntries]
+  );
+
+  const handleBulkSaveGlossary = async () => {
+    if (!onBulkSaveWordsToFlashcards || unsavedVaultEntries.length === 0 || bulkSaving) {
+      return;
+    }
+    setBulkSaving(true);
+    try {
+      await onBulkSaveWordsToFlashcards(
+        unsavedVaultEntries.map((entry) => ({
+          word: entry.word,
+          meaning: entry.meaning,
+          exampleSentence: entry.exampleSentence,
+          sourceLabel: entry.sourceLabel,
+        }))
+      );
+    } finally {
+      setBulkSaving(false);
+    }
+  };
 
   const startQuickWarmup = () => {
     const picked = pickQuickWarmupWords(vaultEntries, currentSectionId, 5);
@@ -552,16 +586,33 @@ export const ReadingBookInsightsModal: React.FC<
                 </label>
               </div>
 
-              {vaultEntries.length > 0 ? (
-                <button
-                  type="button"
-                  onClick={startQuickWarmup}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-300 text-xs font-extrabold text-amber-950"
-                >
-                  <Zap className="w-4 h-4 text-amber-600" />
-                  <span>Ôn nhanh 60s (5 từ)</span>
-                </button>
-              ) : null}
+              <div className="flex flex-wrap items-center gap-2">
+                {onBulkSaveWordsToFlashcards && unsavedVaultEntries.length > 0 ? (
+                  <button
+                    type="button"
+                    disabled={bulkSaving}
+                    onClick={() => void handleBulkSaveGlossary()}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-xs font-extrabold text-white shadow-xs disabled:opacity-60"
+                  >
+                    <Sparkles className="w-4 h-4" />
+                    <span>
+                      {bulkSaving
+                        ? 'Đang lưu vào SRS...'
+                        : `Lưu nhanh tất cả ${unsavedVaultEntries.length} từ vào Kho SRS`}
+                    </span>
+                  </button>
+                ) : null}
+                {vaultEntries.length > 0 ? (
+                  <button
+                    type="button"
+                    onClick={startQuickWarmup}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-300 text-xs font-extrabold text-amber-950"
+                  >
+                    <Zap className="w-4 h-4 text-amber-600" />
+                    <span>Ôn nhanh 60s (5 từ)</span>
+                  </button>
+                ) : null}
+              </div>
             </div>
 
             {filteredVault.length === 0 ? (

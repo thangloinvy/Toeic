@@ -10,6 +10,7 @@ import {
   Copy,
   Eye,
   FileText,
+  Image as ImageIcon,
   Gauge,
   ImageDown,
   Key,
@@ -92,7 +93,15 @@ import {
 } from './reading/TeacherReadingGradingModal';
 import { ReadingBookCover } from '../reading/ReadingBookCover';
 import { extractBookCoverCandidatesFromSections } from '../../utils/readingCoverHelpers';
-import { compressReadingIllustrationToWebp } from '../../utils/readingMinerUImporter';
+import { compressReadingIllustrationToWebp, countMarkdownWords } from '../../utils/readingMinerUImporter';
+import {
+  extractSectionMarkdownImages,
+  insertSectionMarkdownImage,
+  removeSectionMarkdownImage,
+  replaceSectionMarkdownImage,
+} from '../../utils/readingSectionImageEditor';
+import { isCharacterOrIntroSection } from '../../utils/readingStoryParser';
+import { ReadingChapterStoryPanel } from '../reading/ReadingChapterStoryPanel';
 import { lazyWithRetry } from '../../utils/lazyWithRetry';
 
 const ReadingAudioManagerModal = React.lazy(() =>
@@ -269,6 +278,18 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
   );
   const [reorderingSec, setReorderingSec] = useState(false);
   const pendingSelectSecIdRef = useRef<string | null>(null);
+  const [studentPreviewOpen, setStudentPreviewOpen] = useState(false);
+  const [editingStoryMdOpen, setEditingStoryMdOpen] = useState(false);
+  const [storyMdDraft, setStoryMdDraft] = useState('');
+  const [savingStoryMd, setSavingStoryMd] = useState(false);
+  const [imgActionBusyKey, setImgActionBusyKey] = useState<string | null>(null);
+  const [imgDraftMap, setImgDraftMap] = useState<Record<number, { url: string; alt: string }>>({});
+  const [newChapImgUrl, setNewChapImgUrl] = useState('');
+  const [newChapImgAlt, setNewChapImgAlt] = useState('');
+  const [newChapImgPos, setNewChapImgPos] = useState<'top' | 'bottom'>('bottom');
+  const replacingImgIdxRef = useRef<number | null>(null);
+  const chapterImgFileInputRef = useRef<HTMLInputElement | null>(null);
+  const newChapImgFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [sectionModalOpen, setSectionModalOpen] = useState(false);
   const [editingSectionTarget, setEditingSectionTarget] = useState<ReadingSectionRecord | null>(null);
@@ -422,6 +443,186 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
     }
     setKeyDrafts(nextDrafts);
   }, [editorActivities]);
+
+  const activeEditorSection = useMemo(
+    () => bookSections.find((s) => s.id === selectedEditorSecId) ?? null,
+    [bookSections, selectedEditorSecId]
+  );
+
+  useEffect(() => {
+    const md = activeEditorSection?.content_markdown ?? '';
+    setStoryMdDraft(md);
+    const extracted = extractSectionMarkdownImages(md);
+    const nextMap: Record<number, { url: string; alt: string }> = {};
+    for (const img of extracted) {
+      nextMap[img.index] = { url: img.url, alt: img.alt };
+    }
+    setImgDraftMap(nextMap);
+    setEditingStoryMdOpen(false);
+    setNewChapImgUrl('');
+    setNewChapImgAlt('');
+  }, [activeEditorSection?.id, activeEditorSection?.content_markdown]);
+
+  const persistSectionMarkdown = async (
+    sec: ReadingSectionRecord,
+    nextMarkdown: string,
+    successMsg: string
+  ) => {
+    const saved = await dataService.upsertReadingSection({
+      id: sec.id,
+      book_id: sec.book_id,
+      category: sec.category,
+      title: sec.title,
+      sort_order: sec.sort_order,
+      is_unlocked: sec.is_unlocked,
+      content_markdown: nextMarkdown,
+      word_count: countMarkdownWords(nextMarkdown),
+    });
+    pendingSelectSecIdRef.current = saved.id;
+    await onReloadWorkspace();
+    onNotify(successMsg, 'success');
+  };
+
+  const handleSaveChapterMarkdownDraft = async () => {
+    if (!activeEditorSection) return;
+    setSavingStoryMd(true);
+    try {
+      await persistSectionMarkdown(
+        activeEditorSection,
+        storyMdDraft,
+        `Đã lưu nội dung Markdown (${countMarkdownWords(storyMdDraft)} từ) cho "${activeEditorSection.title}".`
+      );
+      setEditingStoryMdOpen(false);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Không thể lưu nội dung chương.', 'error');
+    } finally {
+      setSavingStoryMd(false);
+    }
+  };
+
+  const handleUploadChapterImageFile = async (file: File, targetIndex: number | null) => {
+    if (!activeEditorSection) return;
+    if (!file.type.startsWith('image/')) {
+      onNotify('Vui lòng chọn tệp hình ảnh (PNG, JPG, WebP...).', 'error');
+      return;
+    }
+    const busyKey = targetIndex !== null ? `replace-${targetIndex}` : 'insert-new';
+    setImgActionBusyKey(busyKey);
+    try {
+      const maxWidth = isCharacterOrIntroSection(activeEditorSection) ? 1200 : 900;
+      const compressed = await compressReadingIllustrationToWebp(file, {
+        maxWidth,
+        quality: 0.78,
+      });
+      const safeName = `chap_${activeEditorSection.id.slice(0, 8)}_${Date.now()}.webp`;
+      const uploadedUrl = await dataService.uploadReadingMediaImage(
+        activeEditorSection.book_id,
+        safeName,
+        compressed.blob,
+        compressed.dataUrl
+      );
+      const currentMd = activeEditorSection.content_markdown ?? '';
+      if (targetIndex !== null) {
+        const draftAlt = imgDraftMap[targetIndex]?.alt;
+        const nextMd = replaceSectionMarkdownImage(currentMd, targetIndex, uploadedUrl, draftAlt);
+        await persistSectionMarkdown(
+          activeEditorSection,
+          nextMd,
+          `Đã thay ảnh #${targetIndex + 1} (.webp ${compressed.width}px) thành công!`
+        );
+      } else {
+        const altToUse = newChapImgAlt.trim() || activeEditorSection.title;
+        const nextMd = insertSectionMarkdownImage(currentMd, uploadedUrl, altToUse, newChapImgPos);
+        setNewChapImgUrl('');
+        setNewChapImgAlt('');
+        await persistSectionMarkdown(
+          activeEditorSection,
+          nextMd,
+          `Đã chèn ảnh mới (.webp ${compressed.width}px) vào chương!`
+        );
+      }
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Không thể tải ảnh chương lên.', 'error');
+    } finally {
+      setImgActionBusyKey(null);
+      replacingImgIdxRef.current = null;
+    }
+  };
+
+  const handleSaveImageMeta = async (targetIndex: number) => {
+    if (!activeEditorSection) return;
+    const draft = imgDraftMap[targetIndex];
+    if (!draft || !draft.url.trim()) {
+      onNotify('URL ảnh không được để trống.', 'error');
+      return;
+    }
+    setImgActionBusyKey(`save-${targetIndex}`);
+    try {
+      const nextMd = replaceSectionMarkdownImage(
+        activeEditorSection.content_markdown ?? '',
+        targetIndex,
+        draft.url.trim(),
+        draft.alt
+      );
+      await persistSectionMarkdown(
+        activeEditorSection,
+        nextMd,
+        `Đã cập nhật ảnh #${targetIndex + 1}.`
+      );
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Không thể cập nhật ảnh.', 'error');
+    } finally {
+      setImgActionBusyKey(null);
+    }
+  };
+
+  const handleRemoveChapterImage = async (targetIndex: number) => {
+    if (!activeEditorSection) return;
+    setImgActionBusyKey(`remove-${targetIndex}`);
+    try {
+      const nextMd = removeSectionMarkdownImage(
+        activeEditorSection.content_markdown ?? '',
+        targetIndex
+      );
+      await persistSectionMarkdown(
+        activeEditorSection,
+        nextMd,
+        `Đã xóa ảnh #${targetIndex + 1} khỏi chương.`
+      );
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Không thể xóa ảnh.', 'error');
+    } finally {
+      setImgActionBusyKey(null);
+    }
+  };
+
+  const handleInsertImageByUrl = async () => {
+    if (!activeEditorSection) return;
+    if (!newChapImgUrl.trim()) {
+      onNotify('Vui lòng dán URL ảnh trước khi chèn.', 'error');
+      return;
+    }
+    setImgActionBusyKey('insert-new');
+    try {
+      const nextMd = insertSectionMarkdownImage(
+        activeEditorSection.content_markdown ?? '',
+        newChapImgUrl.trim(),
+        newChapImgAlt.trim() || activeEditorSection.title,
+        newChapImgPos
+      );
+      setNewChapImgUrl('');
+      setNewChapImgAlt('');
+      await persistSectionMarkdown(
+        activeEditorSection,
+        nextMd,
+        'Đã chèn ảnh mới vào chương!'
+      );
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Không thể chèn ảnh.', 'error');
+    } finally {
+      setImgActionBusyKey(null);
+    }
+  };
 
   const handleSeedEllisIsland = async () => {
     setSeeding(true);
@@ -1656,9 +1857,11 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                 <div className="lg:col-span-8 space-y-4">
                   {selectedEditorSecId ? (
                     (() => {
-                      const activeSec = bookSections.find((s) => s.id === selectedEditorSecId);
+                      const activeSec = activeEditorSection ?? bookSections.find((s) => s.id === selectedEditorSecId);
                       const secWordCount = activeSec?.word_count ?? 0;
-                      const hasStoryMarkdown = Boolean(activeSec?.content_markdown?.trim());
+                      const currentMd = activeSec?.content_markdown ?? '';
+                      const hasStoryMarkdown = Boolean(currentMd.trim());
+                      const sectionImages = extractSectionMarkdownImages(currentMd);
                       return (
                         <>
                           <div className="bg-white border border-slate-200 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-2">
@@ -1675,6 +1878,17 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                               ) : null}
                             </div>
                             <div className="flex flex-wrap items-center gap-2">
+                              {activeSec ? (
+                                <button
+                                  type="button"
+                                  onClick={() => setStudentPreviewOpen(true)}
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-800 text-xs font-bold"
+                                  title="Xem thử giao diện chương này y hệt như Học sinh đang đọc và làm bài"
+                                >
+                                  <Eye className="w-3.5 h-3.5 text-indigo-600" />
+                                  <span>Xem như Học sinh</span>
+                                </button>
+                              ) : null}
                               {hasStoryMarkdown && activeSec?.content_markdown ? (
                                 <button
                                   type="button"
@@ -1700,19 +1914,289 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                             </div>
                           </div>
 
-                          {hasStoryMarkdown && activeSec?.content_markdown ? (
+                          {activeSec ? (
                             <details className="bg-slate-50 border border-slate-200 rounded-2xl px-4 py-2.5 text-xs">
                               <summary className="cursor-pointer font-bold text-slate-700 select-none flex items-center justify-between gap-2">
                                 <span className="inline-flex items-center gap-1.5">
-                                  <FileText className="w-3.5 h-3.5 text-indigo-600" />
-                                  Xem nội dung bài đọc gốc MinerU ({secWordCount} từ)
+                                  <ImageIcon className="w-3.5 h-3.5 text-indigo-600" />
+                                  Quản lý ảnh &amp; Nội dung chương ({sectionImages.length} ảnh •{' '}
+                                  {secWordCount} từ)
                                 </span>
                                 <span className="text-[11px] font-normal text-slate-500">
                                   Bấm để mở/thu gọn
                                 </span>
                               </summary>
-                              <div className="mt-2 pt-2 border-t border-slate-200 max-h-56 overflow-y-auto whitespace-pre-wrap text-[12px] leading-relaxed text-slate-700">
-                                {activeSec.content_markdown}
+
+                              <input
+                                ref={chapterImgFileInputRef}
+                                type="file"
+                                accept="image/*"
+                                className="hidden"
+                                onChange={(e) => {
+                                  const f = e.target.files?.[0];
+                                  e.target.value = '';
+                                  if (f && replacingImgIdxRef.current !== null) {
+                                    void handleUploadChapterImageFile(f, replacingImgIdxRef.current);
+                                  }
+                                }}
+                              />
+                              <input
+                                ref={newChapImgFileInputRef}
+                                type="file"
+                                accept="image/*"
+                                className="hidden"
+                                onChange={(e) => {
+                                  const f = e.target.files?.[0];
+                                  e.target.value = '';
+                                  if (f) {
+                                    void handleUploadChapterImageFile(f, null);
+                                  }
+                                }}
+                              />
+
+                              <div className="mt-3 pt-3 border-t border-slate-200 space-y-3">
+                                {/* Embedded chapter images */}
+                                <div className="space-y-2">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="text-[11px] font-extrabold uppercase tracking-wide text-slate-600">
+                                      Ảnh minh họa trong chương ({sectionImages.length})
+                                    </span>
+                                    {isCharacterOrIntroSection(activeSec) ? (
+                                      <span className="text-[10px] font-semibold text-indigo-600 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded-full">
+                                        Mục Giới thiệu: tự động tối ưu 1200px sắc nét
+                                      </span>
+                                    ) : null}
+                                  </div>
+
+                                  {sectionImages.length === 0 ? (
+                                    <p className="text-[11px] text-slate-500 italic">
+                                      Chương này chưa có ảnh minh họa nào trong Markdown.
+                                    </p>
+                                  ) : (
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                                      {sectionImages.map((img) => {
+                                        const draft = imgDraftMap[img.index] ?? {
+                                          url: img.url,
+                                          alt: img.alt,
+                                        };
+                                        const isBusy =
+                                          imgActionBusyKey === `replace-${img.index}` ||
+                                          imgActionBusyKey === `save-${img.index}` ||
+                                          imgActionBusyKey === `remove-${img.index}`;
+                                        return (
+                                          <div
+                                            key={`${img.index}-${img.url}`}
+                                            className="bg-white border border-slate-200 rounded-xl p-2.5 flex gap-2.5 items-start"
+                                          >
+                                            <img
+                                              src={img.url}
+                                              alt={img.alt || `Ảnh ${img.index + 1}`}
+                                              className="w-20 h-20 object-cover rounded-lg border border-slate-200 bg-slate-100 shrink-0"
+                                            />
+                                            <div className="flex-1 min-w-0 space-y-1.5">
+                                              <div className="text-[11px] font-bold text-slate-700">
+                                                Ảnh #{img.index + 1}
+                                              </div>
+                                              <input
+                                                type="text"
+                                                value={draft.url}
+                                                onChange={(e) =>
+                                                  setImgDraftMap((prev) => ({
+                                                    ...prev,
+                                                    [img.index]: {
+                                                      ...draft,
+                                                      url: e.target.value,
+                                                    },
+                                                  }))
+                                                }
+                                                placeholder="URL ảnh..."
+                                                className="w-full px-2 py-1 text-[11px] border border-slate-200 rounded-md"
+                                              />
+                                              <input
+                                                type="text"
+                                                value={draft.alt}
+                                                onChange={(e) =>
+                                                  setImgDraftMap((prev) => ({
+                                                    ...prev,
+                                                    [img.index]: {
+                                                      ...draft,
+                                                      alt: e.target.value,
+                                                    },
+                                                  }))
+                                                }
+                                                placeholder="Mô tả ảnh (alt text)..."
+                                                className="w-full px-2 py-1 text-[11px] border border-slate-200 rounded-md"
+                                              />
+                                              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                                                <button
+                                                  type="button"
+                                                  disabled={Boolean(imgActionBusyKey)}
+                                                  onClick={() => void handleSaveImageMeta(img.index)}
+                                                  className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 text-[11px] font-bold disabled:opacity-50"
+                                                >
+                                                  <Save className="w-3 h-3" />
+                                                  <span>Lưu URL/Alt</span>
+                                                </button>
+                                                <button
+                                                  type="button"
+                                                  disabled={Boolean(imgActionBusyKey)}
+                                                  onClick={() => {
+                                                    replacingImgIdxRef.current = img.index;
+                                                    chapterImgFileInputRef.current?.click();
+                                                  }}
+                                                  className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 text-[11px] font-bold disabled:opacity-50"
+                                                >
+                                                  <Upload className="w-3 h-3" />
+                                                  <span>
+                                                    {isBusy ? 'Đang xử lý...' : 'Đổi ảnh từ máy'}
+                                                  </span>
+                                                </button>
+                                                <button
+                                                  type="button"
+                                                  disabled={Boolean(imgActionBusyKey)}
+                                                  onClick={() =>
+                                                    void handleRemoveChapterImage(img.index)
+                                                  }
+                                                  className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-[11px] font-bold disabled:opacity-50"
+                                                >
+                                                  <Trash2 className="w-3 h-3" />
+                                                  <span>Xóa</span>
+                                                </button>
+                                              </div>
+                                            </div>
+                                          </div>
+                                        );
+                                      })}
+                                    </div>
+                                  )}
+                                </div>
+
+                                {/* Insert new image */}
+                                <div className="bg-white border border-slate-200 rounded-xl p-2.5 space-y-2">
+                                  <div className="text-[11px] font-bold text-slate-700">
+                                    ➕ Chèn ảnh mới vào chương
+                                  </div>
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <input
+                                      type="text"
+                                      value={newChapImgUrl}
+                                      onChange={(e) => setNewChapImgUrl(e.target.value)}
+                                      placeholder="Dán URL ảnh hoặc chọn tải từ máy..."
+                                      className="flex-1 min-w-[180px] px-2.5 py-1.5 text-[11px] border border-slate-200 rounded-lg"
+                                    />
+                                    <input
+                                      type="text"
+                                      value={newChapImgAlt}
+                                      onChange={(e) => setNewChapImgAlt(e.target.value)}
+                                      placeholder="Chú thích ảnh (tùy chọn)"
+                                      className="w-40 px-2.5 py-1.5 text-[11px] border border-slate-200 rounded-lg"
+                                    />
+                                    <select
+                                      value={newChapImgPos}
+                                      onChange={(e) =>
+                                        setNewChapImgPos(
+                                          e.target.value === 'top' ? 'top' : 'bottom'
+                                        )
+                                      }
+                                      className="px-2 py-1.5 text-[11px] font-semibold border border-slate-200 rounded-lg bg-slate-50"
+                                    >
+                                      <option value="bottom">Chèn cuối chương</option>
+                                      <option value="top">Chèn đầu chương</option>
+                                    </select>
+                                    <button
+                                      type="button"
+                                      disabled={Boolean(imgActionBusyKey) || !newChapImgUrl.trim()}
+                                      onClick={() => void handleInsertImageByUrl()}
+                                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold disabled:opacity-50"
+                                    >
+                                      <Plus className="w-3 h-3" />
+                                      <span>Chèn URL</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={Boolean(imgActionBusyKey)}
+                                      onClick={() => newChapImgFileInputRef.current?.click()}
+                                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold disabled:opacity-50"
+                                    >
+                                      <Upload className="w-3 h-3" />
+                                      <span>
+                                        {imgActionBusyKey === 'insert-new'
+                                          ? 'Đang tải...'
+                                          : 'Tải ảnh từ máy'}
+                                      </span>
+                                    </button>
+                                  </div>
+                                </div>
+
+                                {/* Inline Markdown Editor */}
+                                <div className="space-y-1.5">
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <span className="text-[11px] font-bold text-slate-700">
+                                      Văn bản Markdown của chương
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() => setEditingStoryMdOpen((prev) => !prev)}
+                                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-[11px] font-bold"
+                                    >
+                                      <Pencil className="w-3 h-3" />
+                                      <span>
+                                        {editingStoryMdOpen
+                                          ? 'Đóng trình sửa'
+                                          : 'Sửa văn bản Markdown'}
+                                      </span>
+                                    </button>
+                                  </div>
+
+                                  {editingStoryMdOpen ? (
+                                    <div className="space-y-2">
+                                      <textarea
+                                        rows={10}
+                                        value={storyMdDraft}
+                                        onChange={(e) => setStoryMdDraft(e.target.value)}
+                                        placeholder="Nhập hoặc dán nội dung Markdown của chương..."
+                                        className="w-full font-mono text-[12px] leading-relaxed p-3 rounded-xl border border-indigo-300 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                                      />
+                                      <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <span className="text-[11px] text-slate-500">
+                                          Ước tính sau sửa:{' '}
+                                          <b>{countMarkdownWords(storyMdDraft)} từ</b>
+                                        </span>
+                                        <div className="flex items-center gap-2">
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              setStoryMdDraft(currentMd);
+                                              setEditingStoryMdOpen(false);
+                                            }}
+                                            className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-[11px] font-bold text-slate-700"
+                                          >
+                                            Hủy
+                                          </button>
+                                          <button
+                                            type="button"
+                                            disabled={savingStoryMd}
+                                            onClick={() => void handleSaveChapterMarkdownDraft()}
+                                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold disabled:opacity-50"
+                                          >
+                                            <Save className="w-3.5 h-3.5" />
+                                            <span>
+                                              {savingStoryMd ? 'Đang lưu...' : 'Lưu Markdown'}
+                                            </span>
+                                          </button>
+                                        </div>
+                                      </div>
+                                    </div>
+                                  ) : hasStoryMarkdown ? (
+                                    <div className="max-h-48 overflow-y-auto whitespace-pre-wrap text-[12px] leading-relaxed text-slate-700 bg-white border border-slate-200 rounded-xl p-2.5">
+                                      {currentMd}
+                                    </div>
+                                  ) : (
+                                    <p className="text-[11px] text-slate-400 italic">
+                                      Chưa có nội dung văn bản cho mục này.
+                                    </p>
+                                  )}
+                                </div>
                               </div>
                             </details>
                           ) : null}
@@ -2654,6 +3138,77 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
           />
         </Suspense>
       ) : null}
+
+      <Modal
+        open={studentPreviewOpen && Boolean(activeEditorSection)}
+        onClose={() => setStudentPreviewOpen(false)}
+        title={`Xem thử như Học sinh — ${activeEditorSection?.title ?? ''}`}
+        subtitle={selectedBook ? `Sách: ${selectedBook.title}` : undefined}
+        maxWidthClass="max-w-6xl"
+        bodyClassName="p-4 sm:p-5 overflow-y-auto"
+      >
+        {activeEditorSection && selectedBook ? (
+          editorActivities.length > 0 && activeEditorSection.content_markdown?.trim() ? (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+              <div className="lg:col-span-7 min-w-0">
+                <ReadingChapterStoryPanel
+                  section={activeEditorSection}
+                  bookAudioUrl={selectedBook.audio_url}
+                  allBookSections={bookSections}
+                  characterSections={bookSections.filter(
+                    (s) => isCharacterOrIntroSection(s) && Boolean(s.content_markdown?.trim())
+                  )}
+                  isSubmittedView={false}
+                />
+              </div>
+              <div className="lg:col-span-5 space-y-4 min-w-0">
+                {editorActivities.map((act) => (
+                  <div
+                    key={act.id}
+                    className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs"
+                  >
+                    <ReadingActivityRenderer
+                      activity={act}
+                      mode="preview"
+                      value={undefined}
+                      showAnswerPreview
+                      sectionPassage={activeEditorSection.content_markdown ?? ''}
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {activeEditorSection.content_markdown?.trim() ? (
+                <ReadingChapterStoryPanel
+                  section={activeEditorSection}
+                  bookAudioUrl={selectedBook.audio_url}
+                  allBookSections={bookSections}
+                  characterSections={bookSections.filter(
+                    (s) => isCharacterOrIntroSection(s) && Boolean(s.content_markdown?.trim())
+                  )}
+                  isSubmittedView={false}
+                />
+              ) : null}
+              {editorActivities.map((act) => (
+                <div
+                  key={act.id}
+                  className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs"
+                >
+                  <ReadingActivityRenderer
+                    activity={act}
+                    mode="preview"
+                    value={undefined}
+                    showAnswerPreview
+                    sectionPassage={activeEditorSection.content_markdown ?? ''}
+                  />
+                </div>
+              ))}
+            </div>
+          )
+        ) : null}
+      </Modal>
 
       <QuickAddVocabModal
         open={Boolean(quickVocabDraft)}

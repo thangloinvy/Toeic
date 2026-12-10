@@ -10,6 +10,7 @@ export type StoryBlock =
   | { kind: 'image'; alt: string; url: string }
   | { kind: 'footnote_group'; items: StoryFootnoteItem[] }
   | { kind: 'callout'; label: string; text: string }
+  | { kind: 'table'; headers: string[]; rows: string[][] }
   | { kind: 'paragraph'; text: string };
 
 export type StoryInlineToken =
@@ -77,14 +78,99 @@ function stripAllHtmlTags(raw: string): string {
     .trim();
 }
 
+const EXERCISE_OR_ACTIVITY_TITLE_RE =
+  /\b(?:before\s+(?:you\s+)?read(?:ing)?|think\s+ahead|beyond\s+the\s+story|while[\s-]+reading|after[\s-]+reading|activities|exercises?|chapter\s*\d*\s*check|word\s+square|listening|reading\s+pictures|quiz|test(?:\s+yourself)?|questions?|projects?|glossary)\b/i;
+
+const GENUINE_CHARACTER_OR_INTRO_RE =
+  /^(?:people\s+in\s+the\s+story|main\s+characters|characters|character\s+list|cast|nhân\s+vật|giới\s+thiệu(?:\s+nhân\s+vật)?|book\s*brief|meet\s+the\s+characters|map|timeline)\b/i;
+
 export function isCharacterOrIntroSection(
   section: Pick<ReadingSectionRecord, 'category' | 'title'>
 ): boolean {
-  if (section.category === 'pre_reading') return true;
   const title = String(section.title ?? '').trim();
-  return /nhân vật|character|people in the story|cast|giới thiệu|book brief|about the|meet the/i.test(
-    title
+  if (!title) return false;
+  if (EXERCISE_OR_ACTIVITY_TITLE_RE.test(title)) {
+    return false;
+  }
+  return (
+    GENUINE_CHARACTER_OR_INTRO_RE.test(title) ||
+    /(?:\bbook\s*brief|\bpeople\s+in\s+the\s+story)\s*$/i.test(title)
   );
+}
+
+/**
+ * Làm sạch chuỗi LaTeX/OCR lỗi từ MinerU (VD: `$\begin{array}{l}\textsf{M.G.G...}\end{array}$`),
+ * giữ lại nội dung chữ đọc được và chèn dấu cách ngắt dòng nếu chuỗi quá dài gây tràn khung.
+ */
+export function sanitizeMinerUOcrLatex(raw: string): string {
+  let text = String(raw ?? '');
+  if (!text) return '';
+
+  // Remove math environments & unwrap LaTeX formatting commands repeatedly (nested braces)
+  text = text
+    .replace(/\\begin\{array\}\{[^}]*\}/gi, ' ')
+    .replace(/\\end\{array\}/gi, ' ')
+    .replace(/\\\\/g, ' ');
+
+  for (let pass = 0; pass < 3; pass += 1) {
+    const prev = text;
+    text = text.replace(
+      /\\(?:textsf|textbf|textit|textrm|texttt|text|mathrm|mathbf|mathit)\{([^{}]*)\}/gi,
+      '$1'
+    );
+    if (text === prev) break;
+  }
+
+  // Strip wrapper $ around non-equation OCR blocks
+  text = text.replace(/\$\s*([^$\n]{1,400})\s*\$/g, '$1');
+
+  // Insert soft spaces into long unbroken dot/letter OCR chains (>= 18 chars without whitespace)
+  text = text.replace(/([A-Za-z0-9]\.){10,}/g, (run) =>
+    run.replace(/\./g, ' ')
+  );
+
+  return text.replace(/\s+/g, ' ').trim();
+}
+
+function parseTableCellsRow(line: string): string[] {
+  const trimmed = line.trim().replace(/^\|/, '').replace(/\|$/, '');
+  return trimmed
+    .split('|')
+    .map((cell) => sanitizeMinerUOcrLatex(decodeBasicHtmlEntities(cell.trim())));
+}
+
+function isMarkdownSeparatorRow(cells: string[]): boolean {
+  return (
+    cells.length >= 1 &&
+    cells.some((c) => /^:?-{2,}:?$/.test(c.trim())) &&
+    cells.every((c) => c === '' || /^:?-{2,}:?$/.test(c.trim()))
+  );
+}
+
+function tryParseFlattenedPipeTable(
+  line: string
+): { headers: string[]; rows: string[][] } | null {
+  if (!line.includes('||')) return null;
+
+  const chunks = line
+    .split(/\|\s*\|\s*/)
+    .map((chunk) =>
+      chunk
+        .replace(/^\|+|\|+$/g, '')
+        .split('|')
+        .map((c) => sanitizeMinerUOcrLatex(decodeBasicHtmlEntities(c.trim())))
+        .filter((c) => c.length > 0)
+    )
+    .filter((row) => row.length > 0);
+
+  if (chunks.length < 2) return null;
+  const sepIdx = chunks.findIndex((row) => isMarkdownSeparatorRow(row));
+  if (sepIdx < 1) return null;
+
+  const headers = chunks[0];
+  const bodyRows = chunks.slice(1).filter((r) => !isMarkdownSeparatorRow(r));
+  if (bodyRows.length === 0) return null;
+  return { headers, rows: bodyRows };
 }
 
 function isPageFootnoteLine(trimmedLine: string): boolean {
@@ -161,8 +247,16 @@ export function parseReadingStoryBlocks(markdown: string): StoryBlock[] {
   let paraLines: string[] = [];
 
   const flushParagraph = () => {
-    const joined = paraLines.join(' ').replace(/\s+/g, ' ').trim();
+    const joined = sanitizeMinerUOcrLatex(
+      paraLines.join(' ').replace(/\s+/g, ' ').trim()
+    );
     if (joined) {
+      const flatTable = tryParseFlattenedPipeTable(joined);
+      if (flatTable) {
+        blocks.push({ kind: 'table', ...flatTable });
+        paraLines = [];
+        return;
+      }
       const callout = tryParseCalloutParagraph(joined);
       if (callout) {
         blocks.push(callout);
@@ -182,8 +276,8 @@ export function parseReadingStoryBlocks(markdown: string): StoryBlock[] {
     }
   };
 
-  for (const rawLine of lines) {
-    const line = rawLine.trim();
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i].trim();
     if (!line) {
       flushParagraph();
       continue;
@@ -199,7 +293,9 @@ export function parseReadingStoryBlocks(markdown: string): StoryBlock[] {
     const headingMatch = line.match(/^(#{1,4})\s+(.+)$/);
     if (headingMatch) {
       flushParagraph();
-      const headingRaw = decodeBasicHtmlEntities(headingMatch[2].replace(/\*\*/g, '').trim());
+      const headingRaw = sanitizeMinerUOcrLatex(
+        decodeBasicHtmlEntities(headingMatch[2].replace(/\*\*/g, '').trim())
+      );
       if (headingRaw && stripAllHtmlTags(headingRaw)) {
         blocks.push({
           kind: 'heading',
@@ -216,6 +312,40 @@ export function parseReadingStoryBlocks(markdown: string): StoryBlock[] {
       if (note) {
         appendFootnote(note);
       }
+      continue;
+    }
+
+    // Multi-line Markdown pipe table detection
+    if (line.includes('|') && i + 1 < lines.length) {
+      const nextTrimmed = lines[i + 1].trim();
+      const firstCells = parseTableCellsRow(line);
+      const secondCells = parseTableCellsRow(nextTrimmed);
+      if (
+        firstCells.length >= 2 &&
+        nextTrimmed.includes('|') &&
+        isMarkdownSeparatorRow(secondCells)
+      ) {
+        flushParagraph();
+        const rows: string[][] = [];
+        let j = i + 2;
+        while (j < lines.length && lines[j].trim().includes('|')) {
+          const rowCells = parseTableCellsRow(lines[j]);
+          if (rowCells.some(Boolean)) {
+            rows.push(rowCells);
+          }
+          j += 1;
+        }
+        blocks.push({ kind: 'table', headers: firstCells, rows });
+        i = j - 1;
+        continue;
+      }
+    }
+
+    // Single-line flattened MinerU pipe table (e.g. `| ... || --- || ...`)
+    const flatSingle = tryParseFlattenedPipeTable(line);
+    if (flatSingle) {
+      flushParagraph();
+      blocks.push({ kind: 'table', ...flatSingle });
       continue;
     }
 

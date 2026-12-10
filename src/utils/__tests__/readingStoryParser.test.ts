@@ -90,9 +90,13 @@ const wordCountClean = countMarkdownWords('The Outlaw Robin Hood');
 assert.equal(wordCountWithSup, wordCountClean);
 assert.equal(wordCountWithSup, 4);
 
-// 5. Character / Intro section heuristic
+// 5. Character / Intro section heuristic (strictly isolates genuine cast/book-brief intro from pre_reading exercises)
 assert.equal(
   isCharacterOrIntroSection({ category: 'pre_reading', title: 'Warm-up' }),
+  false
+);
+assert.equal(
+  isCharacterOrIntroSection({ category: 'pre_reading', title: 'Book brief' }),
   true
 );
 assert.equal(

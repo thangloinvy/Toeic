@@ -1893,7 +1893,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                         }
                         className="rounded border-slate-300 text-indigo-600"
                       />
-                      <span>Tự sắp xếp &amp; ghép bài tập cuối sách về đúng chương</span>
+                      <span>Tự sắp xếp lại bài tập (chỉ áp dụng khi sách dồn bài tập cuối sách)</span>
                     </label>
                     <label className="inline-flex items-center gap-1.5 cursor-pointer font-semibold">
                       <input
@@ -1924,6 +1924,10 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                       {smartOrganizeSummary.reorderedOrPairedCount > 0 ? (
                         <span className="px-2 py-0.5 rounded-full bg-violet-100 text-violet-900 border border-violet-300 font-bold">
                           🔀 Đã sắp xếp / ghép {smartOrganizeSummary.reorderedOrPairedCount} mục cuối sách
+                        </span>
+                      ) : smartOrganizeSummary.isBackLoadedBook === false ? (
+                        <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-300 font-bold">
+                          ✓ Giữ nguyên trật tự gốc của sách
                         </span>
                       ) : null}
                       {smartOrganizeSummary.trimmedStoryCount > 0 ? (

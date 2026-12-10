@@ -316,4 +316,27 @@ assert.equal(
   true
 );
 
+// 8. Interleaved published book must NOT suggest chapter merges or reorders
+const interleavedBookSections = [
+  { ...sections[2], id: 'il-s-before', title: 'Think Ahead', sort_order: 1 },
+  { ...sections[4], id: 'il-s-ch1', title: 'Chapter 1', sort_order: 2 },
+  { ...sections[6], id: 'il-s-chk1', title: 'Chapter 1 Check', sort_order: 3 },
+  { ...sections[5], id: 'il-s-ch2', title: 'Chapter 2', sort_order: 4 },
+  { ...sections[7], id: 'il-s-chk2', title: 'Chapter 2 Check', sort_order: 5 },
+];
+const interleavedActivities = [
+  { ...activities[2], id: 'il-a-1', section_id: 'il-s-chk1' },
+  { ...activities[3], id: 'il-a-2', section_id: 'il-s-chk2' },
+];
+const interleavedReport = auditReadingBookHealth({
+  book,
+  sections: interleavedBookSections,
+  activities: interleavedActivities,
+  submissions: [],
+  students,
+});
+assert.equal(interleavedReport.isBackLoadedBook, false);
+assert.equal(interleavedReport.chapterPairMerges.length, 0);
+assert.equal(interleavedReport.reorderPlan.hasChanges, false);
+
 console.log('✓ readingBookHealthDoctor.test.ts: All safe book upgrade diagnostics & real-student protection tests passed!');

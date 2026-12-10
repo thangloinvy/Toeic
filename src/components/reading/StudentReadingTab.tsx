@@ -22,6 +22,7 @@ import {
   Save,
   Send,
   Sparkles,
+  Volume2,
 } from 'lucide-react';
 import { dataService } from '../../services/dataService';
 import {
@@ -74,6 +75,12 @@ import {
   stripMarkdownForEvidenceMatching,
 } from '../../utils/readingWpmHelper';
 import { resolveEffectiveSectionAudio } from '../../utils/readingAudioSegmenter';
+import { speakEnglishWord } from '../../utils/vocabStudy';
+import {
+  extractSentenceContextAroundSelection,
+  lookupEnglishWordDefinition,
+  normalizeLookupTerm,
+} from '../../utils/readingDictionaryLookup';
 
 const ReadingBookInsightsModal = React.lazy(() =>
   import('./ReadingBookInsightsModal').then((m) => ({
@@ -1873,6 +1880,20 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                           ]
                         : []),
                       {
+                        id: 'speak-selection',
+                        label: 'Đọc to',
+                        icon: Volume2,
+                        accentHex: '#0F766E',
+                        onSelect: (ctx) => {
+                          const spoken =
+                            normalizeLookupTerm(ctx.selectedText) || ctx.selectedText.trim();
+                          if (spoken) {
+                            void speakEnglishWord(spoken);
+                            triggerSelToast(`Đang phát âm "${spoken}"...`);
+                          }
+                        },
+                      },
+                      {
                         id: 'highlight',
                         label: 'Tô sáng bằng chứng',
                         icon: Highlighter,
@@ -1886,16 +1907,31 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                       },
                       {
                         id: 'propose-srs',
-                        label: 'Lưu vào Kho chung',
-                        icon: Plus,
+                        label: 'Tra & Lưu SRS',
+                        icon: BookOpen,
                         accentHex: '#6A57F2',
                         onSelect: (ctx) => {
-                          const enriched: QuickAddVocabDraft = {
-                            word: ctx.selectedText,
-                            example_sentence: ctx.contextSentence,
-                            source_label: `${bookDetail.book.title} • ${activeSection.title}`,
-                          };
-                          setStudentProposeDraft(enriched);
+                          const cleanTerm =
+                            normalizeLookupTerm(ctx.selectedText) || ctx.selectedText.trim();
+                          const fallbackSentence =
+                            ctx.contextSentence?.trim() ||
+                            extractSentenceContextAroundSelection(
+                              activeSection.content_markdown ?? '',
+                              cleanTerm
+                            );
+                          const sourceLabel = `${bookDetail.book.title} • ${activeSection.title}`;
+                          triggerSelToast(`Đang tra nhanh "${cleanTerm}"...`);
+                          void lookupEnglishWordDefinition(cleanTerm).then((looked) => {
+                            setStudentProposeDraft({
+                              word: looked.word || cleanTerm,
+                              part_of_speech: looked.partOfSpeech || undefined,
+                              ipa: looked.phonetic || undefined,
+                              meaning: looked.definitionEn || '',
+                              example_sentence:
+                                fallbackSentence || looked.exampleSentence || cleanTerm,
+                              source_label: sourceLabel,
+                            });
+                          });
                         },
                       },
                       {
@@ -1991,6 +2027,39 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                 example_sentence: draft.exampleSentence,
                 source_label: draft.sourceLabel,
               });
+            }}
+            onBulkSaveWordsToFlashcards={async (entries) => {
+              let savedCount = 0;
+              let skippedCount = 0;
+              for (const entry of entries) {
+                try {
+                  const res = await dataService.studentAddSharedVocabWord({
+                    pin,
+                    studentId: student.id,
+                    word: entry.word,
+                    partOfSpeech: '',
+                    toeicMeaning: entry.meaning,
+                    commonTrapMeaning: '',
+                    exampleSentence: entry.exampleSentence,
+                    sourceLabel: entry.sourceLabel,
+                  });
+                  onVocabCardSaved?.(res.card);
+                  if (res.outcome === 'added_shared') {
+                    savedCount += 1;
+                  } else {
+                    skippedCount += 1;
+                  }
+                } catch {
+                  skippedCount += 1;
+                }
+              }
+              onNotify?.(
+                savedCount > 0
+                  ? `Đã lưu nhanh ${savedCount} từ vựng vào Kho SRS${skippedCount > 0 ? ` (${skippedCount} từ đã có sẵn)` : ''}!`
+                  : 'Tất cả từ vựng trong sách đều đã có trong Kho SRS của em.',
+                savedCount > 0 ? 'success' : 'info'
+              );
+              return { savedCount, skippedCount };
             }}
           />
         </Suspense>

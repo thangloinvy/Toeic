@@ -13,6 +13,7 @@ import {
 import {
   classifySectionPedagogicalIntent,
   extractReferencedChapterNumbers,
+  isBookBackLoadedActivities,
   stripInlineExercisesFromStoryMarkdown,
 } from './readingZipSmartOrganizer';
 
@@ -71,6 +72,7 @@ export interface ReadingBookHealthReport {
   coverCandidates: BookCoverCandidate[];
   needsCover: boolean;
   suggestedCoverUrl: string | null;
+  isBackLoadedBook: boolean;
   actionableIssueCount: number;
 }
 
@@ -300,29 +302,38 @@ export function auditReadingBookHealth(params: {
     }
   }
 
-  // Detect 1-1 Chapter Check sections that can be merged into matching story chapter (if 0 real student subs)
-  const chapterPairMerges: ChapterPairMergeCandidate[] = [];
-  for (const sec of bookSections) {
-    const intent = intentBySecId.get(sec.id);
-    if (intent !== 'exercise_block') continue;
-    const secActs = actsBySecId.get(sec.id) ?? [];
-    if (secActs.length === 0) continue;
+  const isBackLoadedBook = isBookBackLoadedActivities(
+    bookSections.map((s) => ({
+      title: s.title,
+      sectionIntent: intentBySecId.get(s.id),
+    }))
+  );
 
-    const refChs = extractReferencedChapterNumbers(sec.title);
-    if (refChs.length === 1 && storyByChapterNum.has(refChs[0])) {
-      const targetStory = storyByChapterNum.get(refChs[0])!;
-      if (targetStory.id !== sec.id) {
-        chapterPairMerges.push({
-          exerciseSection: sec,
-          targetStorySection: targetStory,
-          activitiesCount: secActs.length,
-          safety: safetyBySecId.get(sec.id) ?? {
-            realSubmissionCount: 0,
-            testSubmissionCount: 0,
-            realStudentNames: [],
-            isRealStudentProtected: false,
-          },
-        });
+  // Only propose merging / reordering if the book genuinely back-loaded its chapter exercises!
+  const chapterPairMerges: ChapterPairMergeCandidate[] = [];
+  if (isBackLoadedBook) {
+    for (const sec of bookSections) {
+      const intent = intentBySecId.get(sec.id);
+      if (intent !== 'exercise_block') continue;
+      const secActs = actsBySecId.get(sec.id) ?? [];
+      if (secActs.length === 0) continue;
+
+      const refChs = extractReferencedChapterNumbers(sec.title);
+      if (refChs.length === 1 && storyByChapterNum.has(refChs[0])) {
+        const targetStory = storyByChapterNum.get(refChs[0])!;
+        if (targetStory.id !== sec.id) {
+          chapterPairMerges.push({
+            exerciseSection: sec,
+            targetStorySection: targetStory,
+            activitiesCount: secActs.length,
+            safety: safetyBySecId.get(sec.id) ?? {
+              realSubmissionCount: 0,
+              testSubmissionCount: 0,
+              realStudentNames: [],
+              isRealStudentProtected: false,
+            },
+          });
+        }
       }
     }
   }
@@ -408,14 +419,19 @@ export function auditReadingBookHealth(params: {
   ];
 
   const currentOrderIds = bookSections.map((s) => s.id);
-  const recommendedOrderIds = recommendedList.map((s) => s.id);
+  const recommendedOrderIds = isBackLoadedBook
+    ? recommendedList.map((s) => s.id)
+    : [...currentOrderIds];
   const movedTitles: string[] = [];
-  recommendedList.forEach((sec, idx) => {
-    if (currentOrderIds[idx] !== sec.id) {
-      movedTitles.push(sec.title);
-    }
-  });
+  if (isBackLoadedBook) {
+    recommendedList.forEach((sec, idx) => {
+      if (currentOrderIds[idx] !== sec.id) {
+        movedTitles.push(sec.title);
+      }
+    });
+  }
   const reorderHasChanges =
+    isBackLoadedBook &&
     recommendedOrderIds.length === currentOrderIds.length &&
     recommendedOrderIds.some((id, idx) => id !== currentOrderIds[idx]);
 
@@ -459,6 +475,7 @@ export function auditReadingBookHealth(params: {
     coverCandidates,
     needsCover,
     suggestedCoverUrl,
+    isBackLoadedBook,
     actionableIssueCount,
   };
 }
