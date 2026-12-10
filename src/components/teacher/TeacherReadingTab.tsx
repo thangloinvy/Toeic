@@ -93,6 +93,7 @@ import {
 import { ReadingBookCover } from '../reading/ReadingBookCover';
 import { extractBookCoverCandidatesFromSections } from '../../utils/readingCoverHelpers';
 import { compressReadingIllustrationToWebp } from '../../utils/readingMinerUImporter';
+import { lazyWithRetry } from '../../utils/lazyWithRetry';
 
 const ReadingAudioManagerModal = React.lazy(() =>
   import('./reading/ReadingAudioManagerModal').then((m) => ({
@@ -124,10 +125,12 @@ const ReadingSafeRollbackModal = React.lazy(() =>
   }))
 );
 
-const ReadingBookHealthModal = React.lazy(() =>
-  import('./reading/ReadingBookHealthModal').then((m) => ({
-    default: m.ReadingBookHealthModal,
-  }))
+const ReadingBookHealthModal = lazyWithRetry(
+  () =>
+    import('./reading/ReadingBookHealthModal').then((m) => ({
+      default: m.ReadingBookHealthModal,
+    })),
+  'ReadingBookHealthModal'
 );
 
 const SmartBulkImportModal = React.lazy(() =>
@@ -1090,17 +1093,17 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
               <button
                 type="button"
                 onClick={() => setHealthModalOpen(true)}
-                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-xs font-bold ${
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-xs font-bold transition-colors ${
                   (selectedBookHealthReport?.actionableIssueCount ?? 0) > 0
-                    ? 'bg-emerald-50 hover:bg-emerald-100 border-emerald-300 text-emerald-900 shadow-2xs'
-                    : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-700'
+                    ? 'bg-emerald-600 hover:bg-emerald-700 border-emerald-700 text-white shadow-sm'
+                    : 'bg-emerald-50 hover:bg-emerald-100 border-emerald-200 text-emerald-800'
                 }`}
                 title="Quét & chuẩn hóa sách cũ an toàn (dọn mục Tác giả/NXB, xóa bài tập giả, xếp lại thứ tự, bảo vệ 100% bài làm học sinh thật)"
               >
-                <Stethoscope className="w-3.5 h-3.5 text-emerald-600" />
+                <Stethoscope className="w-3.5 h-3.5 shrink-0" />
                 <span>Chuẩn hóa sách</span>
                 {(selectedBookHealthReport?.actionableIssueCount ?? 0) > 0 ? (
-                  <span className="ml-0.5 px-1.5 py-0.2 rounded-full bg-emerald-600 text-white text-[10px] leading-tight">
+                  <span className="ml-0.5 px-1.5 py-0.2 rounded-full bg-white text-emerald-700 text-[10px] font-extrabold leading-tight">
                     {selectedBookHealthReport?.actionableIssueCount}
                   </span>
                 ) : null}
@@ -2114,6 +2117,15 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                 const editBookSecs = sections
                   .filter((s) => s.book_id === editingBookTarget.id)
                   .sort((a, b) => a.sort_order - b.sort_order);
+                const editBookRealSubs =
+                  realSubmissionCountByBookId[editingBookTarget.id] ?? 0;
+                const editBookHealthCount = auditReadingBookHealth({
+                  book: editingBookTarget,
+                  sections: editBookSecs,
+                  activities,
+                  submissions,
+                  students: workspace.students,
+                }).actionableIssueCount;
                 return (
                   <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -2121,6 +2133,28 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                         Quản lý nhanh Chương &amp; Nội dung ({editBookSecs.length} mục)
                       </span>
                       <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const targetId = editingBookTarget.id;
+                            setBookModalOpen(false);
+                            setEditingBookTarget(null);
+                            setSelectedBookId(targetId);
+                            setHealthModalOpen(true);
+                          }}
+                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-colors ${
+                            editBookHealthCount > 0
+                              ? 'bg-emerald-600 hover:bg-emerald-700 border-emerald-700 text-white shadow-2xs'
+                              : 'bg-emerald-50 hover:bg-emerald-100 border-emerald-300 text-emerald-800'
+                          }`}
+                          title="Quét & dọn mục Tác giả/NXB, xóa bài tập giả, xếp lại thứ tự, bảo vệ 100% bài làm học sinh thật"
+                        >
+                          <Stethoscope className="w-3 h-3" />
+                          <span>
+                            Chuẩn hóa sách
+                            {editBookHealthCount > 0 ? ` (${editBookHealthCount})` : ''}
+                          </span>
+                        </button>
                         <button
                           type="button"
                           onClick={() => {
@@ -2139,11 +2173,25 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                         {editBookSecs.length > 0 ? (
                           <button
                             type="button"
+                            disabled={editBookRealSubs > 0}
                             onClick={() => setDeleteAllSectionsBook(editingBookTarget)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-[11px] font-bold"
+                            title={
+                              editBookRealSubs > 0
+                                ? `Khóa vì sách đang có ${editBookRealSubs} bài làm học sinh thật`
+                                : 'Xóa toàn bộ chương của sách này'
+                            }
+                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-bold ${
+                              editBookRealSubs > 0
+                                ? 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed'
+                                : 'bg-rose-50 hover:bg-rose-100 border-rose-200 text-rose-700'
+                            }`}
                           >
                             <Trash2 className="w-3 h-3" />
-                            <span>Xóa hết chương</span>
+                            <span>
+                              {editBookRealSubs > 0
+                                ? `Khóa xóa (${editBookRealSubs} bài HS)`
+                                : 'Xóa hết chương'}
+                            </span>
                           </button>
                         ) : null}
                       </div>
@@ -2581,7 +2629,15 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
       ) : null}
 
       {healthModalOpen && selectedBook ? (
-        <Suspense fallback={null}>
+        <Suspense
+          fallback={
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-2xs">
+              <div className="bg-white rounded-xl px-5 py-3.5 text-xs font-bold text-slate-800 shadow-lg">
+                Đang mở công cụ Quét &amp; Chuẩn hóa sách...
+              </div>
+            </div>
+          }
+        >
           <ReadingBookHealthModal
             open={healthModalOpen}
             onClose={() => setHealthModalOpen(false)}
