@@ -20,6 +20,7 @@ import {
   Save,
   Settings2,
   Sparkles,
+  Stethoscope,
   Trash2,
   Unlock,
   Upload,
@@ -82,6 +83,10 @@ import {
   selectSafeRollbackSectionIds,
 } from '../../utils/readingSafeRollback';
 import {
+  auditReadingBookHealth,
+  countRealStudentSubmissionsForBook,
+} from '../../utils/readingBookHealthDoctor';
+import {
   TeacherReadingGradingModal,
   getReadingGradeDraftKey,
 } from './reading/TeacherReadingGradingModal';
@@ -116,6 +121,12 @@ const ReadingAiExtractActivitiesModal = React.lazy(() =>
 const ReadingSafeRollbackModal = React.lazy(() =>
   import('./reading/ReadingSafeRollbackModal').then((m) => ({
     default: m.ReadingSafeRollbackModal,
+  }))
+);
+
+const ReadingBookHealthModal = React.lazy(() =>
+  import('./reading/ReadingBookHealthModal').then((m) => ({
+    default: m.ReadingBookHealthModal,
   }))
 );
 
@@ -235,6 +246,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
   const [mediaOptimizerOpen, setMediaOptimizerOpen] = useState(false);
   const [aiExtractModalOpen, setAiExtractModalOpen] = useState(false);
   const [rollbackModalOpen, setRollbackModalOpen] = useState(false);
+  const [healthModalOpen, setHealthModalOpen] = useState(false);
   const [analyticsStudentTarget, setAnalyticsStudentTarget] = useState<{
     id: string;
     name: string;
@@ -346,6 +358,29 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
     );
     return selectSafeRollbackSectionIds(audits, 'ellis_extras').length;
   }, [selectedBook, bookSections, submissions, workspace.students]);
+
+  const selectedBookHealthReport = useMemo(() => {
+    if (!selectedBook) return null;
+    return auditReadingBookHealth({
+      book: selectedBook,
+      sections: bookSections,
+      activities,
+      submissions,
+      students: workspace.students,
+    });
+  }, [selectedBook, bookSections, activities, submissions, workspace.students]);
+
+  const realSubmissionCountByBookId = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const b of books) {
+      map[b.id] = countRealStudentSubmissionsForBook(
+        b.id,
+        submissions,
+        workspace.students
+      );
+    }
+    return map;
+  }, [books, submissions, workspace.students]);
 
   useEffect(() => {
     if (bookSections.length === 0) {
@@ -1050,6 +1085,25 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
               >
                 <Pencil className="w-3.5 h-3.5 text-indigo-600" />
                 <span>Sửa sách</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setHealthModalOpen(true)}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-xs font-bold ${
+                  (selectedBookHealthReport?.actionableIssueCount ?? 0) > 0
+                    ? 'bg-emerald-50 hover:bg-emerald-100 border-emerald-300 text-emerald-900 shadow-2xs'
+                    : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-700'
+                }`}
+                title="Quét & chuẩn hóa sách cũ an toàn (dọn mục Tác giả/NXB, xóa bài tập giả, xếp lại thứ tự, bảo vệ 100% bài làm học sinh thật)"
+              >
+                <Stethoscope className="w-3.5 h-3.5 text-emerald-600" />
+                <span>Chuẩn hóa sách</span>
+                {(selectedBookHealthReport?.actionableIssueCount ?? 0) > 0 ? (
+                  <span className="ml-0.5 px-1.5 py-0.2 rounded-full bg-emerald-600 text-white text-[10px] leading-tight">
+                    {selectedBookHealthReport?.actionableIssueCount}
+                  </span>
+                ) : null}
               </button>
 
               <button
@@ -2293,6 +2347,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
             existingBooks={books}
             defaultTargetBookId={selectedBook?.id ?? null}
             defaultReadingTargetMode={smartImportInitMode}
+            realSubmissionCountByBookId={realSubmissionCountByBookId}
             onNotify={onNotify}
             onImportedReading={async (res) => {
               pendingSelectSecIdRef.current = res.firstSectionId ?? null;
@@ -2520,6 +2575,25 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
             onCompleted={async (nextBookId) => {
               await onReloadWorkspace();
               if (nextBookId) setSelectedBookId(nextBookId);
+            }}
+          />
+        </Suspense>
+      ) : null}
+
+      {healthModalOpen && selectedBook ? (
+        <Suspense fallback={null}>
+          <ReadingBookHealthModal
+            open={healthModalOpen}
+            onClose={() => setHealthModalOpen(false)}
+            teacherId={teacherId}
+            book={selectedBook}
+            sections={bookSections}
+            activities={activities}
+            submissions={submissions}
+            students={workspace.students}
+            onNotify={onNotify}
+            onApplied={async () => {
+              await onReloadWorkspace();
             }}
           />
         </Suspense>

@@ -1,0 +1,319 @@
+import assert from 'node:assert/strict';
+import type {
+  ReadingActivityRecord,
+  ReadingBookRecord,
+  ReadingSectionRecord,
+  ReadingSubmissionRecord,
+} from '../../types/reading';
+import {
+  auditReadingBookHealth,
+  countRealStudentSubmissionsForBook,
+} from '../readingBookHealthDoctor';
+
+const book: ReadingBookRecord = {
+  id: 'book-old',
+  title: 'Robin Hood (Legacy Import)',
+  level: 'Stage 2',
+  description: 'Legacy broken import before ZIP upgrades',
+  cover_url: null,
+  status: 'published',
+  show_answers_after_submit: true,
+  assigned_student_ids: ['stu-huy'],
+  created_at: '2026-11-20T00:00:00Z',
+};
+
+const students = [
+  { id: 'stu-huy', name: 'Huy', is_test_student: false },
+  { id: 'stu-test', name: 'Demo Test', is_test_student: true },
+];
+
+const sections: ReadingSectionRecord[] = [
+  {
+    id: 'sec-pub',
+    book_id: book.id,
+    category: 'pre_reading',
+    title: 'Oxford University Press',
+    sort_order: 1,
+    is_unlocked: true,
+    content_markdown: 'ISBN 978-0-19-424721-4. All rights reserved.',
+    word_count: 10,
+  },
+  {
+    id: 'sec-auth',
+    book_id: book.id,
+    category: 'pre_reading',
+    title: 'About the author',
+    sort_order: 2,
+    is_unlocked: true,
+    content_markdown: 'Christine Lindop was born in New Zealand.',
+    word_count: 8,
+  },
+  {
+    id: 'sec-brief',
+    book_id: book.id,
+    category: 'pre_reading',
+    title: 'Book brief',
+    sort_order: 3,
+    is_unlocked: true,
+    content_markdown: '![Cover](https://cdn.example.com/robin-cover.webp)\nEngland in 1190.',
+    word_count: 15,
+  },
+  {
+    id: 'sec-glossary',
+    book_id: book.id,
+    category: 'vocabulary',
+    title: 'Glossary',
+    sort_order: 4,
+    is_unlocked: true,
+    content_markdown: 'outlaw: criminal',
+    word_count: 10,
+  },
+  {
+    id: 'sec-ch1',
+    book_id: book.id,
+    category: 'chapter_check',
+    title: 'Chapter 1',
+    sort_order: 5,
+    is_unlocked: true,
+    content_markdown: `${Array.from({ length: 12 }, (_, i) => `Robin walked safely through Sherwood Forest sentence ${i + 1}.`).join(' ')}\n\n## Chapter 1 Check\n\n1. Who hid behind the oak tree?\n2. Where did the Sheriff ride?`,
+    word_count: 120,
+  },
+  {
+    id: 'sec-ch2',
+    book_id: book.id,
+    category: 'chapter_check',
+    title: 'Chapter 2',
+    sort_order: 6,
+    is_unlocked: true,
+    content_markdown: 'Short narrative for chapter two with enough story prose to read.',
+    word_count: 100,
+  },
+  {
+    id: 'sec-before',
+    book_id: book.id,
+    category: 'pre_reading',
+    title: 'Before Reading',
+    sort_order: 7,
+    is_unlocked: true,
+    content_markdown: 'Look at the cover.',
+    word_count: 20,
+  },
+  {
+    id: 'sec-chk1',
+    book_id: book.id,
+    category: 'chapter_check',
+    title: 'Chapter 1 Check',
+    sort_order: 8,
+    is_unlocked: true,
+    content_markdown: 'Check Ch 1',
+    word_count: 10,
+  },
+  {
+    id: 'sec-chk2',
+    book_id: book.id,
+    category: 'chapter_check',
+    title: 'Chapter 2 Check',
+    sort_order: 9,
+    is_unlocked: true,
+    content_markdown: 'Check Ch 2',
+    word_count: 10,
+  },
+];
+
+const activities: ReadingActivityRecord[] = [
+  {
+    id: 'act-bogus-brief',
+    section_id: 'sec-brief',
+    sort_order: 1,
+    title: 'Bogus Activity on Brief',
+    instruction: 'Answer',
+    activity_type: 'short_answer',
+    grading_mode: 'manual',
+    payload: { questions: [{ id: '1', prompt: 'Fake' }] },
+    answer_key: null,
+  },
+  {
+    id: 'act-bogus-glo',
+    section_id: 'sec-glossary',
+    sort_order: 1,
+    title: 'Bogus Activity on Glossary',
+    instruction: 'Answer',
+    activity_type: 'short_answer',
+    grading_mode: 'manual',
+    payload: { questions: [{ id: '1', prompt: 'Fake' }] },
+    answer_key: null,
+  },
+  {
+    id: 'act-chk1',
+    section_id: 'sec-chk1',
+    sort_order: 1,
+    title: 'Ch 1 Quiz',
+    instruction: 'True or false?',
+    activity_type: 'true_false',
+    grading_mode: 'auto',
+    payload: { items: [{ id: '1', text: 'Robin stole from the rich.' }] },
+    answer_key: { '1': true },
+  },
+  {
+    id: 'act-chk2',
+    section_id: 'sec-chk2',
+    sort_order: 1,
+    title: 'Ch 2 Quiz',
+    instruction: 'True or false?',
+    activity_type: 'true_false',
+    grading_mode: 'auto',
+    payload: { items: [{ id: '1', text: 'Sheriff caught Robin.' }] },
+    answer_key: { '1': false },
+  },
+];
+
+const makeSub = (
+  partial: Partial<ReadingSubmissionRecord> & {
+    id: string;
+    section_id: string;
+    student_id: string;
+    status: ReadingSubmissionRecord['status'];
+  }
+): ReadingSubmissionRecord => ({
+  book_id: book.id,
+  answers: {},
+  auto_score: 0,
+  auto_total: 0,
+  time_spent_seconds: 10,
+  teacher_feedback: null,
+  teacher_item_notes: {},
+  submitted_at: null,
+  reviewed_at: null,
+  updated_at: '2026-12-01T00:00:00Z',
+  ...partial,
+});
+
+const submissions: ReadingSubmissionRecord[] = [
+  // Real student Huy submitted Chapter 1 Check AND somehow touched sec-pub
+  makeSub({
+    id: 'sub-huy-chk1',
+    section_id: 'sec-chk1',
+    student_id: 'stu-huy',
+    status: 'reviewed',
+    auto_score: 1,
+    auto_total: 1,
+    time_spent_seconds: 90,
+    submitted_at: '2026-12-01T00:00:00Z',
+    reviewed_at: '2026-12-01T01:00:00Z',
+  }),
+  makeSub({
+    id: 'sub-huy-pub',
+    section_id: 'sec-pub',
+    student_id: 'stu-huy',
+    status: 'in_progress',
+    time_spent_seconds: 12,
+  }),
+  // Test student tried Author & Glossary -> MUST NOT lock cleanup!
+  makeSub({
+    id: 'sub-test-auth',
+    section_id: 'sec-auth',
+    student_id: 'stu-test',
+    status: 'submitted',
+    submitted_at: '2026-12-01T00:00:00Z',
+  }),
+  makeSub({
+    id: 'sub-test-glo',
+    section_id: 'sec-glossary',
+    student_id: 'stu-test',
+    status: 'submitted',
+    submitted_at: '2026-12-01T00:00:00Z',
+  }),
+];
+
+assert.equal(
+  countRealStudentSubmissionsForBook(book.id, submissions, students),
+  2,
+  'Counts ONLY real student submissions (excludes is_test_student)'
+);
+
+const report = auditReadingBookHealth({
+  book,
+  sections,
+  activities,
+  submissions,
+  students,
+});
+
+// 1. Metadata detection + real student protection
+assert.equal(report.metadataToDelete.length, 2);
+const pubCandidate = report.metadataToDelete.find((m) => m.section.id === 'sec-pub')!;
+const authCandidate = report.metadataToDelete.find((m) => m.section.id === 'sec-auth')!;
+assert.equal(
+  pubCandidate.safety.isRealStudentProtected,
+  true,
+  'Section with Huy real submission MUST be hard-locked'
+);
+assert.deepEqual(pubCandidate.safety.realStudentNames, ['Huy']);
+assert.equal(
+  authCandidate.safety.isRealStudentProtected,
+  false,
+  'Section touched ONLY by [TEST] account stays unlocked for cleanup'
+);
+
+// 2. Bogus activities on read-only sections (Book brief + Glossary)
+assert.equal(report.bogusActivitiesToDelete.length, 2);
+assert.equal(
+  report.bogusActivitiesToDelete.every((b) => !b.safety.isRealStudentProtected),
+  true
+);
+
+// 3. Chapter Check pair handling: sec-chk1 locked (reorder only), sec-chk2 mergeable
+assert.equal(report.chapterPairMerges.length, 2);
+const chk1Merge = report.chapterPairMerges.find(
+  (p) => p.exerciseSection.id === 'sec-chk1'
+)!;
+const chk2Merge = report.chapterPairMerges.find(
+  (p) => p.exerciseSection.id === 'sec-chk2'
+)!;
+assert.equal(chk1Merge.safety.isRealStudentProtected, true);
+assert.equal(chk2Merge.safety.isRealStudentProtected, false);
+assert.equal(chk2Merge.targetStorySection.id, 'sec-ch2');
+
+// 4. Pedagogical reorder moves Before Reading up & Glossary last & sec-chk1 right after sec-ch1
+assert.equal(report.reorderPlan.hasChanges, true);
+const recOrder = report.reorderPlan.recommendedOrderIds;
+assert.ok(
+  recOrder.indexOf('sec-before') < recOrder.indexOf('sec-ch1'),
+  'Before Reading hoisted before Chapter 1'
+);
+assert.equal(
+  recOrder.indexOf('sec-chk1'),
+  recOrder.indexOf('sec-ch1') + 1,
+  'Protected Chapter 1 Check placed immediately after Chapter 1 without changing IDs'
+);
+assert.equal(recOrder[recOrder.length - 1], 'sec-glossary', 'Glossary moved to end');
+
+// 5. Story trim detects inline exercise at bottom of Chapter 1
+assert.equal(report.storyTrims.length, 1);
+assert.equal(report.storyTrims[0].section.id, 'sec-ch1');
+assert.equal(report.storyTrims[0].cleanedMarkdown.includes('Who hid behind'), false);
+
+// 6. Auto cover detection finds Robin cover from Book brief
+assert.equal(report.needsCover, true);
+assert.equal(report.suggestedCoverUrl, 'https://cdn.example.com/robin-cover.webp');
+
+// 7. AI override support (promotes custom unrecognized section into metadata_skip)
+const aiMap = new Map<string, { intent: 'metadata_skip'; reason: string }>([
+  ['sec-ch2', { intent: 'metadata_skip', reason: 'AI flagged custom publisher note' }],
+]);
+const reportWithAi = auditReadingBookHealth({
+  book,
+  sections,
+  activities,
+  submissions,
+  students,
+  aiOverrides: aiMap,
+});
+assert.equal(
+  reportWithAi.metadataToDelete.some(
+    (m) => m.section.id === 'sec-ch2' && m.intentReason === 'AI flagged custom publisher note'
+  ),
+  true
+);
+
+console.log('✓ readingBookHealthDoctor.test.ts: All safe book upgrade diagnostics & real-student protection tests passed!');

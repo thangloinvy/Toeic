@@ -18,6 +18,7 @@ import {
   Key,
   Layers,
   Loader2,
+  Lock,
   Plus,
   RotateCcw,
   SlidersHorizontal,
@@ -121,6 +122,7 @@ interface SmartBulkImportModalProps {
   existingBooks?: ReadingBookRecord[];
   defaultTargetBookId?: string | null;
   defaultReadingTargetMode?: 'new_book' | 'append_book';
+  realSubmissionCountByBookId?: Record<string, number>;
   onImportedReading?: (res: ReadingBulkImportSuccess) => Promise<void> | void;
   // TOEIC / Exam-specific props
   defaultAudioBaseUrl?: string;
@@ -168,6 +170,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
   existingBooks = [],
   defaultTargetBookId = null,
   defaultReadingTargetMode,
+  realSubmissionCountByBookId,
   onImportedReading,
   defaultAudioBaseUrl,
   defaultTrack,
@@ -249,7 +252,11 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
     } else if (targetBookId && !existingBooks.some((b) => b.id === targetBookId)) {
       setTargetBookId(existingBooks[0]?.id ?? '');
     }
-  }, [open, domain, defaultTargetBookId, defaultReadingTargetMode, existingBooks, targetBookId]);
+    if (targetBookId && realSubmissionCountByBookId?.[targetBookId] && readingMergeMode === 'replace') {
+      setReadingMergeMode('append');
+      setReplaceConfirmed(false);
+    }
+  }, [open, domain, defaultTargetBookId, defaultReadingTargetMode, existingBooks, targetBookId, realSubmissionCountByBookId, readingMergeMode]);
 
   // Reading preview draft
   const [readingDraft, setReadingDraft] = useState<ParsedReadingBookDraft | null>(null);
@@ -667,6 +674,20 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
     }
     if (readingTargetMode === 'append_book' && !targetBookId) {
       setParseError('Vui lòng chọn cuốn sách đích để nhập chương.');
+      return;
+    }
+    const targetBookRealSubs =
+      readingTargetMode === 'append_book' && targetBookId
+        ? realSubmissionCountByBookId?.[targetBookId] ?? 0
+        : 0;
+    if (
+      readingTargetMode === 'append_book' &&
+      readingMergeMode === 'replace' &&
+      targetBookRealSubs > 0
+    ) {
+      setParseError(
+        `Sách này đang có ${targetBookRealSubs} bài làm của học sinh thật nên đã khóa chế độ Thay thế (Replace). Hãy dùng nút "🩺 Chuẩn hóa sách" để dọn sạch an toàn mà giữ nguyên bài làm học sinh.`
+      );
       return;
     }
     if (
@@ -1285,29 +1306,62 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                       </select>
 
                       <div className="flex flex-wrap items-center gap-3 text-xs font-semibold text-slate-700">
-                        <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                          <input
-                            type="radio"
-                            checked={readingMergeMode === 'append'}
-                            onChange={() => {
-                              setReadingMergeMode('append');
-                              setReplaceConfirmed(false);
-                            }}
-                            className="text-indigo-600"
-                          />
-                          <span>Thêm nối tiếp (Append)</span>
-                        </label>
-                        <label className="inline-flex items-center gap-1.5 cursor-pointer text-rose-700">
-                          <input
-                            type="radio"
-                            checked={readingMergeMode === 'replace'}
-                            onChange={() => setReadingMergeMode('replace')}
-                            className="text-rose-600"
-                          />
-                          <span>Thay thế toàn bộ chương cũ (Replace)</span>
-                        </label>
+                        {(() => {
+                          const targetRealSubs = targetBookId
+                            ? realSubmissionCountByBookId?.[targetBookId] ?? 0
+                            : 0;
+                          const replaceLocked = targetRealSubs > 0;
+                          return (
+                            <>
+                              <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                                <input
+                                  type="radio"
+                                  checked={readingMergeMode === 'append'}
+                                  onChange={() => {
+                                    setReadingMergeMode('append');
+                                    setReplaceConfirmed(false);
+                                  }}
+                                  className="text-indigo-600"
+                                />
+                                <span>Thêm nối tiếp (Append)</span>
+                              </label>
+                              <label
+                                className={`inline-flex items-center gap-1.5 ${
+                                  replaceLocked
+                                    ? 'opacity-50 cursor-not-allowed text-slate-500'
+                                    : 'cursor-pointer text-rose-700'
+                                }`}
+                                title={
+                                  replaceLocked
+                                    ? `Khóa vì sách đang có ${targetRealSubs} bài làm học sinh thật`
+                                    : 'Xóa toàn bộ chương cũ và ghi đè bằng bộ chương mới'
+                                }
+                              >
+                                <input
+                                  type="radio"
+                                  disabled={replaceLocked}
+                                  checked={readingMergeMode === 'replace'}
+                                  onChange={() => {
+                                    if (!replaceLocked) setReadingMergeMode('replace');
+                                  }}
+                                  className="text-rose-600"
+                                />
+                                <span>Thay thế toàn bộ chương cũ (Replace)</span>
+                              </label>
+                            </>
+                          );
+                        })()}
                       </div>
                     </div>
+
+                    {targetBookId && (realSubmissionCountByBookId?.[targetBookId] ?? 0) > 0 ? (
+                      <div className="px-3 py-2 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 font-semibold flex items-center gap-2">
+                        <Lock className="w-4 h-4 text-emerald-700 shrink-0" />
+                        <span>
+                          Sách đang có <b>{realSubmissionCountByBookId?.[targetBookId]}</b> bài làm của học sinh thật → chế độ <b>Thay thế (Replace)</b> đã được khóa để bảo toàn bài làm. Nếu muốn dọn mục Tác giả/NXB/bài tập giả trên sách này, hãy dùng nút <b>🩺 Chuẩn hóa sách</b> ở ngoài màn hình quản lý sách.
+                        </span>
+                      </div>
+                    ) : null}
 
                     {readingMergeMode === 'replace' ? (
                       <label className="flex items-center gap-2 px-3 py-2 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-900 font-semibold cursor-pointer">

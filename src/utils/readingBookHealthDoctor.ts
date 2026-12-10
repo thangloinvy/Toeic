@@ -1,0 +1,464 @@
+import type {
+  ReadingActivityRecord,
+  ReadingBookRecord,
+  ReadingSectionRecord,
+  ReadingSubmissionRecord,
+} from '../types/reading';
+import type { SectionPedagogicalIntent } from './readingBulkParser';
+import {
+  extractBookCoverCandidatesFromSections,
+  normalizeCoverUrl,
+  type BookCoverCandidate,
+} from './readingCoverHelpers';
+import {
+  classifySectionPedagogicalIntent,
+  extractReferencedChapterNumbers,
+  stripInlineExercisesFromStoryMarkdown,
+} from './readingZipSmartOrganizer';
+
+export interface SectionStudentSafetyInfo {
+  realSubmissionCount: number;
+  testSubmissionCount: number;
+  realStudentNames: string[];
+  isRealStudentProtected: boolean;
+}
+
+export interface MetadataDeleteCandidate {
+  section: ReadingSectionRecord;
+  intentReason: string;
+  safety: SectionStudentSafetyInfo;
+}
+
+export interface BogusActivityCandidate {
+  section: ReadingSectionRecord;
+  activity: ReadingActivityRecord;
+  reason: string;
+  safety: SectionStudentSafetyInfo;
+}
+
+export interface ChapterPairMergeCandidate {
+  exerciseSection: ReadingSectionRecord;
+  targetStorySection: ReadingSectionRecord;
+  activitiesCount: number;
+  safety: SectionStudentSafetyInfo;
+}
+
+export interface StoryTrimCandidate {
+  section: ReadingSectionRecord;
+  cleanedMarkdown: string;
+  newWordCount: number;
+  removedWordCount: number;
+  strippedPreview: string;
+}
+
+export interface ReorderPlan {
+  hasChanges: boolean;
+  currentOrderIds: string[];
+  recommendedOrderIds: string[];
+  movedTitles: string[];
+}
+
+export interface ReadingBookHealthReport {
+  book: ReadingBookRecord;
+  totalSections: number;
+  totalRealStudentSubmissions: number;
+  realStudentNames: string[];
+  metadataToDelete: MetadataDeleteCandidate[];
+  bogusActivitiesToDelete: BogusActivityCandidate[];
+  chapterPairMerges: ChapterPairMergeCandidate[];
+  reorderPlan: ReorderPlan;
+  storyTrims: StoryTrimCandidate[];
+  coverCandidates: BookCoverCandidate[];
+  needsCover: boolean;
+  suggestedCoverUrl: string | null;
+  actionableIssueCount: number;
+}
+
+function countPlainWordsSafe(markdown: string): number {
+  const cleaned = String(markdown ?? '')
+    .replace(/!\[[^\]]*\]\([^)]+\)/g, ' ')
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/<(?:sup|sub)\b[^>]*>[\s\S]*?<\/(?:sup|sub)>/gi, '')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/[*_`~>|\\-]+/g, ' ')
+    .trim();
+  if (!cleaned) return 0;
+  return cleaned
+    .split(/\s+/)
+    .filter((w) => /[a-zA-Z0-9\u00C0-\u024F\u1E00-\u1EFF]/.test(w)).length;
+}
+
+function isBeforeReadingTitle(title: string): boolean {
+  return /^(?:before\s+(?:you\s+)?read(?:ing)?|think\s+ahead|beyond\s+the\s+story|pre-?reading)\b/i.test(
+    title.trim()
+  );
+}
+
+function isGlossaryTitle(title: string): boolean {
+  return /^(?:glossary|word\s*list|key\s+vocabulary)\b/i.test(title.trim());
+}
+
+function isProjectOrExitTitle(title: string): boolean {
+  return /^(?:projects?|exit\s+test|final\s+test|review\s+test|test(?:\s+yourself)?)\b/i.test(
+    title.trim()
+  );
+}
+
+function isDossierTitle(title: string): boolean {
+  return /^(?:dossier|focus\s+on\s+(?!vocabulary\b|language\b))/i.test(
+    title.trim()
+  );
+}
+
+/**
+ * Đếm số bài nộp/nháp của học sinh THẬT (loại bỏ tài khoản `is_test_student`) trên một đầu sách.
+ */
+export function countRealStudentSubmissionsForBook(
+  bookId: string,
+  submissions: readonly ReadingSubmissionRecord[],
+  students: ReadonlyArray<{ id: string; is_test_student?: boolean | null }>
+): number {
+  const testIds = new Set(
+    students.filter((s) => Boolean(s.is_test_student)).map((s) => s.id)
+  );
+  let count = 0;
+  for (const sub of submissions) {
+    if (sub.book_id !== bookId) continue;
+    if (testIds.has(sub.student_id)) continue;
+    count += 1;
+  }
+  return count;
+}
+
+/**
+ * Kiểm toán toàn diện sức khỏe một đầu sách Đọc mở rộng đã lưu trên DB:
+ * - Phát hiện mục rác Tác giả/NXB/Bản quyền, bài tập giả trên mục Chỉ đọc,
+ *   lệch thứ tự cuối sách, bài tập dính cuối văn bản truyện, thiếu ảnh bìa.
+ * - Khóa cứng bảo vệ 100% mọi mục đã có bài làm của học sinh THẬT (`isRealStudentProtected = true`).
+ */
+export function auditReadingBookHealth(params: {
+  book: ReadingBookRecord;
+  sections: readonly ReadingSectionRecord[];
+  activities: readonly ReadingActivityRecord[];
+  submissions: readonly ReadingSubmissionRecord[];
+  students: ReadonlyArray<{
+    id: string;
+    name: string;
+    is_test_student?: boolean | null;
+  }>;
+  aiOverrides?: ReadonlyMap<
+    string,
+    { intent: SectionPedagogicalIntent; reason?: string }
+  >;
+}): ReadingBookHealthReport {
+  const { book, sections, activities, submissions, students, aiOverrides } = params;
+
+  const bookSections = [...sections]
+    .filter((s) => s.book_id === book.id)
+    .sort((a, b) => a.sort_order - b.sort_order);
+
+  const studentById = new Map(students.map((s) => [s.id, s]));
+  const testIds = new Set(
+    students.filter((s) => Boolean(s.is_test_student)).map((s) => s.id)
+  );
+
+  const actsBySecId = new Map<string, ReadingActivityRecord[]>();
+  for (const act of activities) {
+    const arr = actsBySecId.get(act.section_id) ?? [];
+    arr.push(act);
+    actsBySecId.set(act.section_id, arr);
+  }
+  actsBySecId.forEach((arr) => arr.sort((a, b) => a.sort_order - b.sort_order));
+
+  const subsBySecId = new Map<string, ReadingSubmissionRecord[]>();
+  const bookRealStudentNames = new Set<string>();
+  let totalRealStudentSubmissions = 0;
+
+  for (const sub of submissions) {
+    if (sub.book_id !== book.id) continue;
+    const arr = subsBySecId.get(sub.section_id) ?? [];
+    arr.push(sub);
+    subsBySecId.set(sub.section_id, arr);
+    if (!testIds.has(sub.student_id)) {
+      totalRealStudentSubmissions += 1;
+      const stu = studentById.get(sub.student_id);
+      bookRealStudentNames.add(stu?.name?.trim() || 'Học viên');
+    }
+  }
+
+  const safetyBySecId = new Map<string, SectionStudentSafetyInfo>();
+  const intentBySecId = new Map<string, SectionPedagogicalIntent>();
+
+  const metadataToDelete: MetadataDeleteCandidate[] = [];
+  const bogusActivitiesToDelete: BogusActivityCandidate[] = [];
+  const storyTrims: StoryTrimCandidate[] = [];
+  const storyByChapterNum = new Map<number, ReadingSectionRecord>();
+
+  for (const sec of bookSections) {
+    const secSubs = subsBySecId.get(sec.id) ?? [];
+    const realNames = new Set<string>();
+    let realCount = 0;
+    let testCount = 0;
+    for (const sub of secSubs) {
+      if (testIds.has(sub.student_id)) {
+        testCount += 1;
+      } else {
+        realCount += 1;
+        const stu = studentById.get(sub.student_id);
+        realNames.add(stu?.name?.trim() || 'Học viên');
+      }
+    }
+    const safety: SectionStudentSafetyInfo = {
+      realSubmissionCount: realCount,
+      testSubmissionCount: testCount,
+      realStudentNames: Array.from(realNames),
+      isRealStudentProtected: realCount > 0,
+    };
+    safetyBySecId.set(sec.id, safety);
+
+    const secActs = actsBySecId.get(sec.id) ?? [];
+    const aiPick = aiOverrides?.get(sec.id);
+
+    // Probe with empty activities first so existing bogus activities on Glossary / Author don't mask its true reference role
+    const probeIntent = classifySectionPedagogicalIntent({
+      title: sec.title,
+      category: sec.category,
+      content_markdown: sec.content_markdown,
+      activities: [],
+    });
+    const resolvedIntent: SectionPedagogicalIntent =
+      aiPick?.intent ??
+      (probeIntent === 'metadata_skip' || probeIntent === 'read_only_reference'
+        ? probeIntent
+        : classifySectionPedagogicalIntent({
+            title: sec.title,
+            category: sec.category,
+            content_markdown: sec.content_markdown,
+            activities: secActs.map((a) => ({
+              tempId: a.id,
+              sort_order: a.sort_order,
+              title: a.title ?? '',
+              instruction: a.instruction,
+              activity_type: a.activity_type,
+              grading_mode: a.grading_mode,
+              payload: a.payload,
+              answer_key: a.answer_key,
+              confidence: 1,
+              warnings: [],
+              rawBlock: '',
+            })),
+          }));
+
+    intentBySecId.set(sec.id, resolvedIntent);
+
+    if (resolvedIntent === 'metadata_skip') {
+      metadataToDelete.push({
+        section: sec,
+        intentReason:
+          aiPick?.reason ||
+          'Thông tin Tác giả / Nhà xuất bản / Bản quyền / Mục lục',
+        safety,
+      });
+      continue;
+    }
+
+    if (resolvedIntent === 'read_only_reference') {
+      for (const act of secActs) {
+        bogusActivitiesToDelete.push({
+          section: sec,
+          activity: act,
+          reason:
+            aiPick?.reason ||
+            'Mục Chỉ đọc (Book brief / Nhân vật / Glossary) không cần bài tập',
+          safety,
+        });
+      }
+      continue;
+    }
+
+    if (resolvedIntent === 'story_chapter') {
+      const chNums = extractReferencedChapterNumbers(sec.title);
+      if (chNums.length > 0 && !storyByChapterNum.has(chNums[0])) {
+        storyByChapterNum.set(chNums[0], sec);
+      }
+
+      if (sec.content_markdown?.trim()) {
+        const trimmed = stripInlineExercisesFromStoryMarkdown(sec.content_markdown);
+        if (trimmed.wasTrimmed && trimmed.strippedExerciseMarkdown) {
+          const oldWords = countPlainWordsSafe(sec.content_markdown);
+          const newWords = countPlainWordsSafe(trimmed.cleanedStoryMarkdown);
+          storyTrims.push({
+            section: sec,
+            cleanedMarkdown: trimmed.cleanedStoryMarkdown,
+            newWordCount: newWords,
+            removedWordCount: Math.max(1, oldWords - newWords),
+            strippedPreview: trimmed.strippedExerciseMarkdown.slice(0, 180),
+          });
+        }
+      }
+    }
+  }
+
+  // Detect 1-1 Chapter Check sections that can be merged into matching story chapter (if 0 real student subs)
+  const chapterPairMerges: ChapterPairMergeCandidate[] = [];
+  for (const sec of bookSections) {
+    const intent = intentBySecId.get(sec.id);
+    if (intent !== 'exercise_block') continue;
+    const secActs = actsBySecId.get(sec.id) ?? [];
+    if (secActs.length === 0) continue;
+
+    const refChs = extractReferencedChapterNumbers(sec.title);
+    if (refChs.length === 1 && storyByChapterNum.has(refChs[0])) {
+      const targetStory = storyByChapterNum.get(refChs[0])!;
+      if (targetStory.id !== sec.id) {
+        chapterPairMerges.push({
+          exerciseSection: sec,
+          targetStorySection: targetStory,
+          activitiesCount: secActs.length,
+          safety: safetyBySecId.get(sec.id) ?? {
+            realSubmissionCount: 0,
+            testSubmissionCount: 0,
+            realStudentNames: [],
+            isRealStudentProtected: false,
+          },
+        });
+      }
+    }
+  }
+
+  // Compute recommended pedagogical section order (even for sections kept or protected!)
+  const metaBucket: ReadingSectionRecord[] = [];
+  const introBucket: ReadingSectionRecord[] = [];
+  const beforeBucket: ReadingSectionRecord[] = [];
+  const storyChapters: ReadingSectionRecord[] = [];
+  const pairedAfterChapter = new Map<number, ReadingSectionRecord[]>();
+  const dossierBucket: ReadingSectionRecord[] = [];
+  const afterBucket: ReadingSectionRecord[] = [];
+  const projectBucket: ReadingSectionRecord[] = [];
+  const glossaryBucket: ReadingSectionRecord[] = [];
+
+  for (const sec of bookSections) {
+    const intent = intentBySecId.get(sec.id) ?? 'story_chapter';
+    if (intent === 'metadata_skip') {
+      metaBucket.push(sec);
+      continue;
+    }
+    if (intent === 'read_only_reference') {
+      if (isGlossaryTitle(sec.title)) glossaryBucket.push(sec);
+      else introBucket.push(sec);
+      continue;
+    }
+    if (intent === 'story_chapter') {
+      if (isDossierTitle(sec.title)) {
+        dossierBucket.push(sec);
+      } else {
+        storyChapters.push(sec);
+      }
+      continue;
+    }
+
+    // exercise_block
+    if (isBeforeReadingTitle(sec.title)) {
+      beforeBucket.push(sec);
+      continue;
+    }
+    const refChs = extractReferencedChapterNumbers(sec.title);
+    if (refChs.length >= 1) {
+      const anchorCh = refChs[refChs.length - 1];
+      if (storyByChapterNum.has(anchorCh)) {
+        const list = pairedAfterChapter.get(anchorCh) ?? [];
+        list.push(sec);
+        pairedAfterChapter.set(anchorCh, list);
+        continue;
+      }
+    }
+    if (isProjectOrExitTitle(sec.title) || sec.category === 'project') {
+      projectBucket.push(sec);
+    } else if (isGlossaryTitle(sec.title)) {
+      glossaryBucket.push(sec);
+    } else {
+      afterBucket.push(sec);
+    }
+  }
+
+  const orderedStoryWithPaired: ReadingSectionRecord[] = [];
+  for (const st of storyChapters) {
+    orderedStoryWithPaired.push(st);
+    const chNums = extractReferencedChapterNumbers(st.title);
+    if (chNums.length > 0) {
+      const anchored = pairedAfterChapter.get(chNums[0]);
+      if (anchored && anchored.length > 0) {
+        orderedStoryWithPaired.push(...anchored);
+        pairedAfterChapter.delete(chNums[0]);
+      }
+    }
+  }
+  pairedAfterChapter.forEach((leftover) => orderedStoryWithPaired.push(...leftover));
+
+  const recommendedList = [
+    ...metaBucket,
+    ...introBucket,
+    ...beforeBucket,
+    ...orderedStoryWithPaired,
+    ...dossierBucket,
+    ...afterBucket,
+    ...projectBucket,
+    ...glossaryBucket,
+  ];
+
+  const currentOrderIds = bookSections.map((s) => s.id);
+  const recommendedOrderIds = recommendedList.map((s) => s.id);
+  const movedTitles: string[] = [];
+  recommendedList.forEach((sec, idx) => {
+    if (currentOrderIds[idx] !== sec.id) {
+      movedTitles.push(sec.title);
+    }
+  });
+  const reorderHasChanges =
+    recommendedOrderIds.length === currentOrderIds.length &&
+    recommendedOrderIds.some((id, idx) => id !== currentOrderIds[idx]);
+
+  const needsCover = !normalizeCoverUrl(book.cover_url);
+  const coverCandidates = extractBookCoverCandidatesFromSections(bookSections);
+  const suggestedCoverUrl = needsCover ? (coverCandidates[0]?.url ?? null) : null;
+
+  const unlockedMetaCount = metadataToDelete.filter(
+    (m) => !m.safety.isRealStudentProtected
+  ).length;
+  const unlockedBogusActsCount = bogusActivitiesToDelete.filter(
+    (b) => !b.safety.isRealStudentProtected
+  ).length;
+  const unlockedMergesCount = chapterPairMerges.filter(
+    (p) => !p.safety.isRealStudentProtected
+  ).length;
+
+  const actionableIssueCount =
+    unlockedMetaCount +
+    unlockedBogusActsCount +
+    unlockedMergesCount +
+    (reorderHasChanges ? 1 : 0) +
+    storyTrims.length +
+    (needsCover && suggestedCoverUrl ? 1 : 0);
+
+  return {
+    book,
+    totalSections: bookSections.length,
+    totalRealStudentSubmissions,
+    realStudentNames: Array.from(bookRealStudentNames),
+    metadataToDelete,
+    bogusActivitiesToDelete,
+    chapterPairMerges,
+    reorderPlan: {
+      hasChanges: reorderHasChanges,
+      currentOrderIds,
+      recommendedOrderIds,
+      movedTitles,
+    },
+    storyTrims,
+    coverCandidates,
+    needsCover,
+    suggestedCoverUrl,
+    actionableIssueCount,
+  };
+}
