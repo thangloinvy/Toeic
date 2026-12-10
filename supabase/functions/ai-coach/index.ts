@@ -24,7 +24,8 @@ type AiProvider = 'gemini' | 'openai' | 'openrouter';
 type AiAction =
   | 'grade_reading_submission'
   | 'generate_twin_questions'
-  | 'extract_reading_activities';
+  | 'extract_reading_activities'
+  | 'classify_reading_structure';
 
 class HttpError extends Error {
   status: number;
@@ -246,7 +247,11 @@ async function insertUsageLogBestEffort(params: {
       },
       body: JSON.stringify({
         teacher_id: params.teacherId,
-        action: params.action,
+        action:
+          params.action === 'extract_reading_activities' ||
+          params.action === 'classify_reading_structure'
+            ? 'grade_reading_submission'
+            : params.action,
         provider: params.provider,
         model: params.model,
         prompt_tokens: Math.max(0, Math.round(params.promptTokens)),
@@ -255,7 +260,10 @@ async function insertUsageLogBestEffort(params: {
         latency_ms: Math.max(0, Math.round(params.latencyMs)),
         status: params.status,
         error_code: params.errorCode ?? null,
-        metadata: params.metadata ?? {},
+        metadata: {
+          ...(params.metadata ?? {}),
+          ai_coach_action: params.action,
+        },
       }),
       signal: AbortSignal.timeout(4_000),
     });
@@ -653,6 +661,56 @@ Trả về DUY NHẤT 1 JSON object đúng schema:
   };
 }
 
+function buildClassifyReadingStructurePrompts(payload: Record<string, unknown>): {
+  systemPrompt: string;
+  userPrompt: string;
+} {
+  const bookTitle = String(payload.bookTitle ?? 'Sách Đọc mở rộng').slice(0, 200);
+  const rawSections = Array.isArray(payload.sections) ? payload.sections.slice(0, 60) : [];
+  const compactSections = rawSections.map((item) => {
+    const obj = item && typeof item === 'object' ? (item as Record<string, unknown>) : {};
+    return {
+      tempId: String(obj.tempId ?? ''),
+      title: String(obj.title ?? '').slice(0, 140),
+      wordCount: Math.max(0, Math.round(Number(obj.wordCount ?? 0) || 0)),
+      excerpt: stripBase64ForPrompt(String(obj.excerpt ?? '')).slice(0, 280),
+    };
+  });
+
+  const systemPrompt = `Bạn là chuyên gia phân tích cấu trúc sách Graded Readers tiếng Anh (Oxford Bookworms, Dominoes, Penguin Readers, Black Cat, Cambridge English Readers).
+Nhiệm vụ: Kiểm tra danh sách các mục (section) trích xuất từ file Markdown/ZIP của sách "${bookTitle}" và phân loại từng mục vào ĐÚNG 1 trong 4 vai trò sư phạm sau:
+
+1. "metadata_skip": Trang bìa, bản quyền (Copyright, ISBN, All rights reserved, Printed in), thông tin nhà xuất bản (Oxford University Press, Penguin, Pearson...), Mục lục (Contents), Credits, Series list, Audio tracks, VÀ tiểu sử / thông tin về tác giả (About the author, The Author, Biography, Về tác giả). Những mục này KHÔNG chứa bài tập và KHÔNG cần nhập cho học sinh.
+2. "read_only_reference": Phần đọc tham khảo đầu/cuối sách không có bài tập cho học sinh: Book brief / Tóm tắt truyện, People in the story / Characters, Bản đồ (Map), Dòng thời gian (Timeline), Ngữ pháp tóm tắt, Glossary / Word list thuần giải nghĩa từ vựng.
+3. "story_chapter": Các chương truyện chính để đọc hiểu (Chapter 1..N, Prologue, Epilogue, Part 1..N, Dossier đọc hiểu văn hóa).
+4. "exercise_block": Khối bài tập thực sự dành cho học sinh làm bài (Before Reading, Think Ahead, Beyond the Story, Chapter Check, While Reading, After Reading, Activities, Exercises, Focus on Vocabulary/Language, Test Yourself, Projects).
+
+LƯU Ý ĐẶC BIỆT: Tuyệt đối KHÔNG phân loại nhầm mục lục, tiểu sử tác giả, năm sinh tác giả, danh sách ISBN hoặc thông tin nhà xuất bản thành "exercise_block" dù trong văn bản có đánh số thứ tự (1., 2., năm xuất bản).
+
+Trả về DUY NHẤT 1 JSON object:
+{
+  "items": [
+    {
+      "tempId": "giữ nguyên tempId đầu vào",
+      "intent": "metadata_skip" | "read_only_reference" | "story_chapter" | "exercise_block",
+      "reason": "Giải thích rất ngắn <= 10 từ tiếng Việt"
+    }
+  ]
+}`;
+
+  return {
+    systemPrompt,
+    userPrompt: JSON.stringify(
+      {
+        bookTitle,
+        sections: compactSections,
+      },
+      null,
+      2
+    ),
+  };
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') {
     return new Response(null, { status: 204, headers: CORS_HEADERS });
@@ -691,7 +749,8 @@ Deno.serve(async (req: Request) => {
     if (
       requestedAction !== 'grade_reading_submission' &&
       requestedAction !== 'generate_twin_questions' &&
-      requestedAction !== 'extract_reading_activities'
+      requestedAction !== 'extract_reading_activities' &&
+      requestedAction !== 'classify_reading_structure'
     ) {
       throw new HttpError(
         400,
@@ -745,7 +804,9 @@ Deno.serve(async (req: Request) => {
         ? buildGradeReadingPrompts(payloadObj)
         : action === 'generate_twin_questions'
           ? buildGenerateTwinPrompts(payloadObj)
-          : buildExtractReadingActivitiesPrompts(payloadObj);
+          : action === 'classify_reading_structure'
+            ? buildClassifyReadingStructurePrompts(payloadObj)
+            : buildExtractReadingActivitiesPrompts(payloadObj);
 
     const completion = await callConfiguredLlm({
       provider: providerCfg.provider,

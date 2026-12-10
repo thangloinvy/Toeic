@@ -29,7 +29,11 @@ import {
   type ReadingGradingMode,
   type ReadingSectionCategory,
 } from '../types';
-import type { ParsedReadingActivityDraft } from './readingBulkParser';
+import type {
+  ParsedReadingActivityDraft,
+  SectionPedagogicalIntent,
+} from './readingBulkParser';
+import { classifySectionPedagogicalIntent } from './readingZipSmartOrganizer';
 import { isMultiSelectRemediationState } from './multiSelectRemediationEngine';
 import { setActivityExplicitlyGraded } from './pendingGradingAuditor';
 import { setQuestionFeedback } from './readingFeedbackCodec';
@@ -1277,4 +1281,85 @@ export function buildDemoAiExtractReadingActivities(
       },
     ],
   };
+}
+
+export interface AiClassifyReadingStructureSectionInput {
+  tempId: string;
+  title: string;
+  wordCount: number;
+  excerpt: string;
+}
+
+export interface AiClassifyReadingStructureRequest {
+  bookTitle: string;
+  sections: AiClassifyReadingStructureSectionInput[];
+}
+
+export interface AiClassifyReadingStructureItem {
+  tempId: string;
+  intent: SectionPedagogicalIntent;
+  reason: string;
+}
+
+export interface AiClassifyReadingStructureResponse {
+  items: AiClassifyReadingStructureItem[];
+}
+
+const VALID_INTENTS: ReadonlySet<SectionPedagogicalIntent> = new Set([
+  'metadata_skip',
+  'read_only_reference',
+  'story_chapter',
+  'exercise_block',
+]);
+
+export function sanitizeAiClassifyReadingStructureResponse(
+  raw: unknown
+): AiClassifyReadingStructureResponse {
+  const obj = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  const rawItems = Array.isArray(obj.items) ? obj.items : [];
+  const items: AiClassifyReadingStructureItem[] = [];
+  const seen = new Set<string>();
+
+  for (const row of rawItems) {
+    if (!row || typeof row !== 'object') continue;
+    const rec = row as Record<string, unknown>;
+    const tempId = String(rec.tempId ?? '').trim();
+    const rawIntent = String(rec.intent ?? '').trim() as SectionPedagogicalIntent;
+    if (!tempId || seen.has(tempId) || !VALID_INTENTS.has(rawIntent)) continue;
+    seen.add(tempId);
+    items.push({
+      tempId,
+      intent: rawIntent,
+      reason: String(rec.reason ?? '').trim().slice(0, 120),
+    });
+  }
+
+  return { items };
+}
+
+export function buildDemoAiClassifyReadingStructure(
+  req: AiClassifyReadingStructureRequest
+): AiClassifyReadingStructureResponse {
+  const items: AiClassifyReadingStructureItem[] = req.sections.map((sec) => {
+    const intent = classifySectionPedagogicalIntent({
+      title: sec.title,
+      category: 'chapter_check',
+      content_markdown: sec.excerpt,
+      activities: [],
+    });
+    const reason =
+      intent === 'metadata_skip'
+        ? 'Thông tin bìa / bản quyền / tác giả'
+        : intent === 'read_only_reference'
+          ? 'Mục giới thiệu / chỉ đọc'
+          : intent === 'exercise_block'
+            ? 'Khối câu hỏi & bài tập'
+            : 'Chương truyện chính';
+    return {
+      tempId: sec.tempId,
+      intent,
+      reason,
+    };
+  });
+  return { items };
 }

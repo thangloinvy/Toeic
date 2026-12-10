@@ -10,6 +10,7 @@ import {
 import {
   countMarkdownWords,
   detectLikelyJunkImage,
+  loadMinerUFiles,
   parseMinerUMarkdownToChapters,
   rewriteMarkdownImageUrls,
 } from '../readingMinerUImporter';
@@ -307,8 +308,77 @@ function testDemoBookAndChapterSyncFlows(): void {
   assert.equal(finalSecs[0].word_count, 10);
 }
 
+async function testZipDiagnosticsAndAuthorPublisherSuppression(): Promise<void> {
+  const encoder = new TextEncoder();
+
+  // 1. Author & Publisher chunks NEVER emit embedded activities
+  const rawMd = `# Mystery Reader
+
+## About the author
+
+1. Christine Lindop was born in New Zealand in 1965 and studied English literature at Oxford University before becoming a full-time teacher and educational writer for learners across Asia and Europe.
+2. She has written more than twenty graded readers, adapted classic novels for teenage learners, and worked closely with language editors on audio recordings and illustrations for classroom reading collections.
+
+## Publisher Credits
+
+ISBN 978-0-19-424721-4. Published by Oxford University Press, Great Clarendon Street, Oxford.
+1. Oxford University Press 2012 edition with new classroom illustrations and glossary notes.
+2. All rights reserved. No part of this publication may be reproduced, stored in a retrieval system, or transmitted in any form without prior written permission from the publisher.
+
+## Chapter 1
+
+Robin walked silently through Sherwood Forest while the wind blew softly above the tall oak trees.`;
+
+  const parsed = parseMinerUMarkdownToChapters(rawMd, { fallbackTitle: 'Mystery Reader' });
+  const authChunk = parsed.chapters.find((c) => /about the author/i.test(c.title));
+  assert.ok(authChunk, 'Should keep substantial author chunk at parse level before organizer skips it');
+  assert.equal(authChunk.activities.length, 0, 'Author section MUST NOT spawn exercises');
+  const hasPublisherBlock = parsed.chapters.some(
+    (c) =>
+      /publisher|thông tin đầu sách/i.test(c.title) ||
+      /Oxford University Press/i.test(c.content_markdown)
+  );
+  assert.equal(hasPublisherBlock, true, 'Publisher text is preserved cleanly for audit without emitting exercises');
+  assert.equal(
+    parsed.chapters.every((c) => c.activities.length === 0),
+    true,
+    'No bogus activities anywhere in Author / Publisher / Narrative prose'
+  );
+
+  // 2. Multi-.md ZIP + diagnostics
+  const multiZipBuf = buildStoredZipBuffer([
+    { path: 'Book/full.md', bytes: encoder.encode(rawMd) },
+    {
+      path: 'Book/answer_key.md',
+      bytes: encoder.encode('**Chapter 1 Check**\n1 true\n2 false'),
+    },
+    { path: 'Book/notes.md', bytes: encoder.encode('Short extra note') },
+  ]);
+  const multiFile = new File([multiZipBuf], 'Mystery_Reader.zip', {
+    type: 'application/zip',
+  });
+  const loadedMulti = await loadMinerUFiles([multiFile]);
+  assert.equal(loadedMulti.allMarkdownFiles?.length, 3);
+  assert.equal(loadedMulti.selectedPrimaryMdPath, 'Book/full.md');
+  assert.equal(loadedMulti.selectedAnswerKeyMdPath, 'Book/answer_key.md');
+  assert.ok(loadedMulti.answerKeyMarkdown?.includes('Chapter 1 Check'));
+
+  // 3. PDF-only ZIP produces specific MinerU conversion guidance
+  const pdfOnlyZipBuf = buildStoredZipBuffer([
+    { path: 'RobinHood.pdf', bytes: encoder.encode('%PDF-1.4 fake pdf') },
+  ]);
+  const pdfZipFile = new File([pdfOnlyZipBuf], 'RobinHood.zip', {
+    type: 'application/zip',
+  });
+  await assert.rejects(
+    () => loadMinerUFiles([pdfZipFile]),
+    /chưa có file Markdown \(\.md\) xuất từ MinerU/i
+  );
+}
+
 async function run(): Promise<void> {
   await testZipExtractionAndMinerUParsing();
+  await testZipDiagnosticsAndAuthorPublisherSuppression();
   testDemoBookAndChapterSyncFlows();
   console.log('✅ All MinerU & Reading Book/Chapter Sync tests passed!');
 }

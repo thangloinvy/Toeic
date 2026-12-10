@@ -6,7 +6,24 @@ import {
 } from './readingBulkParser';
 import { extractBase64ImagesFromMarkdown } from './readingBase64MediaOptimizer';
 import { extractTrailingAnswerKeyFromMarkdown } from './readingZipSmartOrganizer';
-import { extractZipEntries } from './zipReader';
+import { extractZipEntriesSafe } from './zipReader';
+
+export interface MinerUMarkdownFileEntry {
+  path: string;
+  name: string;
+  sizeBytes: number;
+  content: string;
+  isLikelyAnswerKey: boolean;
+}
+
+export interface MinerUZipDiagnostics {
+  totalEntries: number;
+  mdFileCount: number;
+  imageCount: number;
+  skippedCorruptImages: string[];
+  pdfOrDocFilesFound: string[];
+  oversizedWarning: string | null;
+}
 
 export type { MinerUSectionRole };
 
@@ -378,6 +395,49 @@ function isFrontMatterLegendHeading(title: string): boolean {
   return /^(?:in\s+this\s+reader|about\s+this\s+(?:book|reader)|how\s+to\s+use|contents|table\s+of\s+contents)$/i.test(
     cleanDisplayTitle(title).replace(/:$/, '')
   );
+}
+
+const SUPPRESSED_ACTIVITY_TITLE_RE =
+  /^(?:thông tin (?:đầu|cuối) sách|thông tin xuất bản|nhà xuất bản|bản quyền|mục lục|about\s+the\s+author|the\s+author|author(?:\s+biography)?|biography|về\s+tác\s+giả|tác\s+giả|tiểu\s+sử\s+tác\s+giả|copyright|contents|table of contents|credits|acknowledgments?|imprint|in this (?:reader|book)|about this book|about the series|series editor|publisher|published by|book\s*brief|people in the story|main characters|characters|character list|map|timeline|syllabus|grammar and structures|glossary|word list|key vocabulary)\b/i;
+
+function shouldSuppressEmbeddedActivityExtraction(chunk: {
+  title: string;
+  sectionRole?: MinerUSectionRole;
+  lines: string[];
+}): boolean {
+  if (
+    chunk.sectionRole === 'front_matter' ||
+    chunk.sectionRole === 'back_matter' ||
+    chunk.sectionRole === 'intro' ||
+    chunk.sectionRole === 'grammar' ||
+    chunk.sectionRole === 'vocabulary'
+  ) {
+    return true;
+  }
+
+  const cleanTitle = cleanDisplayTitle(chunk.title);
+  if (
+    SUPPRESSED_ACTIVITY_TITLE_RE.test(cleanTitle) ||
+    /(?:\babout\s+the\s+author|\bpublisher\b|\bcopyright\b|\bbook\s*brief|\bpeople in the story)\s*$/i.test(
+      cleanTitle
+    )
+  ) {
+    return true;
+  }
+
+  const body = chunk.lines.join('\n');
+  const words = countMarkdownWords(body);
+  if (
+    words <= 240 &&
+    !isStoryChapterHeading(cleanTitle) &&
+    /(?:\bISBN[\s:-]*[\dX-]{8,}|all rights reserved|first published\s+(?:in|by)|printed in\s+[a-z]+|©\s*(?:19|20)\d{2}|no part of this publication)/i.test(
+      body
+    )
+  ) {
+    return true;
+  }
+
+  return false;
 }
 
 function isSubstantialIntroHeading(title: string): boolean {
@@ -1250,7 +1310,9 @@ function finalizeMinerUChapters(
       const cur = normalizedChunks[idx];
       const bodyMd = cur.lines.join('\n').trim();
       const words = countMarkdownWords(bodyMd);
-      const acts = extractEmbeddedActivities(bodyMd, detectedBookTitle);
+      const acts = shouldSuppressEmbeddedActivityExtraction(cur)
+      ? []
+      : extractEmbeddedActivities(bodyMd, detectedBookTitle);
       const shouldMerge =
         !cur.isPrimaryLandmark &&
         !cur.isFrontMatter &&
@@ -1285,10 +1347,9 @@ function finalizeMinerUChapters(
     const totalImageCount = (bodyMd.match(/!\[[^\]]*\]\([^)]+\)/g) ?? []).length;
     const category =
       chunk.category ?? classifyHeadingCategory(chunk.title, chunk.sectionRole);
-    const activities = extractEmbeddedActivities(
-      bodyMd,
-      detectedBookTitle || 'Book'
-    );
+    const activities = shouldSuppressEmbeddedActivityExtraction(chunk)
+      ? []
+      : extractEmbeddedActivities(bodyMd, detectedBookTitle || 'Book');
 
     return {
       tempId: `mineru-ch-${idx + 1}-${nowStamp}`,
@@ -1386,10 +1447,17 @@ async function extractEmbeddedBase64ImageAssets(
 /**
  * Đọc đầu vào từ MinerU (.zip chứa `.md` + `images/` + tùy chọn file Answer Key, hoặc chọn file `.md` + ảnh / thư mục ảnh).
  */
-export async function loadMinerUFiles(files: File[]): Promise<{
+export async function loadMinerUFiles(
+  files: File[],
+  onProgress?: (stage: string) => void
+): Promise<{
   markdownText: string;
   answerKeyMarkdown?: string | null;
   answerKeyFileName?: string | null;
+  allMarkdownFiles?: MinerUMarkdownFileEntry[];
+  selectedPrimaryMdPath?: string | null;
+  selectedAnswerKeyMdPath?: string | null;
+  diagnostics?: MinerUZipDiagnostics;
   bookNameHint: string;
   images: MinerUImageAsset[];
   sourceKind: 'zip' | 'md_with_images' | 'md_only';
@@ -1400,11 +1468,37 @@ export async function loadMinerUFiles(files: File[]): Promise<{
 
   const zipFile = files.find((f) => /\.zip$/i.test(f.name));
   if (zipFile) {
+    const MAX_HARD_ZIP_BYTES = 250 * 1024 * 1024;
+    const SOFT_WARN_ZIP_BYTES = 120 * 1024 * 1024;
+    if (zipFile.size > MAX_HARD_ZIP_BYTES) {
+      throw new Error(
+        `File ZIP quá lớn (${Math.round(zipFile.size / (1024 * 1024))}MB, giới hạn 250MB). Hãy giải nén ra máy và chọn trực tiếp file .md + thư mục images/.`
+      );
+    }
+
+    onProgress?.('Đang đọc dữ liệu & giải nén file ZIP...');
     const buf = await zipFile.arrayBuffer();
-    const entries = await extractZipEntries(buf);
+    const { entries, corruptEntries } = await extractZipEntriesSafe(buf);
+
+    onProgress?.('Đang quét file Markdown (.md) & hình ảnh...');
     const mdEntries = entries.filter((e) => /\.(md|markdown|txt)$/i.test(e.name));
+    const pdfOrDocEntries = entries.filter((e) =>
+      /\.(pdf|docx?|epub)$/i.test(e.name)
+    );
+
     if (mdEntries.length === 0) {
-      throw new Error('Không tìm thấy file .md nào bên trong file ZIP MinerU.');
+      if (pdfOrDocEntries.length > 0) {
+        const sampleNames = pdfOrDocEntries
+          .slice(0, 3)
+          .map((e) => e.name)
+          .join(', ');
+        throw new Error(
+          `File ZIP này chỉ chứa tài liệu gốc (${sampleNames}) mà chưa có file Markdown (.md) xuất từ MinerU. Hãy chuyển PDF qua MinerU trước rồi tải gói ZIP kết quả lên.`
+        );
+      }
+      throw new Error(
+        `Không tìm thấy file .md nào bên trong file ZIP "${zipFile.name}" (${entries.length} tệp khác). Hãy kiểm tra lại gói xuất từ MinerU.`
+      );
     }
 
     const answerKeyEntry =
@@ -1416,6 +1510,20 @@ export async function loadMinerUFiles(files: File[]): Promise<{
     const primaryMd =
       storyCandidates.find((e) => /^full\.md$/i.test(e.name)) ??
       storyCandidates.toSorted((a, b) => b.bytes.length - a.bytes.length)[0];
+
+    const allMarkdownFiles: MinerUMarkdownFileEntry[] = [...mdEntries]
+      .sort((a, b) => {
+        if (a.path === primaryMd.path) return -1;
+        if (b.path === primaryMd.path) return 1;
+        return b.bytes.length - a.bytes.length;
+      })
+      .map((e) => ({
+        path: e.path,
+        name: e.name,
+        sizeBytes: e.bytes.length,
+        content: e.getText(),
+        isLikelyAnswerKey: /(?:answer|key)/i.test(e.name) && !/^full\.md$/i.test(e.name),
+      }));
 
     const rawPrimaryText = primaryMd.getText();
     const trailingSplit = extractTrailingAnswerKeyFromMarkdown(rawPrimaryText);
@@ -1431,32 +1539,49 @@ export async function loadMinerUFiles(files: File[]): Promise<{
     const imageEntries = entries.filter((e) =>
       /\.(png|jpe?g|webp|gif|bmp|svg)$/i.test(e.name)
     );
+    onProgress?.(
+      imageEntries.length > 0
+        ? `Đang kiểm tra ${imageEntries.length} ảnh minh họa...`
+        : 'Đang phân tích cấu trúc sách...'
+    );
+
+    const skippedCorruptImages = corruptEntries.filter((p) =>
+      /\.(png|jpe?g|webp|gif|bmp|svg)$/i.test(p)
+    );
     const images: MinerUImageAsset[] = [];
     for (let idx = 0; idx < imageEntries.length; idx += 1) {
       const entry = imageEntries[idx];
-      const mimeType = guessImageMime(entry.name);
-      const blob = entry.toBlob(mimeType);
-      const dims = await readImageDimensionsFromBlob(blob);
-      const autoExcludedReason = detectLikelyJunkImage({
-        fileName: entry.name,
-        width: dims.width,
-        height: dims.height,
-        sizeBytes: blob.size,
-      });
-      images.push({
-        id: `zip-img-${idx}-${entry.name}`,
-        rawPath: entry.path,
-        normalizedPath: normalizeImageAssetPath(entry.path),
-        fileName: entry.name,
-        mimeType,
-        sizeBytes: blob.size,
-        width: dims.width,
-        height: dims.height,
-        blob,
-        previewUrl: dims.previewUrl,
-        excluded: Boolean(autoExcludedReason),
-        autoExcludedReason,
-      });
+      try {
+        const mimeType = guessImageMime(entry.name);
+        const blob = entry.toBlob(mimeType);
+        if (blob.size === 0) {
+          skippedCorruptImages.push(entry.path);
+          continue;
+        }
+        const dims = await readImageDimensionsFromBlob(blob);
+        const autoExcludedReason = detectLikelyJunkImage({
+          fileName: entry.name,
+          width: dims.width,
+          height: dims.height,
+          sizeBytes: blob.size,
+        });
+        images.push({
+          id: `zip-img-${idx}-${entry.name}`,
+          rawPath: entry.path,
+          normalizedPath: normalizeImageAssetPath(entry.path),
+          fileName: entry.name,
+          mimeType,
+          sizeBytes: blob.size,
+          width: dims.width,
+          height: dims.height,
+          blob,
+          previewUrl: dims.previewUrl,
+          excluded: Boolean(autoExcludedReason),
+          autoExcludedReason,
+        });
+      } catch {
+        skippedCorruptImages.push(entry.path);
+      }
     }
 
     const embeddedB64Assets = await extractEmbeddedBase64ImageAssets(finalMdText);
@@ -1466,15 +1591,34 @@ export async function loadMinerUFiles(files: File[]): Promise<{
       .replace(/\.zip$/i, '')
       .replace(/[_-]+/g, ' ')
       .trim();
+
+    const diagnostics: MinerUZipDiagnostics = {
+      totalEntries: entries.length,
+      mdFileCount: mdEntries.length,
+      imageCount: images.length,
+      skippedCorruptImages,
+      pdfOrDocFilesFound: pdfOrDocEntries.map((e) => e.name),
+      oversizedWarning:
+        zipFile.size > SOFT_WARN_ZIP_BYTES
+          ? `Gói ZIP dung lượng khá lớn (${Math.round(zipFile.size / (1024 * 1024))}MB) — quá trình nén ảnh WebP có thể mất vài giây.`
+          : null,
+    };
+
     return {
       markdownText: finalMdText,
       answerKeyMarkdown,
       answerKeyFileName,
+      allMarkdownFiles,
+      selectedPrimaryMdPath: primaryMd.path,
+      selectedAnswerKeyMdPath: answerKeyEntry?.path ?? null,
+      diagnostics,
       bookNameHint: baseBookName,
       images: allImages,
       sourceKind: 'zip',
     };
   }
+
+  onProgress?.('Đang đọc file Markdown & hình ảnh...');
 
   const mdFile = files.find((f) => /\.(md|markdown|txt|json)$/i.test(f.name));
   if (!mdFile) {

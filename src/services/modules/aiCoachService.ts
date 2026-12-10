@@ -4,13 +4,17 @@ import {
   isLiveSupabaseMode,
 } from '../supabaseClient';
 import {
+  buildDemoAiClassifyReadingStructure,
   buildDemoAiExtractReadingActivities,
   buildDemoAiReadingDraft,
   buildDemoAiTwinQuestions,
+  sanitizeAiClassifyReadingStructureResponse,
   sanitizeAiExtractReadingActivitiesResponse,
   sanitizeAiReadingGradingResponse,
   sanitizeAiTwinQuestionsResponse,
   stripBase64ImagesForAiPrompt,
+  type AiClassifyReadingStructureRequest,
+  type AiClassifyReadingStructureResponse,
   type AiCoachMeta,
   type AiCoachProvider,
   type AiExtractReadingActivitiesRequest,
@@ -37,7 +41,8 @@ async function invokeAiCoachEdgeFunction<T>(
   action:
     | 'grade_reading_submission'
     | 'generate_twin_questions'
-    | 'extract_reading_activities',
+    | 'extract_reading_activities'
+    | 'classify_reading_structure',
   payload: unknown
 ): Promise<{ raw: unknown; meta: AiCoachMeta }> {
   const sb = getSupabaseClient();
@@ -232,6 +237,47 @@ export const aiCoachService = {
       );
     return {
       data: sanitizeAiExtractReadingActivitiesResponse(raw),
+      meta,
+    };
+  },
+
+  async classifyReadingBookStructure(
+    request: AiClassifyReadingStructureRequest
+  ): Promise<AiCoachResponseEnvelope<AiClassifyReadingStructureResponse>> {
+    if (!isLiveSupabaseMode()) {
+      const started = Date.now();
+      return {
+        data: buildDemoAiClassifyReadingStructure(request),
+        meta: {
+          provider: 'demo',
+          model: 'demo-local-structure',
+          latency_ms: Math.max(12, Date.now() - started),
+          usage: {
+            prompt_tokens: 0,
+            completion_tokens: 0,
+            total_tokens: 0,
+            today_used: 0,
+            daily_limit: 40,
+          },
+        },
+      };
+    }
+
+    const sanitizedReq: AiClassifyReadingStructureRequest = {
+      bookTitle: request.bookTitle,
+      sections: request.sections.slice(0, 60).map((s) => ({
+        ...s,
+        excerpt: stripBase64ImagesForAiPrompt(s.excerpt).slice(0, 280),
+      })),
+    };
+
+    const { raw, meta } =
+      await invokeAiCoachEdgeFunction<AiClassifyReadingStructureResponse>(
+        'classify_reading_structure',
+        sanitizedReq
+      );
+    return {
+      data: sanitizeAiClassifyReadingStructureResponse(raw),
       meta,
     };
   },

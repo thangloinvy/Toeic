@@ -67,6 +67,18 @@ function normalizeTitle(title: string): string {
     .trim();
 }
 
+const AUTHOR_OR_PUBLISHER_TITLE_RE =
+  /^(?:thông tin (?:đầu|cuối) sách|thông tin xuất bản|nhà xuất bản|bản quyền|mục lục|about\s+the\s+author|the\s+author|author(?:\s+biography)?|biography|về\s+tác\s+giả|tác\s+giả|tiểu\s+sử\s+tác\s+giả|copyright|contents|table of contents|credits|acknowledgments?|imprint|in this (?:reader|book)|about this book|about the series|series editor|audio tracks?|publisher|published by|oxford university press|oxford bookworms|penguin readers|dominoes|pearson|macmillan|cambridge|black cat|eli readers|stage\s+\d+\s+(?:catalogue|list|titles))\b/i;
+
+const AUTHOR_OR_PUBLISHER_SUFFIX_RE =
+  /(?:\babout\s+the\s+author|\bpublished\s+by|\bcopyright\b|\ball\s+rights\s+reserved)\s*$/i;
+
+const PUBLISHER_OR_COPYRIGHT_CONTENT_RE =
+  /(?:\bISBN[\s:-]*[\dX-]{8,}|\ball rights reserved\b|\bfirst published\s+(?:in|by)\b|\bprinted in\s+[a-z]+\b|©\s*(?:19|20)\d{2}|\bno part of this publication\b|\boxford university press\b|www\.(?:oup\.com|pearson|penguinreaders|cambridge\.org))/i;
+
+const AUTHOR_BIO_CONTENT_RE =
+  /(?:\b(?:was|were)\s+born\s+in\s+\d{4}\b|\b(?:wrote|has\s+written|published)\s+(?:many|several|more than|over)?\s*(?:books|novels|stories)\b|\bis\s+the\s+author\s+of\b)/i;
+
 export function classifySectionPedagogicalIntent(
   sec: Pick<
     ParsedReadingSectionDraft,
@@ -75,26 +87,47 @@ export function classifySectionPedagogicalIntent(
 ): SectionPedagogicalIntent {
   const title = normalizeTitle(sec.title);
   const low = title.toLowerCase();
+  const body = String(sec.content_markdown ?? '');
+  const proseWords = countPlainWords(body);
 
+  // 1. Metadata / Copyright / Publisher / Author Biography -> tự động BỎ QUA (0 bài tập)
   if (
     sec.sectionRole === 'front_matter' ||
     sec.sectionRole === 'back_matter' ||
-    /^(?:thông tin (?:đầu|cuối) sách|copyright|contents|table of contents|credits|in this (?:reader|book)|about this book|audio tracks?|publisher)\b/i.test(
-      low
-    )
+    AUTHOR_OR_PUBLISHER_TITLE_RE.test(low) ||
+    AUTHOR_OR_PUBLISHER_SUFFIX_RE.test(low)
   ) {
     return 'metadata_skip';
   }
 
+  // Content-signature check for OCR/untitled publisher, copyright, or short author bio pages
+  const isExplicitStoryOrExercise =
+    /^(?:chapter|part|unit|lesson|story|section)\s+\d+/i.test(low) ||
+    /^(?:before\s+(?:you\s+)?read|think ahead|activities|exercises?|chapter\s*\d*\s*check|test)/i.test(
+      low
+    );
+
+  if (!isExplicitStoryOrExercise && proseWords <= 240) {
+    if (PUBLISHER_OR_COPYRIGHT_CONTENT_RE.test(body)) {
+      return 'metadata_skip';
+    }
+    if (
+      proseWords <= 180 &&
+      /(?:author|writer|illustrator|biographer)/i.test(low) &&
+      AUTHOR_BIO_CONTENT_RE.test(body)
+    ) {
+      return 'metadata_skip';
+    }
+  }
+
+  // 2. Read-only reference: Book brief, Characters / People in the story, Map, Timeline, Syllabus, pure Glossary
   if (
     sec.sectionRole === 'intro' ||
     sec.sectionRole === 'grammar' ||
-    /^(?:book\s*brief|about\s+the\s+author|people\s+in\s+the\s+story|main\s+characters|characters|character\s+list|map|timeline|syllabus|grammar\s+and\s+structures)\b/i.test(
+    /^(?:book\s*brief|people\s+in\s+the\s+story|main\s+characters|characters|character\s+list|map|timeline|syllabus|grammar\s+and\s+structures)\b/i.test(
       low
     ) ||
-    (/(?:book\s*brief|about\s+the\s+author|people\s+in\s+the\s+story)\s*$/i.test(
-      low
-    ) &&
+    (/(?:book\s*brief|people\s+in\s+the\s+story)\s*$/i.test(low) &&
       low.length <= 90)
   ) {
     return 'read_only_reference';
@@ -107,10 +140,9 @@ export function classifySectionPedagogicalIntent(
     sec.activities.length === 0
   ) {
     // Glossary with only definitions (no numbered exercise rubrics) is read-only
-    const md = sec.content_markdown ?? '';
     const hasInteractivePrompt =
-      /(?:^|\n)\s*(?:\*\*|#{1,4}\s*)?(?:1\s+[A-Z]|Complete|Choose|Match|Circle|Tick)/m.test(
-        md
+      /(?:^|\n)\s*(?:\*\*|#{1,4}\s*)?(?:1[.)]?\s+[A-Z]|Complete|Choose|Match|Circle|Tick)/m.test(
+        body
       );
     if (!hasInteractivePrompt) {
       return 'read_only_reference';
@@ -143,7 +175,6 @@ export function classifySectionPedagogicalIntent(
     return 'story_chapter';
   }
 
-  const proseWords = countPlainWords(sec.content_markdown ?? '');
   if (proseWords < 55 && sec.activities.length > 0) {
     return 'exercise_block';
   }
@@ -364,6 +395,8 @@ export function organizeReadingBookSectionsSmart(
       content_markdown: fullOriginal,
     });
     const excluded = options.skipMetadata && intent === 'metadata_skip';
+    const shouldPurgeActivities =
+      intent === 'metadata_skip' || intent === 'read_only_reference';
     return {
       ...sec,
       content_markdown: fullOriginal,
@@ -371,8 +404,10 @@ export function organizeReadingBookSectionsSmart(
       word_count: fullOriginal ? countPlainWords(fullOriginal) : sec.word_count ?? 0,
       sectionIntent: intent,
       excludedFromImport: excluded,
+      hasExercises: shouldPurgeActivities ? false : sec.hasExercises,
+      activities: shouldPurgeActivities ? [] : sec.activities,
       reorderedNote: undefined,
-      aiSourceMarkdown: sec.aiSourceMarkdown ?? null,
+      aiSourceMarkdown: shouldPurgeActivities ? null : sec.aiSourceMarkdown ?? null,
     };
   });
 
@@ -520,9 +555,12 @@ export function organizeReadingBookSectionsSmart(
 
   const finalized = finalList.map((sec, idx) => {
     const intent = sec.sectionIntent ?? classifySectionPedagogicalIntent(sec);
+    const shouldSuppressActs =
+      intent === 'metadata_skip' || intent === 'read_only_reference';
     let nextContent = sec.originalContentMarkdown ?? sec.content_markdown ?? null;
     let nextWordCount = nextContent ? countPlainWords(nextContent) : sec.word_count ?? 0;
-    let nextAiSource = sec.aiSourceMarkdown ?? null;
+    let nextAiSource = shouldSuppressActs ? null : sec.aiSourceMarkdown ?? null;
+    const nextActivities = shouldSuppressActs ? [] : sec.activities;
 
     if (
       options.trimExercisesFromStory &&
@@ -540,14 +578,17 @@ export function organizeReadingBookSectionsSmart(
       }
     }
 
-    const hasExercises = detectSectionHasExercises(
-      {
-        ...sec,
-        content_markdown: sec.originalContentMarkdown ?? nextContent,
-        aiSourceMarkdown: nextAiSource,
-      },
-      intent
-    );
+    const hasExercises = shouldSuppressActs
+      ? false
+      : detectSectionHasExercises(
+          {
+            ...sec,
+            activities: nextActivities,
+            content_markdown: sec.originalContentMarkdown ?? nextContent,
+            aiSourceMarkdown: nextAiSource,
+          },
+          intent
+        );
 
     if (sec.excludedFromImport) skippedMetadataCount += 1;
     else if (intent === 'read_only_reference') readOnlyCount += 1;
@@ -559,6 +600,7 @@ export function organizeReadingBookSectionsSmart(
       sort_order: idx + 1,
       sectionIntent: intent,
       hasExercises,
+      activities: nextActivities,
       content_markdown: nextContent,
       word_count: nextWordCount,
       aiSourceMarkdown: nextAiSource,
@@ -576,6 +618,146 @@ export function organizeReadingBookSectionsSmart(
       reorderedOrPairedCount,
       trimmedStoryCount,
     },
+  };
+}
+
+/**
+ * Tính lại bảng tóm tắt số lượng mục theo trạng thái hiện tại trên Preview.
+ */
+export function recomputeSmartOrganizeSummary(
+  sections: ParsedReadingSectionDraft[],
+  prevSummary?: SmartOrganizeSummary | null
+): SmartOrganizeSummary {
+  let storyCount = 0;
+  let exerciseCount = 0;
+  let readOnlyCount = 0;
+  let skippedMetadataCount = 0;
+
+  for (const sec of sections) {
+    if (sec.excludedFromImport || sec.sectionIntent === 'metadata_skip') {
+      skippedMetadataCount += 1;
+    } else if (sec.sectionIntent === 'read_only_reference') {
+      readOnlyCount += 1;
+    } else if (sec.sectionIntent === 'story_chapter') {
+      storyCount += 1;
+    } else if (sec.sectionIntent === 'exercise_block') {
+      exerciseCount += 1;
+    }
+  }
+
+  return {
+    totalSections: sections.length,
+    storyCount,
+    exerciseCount,
+    readOnlyCount,
+    skippedMetadataCount,
+    reorderedOrPairedCount: prevSummary?.reorderedOrPairedCount ?? 0,
+    trimmedStoryCount: prevSummary?.trimmedStoryCount ?? 0,
+  };
+}
+
+/**
+ * Đổi vai trò sư phạm của 1 mục ngay trên giao diện Preview:
+ * Nếu chuyển sang `metadata_skip` hoặc `read_only_reference`, tự động xóa sạch bài tập giả & cảnh báo tức thì.
+ */
+export function overrideSectionIntent(
+  sections: ParsedReadingSectionDraft[],
+  tempId: string,
+  nextIntent: SectionPedagogicalIntent
+): ParsedReadingSectionDraft[] {
+  return sections.map((sec) => {
+    if (sec.tempId !== tempId) return sec;
+    if (nextIntent === 'metadata_skip') {
+      return {
+        ...sec,
+        sectionIntent: 'metadata_skip',
+        excludedFromImport: true,
+        hasExercises: false,
+        activities: [],
+        aiSourceMarkdown: null,
+        reorderedNote: '🗑️ Đã đặt Bỏ qua (không nhập, 0 bài tập)',
+      };
+    }
+    if (nextIntent === 'read_only_reference') {
+      return {
+        ...sec,
+        sectionIntent: 'read_only_reference',
+        excludedFromImport: false,
+        hasExercises: false,
+        activities: [],
+        aiSourceMarkdown: null,
+        reorderedNote: 'ℹ️ Đã đặt Chỉ đọc (0 bài tập)',
+      };
+    }
+    if (nextIntent === 'exercise_block') {
+      return {
+        ...sec,
+        sectionIntent: 'exercise_block',
+        excludedFromImport: false,
+        hasExercises: true,
+        aiSourceMarkdown:
+          sec.aiSourceMarkdown ?? sec.originalContentMarkdown ?? sec.content_markdown ?? null,
+      };
+    }
+    // story_chapter
+    return {
+      ...sec,
+      sectionIntent: 'story_chapter',
+      excludedFromImport: false,
+      hasExercises:
+        sec.activities.length > 0 || Boolean(sec.aiSourceMarkdown?.trim()),
+    };
+  });
+}
+
+/**
+ * Áp dụng kết quả phân loại cấu trúc toàn sách từ AI Co-Pilot lên danh sách mục Preview.
+ */
+export function applyAiStructureClassifications(
+  sections: ParsedReadingSectionDraft[],
+  aiItems: ReadonlyArray<{
+    tempId: string;
+    intent: SectionPedagogicalIntent;
+    reason?: string;
+  }>,
+  options?: Pick<SmartOrganizeOptions, 'skipMetadata'>
+): {
+  sections: ParsedReadingSectionDraft[];
+  changedCount: number;
+  summary: SmartOrganizeSummary;
+} {
+  const byId = new Map(aiItems.map((it) => [it.tempId, it]));
+  let changedCount = 0;
+
+  let next = [...sections];
+  for (const sec of sections) {
+    const ai = byId.get(sec.tempId);
+    if (!ai) continue;
+    const prevIntent = sec.sectionIntent;
+    if (prevIntent !== ai.intent) {
+      changedCount += 1;
+      next = overrideSectionIntent(next, sec.tempId, ai.intent);
+    }
+    next = next.map((item) => {
+      if (item.tempId !== sec.tempId) return item;
+      const shouldExclude =
+        ai.intent === 'metadata_skip'
+          ? options?.skipMetadata !== false
+          : false;
+      return {
+        ...item,
+        excludedFromImport: shouldExclude,
+        reorderedNote: ai.reason
+          ? `🤖 AI: ${ai.reason}`
+          : item.reorderedNote,
+      };
+    });
+  }
+
+  return {
+    sections: next,
+    changedCount,
+    summary: recomputeSmartOrganizeSummary(next),
   };
 }
 

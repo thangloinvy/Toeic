@@ -3,14 +3,17 @@ import type { ParsedReadingSectionDraft } from '../readingBulkParser';
 import type { MinerUImageAsset } from '../readingMinerUImporter';
 import {
   annotateZipImagesAndDetectCover,
+  applyAiStructureClassifications,
   applyAnswerKeyMarkdownToDraftSections,
   classifySectionPedagogicalIntent,
   detectSectionHasExercises,
   extractReferencedChapterNumbers,
   extractTrailingAnswerKeyFromMarkdown,
   organizeReadingBookSectionsSmart,
+  overrideSectionIntent,
   stripInlineExercisesFromStoryMarkdown,
 } from '../readingZipSmartOrganizer';
+import { sanitizeAiClassifyReadingStructureResponse } from '../aiCoachHelpers';
 
 const makeSec = (
   id: string,
@@ -225,4 +228,83 @@ assert.equal(imgAudit.images[3].isUnusedInMarkdown, true);
 assert.equal(imgAudit.images[3].excluded, true, 'Unused image auto-excluded');
 assert.deepEqual(imgAudit.missingImageRefs, ['images/missing.png']);
 
-console.log('✓ readingZipSmartOrganizer.test.ts: All smart ZIP intent, back-of-book reorder, trimming, Answer Key & cover detection tests passed!');
+// 6. Author & Publisher filtering + hard purge of bogus embedded activities
+const bogusActivity = {
+  tempId: 'bogus-1',
+  sort_order: 1,
+  title: 'Bogus Exercise',
+  instruction: 'Answer',
+  activity_type: 'short_answer' as const,
+  grading_mode: 'manual' as const,
+  payload: { questions: [{ id: '1', prompt: 'Bogus prompt' }] },
+  answer_key: null,
+  confidence: 0.5,
+  warnings: ['Chưa có đáp án'],
+  rawBlock: '',
+};
+
+const authorAndPubSections: ParsedReadingSectionDraft[] = [
+  makeSec('auth', 'About the author', {
+    sectionRole: 'intro',
+    content_markdown: 'Christine Lindop was born in New Zealand and has written many books.',
+    activities: [{ ...bogusActivity, tempId: 'bogus-auth' }],
+  }),
+  makeSec('pub-title', 'Oxford University Press', {
+    content_markdown: 'Great Clarendon Street, Oxford OX2 6DP',
+    activities: [{ ...bogusActivity, tempId: 'bogus-pub' }],
+  }),
+  makeSec('pub-content', 'Editorial Information', {
+    content_markdown: 'ISBN 978-0-19-424721-4. All rights reserved. © 2010 Printed in China.',
+    activities: [{ ...bogusActivity, tempId: 'bogus-isbn' }],
+  }),
+  makeSec('brief', 'Book brief', {
+    sectionRole: 'intro',
+    content_markdown: '1. England in 1190.\n2. King Richard is away.',
+    activities: [{ ...bogusActivity, tempId: 'bogus-brief' }],
+  }),
+];
+
+assert.equal(classifySectionPedagogicalIntent(authorAndPubSections[0]), 'metadata_skip');
+assert.equal(classifySectionPedagogicalIntent(authorAndPubSections[1]), 'metadata_skip');
+assert.equal(classifySectionPedagogicalIntent(authorAndPubSections[2]), 'metadata_skip');
+assert.equal(classifySectionPedagogicalIntent(authorAndPubSections[3]), 'read_only_reference');
+
+const sanitizedOrg = organizeReadingBookSectionsSmart(authorAndPubSections, {
+  skipMetadata: true,
+  autoReorderBackActivities: true,
+  trimExercisesFromStory: true,
+});
+assert.equal(sanitizedOrg.summary.skippedMetadataCount, 3, 'Author + both Publisher sections skipped by default');
+assert.equal(sanitizedOrg.summary.readOnlyCount, 1, 'Book brief kept as read-only reference');
+sanitizedOrg.sections.forEach((sec) => {
+  assert.equal(sec.activities.length, 0, `Bogus activities purged on "${sec.title}"`);
+  assert.equal(sec.hasExercises, false, `hasExercises=false on "${sec.title}"`);
+});
+
+// 7. Manual intent override & AI structure classifier sanitization
+const exWithAct = makeSec('ex-sec', 'Mystery Custom Section', {
+  activities: [bogusActivity],
+});
+const manualOverridden = overrideSectionIntent([exWithAct], 'ex-sec', 'read_only_reference');
+assert.equal(manualOverridden[0].sectionIntent, 'read_only_reference');
+assert.equal(manualOverridden[0].activities.length, 0, 'Switching to read-only purges activities');
+assert.equal(manualOverridden[0].hasExercises, false);
+assert.equal(manualOverridden[0].excludedFromImport, false);
+
+const aiSanitized = sanitizeAiClassifyReadingStructureResponse({
+  items: [
+    { tempId: 'ex-sec', intent: 'metadata_skip', reason: 'Thông tin nhà xuất bản' },
+    { tempId: 'ex-sec', intent: 'invalid_role', reason: 'duplicate skipped' },
+    { tempId: 'bad', intent: 'unknown_intent', reason: 'ignored' },
+  ],
+});
+assert.equal(aiSanitized.items.length, 1);
+const aiApplied = applyAiStructureClassifications([exWithAct], aiSanitized.items, {
+  skipMetadata: true,
+});
+assert.equal(aiApplied.changedCount, 1);
+assert.equal(aiApplied.sections[0].sectionIntent, 'metadata_skip');
+assert.equal(aiApplied.sections[0].excludedFromImport, true);
+assert.equal(aiApplied.sections[0].activities.length, 0);
+
+console.log('✓ readingZipSmartOrganizer.test.ts: All smart ZIP intent, author/publisher suppression, AI structure & cover detection tests passed!');
