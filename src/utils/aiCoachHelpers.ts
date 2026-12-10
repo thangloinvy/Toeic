@@ -1312,6 +1312,66 @@ const VALID_INTENTS: ReadonlySet<SectionPedagogicalIntent> = new Set([
   'exercise_block',
 ]);
 
+export function stripMarkdownImagesForAiExcerpt(
+  raw: string,
+  maxLen = 280
+): string {
+  const cleaned = stripBase64ImagesForAiPrompt(String(raw ?? ''))
+    .replace(/!\[[^\]]*\]\([^)]+\)/g, ' ')
+    .replace(/<img\b[^>]*>/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return cleaned.slice(0, maxLen);
+}
+
+export function compactSectionIdsForAiRequest(
+  sections: ReadonlyArray<AiClassifyReadingStructureSectionInput>
+): {
+  compacted: AiClassifyReadingStructureSectionInput[];
+  aliasToOriginal: Map<string, string>;
+  originalIds: Set<string>;
+} {
+  const aliasToOriginal = new Map<string, string>();
+  const originalIds = new Set<string>();
+  const compacted = sections.map((sec, idx) => {
+    const originalId = String(sec.tempId ?? '').trim();
+    const alias = `S${idx + 1}`;
+    if (originalId) {
+      aliasToOriginal.set(alias.toLowerCase(), originalId);
+      originalIds.add(originalId);
+    }
+    return {
+      ...sec,
+      tempId: alias,
+      excerpt: stripMarkdownImagesForAiExcerpt(sec.excerpt, 280),
+    };
+  });
+  return { compacted, aliasToOriginal, originalIds };
+}
+
+export function restoreCompactSectionIdsFromAiResponse(
+  items: ReadonlyArray<AiClassifyReadingStructureItem>,
+  aliasToOriginal: ReadonlyMap<string, string>,
+  originalIds: ReadonlySet<string>
+): AiClassifyReadingStructureItem[] {
+  const restored: AiClassifyReadingStructureItem[] = [];
+  const seen = new Set<string>();
+  for (const item of items) {
+    const rawId = String(item.tempId ?? '').trim();
+    if (!rawId) continue;
+    const mapped =
+      aliasToOriginal.get(rawId.toLowerCase()) ??
+      (originalIds.has(rawId) ? rawId : '');
+    if (!mapped || seen.has(mapped)) continue;
+    seen.add(mapped);
+    restored.push({
+      ...item,
+      tempId: mapped,
+    });
+  }
+  return restored;
+}
+
 export function sanitizeAiClassifyReadingStructureResponse(
   raw: unknown
 ): AiClassifyReadingStructureResponse {

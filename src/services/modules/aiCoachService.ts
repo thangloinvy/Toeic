@@ -8,6 +8,8 @@ import {
   buildDemoAiExtractReadingActivities,
   buildDemoAiReadingDraft,
   buildDemoAiTwinQuestions,
+  compactSectionIdsForAiRequest,
+  restoreCompactSectionIdsFromAiResponse,
   sanitizeAiClassifyReadingStructureResponse,
   sanitizeAiExtractReadingActivitiesResponse,
   sanitizeAiReadingGradingResponse,
@@ -263,12 +265,13 @@ export const aiCoachService = {
       };
     }
 
+    const slicedSections = request.sections.slice(0, 60);
+    const { compacted, aliasToOriginal, originalIds } =
+      compactSectionIdsForAiRequest(slicedSections);
+
     const sanitizedReq: AiClassifyReadingStructureRequest = {
       bookTitle: request.bookTitle,
-      sections: request.sections.slice(0, 60).map((s) => ({
-        ...s,
-        excerpt: stripBase64ImagesForAiPrompt(s.excerpt).slice(0, 280),
-      })),
+      sections: compacted,
     };
 
     const { raw, meta } =
@@ -276,8 +279,15 @@ export const aiCoachService = {
         'classify_reading_structure',
         sanitizedReq
       );
+    const sanitizedResp = sanitizeAiClassifyReadingStructureResponse(raw);
     return {
-      data: sanitizeAiClassifyReadingStructureResponse(raw),
+      data: {
+        items: restoreCompactSectionIdsFromAiResponse(
+          sanitizedResp.items,
+          aliasToOriginal,
+          originalIds
+        ),
+      },
       meta,
     };
   },

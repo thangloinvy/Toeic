@@ -6,11 +6,14 @@ import {
   buildDemoAiTwinQuestions,
   buildReadingGradingAiPayload,
   buildTwinQuestionAiRequestPayload,
+  compactSectionIdsForAiRequest,
   formatAiTwinQuestionsAsPasteJson,
+  restoreCompactSectionIdsFromAiResponse,
   sanitizeAiExtractReadingActivitiesResponse,
   sanitizeAiReadingGradingResponse,
   sanitizeAiTwinQuestionsResponse,
   stripBase64ImagesForAiPrompt,
+  stripMarkdownImagesForAiExcerpt,
 } from '../aiCoachHelpers';
 import { parseTwinQuestionsInput } from '../twinQuestionGenerator';
 import { getActivityGeneralNote, getQuestionFeedback } from '../readingFeedbackCodec';
@@ -374,5 +377,40 @@ const demoExtracted = buildDemoAiExtractReadingActivities({
 });
 assert.equal(demoExtracted.activities.length, 1);
 assert.equal(demoExtracted.activities[0].activity_type, 'true_false');
+
+// 7. Compact section ID aliasing & Markdown image stripping for classify_reading_structure (26 UUIDs round-trip)
+const rawUuidSections = Array.from({ length: 26 }, (_, idx) => ({
+  tempId: `11111111-2222-4333-8444-${String(idx + 1).padStart(12, '0')}`,
+  title: `Section ${idx + 1}`,
+  wordCount: 120,
+  excerpt: `![Cover](https://cdn.example.com/very-long-url-${idx + 1}.webp) Actual reading prose for unit ${idx + 1}.`,
+}));
+const { compacted, aliasToOriginal, originalIds } = compactSectionIdsForAiRequest(rawUuidSections);
+assert.equal(compacted.length, 26);
+assert.equal(compacted[0].tempId, 'S1');
+assert.equal(compacted[25].tempId, 'S26');
+assert.equal(compacted[0].excerpt.includes('https://cdn.example.com'), false, 'Markdown image URLs stripped from excerpt');
+assert.ok(compacted[0].excerpt.includes('Actual reading prose for unit 1.'));
+assert.equal(
+  stripMarkdownImagesForAiExcerpt('<img src="https://x.test/a.png" /> Hello world ![x](https://y.test/b.jpg)'),
+  'Hello world'
+);
+
+const restoredItems = restoreCompactSectionIdsFromAiResponse(
+  [
+    { tempId: 's1', intent: 'metadata_skip', reason: 'Bìa sách' },
+    { tempId: 'S26', intent: 'read_only_reference', reason: 'Glossary' },
+    { tempId: 's26', intent: 'story_chapter', reason: 'Duplicate lowercase skipped' },
+    { tempId: rawUuidSections[4].tempId, intent: 'story_chapter', reason: 'Direct UUID fallback works' },
+    { tempId: 'S999', intent: 'metadata_skip', reason: 'Unknown alias ignored' },
+  ],
+  aliasToOriginal,
+  originalIds
+);
+assert.equal(restoredItems.length, 3);
+assert.equal(restoredItems[0].tempId, rawUuidSections[0].tempId);
+assert.equal(restoredItems[1].tempId, rawUuidSections[25].tempId);
+assert.equal(restoredItems[1].intent, 'read_only_reference');
+assert.equal(restoredItems[2].tempId, rawUuidSections[4].tempId);
 
 console.log('✓ aiCoachHelpers.test.ts: All reading grading, twin generation & AI extract assertions passed!');

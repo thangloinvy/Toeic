@@ -1,7 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowDownUp,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Image as ImageIcon,
   Layers,
   Loader2,
@@ -55,10 +58,19 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
   onApplied,
 }) => {
   const [aiOverrides, setAiOverrides] = useState<
-    Map<string, { intent: SectionPedagogicalIntent; reason?: string }>
+    Map<
+      string,
+      { intent: SectionPedagogicalIntent; reason?: string; source?: 'ai' | 'manual' }
+    >
   >(() => new Map());
   const [aiScanning, setAiScanning] = useState(false);
-  const [aiScanMessage, setAiScanMessage] = useState<string | null>(null);
+  const [aiLastScanMeta, setAiLastScanMeta] = useState<{
+    provider: string;
+    model: string;
+    totalCount: number;
+    matchedCount: number;
+  } | null>(null);
+  const [showAllSectionsTable, setShowAllSectionsTable] = useState(false);
 
   const report = useMemo(
     () =>
@@ -94,7 +106,8 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
   useEffect(() => {
     if (!open) {
       setAiOverrides(new Map());
-      setAiScanMessage(null);
+      setAiLastScanMeta(null);
+      setShowAllSectionsTable(false);
       setApplyStepLabel(null);
       return;
     }
@@ -133,7 +146,7 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
     if (bookSecs.length === 0) return;
 
     setAiScanning(true);
-    setAiScanMessage(null);
+    setAiLastScanMeta(null);
     try {
       const res = await aiCoachService.classifyReadingBookStructure({
         bookTitle: book.title,
@@ -141,20 +154,28 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
           tempId: s.id,
           title: s.title,
           wordCount: s.word_count ?? 0,
-          excerpt: (s.content_markdown ?? '').slice(0, 280),
+          excerpt: (s.content_markdown ?? '').slice(0, 400),
         })),
       });
       const nextMap = new Map<
         string,
-        { intent: SectionPedagogicalIntent; reason?: string }
+        { intent: SectionPedagogicalIntent; reason?: string; source?: 'ai' | 'manual' }
       >();
       for (const item of res.data.items) {
-        nextMap.set(item.tempId, { intent: item.intent, reason: item.reason });
+        nextMap.set(item.tempId, {
+          intent: item.intent,
+          reason: item.reason,
+          source: 'ai',
+        });
       }
       setAiOverrides(nextMap);
-      setAiScanMessage(
-        `AI đã rà soát toàn bộ ${bookSecs.length} mục (${res.meta.provider}) và cập nhật bảng đề xuất bên dưới.`
-      );
+      setAiLastScanMeta({
+        provider: res.meta.provider,
+        model: res.meta.model,
+        totalCount: bookSecs.length,
+        matchedCount: nextMap.size,
+      });
+      setShowAllSectionsTable(true);
     } catch (err) {
       onNotify(
         err instanceof Error
@@ -325,6 +346,34 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
     });
   };
 
+  const handleOverrideSectionIntent = (
+    sectionId: string,
+    nextIntent: SectionPedagogicalIntent
+  ) => {
+    setAiOverrides((prev) => {
+      const next = new Map(prev);
+      next.set(sectionId, {
+        intent: nextIntent,
+        reason: 'Giáo viên tự chọn vai trò trong bảng rà soát',
+        source: 'manual',
+      });
+      return next;
+    });
+  };
+
+  const intentCounts = useMemo(() => {
+    const counts: Record<SectionPedagogicalIntent, number> = {
+      story_chapter: 0,
+      exercise_block: 0,
+      read_only_reference: 0,
+      metadata_skip: 0,
+    };
+    for (const row of report.sectionAudits) {
+      counts[row.resolvedIntent] += 1;
+    }
+    return counts;
+  }, [report.sectionAudits]);
+
   const hasAnyFindings =
     report.metadataToDelete.length > 0 ||
     report.bogusActivitiesToDelete.length > 0 ||
@@ -339,7 +388,7 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
       onClose={onClose}
       title="🩺 Quét & Chuẩn Hóa Sách Cũ"
       subtitle={`Sách: ${book.title} (${report.totalSections} mục)`}
-      maxWidthClass="max-w-4xl"
+      maxWidthClass="max-w-5xl"
     >
       <div className="space-y-4">
         {/* Safety Header & AI Re-Audit Button */}
@@ -363,42 +412,96 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
                   Chưa có học sinh thật làm bài (dọn sạch tự do)
                 </span>
               )}
+              {report.isBackLoadedBook ? (
+                <span className="px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 font-semibold text-amber-800">
+                  📚 Sách dồn bài tập cuối sách — bật gợi ý ghép/sắp xếp
+                </span>
+              ) : (
+                <span className="px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 font-semibold text-emerald-700">
+                  ✓ Sách xếp xen kẽ — giữ nguyên trật tự gốc
+                </span>
+              )}
             </div>
             <p className="text-[11px] text-slate-500">
               Mọi mục đã có bài làm học sinh thật được khóa cứng 🔒 (không bao giờ xóa; chỉ cho phép sắp xếp thứ tự, gắn bìa hoặc làm gọn cột Truyện).
             </p>
           </div>
 
-          <button
-            type="button"
-            disabled={aiScanning || applying}
-            onClick={() => void handleRunAiReview()}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-300 text-xs font-extrabold text-indigo-800 disabled:opacity-50 shrink-0"
-            title="Dùng AI kiểm tra thêm các mục lạ (chỉ 1 lượt gọi)"
-          >
-            {aiScanning ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            ) : (
-              <Sparkles className="w-3.5 h-3.5" />
-            )}
-            <span>
-              {aiScanning ? 'AI đang quét...' : 'AI rà soát lại toàn sách'}
-            </span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setShowAllSectionsTable((prev) => !prev)}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-slate-100 border border-slate-300 text-xs font-bold text-slate-700"
+            >
+              {showAllSectionsTable ? (
+                <ChevronUp className="w-3.5 h-3.5" />
+              ) : (
+                <ChevronDown className="w-3.5 h-3.5" />
+              )}
+              <span>
+                {showAllSectionsTable
+                  ? 'Ẩn bảng chi tiết'
+                  : `Xem ${report.totalSections} mục`}
+              </span>
+            </button>
+            <button
+              type="button"
+              disabled={aiScanning || applying}
+              onClick={() => void handleRunAiReview()}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-300 text-xs font-extrabold text-indigo-800 disabled:opacity-50"
+              title="Dùng AI kiểm tra thêm các mục lạ (chỉ 1 lượt gọi)"
+            >
+              {aiScanning ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Sparkles className="w-3.5 h-3.5" />
+              )}
+              <span>
+                {aiScanning ? 'AI đang quét...' : 'AI rà soát lại toàn sách'}
+              </span>
+            </button>
+          </div>
         </div>
 
-        {aiScanMessage ? (
-          <div className="px-3.5 py-2 rounded-xl bg-indigo-50 border border-indigo-200 text-xs font-semibold text-indigo-900 flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-indigo-600 shrink-0" />
-            <span>{aiScanMessage}</span>
+        {aiLastScanMeta ? (
+          <div className="px-3.5 py-2.5 rounded-xl bg-indigo-50 border border-indigo-200 text-xs text-indigo-950 space-y-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 font-bold">
+                <Sparkles className="w-4 h-4 text-indigo-600 shrink-0" />
+                <span>
+                  AI đã rà soát {aiLastScanMeta.matchedCount}/{aiLastScanMeta.totalCount} mục (
+                  {aiLastScanMeta.provider})
+                </span>
+              </span>
+              <span className="text-[11px] font-semibold text-indigo-800">
+                {intentCounts.story_chapter} Truyện • {intentCounts.exercise_block} Bài tập •{' '}
+                {intentCounts.read_only_reference} Chỉ đọc • {intentCounts.metadata_skip} Mục rác
+              </span>
+            </div>
+            {aiLastScanMeta.matchedCount < aiLastScanMeta.totalCount ? (
+              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1">
+                <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                <span>
+                  AI chỉ trả kết quả cho {aiLastScanMeta.matchedCount}/{aiLastScanMeta.totalCount}{' '}
+                  mục; các mục còn lại đang dùng phân loại quy tắc tự động bên dưới.
+                </span>
+              </div>
+            ) : null}
+            <p className="text-[11px] text-indigo-800">
+              {hasAnyFindings
+                ? 'Đã cập nhật danh sách đề xuất xử lý và mở bảng chi tiết từng mục ở bên dưới.'
+                : 'AI không phát hiện mục nào cần xóa/gộp tự động. Kiểm tra bảng phân loại từng mục bên dưới — bạn có thể đổi vai trò sang "Mục rác / NXB" hoặc "Chỉ đọc" nếu muốn dọn thêm.'}
+            </p>
           </div>
         ) : null}
 
         {!hasAnyFindings ? (
-          <div className="p-8 rounded-2xl border border-emerald-200 bg-emerald-50/50 text-center space-y-2">
-            <CheckCircle2 className="w-8 h-8 text-emerald-600 mx-auto" />
+          <div className="p-6 rounded-2xl border border-emerald-200 bg-emerald-50/50 text-center space-y-2">
+            <CheckCircle2 className="w-7 h-7 text-emerald-600 mx-auto" />
             <div className="text-sm font-extrabold text-emerald-950">
-              Cuốn sách này đã đạt chuẩn — không phát hiện lỗi cũ!
+              {aiLastScanMeta
+                ? 'Không có đề xuất xóa/gộp tự động nào theo phân loại hiện tại'
+                : 'Cuốn sách này đã đạt chuẩn — không phát hiện lỗi cũ!'}
             </div>
             <p className="text-xs text-emerald-800">
               Không có mục Tác giả/NXB rác, không có bài tập giả, thứ tự mục lục và bìa sách đều hợp lệ.
@@ -730,6 +833,94 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
             ) : null}
           </div>
         )}
+
+        {/* Full Per-Section AI & Rule Audit Table */}
+        {showAllSectionsTable && report.sectionAudits.length > 0 ? (
+          <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+            <div className="px-3.5 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-extrabold text-slate-800">
+                📋 Bảng rà soát chi tiết toàn bộ {report.sectionAudits.length} mục
+              </span>
+              <span className="text-[11px] text-slate-500">
+                Đổi vai trò sang &ldquo;Mục rác / NXB&rdquo; hoặc &ldquo;Chỉ đọc&rdquo; nếu muốn đưa vào danh sách dọn dẹp ở trên.
+              </span>
+            </div>
+            <div className="max-h-72 overflow-y-auto divide-y divide-slate-100 clean-scroll">
+              {report.sectionAudits.map((row, idx) => (
+                <div
+                  key={row.section.id}
+                  className="px-3.5 py-2 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 text-xs hover:bg-slate-50/70"
+                >
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-[11px] font-bold text-slate-400 tabular-nums">
+                        #{idx + 1}
+                      </span>
+                      <span className="font-bold text-slate-900 truncate">
+                        {row.section.title}
+                      </span>
+                      {row.safety.isRealStudentProtected ? (
+                        <span
+                          title={`Khóa bảo vệ bài làm của ${row.safety.realStudentNames.join(', ')}`}
+                          className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-indigo-50 border border-indigo-200 text-[10px] font-bold text-indigo-700"
+                        >
+                          <Lock className="w-2.5 h-2.5" />
+                          <span>Đã có bài làm</span>
+                        </span>
+                      ) : null}
+                      <span
+                        className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold border ${
+                          row.source === 'ai'
+                            ? 'bg-indigo-50 border-indigo-200 text-indigo-700'
+                            : row.source === 'manual'
+                              ? 'bg-amber-50 border-amber-200 text-amber-800'
+                              : 'bg-slate-100 border-slate-200 text-slate-600'
+                        }`}
+                      >
+                        {row.source === 'ai'
+                          ? '🤖 AI'
+                          : row.source === 'manual'
+                            ? '✋ GV chỉnh'
+                            : '⚙️ Quy tắc'}
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-slate-500 flex flex-wrap items-center gap-2">
+                      <span>
+                        {row.wordCount} từ • {row.activitiesCount} bài tập
+                      </span>
+                      <span>•</span>
+                      <span className="text-slate-600">{row.reason}</span>
+                    </div>
+                  </div>
+
+                  <select
+                    value={row.resolvedIntent}
+                    onChange={(e) =>
+                      handleOverrideSectionIntent(
+                        row.section.id,
+                        e.target.value as SectionPedagogicalIntent
+                      )
+                    }
+                    className={`px-2 py-1.5 rounded-lg border text-[11px] font-bold shrink-0 ${
+                      row.resolvedIntent === 'metadata_skip'
+                        ? 'bg-rose-50 border-rose-300 text-rose-800'
+                        : row.resolvedIntent === 'read_only_reference'
+                          ? 'bg-amber-50 border-amber-300 text-amber-900'
+                          : row.resolvedIntent === 'exercise_block'
+                            ? 'bg-indigo-50 border-indigo-300 text-indigo-900'
+                            : 'bg-emerald-50 border-emerald-300 text-emerald-900'
+                    }`}
+                  >
+                    <option value="story_chapter">📖 Chương truyện</option>
+                    <option value="exercise_block">📝 Khối bài tập</option>
+                    <option value="read_only_reference">👁️ Chỉ đọc (xóa bài tập giả)</option>
+                    <option value="metadata_skip">🗑️ Mục rác / NXB (xóa mục)</option>
+                  </select>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : null}
 
         {/* Footer */}
         <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-200">

@@ -815,7 +815,10 @@ Deno.serve(async (req: Request) => {
       systemPrompt: prompts.systemPrompt,
       userPrompt: prompts.userPrompt,
       temperature: action === 'generate_twin_questions' ? 0.6 : 0.2,
-      maxOutputTokens: action === 'extract_reading_activities' ? 4096 : 2400,
+      maxOutputTokens:
+        action === 'extract_reading_activities' || action === 'classify_reading_structure'
+          ? 4096
+          : 2400,
     });
 
     const latencyMs = Date.now() - startedAt;

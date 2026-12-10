@@ -339,4 +339,29 @@ assert.equal(interleavedReport.isBackLoadedBook, false);
 assert.equal(interleavedReport.chapterPairMerges.length, 0);
 assert.equal(interleavedReport.reorderPlan.hasChanges, false);
 
+// 9. Per-section audit breakdown (sectionAudits) & manual override support
+assert.equal(report.sectionAudits.length, sections.length);
+assert.equal(report.sectionAudits.every((row) => row.source === 'rule' && row.reason.length > 0), true);
+const manualOverrideMap = new Map<
+  string,
+  { intent: 'metadata_skip' | 'read_only_reference' | 'story_chapter' | 'exercise_block'; reason?: string; source?: 'ai' | 'manual' }
+>([
+  ['sec-ch2', { intent: 'metadata_skip', reason: 'GV chọn bỏ', source: 'manual' }],
+  ['sec-ch1', { intent: 'story_chapter', reason: 'AI xác nhận', source: 'ai' }],
+]);
+const manualReport = auditReadingBookHealth({
+  book,
+  sections,
+  activities,
+  submissions,
+  students,
+  aiOverrides: manualOverrideMap,
+});
+const ch2Audit = manualReport.sectionAudits.find((r) => r.section.id === 'sec-ch2')!;
+const ch1Audit = manualReport.sectionAudits.find((r) => r.section.id === 'sec-ch1')!;
+assert.equal(ch2Audit.source, 'manual');
+assert.equal(ch2Audit.resolvedIntent, 'metadata_skip');
+assert.equal(ch1Audit.source, 'ai');
+assert.equal(manualReport.metadataToDelete.some((m) => m.section.id === 'sec-ch2'), true);
+
 console.log('✓ readingBookHealthDoctor.test.ts: All safe book upgrade diagnostics & real-student protection tests passed!');

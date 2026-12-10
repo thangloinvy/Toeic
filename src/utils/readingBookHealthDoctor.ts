@@ -59,11 +59,22 @@ export interface ReorderPlan {
   movedTitles: string[];
 }
 
+export interface SectionHealthAuditRow {
+  section: ReadingSectionRecord;
+  resolvedIntent: SectionPedagogicalIntent;
+  source: 'ai' | 'manual' | 'rule';
+  reason: string;
+  activitiesCount: number;
+  wordCount: number;
+  safety: SectionStudentSafetyInfo;
+}
+
 export interface ReadingBookHealthReport {
   book: ReadingBookRecord;
   totalSections: number;
   totalRealStudentSubmissions: number;
   realStudentNames: string[];
+  sectionAudits: SectionHealthAuditRow[];
   metadataToDelete: MetadataDeleteCandidate[];
   bogusActivitiesToDelete: BogusActivityCandidate[];
   chapterPairMerges: ChapterPairMergeCandidate[];
@@ -151,7 +162,7 @@ export function auditReadingBookHealth(params: {
   }>;
   aiOverrides?: ReadonlyMap<
     string,
-    { intent: SectionPedagogicalIntent; reason?: string }
+    { intent: SectionPedagogicalIntent; reason?: string; source?: 'ai' | 'manual' }
   >;
 }): ReadingBookHealthReport {
   const { book, sections, activities, submissions, students, aiOverrides } = params;
@@ -192,6 +203,7 @@ export function auditReadingBookHealth(params: {
   const safetyBySecId = new Map<string, SectionStudentSafetyInfo>();
   const intentBySecId = new Map<string, SectionPedagogicalIntent>();
 
+  const sectionAudits: SectionHealthAuditRow[] = [];
   const metadataToDelete: MetadataDeleteCandidate[] = [];
   const bogusActivitiesToDelete: BogusActivityCandidate[] = [];
   const storyTrims: StoryTrimCandidate[] = [];
@@ -253,6 +265,25 @@ export function auditReadingBookHealth(params: {
           }));
 
     intentBySecId.set(sec.id, resolvedIntent);
+
+    const defaultReasonForIntent =
+      resolvedIntent === 'metadata_skip'
+        ? 'Thông tin Tác giả / Nhà xuất bản / Bản quyền'
+        : resolvedIntent === 'read_only_reference'
+          ? 'Mục Chỉ đọc (Giới thiệu / Nhân vật / Glossary)'
+          : resolvedIntent === 'exercise_block'
+            ? 'Khối bài tập thực hành'
+            : 'Chương truyện đọc';
+
+    sectionAudits.push({
+      section: sec,
+      resolvedIntent,
+      source: aiPick ? (aiPick.source === 'manual' ? 'manual' : 'ai') : 'rule',
+      reason: aiPick?.reason?.trim() || defaultReasonForIntent,
+      activitiesCount: secActs.length,
+      wordCount: sec.word_count ?? countPlainWordsSafe(sec.content_markdown ?? ''),
+      safety,
+    });
 
     if (resolvedIntent === 'metadata_skip') {
       metadataToDelete.push({
@@ -462,6 +493,7 @@ export function auditReadingBookHealth(params: {
     totalSections: bookSections.length,
     totalRealStudentSubmissions,
     realStudentNames: Array.from(bookRealStudentNames),
+    sectionAudits,
     metadataToDelete,
     bogusActivitiesToDelete,
     chapterPairMerges,
