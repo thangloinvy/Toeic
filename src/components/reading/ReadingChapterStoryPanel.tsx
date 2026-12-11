@@ -224,6 +224,23 @@ export const ReadingChapterStoryPanel: React.FC<
     }
   };
 
+  // Reset audio element cleanly whenever resolvedAudioUrl changes (even within same section)
+  useEffect(() => {
+    setAudioPlaying(false);
+    setAudioFinished(false);
+    setAudioError('');
+    setAudioFileDurationSec(0);
+    setAudioCurrentSec(segStartSec);
+    if (audioRef.current) {
+      audioRef.current.pause();
+      try {
+        audioRef.current.load();
+      } catch {
+        // ignore
+      }
+    }
+  }, [resolvedAudioUrl, segStartSec]);
+
   // Sync timer & popover reset whenever section changes
   useEffect(() => {
     if (lastSectionIdRef.current !== section.id) {
@@ -1020,9 +1037,19 @@ export const ReadingChapterStoryPanel: React.FC<
           ) : null}
 
           {audioError ? (
-            <span className="w-full text-[11px] font-semibold text-rose-700">
-              {audioError}
-            </span>
+            <div className="w-full flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold text-rose-700">
+              <span>{audioError}</span>
+              {resolvedAudioUrl ? (
+                <a
+                  href={resolvedAudioUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-2 py-0.5 rounded bg-white border border-rose-200 text-rose-700 hover:bg-rose-50 font-bold"
+                >
+                  Mở file audio trực tiếp ↗
+                </a>
+              ) : null}
+            </div>
           ) : null}
         </div>
       ) : null}

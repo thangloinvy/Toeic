@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   Code2,
+  Headphones,
   Loader2,
   Plus,
   Save,
@@ -8,6 +9,7 @@ import {
 } from 'lucide-react';
 import { Modal } from '../../ui/Modal';
 import { dataService } from '../../../services/dataService';
+import { assertNoBase64MediaUrl, resolveAudioUrl } from '../../../services/audioUrlService';
 import {
   FillWordBankPayload,
   FillWordBankVariant,
@@ -265,6 +267,20 @@ export const ReadingActivityEditorModal: React.FC<
         return;
       }
     }
+
+    try {
+      assertNoBase64MediaUrl(finalPayload?.audio_url ?? null);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Link audio không hợp lệ.', 'error');
+      return;
+    }
+    const cleanActAudio = String(finalPayload?.audio_url ?? '').trim();
+    const cleanActLabel = String(finalPayload?.audio_label ?? '').trim();
+    finalPayload = {
+      ...finalPayload,
+      audio_url: cleanActAudio || null,
+      ...(cleanActAudio && cleanActLabel ? { audio_label: cleanActLabel } : {}),
+    };
 
     setSaving(true);
     try {
@@ -1367,6 +1383,66 @@ export const ReadingActivityEditorModal: React.FC<
                 : activityType === 'short_answer'
                   ? renderShortAnswerEditor()
                   : renderGenericVisualEditor()}
+        </div>
+
+        {/* Optional Audio for Listening Exercises */}
+        <div className="rounded-xl border border-amber-200 bg-amber-50/40 p-3 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-amber-950">
+              <Headphones className="w-4 h-4 text-amber-600" />
+              <span>Audio riêng cho bài tập này (nếu là bài Listening / Nghe)</span>
+            </span>
+            {payload?.audio_url?.trim() ? (
+              <button
+                type="button"
+                onClick={() =>
+                  updatePayload({
+                    ...payload,
+                    audio_url: null,
+                    audio_label: undefined,
+                  })
+                }
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-rose-200 text-[11px] font-bold text-rose-600 hover:bg-rose-50"
+              >
+                <Trash2 className="w-3 h-3" />
+                <span>Gỡ audio</span>
+              </button>
+            ) : null}
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+            <input
+              type="url"
+              value={payload?.audio_url ?? ''}
+              onChange={(e) =>
+                updatePayload({
+                  ...payload,
+                  audio_url: e.target.value,
+                })
+              }
+              placeholder="https://.../listening-exercise.mp3 (để trống nếu không cần)"
+              className="sm:col-span-8 px-3 py-1.5 text-xs border border-amber-200 rounded-lg bg-white"
+            />
+            <input
+              type="text"
+              value={payload?.audio_label ?? ''}
+              onChange={(e) =>
+                updatePayload({
+                  ...payload,
+                  audio_label: e.target.value,
+                })
+              }
+              placeholder="Nhãn hiển thị (VD: Track 03 - Listening)"
+              className="sm:col-span-4 px-3 py-1.5 text-xs border border-amber-200 rounded-lg bg-white"
+            />
+          </div>
+          {payload?.audio_url?.trim() ? (
+            <audio
+              controls
+              preload="metadata"
+              src={resolveAudioUrl(payload.audio_url.trim()) ?? payload.audio_url.trim()}
+              className="w-full h-8"
+            />
+          ) : null}
         </div>
 
         {/* Teacher reference + allow student ref */}

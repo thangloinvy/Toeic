@@ -32,6 +32,16 @@ import {
   remapParsedAnswerKeyForActivity,
 } from '../../../utils/readingBulkAnswerKeyParser';
 
+interface ReadingBulkAnswerKeyPanelProps {
+  active: boolean;
+  onClose?: () => void;
+  book: ReadingBookRecord;
+  sections: ReadingSectionRecord[];
+  activities: ReadingActivityRecord[];
+  onApplied: (result: BulkApplyReadingAnswerKeyResult) => Promise<void> | void;
+  onNotify: (msg: string, type?: 'success' | 'info' | 'error') => void;
+}
+
 interface ReadingBulkAnswerKeyModalProps {
   open: boolean;
   onClose: () => void;
@@ -76,8 +86,8 @@ function summarizeAnswerKeyPreview(match: ReadingAnswerKeyPreviewMatch, effectiv
   return 'Chưa có key';
 }
 
-export const ReadingBulkAnswerKeyModal: React.FC<ReadingBulkAnswerKeyModalProps> = ({
-  open,
+export const ReadingBulkAnswerKeyPanel: React.FC<ReadingBulkAnswerKeyPanelProps> = ({
+  active,
   onClose,
   book,
   sections,
@@ -115,11 +125,11 @@ export const ReadingBulkAnswerKeyModal: React.FC<ReadingBulkAnswerKeyModalProps>
   }, [parsed.blocks, bookSections, bookActivities]);
 
   useEffect(() => {
-    if (!open) {
+    if (!active) {
       setStep('input');
       setApplying(false);
     }
-  }, [open]);
+  }, [active]);
 
   useEffect(() => {
     const next: Record<string, PreviewRowOverride> = {};
@@ -234,7 +244,7 @@ export const ReadingBulkAnswerKeyModal: React.FC<ReadingBulkAnswerKeyModalProps>
         `Đã áp dụng thành công: cập nhật ${result.updated_count} bài, tạo mới ${result.created_sections_count} mục / ${result.created_activities_count} bài, chấm lại ${result.regraded_submissions_count} bài nộp!`,
         'success'
       );
-      onClose();
+      onClose?.();
     } catch (err) {
       onNotify(
         err instanceof Error ? err.message : 'Không thể áp dụng bộ Answer Key.',
@@ -246,12 +256,6 @@ export const ReadingBulkAnswerKeyModal: React.FC<ReadingBulkAnswerKeyModalProps>
   };
 
   return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      title={`Cài đáp án hàng loạt — ${book.title}`}
-      maxWidthClass="max-w-5xl"
-    >
       <div className="space-y-4">
         {/* Step Indicator */}
         <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200">
@@ -350,13 +354,15 @@ export const ReadingBulkAnswerKeyModal: React.FC<ReadingBulkAnswerKeyModalProps>
               </div>
 
               <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50"
-                >
-                  Đóng
-                </button>
+                {onClose ? (
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                  >
+                    Đóng
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   disabled={parsed.blocks.length === 0}
@@ -611,13 +617,15 @@ export const ReadingBulkAnswerKeyModal: React.FC<ReadingBulkAnswerKeyModalProps>
                 Mode A giữ nguyên đề bài / đoạn văn gốc; chỉ cập nhật đáp án, giải thích &amp; chế độ chấm.
               </div>
               <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50"
-                >
-                  Hủy
-                </button>
+                {onClose ? (
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                  >
+                    Hủy
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   disabled={
@@ -643,6 +651,32 @@ export const ReadingBulkAnswerKeyModal: React.FC<ReadingBulkAnswerKeyModalProps>
           </div>
         )}
       </div>
-    </Modal>
   );
 };
+
+export const ReadingBulkAnswerKeyModal: React.FC<ReadingBulkAnswerKeyModalProps> = ({
+  open,
+  onClose,
+  book,
+  sections,
+  activities,
+  onApplied,
+  onNotify,
+}) => (
+  <Modal
+    open={open}
+    onClose={onClose}
+    title={`Cài đáp án hàng loạt — ${book.title}`}
+    maxWidthClass="max-w-5xl"
+  >
+    <ReadingBulkAnswerKeyPanel
+      active={open}
+      onClose={onClose}
+      book={book}
+      sections={sections}
+      activities={activities}
+      onApplied={onApplied}
+      onNotify={onNotify}
+    />
+  </Modal>
+);

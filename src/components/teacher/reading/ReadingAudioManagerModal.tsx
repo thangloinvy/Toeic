@@ -17,6 +17,7 @@ import {
   Save,
   Sparkles,
   Square,
+  Trash2,
   Volume2,
   Wand2,
 } from 'lucide-react';
@@ -260,7 +261,26 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
       actUrlMap[act.id] = String(act.payload?.audio_url ?? '');
     }
     setPerActivityUrls(actUrlMap);
-    setAudioPool([]);
+
+    // Pre-populate Track Pool from already-saved section/activity audio URLs so teachers
+    // can immediately see existing assignments, preview them, or move tracks across chapters.
+    const existingUrlSet = new Set<string>();
+    const initialPool: AudioUrlCandidate[] = [];
+    for (const sec of sortedSections) {
+      const u = (sec.audio_url ?? '').trim();
+      if (u && !existingUrlSet.has(u)) {
+        existingUrlSet.add(u);
+        initialPool.push(normalizePoolCandidateName({ name: '', url: u }));
+      }
+    }
+    for (const act of activities) {
+      const u = String(act.payload?.audio_url ?? '').trim();
+      if (u && !existingUrlSet.has(u)) {
+        existingUrlSet.add(u);
+        initialPool.push(normalizePoolCandidateName({ name: '', url: u }));
+      }
+    }
+    setAudioPool(initialPool);
     setAudioPoolOpen(true);
     setShowAllActivitiesForAudio(false);
     setSegments(initialSegs);
@@ -918,9 +938,16 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
       }
 
       await onSaved();
+      const hasAnySegments = segments.some(
+        (s) => s.included && s.endSec > s.startSec
+      );
       onNotify(
         'success',
-        `Đã lưu MP3 sách & cập nhật mốc thời gian cho ${updatedCount} mục.`
+        hasAnySegments
+          ? `Đã lưu MP3 cả truyện & cập nhật mốc thời gian cho ${updatedCount} mục.`
+          : cleanUrl
+            ? 'Đã lưu MP3 cả truyện (các chương truyện chính sẽ tự hiện trình phát Audio).'
+            : 'Đã gỡ link MP3 cả truyện.'
       );
       onClose();
     } catch (err) {
@@ -2080,29 +2107,73 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                         className="flex-1 min-w-[180px] rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                       />
                       {curUrl.trim() ? (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            void playSnippetPreview(`sec:${sec.id}`, curUrl.trim(), 0)
-                          }
-                          className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold border shrink-0 ${
-                            isPlaying
-                              ? 'bg-rose-50 text-rose-700 border-rose-300'
-                              : 'bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100'
-                          }`}
-                        >
-                          {isPlaying ? (
-                            <>
-                              <Square className="w-3 h-3" />
-                              <span>Dừng</span>
-                            </>
-                          ) : (
-                            <>
-                              <Play className="w-3 h-3" />
-                              <span>Nghe</span>
-                            </>
-                          )}
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void playSnippetPreview(`sec:${sec.id}`, curUrl.trim(), 0)
+                            }
+                            className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold border shrink-0 ${
+                              isPlaying
+                                ? 'bg-rose-50 text-rose-700 border-rose-300'
+                                : 'bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100'
+                            }`}
+                          >
+                            {isPlaying ? (
+                              <>
+                                <Square className="w-3 h-3" />
+                                <span>Dừng</span>
+                              </>
+                            ) : (
+                              <>
+                                <Play className="w-3 h-3" />
+                                <span>Nghe</span>
+                              </>
+                            )}
+                          </button>
+                          <select
+                            value=""
+                            onChange={(e) => {
+                              const destSecId = e.target.value;
+                              if (!destSecId || destSecId === sec.id) return;
+                              const movingUrl = curUrl.trim();
+                              const destSec = sortedSections.find((s) => s.id === destSecId);
+                              setPerSectionUrls((prev) => ({
+                                ...prev,
+                                [sec.id]: '',
+                                [destSecId]: movingUrl,
+                              }));
+                              onNotify(
+                                'info',
+                                `Đã chuyển audio từ "${sec.title}" sang "${destSec?.title ?? 'mục khác'}". Nhớ bấm Lưu bên dưới.`
+                              );
+                            }}
+                            className="max-w-[140px] rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 text-[11px] font-semibold text-slate-700 shrink-0"
+                            title="Di chuyển link audio này sang chương/mục khác"
+                          >
+                            <option value="">Chuyển sang mục...</option>
+                            {sortedSections
+                              .filter((s) => s.id !== sec.id)
+                              .map((s) => (
+                                <option key={s.id} value={s.id}>
+                                  → {s.title}
+                                </option>
+                              ))}
+                          </select>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPerSectionUrls((prev) => ({
+                                ...prev,
+                                [sec.id]: '',
+                              }))
+                            }
+                            title="Gỡ audio khỏi mục này"
+                            className="p-1.5 rounded-lg border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 shrink-0"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                        </>
                       ) : null}
                     </div>
 
@@ -2164,29 +2235,44 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                                   className="flex-1 min-w-[160px] rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-[11px] text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500"
                                 />
                                 {actUrl.trim() ? (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      void playSnippetPreview(`act:${act.id}`, actUrl.trim(), 0)
-                                    }
-                                    className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-bold border shrink-0 ${
-                                      isActPlaying
-                                        ? 'bg-rose-50 text-rose-700 border-rose-300'
-                                        : 'bg-white text-amber-900 border-amber-300 hover:bg-amber-100'
-                                    }`}
-                                  >
-                                    {isActPlaying ? (
-                                      <>
-                                        <Square className="w-2.5 h-2.5" />
-                                        <span>Dừng</span>
-                                      </>
-                                    ) : (
-                                      <>
-                                        <Play className="w-2.5 h-2.5" />
-                                        <span>Nghe</span>
-                                      </>
-                                    )}
-                                  </button>
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        void playSnippetPreview(`act:${act.id}`, actUrl.trim(), 0)
+                                      }
+                                      className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-bold border shrink-0 ${
+                                        isActPlaying
+                                          ? 'bg-rose-50 text-rose-700 border-rose-300'
+                                          : 'bg-white text-amber-900 border-amber-300 hover:bg-amber-100'
+                                      }`}
+                                    >
+                                      {isActPlaying ? (
+                                        <>
+                                          <Square className="w-2.5 h-2.5" />
+                                          <span>Dừng</span>
+                                        </>
+                                      ) : (
+                                        <>
+                                          <Play className="w-2.5 h-2.5" />
+                                          <span>Nghe</span>
+                                        </>
+                                      )}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setPerActivityUrls((prev) => ({
+                                          ...prev,
+                                          [act.id]: '',
+                                        }))
+                                      }
+                                      title="Gỡ audio khỏi bài tập này"
+                                      className="p-1 rounded-lg border border-rose-200 bg-white text-rose-600 hover:bg-rose-50 shrink-0"
+                                    >
+                                      <Trash2 className="w-2.5 h-2.5" />
+                                    </button>
+                                  </>
                                 ) : null}
                               </div>
                             </div>

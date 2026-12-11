@@ -1105,13 +1105,17 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
             const sub = submissionBySecId.get(sec.id);
             const active = sec.id === activeSectionId;
             const locked = !sec.is_unlocked;
-            const secHasAudio = Boolean(
-              resolveEffectiveSectionAudio(
-                sec,
-                bookDetail.book.audio_url,
-                bookDetail.sections
-              )
+            const secHasActivityAudio = bookDetail.activities.some(
+              (a) => a.section_id === sec.id && Boolean(a.payload?.audio_url?.trim())
             );
+            const secHasAudio =
+              Boolean(
+                resolveEffectiveSectionAudio(
+                  sec,
+                  bookDetail.book.audio_url,
+                  bookDetail.sections
+                )
+              ) || secHasActivityAudio;
 
             return (
               <button

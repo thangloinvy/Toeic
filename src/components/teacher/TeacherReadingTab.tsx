@@ -1,8 +1,6 @@
 import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
-  ArrowDown,
-  ArrowUp,
   BarChart3,
   BookOpen,
   CheckCircle2,
@@ -10,9 +8,10 @@ import {
   Copy,
   Eye,
   FileText,
-  Image as ImageIcon,
   Gauge,
   HardDrive,
+  Headphones,
+  Image as ImageIcon,
   ImageDown,
   Key,
   Lock,
@@ -28,7 +27,6 @@ import {
   Upload,
   Users,
   Volume2,
-  X,
 } from 'lucide-react';
 import { dataService } from '../../services/dataService';
 import {
@@ -74,7 +72,9 @@ import {
   auditReadingSubmissionPendingParts,
   setActivityExplicitlyGraded,
 } from '../../utils/pendingGradingAuditor';
-import { ReadingActivityRenderer } from '../reading/ReadingActivityRenderer';
+import {
+  ReadingActivityRenderer
+} from '../reading/ReadingActivityRenderer';
 import { ConfirmModal } from '../ui/ConfirmModal';
 import { Modal } from '../ui/Modal';
 import { QuickAddVocabDraft, QuickAddVocabModal } from '../vocab/QuickAddVocabModal';
@@ -92,8 +92,6 @@ import {
   TeacherReadingGradingModal,
   getReadingGradeDraftKey,
 } from './reading/TeacherReadingGradingModal';
-import { ReadingBookCover } from '../reading/ReadingBookCover';
-import { extractBookCoverCandidatesFromSections } from '../../utils/readingCoverHelpers';
 import { compressReadingIllustrationToWebp, countMarkdownWords } from '../../utils/readingMinerUImporter';
 import {
   extractSectionMarkdownImages,
@@ -103,6 +101,15 @@ import {
 } from '../../utils/readingSectionImageEditor';
 import { isCharacterOrIntroSection } from '../../utils/readingStoryParser';
 import { ReadingChapterStoryPanel } from '../reading/ReadingChapterStoryPanel';
+import {
+  assertNoBase64MediaUrl,
+  resolveAudioUrl,
+} from '../../services/audioUrlService';
+import {
+  formatAudioTimestamp,
+  resolveEffectiveSectionAudio,
+} from '../../utils/readingAudioSegmenter';
+import type { ReadingBookEditorTab } from './reading/ReadingBookEditorModal';
 import { lazyWithRetry } from '../../utils/lazyWithRetry';
 
 const ReadingAudioManagerModal = lazyWithRetry(
@@ -169,12 +176,12 @@ const SmartBulkImportModal = lazyWithRetry(
   'SmartBulkImportModal',
 );
 
-const ReadingBulkAnswerKeyModal = lazyWithRetry(
+const ReadingBookEditorModal = lazyWithRetry(
   () =>
-    import('./reading/ReadingBulkAnswerKeyModal').then((m) => ({
-      default: m.ReadingBulkAnswerKeyModal,
+    import('./reading/ReadingBookEditorModal').then((m) => ({
+      default: m.ReadingBookEditorModal,
     })),
-  'ReadingBulkAnswerKeyModal',
+  'ReadingBookEditorModal',
 );
 
 const ReadingActivityEditorModal = lazyWithRetry(
@@ -278,7 +285,6 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
   const [smartImportInitMode, setSmartImportInitMode] = useState<'new_book' | 'append_book'>(
     'new_book'
   );
-  const [bulkAnswerKeyOpen, setBulkAnswerKeyOpen] = useState(false);
   const [audioManagerOpen, setAudioManagerOpen] = useState(false);
   const [mediaOptimizerOpen, setMediaOptimizerOpen] = useState(false);
   const [aiExtractModalOpen, setAiExtractModalOpen] = useState(false);
@@ -290,21 +296,16 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
     name: string;
   } | null>(null);
   const [bookModalOpen, setBookModalOpen] = useState(false);
+  const [bookModalTab, setBookModalTab] = useState<ReadingBookEditorTab>('general');
   const [editingBookTarget, setEditingBookTarget] = useState<ReadingBookRecord | null>(null);
-  const [newBookTitle, setNewBookTitle] = useState('');
-  const [newBookLevel, setNewBookLevel] = useState('Graded Reader • A2 / B1');
-  const [newBookDesc, setNewBookDesc] = useState('');
-  const [newBookCover, setNewBookCover] = useState('');
-  const [uploadingCover, setUploadingCover] = useState(false);
-  const coverFileInputRef = useRef<HTMLInputElement | null>(null);
-  const [newBookStatus, setNewBookStatus] = useState<ReadingBookStatus>('draft');
-  const [newBookShowAnswers, setNewBookShowAnswers] = useState(true);
   const [deleteAllSectionsBook, setDeleteAllSectionsBook] = useState<ReadingBookRecord | null>(
     null
   );
-  const [reorderingSec, setReorderingSec] = useState(false);
   const pendingSelectSecIdRef = useRef<string | null>(null);
   const [studentPreviewOpen, setStudentPreviewOpen] = useState(false);
+  const [secAudioDraft, setSecAudioDraft] = useState('');
+  const [savingSecAudio, setSavingSecAudio] = useState(false);
+  const [moveAudioTargetSecId, setMoveAudioTargetSecId] = useState('');
   const [editingStoryMdOpen, setEditingStoryMdOpen] = useState(false);
   const [storyMdDraft, setStoryMdDraft] = useState('');
   const [savingStoryMd, setSavingStoryMd] = useState(false);
@@ -478,6 +479,8 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
   useEffect(() => {
     const md = activeEditorSection?.content_markdown ?? '';
     setStoryMdDraft(md);
+    setSecAudioDraft(activeEditorSection?.audio_url ?? '');
+    setMoveAudioTargetSecId('');
     const extracted = extractSectionMarkdownImages(md);
     const nextMap: Record<number, { url: string; alt: string }> = {};
     for (const img of extracted) {
@@ -487,7 +490,76 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
     setEditingStoryMdOpen(false);
     setNewChapImgUrl('');
     setNewChapImgAlt('');
-  }, [activeEditorSection?.id, activeEditorSection?.content_markdown]);
+  }, [
+    activeEditorSection?.id,
+    activeEditorSection?.content_markdown,
+    activeEditorSection?.audio_url,
+  ]);
+
+  const handleSaveSectionAudioInline = async (overrideUrl?: string) => {
+    if (!activeEditorSection) return;
+    const cleanUrl = (overrideUrl !== undefined ? overrideUrl : secAudioDraft).trim();
+    try {
+      assertNoBase64MediaUrl(cleanUrl);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Link audio không hợp lệ.', 'error');
+      return;
+    }
+    setSavingSecAudio(true);
+    try {
+      const saved = await dataService.upsertReadingSection({
+        ...activeEditorSection,
+        audio_url: cleanUrl || null,
+        audio_start_sec: cleanUrl ? null : activeEditorSection.audio_start_sec ?? null,
+        audio_end_sec: cleanUrl ? null : activeEditorSection.audio_end_sec ?? null,
+      });
+      pendingSelectSecIdRef.current = saved.id;
+      await onReloadWorkspace();
+      setSecAudioDraft(cleanUrl);
+      onNotify(
+        cleanUrl
+          ? `Đã lưu MP3 cho "${activeEditorSection.title}".`
+          : `Đã gỡ MP3 riêng khỏi "${activeEditorSection.title}".`,
+        'success'
+      );
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Không thể lưu Audio chương.', 'error');
+    } finally {
+      setSavingSecAudio(false);
+    }
+  };
+
+  const handleMoveSectionAudioToTarget = async () => {
+    if (!activeEditorSection || !moveAudioTargetSecId) return;
+    const cleanUrl = secAudioDraft.trim() || (activeEditorSection.audio_url ?? '').trim();
+    if (!cleanUrl) return;
+    const targetSec = bookSections.find((s) => s.id === moveAudioTargetSecId);
+    if (!targetSec) return;
+    setSavingSecAudio(true);
+    try {
+      await dataService.upsertReadingSection({
+        ...targetSec,
+        audio_url: cleanUrl,
+        audio_start_sec: null,
+        audio_end_sec: null,
+      });
+      await dataService.upsertReadingSection({
+        ...activeEditorSection,
+        audio_url: null,
+      });
+      setMoveAudioTargetSecId('');
+      setSecAudioDraft('');
+      await onReloadWorkspace();
+      onNotify(
+        `Đã chuyển audio từ "${activeEditorSection.title}" sang "${targetSec.title}".`,
+        'success'
+      );
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Không thể chuyển Audio.', 'error');
+    } finally {
+      setSavingSecAudio(false);
+    }
+  };
 
   const persistSectionMarkdown = async (
     sec: ReadingSectionRecord,
@@ -749,122 +821,17 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
 
   const openCreateBookModal = () => {
     setEditingBookTarget(null);
-    setNewBookTitle('');
-    setNewBookLevel('Graded Reader • A2 / B1');
-    setNewBookDesc('');
-    setNewBookCover('');
-    setNewBookStatus('draft');
-    setNewBookShowAnswers(true);
+    setBookModalTab('general');
     setBookModalOpen(true);
   };
 
-  const openEditBookModal = (book: ReadingBookRecord) => {
-    setEditingBookTarget(book);
-    setNewBookTitle(book.title);
-    setNewBookLevel(book.level ?? '');
-    setNewBookDesc(book.description ?? '');
-    setNewBookCover(book.cover_url ?? '');
-    setNewBookStatus(book.status);
-    setNewBookShowAnswers(book.show_answers_after_submit ?? true);
-    setBookModalOpen(true);
-  };
-
-  const handleMoveChapterInBook = async (
-    bookId: string,
-    bookSecs: ReadingSectionRecord[],
-    index: number,
-    dir: -1 | 1
+  const openEditBookModal = (
+    book: ReadingBookRecord,
+    tab: ReadingBookEditorTab = 'general'
   ) => {
-    const nextIdx = index + dir;
-    if (nextIdx < 0 || nextIdx >= bookSecs.length) return;
-    const swapped = [...bookSecs];
-    const [moved] = swapped.splice(index, 1);
-    swapped.splice(nextIdx, 0, moved);
-    setReorderingSec(true);
-    try {
-      await dataService.reorderReadingSections(
-        bookId,
-        swapped.map((s) => s.id)
-      );
-      await onReloadWorkspace();
-    } catch (err) {
-      onNotify(
-        err instanceof Error ? err.message : 'Không thể đổi thứ tự chương.',
-        'error'
-      );
-    } finally {
-      setReorderingSec(false);
-    }
-  };
-
-  const handleUploadBookCoverFile = async (file: File) => {
-    if (!file.type.startsWith('image/')) {
-      onNotify('Vui lòng chọn tệp hình ảnh (PNG, JPG, WebP...).', 'error');
-      return;
-    }
-    setUploadingCover(true);
-    try {
-      const compressed = await compressReadingIllustrationToWebp(file, {
-        maxWidth: 1200,
-        quality: 0.85,
-      });
-      const safeName = `cover_${Date.now()}.webp`;
-      const uploadedUrl = await dataService.uploadReadingMediaImage(
-        editingBookTarget?.id || 'book-cover',
-        safeName,
-        compressed.blob,
-        compressed.dataUrl
-      );
-      setNewBookCover(uploadedUrl);
-      onNotify(
-        'Đã tải và tối ưu ảnh bìa sách (.webp)! Bấm Lưu thay đổi để hoàn tất.',
-        'success'
-      );
-    } catch (err) {
-      onNotify(
-        err instanceof Error ? err.message : 'Không thể tải ảnh bìa lên.',
-        'error'
-      );
-    } finally {
-      setUploadingCover(false);
-    }
-  };
-
-  const handleSaveBook = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newBookTitle.trim()) return;
-    try {
-      const saved = await dataService.upsertReadingBook(teacherId, {
-        id: editingBookTarget?.id,
-        title: newBookTitle.trim(),
-        level: newBookLevel.trim() || null,
-        description: newBookDesc.trim() || null,
-        cover_url: newBookCover.trim() || null,
-        status: editingBookTarget ? newBookStatus : 'draft',
-        show_answers_after_submit: newBookShowAnswers,
-        assigned_student_ids: editingBookTarget?.assigned_student_ids ?? [],
-      });
-      await onReloadWorkspace();
-      setSelectedBookId(saved.id);
-      if (!editingBookTarget) {
-        setSubTab('editor');
-      }
-      setBookModalOpen(false);
-      setEditingBookTarget(null);
-      setNewBookTitle('');
-      setNewBookDesc('');
-      setNewBookCover('');
-      onNotify(
-        editingBookTarget
-          ? `Đã cập nhật thông tin sách "${saved.title}".`
-          : `Đã tạo đầu sách mới "${saved.title}".`
-      );
-    } catch (err) {
-      onNotify(
-        err instanceof Error ? err.message : 'Không thể lưu thông tin sách.',
-        'error'
-      );
-    }
+    setEditingBookTarget(book);
+    setBookModalTab(tab);
+    setBookModalOpen(true);
   };
 
   const openCreateSectionModal = () => {
@@ -1331,12 +1298,12 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
 
               <button
                 type="button"
-                onClick={() => openEditBookModal(selectedBook)}
+                onClick={() => openEditBookModal(selectedBook, 'general')}
                 className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-xs font-bold text-slate-700"
-                title="Sửa tên sách, mô tả, cấp độ & trạng thái"
+                title="Sửa thông tin sách, chương, audio, chế độ chấm & dán Answer Key hàng loạt"
               >
                 <Pencil className="w-3.5 h-3.5 text-indigo-600" />
-                <span>Sửa sách</span>
+                <span>Sửa sách &amp; Đáp án</span>
               </button>
 
               <button
@@ -1358,15 +1325,45 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                 ) : null}
               </button>
 
-              <button
-                type="button"
-                onClick={() => setAudioManagerOpen(true)}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-xs font-bold text-slate-700"
-                title="Gắn MP3 cả truyện hoặc từng chương và tự chia mốc thời gian"
-              >
-                <Volume2 className="w-3.5 h-3.5 text-indigo-600" />
-                <span>Audio MP3</span>
-              </button>
+              {(() => {
+                const secAudioCnt = bookSections.filter(
+                  (s) =>
+                    Boolean(s.audio_url?.trim()) ||
+                    (typeof s.audio_end_sec === 'number' &&
+                      s.audio_end_sec > (s.audio_start_sec ?? 0))
+                ).length;
+                const actAudioCnt = activities.filter(
+                  (a) =>
+                    bookSections.some((s) => s.id === a.section_id) &&
+                    Boolean(a.payload?.audio_url?.trim())
+                ).length;
+                const totalAudioParts = secAudioCnt + actAudioCnt;
+                const hasBookAudio = Boolean(selectedBook.audio_url?.trim());
+                return (
+                  <button
+                    type="button"
+                    onClick={() => setAudioManagerOpen(true)}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-xs font-bold ${
+                      totalAudioParts > 0 || hasBookAudio
+                        ? 'bg-indigo-50 hover:bg-indigo-100 border-indigo-300 text-indigo-800'
+                        : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-700'
+                    }`}
+                    title="Gắn MP3 cả truyện hoặc từng chương/bài nghe và nghe thử"
+                  >
+                    <Volume2 className="w-3.5 h-3.5 text-indigo-600" />
+                    <span>Audio MP3</span>
+                    {totalAudioParts > 0 ? (
+                      <span className="ml-0.5 px-1.5 py-0.2 rounded-full bg-indigo-600 text-white text-[10px] font-extrabold leading-tight">
+                        {totalAudioParts}
+                      </span>
+                    ) : hasBookAudio ? (
+                      <span className="ml-0.5 px-1.5 py-0.2 rounded-full bg-indigo-600 text-white text-[10px] font-extrabold leading-tight">
+                        Cả cuốn
+                      </span>
+                    ) : null}
+                  </button>
+                );
+              })()}
 
               <button
                 type="button"
@@ -1774,11 +1771,12 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => setBulkAnswerKeyOpen(true)}
+                    onClick={() => openEditBookModal(selectedBook, 'bulk_key')}
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-xs font-bold text-white shadow-2xs"
+                    title="Mở Sửa sách → Tab Dán Answer Key hàng loạt"
                   >
                     <Key className="w-3.5 h-3.5" />
-                    <span>Cài đáp án hàng loạt (Dán Answer Key)</span>
+                    <span>Dán Answer Key</span>
                   </button>
 
                   <button
@@ -1815,6 +1813,14 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                         a.grading_mode === 'auto' &&
                         (a.answer_key === null || a.answer_key === undefined)
                     ).length;
+                    const secEffectiveAudio = resolveEffectiveSectionAudio(
+                      sec,
+                      selectedBook.audio_url,
+                      bookSections
+                    );
+                    const secActAudioCount = secActs.filter((a) =>
+                      Boolean(a.payload?.audio_url?.trim())
+                    ).length;
                     const active = sec.id === selectedEditorSecId;
 
                     return (
@@ -1831,7 +1837,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                           <div className="text-xs font-extrabold text-slate-900 truncate">
                             {sec.title}
                           </div>
-                          <div className="flex items-center gap-1.5 text-[10px] mt-0.5">
+                          <div className="flex flex-wrap items-center gap-1.5 text-[10px] mt-0.5">
                             <span className="text-slate-500">
                               {READING_CATEGORY_LABELS[sec.category]}
                             </span>
@@ -1844,6 +1850,30 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                                 ✓ Đủ cấu hình
                               </span>
                             )}
+                            {secEffectiveAudio ? (
+                              <span
+                                className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded bg-indigo-100 text-indigo-800 font-bold"
+                                title={
+                                  secEffectiveAudio.mode === 'section_standalone'
+                                    ? `Audio riêng: ${secEffectiveAudio.url}`
+                                    : secEffectiveAudio.mode === 'book_segment'
+                                      ? `Đoạn ${formatAudioTimestamp(secEffectiveAudio.startSec)}–${formatAudioTimestamp(secEffectiveAudio.endSec ?? 0)}`
+                                      : `Kế thừa MP3 cả cuốn: ${secEffectiveAudio.url}`
+                                }
+                              >
+                                <Headphones className="w-2.5 h-2.5" />
+                                {secEffectiveAudio.mode === 'book_segment'
+                                  ? `${formatAudioTimestamp(secEffectiveAudio.startSec)}–${formatAudioTimestamp(secEffectiveAudio.endSec ?? 0)}`
+                                  : secEffectiveAudio.mode === 'section_standalone'
+                                    ? 'MP3'
+                                    : 'Audio sách'}
+                              </span>
+                            ) : null}
+                            {secActAudioCount > 0 ? (
+                              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded bg-amber-100 text-amber-900 font-bold">
+                                🎧 +{secActAudioCount} BT
+                              </span>
+                            ) : null}
                           </div>
                         </div>
 
@@ -1961,6 +1991,130 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                               </button>
                             </div>
                           </div>
+
+                          {activeSec ? (() => {
+                            const effAudio = resolveEffectiveSectionAudio(
+                              activeSec,
+                              selectedBook.audio_url,
+                              bookSections
+                            );
+                            const resolvedPreviewUrl = effAudio
+                              ? resolveAudioUrl(effAudio.url)
+                              : null;
+                            const hasDirectUrl = Boolean((activeSec.audio_url ?? '').trim());
+                            const audioChanged =
+                              secAudioDraft.trim() !== (activeSec.audio_url ?? '').trim();
+
+                            return (
+                              <div className="bg-indigo-50/50 border border-indigo-200 rounded-2xl px-4 py-3 space-y-2 text-xs">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <span className="inline-flex items-center gap-1.5 font-extrabold text-indigo-950">
+                                      <Headphones className="w-4 h-4 text-indigo-600" />
+                                      <span>Audio của mục này</span>
+                                    </span>
+                                    {effAudio ? (
+                                      <span className="px-2 py-0.5 rounded-full bg-white border border-indigo-200 text-[11px] font-bold text-indigo-800">
+                                        {effAudio.mode === 'section_standalone'
+                                          ? 'MP3 riêng của mục'
+                                          : effAudio.mode === 'book_segment'
+                                            ? `Đoạn ${formatAudioTimestamp(effAudio.startSec)}–${formatAudioTimestamp(effAudio.endSec ?? 0)} (MP3 cả cuốn)`
+                                            : 'Kế thừa MP3 cả cuốn'}
+                                      </span>
+                                    ) : (
+                                      <span className="text-[11px] font-medium text-slate-500">
+                                        Chưa gắn audio cho mục này
+                                      </span>
+                                    )}
+                                  </div>
+
+                                  <button
+                                    type="button"
+                                    onClick={() => setAudioManagerOpen(true)}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-indigo-100 border border-indigo-200 text-[11px] font-bold text-indigo-700"
+                                  >
+                                    <Volume2 className="w-3.5 h-3.5" />
+                                    <span>Mở Phòng Audio MP3</span>
+                                  </button>
+                                </div>
+
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <input
+                                    type="url"
+                                    value={secAudioDraft}
+                                    onChange={(e) => setSecAudioDraft(e.target.value)}
+                                    placeholder="Dán URL MP3 riêng cho mục này (https://...)..."
+                                    className="flex-1 min-w-[200px] px-2.5 py-1.5 rounded-lg border border-indigo-200 bg-white text-xs text-slate-900"
+                                  />
+                                  <button
+                                    type="button"
+                                    disabled={savingSecAudio || !audioChanged}
+                                    onClick={() => void handleSaveSectionAudioInline()}
+                                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold disabled:opacity-50"
+                                  >
+                                    <Save className="w-3 h-3" />
+                                    <span>{savingSecAudio ? 'Đang lưu...' : 'Lưu Audio'}</span>
+                                  </button>
+                                  {hasDirectUrl || secAudioDraft.trim() ? (
+                                    <button
+                                      type="button"
+                                      disabled={savingSecAudio}
+                                      onClick={() => {
+                                        setSecAudioDraft('');
+                                        if (hasDirectUrl) {
+                                          void handleSaveSectionAudioInline('');
+                                        }
+                                      }}
+                                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white hover:bg-rose-50 border border-rose-200 text-[11px] font-bold text-rose-600 disabled:opacity-50"
+                                    >
+                                      <Trash2 className="w-3 h-3" />
+                                      <span>Gỡ</span>
+                                    </button>
+                                  ) : null}
+                                </div>
+
+                                {hasDirectUrl && bookSections.length > 1 ? (
+                                  <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                                    <span className="text-[11px] text-slate-600 font-semibold">
+                                      Gắn nhầm mục? Chuyển audio này sang:
+                                    </span>
+                                    <select
+                                      value={moveAudioTargetSecId}
+                                      onChange={(e) => setMoveAudioTargetSecId(e.target.value)}
+                                      className="px-2 py-1 rounded-lg border border-slate-300 bg-white text-[11px] text-slate-800"
+                                    >
+                                      <option value="">-- Chọn chương/mục đích --</option>
+                                      {bookSections
+                                        .filter((s) => s.id !== activeSec.id)
+                                        .map((s) => (
+                                          <option key={s.id} value={s.id}>
+                                            {s.title}
+                                          </option>
+                                        ))}
+                                    </select>
+                                    <button
+                                      type="button"
+                                      disabled={!moveAudioTargetSecId || savingSecAudio}
+                                      onClick={() => void handleMoveSectionAudioToTarget()}
+                                      className="px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 border border-amber-300 text-[11px] font-bold text-amber-950 disabled:opacity-40"
+                                    >
+                                      Chuyển ngay
+                                    </button>
+                                  </div>
+                                ) : null}
+
+                                {resolvedPreviewUrl ? (
+                                  <audio
+                                    key={`${activeSec.id}:${resolvedPreviewUrl}`}
+                                    controls
+                                    preload="metadata"
+                                    src={resolvedPreviewUrl}
+                                    className="w-full h-8"
+                                  />
+                                ) : null}
+                              </div>
+                            );
+                          })() : null}
 
                           {activeSec ? (
                             <details className="bg-slate-50 border border-slate-200 rounded-2xl px-4 py-2.5 text-xs">
@@ -2314,6 +2468,15 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                               <span className="px-2 py-0.5 rounded bg-white border border-slate-200 text-[11px] font-semibold text-indigo-700">
                                 {READING_ACTIVITY_TYPE_LABELS[act.activity_type]}
                               </span>
+                              {act.payload?.audio_url?.trim() ? (
+                                <span
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-100 border border-amber-300 text-[11px] font-bold text-amber-950"
+                                  title={act.payload.audio_url.trim()}
+                                >
+                                  <Headphones className="w-3 h-3 text-amber-700" />
+                                  <span>Audio bài nghe</span>
+                                </span>
+                              ) : null}
                             </div>
                             <div className="flex items-center gap-1.5">
                               <button
@@ -2458,359 +2621,62 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
         />
       ) : null}
 
-      {/* Create / Edit Book Modal */}
-      <Modal
-        open={bookModalOpen}
-        onClose={() => {
-          setBookModalOpen(false);
-          setEditingBookTarget(null);
-        }}
-        title={
-          editingBookTarget
-            ? `Chỉnh sửa đầu sách — ${editingBookTarget.title}`
-            : 'Thêm đầu sách Đọc mở rộng mới'
-        }
-      >
-        <form onSubmit={handleSaveBook} className="space-y-3.5">
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Tên cuốn sách *
-            </label>
-            <input
-              type="text"
-              required
-              value={newBookTitle}
-              onChange={(e) => setNewBookTitle(e.target.value)}
-              placeholder="VD: The Phantom of the Opera"
-              className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Cấp độ (Level)
-            </label>
-            <input
-              type="text"
-              value={newBookLevel}
-              onChange={(e) => setNewBookLevel(e.target.value)}
-              placeholder="Graded Reader • A2 / B1"
-              className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Mô tả ngắn
-            </label>
-            <textarea
-              rows={2}
-              value={newBookDesc}
-              onChange={(e) => setNewBookDesc(e.target.value)}
-              placeholder="Tóm tắt nội dung cuốn sách..."
-              className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-              Ảnh bìa sách (URL, tải ảnh lên hoặc chọn từ chương)
-            </label>
-            <div className="flex items-start gap-3.5 p-3 rounded-xl border border-slate-200 bg-slate-50/60">
-              <ReadingBookCover
-                title={newBookTitle.trim() || 'Bìa sách'}
-                coverUrl={newBookCover}
-                level={newBookLevel}
-                size="preview"
-              />
-              <div className="flex-1 min-w-0 space-y-2">
-                <div className="flex items-center gap-1.5">
-                  <input
-                    type="text"
-                    value={newBookCover}
-                    onChange={(e) => setNewBookCover(e.target.value)}
-                    placeholder="https://... (để trống để dùng bìa gradient tự động)"
-                    className="w-full px-3 py-2 text-xs sm:text-sm border border-slate-200 rounded-lg bg-white"
-                  />
-                  {newBookCover.trim() ? (
-                    <button
-                      type="button"
-                      onClick={() => setNewBookCover('')}
-                      title="Xóa ảnh bìa"
-                      className="p-2 rounded-lg border border-slate-200 bg-white text-slate-500 hover:text-rose-600 hover:border-rose-200 transition-colors shrink-0"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  ) : null}
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <input
-                    ref={coverFileInputRef}
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      e.target.value = '';
-                      if (file) {
-                        void handleUploadBookCoverFile(file);
-                      }
-                    }}
-                  />
-                  <button
-                    type="button"
-                    disabled={uploadingCover}
-                    onClick={() => coverFileInputRef.current?.click()}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-xs font-bold text-indigo-700 transition-colors disabled:opacity-60"
-                  >
-                    <Upload className="w-3.5 h-3.5" />
-                    <span>
-                      {uploadingCover
-                        ? 'Đang nén & tải lên...'
-                        : 'Tải ảnh bìa từ máy (WebP)'}
-                    </span>
-                  </button>
-                  <span className="text-[11px] text-slate-500">
-                    Tỉ lệ khuyên dùng 2:3 • tự tối ưu 1200px
-                  </span>
-                </div>
-
-                {editingBookTarget
-                  ? (() => {
-                      const coverCandidates = extractBookCoverCandidatesFromSections(
-                        sections.filter((s) => s.book_id === editingBookTarget.id)
-                      );
-                      if (coverCandidates.length === 0) return null;
-                      return (
-                        <div className="pt-1.5 space-y-1.5">
-                          <div className="text-[11px] font-bold text-slate-600">
-                            Chọn nhanh ảnh có sẵn trong sách ({coverCandidates.length}):
-                          </div>
-                          <div className="flex items-center gap-2 overflow-x-auto pb-1">
-                            {coverCandidates.map((cand) => {
-                              const isSelected = newBookCover.trim() === cand.url;
-                              return (
-                                <button
-                                  key={cand.url}
-                                  type="button"
-                                  onClick={() => setNewBookCover(cand.url)}
-                                  title={`Dùng ảnh từ "${cand.sectionTitle}"`}
-                                  className={`relative w-10 aspect-[2/3] rounded-md overflow-hidden border-2 shrink-0 transition-all ${
-                                    isSelected
-                                      ? 'border-indigo-600 ring-2 ring-indigo-300 scale-105'
-                                      : 'border-slate-200 hover:border-indigo-400'
-                                  }`}
-                                >
-                                  <img
-                                    src={cand.url}
-                                    alt={cand.sectionTitle}
-                                    loading="lazy"
-                                    referrerPolicy="no-referrer"
-                                    className="w-full h-full object-cover"
-                                  />
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      );
-                    })()
-                  : null}
-              </div>
-            </div>
-          </div>
-          {editingBookTarget ? (
-            <>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Trạng thái sách
-                  </label>
-                  <select
-                    value={newBookStatus}
-                    onChange={(e) =>
-                      setNewBookStatus(e.target.value as ReadingBookStatus)
-                    }
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white"
-                  >
-                    <option value="draft">Bản nháp (Draft)</option>
-                    <option value="published">Đã xuất bản (Published)</option>
-                  </select>
-                </div>
-                <label className="flex items-center gap-2 sm:pt-5 text-xs font-semibold text-slate-700 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={newBookShowAnswers}
-                    onChange={(e) => setNewBookShowAnswers(e.target.checked)}
-                    className="rounded border-slate-300 text-indigo-600"
-                  />
-                  <span>Hiện đáp án sau khi HS nộp bài</span>
-                </label>
-              </div>
-
-              {(() => {
-                const editBookSecs = sections
-                  .filter((s) => s.book_id === editingBookTarget.id)
-                  .sort((a, b) => a.sort_order - b.sort_order);
-                const editBookRealSubs =
-                  realSubmissionCountByBookId[editingBookTarget.id] ?? 0;
-                const editBookHealthCount = auditReadingBookHealth({
-                  book: editingBookTarget,
-                  sections: editBookSecs,
-                  activities,
-                  submissions,
-                  students: workspace.students,
-                }).actionableIssueCount;
-                return (
-                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-slate-800">
-                        Quản lý nhanh Chương &amp; Nội dung ({editBookSecs.length} mục)
-                      </span>
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const targetId = editingBookTarget.id;
-                            setBookModalOpen(false);
-                            setEditingBookTarget(null);
-                            setSelectedBookId(targetId);
-                            setHealthModalOpen(true);
-                          }}
-                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-colors ${
-                            editBookHealthCount > 0
-                              ? 'bg-emerald-600 hover:bg-emerald-700 border-emerald-700 text-white shadow-2xs'
-                              : 'bg-emerald-50 hover:bg-emerald-100 border-emerald-300 text-emerald-800'
-                          }`}
-                          title="Quét & dọn mục Tác giả/NXB, xóa bài tập giả, xếp lại thứ tự, bảo vệ 100% bài làm học sinh thật"
-                        >
-                          <Stethoscope className="w-3 h-3" />
-                          <span>
-                            Chuẩn hóa sách
-                            {editBookHealthCount > 0 ? ` (${editBookHealthCount})` : ''}
-                          </span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const targetId = editingBookTarget.id;
-                            setBookModalOpen(false);
-                            setEditingBookTarget(null);
-                            setSelectedBookId(targetId);
-                            setSmartImportInitMode('append_book');
-                            setSmartImportOpen(true);
-                          }}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold"
-                        >
-                          <Sparkles className="w-3 h-3" />
-                          <span>Nhập / Thay thế chương (MD / ZIP)</span>
-                        </button>
-                        {editBookSecs.length > 0 ? (
-                          <button
-                            type="button"
-                            disabled={editBookRealSubs > 0}
-                            onClick={() => setDeleteAllSectionsBook(editingBookTarget)}
-                            title={
-                              editBookRealSubs > 0
-                                ? `Khóa vì sách đang có ${editBookRealSubs} bài làm học sinh thật`
-                                : 'Xóa toàn bộ chương của sách này'
-                            }
-                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-bold ${
-                              editBookRealSubs > 0
-                                ? 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed'
-                                : 'bg-rose-50 hover:bg-rose-100 border-rose-200 text-rose-700'
-                            }`}
-                          >
-                            <Trash2 className="w-3 h-3" />
-                            <span>
-                              {editBookRealSubs > 0
-                                ? `Khóa xóa (${editBookRealSubs} bài HS)`
-                                : 'Xóa hết chương'}
-                            </span>
-                          </button>
-                        ) : null}
-                      </div>
-                    </div>
-                    {editBookSecs.length === 0 ? (
-                      <div className="text-[11px] text-slate-500">
-                        Chưa có chương nào. Bạn có thể bấm nút &ldquo;Nhập / Thay thế chương&rdquo; ở trên để nạp nội dung ngay.
-                      </div>
-                    ) : (
-                      <div className="max-h-40 overflow-y-auto space-y-1 pr-1">
-                        {editBookSecs.map((sec, idx) => (
-                          <div
-                            key={sec.id}
-                            className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-[11px]"
-                          >
-                            <span className="font-semibold text-slate-800 truncate">
-                              {idx + 1}. {sec.title}
-                              {sec.word_count ? (
-                                <span className="text-slate-400 font-normal ml-1">
-                                  ({sec.word_count} từ)
-                                </span>
-                              ) : null}
-                            </span>
-                            <div className="flex items-center gap-1 shrink-0">
-                              <button
-                                type="button"
-                                disabled={reorderingSec || idx === 0}
-                                onClick={() =>
-                                  void handleMoveChapterInBook(
-                                    editingBookTarget.id,
-                                    editBookSecs,
-                                    idx,
-                                    -1
-                                  )
-                                }
-                                title="Đưa lên trên"
-                                className="p-1 rounded border border-slate-200 text-slate-600 hover:bg-slate-100 disabled:opacity-40"
-                              >
-                                <ArrowUp className="w-3 h-3" />
-                              </button>
-                              <button
-                                type="button"
-                                disabled={reorderingSec || idx === editBookSecs.length - 1}
-                                onClick={() =>
-                                  void handleMoveChapterInBook(
-                                    editingBookTarget.id,
-                                    editBookSecs,
-                                    idx,
-                                    1
-                                  )
-                                }
-                                title="Đưa xuống dưới"
-                                className="p-1 rounded border border-slate-200 text-slate-600 hover:bg-slate-100 disabled:opacity-40"
-                              >
-                                <ArrowDown className="w-3 h-3" />
-                              </button>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                );
-              })()}
-            </>
-          ) : null}
-          <div className="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={() => {
-                setBookModalOpen(false);
-                setEditingBookTarget(null);
-              }}
-              className="px-4 py-2 text-xs font-medium text-slate-600 border border-slate-200 rounded-lg"
-            >
-              Hủy
-            </button>
-            <button
-              type="submit"
-              className="px-4 py-2 text-xs font-bold text-white bg-blue-600 rounded-lg"
-            >
-              {editingBookTarget ? 'Lưu thay đổi' : 'Tạo sách mới'}
-            </button>
-          </div>
-        </form>
-      </Modal>
+      {/* Unified Create / Edit Book, Chapters, Audio, Grading & Bulk Answer Key Studio */}
+      {bookModalOpen ? (
+        <Suspense fallback={null}>
+          <ReadingBookEditorModal
+            open={bookModalOpen}
+            initialTab={bookModalTab}
+            onClose={() => {
+              setBookModalOpen(false);
+              setEditingBookTarget(null);
+            }}
+            teacherId={teacherId}
+            book={editingBookTarget}
+            sections={sections}
+            activities={activities}
+            healthIssueCount={selectedBookHealthReport?.actionableIssueCount ?? 0}
+            realSubmissionsCount={
+              editingBookTarget
+                ? realSubmissionCountByBookId[editingBookTarget.id] ?? 0
+                : 0
+            }
+            onReloadWorkspace={onReloadWorkspace}
+            onSavedNewBook={(saved) => {
+              setSelectedBookId(saved.id);
+              if (!editingBookTarget) {
+                setSubTab('editor');
+              }
+            }}
+            onOpenHealthModal={() => {
+              if (editingBookTarget) setSelectedBookId(editingBookTarget.id);
+              setHealthModalOpen(true);
+            }}
+            onOpenAudioManager={() => {
+              if (editingBookTarget) setSelectedBookId(editingBookTarget.id);
+              setAudioManagerOpen(true);
+            }}
+            onOpenSmartImport={() => {
+              if (editingBookTarget) setSelectedBookId(editingBookTarget.id);
+              setSmartImportInitMode('append_book');
+              setSmartImportOpen(true);
+            }}
+            onRequestDeleteAllSections={(b) => setDeleteAllSectionsBook(b)}
+            onJumpToSectionEditor={(secId) => {
+              if (editingBookTarget) setSelectedBookId(editingBookTarget.id);
+              setSelectedEditorSecId(secId);
+              setSubTab('editor');
+            }}
+            onEditActivity={(secId, act) => {
+              if (editingBookTarget) setSelectedBookId(editingBookTarget.id);
+              setSelectedEditorSecId(secId);
+              setEditingActivityTarget(act);
+              setActivityEditorOpen(true);
+            }}
+            onNotify={onNotify}
+          />
+        </Suspense>
+      ) : null}
 
       {/* Create / Edit Section Modal */}
       <Modal
@@ -3056,22 +2922,6 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
         );
       })() : null}
 
-      {bulkAnswerKeyOpen && selectedBook ? (
-        <Suspense fallback={null}>
-          <ReadingBulkAnswerKeyModal
-            open={bulkAnswerKeyOpen}
-            onClose={() => setBulkAnswerKeyOpen(false)}
-            book={selectedBook}
-            sections={sections}
-            activities={activities}
-            onNotify={onNotify}
-            onApplied={async () => {
-              await onReloadWorkspace();
-            }}
-          />
-        </Suspense>
-      ) : null}
-
       {audioManagerOpen && selectedBook ? (
         <Suspense fallback={null}>
           <ReadingAudioManagerModal
@@ -3242,7 +3092,12 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
             </div>
           ) : (
             <div className="space-y-4">
-              {activeEditorSection.content_markdown?.trim() ? (
+              {activeEditorSection.content_markdown?.trim() ||
+              resolveEffectiveSectionAudio(
+                activeEditorSection,
+                selectedBook.audio_url,
+                bookSections
+              ) ? (
                 <ReadingChapterStoryPanel
                   section={activeEditorSection}
                   bookAudioUrl={selectedBook.audio_url}

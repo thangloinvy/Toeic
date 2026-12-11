@@ -76,6 +76,25 @@ export interface BulkApplyReadingAnswerKeyResult {
   regraded_submissions_count: number;
 }
 
+async function runWithSchemaFallback<T>(
+  runExtended: () => Promise<{ data: unknown; error: { message: string } | null }>,
+  runBase: () => Promise<{ data: unknown; error: { message: string } | null }>,
+  columnPattern: RegExp,
+  audioBlockedMsg?: string
+): Promise<T> {
+  const res = await runExtended();
+  if (!res.error) return res.data as T;
+  if (columnPattern.test(res.error.message)) {
+    if (audioBlockedMsg && /audio_url|audio_start_sec|audio_end_sec/i.test(res.error.message)) {
+      throw new Error(audioBlockedMsg);
+    }
+    const retry = await runBase();
+    if (retry.error) throw new Error(retry.error.message);
+    return retry.data as T;
+  }
+  throw new Error(res.error.message);
+}
+
 export const readingDomain = {
   // --------------------------------------------------------------------------
   // EXTENSIVE READING (STUDENT RPCs + TEACHER MANAGEMENT)
@@ -391,44 +410,28 @@ export const readingDomain = {
       ...baseBookPayload,
       audio_url: book.audio_url ?? null,
     };
+    const audioColErr = book.audio_url?.trim()
+      ? 'Database chưa có cột reading_books.audio_url (Migration 034 chưa chạy hoặc PostgREST chưa reload schema).'
+      : undefined;
     if (book.id) {
       const staleCoverUrls = await collectReplacedBookCoverUrlHelper(book.id, book.cover_url);
-      let { data, error } = await sb
-        .from('reading_books')
-        .update(extendedBookPayload)
-        .eq('id', book.id)
-        .select()
-        .single();
-      if (error && /audio_url/i.test(error.message)) {
-        const retry = await sb
-          .from('reading_books')
-          .update(baseBookPayload)
-          .eq('id', book.id)
-          .select()
-          .single();
-        data = retry.data;
-        error = retry.error;
-      }
-      if (error) throw new Error(error.message);
-      await deleteUnreferencedReadingMediaUrlsHelper(staleCoverUrls);
-      return data as ReadingBookRecord;
+      const bookId = book.id;
+      return runWithSchemaFallback<ReadingBookRecord>(
+        async () => sb.from('reading_books').update(extendedBookPayload).eq('id', bookId).select().single(),
+        async () => sb.from('reading_books').update(baseBookPayload).eq('id', bookId).select().single(),
+        /audio_url/i,
+        audioColErr
+      ).then(async (saved) => {
+        await deleteUnreferencedReadingMediaUrlsHelper(staleCoverUrls);
+        return saved;
+      });
     }
-    let { data, error } = await sb
-      .from('reading_books')
-      .insert(extendedBookPayload)
-      .select()
-      .single();
-    if (error && /audio_url/i.test(error.message)) {
-      const retry = await sb
-        .from('reading_books')
-        .insert(baseBookPayload)
-        .select()
-        .single();
-      data = retry.data;
-      error = retry.error;
-    }
-    if (error) throw new Error(error.message);
-    return data as ReadingBookRecord;
+    return runWithSchemaFallback<ReadingBookRecord>(
+      async () => sb.from('reading_books').insert(extendedBookPayload).select().single(),
+      async () => sb.from('reading_books').insert(baseBookPayload).select().single(),
+      /audio_url/i,
+      audioColErr
+    );
   },
 
   async deleteReadingBook(bookId: string): Promise<void> {
@@ -482,58 +485,37 @@ export const readingDomain = {
       audio_end_sec: section.audio_end_sec ?? null,
     };
 
+    const hasRequestedSectionAudio =
+      Boolean(section.audio_url?.trim()) ||
+      section.audio_start_sec != null ||
+      section.audio_end_sec != null;
+    const secColRe = /content_markdown|word_count|audio_url|audio_start_sec|audio_end_sec/i;
+    const secAudioErr = hasRequestedSectionAudio
+      ? 'Database chưa có cột audio_url/audio_start_sec/audio_end_sec trên reading_sections (Migration 034).'
+      : undefined;
+
     if (section.id) {
+      const secId = section.id;
       const removedMediaUrls = await collectRemovedSectionMediaUrlsHelper(
-        section.id,
+        secId,
         section.content_markdown
       );
-      let { data, error } = await sb
-        .from('reading_sections')
-        .update(extendedPayload)
-        .eq('id', section.id)
-        .select()
-        .single();
-      if (
-        error &&
-        /content_markdown|word_count|audio_url|audio_start_sec|audio_end_sec/i.test(
-          error.message
-        )
-      ) {
-        const retry = await sb
-          .from('reading_sections')
-          .update(basePayload)
-          .eq('id', section.id)
-          .select()
-          .single();
-        data = retry.data;
-        error = retry.error;
-      }
-      if (error) throw new Error(error.message);
+      const saved = await runWithSchemaFallback<ReadingSectionRecord>(
+        async () => sb.from('reading_sections').update(extendedPayload).eq('id', secId).select().single(),
+        async () => sb.from('reading_sections').update(basePayload).eq('id', secId).select().single(),
+        secColRe,
+        secAudioErr
+      );
       await deleteUnreferencedReadingMediaUrlsHelper(removedMediaUrls);
-      return data as ReadingSectionRecord;
+      return saved;
     }
 
-    let { data, error } = await sb
-      .from('reading_sections')
-      .insert(extendedPayload)
-      .select()
-      .single();
-    if (
-      error &&
-      /content_markdown|word_count|audio_url|audio_start_sec|audio_end_sec/i.test(
-        error.message
-      )
-    ) {
-      const retry = await sb
-        .from('reading_sections')
-        .insert(basePayload)
-        .select()
-        .single();
-      data = retry.data;
-      error = retry.error;
-    }
-    if (error) throw new Error(error.message);
-    return data as ReadingSectionRecord;
+    return runWithSchemaFallback<ReadingSectionRecord>(
+      async () => sb.from('reading_sections').insert(extendedPayload).select().single(),
+      async () => sb.from('reading_sections').insert(basePayload).select().single(),
+      secColRe,
+      secAudioErr
+    );
   },
 
   async deleteReadingSection(sectionId: string): Promise<void> {

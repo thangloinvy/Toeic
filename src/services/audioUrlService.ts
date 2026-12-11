@@ -98,9 +98,10 @@ export function normalizeAudioBaseInput(raw: string): string {
 }
 
 export function getSavedAudioBaseUrl(): string {
+  const envObj = (import.meta as unknown as { env?: Record<string, string | undefined> })?.env;
   const envUrl = String(
-    import.meta.env.VITE_AUDIO_BASE_URL ??
-      import.meta.env.NEXT_PUBLIC_AUDIO_BASE_URL ??
+    envObj?.VITE_AUDIO_BASE_URL ??
+      envObj?.NEXT_PUBLIC_AUDIO_BASE_URL ??
       ''
   ).trim();
   if (envUrl) return normalizeAudioBaseInput(envUrl);
@@ -128,18 +129,56 @@ export function saveAudioBaseUrl(url: string): string {
   return normalized;
 }
 
+export function normalizeDirectShareAudioUrl(rawUrl: string): string {
+  const val = rawUrl.trim();
+  if (!val) return '';
+
+  // Google Drive: /file/d/<ID>/view or ?id=<ID> -> direct download/stream endpoint
+  const driveFileMatch = val.match(
+    /^https?:\/\/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/i
+  );
+  if (driveFileMatch?.[1]) {
+    return `https://drive.google.com/uc?export=download&id=${driveFileMatch[1]}`;
+  }
+  const driveOpenMatch = val.match(
+    /^https?:\/\/drive\.google\.com\/(?:open|uc)\?[^#]*\bid=([a-zA-Z0-9_-]+)/i
+  );
+  if (driveOpenMatch?.[1] && !/export=download/i.test(val)) {
+    return `https://drive.google.com/uc?export=download&id=${driveOpenMatch[1]}`;
+  }
+
+  // Dropbox share link: ?dl=0 or ?dl=1 -> ?raw=1
+  if (/^https?:\/\/(?:www\.)?dropbox\.com\//i.test(val)) {
+    if (/[?&]dl=[01]\b/i.test(val)) {
+      return val.replace(/([?&])dl=[01]\b/i, '$1raw=1');
+    }
+    if (!/[?&]raw=1\b/i.test(val)) {
+      return `${val}${val.includes('?') ? '&' : '?'}raw=1`;
+    }
+  }
+
+  // GitHub web blob URL -> raw.githubusercontent.com
+  const ghBlobMatch = val.match(
+    /^https?:\/\/github\.com\/([^/]+)\/([^/]+)\/blob\/([^?#]+)/i
+  );
+  if (ghBlobMatch) {
+    return `https://raw.githubusercontent.com/${ghBlobMatch[1]}/${ghBlobMatch[2]}/${ghBlobMatch[3]}`;
+  }
+
+  return val;
+}
+
 export function resolveAudioUrl(
   raw: string | null | undefined,
   customBaseUrl?: string
 ): string | null {
   const val = String(raw ?? '').trim();
   if (!val) return null;
-  if (
-    val.startsWith('tts://') ||
-    val.startsWith('http://') ||
-    val.startsWith('https://')
-  ) {
+  if (val.startsWith('tts://')) {
     return val;
+  }
+  if (val.startsWith('http://') || val.startsWith('https://')) {
+    return normalizeDirectShareAudioUrl(val);
   }
   const base = normalizeAudioBaseInput(customBaseUrl ?? getSavedAudioBaseUrl());
   if (!base) return val;

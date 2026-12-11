@@ -20,6 +20,10 @@ import {
   replaceBase64ImagesWithUrls,
   slugifyBookKey,
 } from '../readingBase64MediaOptimizer';
+import {
+  normalizeDirectShareAudioUrl,
+  resolveAudioUrl,
+} from '../../services/audioUrlService';
 
 async function run(): Promise<void> {
   // 1. Timestamp formatting & parsing
@@ -554,7 +558,21 @@ async function run(): Promise<void> {
   assert.equal(transcriptRes.urlBySectionId['story-2'], 'https://cdn.example.com/opaque_b.mp3');
   assert.equal(transcriptRes.urlByActivityId['act-tour'], 'https://cdn.example.com/opaque_c.mp3');
 
-  console.log('✓ readingAudioAndMedia.test.ts: All audio segmentation, alignment, auto-match, Base64 WebP & ZIP tests passed!');
+  // 14. Share-link normalization (Google Drive / Dropbox / GitHub blob)
+  assert.equal(
+    normalizeDirectShareAudioUrl('https://drive.google.com/file/d/1AbCdEfGhIj/view?usp=sharing'),
+    'https://drive.google.com/uc?export=download&id=1AbCdEfGhIj'
+  );
+  assert.equal(
+    normalizeDirectShareAudioUrl('https://www.dropbox.com/s/abc/ch1.mp3?dl=0'),
+    'https://www.dropbox.com/s/abc/ch1.mp3?raw=1'
+  );
+  assert.equal(
+    resolveAudioUrl('https://github.com/user/repo/blob/main/audio/ch1.mp3'),
+    'https://raw.githubusercontent.com/user/repo/main/audio/ch1.mp3'
+  );
+
+  console.log('✓ readingAudioAndMedia.test.ts: All audio segmentation, alignment, auto-match, share URL, Base64 WebP & ZIP tests passed!');
 }
 
 void run();
