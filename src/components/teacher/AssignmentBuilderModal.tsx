@@ -69,11 +69,14 @@ import {
 } from '../../utils/answerKeyMatcher';
 import { Modal } from '../ui/Modal';
 import { AssignmentPreviewPane } from './AssignmentPreviewPane';
+import { lazyWithRetry } from '../../utils/lazyWithRetry';
 
-const SmartBulkImportModal = React.lazy(() =>
-  import('../SmartBulkImportModal').then((m) => ({
-    default: m.SmartBulkImportModal,
-  }))
+const SmartBulkImportModal = lazyWithRetry(
+  () =>
+    import('../SmartBulkImportModal').then((m) => ({
+      default: m.SmartBulkImportModal,
+    })),
+  'SmartBulkImportModal',
 );
 import {
   detectPartFromAudioFilename,

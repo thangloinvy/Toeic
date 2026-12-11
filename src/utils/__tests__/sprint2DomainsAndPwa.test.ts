@@ -84,6 +84,18 @@ console.log('Running sprint2DomainsAndPwa.test.ts...');
     true,
   );
   assert.equal(
+    isChunkLoadError(new TypeError('Load failed')),
+    true,
+  );
+  assert.equal(
+    isChunkLoadError(new SyntaxError("Unexpected token '<'")),
+    true,
+  );
+  assert.equal(
+    isChunkLoadError(new TypeError("'text/html' is not a valid JavaScript MIME type.")),
+    true,
+  );
+  assert.equal(
     isChunkLoadError(new Error('Network validation failed: invalid PIN')),
     false,
   );
@@ -133,7 +145,7 @@ console.log('Running sprint2DomainsAndPwa.test.ts...');
 // Test 4: Verify public/sw.js, public/manifest.webmanifest, icons & index.html wiring
 {
   const swSource = fs.readFileSync(path.join(ROOT, 'public/sw.js'), 'utf8');
-  for (const guard of ['/rest/v1/', '/auth/v1/', '/functions/v1/', '/storage/v1/', '/realtime/', 'x-student-token', 'range']) {
+  for (const guard of ['/rest/v1/', '/auth/v1/', '/functions/v1/', '/storage/v1/', '/realtime/', 'x-student-token', 'range', "text/html"]) {
     assert.ok(swSource.includes(guard), `public/sw.js missing guard for ${guard}`);
   }
 

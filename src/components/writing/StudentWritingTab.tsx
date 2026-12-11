@@ -1,4 +1,5 @@
-import React, { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { lazyWithRetry } from '../../utils/lazyWithRetry';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -25,10 +26,12 @@ import { StudentWritingRoom } from './StudentWritingRoom';
 import { WritingRewriteAndDiffView } from './WritingRewriteAndDiffView';
 import { formatCleanClinicTitle } from '../../utils/studentUnifiedTasks';
 
-const StudentStructureClinicPlayer = lazy(() =>
-  import('./clinic/StudentStructureClinicPlayer').then((m) => ({
-    default: m.StudentStructureClinicPlayer,
-  }))
+const StudentStructureClinicPlayer = lazyWithRetry(
+  () =>
+    import('./clinic/StudentStructureClinicPlayer').then((m) => ({
+      default: m.StudentStructureClinicPlayer,
+    })),
+  'StudentStructureClinicPlayer',
 );
 
 interface StudentWritingTabProps {

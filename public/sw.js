@@ -3,7 +3,7 @@
 // STRICT SECURITY INVARIANT:
 // NEVER cache Supabase REST, RPC, Auth, Edge Functions, Storage, Realtime, Range/audio, or x-student-token requests.
 
-const CACHE_VERSION = 'v2026-12-11-r6';
+const CACHE_VERSION = 'v2026-12-11-r7';
 const SHELL_CACHE = `toeic-coach-shell-${CACHE_VERSION}`;
 const ASSETS_CACHE = `toeic-coach-assets-${CACHE_VERSION}`;
 const STATIC_ICON_CACHE = `toeic-coach-icons-${CACHE_VERSION}`;
@@ -132,8 +132,23 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       caches.open(ASSETS_CACHE).then(async (cache) => {
         const cached = await cache.match(event.request);
-        if (cached) return cached;
+        if (cached) {
+          const cachedType = (cached.headers.get('content-type') || '').toLowerCase();
+          if (!cachedType.includes('text/html')) {
+            return cached;
+          }
+          // Self-heal if an earlier SPA HTML fallback ever polluted ASSETS_CACHE
+          void cache.delete(event.request);
+        }
         const response = await fetch(event.request);
+        const contentType = (response.headers.get('content-type') || '').toLowerCase();
+        if (response && response.ok && contentType.includes('text/html')) {
+          return new Response('Stale asset not found', {
+            status: 404,
+            statusText: 'Not Found',
+            headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+          });
+        }
         if (response && response.ok && response.type === 'basic') {
           void cache.put(event.request, response.clone());
         }

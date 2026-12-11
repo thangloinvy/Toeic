@@ -1,4 +1,5 @@
-import React, { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { lazyWithRetry } from '../../utils/lazyWithRetry';
 import {
   AlertTriangle,
   BookmarkPlus,
@@ -72,10 +73,12 @@ import {
 } from '../ui/lucian';
 import { getPedagogicalInkForIeltsTag } from '../../utils/xrayDiffHelper';
 
-const TeacherStructureClinicTab = lazy(() =>
-  import('./clinic/TeacherStructureClinicTab').then((m) => ({
-    default: m.TeacherStructureClinicTab,
-  }))
+const TeacherStructureClinicTab = lazyWithRetry(
+  () =>
+    import('./clinic/TeacherStructureClinicTab').then((m) => ({
+      default: m.TeacherStructureClinicTab,
+    })),
+  'TeacherStructureClinicTab',
 );
 
 interface TeacherWritingStudioProps {

@@ -82,10 +82,14 @@ import {
   normalizeLookupTerm,
 } from '../../utils/readingDictionaryLookup';
 
-const ReadingBookInsightsModal = React.lazy(() =>
-  import('./ReadingBookInsightsModal').then((m) => ({
-    default: m.ReadingBookInsightsModal,
-  }))
+import { lazyWithRetry } from '../../utils/lazyWithRetry';
+
+const ReadingBookInsightsModal = lazyWithRetry(
+  () =>
+    import('./ReadingBookInsightsModal').then((m) => ({
+      default: m.ReadingBookInsightsModal,
+    })),
+  'ReadingBookInsightsModal',
 );
 import {
   LucianBreadcrumb,

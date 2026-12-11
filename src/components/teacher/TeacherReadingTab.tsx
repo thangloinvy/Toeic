@@ -105,34 +105,44 @@ import { isCharacterOrIntroSection } from '../../utils/readingStoryParser';
 import { ReadingChapterStoryPanel } from '../reading/ReadingChapterStoryPanel';
 import { lazyWithRetry } from '../../utils/lazyWithRetry';
 
-const ReadingAudioManagerModal = React.lazy(() =>
-  import('./reading/ReadingAudioManagerModal').then((m) => ({
-    default: m.ReadingAudioManagerModal,
-  }))
+const ReadingAudioManagerModal = lazyWithRetry(
+  () =>
+    import('./reading/ReadingAudioManagerModal').then((m) => ({
+      default: m.ReadingAudioManagerModal,
+    })),
+  'ReadingAudioManagerModal',
 );
 
-const ReadingMediaOptimizerModal = React.lazy(() =>
-  import('./reading/ReadingMediaOptimizerModal').then((m) => ({
-    default: m.ReadingMediaOptimizerModal,
-  }))
+const ReadingMediaOptimizerModal = lazyWithRetry(
+  () =>
+    import('./reading/ReadingMediaOptimizerModal').then((m) => ({
+      default: m.ReadingMediaOptimizerModal,
+    })),
+  'ReadingMediaOptimizerModal',
 );
 
-const ReadingBookInsightsModal = React.lazy(() =>
-  import('../reading/ReadingBookInsightsModal').then((m) => ({
-    default: m.ReadingBookInsightsModal,
-  }))
+const ReadingBookInsightsModal = lazyWithRetry(
+  () =>
+    import('../reading/ReadingBookInsightsModal').then((m) => ({
+      default: m.ReadingBookInsightsModal,
+    })),
+  'ReadingBookInsightsModal',
 );
 
-const ReadingAiExtractActivitiesModal = React.lazy(() =>
-  import('./reading/ReadingAiExtractActivitiesModal').then((m) => ({
-    default: m.ReadingAiExtractActivitiesModal,
-  }))
+const ReadingAiExtractActivitiesModal = lazyWithRetry(
+  () =>
+    import('./reading/ReadingAiExtractActivitiesModal').then((m) => ({
+      default: m.ReadingAiExtractActivitiesModal,
+    })),
+  'ReadingAiExtractActivitiesModal',
 );
 
-const ReadingSafeRollbackModal = React.lazy(() =>
-  import('./reading/ReadingSafeRollbackModal').then((m) => ({
-    default: m.ReadingSafeRollbackModal,
-  }))
+const ReadingSafeRollbackModal = lazyWithRetry(
+  () =>
+    import('./reading/ReadingSafeRollbackModal').then((m) => ({
+      default: m.ReadingSafeRollbackModal,
+    })),
+  'ReadingSafeRollbackModal',
 );
 
 const ReadingBookHealthModal = lazyWithRetry(
@@ -151,22 +161,28 @@ const ReadingStorageCleanupModal = lazyWithRetry(
   'ReadingStorageCleanupModal'
 );
 
-const SmartBulkImportModal = React.lazy(() =>
-  import('../SmartBulkImportModal').then((m) => ({
-    default: m.SmartBulkImportModal,
-  }))
+const SmartBulkImportModal = lazyWithRetry(
+  () =>
+    import('../SmartBulkImportModal').then((m) => ({
+      default: m.SmartBulkImportModal,
+    })),
+  'SmartBulkImportModal',
 );
 
-const ReadingBulkAnswerKeyModal = React.lazy(() =>
-  import('./reading/ReadingBulkAnswerKeyModal').then((m) => ({
-    default: m.ReadingBulkAnswerKeyModal,
-  }))
+const ReadingBulkAnswerKeyModal = lazyWithRetry(
+  () =>
+    import('./reading/ReadingBulkAnswerKeyModal').then((m) => ({
+      default: m.ReadingBulkAnswerKeyModal,
+    })),
+  'ReadingBulkAnswerKeyModal',
 );
 
-const ReadingActivityEditorModal = React.lazy(() =>
-  import('./reading/ReadingActivityEditorModal').then((m) => ({
-    default: m.ReadingActivityEditorModal,
-  }))
+const ReadingActivityEditorModal = lazyWithRetry(
+  () =>
+    import('./reading/ReadingActivityEditorModal').then((m) => ({
+      default: m.ReadingActivityEditorModal,
+    })),
+  'ReadingActivityEditorModal',
 );
 
 interface TeacherReadingTabProps {

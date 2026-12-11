@@ -1,6 +1,7 @@
 import React from 'react';
 import { AlertTriangle, RefreshCw, RotateCcw } from 'lucide-react';
 import { clearStudentSessionSync } from '../../utils/studentSessionStorage';
+import { isChunkLoadError, purgePwaCaches } from '../../utils/lazyWithRetry';
 
 interface StudentErrorBoundaryProps {
   children: React.ReactNode;
@@ -44,7 +45,9 @@ export class StudentErrorBoundary extends React.Component<
 
   private handleReloadKeepSession = (): void => {
     if (typeof window !== 'undefined') {
-      window.location.reload();
+      void purgePwaCaches().finally(() => {
+        window.location.reload();
+      });
     }
   };
 
@@ -52,11 +55,15 @@ export class StudentErrorBoundary extends React.Component<
     try {
       clearStudentSessionSync();
       if (typeof window !== 'undefined') {
-        window.location.reload();
+        void purgePwaCaches().finally(() => {
+          window.location.reload();
+        });
       }
     } catch {
       if (typeof window !== 'undefined') {
-        window.location.reload();
+        void purgePwaCaches().finally(() => {
+          window.location.reload();
+        });
       }
     }
   };
@@ -76,6 +83,7 @@ export class StudentErrorBoundary extends React.Component<
 
     const { scope, compact = false, onGoHome } = this.props;
     const { error, componentStack } = this.state;
+    const isStaleBundleError = isChunkLoadError(error);
     const stackPreview = componentStack
       .split('\n')
       .map((l) => l.trim())
@@ -98,10 +106,14 @@ export class StudentErrorBoundary extends React.Component<
             </div>
             <div className="min-w-0 space-y-1">
               <h2 className="text-base font-extrabold text-slate-900">
-                Đã xảy ra sự cố hiển thị tại {scope ?? 'Cổng Học sinh'}
+                {isStaleBundleError
+                  ? 'Hệ thống vừa cập nhật phiên bản mới'
+                  : `Đã xảy ra sự cố hiển thị tại ${scope ?? 'Cổng Học sinh'}`}
               </h2>
               <p className="text-xs text-slate-600 leading-relaxed">
-                Dữ liệu học tập và kết quả bài làm của em trên hệ thống vẫn an toàn. Em có thể bấm thử tải lại khung này hoặc làm mới phiên đăng nhập bên dưới.
+                {isStaleBundleError
+                  ? 'Trình duyệt đang giữ tệp bộ nhớ tạm của bản cũ nên chưa mở được giao diện mới. Hãy bấm "Tải lại trang (Giữ nguyên phiên)" để đồng bộ bản mới nhất.'
+                  : 'Dữ liệu học tập và kết quả bài làm của em trên hệ thống vẫn an toàn. Em có thể bấm thử tải lại khung này hoặc làm mới phiên đăng nhập bên dưới.'}
               </p>
             </div>
           </div>

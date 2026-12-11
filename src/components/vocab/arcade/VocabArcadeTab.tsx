@@ -1,4 +1,5 @@
-import React, { Suspense, lazy, useMemo, useState } from 'react';
+import React, { Suspense, useMemo, useState } from 'react';
+import { lazyWithRetry } from '../../../utils/lazyWithRetry';
 import {
   ArrowLeft,
   Award,
@@ -25,14 +26,17 @@ import {
   selectVocabPoolForGame,
 } from '../../../utils/vocabGames';
 import { LucianQuestionFeedbackButton } from '../../ui/lucian';
-const WordSearchGame = lazy(() =>
-  import('./WordSearchGame').then((m) => ({ default: m.WordSearchGame }))
+const WordSearchGame = lazyWithRetry(
+  () => import('./WordSearchGame').then((m) => ({ default: m.WordSearchGame })),
+  'WordSearchGame',
 );
-const VocabMatchGame = lazy(() =>
-  import('./VocabMatchGame').then((m) => ({ default: m.VocabMatchGame }))
+const VocabMatchGame = lazyWithRetry(
+  () => import('./VocabMatchGame').then((m) => ({ default: m.VocabMatchGame })),
+  'VocabMatchGame',
 );
-const VocabGravityGame = lazy(() =>
-  import('./VocabGravityGame').then((m) => ({ default: m.VocabGravityGame }))
+const VocabGravityGame = lazyWithRetry(
+  () => import('./VocabGravityGame').then((m) => ({ default: m.VocabGravityGame })),
+  'VocabGravityGame',
 );
 
 const GameLoadingFallback = () => (

@@ -15,10 +15,34 @@ export function isChunkLoadError(error: unknown): boolean {
     normalized.includes('failed to fetch dynamically imported module') ||
     normalized.includes('importing a module script failed') ||
     normalized.includes('error loading dynamically imported module') ||
+    normalized.includes('failed to load module script') ||
+    normalized.includes('fetch api cannot load') ||
+    normalized.includes('valid javascript mime type') ||
     normalized.includes('chunkloaderror') ||
     normalized.includes('loading chunk') ||
-    normalized.includes('unable to preload css')
+    normalized.includes('unable to preload css') ||
+    normalized.includes("unexpected token '<'") ||
+    normalized.includes('unexpected token "<"') ||
+    normalized.includes('load failed')
   );
+}
+
+/**
+ * Best-effort purge of app PWA caches before forcing a fresh reload after a
+ * stale chunk or deploy-skew error.
+ */
+export async function purgePwaCaches(): Promise<void> {
+  if (typeof window === 'undefined' || !('caches' in window)) return;
+  try {
+    const keys = await window.caches.keys();
+    await Promise.all(
+      keys
+        .filter((k) => k.startsWith('toeic-coach-'))
+        .map((k) => window.caches.delete(k)),
+    );
+  } catch {
+    // Ignore CacheStorage restrictions (e.g. strict Safari privacy mode)
+  }
 }
 
 /**
@@ -47,7 +71,9 @@ export function lazyWithRetry<T extends ComponentType<any>>(
           const lastReloadAt = lastReloadRaw ? Number(lastReloadRaw) : 0;
           if (!Number.isFinite(lastReloadAt) || now - lastReloadAt > CHUNK_RETRY_COOLDOWN_MS) {
             window.sessionStorage.setItem(CHUNK_RETRY_STORAGE_KEY, String(now));
-            window.location.reload();
+            void purgePwaCaches().finally(() => {
+              window.location.reload();
+            });
             return new Promise<{ default: T }>(() => {
               // Keep Suspense fallback visible while browser reloads fresh HTML
             });
