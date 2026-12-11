@@ -50,6 +50,7 @@ import {
   saveStudentSessionSync,
   subscribeStudentSession,
 } from '../../utils/studentSessionStorage';
+import { examPreReadMachine, useMachine } from '../../machines';
 import {
   AnswerOption,
   ASSIGNMENT_TYPE_LABELS,
@@ -189,11 +190,11 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
   const [speakerTested, setSpeakerTested] = useState(false);
   const [pendingDraftState, setPendingDraftState] = useState<ExamDraftState | null>(null);
 
-  // Timed Question Hide (Luyện đọc nhanh câu hỏi)
-  const [preReadDuration, setPreReadDuration] = useState<number>(12);
-  const [preReadRemaining, setPreReadRemaining] = useState<number | null>(null);
-  const [preReadRunning, setPreReadRunning] = useState<boolean>(false);
-  const [preReadRevealed, setPreReadRevealed] = useState<boolean>(false);
+  // Timed Question Hide (Luyện đọc nhanh câu hỏi) — atomic pre-read state machine
+  const [preReadState, sendPreRead] = useMachine(examPreReadMachine);
+  const preReadDuration = preReadState.durationSeconds;
+  const preReadRemaining = preReadState.remainingSeconds;
+  const preReadRunning = preReadState.status === 'running';
   // Student toggle override per Listening question (khi allow_student_toggle_mask != false)
   const [listeningRevealMap, setListeningRevealMap] = useState<Record<string, boolean>>({});
 
@@ -236,9 +237,12 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
     }
     setChunkHighlightsMap(init);
     if (examPayload.assignment.pre_read_seconds && examPayload.assignment.pre_read_seconds > 0) {
-      setPreReadDuration(examPayload.assignment.pre_read_seconds);
+      sendPreRead({
+        type: 'CONFIGURE_DURATION',
+        durationSeconds: examPayload.assignment.pre_read_seconds,
+      });
     }
-  }, [examPayload]);
+  }, [examPayload, sendPreRead]);
 
   // Reset Show/Hide explanations về mặc định ẨN mỗi khi có bài nộp mới
   const resetExplanationVisibility = () => {
@@ -335,8 +339,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
       setAudioReplays(pendingDraftState.audioReplays ?? {});
       setTabSwitchCount(pendingDraftState.tabSwitchCount ?? 0);
       setTimeLogByPart(pendingDraftState.timeLogByPart ?? {});
-      setPreReadRunning(false);
-      setPreReadRemaining(null);
+      sendPreRead({ type: 'DISABLE' });
       setRestoredBannerOpen(true);
       if (pendingDraftState.status === 'pending_sync') {
         setOfflineSyncState({
@@ -390,14 +393,12 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
       examPayload.assignment.pre_read_seconds &&
       examPayload.assignment.pre_read_seconds > 0
     ) {
-      setPreReadDuration(examPayload.assignment.pre_read_seconds);
-      setPreReadRemaining(examPayload.assignment.pre_read_seconds);
-      setPreReadRunning(true);
-      setPreReadRevealed(false);
+      sendPreRead({
+        type: 'START',
+        durationSeconds: examPayload.assignment.pre_read_seconds,
+      });
     } else {
-      setPreReadRunning(false);
-      setPreReadRemaining(null);
-      setPreReadRevealed(false);
+      sendPreRead({ type: 'DISABLE' });
     }
 
     setPhase('taking');
@@ -406,17 +407,10 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
   useEffect(() => {
     if (phase !== 'taking' || !preReadRunning) return;
     const id = window.setInterval(() => {
-      setPreReadRemaining((prev) => {
-        if (prev === null) return null;
-        if (prev <= 1) {
-          setPreReadRunning(false);
-          return 0;
-        }
-        return prev - 1;
-      });
+      sendPreRead({ type: 'TICK' });
     }, 1000);
     return () => window.clearInterval(id);
-  }, [phase, preReadRunning]);
+  }, [phase, preReadRunning, sendPreRead]);
   const [submitResult, setSubmitResult] = useState<StudentSubmissionResult | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
@@ -530,8 +524,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
     setAudioReplays(draft.audioReplays ?? {});
     setTabSwitchCount(draft.tabSwitchCount ?? 0);
     setTimeLogByPart(draft.timeLogByPart ?? {});
-    setPreReadRunning(false);
-    setPreReadRemaining(null);
+    sendPreRead({ type: 'DISABLE' });
     setSubmitError('');
     setPendingDraftState(draft);
     setHasSavedDraft(true);
@@ -2378,7 +2371,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
     : Boolean(currentQuestion.passage_text) || currentQuestion.part >= 6;
   const isAllPart5 = examPayload.questions.every((q) => q.part === 5);
 
-  const preReadExpired = preReadRemaining === 0 && !preReadRevealed;
+  const preReadExpired = preReadState.status === 'expired';
 
   const prevUnit = activeUnitIdx > 0 ? displayUnits[activeUnitIdx - 1] : undefined;
   const nextUnit =
@@ -2390,10 +2383,10 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
       examPayload.assignment.pre_read_seconds &&
       examPayload.assignment.pre_read_seconds > 0
     ) {
-      setPreReadDuration(examPayload.assignment.pre_read_seconds);
-      setPreReadRemaining(examPayload.assignment.pre_read_seconds);
-      setPreReadRunning(true);
-      setPreReadRevealed(false);
+      sendPreRead({
+        type: 'START',
+        durationSeconds: examPayload.assignment.pre_read_seconds,
+      });
     }
     if (qId) {
       setHighlightedQId(qId);
@@ -2485,7 +2478,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
             preReadExpired ? (
               <button
                 type="button"
-                onClick={() => setPreReadRevealed(true)}
+                onClick={() => sendPreRead({ type: 'REVEAL' })}
                 className="inline-flex items-center gap-1 px-2.5 py-1 font-semibold text-emerald-900 bg-emerald-100 border border-emerald-300 rounded-lg hover:bg-emerald-200"
               >
                 <Eye className="w-3.5 h-3.5" />
@@ -2643,7 +2636,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                     [q.id]: currentlyMasked,
                   }));
                   if (preReadExpired && currentlyMasked) {
-                    setPreReadRevealed(true);
+                    sendPreRead({ type: 'REVEAL' });
                   }
                 }}
                 className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border transition-colors ${
@@ -2745,7 +2738,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                     onClick={(e) => {
                       e.stopPropagation();
                       setListeningRevealMap((prev) => ({ ...prev, [q.id]: true }));
-                      if (preReadExpired) setPreReadRevealed(true);
+                      if (preReadExpired) sendPreRead({ type: 'REVEAL' });
                     }}
                     className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-indigo-300 text-indigo-800 text-[11px] font-bold hover:bg-indigo-100 shrink-0"
                   >

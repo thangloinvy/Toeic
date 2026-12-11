@@ -32,6 +32,11 @@ import {
 } from '../../utils/speakingMediaResolver';
 import { TimestampedAudioReviewer } from './TimestampedAudioReviewer';
 import { LucianQuestionFeedbackButton, LucianSentenceFocus } from '../ui/lucian';
+import {
+  fluency432Machine,
+  speakingPart2Machine,
+  useMachine,
+} from '../../machines';
 
 interface StudentSpeakingPortalProps {
   student: { id: string; name: string };
@@ -51,18 +56,17 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
   const [activeTask, setActiveTask] =
     useState<StudentSpeakingHubTaskItem | null>(null);
 
-  // Part 2 two-phase timer state (prep -> speak)
-  const [p2Phase, setP2Phase] = useState<'idle' | 'prep' | 'speak' | 'done'>(
-    'idle'
-  );
-  const [p2SecondsLeft, setP2SecondsLeft] = useState(60);
-  const [p2Running, setP2Running] = useState(false);
+  // Part 2 two-phase & Fluency 4/3/2 chained timer state machines (StrictMode-safe atomic transitions)
+  const [p2State, sendP2] = useMachine(speakingPart2Machine);
+  const p2Phase = p2State.status;
+  const p2SecondsLeft = p2State.secondsLeft;
+  const p2Running = p2State.running;
   const [scratchpad, setScratchpad] = useState('');
 
-  // Fluency 4/3/2 timer state
-  const [f432RoundIdx, setF432RoundIdx] = useState(0);
-  const [f432SecondsLeft, setF432SecondsLeft] = useState<number>(240);
-  const [f432Running, setF432Running] = useState(false);
+  const [f432State, sendF432] = useMachine(fluency432Machine);
+  const f432RoundIdx = f432State.roundIdx;
+  const f432SecondsLeft = f432State.secondsLeft;
+  const f432Running = f432State.running;
 
   // Model audio player state
   const modelAudioRef = useRef<HTMLAudioElement | null>(null);
@@ -102,13 +106,13 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
 
   const openTaskWorkspace = (task: StudentSpeakingHubTaskItem) => {
     setActiveTask(task);
-    setP2Phase('idle');
-    setP2SecondsLeft(task.prep_seconds || 60);
-    setP2Running(false);
+    sendP2({
+      type: 'LOAD_TASK',
+      prepSeconds: task.prep_seconds || 60,
+      speakingSeconds: task.speaking_seconds || 120,
+    });
     setScratchpad('');
-    setF432RoundIdx(0);
-    setF432SecondsLeft(FLUENCY_432_ROUNDS[0]);
-    setF432Running(false);
+    sendF432({ type: 'RESET_ALL', rounds: FLUENCY_432_ROUNDS });
     setRecordingUrl('');
     setExternalScore('');
     setScreenshotUrl('');
@@ -119,41 +123,23 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
     );
   };
 
-  // Part 2 countdown effect
+  // Part 2 atomic countdown effect
   useEffect(() => {
     if (!activeTask || !p2Running) return;
     const id = window.setInterval(() => {
-      setP2SecondsLeft((prev) => {
-        if (prev > 1) return prev - 1;
-        if (p2Phase === 'prep') {
-          setP2Phase('speak');
-          return activeTask.speaking_seconds || 120;
-        }
-        setP2Phase('done');
-        setP2Running(false);
-        return 0;
-      });
+      sendP2({ type: 'TICK' });
     }, 1000);
     return () => window.clearInterval(id);
-  }, [activeTask, p2Running, p2Phase]);
+  }, [activeTask, p2Running, sendP2]);
 
-  // Fluency 4/3/2 chained timer
+  // Fluency 4/3/2 atomic chained timer
   useEffect(() => {
     if (!f432Running) return;
     const id = window.setInterval(() => {
-      setF432SecondsLeft((prev) => {
-        if (prev > 1) return prev - 1;
-        if (f432RoundIdx < FLUENCY_432_ROUNDS.length - 1) {
-          const nextIdx = f432RoundIdx + 1;
-          setF432RoundIdx(nextIdx);
-          return FLUENCY_432_ROUNDS[nextIdx];
-        }
-        setF432Running(false);
-        return 0;
-      });
+      sendF432({ type: 'TICK' });
     }, 1000);
     return () => window.clearInterval(id);
-  }, [f432Running, f432RoundIdx]);
+  }, [f432Running, sendF432]);
 
   useEffect(() => {
     if (modelAudioRef.current) {
@@ -462,15 +448,7 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => {
-                        if (p2Phase === 'idle' || p2Phase === 'done') {
-                          setP2Phase('prep');
-                          setP2SecondsLeft(activeTask.prep_seconds || 60);
-                          setP2Running(true);
-                        } else {
-                          setP2Running((r) => !r);
-                        }
-                      }}
+                      onClick={() => sendP2({ type: 'START_OR_TOGGLE' })}
                       className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-500 text-white text-xs font-bold hover:bg-indigo-400"
                     >
                       {p2Running ? (
@@ -486,10 +464,7 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
                     {p2Phase === 'prep' ? (
                       <button
                         type="button"
-                        onClick={() => {
-                          setP2Phase('speak');
-                          setP2SecondsLeft(activeTask.speaking_seconds || 120);
-                        }}
+                        onClick={() => sendP2({ type: 'SKIP_TO_SPEAK' })}
                         className="px-2.5 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-bold"
                       >
                         Nói luôn
@@ -497,11 +472,7 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
                     ) : null}
                     <button
                       type="button"
-                      onClick={() => {
-                        setP2Running(false);
-                        setP2Phase('idle');
-                        setP2SecondsLeft(activeTask.prep_seconds || 60);
-                      }}
+                      onClick={() => sendP2({ type: 'RESET' })}
                       className="p-1.5 rounded-lg bg-slate-800 text-slate-300 hover:text-white"
                       title="Đặt lại đồng hồ"
                     >
@@ -537,11 +508,7 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
                     <button
                       key={sec}
                       type="button"
-                      onClick={() => {
-                        setF432Running(false);
-                        setF432RoundIdx(idx);
-                        setF432SecondsLeft(sec);
-                      }}
+                      onClick={() => sendF432({ type: 'SELECT_ROUND', roundIdx: idx })}
                       className={`flex-1 py-1.5 rounded-xl text-xs font-bold border ${
                         f432RoundIdx === idx
                           ? 'bg-indigo-600 text-white border-indigo-600'
@@ -559,7 +526,7 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => setF432Running((r) => !r)}
+                      onClick={() => sendF432({ type: 'TOGGLE' })}
                       className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-amber-500 text-slate-950 text-xs font-bold hover:bg-amber-400"
                     >
                       {f432Running ? (
@@ -574,10 +541,7 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
                     </button>
                     <button
                       type="button"
-                      onClick={() => {
-                        setF432Running(false);
-                        setF432SecondsLeft(FLUENCY_432_ROUNDS[f432RoundIdx]);
-                      }}
+                      onClick={() => sendF432({ type: 'RESET_ROUND' })}
                       className="p-1.5 rounded-lg bg-slate-800 text-slate-300 hover:text-white"
                     >
                       <RotateCcw className="w-3.5 h-3.5" />

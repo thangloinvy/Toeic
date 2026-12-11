@@ -75,6 +75,7 @@ import {
 } from '../../utils/readingWpmHelper';
 import { resolveEffectiveSectionAudio } from '../../utils/readingAudioSegmenter';
 import { speakEnglishWord } from '../../utils/vocabStudy';
+import { resolveReadingSectionState } from '../../machines';
 import {
   extractSentenceContextAroundSelection,
   lookupEnglishWordDefinition,
@@ -1262,7 +1263,21 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
               Boolean(activeSection.content_markdown?.trim()) ||
               (activeSection.word_count ?? 0) > 0;
             const hasActivities = activeActivities.length > 0;
-            const isSplitLayout = hasStoryPanel && hasActivities;
+            const sectionState = resolveReadingSectionState({
+              hasStoryPanel,
+              hasActivities,
+              submissionStatus: activeSub?.status ?? null,
+              gradingStatus: activeSub?.grading_status ?? null,
+              isRetrying: Boolean(activeSectionId && retryingSections[activeSectionId]),
+              isRedoPendingByTeacher: isActiveRedoPending,
+              isRedoResubmitted: isActiveRedoResubmitted,
+              hasAnyRemediation: multiSelectRemediationInfo.hasAnyRemediation,
+              allRemediationCompleted: multiSelectRemediationInfo.allRemediationCompleted,
+              hasManualActivity: activeActivities.some((a) =>
+                isManualReadingGradingMode(a.grading_mode)
+              ),
+            });
+            const isSplitLayout = sectionState.isSplitLayout;
 
             const redoBannerNode =
               isSubmittedView && isActiveRedoPending ? (
