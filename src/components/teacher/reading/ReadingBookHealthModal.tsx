@@ -105,6 +105,7 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
   const [applying, setApplying] = useState(false);
   const [applyStepLabel, setApplyStepLabel] = useState<string | null>(null);
   const [reorderingRowId, setReorderingRowId] = useState<string | null>(null);
+  const [clearingSectionActsId, setClearingSectionActsId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) {
@@ -392,6 +393,40 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
     }
   };
 
+  const handleClearSectionActivities = async (
+    row: (typeof report.sectionAudits)[number]
+  ) => {
+    if (
+      row.safety.isRealStudentProtected ||
+      row.activitiesCount === 0 ||
+      clearingSectionActsId ||
+      applying
+    ) {
+      return;
+    }
+    const targetActs = activities.filter((a) => a.section_id === row.section.id);
+    if (targetActs.length === 0) return;
+
+    setClearingSectionActsId(row.section.id);
+    try {
+      for (const act of targetActs) {
+        await dataService.deleteReadingActivity(act.id);
+      }
+      await onApplied();
+      onNotify(
+        `Đã xóa ${targetActs.length} bài tập ở mục "${row.section.title}". Học sinh sẽ chỉ đọc nội dung thuần của mục này.`,
+        'success'
+      );
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : 'Không thể xóa bài tập của mục.',
+        'error'
+      );
+    } finally {
+      setClearingSectionActsId(null);
+    }
+  };
+
   const intentCounts = useMemo(() => {
     const counts: Record<SectionPedagogicalIntent, number> = {
       story_chapter: 0,
@@ -537,6 +572,17 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
             <p className="text-xs text-emerald-800">
               Không có mục Tác giả/NXB rác, không có bài tập giả, thứ tự mục lục và bìa sách đều hợp lệ.
             </p>
+            {!showAllSectionsTable && report.totalSections > 0 ? (
+              <button
+                type="button"
+                onClick={() => setShowAllSectionsTable(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-emerald-100/70 border border-emerald-300 text-[11px] font-bold text-emerald-900"
+              >
+                <span>
+                  Xem bảng chi tiết {report.totalSections} mục để tự chỉnh thứ tự hoặc xóa bài tập từng mục
+                </span>
+              </button>
+            ) : null}
           </div>
         ) : (
           <div className="space-y-3 max-h-[54vh] overflow-y-auto pr-1 clean-scroll">
@@ -611,7 +657,7 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
                   <span className="inline-flex items-center gap-1.5">
                     <Stethoscope className="w-4 h-4 text-amber-600" />
                     <span>
-                      2. Xóa bài tập giả trên mục Chỉ đọc (
+                      2. Xóa bài tập tự sinh / bài tập giả không phù hợp (
                       {report.bogusActivitiesToDelete.length})
                     </span>
                   </span>
@@ -756,7 +802,9 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
                       </span>
                     </div>
                     <div className="text-[11px] text-slate-600">
-                      Đưa <i>Before Reading / Think Ahead</i> lên trước Chapter 1, ghép/dời bài tập liên chương sát sau chương tương ứng, đưa <i>After Reading / Project / Glossary</i> về cuối. ({report.reorderPlan.movedTitles.length} mục đổi vị trí).
+                      {report.isBackLoadedBook
+                        ? `Đưa Before Reading / Think Ahead lên trước Chapter 1, ghép/dời bài tập liên chương sát sau chương tương ứng, đưa After Reading / Project / Glossary về cuối. (${report.reorderPlan.movedTitles.length} mục đổi vị trí).`
+                        : `Đưa mục Giới thiệu / The Characters / Introduction về đúng đầu sách (trước bài tập & Chapter 1), giữ nguyên trật tự các chương còn lại. (${report.reorderPlan.movedTitles.length} mục đổi vị trí).`}
                     </div>
                   </div>
                 </label>
@@ -925,6 +973,22 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
                   </div>
 
                   <div className="flex items-center gap-1.5 shrink-0">
+                    {row.activitiesCount > 0 && !row.safety.isRealStudentProtected ? (
+                      <button
+                        type="button"
+                        disabled={Boolean(clearingSectionActsId) || applying}
+                        onClick={() => void handleClearSectionActivities(row)}
+                        title="Xóa toàn bộ bài tập tự sinh ở mục này để học sinh chỉ đọc văn bản sạch"
+                        className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 text-[11px] font-bold text-rose-700 disabled:opacity-40"
+                      >
+                        {clearingSectionActsId === row.section.id ? (
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                        ) : (
+                          <Trash2 className="w-3 h-3" />
+                        )}
+                        <span>Xóa {row.activitiesCount} BT</span>
+                      </button>
+                    ) : null}
                     <div className="inline-flex items-center rounded-lg border border-slate-200 bg-white overflow-hidden">
                       <button
                         type="button"

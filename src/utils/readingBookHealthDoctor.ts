@@ -14,6 +14,7 @@ import {
   classifySectionPedagogicalIntent,
   extractReferencedChapterNumbers,
   isBookBackLoadedActivities,
+  isFrontIntroReferenceTitle,
   stripInlineExercisesFromStoryMarkdown,
 } from './readingZipSmartOrganizer';
 
@@ -122,6 +123,48 @@ function isDossierTitle(title: string): boolean {
   return /^(?:dossier|focus\s+on\s+(?!vocabulary\b|language\b))/i.test(
     title.trim()
   );
+}
+
+/**
+ * Phát hiện bài tập tự sinh / bài tập giả không hợp lệ trên từng mục để giáo viên dọn trong 1 chạm.
+ * (Ví dụ: bài tập dính vào mục Chỉ đọc như The Characters / Introduction / Book brief,
+ * bài tập bị parser cũ bóc nhầm từ thẻ ảnh minh họa hoặc ghép chữ "... Check" trên chương truyện mà không có đáp án).
+ */
+function detectBogusActivityReason(
+  act: ReadingActivityRecord,
+  resolvedIntent: SectionPedagogicalIntent,
+  aiReason?: string
+): string | null {
+  if (resolvedIntent === 'read_only_reference') {
+    return (
+      aiReason ||
+      'Mục Chỉ đọc (Book brief / Nhân vật / Introduction / Glossary) không cần bài tập'
+    );
+  }
+
+  const strippedInstruction = String(act.instruction ?? '')
+    .replace(/!\[[^\]]*\]\([^)]+\)/g, ' ')
+    .replace(/[^a-zA-Z0-9\u00C0-\u024F\u1E00-\u1EFF]/g, '')
+    .trim();
+
+  if (strippedInstruction.length < 8 && act.answer_key === null) {
+    return 'Bài tập lỗi tự sinh từ ảnh minh họa / thiếu câu hỏi';
+  }
+
+  const titleTrimmed = String(act.title ?? '').trim();
+  if (
+    resolvedIntent === 'story_chapter' &&
+    act.answer_key === null &&
+    /\bCheck$/i.test(titleTrimmed) &&
+    (act.activity_type === 'short_answer' ||
+      act.activity_type === 'writing_project' ||
+      act.activity_type === 'ordering' ||
+      act.activity_type === 'text_highlight')
+  ) {
+    return 'Bài tập tự sinh nhầm trên chương truyện / Dossier (chưa có đáp án)';
+  }
+
+  return null;
 }
 
 /**
@@ -296,17 +339,23 @@ export function auditReadingBookHealth(params: {
       continue;
     }
 
-    if (resolvedIntent === 'read_only_reference') {
-      for (const act of secActs) {
+    for (const act of secActs) {
+      const bogusReason = detectBogusActivityReason(
+        act,
+        resolvedIntent,
+        aiPick?.reason
+      );
+      if (bogusReason) {
         bogusActivitiesToDelete.push({
           section: sec,
           activity: act,
-          reason:
-            aiPick?.reason ||
-            'Mục Chỉ đọc (Book brief / Nhân vật / Glossary) không cần bài tập',
+          reason: bogusReason,
           safety,
         });
       }
+    }
+
+    if (resolvedIntent === 'read_only_reference') {
       continue;
     }
 
@@ -450,19 +499,59 @@ export function auditReadingBookHealth(params: {
   ];
 
   const currentOrderIds = bookSections.map((s) => s.id);
-  const recommendedOrderIds = isBackLoadedBook
-    ? recommendedList.map((s) => s.id)
-    : [...currentOrderIds];
-  const movedTitles: string[] = [];
-  if (isBackLoadedBook) {
-    recommendedList.forEach((sec, idx) => {
-      if (currentOrderIds[idx] !== sec.id) {
-        movedTitles.push(sec.title);
-      }
+  let finalRecommendedList: ReadingSectionRecord[] = isBackLoadedBook
+    ? recommendedList
+    : [...bookSections];
+
+  if (!isBackLoadedBook) {
+    const firstNonIntroIdx = bookSections.findIndex((sec) => {
+      const intent = intentBySecId.get(sec.id);
+      return intent === 'exercise_block' || intent === 'story_chapter';
     });
+    const hasMisplacedFrontIntro =
+      firstNonIntroIdx >= 0 &&
+      bookSections.some((sec, idx) => {
+        const intent = intentBySecId.get(sec.id);
+        return (
+          idx > firstNonIntroIdx &&
+          intent === 'read_only_reference' &&
+          isFrontIntroReferenceTitle(sec.title)
+        );
+      });
+
+    if (hasMisplacedFrontIntro) {
+      const leadingMeta: ReadingSectionRecord[] = [];
+      const hoistedIntros: ReadingSectionRecord[] = [];
+      const remaining: ReadingSectionRecord[] = [];
+      for (const sec of bookSections) {
+        const intent = intentBySecId.get(sec.id);
+        if (
+          intent === 'metadata_skip' &&
+          hoistedIntros.length === 0 &&
+          remaining.length === 0
+        ) {
+          leadingMeta.push(sec);
+        } else if (
+          intent === 'read_only_reference' &&
+          isFrontIntroReferenceTitle(sec.title)
+        ) {
+          hoistedIntros.push(sec);
+        } else {
+          remaining.push(sec);
+        }
+      }
+      finalRecommendedList = [...leadingMeta, ...hoistedIntros, ...remaining];
+    }
   }
+
+  const recommendedOrderIds = finalRecommendedList.map((s) => s.id);
+  const movedTitles: string[] = [];
+  finalRecommendedList.forEach((sec, idx) => {
+    if (currentOrderIds[idx] !== sec.id) {
+      movedTitles.push(sec.title);
+    }
+  });
   const reorderHasChanges =
-    isBackLoadedBook &&
     recommendedOrderIds.length === currentOrderIds.length &&
     recommendedOrderIds.some((id, idx) => id !== currentOrderIds[idx]);
 

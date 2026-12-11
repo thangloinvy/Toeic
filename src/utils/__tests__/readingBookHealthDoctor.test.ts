@@ -364,4 +364,69 @@ assert.equal(ch2Audit.resolvedIntent, 'metadata_skip');
 assert.equal(ch1Audit.source, 'ai');
 assert.equal(manualReport.metadataToDelete.some((m) => m.section.id === 'sec-ch2'), true);
 
+// 10. Interleaved Robin Hood book with misplaced The Characters & fabricated story/image junk exercises
+const rhBookId = 'book-rh-interleaved';
+const misplacedRobinSections: ReadingSectionRecord[] = [
+  { ...sections[6], book_id: rhBookId, id: 'rh-before', title: 'BEFORE YOU READ', category: 'pre_reading', sort_order: 1 },
+  { ...sections[2], book_id: rhBookId, id: 'rh-chars', title: 'The Characters', category: 'pre_reading', sort_order: 2, word_count: 28 },
+  { ...sections[2], book_id: rhBookId, id: 'rh-intro', title: 'Introduction', category: 'pre_reading', sort_order: 3, word_count: 240 },
+  { ...sections[4], book_id: rhBookId, id: 'rh-ch1', title: 'CHAPTER ONE: How Robin Became an Outlaw', category: 'chapter_check', sort_order: 4 },
+];
+const fabricatedRobinActs: ReadingActivityRecord[] = [
+  {
+    id: 'rh-act-vocab',
+    section_id: 'rh-before',
+    sort_order: 1,
+    title: '1 VOCABULARY',
+    instruction: 'Match the words with their meaning.',
+    activity_type: 'matching',
+    grading_mode: 'auto',
+    payload: {
+      left_items: [{ id: '1', text: 'outlaw' }],
+      right_items: [{ id: 'a', text: 'criminal' }],
+    },
+    answer_key: { '1': 'a' },
+  },
+  {
+    id: 'rh-act-img-junk',
+    section_id: 'rh-ch1',
+    sort_order: 1,
+    title: 'Think Ahead Check',
+    instruction: '![](images/img_025.webp)',
+    activity_type: 'short_answer',
+    grading_mode: 'teacher_review',
+    payload: { questions: [{ id: '1', prompt: '![](images/img_025.webp)' }] },
+    answer_key: null,
+  },
+  {
+    id: 'rh-act-fake-story-check',
+    section_id: 'rh-ch1',
+    sort_order: 2,
+    title: 'COMPREHENSION CHECK Check',
+    instruction: 'Prince John ruled England.',
+    activity_type: 'short_answer',
+    grading_mode: 'teacher_review',
+    payload: { questions: [{ id: '1', prompt: 'Prince John ruled England.' }] },
+    answer_key: null,
+  },
+];
+const robinHealthReport = auditReadingBookHealth({
+  book: { ...book, id: 'book-rh-interleaved', cover_url: 'https://cdn.example.com/rh.webp' },
+  sections: misplacedRobinSections,
+  activities: fabricatedRobinActs,
+  submissions: [],
+  students,
+});
+assert.equal(robinHealthReport.isBackLoadedBook, false);
+assert.equal(robinHealthReport.reorderPlan.hasChanges, true, 'Must hoist misplaced The Characters & Introduction before BEFORE YOU READ');
+assert.deepEqual(robinHealthReport.reorderPlan.recommendedOrderIds, [
+  'rh-chars',
+  'rh-intro',
+  'rh-before',
+  'rh-ch1',
+]);
+assert.equal(robinHealthReport.bogusActivitiesToDelete.some((b) => b.activity.id === 'rh-act-img-junk'), true);
+assert.equal(robinHealthReport.bogusActivitiesToDelete.some((b) => b.activity.id === 'rh-act-fake-story-check'), true);
+assert.equal(robinHealthReport.bogusActivitiesToDelete.some((b) => b.activity.id === 'rh-act-vocab'), false, 'Real keyed exercise on BEFORE YOU READ must NOT be flagged bogus');
+
 console.log('✓ readingBookHealthDoctor.test.ts: All safe book upgrade diagnostics & real-student protection tests passed!');

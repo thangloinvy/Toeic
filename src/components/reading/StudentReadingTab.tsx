@@ -300,13 +300,14 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
           const sortedDetailSecs = [...detail.sections].sort(
             (a, b) => a.sort_order - b.sort_order
           );
-          const matchedDeepSec = initialSectionId
-            ? sortedDetailSecs.find(
-                (s) =>
-                  s.id === initialSectionId ||
-                  s.title.toLowerCase() === initialSectionId.toLowerCase()
-              )
-            : undefined;
+          const matchedDeepSec =
+            initialSectionId && (!initialBookId || initialBookId === bookId)
+              ? sortedDetailSecs.find(
+                  (s) =>
+                    s.id === initialSectionId ||
+                    s.title.toLowerCase() === initialSectionId.toLowerCase()
+                )
+              : undefined;
           const firstUnlocked =
             sortedDetailSecs.find((s) => s.is_unlocked) ??
             sortedDetailSecs[0];
@@ -340,7 +341,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
         setLoadingDetail(false);
       }
     },
-    [pin, initialSectionId, onNotify]
+    [pin, initialBookId, initialSectionId, onNotify]
   );
 
   useEffect(() => {
@@ -972,7 +973,14 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
           {
             id: `book-${bookDetail.book.id}`,
             label: bookDetail.book.title,
-            onClick: activeSection ? () => setActiveSectionId(bookDetail.sections[0]?.id ?? null) : undefined,
+            onClick: activeSection
+              ? () => {
+                  const firstOrdered = [...bookDetail.sections].sort(
+                    (a, b) => a.sort_order - b.sort_order
+                  )[0];
+                  setActiveSectionId(firstOrdered?.id ?? null);
+                }
+              : undefined,
           },
           ...(activeSection
             ? [

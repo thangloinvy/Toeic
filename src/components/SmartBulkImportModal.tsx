@@ -210,6 +210,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
   const [skipMetadataSections, setSkipMetadataSections] = useState(true);
   const [autoReorderBackActivities, setAutoReorderBackActivities] = useState(true);
   const [trimExercisesFromStory, setTrimExercisesFromStory] = useState(true);
+  const [autoExtractActivities, setAutoExtractActivities] = useState(false);
   const [customSplitKeywordsText, setCustomSplitKeywordsText] = useState('');
   const [noStandardLandmarksFound, setNoStandardLandmarksFound] = useState(false);
   const [lastAnalyzedViaMinerU, setLastAnalyzedViaMinerU] = useState(false);
@@ -238,6 +239,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
     if (!open || domain !== 'reading') return;
     setParseError('');
     setReplaceConfirmed(false);
+    setAutoExtractActivities(false);
     const hasDefaultTarget = Boolean(
       defaultTargetBookId && existingBooks.some((b) => b.id === defaultTargetBookId)
     );
@@ -300,6 +302,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
     setParseError('');
     setSaving(false);
     setUploadProgressMsg(null);
+    setAutoExtractActivities(false);
     setDetectedAnswerKeyMd(null);
     setDetectedAnswerKeySource(null);
     setAnswerKeyAppliedSummary(null);
@@ -451,6 +454,8 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
       overrides?.autoReorderBackActivities ?? autoReorderBackActivities;
     const resolvedTrim =
       overrides?.trimExercisesFromStory ?? trimExercisesFromStory;
+    const resolvedAutoExtract =
+      overrides?.autoExtractActivities ?? autoExtractActivities;
     const resolvedKeywords =
       overrides?.customKeywords ??
       customSplitKeywordsText
@@ -465,6 +470,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
       autoMergeShortSections: resolvedAutoMerge,
       shortSectionWordThreshold: resolvedThreshold,
       groupFrontMatter: resolvedGroupFm,
+      autoExtractActivities: resolvedAutoExtract,
     });
     setNoStandardLandmarksFound(Boolean(minerURes.noStandardLandmarksFound));
 
@@ -552,6 +558,9 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
     }
     if (overrides?.trimExercisesFromStory !== undefined) {
       setTrimExercisesFromStory(overrides.trimExercisesFromStory);
+    }
+    if (overrides?.autoExtractActivities !== undefined) {
+      setAutoExtractActivities(overrides.autoExtractActivities);
     }
     if (rawKeywordsText !== undefined) {
       setCustomSplitKeywordsText(rawKeywordsText);
@@ -1709,6 +1718,33 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                       ? ` · ${readingTotals.totalWords.toLocaleString()} từ`
                       : ''}
                   </span>
+                  {readingTotals.activities > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setReadingDraft((prev) =>
+                          prev
+                            ? {
+                                ...prev,
+                                sections: prev.sections.map((s) => ({
+                                  ...s,
+                                  activities: [],
+                                  hasExercises: false,
+                                })),
+                              }
+                            : prev
+                        );
+                        setAiExtractNotice(
+                          'Đã xóa toàn bộ bài tập nháp — sách giữ nguyên nội dung đọc để giáo viên tự chọn/tạo bài tập.'
+                        );
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-rose-100 hover:bg-rose-200 border border-rose-300 text-rose-900 font-semibold transition-colors"
+                      title="Xóa nhanh mọi bài tập tự động tạo ra để chỉ giữ nội dung đọc sạch"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                      <span>Xóa tất cả bài tập nháp ({readingTotals.activities})</span>
+                    </button>
+                  ) : null}
                   {readingTotals.warningActs > 0 ? (
                     <button
                       type="button"
@@ -1907,6 +1943,22 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                         className="rounded border-slate-300 text-indigo-600"
                       />
                       <span>Cắt phần bài tập khỏi cột Truyện (chỉ giữ truyện &amp; tranh)</span>
+                    </label>
+                    <label
+                      className="inline-flex items-center gap-1.5 cursor-pointer font-semibold text-slate-600"
+                      title="Mặc định TẮT để hệ thống không tự ý sinh bài tập cho học sinh; chỉ bật nếu bạn muốn parser tự nhặt bài tập từ văn bản."
+                    >
+                      <input
+                        type="checkbox"
+                        checked={autoExtractActivities}
+                        onChange={(e) =>
+                          reparsePreviewWithOptions({
+                            autoExtractActivities: e.target.checked,
+                          })
+                        }
+                        className="rounded border-slate-300 text-indigo-600"
+                      />
+                      <span>Tự động trích xuất bài tập nháp từ file (Tắt mặc định)</span>
                     </label>
                   </div>
 

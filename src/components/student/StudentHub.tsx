@@ -1083,6 +1083,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
       }
       if (task.kind === 'reading') {
         setReadingFocusBookId(task.targetId ?? null);
+        setReadingFocusSectionId(null);
         setActiveTab('reading');
       }
     },
@@ -1528,6 +1529,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
             } else if (r.module_type === 'speaking') {
               setActiveTab('speaking');
             } else if (r.module_type === 'extensive_reading') {
+              setReadingFocusSectionId(null);
               setActiveTab('reading');
             } else if (r.module_type === 'speed_reading') {
               setActiveTab('speed-reading');
@@ -2715,6 +2717,9 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                     target === 'insights' ||
                     target === 'reading'
                   ) {
+                    if (target === 'reading') {
+                      setReadingFocusSectionId(null);
+                    }
                     setActiveTab(target);
                   }
                 }}
@@ -3264,7 +3269,12 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                     ? activeTab
                     : 'writing'
                 }
-                onChange={(sub) => setActiveTab(sub)}
+                onChange={(sub) => {
+                  if (sub === 'reading') {
+                    setReadingFocusSectionId(null);
+                  }
+                  setActiveTab(sub);
+                }}
               />
             </div>
 

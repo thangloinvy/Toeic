@@ -80,6 +80,30 @@ const PUBLISHER_OR_COPYRIGHT_CONTENT_RE =
 const AUTHOR_BIO_CONTENT_RE =
   /(?:\b(?:was|were)\s+born\s+in\s+\d{4}\b|\b(?:wrote|has\s+written|published)\s+(?:many|several|more than|over)?\s*(?:books|novels|stories)\b|\bis\s+the\s+author\s+of\b)/i;
 
+/**
+ * Nhận diện các mục Giới thiệu đầu sách / Nhân vật (KHÔNG bao gồm Glossary / Grammar)
+ * để đảm bảo chúng luôn đứng đầu mục lục học sinh trước các bài tập & chương truyện.
+ */
+export function isFrontIntroReferenceTitle(title: string): boolean {
+  const low = normalizeTitle(title).toLowerCase();
+  if (
+    /^(?:glossary|word\s*list|key\s+vocabulary|grammar(?:\s+and\s+structures)?|syllabus)\b/i.test(
+      low
+    )
+  ) {
+    return false;
+  }
+  return (
+    /^(?:book\s*brief|people\s+in\s+the\s+story|who'?s\s+who|(?:the\s+)?(?:main\s+)?characters|character\s+list|giới\s+thiệu\s+nhân\s+vật|introduction|about\s+the\s+story|map|timeline)\b/i.test(
+      low
+    ) ||
+    (/(?:book\s*brief|people\s+in\s+the\s+story|(?:the\s+)?(?:main\s+)?characters|giới\s+thiệu\s+nhân\s+vật)\s*$/i.test(
+      low
+    ) &&
+      low.length <= 90)
+  );
+}
+
 export function classifySectionPedagogicalIntent(
   sec: Pick<
     ParsedReadingSectionDraft,
@@ -152,7 +176,7 @@ export function classifySectionPedagogicalIntent(
 
   if (
     sec.sectionRole === 'activity' ||
-    /^(?:before\s+(?:you\s+)?read(?:ing)?|think\s+ahead|beyond\s+the\s+story|pre-?reading|while[\s-]+reading|after[\s-]+reading|activities|exercises?|chapter\s*\d*\s*check|test(?:\s+yourself)?|exit\s+test|final\s+test|review\s+test|projects?|discussion|focus\s+on\s+(?:vocabulary|language)|comprehension|quiz)\b/i.test(
+    /^(?:before\s+(?:you\s+)?read(?:ing)?|think\s+ahead|beyond\s+the\s+story|pre-?reading|while[\s-]+reading|after[\s-]+reading|activities|exercises?|chapter\s*\d*\s*check|understanding\s+the\s+text|test(?:\s+yourself)?|exit\s+test|final\s+test|review\s+test|projects?|discussion|focus\s+on\s+(?:vocabulary|language)|comprehension|quiz)\b/i.test(
       low
     ) ||
     /\b(?:chapter|part|unit)\s+\d+\s*(?:check|activities|exercises|quiz)\b/i.test(
@@ -591,6 +615,56 @@ export function organizeReadingBookSectionsSmart(
       ...projectBucket,
       ...glossaryBucket,
     ];
+  } else {
+    // Ngay cả khi sách xếp xen kẽ (không dồn cuối sách), nếu mục Nhân vật / Introduction / Book brief
+    // bị đẩy nằm sau bài tập hoặc Chapter 1, nhẹ nhàng đưa các mục đầu sách này lên trước tiên
+    // và giữ nguyên 100% trật tự tương đối của các chương & bài tập còn lại.
+    const firstNonIntroContentIdx = finalList.findIndex(
+      (s) =>
+        !s.excludedFromImport &&
+        (s.sectionIntent === 'exercise_block' || s.sectionIntent === 'story_chapter')
+    );
+    const hasMisplacedFrontIntro =
+      firstNonIntroContentIdx >= 0 &&
+      finalList.some(
+        (s, idx) =>
+          idx > firstNonIntroContentIdx &&
+          !s.excludedFromImport &&
+          s.sectionIntent === 'read_only_reference' &&
+          isFrontIntroReferenceTitle(s.title)
+      );
+
+    if (hasMisplacedFrontIntro) {
+      const leadingMeta: ParsedReadingSectionDraft[] = [];
+      const hoistedIntros: ParsedReadingSectionDraft[] = [];
+      const remaining: ParsedReadingSectionDraft[] = [];
+
+      for (let i = 0; i < finalList.length; i += 1) {
+        const sec = finalList[i];
+        if (
+          sec.sectionIntent === 'metadata_skip' &&
+          hoistedIntros.length === 0 &&
+          remaining.length === 0
+        ) {
+          leadingMeta.push(sec);
+        } else if (
+          !sec.excludedFromImport &&
+          sec.sectionIntent === 'read_only_reference' &&
+          isFrontIntroReferenceTitle(sec.title)
+        ) {
+          if (i > firstNonIntroContentIdx) {
+            sec.reorderedNote =
+              '🔀 Đã đưa mục Giới thiệu / Nhân vật lên đúng đầu sách';
+            reorderedOrPairedCount += 1;
+          }
+          hoistedIntros.push(sec);
+        } else {
+          remaining.push(sec);
+        }
+      }
+
+      finalList = [...leadingMeta, ...hoistedIntros, ...remaining];
+    }
   }
 
   let trimmedStoryCount = 0;

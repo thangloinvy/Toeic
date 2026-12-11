@@ -6,6 +6,7 @@ import {
   mergeSelectedReadingSections,
   parseMinerUMarkdownToChapters,
 } from '../readingMinerUImporter';
+import { organizeReadingBookSectionsSmart } from '../readingZipSmartOrganizer';
 
 function testTwoPassParserAgainstNoisyMinerUBook(): void {
   const noisyMinerUMd = `# ROBINHOOD
@@ -265,7 +266,98 @@ function testBulkMergeSelectedSections(): void {
   );
 }
 
+function testRobinHoodFrontIntroPreservedAndZeroAutoActivities(): void {
+  const robinCidebMd = `# Robin Hood
+
+## SYSTEM REQUIREMENTS for CD-ROM
+Some system requirements text for PC and Mac installation instructions and audio track guide.
+
+## Contents
+- 6 The Characters
+- 8 Introduction
+- 10 CHAPTER ONE
+
+## The Characters
+First row from left: Little John, Marian, Robin Hood, Friar Tuck. Second row: Sheriff of Nottingham, King John.
+
+![The Characters](images/img_006.webp)
+
+## Introduction
+
+## What is a legend?
+A legend is a very old and popular story that may be true and mix historical facts with popular fantasy across the centuries.
+
+## Who was Robin Hood?
+Everyone has heard of the outlaw Robin Hood who lived in Sherwood Forest near Nottingham in the late 12th century.
+
+## Robin Hood Country
+The adventures of Robin Hood and his outlaws took place in central England, in Sherwood Forest and Nottingham.
+
+![Robin Hood Country](images/img_008.webp)
+
+## LISTENING
+You are going to take a tour of Robin Hood Country with a tour guide.
+
+# Medieval Times in England
+After the Battle of Hastings in 1066, the Normans conquered and controlled England under William I and the feudal system across shires and counties.
+
+## BEFORE YOU READ
+## 1 VOCABULARY
+Match the words with their meaning.
+1 outlaw
+2 earl
+
+# CHAPTER ONE: How Robin Became an Outlaw
+Robin Hood looked around Sherwood Forest and asked many questions. Can the young archer match his skill with the Sheriff's men in a dangerous forest adventure with loyal outlaws?
+`;
+
+  const parsed = parseMinerUMarkdownToChapters(robinCidebMd);
+  assert.equal(
+    parsed.chapters.every((c) => c.activities.length === 0),
+    true,
+    'MinerU parser MUST NEVER auto-invent exercises by default (including sections containing words like "match" or "questions")'
+  );
+  assert.equal(
+    parsed.chapters.some((c) => c.title === 'The Characters' && c.sectionRole === 'intro'),
+    true,
+    'The Characters must be preserved as a standalone intro section, NOT swallowed into front_matter'
+  );
+
+  const organized = organizeReadingBookSectionsSmart(
+    parsed.chapters.map((c) => ({
+      tempId: c.tempId,
+      category: c.category,
+      sectionRole: c.sectionRole,
+      title: c.title,
+      sort_order: c.sort_order,
+      is_unlocked: true,
+      content_markdown: c.content_markdown,
+      originalContentMarkdown: c.content_markdown,
+      word_count: c.word_count,
+      activities: c.activities,
+    })),
+    {
+      skipMetadata: true,
+      autoReorderBackActivities: true,
+      trimExercisesFromStory: true,
+    }
+  );
+
+  const activeSections = organized.sections.filter((s) => !s.excludedFromImport);
+  const activeTitles = activeSections.map((s) => s.title);
+  assert.equal(activeTitles[0], 'The Characters', 'First visible section MUST be The Characters');
+  assert.equal(activeTitles[1], 'Introduction', 'Second visible section MUST be Introduction');
+  assert.ok(activeTitles.indexOf('Robin Hood Country') < activeTitles.indexOf('BEFORE YOU READ'));
+  assert.ok(activeTitles.indexOf('Medieval Times in England') < activeTitles.indexOf('BEFORE YOU READ'));
+  assert.equal(
+    activeSections.every((s) => s.activities.length === 0),
+    true,
+    'Zero unrequested exercises after Smart Organize'
+  );
+}
+
 testTwoPassParserAgainstNoisyMinerUBook();
 testSuppressTinyCoverStubAndFallbackModes();
 testBulkMergeSelectedSections();
+testRobinHoodFrontIntroPreservedAndZeroAutoActivities();
 console.log('✅ All Two-Pass MinerU Smart Split & Real Fixture tests passed!');
