@@ -1322,6 +1322,7 @@ export const ReadingChapterStoryPanel: React.FC<
                     const charBlocks = parseReadingStoryBlocks(
                       charSec.content_markdown ?? ''
                     );
+                    const charFootnoteMaps = buildParagraphFootnoteMaps(charBlocks);
                     return (
                       <div
                         key={charSec.id}
@@ -1331,6 +1332,7 @@ export const ReadingChapterStoryPanel: React.FC<
                           {charSec.title}
                         </h4>
                         {charBlocks.map((cb, cbIdx) => {
+                          const charFnMap = charFootnoteMaps[cbIdx] ?? new Map();
                           if (cb.kind === 'image') {
                             return (
                               <img
@@ -1383,13 +1385,31 @@ export const ReadingChapterStoryPanel: React.FC<
                               </div>
                             );
                           }
-                          if (cb.kind === 'paragraph' || cb.kind === 'heading') {
+                          if (cb.kind === 'heading') {
+                            return (
+                              <h5
+                                key={cbIdx}
+                                className="text-sm font-bold text-slate-900 leading-snug break-words"
+                              >
+                                {renderRichTokens(
+                                  cb.text,
+                                  `char-h-${charSec.id}-${cbIdx}`,
+                                  charFnMap
+                                )}
+                              </h5>
+                            );
+                          }
+                          if (cb.kind === 'paragraph') {
                             return (
                               <p
                                 key={cbIdx}
                                 className="text-sm text-slate-700 leading-relaxed break-words [overflow-wrap:anywhere]"
                               >
-                                {stripRawMarkupForContext(cb.text)}
+                                {renderRichTokens(
+                                  cb.text,
+                                  `char-p-${charSec.id}-${cbIdx}`,
+                                  charFnMap
+                                )}
                               </p>
                             );
                           }

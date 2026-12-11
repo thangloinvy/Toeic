@@ -228,4 +228,30 @@ assert.equal(
   true
 );
 
+// 8. Single newlines & Markdown backslash line breaks MUST render as { kind: 'br' } (e.g. The Characters rows)
+const charactersSplitSample = `First row from left : Little John, Marian, Robin Hood, Friar Tuck, Alan a' Dale
+Second row from left: Sheriff of Nottingham, King John, Lord Fitzwater. Above: King Richard`;
+const charBlocks = parseReadingStoryBlocks(charactersSplitSample);
+assert.equal(charBlocks.length, 1);
+assert.equal(charBlocks[0].kind, 'paragraph');
+if (charBlocks[0].kind === 'paragraph') {
+  const tokens = parseStoryInlineTokens(charBlocks[0].text);
+  assert.equal(
+    tokens.some((t) => t.kind === 'br'),
+    true,
+    'Single newline inside edited Markdown paragraph MUST emit { kind: "br" }'
+  );
+  assert.deepEqual(tokens, [
+    {
+      kind: 'text',
+      text: "First row from left : Little John, Marian, Robin Hood, Friar Tuck, Alan a' Dale",
+    },
+    { kind: 'br' },
+    {
+      kind: 'text',
+      text: 'Second row from left: Sheriff of Nottingham, King John, Lord Fitzwater. Above: King Richard',
+    },
+  ]);
+}
+
 console.log('✓ readingStoryParser.test.ts: All DocVortex footnote, glossary popover, superscript, callout & image tests passed!');

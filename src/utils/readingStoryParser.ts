@@ -129,7 +129,13 @@ export function sanitizeMinerUOcrLatex(raw: string): string {
     run.replace(/\./g, ' ')
   );
 
-  return text.replace(/\s+/g, ' ').trim();
+  // Giữ nguyên ký tự xuống dòng (\n) để giáo viên tách dòng trực tiếp trong Markdown
+  return text
+    .replace(/\r\n/g, '\n')
+    .replace(/\\\n/g, '\n')
+    .replace(/[ \t\f\v]+/g, ' ')
+    .replace(/ *\n */g, '\n')
+    .trim();
 }
 
 function parseTableCellsRow(line: string): string[] {
@@ -247,11 +253,12 @@ export function parseReadingStoryBlocks(markdown: string): StoryBlock[] {
   let paraLines: string[] = [];
 
   const flushParagraph = () => {
-    const joined = sanitizeMinerUOcrLatex(
-      paraLines.join(' ').replace(/\s+/g, ' ').trim()
+    const cleanedLines = paraLines.map((l, idx) =>
+      idx < paraLines.length - 1 ? l.replace(/\\+$/, '').trimEnd() : l
     );
+    const joined = sanitizeMinerUOcrLatex(cleanedLines.join('\n'));
     if (joined) {
-      const flatTable = tryParseFlattenedPipeTable(joined);
+      const flatTable = tryParseFlattenedPipeTable(joined.replace(/\n+/g, ' '));
       if (flatTable) {
         blocks.push({ kind: 'table', ...flatTable });
         paraLines = [];
@@ -357,7 +364,7 @@ export function parseReadingStoryBlocks(markdown: string): StoryBlock[] {
 }
 
 const INLINE_TOKEN_RE =
-  /(<br\s*\/?>|<sup\b[^>]*>[\s\S]*?<\/sup>|<sub\b[^>]*>[\s\S]*?<\/sub>|<u\b[^>]*>[\s\S]*?<\/u>|<(?:strong|b)\b[^>]*>[\s\S]*?<\/(?:strong|b)>|<(?:em|i)\b[^>]*>[\s\S]*?<\/(?:em|i)>|\*\*[^*]+\*\*|\*[^*]+\*)/gi;
+  /(<br\s*\/?>|\r?\n|<sup\b[^>]*>[\s\S]*?<\/sup>|<sub\b[^>]*>[\s\S]*?<\/sub>|<u\b[^>]*>[\s\S]*?<\/u>|<(?:strong|b)\b[^>]*>[\s\S]*?<\/(?:strong|b)>|<(?:em|i)\b[^>]*>[\s\S]*?<\/(?:em|i)>|\*\*[^*\n]+\*\*|\*[^*\n]+\*)/gi;
 
 export function parseStoryInlineTokens(rawText: string): StoryInlineToken[] {
   const input = String(rawText ?? '');
@@ -382,7 +389,7 @@ export function parseStoryInlineTokens(rawText: string): StoryInlineToken[] {
     }
 
     const tok = match[0];
-    if (/^<br\s*\/?>$/i.test(tok)) {
+    if (/^(?:<br\s*\/?>|\r?\n)$/i.test(tok)) {
       tokens.push({ kind: 'br' });
     } else if (/^<sup\b/i.test(tok)) {
       const inner = stripAllHtmlTags(tok.replace(/^<sup\b[^>]*>|<\/sup>$/gi, ''));

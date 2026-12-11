@@ -477,6 +477,9 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
       is_unlocked: sec.is_unlocked,
       content_markdown: nextMarkdown,
       word_count: countMarkdownWords(nextMarkdown),
+      audio_url: sec.audio_url ?? null,
+      audio_start_sec: sec.audio_start_sec ?? null,
+      audio_end_sec: sec.audio_end_sec ?? null,
     });
     pendingSelectSecIdRef.current = saved.id;
     await onReloadWorkspace();
@@ -869,6 +872,15 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
         title: newSecTitle.trim(),
         sort_order: nextSort,
         is_unlocked: editingSectionTarget ? editingSectionTarget.is_unlocked : true,
+        ...(editingSectionTarget
+          ? {
+              content_markdown: editingSectionTarget.content_markdown ?? null,
+              word_count: editingSectionTarget.word_count ?? 0,
+              audio_url: editingSectionTarget.audio_url ?? null,
+              audio_start_sec: editingSectionTarget.audio_start_sec ?? null,
+              audio_end_sec: editingSectionTarget.audio_end_sec ?? null,
+            }
+          : {}),
       });
       await onReloadWorkspace();
       pendingSelectSecIdRef.current = saved.id;
@@ -2161,6 +2173,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                                         <span className="text-[11px] text-slate-500">
                                           Ước tính sau sửa:{' '}
                                           <b>{countMarkdownWords(storyMdDraft)} từ</b>
+                                          {' · '}Nhấn Enter 1 lần để xuống dòng ngay, Enter 2 lần để tách đoạn.
                                         </span>
                                         <div className="flex items-center gap-2">
                                           <button
