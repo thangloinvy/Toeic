@@ -950,6 +950,9 @@ async function buildMatchReadingAudioPrompts(
       sortOrder: Math.max(0, Math.round(Number(obj.sortOrder ?? 0) || 0)),
       isStoryChapter: Boolean(obj.isStoryChapter),
       excerpt: stripBase64ForPrompt(String(obj.excerpt ?? '')).slice(0, 260),
+      alreadyMatchedAudioName: obj.alreadyMatchedAudioName
+        ? String(obj.alreadyMatchedAudioName).slice(0, 140)
+        : undefined,
     };
   });
 
@@ -961,8 +964,15 @@ async function buildMatchReadingAudioPrompts(
       sectionId: String(obj.sectionId ?? ''),
       title: String(obj.title ?? '').slice(0, 120),
       instruction: String(obj.instruction ?? '').slice(0, 200),
+      alreadyMatchedAudioName: obj.alreadyMatchedAudioName
+        ? String(obj.alreadyMatchedAudioName).slice(0, 140)
+        : undefined,
     };
   });
+
+  const manualAnchorsSummary = Array.isArray(payload.manualAnchorsSummary)
+    ? payload.manualAnchorsSummary.slice(0, 20).map((s) => String(s).slice(0, 180))
+    : [];
 
   const rawTracks = Array.isArray(payload.tracks) ? payload.tracks.slice(0, 8) : [];
   const trackEntries = rawTracks.map((item, idx) => {
@@ -997,7 +1007,9 @@ Nhiệm vụ: Nghe 10 giây đầu tiên của từng file MP3 đính kèm (kế
 QUY TẮC SUY LUẬN BẮT BUỘC:
 1. Nghe lời đọc ~10 giây đầu của từng track và tóm tắt nguyên văn những chữ nghe được vào "transcriptSnippet" (tiếng Anh ngắn 1 câu, nếu không tải được audio ghi "").
 2. So khớp lời đọc / tên file với danh sách "sections" (dựa vào tiêu đề chương & "excerpt" đoạn mở đầu) và "activities" (nếu lời đọc là đề bài tập Listening / Comprehension / Look at the picture / Tour guide...).
-3. Quy tắc ĐẶC BIỆT về số lượng file audio (${totalTrackCount}) vs số chương truyện chính (${storyChapterCount}):
+3. Quy tắc ĐẶC BIỆT về số lượng file audio (${totalTrackCount}) vs số chương truyện chính (${storyChapterCount}) & MỎ NEO THỦ CÔNG:
+   - Nếu mục nào đã có trường "alreadyMatchedAudioName" (do giáo viên gắn thủ công trước): TUYỆT ĐỐI KHÔNG gán track vào mục đã có audio đó; hãy dùng tên file/thứ tự của các mỏ neo này (như phần mở đầu, quy ước đánh số track) để suy đoán chính xác các mục CÒN TRỐNG!
+   - Nếu repo chứa nhiều quyển sách, chỉ chọn những track thực sự thuộc sách "${bookTitle}" (trùng ngữ cảnh / câu chuyện / giọng đọc mở đầu), bỏ qua track của sách khác ("unmatched").
    - Nếu audio nhiều hơn số chương truyện (đặc biệt N+1 hoặc track 1 là lời giới thiệu tên sách / tác giả / nhà xuất bản / "This is the story of..." / "Book brief"): đánh dấu track mở đầu này là "intro_skip" (nếu skipExtraIntroFile=${skipExtraIntroFile} hoặc không phải Chapter 1) để không gắn lệch toàn bộ Chapter 1..N sang Chapter 2..N+1!
    - Nếu nghe thấy "Chapter One / Chapter 1..." hoặc lời dẫn trùng khớp với văn bản Chapter N -> gán "targetType": "section" và "targetId" = ID của đúng Chapter N đó.
    - Nếu nghe thấy bài tập nghe -> gán "targetType": "activity" và "targetId" = ID bài tập nghe khớp nhất.
@@ -1022,6 +1034,8 @@ Trả về DUY NHẤT 1 JSON object:
     totalTrackCount,
     storyChapterCount,
     skipExtraIntroFile,
+    manualAnchorsSummary:
+      manualAnchorsSummary.length > 0 ? manualAnchorsSummary : undefined,
     sections: compactSections,
     activities: compactActivities,
     tracks: trackEntries.map((t, i) => ({

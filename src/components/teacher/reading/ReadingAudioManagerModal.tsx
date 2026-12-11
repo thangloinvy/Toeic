@@ -26,9 +26,9 @@ import { dataService } from '../../../services/dataService';
 import { aiCoachService } from '../../../services/modules/aiCoachService';
 import {
   assertNoBase64MediaUrl,
-  fetchGitHubReleaseAudioAssets,
+  fetchGitHubRepoAndReleaseAudioPool,
   resolveAudioUrl,
-  type GitHubReleaseAsset,
+  type GitHubAudioPoolItem,
 } from '../../../services/audioUrlService';
 import type {
   ReadingActivityRecord,
@@ -47,6 +47,7 @@ import {
   isListeningReadingActivity,
   parseAudioTimestamp,
   parsePastedChapterTimestamps,
+  scopeAudioCandidatesForBook,
   snapSegmentsToNearestSilence,
   updateSegmentBoundaryWithCascade,
 } from '../../../utils/readingAudioSegmenter';
@@ -170,9 +171,13 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
   const [bulkUrlsPasteText, setBulkUrlsPasteText] = useState('');
   const [matchSummaryNote, setMatchSummaryNote] = useState<string | null>(null);
 
-  // GitHub Release quick picker
+  // GitHub Repo / Release quick picker (supports multi-book repos with folders & multiple releases)
   const [releaseInput, setReleaseInput] = useState('');
-  const [releaseAssets, setReleaseAssets] = useState<GitHubReleaseAsset[]>([]);
+  const [releaseAssets, setReleaseAssets] = useState<GitHubAudioPoolItem[]>([]);
+  const [repoGroups, setRepoGroups] = useState<
+    Array<{ label: string; count: number; sourceKind: 'repo_tree' | 'release' }>
+  >([]);
+  const [selectedRepoGroupFilter, setSelectedRepoGroupFilter] = useState<string>('all');
   const [loadingRelease, setLoadingRelease] = useState(false);
 
   // Split & Save states
@@ -299,6 +304,9 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
     setBulkUrlsPasteText('');
     setMatchSummaryNote(null);
     setAnalysisNote(null);
+    setRepoGroups([]);
+    setSelectedRepoGroupFilter('all');
+    setReleaseAssets([]);
     setStudioPlaying(false);
     setStudioCurrentSec(0);
     setStudioDurationSec(maxEnd > 0 ? maxEnd : 0);
@@ -347,30 +355,74 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
 
   const handleLoadReleaseAssets = async () => {
     if (!releaseInput.trim()) {
-      onNotify('info', 'Hãy dán link GitHub Release (hoặc owner/repo).');
+      onNotify(
+        'info',
+        'Hãy dán link GitHub Repo hoặc GitHub Release (VD: https://github.com/owner/repo).'
+      );
       return;
     }
     setLoadingRelease(true);
     try {
-      const summary = await fetchGitHubReleaseAudioAssets(releaseInput.trim());
-      setReleaseAssets(summary.assets);
-      if (summary.assets.length > 0) {
-        setAudioPool(
-          summary.assets.map((a) => ({
-            name: a.name,
-            url: a.downloadUrl,
-          }))
-        );
+      const poolRes = await fetchGitHubRepoAndReleaseAudioPool(releaseInput.trim());
+      setReleaseAssets(poolRes.items);
+      setRepoGroups(poolRes.groups);
+
+      const candidates: AudioUrlCandidate[] = poolRes.items.map((a) => ({
+        name: a.name,
+        url: a.downloadUrl,
+        groupLabel: a.groupLabel,
+        repoPath: a.repoPath,
+      }));
+
+      // Auto-detect which folder/release inside multi-book repo belongs to THIS book (via manual anchors or book title)
+      const anchoredUrls = [
+        ...Object.values(perSectionUrls).map((u) => u.trim()).filter(Boolean),
+        ...Object.values(perActivityUrls).map((u) => u.trim()).filter(Boolean),
+      ];
+      const scoped = scopeAudioCandidatesForBook(candidates, {
+        bookTitle: book.title,
+        anchoredUrls,
+      });
+
+      const autoPickedGroup =
+        poolRes.groups.length > 1 && scoped.wasFiltered && scoped.scopedGroupLabel
+          ? poolRes.groups.find((g) => scoped.scopedGroupLabel?.includes(g.label))?.label ??
+            'all'
+          : 'all';
+      setSelectedRepoGroupFilter(autoPickedGroup);
+
+      if (candidates.length > 0) {
+        setAudioPool((prev) => {
+          const seen = new Set(candidates.map((c) => c.url.trim()));
+          const keepExisting = prev.filter((p) => !seen.has(p.url.trim()));
+          return [...candidates, ...keepExisting];
+        });
+        setAudioPoolOpen(true);
+        if (poolRes.items.length > 1 && tab === 'book' && !bookAudioUrl.trim()) {
+          setTab('per_section');
+        }
       }
-      if (summary.assets.length === 0) {
-        onNotify('info', 'Release này chưa có file audio (.mp3/.m4a/.ogg/.wav).');
+
+      if (poolRes.items.length === 0) {
+        onNotify('info', 'Repo / Release này chưa có file audio (.mp3/.m4a/.ogg/.wav).');
       } else {
-        onNotify('success', `Tìm thấy ${summary.assets.length} file audio từ Release.`);
+        const groupNote =
+          poolRes.groups.length > 1
+            ? ` (gồm ${poolRes.groups.length} thư mục/bộ sách${
+                scoped.wasFiltered && scoped.scopedGroupLabel
+                  ? ` · tự nhận diện "${scoped.scopedGroupLabel}": ${scoped.scopedCandidates.length} file`
+                  : ''
+              })`
+            : '';
+        onNotify(
+          'success',
+          `Đã trích xuất ${poolRes.items.length} file audio từ GitHub${groupNote}.`
+        );
       }
     } catch (err) {
       onNotify(
         'error',
-        err instanceof Error ? err.message : 'Không đọc được GitHub Release.'
+        err instanceof Error ? err.message : 'Không đọc được GitHub Repo / Release.'
       );
     } finally {
       setLoadingRelease(false);
@@ -610,6 +662,21 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
     setStudioCurrentSec(target);
   };
 
+  const filteredReleaseAssets = useMemo(
+    () =>
+      selectedRepoGroupFilter === 'all'
+        ? releaseAssets
+        : releaseAssets.filter((a) => a.groupLabel === selectedRepoGroupFilter),
+    [releaseAssets, selectedRepoGroupFilter]
+  );
+
+  const manualAnchorCount = useMemo(
+    () =>
+      Object.values(perSectionUrls).filter((u) => Boolean(u?.trim())).length +
+      Object.values(perActivityUrls).filter((u) => Boolean(u?.trim())).length,
+    [perSectionUrls, perActivityUrls]
+  );
+
   const normalizePoolCandidateName = (cand: AudioUrlCandidate): AudioUrlCandidate => {
     if (cand.name.trim()) return cand;
     try {
@@ -619,12 +686,16 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
         name: decodeURIComponent(seg),
         url: cand.url,
         spokenTranscript: cand.spokenTranscript,
+        groupLabel: cand.groupLabel,
+        repoPath: cand.repoPath,
       };
     } catch {
       return {
         name: cand.url,
         url: cand.url,
         spokenTranscript: cand.spokenTranscript,
+        groupLabel: cand.groupLabel,
+        repoPath: cand.repoPath,
       };
     }
   };
@@ -656,43 +727,66 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
       sortedSections,
       normalizedCandidates,
       activities,
-      { skipExtraLeadingIntroFile: skipExtraIntroFile }
+      {
+        skipExtraLeadingIntroFile: skipExtraIntroFile,
+        bookTitle: book.title,
+        existingSectionUrls: perSectionUrls,
+        existingActivityUrls: perActivityUrls,
+      }
     );
     setSkippedIntroBanner(result.skippedIntroCandidate ?? null);
 
+    const anchorsKept = result.preservedAnchorsCount ?? 0;
+    const scopeNote = result.scopedGroupLabel
+      ? ` • Bộ lọc sách: "${result.scopedGroupLabel}" (${result.scopedCandidateCount ?? normalizedCandidates.length} file)`
+      : '';
+
     if (result.matchedCount === 0) {
-      onNotify(
-        'info',
-        `Đã nạp ${normalizedCandidates.length} file vào kho. Vì có ${normalizedCandidates.length} track cho ${storyChapterCount} chương truyện và tên file chưa rõ, hãy bấm "Nghe 10s đầu AI & Tự gắn" hoặc chọn thủ công bên dưới.`
-      );
-      setMatchSummaryNote(
-        `Đã nạp ${normalizedCandidates.length} file vào kho (${result.unmatchedCandidates.length} file chờ AI nghe 10s đầu hoặc gắn thủ công bên dưới).`
-      );
+      const emptyMsg =
+        anchorsKept > 0
+          ? `Đã giữ nguyên ${anchorsKept} link gắn thủ công${scopeNote}. Chưa khớp thêm được mục trống mới bằng quy tắc tên file — hãy thử "Nghe 10s đầu AI & Tự gắn" hoặc chọn thêm từ kho bên dưới.`
+          : `Đã nạp ${normalizedCandidates.length} file vào kho${scopeNote}. Vì tên file chưa khớp rõ ràng, hãy gắn thử 1–2 link thủ công làm mỏ neo hoặc bấm "Nghe 10s đầu AI & Tự gắn".`;
+      onNotify('info', emptyMsg);
+      setMatchSummaryNote(emptyMsg);
       return;
     }
 
-    setPerSectionUrls((prev) => ({
-      ...prev,
-      ...result.urlBySectionId,
-    }));
-    setPerActivityUrls((prev) => ({
-      ...prev,
-      ...result.urlByActivityId,
-    }));
+    // Only fill empty slots; NEVER overwrite teacher's pre-filled manual links!
+    setPerSectionUrls((prev) => {
+      const merged = { ...prev };
+      for (const [secId, url] of Object.entries(result.urlBySectionId)) {
+        if (!merged[secId]?.trim()) {
+          merged[secId] = url;
+        }
+      }
+      return merged;
+    });
+    setPerActivityUrls((prev) => {
+      const merged = { ...prev };
+      for (const [actId, url] of Object.entries(result.urlByActivityId)) {
+        if (!merged[actId]?.trim()) {
+          merged[actId] = url;
+        }
+      }
+      return merged;
+    });
+
     const secCount = result.matchedDetails.length;
     const actCount = result.matchedActivityDetails.length;
     const parts: string[] = [];
-    if (secCount > 0) parts.push(`${secCount} chương/mục`);
+    if (secCount > 0) parts.push(`${secCount} chương/mục còn trống`);
     if (actCount > 0) parts.push(`${actCount} bài tập nghe`);
     const strategySuffix =
-      result.countStrategyUsed === 'intro_skip_plus_one'
-        ? ' (Phát hiện dư 1 file mở đầu → Đã bỏ qua File 1 và khớp nối tiếp)'
-        : result.countStrategyUsed === 'exact_story_count'
-          ? ' (Số file = Số chương → Đã khớp 1–1 theo thứ tự)'
-          : '';
-    const note = `Đã tự động khớp ${parts.join(' và ')}${strategySuffix}${
+      result.countStrategyUsed === 'anchor_guided_sequence'
+        ? ' (Suy từ mỏ neo gắn thủ công)'
+        : result.countStrategyUsed === 'intro_skip_plus_one'
+          ? ' (Dư 1 file mở đầu → Bỏ qua File 1)'
+          : result.countStrategyUsed === 'exact_story_count'
+            ? ' (Số file = Số chương → Khớp 1–1)'
+            : '';
+    const note = `${anchorsKept > 0 ? `🔒 Giữ nguyên ${anchorsKept} link thủ công · ` : ''}Tự gắn ${parts.join(' và ')}${strategySuffix}${scopeNote}${
       result.unmatchedCandidates.length > 0
-        ? ` — ${result.unmatchedCandidates.length} file còn lại vẫn giữ trong kho bên dưới.`
+        ? ` — ${result.unmatchedCandidates.length} file khác giữ trong kho.`
         : '.'
     }`;
     setMatchSummaryNote(note);
@@ -708,13 +802,61 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
         a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' })
       );
     if (sourceList.length === 0) {
-      onNotify('info', 'Chưa có file MP3 nào. Hãy dán link MP3 hoặc lấy từ GitHub Release trước.');
+      onNotify('info', 'Chưa có file MP3 nào. Hãy dán link MP3 hoặc lấy từ GitHub Repo trước.');
       return;
     }
 
     setAudioPool(sourceList);
     setAudioPoolOpen(true);
-    setAiListeningProgress(`Đang chuẩn bị nghe 10 giây đầu của ${sourceList.length} file MP3...`);
+
+    // 1. Preserve teacher's manually attached links & filter multi-book repo down to this book first!
+    const anchoredUrls: string[] = [];
+    const claimedSecIds = new Set<string>();
+    const claimedActIds = new Set<string>();
+    const claimedUrls = new Set<string>();
+    const manualAnchorsSummary: string[] = [];
+
+    for (const sec of sortedSections) {
+      const u = (perSectionUrls[sec.id] ?? '').trim();
+      if (u) {
+        claimedSecIds.add(sec.id);
+        claimedUrls.add(u);
+        anchoredUrls.push(u);
+        manualAnchorsSummary.push(
+          `Mục "${sec.title}" đã gắn thủ công: ${normalizePoolCandidateName({ name: '', url: u }).name}`
+        );
+      }
+    }
+    for (const act of activities) {
+      const u = (perActivityUrls[act.id] ?? '').trim();
+      if (u) {
+        claimedActIds.add(act.id);
+        claimedUrls.add(u);
+        anchoredUrls.push(u);
+        manualAnchorsSummary.push(
+          `Bài tập "${act.title || act.instruction.slice(0, 40)}" đã gắn thủ công: ${normalizePoolCandidateName({ name: '', url: u }).name}`
+        );
+      }
+    }
+
+    const scopedRes = scopeAudioCandidatesForBook(sourceList, {
+      bookTitle: book.title,
+      anchoredUrls,
+    });
+    const tracksForAi = scopedRes.scopedCandidates.filter(
+      (c) => !claimedUrls.has(c.url.trim())
+    );
+
+    if (tracksForAi.length === 0) {
+      onNotify('info', 'Tất cả mục / file thuộc phạm vi sách này đã được gắn thủ công rồi!');
+      return;
+    }
+
+    setAiListeningProgress(
+      `Đang chuẩn bị nghe 10 giây đầu ${tracksForAi.length} file${
+        scopedRes.scopedGroupLabel ? ` (${scopedRes.scopedGroupLabel})` : ''
+      }...`
+    );
 
     try {
       const listeningActs = activities.filter(
@@ -726,23 +868,36 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
       const aiRes = await aiCoachService.matchReadingAudioTracks(
         {
           bookTitle: book.title,
-          totalTrackCount: sourceList.length,
+          totalTrackCount: tracksForAi.length,
           storyChapterCount,
           skipExtraIntroFile,
-          sections: sortedSections.map((s, idx) => ({
-            id: s.id,
-            title: s.title,
-            sortOrder: s.sort_order || idx + 1,
-            isStoryChapter: isDefaultStoryAudioSection(s),
-            excerpt: (s.content_markdown ?? '').slice(0, 260),
-          })),
-          activities: listeningActs.map((a) => ({
-            id: a.id,
-            sectionId: a.section_id,
-            title: a.title?.trim() || '',
-            instruction: a.instruction,
-          })),
-          tracks: sourceList.map((cand, idx) => ({
+          manualAnchorsSummary,
+          sections: sortedSections.map((s, idx) => {
+            const existingUrl = (perSectionUrls[s.id] ?? '').trim();
+            return {
+              id: s.id,
+              title: s.title,
+              sortOrder: s.sort_order || idx + 1,
+              isStoryChapter: isDefaultStoryAudioSection(s),
+              excerpt: (s.content_markdown ?? '').slice(0, 260),
+              alreadyMatchedAudioName: existingUrl
+                ? normalizePoolCandidateName({ name: '', url: existingUrl }).name
+                : undefined,
+            };
+          }),
+          activities: listeningActs.map((a) => {
+            const existingUrl = (perActivityUrls[a.id] ?? '').trim();
+            return {
+              id: a.id,
+              sectionId: a.section_id,
+              title: a.title?.trim() || '',
+              instruction: a.instruction,
+              alreadyMatchedAudioName: existingUrl
+                ? normalizePoolCandidateName({ name: '', url: existingUrl }).name
+                : undefined,
+            };
+          }),
+          tracks: tracksForAi.map((cand, idx) => ({
             trackIndex: idx,
             name: cand.name,
             url: cand.url,
@@ -754,13 +909,17 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
           )
       );
 
-      const matchByTrackIdx = new Map(
-        aiRes.data.matches.map((m) => [m.trackIndex, m])
-      );
+      const matchByUrl = new Map<string, (typeof aiRes.data.matches)[number]>();
+      aiRes.data.matches.forEach((m) => {
+        const trackCand = tracksForAi[m.trackIndex];
+        if (trackCand) {
+          matchByUrl.set(trackCand.url, m);
+        }
+      });
 
       // Enrich pool candidates with 10s spoken snippets so UI displays what AI heard!
-      const enrichedPool: AudioUrlCandidate[] = sourceList.map((cand, idx) => {
-        const hit = matchByTrackIdx.get(idx);
+      const enrichedPool: AudioUrlCandidate[] = sourceList.map((cand) => {
+        const hit = matchByUrl.get(cand.url);
         return {
           ...cand,
           spokenTranscript: hit?.transcriptSnippet || cand.spokenTranscript,
@@ -770,15 +929,12 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
 
       const nextSecUrls: Record<string, string> = { ...perSectionUrls };
       const nextActUrls: Record<string, string> = { ...perActivityUrls };
-      const claimedSecIds = new Set<string>();
-      const claimedActIds = new Set<string>();
-      const claimedUrls = new Set<string>();
       let aiMatchedCount = 0;
       let aiSkippedIntro: { name: string; url: string; reason: string } | null = null;
 
-      for (let idx = 0; idx < enrichedPool.length; idx += 1) {
-        const cand = enrichedPool[idx];
-        const m = matchByTrackIdx.get(idx);
+      for (let idx = 0; idx < tracksForAi.length; idx += 1) {
+        const cand = tracksForAi[idx];
+        const m = matchByUrl.get(cand.url);
         if (!m) continue;
 
         if (m.targetType === 'intro_skip' && !aiSkippedIntro) {
@@ -823,19 +979,26 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
         }
       }
 
-      // Run deterministic rule + N=N / N+1 fallback on any remaining unclaimed tracks/sections
+      // Run anchor-guided + deterministic rule fallback on remaining EMPTY sections/activities!
       const remainingPool = enrichedPool.filter((c) => !claimedUrls.has(c.url));
-      const remainingSections = sortedSections.filter((s) => !claimedSecIds.has(s.id));
-      const remainingActs = activities.filter((a) => !claimedActIds.has(a.id));
       const ruleFallback = autoMatchAudioUrlsToSections(
-        remainingSections,
+        sortedSections,
         remainingPool,
-        remainingActs,
-        { skipExtraLeadingIntroFile: skipExtraIntroFile && !aiSkippedIntro }
+        activities,
+        {
+          skipExtraLeadingIntroFile: skipExtraIntroFile && !aiSkippedIntro,
+          bookTitle: book.title,
+          existingSectionUrls: nextSecUrls,
+          existingActivityUrls: nextActUrls,
+        }
       );
 
-      Object.assign(nextSecUrls, ruleFallback.urlBySectionId);
-      Object.assign(nextActUrls, ruleFallback.urlByActivityId);
+      for (const [secId, url] of Object.entries(ruleFallback.urlBySectionId)) {
+        if (!nextSecUrls[secId]?.trim()) nextSecUrls[secId] = url;
+      }
+      for (const [actId, url] of Object.entries(ruleFallback.urlByActivityId)) {
+        if (!nextActUrls[actId]?.trim()) nextActUrls[actId] = url;
+      }
       setPerSectionUrls(nextSecUrls);
       setPerActivityUrls(nextActUrls);
 
@@ -843,9 +1006,9 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
       setSkippedIntroBanner(finalSkippedIntro);
 
       const totalMatched = aiMatchedCount + ruleFallback.matchedCount;
-      const heardCount = enrichedPool.filter((c) => Boolean(c.spokenTranscript)).length;
-      const summary = `🤖 AI (${aiRes.meta.model}) đã nghe 10 giây đầu ${heardCount}/${enrichedPool.length} file và tự gắn ${totalMatched} mục/bài tập${
-        finalSkippedIntro ? ` (đã bỏ qua File giới thiệu "${finalSkippedIntro.name}")` : ''
+      const heardCount = tracksForAi.filter((c) => Boolean(matchByUrl.get(c.url)?.transcriptSnippet)).length;
+      const summary = `${anchoredUrls.length > 0 ? `🔒 Giữ ${anchoredUrls.length} link thủ công · ` : ''}🤖 AI (${aiRes.meta.model}) nghe 10s đầu ${heardCount}/${tracksForAi.length} file và điền thêm ${totalMatched} mục còn trống${
+        finalSkippedIntro ? ` (bỏ qua File giới thiệu "${finalSkippedIntro.name}")` : ''
       }.`;
       setMatchSummaryNote(summary);
       onNotify(totalMatched > 0 ? 'success' : 'info', summary);
@@ -853,7 +1016,7 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
       const msg = err instanceof Error ? err.message : 'Lỗi AI nghe audio';
       onNotify(
         'info',
-        `Không thể nghe 10s qua AI (${msg}) — đã chuyển sang khớp tự động theo Số chương & Tên file.`
+        `Không thể nghe 10s qua AI (${msg}) — đã chuyển sang khớp quy tắc + mỏ neo thủ công.`
       );
       handleAutoMatchCandidates(sourceList);
     } finally {
@@ -1059,14 +1222,14 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
           </span>
         </div>
 
-        {/* Optional GitHub Release Quick Picker */}
+        {/* Optional GitHub Repo / Release Quick Picker */}
         <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3 space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
               <FolderGit2 className="w-4 h-4 text-indigo-600" />
-              <span>Lấy nhanh link MP3 từ GitHub Release (tuỳ chọn)</span>
+              <span>Lấy nhanh MP3 từ GitHub Repo hoặc Release (hỗ trợ repo chứa nhiều sách)</span>
             </div>
-            {tab === 'per_section' && releaseAssets.length > 0 ? (
+            {tab === 'per_section' && filteredReleaseAssets.length > 0 ? (
               <div className="flex flex-wrap items-center gap-1.5">
                 {linkAttachMode === 'auto' ? (
                   <>
@@ -1075,7 +1238,12 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                       disabled={Boolean(aiListeningProgress)}
                       onClick={() =>
                         void handleAiListen10sAndAutoMatch(
-                          releaseAssets.map((a) => ({ name: a.name, url: a.downloadUrl }))
+                          filteredReleaseAssets.map((a) => ({
+                            name: a.name,
+                            url: a.downloadUrl,
+                            groupLabel: a.groupLabel,
+                            repoPath: a.repoPath,
+                          }))
                         )
                       }
                       className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-extrabold shadow-2xs disabled:opacity-50"
@@ -1085,14 +1253,19 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                       ) : (
                         <Headphones className="w-3.5 h-3.5" />
                       )}
-                      <span>Nghe 10s đầu &amp; Tự gắn ({releaseAssets.length} file)</span>
+                      <span>Nghe 10s đầu &amp; Tự gắn ({filteredReleaseAssets.length} file)</span>
                     </button>
                     <button
                       type="button"
                       disabled={Boolean(aiListeningProgress)}
                       onClick={() =>
                         handleAutoMatchCandidates(
-                          releaseAssets.map((a) => ({ name: a.name, url: a.downloadUrl }))
+                          filteredReleaseAssets.map((a) => ({
+                            name: a.name,
+                            url: a.downloadUrl,
+                            groupLabel: a.groupLabel,
+                            repoPath: a.repoPath,
+                          }))
                         )
                       }
                       className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-indigo-50 border border-indigo-200 text-indigo-700 text-[11px] font-bold"
@@ -1106,13 +1279,18 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                     type="button"
                     onClick={() =>
                       handleLoadManualCandidates(
-                        releaseAssets.map((a) => ({ name: a.name, url: a.downloadUrl }))
+                        filteredReleaseAssets.map((a) => ({
+                          name: a.name,
+                          url: a.downloadUrl,
+                          groupLabel: a.groupLabel,
+                          repoPath: a.repoPath,
+                        }))
                       )
                     }
                     className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-[11px] font-extrabold shadow-2xs"
                   >
                     <Link2 className="w-3.5 h-3.5" />
-                    <span>Nạp {releaseAssets.length} file vào Kho để tự gắn</span>
+                    <span>Nạp {filteredReleaseAssets.length} file vào Kho để tự gắn</span>
                   </button>
                 )}
               </div>
@@ -1123,7 +1301,7 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
               type="text"
               value={releaseInput}
               onChange={(e) => setReleaseInput(e.target.value)}
-              placeholder="https://github.com/owner/repo/releases/tag/robin-hood-audio"
+              placeholder="https://github.com/owner/repo (hoặc .../tree/main/thu-muc, hoặc .../releases/tag/v1)"
               className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
             <button
@@ -1133,12 +1311,46 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
               className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-xs font-bold text-slate-700 disabled:opacity-50"
             >
               {loadingRelease ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : null}
-              <span>Lấy danh sách MP3</span>
+              <span>Quét toàn bộ MP3</span>
             </button>
           </div>
-          {releaseAssets.length > 0 && (
-            <div className="flex flex-wrap gap-1.5 pt-1">
-              {releaseAssets.map((asset) => (
+
+          {repoGroups.length > 1 ? (
+            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+              <span className="text-[11px] font-bold text-slate-600">
+                Thư mục / Bộ sách trong repo:
+              </span>
+              <button
+                type="button"
+                onClick={() => setSelectedRepoGroupFilter('all')}
+                className={`px-2 py-0.5 rounded-full text-[11px] font-bold border ${
+                  selectedRepoGroupFilter === 'all'
+                    ? 'bg-slate-800 text-white border-slate-800'
+                    : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                }`}
+              >
+                Tất cả ({releaseAssets.length})
+              </button>
+              {repoGroups.map((g) => (
+                <button
+                  key={g.label}
+                  type="button"
+                  onClick={() => setSelectedRepoGroupFilter(g.label)}
+                  className={`px-2 py-0.5 rounded-full text-[11px] font-bold border ${
+                    selectedRepoGroupFilter === g.label
+                      ? 'bg-indigo-600 text-white border-indigo-600'
+                      : 'bg-white text-indigo-800 border-indigo-200 hover:bg-indigo-50'
+                  }`}
+                >
+                  {g.sourceKind === 'release' ? '🏷️' : '📁'} {g.label} ({g.count})
+                </button>
+              ))}
+            </div>
+          ) : null}
+
+          {filteredReleaseAssets.length > 0 && (
+            <div className="flex flex-wrap gap-1.5 pt-1 max-h-28 overflow-y-auto">
+              {filteredReleaseAssets.map((asset) => (
                 <button
                   key={asset.downloadUrl}
                   type="button"
@@ -1152,11 +1364,11 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                     }
                   }}
                   className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-[11px] font-semibold text-indigo-700"
-                  title={
+                  title={`${asset.groupLabel ? `[${asset.groupLabel}] ` : ''}${
                     tab === 'book'
                       ? 'Bấm để chọn làm MP3 cả truyện'
                       : 'Bấm để copy link file này'
-                  }
+                  }`}
                 >
                   <Music className="w-3 h-3" />
                   <span>{asset.name}</span>
@@ -1783,21 +1995,28 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
               </div>
 
               {linkAttachMode === 'auto' ? (
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-indigo-950">
-                  <label className="inline-flex items-center gap-1.5 cursor-pointer font-semibold">
-                    <input
-                      type="checkbox"
-                      checked={skipExtraIntroFile}
-                      onChange={(e) => setSkipExtraIntroFile(e.target.checked)}
-                      className="rounded border-slate-300 text-indigo-600"
-                    />
-                    <span>
-                      Nếu số file = Số chương truyện + 1 (dư 1 file): tự bỏ qua File 1 (thường là Giới thiệu sách)
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-indigo-950">
+                    <label className="inline-flex items-center gap-1.5 cursor-pointer font-semibold">
+                      <input
+                        type="checkbox"
+                        checked={skipExtraIntroFile}
+                        onChange={(e) => setSkipExtraIntroFile(e.target.checked)}
+                        className="rounded border-slate-300 text-indigo-600"
+                      />
+                      <span>
+                        Nếu số file = Số chương truyện + 1 (dư 1 file): tự bỏ qua File 1 (thường là Giới thiệu sách)
+                      </span>
+                    </label>
+                    <span className="text-[11px] font-bold text-indigo-700">
+                      Sách hiện có {storyChapterCount} chương truyện
                     </span>
-                  </label>
-                  <span className="text-[11px] font-bold text-indigo-700">
-                    Sách hiện có {storyChapterCount} chương truyện
-                  </span>
+                  </div>
+                  {manualAnchorCount > 0 ? (
+                    <div className="text-[11px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1">
+                      🔒 Đang có <b>{manualAnchorCount}</b> link đã gắn thủ công — khi bấm Tự động, các link này được <b>giữ nguyên làm mỏ neo</b> để lọc đúng bộ sách &amp; suy ra các ô còn trống!
+                    </div>
+                  ) : null}
                 </div>
               ) : (
                 <p className="text-[11px] text-slate-600 font-medium">

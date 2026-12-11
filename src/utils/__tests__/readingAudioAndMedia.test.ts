@@ -10,6 +10,7 @@ import {
   parseAudioTimestamp,
   parsePastedChapterTimestamps,
   resolveEffectiveSectionAudio,
+  scopeAudioCandidatesForBook,
   snapSegmentsToNearestSilence,
   updateSegmentBoundaryWithCascade,
 } from '../readingAudioSegmenter';
@@ -22,6 +23,7 @@ import {
 } from '../readingBase64MediaOptimizer';
 import {
   normalizeDirectShareAudioUrl,
+  parseGitHubAudioSourceInput,
   resolveAudioUrl,
 } from '../../services/audioUrlService';
 
@@ -572,7 +574,98 @@ async function run(): Promise<void> {
     'https://raw.githubusercontent.com/user/repo/main/audio/ch1.mp3'
   );
 
-  console.log('✓ readingAudioAndMedia.test.ts: All audio segmentation, alignment, auto-match, share URL, Base64 WebP & ZIP tests passed!');
+  // 15. Multi-book GitHub Repo parsing + Scoping + Teacher Manual Anchor preservation & sequence extrapolation
+  const parsedRepo = parseGitHubAudioSourceInput('https://github.com/myuser/graded-readers-audio');
+  assert.equal(parsedRepo?.kind, 'repo_and_releases');
+  const parsedTree = parseGitHubAudioSourceInput('https://github.com/myuser/graded-readers-audio/tree/main/audio/Robin%20Hood');
+  assert.equal(parsedTree?.kind, 'repo_tree');
+  assert.equal(parsedTree?.branch, 'main');
+  assert.equal(parsedTree?.subpath, 'audio/Robin Hood');
+  const parsedTag = parseGitHubAudioSourceInput('https://github.com/myuser/graded-readers-audio/releases/tag/v2');
+  assert.equal(parsedTag?.kind, 'single_release');
+  assert.equal(parsedTag?.tag, 'v2');
+
+  // 15b. Multi-book repo tracks (Ellis Island + Robin Hood + Sherlock Holmes) -> scope cleanly to Robin Hood
+  const multiBookRepoPool = [
+    {
+      name: 'track_01.mp3',
+      url: 'https://raw.githubusercontent.com/u/r/main/Ellis%20Island/track_01.mp3',
+      groupLabel: 'Ellis Island',
+      repoPath: 'Ellis Island/track_01.mp3',
+    },
+    {
+      name: 'track_02.mp3',
+      url: 'https://raw.githubusercontent.com/u/r/main/Ellis%20Island/track_02.mp3',
+      groupLabel: 'Ellis Island',
+      repoPath: 'Ellis Island/track_02.mp3',
+    },
+    {
+      name: 'track_01.mp3',
+      url: 'https://raw.githubusercontent.com/u/r/main/Robin%20Hood/track_01.mp3',
+      groupLabel: 'Robin Hood',
+      repoPath: 'Robin Hood/track_01.mp3',
+    },
+    {
+      name: 'track_02.mp3',
+      url: 'https://raw.githubusercontent.com/u/r/main/Robin%20Hood/track_02.mp3',
+      groupLabel: 'Robin Hood',
+      repoPath: 'Robin Hood/track_02.mp3',
+    },
+    {
+      name: 'track_03.mp3',
+      url: 'https://raw.githubusercontent.com/u/r/main/Robin%20Hood/track_03.mp3',
+      groupLabel: 'Robin Hood',
+      repoPath: 'Robin Hood/track_03.mp3',
+    },
+    {
+      name: 'track_01.mp3',
+      url: 'https://raw.githubusercontent.com/u/r/main/Sherlock/track_01.mp3',
+      groupLabel: 'Sherlock',
+      repoPath: 'Sherlock/track_01.mp3',
+    },
+  ];
+  const scopedRobin = scopeAudioCandidatesForBook(multiBookRepoPool, {
+    bookTitle: 'Robin Hood (Dominoes)',
+  });
+  assert.equal(scopedRobin.wasFiltered, true);
+  assert.equal(scopedRobin.scopedGroupLabel, 'Robin Hood');
+  assert.equal(scopedRobin.scopedCandidates.length, 3);
+  assert.ok(scopedRobin.scopedCandidates.every((c) => c.groupLabel === 'Robin Hood'));
+
+  // 15c. Teacher manually attaches 2 anchor links (Chapter 1 -> track_08, Chapter 4 -> track_11) inside opaque flat pool
+  const flatMultiBookPool = Array.from({ length: 18 }, (_, idx) => {
+    const num = String(idx + 1).padStart(2, '0');
+    return {
+      name: `audio_part_${num}_story.mp3`, // Note: even if generic, let's test opaque `file_01.mp3`..`file_18.mp3`!
+      url: `https://cdn.example.com/file_${num}.mp3`,
+    };
+  }).map((item, idx) => ({
+    name: `file_${String(idx + 1).padStart(2, '0')}.mp3`,
+    url: item.url,
+  }));
+
+  const anchoredRes = autoMatchAudioUrlsToSections(
+    sevenStoryChapters,
+    flatMultiBookPool,
+    [],
+    {
+      bookTitle: 'Robin Hood',
+      existingSectionUrls: {
+        'story-1': 'https://cdn.example.com/file_08.mp3',
+        'story-4': 'https://cdn.example.com/file_11.mp3',
+      },
+    }
+  );
+  assert.equal(anchoredRes.preservedAnchorsCount, 2, 'Manual anchors must be preserved');
+  assert.equal(anchoredRes.urlBySectionId['story-1'], undefined, 'Must not overwrite existing manual anchor');
+  assert.equal(anchoredRes.urlBySectionId['story-4'], undefined, 'Must not overwrite existing manual anchor');
+  assert.equal(anchoredRes.urlBySectionId['story-2'], 'https://cdn.example.com/file_09.mp3');
+  assert.equal(anchoredRes.urlBySectionId['story-3'], 'https://cdn.example.com/file_10.mp3');
+  assert.equal(anchoredRes.urlBySectionId['story-5'], 'https://cdn.example.com/file_12.mp3');
+  assert.equal(anchoredRes.urlBySectionId['story-6'], 'https://cdn.example.com/file_13.mp3');
+  assert.equal(anchoredRes.urlBySectionId['story-7'], 'https://cdn.example.com/file_14.mp3');
+
+  console.log('✓ readingAudioAndMedia.test.ts: All audio segmentation, alignment, multi-book repo scoping, anchor preservation, share URL, Base64 WebP & ZIP tests passed!');
 }
 
 void run();

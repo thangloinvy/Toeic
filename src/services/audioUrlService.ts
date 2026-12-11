@@ -35,6 +35,28 @@ export interface ParsedGitHubReleaseInput {
   tag: string | null; // null -> fetch latest
 }
 
+export interface ParsedGitHubAudioSourceInput {
+  owner: string;
+  repo: string;
+  kind: 'single_release' | 'all_releases' | 'repo_and_releases' | 'repo_tree';
+  tag: string | null;
+  branch: string | null;
+  subpath: string;
+}
+
+export interface GitHubAudioPoolItem extends GitHubReleaseAsset {
+  groupLabel: string;
+  sourceKind: 'repo_tree' | 'release';
+  repoPath?: string;
+}
+
+export interface GitHubRepoAudioPoolResult {
+  owner: string;
+  repo: string;
+  items: GitHubAudioPoolItem[];
+  groups: Array<{ label: string; count: number; sourceKind: 'repo_tree' | 'release' }>;
+}
+
 /**
  * Hỗ trợ nhiều dạng nhập linh hoạt từ giáo viên:
  * - https://github.com/owner/repo/releases/tag/ets22-t1
@@ -43,13 +65,22 @@ export interface ParsedGitHubReleaseInput {
  * - https://github.com/owner/repo
  * - owner/repo
  */
-export function parseGitHubReleaseInput(raw: string): ParsedGitHubReleaseInput | null {
+export function parseGitHubAudioSourceInput(
+  raw: string
+): ParsedGitHubAudioSourceInput | null {
   const s = raw.trim().replace(/\/+$/, '');
   if (!s) return null;
 
   const shortMatch = s.match(/^([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)$/);
   if (shortMatch) {
-    return { owner: shortMatch[1], repo: shortMatch[2], tag: null };
+    return {
+      owner: shortMatch[1],
+      repo: shortMatch[2],
+      kind: 'repo_and_releases',
+      tag: null,
+      branch: null,
+      subpath: '',
+    };
   }
 
   try {
@@ -61,19 +92,64 @@ export function parseGitHubReleaseInput(raw: string): ParsedGitHubReleaseInput |
     const repo = parts[1].replace(/\.git$/, '');
 
     if (parts[2] === 'releases') {
-      if (parts[3] === 'tag' && parts[4]) {
-        return { owner, repo, tag: decodeURIComponent(parts[4]) };
+      if ((parts[3] === 'tag' || parts[3] === 'download') && parts[4]) {
+        return {
+          owner,
+          repo,
+          kind: 'single_release',
+          tag: decodeURIComponent(parts[4]),
+          branch: null,
+          subpath: '',
+        };
       }
-      if (parts[3] === 'download' && parts[4]) {
-        return { owner, repo, tag: decodeURIComponent(parts[4]) };
+      if (parts[3] === 'latest') {
+        return {
+          owner,
+          repo,
+          kind: 'single_release',
+          tag: null,
+          branch: null,
+          subpath: '',
+        };
       }
-      return { owner, repo, tag: null };
+      return {
+        owner,
+        repo,
+        kind: 'all_releases',
+        tag: null,
+        branch: null,
+        subpath: '',
+      };
     }
 
-    return { owner, repo, tag: null };
+    if (parts[2] === 'tree' && parts[3]) {
+      return {
+        owner,
+        repo,
+        kind: 'repo_tree',
+        tag: null,
+        branch: decodeURIComponent(parts[3]),
+        subpath: parts.slice(4).map((p) => decodeURIComponent(p)).join('/'),
+      };
+    }
+
+    return {
+      owner,
+      repo,
+      kind: 'repo_and_releases',
+      tag: null,
+      branch: null,
+      subpath: '',
+    };
   } catch {
     return null;
   }
+}
+
+export function parseGitHubReleaseInput(raw: string): ParsedGitHubReleaseInput | null {
+  const parsed = parseGitHubAudioSourceInput(raw);
+  if (!parsed) return null;
+  return { owner: parsed.owner, repo: parsed.repo, tag: parsed.tag };
 }
 
 export function buildGitHubReleaseDownloadBase(
@@ -451,6 +527,229 @@ export async function fetchGitHubReleasesList(
     value: result,
   });
 
+  return result;
+}
+
+const repoAudioPoolCache = new Map<
+  string,
+  { expiresAt: number; value: GitHubRepoAudioPoolResult }
+>();
+
+function encodeRepoPathForRawUrl(repoPath: string): string {
+  return repoPath
+    .split('/')
+    .map((seg) => encodeURIComponent(seg))
+    .join('/');
+}
+
+function deriveGroupLabelFromRepoPath(repoPath: string): string {
+  const parts = repoPath.split('/').filter(Boolean);
+  if (parts.length <= 1) return 'Thư mục gốc';
+  const dirParts = parts.slice(0, -1);
+  // Skip generic top container folders ("audio", "mp3", "books", "media") to keep book name prominent
+  const meaningful =
+    dirParts.length >= 2 && /^(?:audio|audios|mp3|media|books|stories|tracks|files)$/i.test(dirParts[0])
+      ? dirParts.slice(1)
+      : dirParts;
+  return meaningful.join('/') || dirParts[dirParts.length - 1] || 'Thư mục gốc';
+}
+
+async function fetchGitHubRepoTreeAudioItems(
+  owner: string,
+  repo: string,
+  preferredBranch: string | null,
+  subpath: string,
+  bypassCache?: boolean
+): Promise<GitHubAudioPoolItem[]> {
+  let branch = preferredBranch;
+  if (!branch) {
+    const repoRes = await fetch(`https://api.github.com/repos/${owner}/${repo}`, {
+      headers: { Accept: 'application/vnd.github+json' },
+      ...(bypassCache ? { cache: 'no-store' as RequestCache } : {}),
+    });
+    if (repoRes.status === 404) {
+      throw new Error(
+        'Không tìm thấy GitHub Repo này. Hãy kiểm tra URL và đảm bảo Repo ở chế độ Public.'
+      );
+    }
+    if (!repoRes.ok) {
+      throw new Error(`Không thể đọc thông tin GitHub Repo (HTTP ${repoRes.status}).`);
+    }
+    const repoMeta = (await repoRes.json()) as { default_branch?: string };
+    branch = repoMeta.default_branch?.trim() || 'main';
+  }
+
+  const treeRes = await fetch(
+    `https://api.github.com/repos/${owner}/${repo}/git/trees/${encodeURIComponent(branch)}?recursive=1`,
+    {
+      headers: { Accept: 'application/vnd.github+json' },
+      ...(bypassCache ? { cache: 'no-store' as RequestCache } : {}),
+    }
+  );
+  if (!treeRes.ok) {
+    return [];
+  }
+  const treeData = (await treeRes.json()) as {
+    tree?: Array<{
+      path?: string;
+      type?: string;
+      size?: number;
+    }>;
+  };
+  const cleanSubpath = subpath.replace(/^\/+|\/+$/g, '');
+  const prefixWithSlash = cleanSubpath ? `${cleanSubpath}/` : '';
+
+  const items: GitHubAudioPoolItem[] = [];
+  for (const node of treeData.tree ?? []) {
+    if (node.type !== 'blob' || !node.path || !AUDIO_EXT_RE.test(node.path)) continue;
+    if (
+      cleanSubpath &&
+      node.path !== cleanSubpath &&
+      !node.path.startsWith(prefixWithSlash)
+    ) {
+      continue;
+    }
+    const name = node.path.split('/').pop() || node.path;
+    const downloadUrl = `https://raw.githubusercontent.com/${owner}/${repo}/${encodeURIComponent(branch)}/${encodeRepoPathForRawUrl(node.path)}`;
+    items.push({
+      name,
+      downloadUrl,
+      sizeBytes: Number(node.size ?? 0),
+      groupLabel: deriveGroupLabelFromRepoPath(node.path),
+      sourceKind: 'repo_tree',
+      repoPath: node.path,
+    });
+  }
+  return items;
+}
+
+/**
+ * Đọc toàn bộ file audio trong một GitHub Repo (cả thư mục code/audio trong branch lẫn mọi Releases),
+ * giữ lại thông tin thư mục/release (`groupLabel`) để phân tách nhiều cuốn sách nằm chung 1 repo.
+ */
+export async function fetchGitHubRepoAndReleaseAudioPool(
+  repoOrReleaseInput: string,
+  options?: { bypassCache?: boolean }
+): Promise<GitHubRepoAudioPoolResult> {
+  const parsed = parseGitHubAudioSourceInput(repoOrReleaseInput);
+  if (!parsed) {
+    throw new Error(
+      'Link GitHub chưa đúng định dạng (VD: https://github.com/owner/repo hoặc https://github.com/owner/repo/releases/tag/v1).'
+    );
+  }
+
+  const cacheKey = `${parsed.owner}/${parsed.repo}:${parsed.kind}:${parsed.tag ?? ''}:${parsed.branch ?? ''}:${parsed.subpath}`;
+  if (options?.bypassCache) {
+    repoAudioPoolCache.delete(cacheKey);
+  } else {
+    const cached = repoAudioPoolCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.value;
+    }
+  }
+
+  const merged: GitHubAudioPoolItem[] = [];
+  const seenUrls = new Set<string>();
+  const pushUnique = (item: GitHubAudioPoolItem) => {
+    const key = item.downloadUrl.trim();
+    if (!key || seenUrls.has(key)) return;
+    seenUrls.add(key);
+    merged.push(item);
+  };
+
+  if (parsed.kind === 'single_release') {
+    const rel = await fetchGitHubReleaseAudioAssets(repoOrReleaseInput, options);
+    for (const a of rel.assets) {
+      pushUnique({
+        ...a,
+        groupLabel: `Release: ${rel.tagName}`,
+        sourceKind: 'release',
+      });
+    }
+  } else {
+    const wantTree =
+      parsed.kind === 'repo_tree' || parsed.kind === 'repo_and_releases';
+    const wantReleases =
+      parsed.kind === 'all_releases' || parsed.kind === 'repo_and_releases';
+
+    const [treeRes, releasesRes] = await Promise.allSettled([
+      wantTree
+        ? fetchGitHubRepoTreeAudioItems(
+            parsed.owner,
+            parsed.repo,
+            parsed.branch,
+            parsed.subpath,
+            options?.bypassCache
+          )
+        : Promise.resolve<GitHubAudioPoolItem[]>([]),
+      wantReleases
+        ? fetchGitHubReleasesList(`${parsed.owner}/${parsed.repo}`, options)
+        : Promise.resolve<GitHubReleaseSummary[]>([]),
+    ]);
+
+    if (treeRes.status === 'fulfilled') {
+      for (const item of treeRes.value) pushUnique(item);
+    } else if (!wantReleases) {
+      throw treeRes.reason;
+    }
+
+    if (releasesRes.status === 'fulfilled') {
+      for (const rel of releasesRes.value) {
+        const lbl =
+          rel.name && rel.name !== rel.tagName
+            ? `${rel.name} (${rel.tagName})`
+            : `Release: ${rel.tagName}`;
+        for (const a of rel.assets) {
+          pushUnique({
+            ...a,
+            groupLabel: lbl,
+            sourceKind: 'release',
+          });
+        }
+      }
+    } else if (treeRes.status === 'rejected') {
+      throw treeRes.reason instanceof Error
+        ? treeRes.reason
+        : new Error('Không đọc được danh sách audio từ GitHub.');
+    }
+  }
+
+  merged.sort((a, b) => {
+    const cmpGroup = a.groupLabel.localeCompare(b.groupLabel, undefined, {
+      numeric: true,
+      sensitivity: 'base',
+    });
+    if (cmpGroup !== 0) return cmpGroup;
+    return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
+  });
+
+  const groupMap = new Map<
+    string,
+    { label: string; count: number; sourceKind: 'repo_tree' | 'release' }
+  >();
+  for (const item of merged) {
+    const existing = groupMap.get(item.groupLabel);
+    if (existing) {
+      existing.count += 1;
+    } else {
+      groupMap.set(item.groupLabel, {
+        label: item.groupLabel,
+        count: 1,
+        sourceKind: item.sourceKind,
+      });
+    }
+  }
+
+  const result: GitHubRepoAudioPoolResult = {
+    owner: parsed.owner,
+    repo: parsed.repo,
+    items: merged,
+    groups: Array.from(groupMap.values()),
+  };
+  repoAudioPoolCache.set(cacheKey, {
+    expiresAt: Date.now() + CACHE_TTL_MS,
+    value: result,
+  });
   return result;
 }
 

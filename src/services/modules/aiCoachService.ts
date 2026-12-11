@@ -350,6 +350,7 @@ export const aiCoachService = {
             totalTrackCount: request.totalTrackCount,
             storyChapterCount: request.storyChapterCount,
             skipExtraIntroFile: request.skipExtraIntroFile,
+            manualAnchorsSummary: request.manualAnchorsSummary,
             sections: compactedSections,
             activities: compactedActivities,
             tracks: batchTracks,

@@ -1435,6 +1435,8 @@ export interface AiMatchAudioSectionInput {
   sortOrder: number;
   isStoryChapter: boolean;
   excerpt: string;
+  /** Nếu giáo viên đã gắn thủ công file cho mục này, AI giữ nguyên và dùng làm mỏ neo */
+  alreadyMatchedAudioName?: string;
 }
 
 export interface AiMatchAudioActivityInput {
@@ -1442,6 +1444,7 @@ export interface AiMatchAudioActivityInput {
   sectionId: string;
   title: string;
   instruction: string;
+  alreadyMatchedAudioName?: string;
 }
 
 export interface AiMatchAudioTrackInput {
@@ -1455,6 +1458,7 @@ export interface AiMatchReadingAudioRequest {
   totalTrackCount: number;
   storyChapterCount: number;
   skipExtraIntroFile: boolean;
+  manualAnchorsSummary?: string[];
   sections: AiMatchAudioSectionInput[];
   activities: AiMatchAudioActivityInput[];
   tracks: AiMatchAudioTrackInput[];
@@ -1613,6 +1617,19 @@ export function restoreAudioContextIdsFromAiResponse(
 export function buildDemoAiMatchReadingAudio(
   req: AiMatchReadingAudioRequest
 ): AiMatchReadingAudioResponse {
+  const existingSectionUrls: Record<string, string> = {};
+  for (const s of req.sections) {
+    if (s.alreadyMatchedAudioName?.trim()) {
+      existingSectionUrls[s.id] = `__anchored__:${s.alreadyMatchedAudioName.trim()}`;
+    }
+  }
+  const existingActivityUrls: Record<string, string> = {};
+  for (const a of req.activities) {
+    if (a.alreadyMatchedAudioName?.trim()) {
+      existingActivityUrls[a.id] = `__anchored__:${a.alreadyMatchedAudioName.trim()}`;
+    }
+  }
+
   const autoRes = autoMatchAudioUrlsToSections(
     req.sections.map((s) => ({
       id: s.id,
@@ -1628,7 +1645,12 @@ export function buildDemoAiMatchReadingAudio(
       title: a.title,
       instruction: a.instruction,
     })),
-    { skipExtraLeadingIntroFile: req.skipExtraIntroFile }
+    {
+      skipExtraLeadingIntroFile: req.skipExtraIntroFile,
+      bookTitle: req.bookTitle,
+      existingSectionUrls,
+      existingActivityUrls,
+    }
   );
 
   const sectionByUrl = new Map<string, { sectionId: string; reason: string }>();

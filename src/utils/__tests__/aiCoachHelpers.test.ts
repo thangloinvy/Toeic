@@ -508,4 +508,33 @@ assert.equal(demoAudioMatch.matches[0].targetType, 'intro_skip');
 assert.equal(demoAudioMatch.matches[1].targetId, 'sec-uuid-1');
 assert.equal(demoAudioMatch.matches[2].targetId, 'sec-uuid-2');
 
+const demoAnchoredAiMatch = buildDemoAiMatchReadingAudio({
+  bookTitle: 'Robin Hood',
+  totalTrackCount: 2,
+  storyChapterCount: 2,
+  skipExtraIntroFile: true,
+  sections: [
+    {
+      id: 'sec-uuid-1',
+      title: 'Chapter 1',
+      sortOrder: 1,
+      isStoryChapter: true,
+      excerpt: 'Story 1',
+      alreadyMatchedAudioName: 'file_01.mp3',
+    },
+    {
+      id: 'sec-uuid-2',
+      title: 'Chapter 2',
+      sortOrder: 2,
+      isStoryChapter: true,
+      excerpt: 'Story 2',
+    },
+  ],
+  activities: [],
+  tracks: [
+    { trackIndex: 0, name: 'file_02.mp3', url: 'https://cdn.example.com/file_02.mp3' },
+  ],
+});
+assert.equal(demoAnchoredAiMatch.matches[0].targetId, 'sec-uuid-2');
+
 console.log('✓ aiCoachHelpers.test.ts: All reading grading, twin generation & AI extract assertions passed!');
