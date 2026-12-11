@@ -184,7 +184,12 @@ export interface WritingProjectPayload {
   placeholder?: string;
 }
 
-export type ReadingActivityPayload =
+export interface ReadingActivityAudioAttachment {
+  audio_url?: string | null;
+  audio_label?: string | null;
+}
+
+export type ReadingActivityPayload = (
   | MultiSelectPayload
   | TrueFalsePayload
   | FillWordBankPayload
@@ -193,7 +198,9 @@ export type ReadingActivityPayload =
   | InlineChoicePayload
   | TextHighlightPayload
   | ShortAnswerPayload
-  | WritingProjectPayload;
+  | WritingProjectPayload
+) &
+  ReadingActivityAudioAttachment;
 
 // Answer key schemas:
 // - multi_select: string[] (item ids)

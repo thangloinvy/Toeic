@@ -125,7 +125,7 @@ export function classifySectionPedagogicalIntent(
   if (
     sec.sectionRole === 'intro' ||
     sec.sectionRole === 'grammar' ||
-    /^(?:book\s*brief|people\s+in\s+the\s+story|main\s+characters|characters|character\s+list|map|timeline|syllabus|grammar\s+and\s+structures)\b/i.test(
+    /^(?:book\s*brief|people\s+in\s+the\s+story|who'?s\s+who|(?:the\s+)?(?:main\s+)?characters|character\s+list|introduction|about\s+the\s+story|map|timeline|syllabus|grammar\s+and\s+structures)\b/i.test(
       low
     ) ||
     (/(?:book\s*brief|people\s+in\s+the\s+story)\s*$/i.test(low) &&

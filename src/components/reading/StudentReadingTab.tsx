@@ -30,7 +30,6 @@ import {
   isManualReadingGradingMode,
   MultiSelectRemediationState,
   READING_CATEGORY_LABELS,
-  ReadingSectionCategory,
   ReadingSectionRecord,
   ReadingStudentActivityAnswer,
   ReadingSubmissionRecord,
@@ -106,15 +105,6 @@ interface StudentReadingTabProps {
   onVocabCardSaved?: (card: VocabCardRecord) => void;
   onNotify?: (msg: string, type?: 'success' | 'info' | 'error') => void;
 }
-
-const CATEGORY_ORDER: ReadingSectionCategory[] = [
-  'pre_reading',
-  'chapter_check',
-  'vocabulary',
-  'language',
-  'discussion',
-  'project',
-];
 
 export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
   student,
@@ -306,19 +296,22 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
         setTimedReadingBySec((prev) => ({ ...prev, ...initialTimed }));
 
         if (!preserveActiveSec) {
+          const sortedDetailSecs = [...detail.sections].sort(
+            (a, b) => a.sort_order - b.sort_order
+          );
           const matchedDeepSec = initialSectionId
-            ? detail.sections.find(
+            ? sortedDetailSecs.find(
                 (s) =>
                   s.id === initialSectionId ||
                   s.title.toLowerCase() === initialSectionId.toLowerCase()
               )
             : undefined;
           const firstUnlocked =
-            detail.sections.find((s) => s.is_unlocked) ??
-            detail.sections[0];
+            sortedDetailSecs.find((s) => s.is_unlocked) ??
+            sortedDetailSecs[0];
           const subBySec = new Map(detail.submissions.map((s) => [s.section_id, s]));
           // Ưu tiên hàng đầu: mở mục giáo viên yêu cầu sửa lại (Redo)
-          const firstRedo = detail.sections.find(
+          const firstRedo = sortedDetailSecs.find(
             (s) =>
               s.is_unlocked &&
               isSubmissionRedoPendingForStudent(subBySec.get(s.id))
@@ -329,7 +322,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
               .filter((s) => s.status === 'submitted' || s.status === 'reviewed')
               .map((s) => s.section_id)
           );
-          const firstTodo = detail.sections.find(
+          const firstTodo = sortedDetailSecs.find(
             (s) => s.is_unlocked && !submittedIds.has(s.id)
           );
           setActiveSectionId(
@@ -740,12 +733,13 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
     }
   };
 
-  const handleSubmitSection = async () => {
+  const handleSubmitSection = async (opts?: { advanceToSectionId?: string | null }) => {
     if (!activeBookId || !activeSectionId || !activeSection) return;
     if (autoSaveTimerRef.current) {
       window.clearTimeout(autoSaveTimerRef.current);
     }
 
+    const submittingSecTitle = activeSection.title;
     setSubmitting(true);
     try {
       const wpmPayload = resolveTimedReadingPayload(activeSectionId, activeSection);
@@ -773,7 +767,12 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
       // Tải lại chi tiết sách để nhận answer_key đối chiếu cho section vừa nộp
       await loadBookDetail(activeBookId, true);
       void loadBooks();
-      onNotify?.(`Đã nộp mục "${activeSection.title}" thành công!`);
+      if (opts?.advanceToSectionId) {
+        setActiveSectionId(opts.advanceToSectionId);
+        onNotify?.(`Đã hoàn tất "${submittingSecTitle}" và chuyển sang mục tiếp theo!`);
+      } else {
+        onNotify?.(`Đã nộp mục "${submittingSecTitle}" thành công!`);
+      }
     } catch (err) {
       onNotify?.(
         err instanceof Error ? err.message : 'Không thể nộp mục này.',
@@ -784,26 +783,25 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
     }
   };
 
-  const groupedSections = useMemo(() => {
-    if (!bookDetail) return [];
-    return CATEGORY_ORDER.map((cat) => ({
-      category: cat,
-      label: READING_CATEGORY_LABELS[cat],
-      sections: bookDetail.sections.filter((s) => s.category === cat),
-    })).filter((g) => g.sections.length > 0);
-  }, [bookDetail]);
+  const orderedSections = useMemo(
+    () =>
+      bookDetail
+        ? [...bookDetail.sections].sort((a, b) => a.sort_order - b.sort_order)
+        : [],
+    [bookDetail]
+  );
 
   const nextUnlockedSection = useMemo(() => {
-    if (!bookDetail || !activeSection) return null;
-    const idx = bookDetail.sections.findIndex((s) => s.id === activeSection.id);
+    if (!activeSection || orderedSections.length === 0) return null;
+    const idx = orderedSections.findIndex((s) => s.id === activeSection.id);
     if (idx < 0) return null;
-    for (let i = idx + 1; i < bookDetail.sections.length; i++) {
-      if (bookDetail.sections[i].is_unlocked) {
-        return bookDetail.sections[i];
+    for (let i = idx + 1; i < orderedSections.length; i++) {
+      if (orderedSections[i].is_unlocked) {
+        return orderedSections[i];
       }
     }
     return null;
-  }, [bookDetail, activeSection]);
+  }, [orderedSections, activeSection]);
 
   // ==========================================================================
   // VIEW 1: BOOKSHELF LIST
@@ -1090,171 +1088,169 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
           ref={tocStripRef}
           className="flex items-center gap-2 overflow-x-auto pb-1.5 clean-scroll"
         >
-          {groupedSections.map((group, groupIdx) => (
-            <React.Fragment key={group.category}>
-              {groupIdx > 0 ? (
-                <div className="h-6 w-px bg-slate-200 shrink-0 mx-0.5" aria-hidden="true" />
-              ) : null}
-              <span className="px-2 py-1 rounded-md bg-slate-100 text-[10px] font-extrabold uppercase tracking-wider text-slate-500 shrink-0">
-                {group.label}
-              </span>
-              {group.sections.map((sec) => {
-                const sub = submissionBySecId.get(sec.id);
-                const active = sec.id === activeSectionId;
-                const locked = !sec.is_unlocked;
-                const secHasAudio = Boolean(
-                  resolveEffectiveSectionAudio(
-                    sec,
-                    bookDetail.book.audio_url,
-                    bookDetail.sections
-                  )
-                );
+          {orderedSections.map((sec, idx) => {
+            const sub = submissionBySecId.get(sec.id);
+            const active = sec.id === activeSectionId;
+            const locked = !sec.is_unlocked;
+            const secHasAudio = Boolean(
+              resolveEffectiveSectionAudio(
+                sec,
+                bookDetail.book.audio_url,
+                bookDetail.sections
+              )
+            );
 
-                return (
-                  <button
-                    key={sec.id}
-                    ref={active ? activeSectionPillRef : undefined}
-                    type="button"
-                    disabled={locked}
-                    onClick={() => setActiveSectionId(sec.id)}
-                    className={`min-h-[38px] px-3 py-1.5 rounded-xl border text-left inline-flex items-center gap-2 text-xs sm:text-[13px] shrink-0 transition-all ${
-                      locked
-                        ? 'opacity-45 cursor-not-allowed border-slate-200 bg-slate-50 text-slate-400'
-                        : active
-                          ? 'bg-indigo-600 border-indigo-600 text-white font-bold shadow-2xs'
-                          : 'bg-white border-slate-200 hover:border-indigo-300 hover:bg-slate-50 text-slate-800 font-semibold'
+            return (
+              <button
+                key={sec.id}
+                ref={active ? activeSectionPillRef : undefined}
+                type="button"
+                disabled={locked}
+                onClick={() => setActiveSectionId(sec.id)}
+                title={`${sec.title} • ${READING_CATEGORY_LABELS[sec.category]}`}
+                className={`min-h-[38px] px-3 py-1.5 rounded-xl border text-left inline-flex items-center gap-2 text-xs sm:text-[13px] shrink-0 transition-all ${
+                  locked
+                    ? 'opacity-45 cursor-not-allowed border-slate-200 bg-slate-50 text-slate-400'
+                    : active
+                      ? 'bg-indigo-600 border-indigo-600 text-white font-bold shadow-2xs'
+                      : 'bg-white border-slate-200 hover:border-indigo-300 hover:bg-slate-50 text-slate-800 font-semibold'
+                }`}
+              >
+                <span
+                  className={`text-[10px] font-extrabold tabular-nums shrink-0 ${
+                    active ? 'text-indigo-200' : 'text-slate-400'
+                  }`}
+                >
+                  {idx + 1}.
+                </span>
+                {locked ? (
+                  <Lock className="w-3.5 h-3.5 shrink-0" />
+                ) : sub?.status === 'reviewed' ? (
+                  <CheckCircle2
+                    className={`w-3.5 h-3.5 shrink-0 ${
+                      active ? 'text-emerald-300' : 'text-emerald-600'
+                    }`}
+                  />
+                ) : sub?.status === 'submitted' ? (
+                  <CheckCircle2
+                    className={`w-3.5 h-3.5 shrink-0 ${
+                      active ? 'text-sky-200' : 'text-blue-600'
+                    }`}
+                  />
+                ) : sub?.status === 'in_progress' ? (
+                  <Clock
+                    className={`w-3.5 h-3.5 shrink-0 ${
+                      active ? 'text-amber-200' : 'text-amber-500'
+                    }`}
+                  />
+                ) : (
+                  <Circle
+                    className={`w-3.5 h-3.5 shrink-0 ${
+                      active ? 'text-indigo-200' : 'text-slate-300'
+                    }`}
+                  />
+                )}
+                <span className="max-w-[180px] truncate">{sec.title}</span>
+
+                {secHasAudio && !locked ? (
+                  <Headphones
+                    className={`w-3.5 h-3.5 shrink-0 ${
+                      active ? 'text-indigo-200' : 'text-indigo-500'
+                    }`}
+                    aria-label="Chương có Audio"
+                  />
+                ) : null}
+
+                {sub?.reading_wpm && sub.reading_wpm > 0 ? (
+                  <span
+                    className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold tabular-nums shrink-0 ${
+                      active
+                        ? 'bg-emerald-400/25 text-emerald-100'
+                        : 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                    }`}
+                    title={`Tốc độ đọc: ${sub.reading_wpm} WPM`}
+                  >
+                    ⚡{sub.reading_wpm}
+                  </span>
+                ) : null}
+
+                {feedbackNotifications.some(
+                  (n) =>
+                    isReadingFeedbackModule(n.module_type) &&
+                    !n.seen_at &&
+                    (n.section_key === sec.id || (sub && n.source_id === sub.id))
+                ) ? (
+                  <span
+                    className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold shrink-0 ${
+                      active ? 'bg-violet-400 text-white' : 'bg-violet-600 text-white'
                     }`}
                   >
-                    {locked ? (
-                      <Lock className="w-3.5 h-3.5 shrink-0" />
-                    ) : sub?.status === 'reviewed' ? (
-                      <CheckCircle2
-                        className={`w-3.5 h-3.5 shrink-0 ${
-                          active ? 'text-emerald-300' : 'text-emerald-600'
-                        }`}
-                      />
-                    ) : sub?.status === 'submitted' ? (
-                      <CheckCircle2
-                        className={`w-3.5 h-3.5 shrink-0 ${
-                          active ? 'text-sky-200' : 'text-blue-600'
-                        }`}
-                      />
-                    ) : sub?.status === 'in_progress' ? (
-                      <Clock
-                        className={`w-3.5 h-3.5 shrink-0 ${
-                          active ? 'text-amber-200' : 'text-amber-500'
-                        }`}
-                      />
-                    ) : (
-                      <Circle
-                        className={`w-3.5 h-3.5 shrink-0 ${
-                          active ? 'text-indigo-200' : 'text-slate-300'
-                        }`}
-                      />
-                    )}
-                    <span className="max-w-[180px] truncate">{sec.title}</span>
+                    💬 Mới
+                  </span>
+                ) : null}
 
-                    {secHasAudio && !locked ? (
-                      <Headphones
-                        className={`w-3.5 h-3.5 shrink-0 ${
-                          active ? 'text-indigo-200' : 'text-indigo-500'
-                        }`}
-                        aria-label="Chương có Audio"
-                      />
-                    ) : null}
-
-                    {sub?.reading_wpm && sub.reading_wpm > 0 ? (
-                      <span
-                        className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold tabular-nums shrink-0 ${
-                          active
-                            ? 'bg-emerald-400/25 text-emerald-100'
-                            : 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                        }`}
-                        title={`Tốc độ đọc: ${sub.reading_wpm} WPM`}
-                      >
-                        ⚡{sub.reading_wpm}
-                      </span>
-                    ) : null}
-
-                    {feedbackNotifications.some(
-                      (n) =>
-                        isReadingFeedbackModule(n.module_type) &&
-                        !n.seen_at &&
-                        (n.section_key === sec.id || (sub && n.source_id === sub.id))
-                    ) ? (
-                      <span
-                        className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold shrink-0 ${
-                          active ? 'bg-violet-400 text-white' : 'bg-violet-600 text-white'
-                        }`}
-                      >
-                        💬 Mới
-                      </span>
-                    ) : null}
-
-                    {isSubmissionRedoPendingForStudent(sub) ? (
-                      <span
-                        className={`px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${
-                          active
-                            ? 'bg-amber-400/30 text-amber-100'
-                            : 'bg-amber-100 text-amber-900'
-                        }`}
-                      >
-                        Cần sửa lại
-                      </span>
-                    ) : isSubmissionRedoResubmitted(sub) ? (
-                      <span
-                        className={`px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${
-                          active
-                            ? 'bg-rose-400/30 text-rose-100'
-                            : 'bg-rose-100 text-rose-800'
-                        }`}
-                      >
-                        Đã gửi lại
-                      </span>
-                    ) : sub?.status === 'reviewed' ? (
-                      <span
-                        className={`px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${
-                          active
-                            ? 'bg-emerald-400/25 text-emerald-100'
-                            : 'bg-emerald-50 text-emerald-700'
-                        }`}
-                      >
-                        GV đã chấm
-                      </span>
-                    ) : sub?.status === 'submitted' ? (
-                      <span
-                        className={`px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 tabular-nums ${
-                          active
-                            ? 'bg-white/20 text-white'
-                            : sub.grading_status === 'pending_review'
-                              ? 'bg-amber-50 text-amber-800 border border-amber-200'
-                              : 'bg-blue-50 text-blue-700'
-                        }`}
-                      >
-                        {sub.grading_status === 'pending_review'
-                          ? sub.auto_total > 0
-                            ? `${sub.auto_score}/${sub.auto_total} · Chờ chấm`
-                            : 'Chờ GV chấm'
-                          : sub.auto_total > 0
-                            ? `${sub.auto_score}/${sub.auto_total}`
-                            : 'Đã nộp'}
-                      </span>
-                    ) : sub?.status === 'in_progress' ? (
-                      <span
-                        className={`px-1.5 py-0.5 rounded text-[10px] font-semibold shrink-0 ${
-                          active
-                            ? 'bg-amber-400/25 text-amber-100'
-                            : 'bg-amber-50 text-amber-700'
-                        }`}
-                      >
-                        Đang làm
-                      </span>
-                    ) : null}
-                  </button>
-                );
-              })}
-            </React.Fragment>
-          ))}
+                {isSubmissionRedoPendingForStudent(sub) ? (
+                  <span
+                    className={`px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${
+                      active
+                        ? 'bg-amber-400/30 text-amber-100'
+                        : 'bg-amber-100 text-amber-900'
+                    }`}
+                  >
+                    Cần sửa lại
+                  </span>
+                ) : isSubmissionRedoResubmitted(sub) ? (
+                  <span
+                    className={`px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${
+                      active
+                        ? 'bg-rose-400/30 text-rose-100'
+                        : 'bg-rose-100 text-rose-800'
+                    }`}
+                  >
+                    Đã gửi lại
+                  </span>
+                ) : sub?.status === 'reviewed' ? (
+                  <span
+                    className={`px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${
+                      active
+                        ? 'bg-emerald-400/25 text-emerald-100'
+                        : 'bg-emerald-50 text-emerald-700'
+                    }`}
+                  >
+                    GV đã chấm
+                  </span>
+                ) : sub?.status === 'submitted' ? (
+                  <span
+                    className={`px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 tabular-nums ${
+                      active
+                        ? 'bg-white/20 text-white'
+                        : sub.grading_status === 'pending_review'
+                          ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                          : 'bg-blue-50 text-blue-700'
+                    }`}
+                  >
+                    {sub.grading_status === 'pending_review'
+                      ? sub.auto_total > 0
+                        ? `${sub.auto_score}/${sub.auto_total} · Chờ chấm`
+                        : 'Chờ GV chấm'
+                      : sub.auto_total > 0
+                        ? `${sub.auto_score}/${sub.auto_total}`
+                        : 'Đã nộp'}
+                  </span>
+                ) : sub?.status === 'in_progress' ? (
+                  <span
+                    className={`px-1.5 py-0.5 rounded text-[10px] font-semibold shrink-0 ${
+                      active
+                        ? 'bg-amber-400/25 text-amber-100'
+                        : 'bg-amber-50 text-amber-700'
+                    }`}
+                  >
+                    Đang làm
+                  </span>
+                ) : null}
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -1552,6 +1548,14 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                                   hasStoryPanel ? handleJumpToEvidence : undefined
                                 }
                                 sectionPassage={activeSectionPlainPassage}
+                                onQuickSaveVocabWord={(draft) =>
+                                  setStudentProposeDraft({
+                                    word: draft.word,
+                                    meaning: draft.meaning,
+                                    example_sentence: draft.exampleSentence ?? '',
+                                    source_label: `${bookDetail.book.title} • ${activeSection.title}`,
+                                  })
+                                }
                                 onSaveMultiSelectRemediation={(nextState) =>
                                   handleSaveMultiSelectRemediation(act.id, nextState)
                                 }
@@ -1601,7 +1605,63 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
 
             const actionFooterNode = (
               <div className="bg-white border border-slate-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
-                {!isSubmittedView ? (
+                {!hasActivities ? (
+                  !isSubmittedView ? (
+                    <>
+                      <span className="text-xs text-slate-500">
+                        Mục đọc tham khảo — không cần làm bài tập ở phần này.
+                      </span>
+                      <div className="flex flex-wrap items-center gap-2 ml-auto">
+                        {nextUnlockedSection ? (
+                          <button
+                            type="button"
+                            onClick={() => setActiveSectionId(nextUnlockedSection.id)}
+                            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs sm:text-sm font-bold text-slate-700"
+                          >
+                            <span>Bỏ qua, xem: {nextUnlockedSection.title}</span>
+                            <ArrowRight className="w-4 h-4" />
+                          </button>
+                        ) : null}
+                        <button
+                          type="button"
+                          disabled={submitting}
+                          onClick={() =>
+                            void handleSubmitSection({
+                              advanceToSectionId: nextUnlockedSection?.id ?? null,
+                            })
+                          }
+                          className="inline-flex items-center gap-1.5 px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-xs sm:text-sm font-extrabold text-white shadow-xs disabled:opacity-50"
+                        >
+                          <CheckCircle2 className="w-4 h-4" />
+                          <span>
+                            {submitting
+                              ? 'Đang lưu...'
+                              : nextUnlockedSection
+                                ? 'Đánh dấu đã đọc & Tiếp tục'
+                                : 'Đánh dấu đã đọc'}
+                          </span>
+                        </button>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs sm:text-sm font-bold text-emerald-800">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                        <span>Đã đọc xong mục này</span>
+                      </span>
+                      {nextUnlockedSection ? (
+                        <button
+                          type="button"
+                          onClick={() => setActiveSectionId(nextUnlockedSection.id)}
+                          className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-xs sm:text-sm font-extrabold text-white ml-auto"
+                        >
+                          <span>Mục tiếp theo: {nextUnlockedSection.title}</span>
+                          <ArrowRight className="w-4 h-4" />
+                        </button>
+                      ) : null}
+                    </>
+                  )
+                ) : !isSubmittedView ? (
                   <>
                     <button
                       type="button"
@@ -1620,13 +1680,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                       className="inline-flex items-center gap-1.5 px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-xs sm:text-sm font-extrabold text-white shadow-xs disabled:opacity-50"
                     >
                       <Send className="w-4 h-4" />
-                      <span>
-                        {submitting
-                          ? 'Đang nộp...'
-                          : hasActivities
-                            ? 'Nộp mục này'
-                            : 'Đánh dấu đã đọc'}
-                      </span>
+                      <span>{submitting ? 'Đang nộp...' : 'Nộp mục này'}</span>
                     </button>
                   </>
                 ) : (
@@ -1997,7 +2051,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                     <div className="max-w-4xl mx-auto space-y-4">
                       {redoBannerNode}
                       {teacherFeedbackNode}
-                      {readingProgressCardNode}
+                      {hasActivities ? readingProgressCardNode : null}
                       {actionFooterNode}
                     </div>
                   )}

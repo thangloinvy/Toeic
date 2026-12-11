@@ -2,9 +2,11 @@ import assert from 'node:assert/strict';
 import type { ReadingSectionRecord } from '../../types/reading';
 import {
   autoMatchAudioUrlsToSections,
+  classifyAudioCandidateRole,
   computeProportionalChapterSegments,
   formatAudioTimestamp,
   isDefaultStoryAudioSection,
+  isListeningReadingActivity,
   parseAudioTimestamp,
   parsePastedChapterTimestamps,
   resolveEffectiveSectionAudio,
@@ -417,6 +419,68 @@ async function run(): Promise<void> {
     startSec: 0,
     endSec: null,
   });
+
+  // 12. 17 bare tracks vs 7 chapters MUST NOT misassign tracks sequentially; descriptive tracks route to both chapters & Listening activities
+  const robinSections = [
+    { id: 'rh-char', title: 'The Characters', category: 'pre_reading' as const, word_count: 80, content_markdown: 'Robin Hood...' },
+    { id: 'rh-intro', title: 'Introduction', category: 'pre_reading' as const, word_count: 95, content_markdown: 'Long ago in England...' },
+    { id: 'rh-country', title: 'Robin Hood Country', category: 'pre_reading' as const, word_count: 140, content_markdown: 'Sherwood Forest...' },
+    { id: 'rh-before', title: 'Before Reading', category: 'pre_reading' as const, word_count: 50, content_markdown: 'Listen and answer...' },
+    ...Array.from({ length: 7 }, (_, i) => ({
+      id: `rh-ch-${i + 1}`,
+      title: `Chapter ${i + 1}`,
+      category: 'chapter_check' as const,
+      word_count: 350,
+      content_markdown: `Story chapter ${i + 1}`,
+    })),
+  ];
+  const robinActivities = [
+    {
+      id: 'act-before-listen',
+      section_id: 'rh-before',
+      title: 'Listening Check',
+      instruction: 'Listen and choose the correct answers.',
+      payload: {},
+    },
+    {
+      id: 'act-ch1-listen',
+      section_id: 'rh-ch-1',
+      title: 'Chapter 1 Listening Exercise',
+      instruction: 'Listen to Track 4 and fill in the blanks.',
+      payload: {},
+    },
+  ];
+
+  // 12a. 17 ambiguous bare tracks -> zero blind chapter guessing
+  const bare17Tracks = Array.from({ length: 17 }, (_, i) => ({
+    name: `Track ${String(i + 1).padStart(2, '0')}.mp3`,
+    url: `https://cdn.example.com/track-${i + 1}.mp3`,
+  }));
+  const bareMatch = autoMatchAudioUrlsToSections(robinSections, bare17Tracks, robinActivities);
+  assert.equal(bareMatch.matchedCount, 0, '17 bare tracks for 7 chapters must NOT guess Chapter 1..7 blindly');
+  assert.equal(bareMatch.unmatchedCandidates.length, 17);
+
+  // 12b. Descriptive tracks classify & route cleanly to Intro, Dossier, Story Chapters, and Listening Activities
+  assert.equal(classifyAudioCandidateRole('04_chapter_1_listening.mp3'), 'listening_exercise');
+  assert.equal(classifyAudioCandidateRole('02_robin_hood_country.mp3'), 'dossier_or_intro');
+  assert.equal(classifyAudioCandidateRole('03_chapter_1.mp3'), 'story_chapter');
+  assert.equal(isListeningReadingActivity(robinActivities[0]), true);
+
+  const descriptiveTracks = [
+    { name: '01_introduction.mp3', url: 'https://cdn.example.com/01_introduction.mp3' },
+    { name: '02_robin_hood_country.mp3', url: 'https://cdn.example.com/02_robin_hood_country.mp3' },
+    { name: '03_chapter_1.mp3', url: 'https://cdn.example.com/03_chapter_1.mp3' },
+    { name: '04_chapter_1_listening.mp3', url: 'https://cdn.example.com/04_chapter_1_listening.mp3' },
+    { name: '05_before_reading_listening.mp3', url: 'https://cdn.example.com/05_before_reading_listening.mp3' },
+    { name: '06_chapter_2.mp3', url: 'https://cdn.example.com/06_chapter_2.mp3' },
+  ];
+  const smart17Match = autoMatchAudioUrlsToSections(robinSections, descriptiveTracks, robinActivities);
+  assert.equal(smart17Match.urlBySectionId['rh-intro'], 'https://cdn.example.com/01_introduction.mp3');
+  assert.equal(smart17Match.urlBySectionId['rh-country'], 'https://cdn.example.com/02_robin_hood_country.mp3');
+  assert.equal(smart17Match.urlBySectionId['rh-ch-1'], 'https://cdn.example.com/03_chapter_1.mp3');
+  assert.equal(smart17Match.urlBySectionId['rh-ch-2'], 'https://cdn.example.com/06_chapter_2.mp3');
+  assert.equal(smart17Match.urlByActivityId['act-ch1-listen'], 'https://cdn.example.com/04_chapter_1_listening.mp3');
+  assert.equal(smart17Match.urlByActivityId['act-before-listen'], 'https://cdn.example.com/05_before_reading_listening.mp3');
 
   console.log('✓ readingAudioAndMedia.test.ts: All audio segmentation, alignment, auto-match, Base64 WebP & ZIP tests passed!');
 }

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Clock, GripVertical, Image as ImageIcon, RotateCcw } from 'lucide-react';
+import { Clock, Image as ImageIcon, RotateCcw } from 'lucide-react';
 import { VocabCardRecord } from '../../../types';
 import {
   MatchPairMode,
@@ -9,6 +9,10 @@ import {
 import { speakEnglishWord } from '../../../utils/vocabStudy';
 import { VocabMediaPreview } from '../VocabMediaPreview';
 import { GameSummaryCard } from './GameSummaryCard';
+import {
+  InteractiveMatchTile,
+  UNIFIED_MATCH_STYLES_CSS,
+} from '../../shared/UnifiedMatchingBoard';
 
 interface VocabMatchGameProps {
   poolCards: VocabCardRecord[];
@@ -234,19 +238,7 @@ export const VocabMatchGame: React.FC<VocabMatchGameProps> = ({
 
   return (
     <div className="space-y-4">
-      <style>{`
-        @keyframes matchTileShake {
-          0%, 100% { transform: translateX(0); }
-          20% { transform: translateX(-6px); }
-          40% { transform: translateX(6px); }
-          60% { transform: translateX(-4px); }
-          80% { transform: translateX(4px); }
-        }
-        @keyframes penaltyFloatUp {
-          0% { opacity: 1; transform: translateY(0) scale(1); }
-          100% { opacity: 0; transform: translateY(-18px) scale(1.1); }
-        }
-      `}</style>
+      <style>{UNIFIED_MATCH_STYLES_CSS}</style>
 
       {/* Top Controls & Stopwatch */}
       <div className="bg-white border border-slate-200 rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3">
@@ -367,77 +359,47 @@ export const VocabMatchGame: React.FC<VocabMatchGameProps> = ({
             );
           }
 
-          let borderStyle =
-            'bg-white border-2 border-slate-200 hover:border-indigo-300 text-slate-900';
-          if (isSuccess) {
-            borderStyle =
-              'bg-emerald-100 border-2 border-emerald-500 text-emerald-950 scale-95';
-          } else if (isWrong) {
-            borderStyle = 'bg-rose-100 border-2 border-rose-500 text-rose-950';
-          } else if (isSelected || isDropTarget) {
-            borderStyle =
-              'bg-indigo-50 border-2 border-indigo-600 text-indigo-950 shadow-sm ring-2 ring-indigo-200';
-          }
-
           return (
-            <div
+            <InteractiveMatchTile
               key={tile.tileId}
-              role="button"
-              tabIndex={0}
+              tileId={tile.tileId}
               draggable
-              onClick={() => handleTileClick(tile.tileId)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  handleTileClick(tile.tileId);
-                }
-              }}
-              onDragStart={(e) => {
-                setDraggedTileId(tile.tileId);
-                e.dataTransfer.effectAllowed = 'move';
-                e.dataTransfer.setData('text/plain', tile.tileId);
-              }}
-              onDragEnd={() => {
+              isSelected={isSelected}
+              isDropTarget={isDropTarget}
+              isSuccess={isSuccess}
+              isWrong={isWrong}
+              badgeText={tile.side === 'en' ? 'EN' : 'TOEIC'}
+              badgeClassName={
+                tile.side === 'en'
+                  ? 'bg-indigo-100 text-indigo-700'
+                  : 'bg-emerald-100 text-emerald-700'
+              }
+              onSelect={() => handleTileClick(tile.tileId)}
+              onDragStartTile={(id) => setDraggedTileId(id)}
+              onDragEndTile={() => {
                 setDraggedTileId(null);
                 setDropHoverTileId(null);
               }}
-              onDragOver={(e) => {
-                e.preventDefault();
-                if (draggedTileId && draggedTileId !== tile.tileId) {
-                  setDropHoverTileId(tile.tileId);
+              onDragOverTile={(id) => {
+                if (draggedTileId && draggedTileId !== id) {
+                  setDropHoverTileId(id);
                 }
               }}
-              onDragLeave={() => {
-                if (dropHoverTileId === tile.tileId) {
+              onDragLeaveTile={(id) => {
+                if (dropHoverTileId === id) {
                   setDropHoverTileId(null);
                 }
               }}
-              onDrop={(e) => {
-                e.preventDefault();
-                const sourceId = draggedTileId || e.dataTransfer.getData('text/plain');
+              onDropTile={(sourceId, targetId) => {
+                const resolvedSource = draggedTileId || sourceId;
                 setDraggedTileId(null);
                 setDropHoverTileId(null);
-                if (sourceId && sourceId !== tile.tileId) {
-                  evaluateTilePair(sourceId, tile.tileId);
+                if (resolvedSource && resolvedSource !== targetId) {
+                  evaluateTilePair(resolvedSource, targetId);
                 }
               }}
-              style={
-                isWrong ? { animation: 'matchTileShake 0.4s ease-in-out' } : undefined
-              }
-              className={`relative min-h-[96px] sm:min-h-[108px] p-3 rounded-2xl cursor-pointer select-none transition-all flex flex-col items-center justify-center text-center gap-1.5 ${borderStyle}`}
+              className="min-h-[96px] sm:min-h-[108px] p-3 flex flex-col items-center justify-center text-center gap-1.5"
             >
-              <span
-                className={`absolute top-2 left-2 px-1.5 py-0.5 rounded text-[9px] font-extrabold uppercase tracking-wider ${
-                  tile.side === 'en'
-                    ? 'bg-indigo-100 text-indigo-700'
-                    : 'bg-emerald-100 text-emerald-700'
-                }`}
-              >
-                {tile.side === 'en' ? 'EN' : 'TOEIC'}
-              </span>
-
-              <GripVertical className="w-3 h-3 text-slate-300 absolute top-2 right-2" />
-
               {tile.side === 'en' ? (
                 <div className="pt-2">
                   <div className="text-base sm:text-lg font-extrabold tracking-tight leading-snug">
@@ -467,7 +429,7 @@ export const VocabMatchGame: React.FC<VocabMatchGameProps> = ({
                   </div>
                 </div>
               )}
-            </div>
+            </InteractiveMatchTile>
           );
         })}
       </div>

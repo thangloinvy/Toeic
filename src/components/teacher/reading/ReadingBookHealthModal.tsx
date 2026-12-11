@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowDown,
   ArrowDownUp,
+  ArrowUp,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -102,6 +104,7 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
   const [applyCoverUrl, setApplyCoverUrl] = useState<string | null>(null);
   const [applying, setApplying] = useState(false);
   const [applyStepLabel, setApplyStepLabel] = useState<string | null>(null);
+  const [reorderingRowId, setReorderingRowId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) {
@@ -359,6 +362,34 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
       });
       return next;
     });
+  };
+
+  const handleMoveAuditSection = async (idx: number, delta: -1 | 1) => {
+    const targetIdx = idx + delta;
+    if (
+      targetIdx < 0 ||
+      targetIdx >= report.sectionAudits.length ||
+      reorderingRowId ||
+      applying
+    ) {
+      return;
+    }
+    const orderedIds = report.sectionAudits.map((r) => r.section.id);
+    const movingId = orderedIds[idx];
+    const [moved] = orderedIds.splice(idx, 1);
+    orderedIds.splice(targetIdx, 0, moved);
+    setReorderingRowId(movingId);
+    try {
+      await dataService.reorderReadingSections(book.id, orderedIds);
+      await onApplied();
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : 'Không thể đổi thứ tự mục.',
+        'error'
+      );
+    } finally {
+      setReorderingRowId(null);
+    }
   };
 
   const intentCounts = useMemo(() => {
@@ -893,29 +924,55 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
                     </div>
                   </div>
 
-                  <select
-                    value={row.resolvedIntent}
-                    onChange={(e) =>
-                      handleOverrideSectionIntent(
-                        row.section.id,
-                        e.target.value as SectionPedagogicalIntent
-                      )
-                    }
-                    className={`px-2 py-1.5 rounded-lg border text-[11px] font-bold shrink-0 ${
-                      row.resolvedIntent === 'metadata_skip'
-                        ? 'bg-rose-50 border-rose-300 text-rose-800'
-                        : row.resolvedIntent === 'read_only_reference'
-                          ? 'bg-amber-50 border-amber-300 text-amber-900'
-                          : row.resolvedIntent === 'exercise_block'
-                            ? 'bg-indigo-50 border-indigo-300 text-indigo-900'
-                            : 'bg-emerald-50 border-emerald-300 text-emerald-900'
-                    }`}
-                  >
-                    <option value="story_chapter">📖 Chương truyện</option>
-                    <option value="exercise_block">📝 Khối bài tập</option>
-                    <option value="read_only_reference">👁️ Chỉ đọc (xóa bài tập giả)</option>
-                    <option value="metadata_skip">🗑️ Mục rác / NXB (xóa mục)</option>
-                  </select>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <div className="inline-flex items-center rounded-lg border border-slate-200 bg-white overflow-hidden">
+                      <button
+                        type="button"
+                        disabled={idx === 0 || Boolean(reorderingRowId) || applying}
+                        onClick={() => void handleMoveAuditSection(idx, -1)}
+                        title="Đẩy mục này lên"
+                        className="p-1.5 text-slate-600 hover:bg-slate-100 disabled:opacity-30"
+                      >
+                        <ArrowUp className="w-3 h-3" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={
+                          idx === report.sectionAudits.length - 1 ||
+                          Boolean(reorderingRowId) ||
+                          applying
+                        }
+                        onClick={() => void handleMoveAuditSection(idx, 1)}
+                        title="Đẩy mục này xuống"
+                        className="p-1.5 border-l border-slate-200 text-slate-600 hover:bg-slate-100 disabled:opacity-30"
+                      >
+                        <ArrowDown className="w-3 h-3" />
+                      </button>
+                    </div>
+                    <select
+                      value={row.resolvedIntent}
+                      onChange={(e) =>
+                        handleOverrideSectionIntent(
+                          row.section.id,
+                          e.target.value as SectionPedagogicalIntent
+                        )
+                      }
+                      className={`px-2 py-1.5 rounded-lg border text-[11px] font-bold shrink-0 ${
+                        row.resolvedIntent === 'metadata_skip'
+                          ? 'bg-rose-50 border-rose-300 text-rose-800'
+                          : row.resolvedIntent === 'read_only_reference'
+                            ? 'bg-amber-50 border-amber-300 text-amber-900'
+                            : row.resolvedIntent === 'exercise_block'
+                              ? 'bg-indigo-50 border-indigo-300 text-indigo-900'
+                              : 'bg-emerald-50 border-emerald-300 text-emerald-900'
+                      }`}
+                    >
+                      <option value="story_chapter">📖 Chương truyện</option>
+                      <option value="exercise_block">📝 Khối bài tập</option>
+                      <option value="read_only_reference">👁️ Chỉ đọc (xóa bài tập giả)</option>
+                      <option value="metadata_skip">🗑️ Mục rác / NXB (xóa mục)</option>
+                    </select>
+                  </div>
                 </div>
               ))}
             </div>

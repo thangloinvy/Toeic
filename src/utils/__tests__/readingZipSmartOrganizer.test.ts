@@ -335,4 +335,13 @@ assert.deepEqual(
   'Interleaved book keeps 100% original publisher order'
 );
 
+assert.equal(
+  classifySectionPedagogicalIntent(makeSec('rh-chars', 'The Characters', { category: 'pre_reading' })),
+  'read_only_reference'
+);
+assert.equal(
+  classifySectionPedagogicalIntent(makeSec('rh-intro', 'Introduction', { category: 'pre_reading' })),
+  'read_only_reference'
+);
+
 console.log('✓ readingZipSmartOrganizer.test.ts: All smart ZIP intent, author/publisher suppression, AI structure & cover detection tests passed!');

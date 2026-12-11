@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { LucianQuestionFeedbackButton, LucianSentenceFocus } from '../ui/lucian';
 import {
   ArrowDown,
@@ -12,6 +12,7 @@ import {
   Eye,
   EyeOff,
   GripVertical,
+  Headphones,
   Keyboard,
   MapPin,
   MessageSquareQuote,
@@ -26,6 +27,8 @@ import {
 } from '../../utils/readingFeedbackCodec';
 import { WordDiffComparison } from './WordDiffComparison';
 import { MultiSelectRemediationPanel } from './MultiSelectRemediationPanel';
+import { resolveAudioUrl } from '../../services/audioUrlService';
+import { UnifiedReadingMatchingBoard } from '../shared/UnifiedMatchingBoard';
 import {
   FillWordBankPayload,
   InlineChoicePayload,
@@ -93,6 +96,7 @@ interface ReadingActivityRendererProps {
   onActiveEvidenceTargetChange?: (itemId: string | null) => void;
   onJumpToEvidence?: (evidenceText: string) => void;
   sectionPassage?: string;
+  onQuickSaveVocabWord?: (draft: { word: string; meaning: string; exampleSentence?: string }) => void;
 }
 
 interface WordChipUnscrambleControlProps {
@@ -260,14 +264,58 @@ const WordChipUnscrambleControl: React.FC<WordChipUnscrambleControlProps> = ({
   );
 };
 
-const PAIR_COLORS = [
-  'bg-indigo-100 text-indigo-900 border-indigo-300',
-  'bg-emerald-100 text-emerald-900 border-emerald-300',
-  'bg-amber-100 text-amber-900 border-amber-300',
-  'bg-sky-100 text-sky-900 border-sky-300',
-  'bg-rose-100 text-rose-900 border-rose-300',
-  'bg-violet-100 text-violet-900 border-violet-300',
-];
+const InlineActivityAudioBar: React.FC<{ url: string; label: string }> = ({
+  url,
+  label,
+}) => {
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const [rate, setRate] = useState<number>(1);
+
+  const handleRateChange = (nextRate: number) => {
+    setRate(nextRate);
+    if (audioRef.current) {
+      audioRef.current.playbackRate = nextRate;
+    }
+  };
+
+  return (
+    <div
+      data-testid="reading-activity-audio-bar"
+      className="rounded-xl border border-amber-200 bg-amber-50/60 px-3 py-2.5 flex flex-wrap items-center gap-2.5"
+    >
+      <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-amber-950 shrink-0">
+        <Headphones className="w-4 h-4 text-amber-600" />
+        <span>{label}</span>
+      </div>
+      <audio
+        ref={audioRef}
+        src={url}
+        controls
+        preload="metadata"
+        onPlay={() => {
+          if (audioRef.current) audioRef.current.playbackRate = rate;
+        }}
+        className="flex-1 min-w-[200px] h-8"
+      />
+      <div className="inline-flex items-center gap-1 bg-white rounded-lg border border-amber-200 p-0.5 shrink-0">
+        {[0.8, 1, 1.2].map((r) => (
+          <button
+            key={r}
+            type="button"
+            onClick={() => handleRateChange(r)}
+            className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold tabular-nums ${
+              rate === r
+                ? 'bg-amber-600 text-white'
+                : 'text-amber-900 hover:bg-amber-50'
+            }`}
+          >
+            {r}x
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+};
 
 function renderFormattedExampleText(raw: string) {
   const parts = raw.split(/(\*[^*]+\*)/g);
@@ -331,6 +379,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
   onActiveEvidenceTargetChange,
   onJumpToEvidence,
   sectionPassage,
+  onQuickSaveVocabWord,
 }) => {
   const interactive = mode === 'taking' || mode === 'preview' || mode === 'key_editor';
   const isReview = mode === 'review' || (mode === 'preview' && showAnswerPreview);
@@ -355,7 +404,6 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
 
   // Local states for smooth UX
   const [activeBlankId, setActiveBlankId] = useState<string | null>(null);
-  const [selectedLeftMatchId, setSelectedLeftMatchId] = useState<string | null>(null);
   const [dragOrderIdx, setDragOrderIdx] = useState<number | null>(null);
   const [modelExpanded, setModelExpanded] = useState(true);
 
@@ -1187,7 +1235,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
   };
 
   // ==========================================================================
-  // 5. MATCHING (Click Left -> Click Right OR Dropdown)
+  // 5. MATCHING (Unified Vocab Match Tile Design: Drag & Drop + Bidirectional Click)
   // ==========================================================================
   const renderMatching = () => {
     const p = activity.payload as MatchingPayload;
@@ -1202,139 +1250,28 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
         ? (activity.answer_key as Record<string, string>)
         : {};
 
-    const setPair = (leftId: string, rightId: string) => {
-      if (!interactive || !onChange) return;
-      const next = { ...ansMap };
-      if (!rightId) {
-        delete next[leftId];
-      } else {
-        // Bỏ ghép cũ nếu rightId này đang nối với câu khác
-        for (const [k, v] of Object.entries(next)) {
-          if (v === rightId && k !== leftId) {
-            delete next[k];
-          }
-        }
-        next[leftId] = rightId;
-      }
-      onChange(next);
-      setSelectedLeftMatchId(null);
-    };
-
-    const leftIdxByRightId = new Map<string, number>();
-    p.left_items.forEach((li, idx) => {
-      const rId = ansMap[li.id];
-      if (rId) leftIdxByRightId.set(rId, idx);
-    });
-
     return (
-      <div className="space-y-3">
-        {interactive ? (
-          <div className="text-xs text-slate-500">
-            Mẹo: Nhấp câu bên trái rồi nhấp vế bên phải để nối cặp (hoặc chọn trực tiếp chữ cái a–f).
-          </div>
-        ) : null}
-
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
-          {/* Left Column */}
-          <div className="space-y-2">
-            {p.left_items.map((li, idx) => {
-              const pairedRight = ansMap[li.id] ?? '';
-              const expectedRight = keyMap[li.id];
-              const isSelected = selectedLeftMatchId === li.id;
-              const colorClass = pairedRight
-                ? PAIR_COLORS[idx % PAIR_COLORS.length]
-                : 'bg-white border-slate-200 text-slate-800';
-
-              const isCorrect =
-                isReview && evaluation.hasKey && pairedRight === expectedRight;
-
-              return (
-                <div
-                  key={li.id}
-                  onClick={() => {
-                    if (!interactive) return;
-                    setSelectedLeftMatchId((cur) => (cur === li.id ? null : li.id));
-                  }}
-                  className={`p-3 rounded-xl border flex items-center justify-between gap-2 transition-all ${
-                    interactive ? 'cursor-pointer' : ''
-                  } ${
-                    isReview && evaluation.hasKey
-                      ? isCorrect
-                        ? 'bg-emerald-50 border-emerald-400'
-                        : 'bg-rose-50 border-rose-400'
-                      : isSelected
-                        ? 'ring-2 ring-indigo-500 border-indigo-500 bg-indigo-50/60'
-                        : colorClass
-                  }`}
-                >
-                  <div className="text-xs sm:text-sm font-medium leading-snug">
-                    {!/^\d+\./.test(li.text.trim()) ? (
-                      <b className="mr-1.5">{li.id}.</b>
-                    ) : null}
-                    {li.text}
-                  </div>
-
-                  <div
-                    className="flex items-center gap-1.5 shrink-0"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <select
-                      disabled={!interactive}
-                      value={pairedRight}
-                      onChange={(e) => setPair(li.id, e.target.value)}
-                      className="px-2 py-1 rounded-lg border border-slate-300 bg-white text-xs font-extrabold text-slate-900"
-                    >
-                      <option value="">—</option>
-                      {p.right_items.map((ri) => (
-                        <option key={ri.id} value={ri.id}>
-                          {ri.id}
-                        </option>
-                      ))}
-                    </select>
-
-                    {isReview && evaluation.hasKey && expectedRight && !isCorrect ? (
-                      <span className="text-xs font-extrabold text-emerald-800 bg-emerald-100 px-1.5 py-0.5 rounded">
-                        ✓ {expectedRight}
-                      </span>
-                    ) : null}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          {/* Right Column */}
-          <div className="space-y-2">
-            {p.right_items.map((ri) => {
-              const matchedLeftIdx = leftIdxByRightId.get(ri.id);
-              const colorClass =
-                matchedLeftIdx !== undefined
-                  ? PAIR_COLORS[matchedLeftIdx % PAIR_COLORS.length]
-                  : 'bg-slate-50/80 border-slate-200 text-slate-800';
-
-              return (
-                <div
-                  key={ri.id}
-                  onClick={() => {
-                    if (!interactive || !selectedLeftMatchId) return;
-                    setPair(selectedLeftMatchId, ri.id);
-                  }}
-                  className={`p-3 rounded-xl border flex items-start gap-2.5 transition-all ${
-                    interactive && selectedLeftMatchId
-                      ? 'cursor-pointer hover:border-indigo-400 hover:bg-indigo-50/40'
-                      : ''
-                  } ${colorClass}`}
-                >
-                  <span className="px-2 py-0.5 rounded-md bg-white border border-slate-200 text-xs font-extrabold text-slate-900 shrink-0">
-                    {ri.id}
-                  </span>
-                  <span className="text-xs sm:text-sm leading-snug">{ri.text}</span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </div>
+      <UnifiedReadingMatchingBoard
+        leftItems={p.left_items}
+        rightItems={p.right_items}
+        value={ansMap}
+        answerKey={keyMap}
+        interactive={interactive}
+        isReview={isReview}
+        hasKey={evaluation.hasKey}
+        opinionOnly={activity.grading_mode === 'opinion_only'}
+        onChange={onChange ? (next) => onChange(next) : undefined}
+        onQuickSaveWord={
+          onQuickSaveVocabWord
+            ? (draft) =>
+                onQuickSaveVocabWord({
+                  word: draft.word,
+                  meaning: draft.meaning,
+                  exampleSentence: sectionTitle || bookTitle || '',
+                })
+            : undefined
+        }
+      />
     );
   };
 
@@ -1928,6 +1865,17 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
           {renderModeBadge()}
         </div>
       </div>
+
+      {activity.payload?.audio_url?.trim() ? (() => {
+        const resolvedUrl = resolveAudioUrl(activity.payload.audio_url.trim());
+        if (!resolvedUrl) return null;
+        return (
+          <InlineActivityAudioBar
+            url={resolvedUrl}
+            label={activity.payload.audio_label?.trim() || 'Audio cho bài tập nghe này'}
+          />
+        );
+      })() : null}
 
       {activity.activity_type === 'multi_select' ? renderMultiSelect() : null}
       {activity.activity_type === 'true_false' ? renderTrueFalse() : null}

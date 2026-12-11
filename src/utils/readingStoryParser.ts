@@ -82,7 +82,7 @@ const EXERCISE_OR_ACTIVITY_TITLE_RE =
   /\b(?:before\s+(?:you\s+)?read(?:ing)?|think\s+ahead|beyond\s+the\s+story|while[\s-]+reading|after[\s-]+reading|activities|exercises?|chapter\s*\d*\s*check|word\s+square|listening|reading\s+pictures|quiz|test(?:\s+yourself)?|questions?|projects?|glossary)\b/i;
 
 const GENUINE_CHARACTER_OR_INTRO_RE =
-  /^(?:people\s+in\s+the\s+story|main\s+characters|characters|character\s+list|cast|nhân\s+vật|giới\s+thiệu(?:\s+nhân\s+vật)?|book\s*brief|meet\s+the\s+characters|map|timeline)\b/i;
+  /^(?:people\s+in\s+the\s+story|who'?s\s+who|(?:the\s+)?(?:main\s+)?characters|character\s+list|cast|nhân\s+vật|giới\s+thiệu(?:\s+nhân\s+vật)?|book\s*brief|introduction|about\s+the\s+story|meet\s+the\s+characters|map|timeline)\b/i;
 
 export function isCharacterOrIntroSection(
   section: Pick<ReadingSectionRecord, 'category' | 'title'>

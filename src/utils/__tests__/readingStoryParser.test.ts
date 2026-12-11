@@ -219,4 +219,13 @@ const infSplit = splitFootnoteHeadwordAndGloss('to outwit to be cleverer than so
 assert.equal(infSplit.headword, 'to outwit');
 assert.equal(infSplit.gloss, 'to be cleverer than someone');
 
+assert.equal(
+  isCharacterOrIntroSection({ category: 'pre_reading', title: 'The Characters' }),
+  true
+);
+assert.equal(
+  isCharacterOrIntroSection({ category: 'pre_reading', title: 'Introduction' }),
+  true
+);
+
 console.log('✓ readingStoryParser.test.ts: All DocVortex footnote, glossary popover, superscript, callout & image tests passed!');

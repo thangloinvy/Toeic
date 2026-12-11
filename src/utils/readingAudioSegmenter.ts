@@ -31,12 +31,29 @@ export interface AudioAutoMatchDetail {
   reason: string;
 }
 
+export interface ActivityAudioAutoMatchDetail {
+  activityId: string;
+  sectionId: string;
+  activityTitle: string;
+  fileName: string;
+  url: string;
+  reason: string;
+}
+
 export interface AudioAutoMatchResult {
   urlBySectionId: Record<string, string>;
+  urlByActivityId: Record<string, string>;
   matchedCount: number;
   matchedDetails: AudioAutoMatchDetail[];
+  matchedActivityDetails: ActivityAudioAutoMatchDetail[];
   unmatchedCandidates: AudioUrlCandidate[];
 }
+
+export type AudioCandidateRole =
+  | 'listening_exercise'
+  | 'dossier_or_intro'
+  | 'story_chapter'
+  | 'unknown';
 
 export interface EffectiveSectionAudio {
   url: string;
@@ -131,10 +148,10 @@ function extractFilenameFromCandidate(cand: AudioUrlCandidate): string {
   }
 }
 
-function extractChapterNumberFromAudioFilename(fileName: string): number | null {
+export function extractExplicitChapterNumberFromFilename(fileName: string): number | null {
   const base = fileName.replace(/\.[a-z0-9]{2,5}$/i, '').toLowerCase();
   const explicitMatch = base.match(
-    /(?:chapter|chap|ch|part|track|trk|cd|unit|lesson)[\s._-]*0?(\d{1,2})\b/i
+    /(?:chapter|chap|ch|part|unit)[\s._-]*0?(\d{1,2})\b/i
   );
   if (explicitMatch) {
     return Number(explicitMatch[1]);
@@ -145,6 +162,17 @@ function extractChapterNumberFromAudioFilename(fileName: string): number | null 
   if (wordMatch) {
     return NUMBER_WORDS_MAP[wordMatch[1]] ?? null;
   }
+  return null;
+}
+
+export function extractGenericTrackNumberFromFilename(fileName: string): number | null {
+  const explicit = extractExplicitChapterNumberFromFilename(fileName);
+  if (explicit !== null) return explicit;
+  const base = fileName.replace(/\.[a-z0-9]{2,5}$/i, '').toLowerCase();
+  const trackMatch = base.match(/(?:track|trk|cd|lesson)[\s._-]*0?(\d{1,2})\b/i);
+  if (trackMatch) {
+    return Number(trackMatch[1]);
+  }
   const leadingNum = base.match(/^0?(\d{1,2})(?:[\s._\-]|$)/);
   if (leadingNum) {
     return Number(leadingNum[1]);
@@ -154,6 +182,38 @@ function extractChapterNumberFromAudioFilename(fileName: string): number | null 
     return Number(trailingNum[1]);
   }
   return null;
+}
+
+export function classifyAudioCandidateRole(fileName: string): AudioCandidateRole {
+  const base = String(fileName ?? '').replace(/\.[a-z0-9]{2,5}$/i, '').toLowerCase();
+  if (
+    /(?:^|[\s._-])(?:listen(?:ing)?|exercise|exercises|ex\d*|activity|activities|act\d*|before[\s._-]*reading|before[\s._-]*you[\s._-]*read|while[\s._-]*reading|after[\s._-]*reading|think[\s._-]*ahead|check|quiz|test|dictation|comprehension)(?:$|[\s._\-\d])/i.test(
+      base
+    )
+  ) {
+    return 'listening_exercise';
+  }
+  if (
+    /(?:^|[\s._-])(?:prologue|epilogue|intro(?:duction)?|characters?|people[\s._-]*in|book[\s._-]*brief|country|dossier|glossary|word[\s._-]*list|focus[\s._-]*on|about[\s._-]*the)(?:$|[\s._\-\d])/i.test(
+      base
+    )
+  ) {
+    return 'dossier_or_intro';
+  }
+  if (extractExplicitChapterNumberFromFilename(fileName) !== null) {
+    return 'story_chapter';
+  }
+  return 'unknown';
+}
+
+export function isListeningReadingActivity(act: {
+  title?: string | null;
+  instruction?: string | null;
+  payload?: { audio_url?: string | null } | null;
+}): boolean {
+  if (Boolean(act.payload?.audio_url?.trim())) return true;
+  const text = `${act.title ?? ''} ${act.instruction ?? ''}`.toLowerCase();
+  return /\b(?:listen(?:ing)?|audio|track|cd|nghe|phát âm)\b/i.test(text);
 }
 
 /**
@@ -558,7 +618,14 @@ export function autoMatchAudioUrlsToSections(
     word_count?: number | null;
     content_markdown?: string | null;
   }>,
-  candidates: readonly AudioUrlCandidate[]
+  candidates: readonly AudioUrlCandidate[],
+  activities: ReadonlyArray<{
+    id: string;
+    section_id: string;
+    title?: string | null;
+    instruction?: string | null;
+    payload?: { audio_url?: string | null } | null;
+  }> = []
 ): AudioAutoMatchResult {
   const cleanedCandidates = candidates
     .map((c) => ({
@@ -568,12 +635,18 @@ export function autoMatchAudioUrlsToSections(
     .filter((c) => Boolean(c.url));
 
   const storySections = sections.filter((s) => isDefaultStoryAudioSection(s));
+  const sectionById = new Map(sections.map((s) => [s.id, s]));
+  const listeningActivities = activities.filter((a) => isListeningReadingActivity(a));
+
   const usedSectionIds = new Set<string>();
+  const usedActivityIds = new Set<string>();
   const usedUrls = new Set<string>();
   const urlBySectionId: Record<string, string> = {};
+  const urlByActivityId: Record<string, string> = {};
   const matchedDetails: AudioAutoMatchDetail[] = [];
+  const matchedActivityDetails: ActivityAudioAutoMatchDetail[] = [];
 
-  const claim = (
+  const claimSection = (
     sec: { id: string; title: string },
     cand: AudioUrlCandidate,
     reason: string
@@ -590,27 +663,132 @@ export function autoMatchAudioUrlsToSections(
     });
   };
 
-  // Pass 1: Prologue / Epilogue / explicit non-chapter intro only if explicitly named
+  const claimActivity = (
+    act: { id: string; section_id: string; title?: string | null; instruction?: string | null },
+    cand: AudioUrlCandidate,
+    reason: string
+  ) => {
+    usedActivityIds.add(act.id);
+    usedUrls.add(cand.url);
+    urlByActivityId[act.id] = cand.url;
+    matchedActivityDetails.push({
+      activityId: act.id,
+      sectionId: act.section_id,
+      activityTitle: act.title?.trim() || act.instruction?.trim() || 'Bài tập nghe',
+      fileName: cand.name,
+      url: cand.url,
+      reason,
+    });
+  };
+
+  // Pass 1: Prologue / Epilogue / Introduction / Dossier / Intro-title matches
   for (const cand of cleanedCandidates) {
     if (usedUrls.has(cand.url)) continue;
+    const role = classifyAudioCandidateRole(cand.name);
+    if (role === 'listening_exercise') continue;
+
     const base = cand.name.replace(/\.[a-z0-9]{2,5}$/i, '').toLowerCase();
-    if (/prologue/i.test(base)) {
+    const normFile = normalizeMatchText(base).replace(/^\d+\s+/, '');
+
+    if (/\bprologue\b/i.test(base)) {
       const hit = sections.find(
         (s) => !usedSectionIds.has(s.id) && /\bprologue\b/i.test(s.title)
       );
-      if (hit) claim(hit, cand, 'Khớp từ khóa Prologue');
-    } else if (/epilogue/i.test(base)) {
+      if (hit) {
+        claimSection(hit, cand, 'Khớp từ khóa Prologue');
+        continue;
+      }
+    }
+    if (/\bepilogue\b/i.test(base)) {
       const hit = sections.find(
         (s) => !usedSectionIds.has(s.id) && /\bepilogue\b/i.test(s.title)
       );
-      if (hit) claim(hit, cand, 'Khớp từ khóa Epilogue');
+      if (hit) {
+        claimSection(hit, cand, 'Khớp từ khóa Epilogue');
+        continue;
+      }
+    }
+    if (role === 'dossier_or_intro' && normFile.length >= 4) {
+      const hit = sections.find((s) => {
+        if (usedSectionIds.has(s.id)) return false;
+        const normTitle = normalizeMatchText(s.title);
+        return (
+          normTitle.length >= 4 &&
+          (normFile.includes(normTitle) || normTitle.includes(normFile))
+        );
+      });
+      if (hit) {
+        claimSection(hit, cand, 'Khớp mục Giới thiệu / Dossier');
+      }
     }
   }
 
-  // Pass 2: Match explicit chapter/part number in filename against story chapters
+  // Pass 2: Listening exercise files -> Listening Activities (or explicit Listening sections)
   for (const cand of cleanedCandidates) {
     if (usedUrls.has(cand.url)) continue;
-    const fileNum = extractChapterNumberFromAudioFilename(cand.name);
+    const role = classifyAudioCandidateRole(cand.name);
+    if (role !== 'listening_exercise') continue;
+
+    const candChNum = extractExplicitChapterNumberFromFilename(cand.name);
+    const normCandTokens = new Set(
+      normalizeMatchText(cand.name.replace(/\.[a-z0-9]{2,5}$/i, ''))
+        .split(' ')
+        .filter((t) => t.length >= 3 && !/^(?:track|mp3|audio|listen|listening)$/.test(t))
+    );
+
+    let bestAct: (typeof listeningActivities)[number] | null = null;
+    let bestScore = 0;
+    for (const act of listeningActivities) {
+      if (usedActivityIds.has(act.id)) continue;
+      const parentSec = sectionById.get(act.section_id);
+      const actText = `${parentSec?.title ?? ''} ${act.title ?? ''} ${act.instruction ?? ''}`;
+      let score = 0;
+
+      if (candChNum !== null && parentSec) {
+        const secNum = parseSectionOrderNumber(parentSec.title);
+        if (secNum === candChNum) score += 5;
+      }
+      const actTokens = normalizeMatchText(actText).split(' ');
+      for (const tok of actTokens) {
+        if (tok.length >= 3 && normCandTokens.has(tok)) {
+          score += 2;
+        }
+      }
+      if (score > bestScore) {
+        bestScore = score;
+        bestAct = act;
+      }
+    }
+
+    if (bestAct && bestScore >= 2) {
+      claimActivity(bestAct, cand, 'Khớp bài tập nghe theo chương / từ khóa');
+      continue;
+    }
+
+    // Fallback for listening file -> non-story section explicitly mentioning Listening/title
+    const normCandClean = normalizeMatchText(
+      cand.name.replace(/\.[a-z0-9]{2,5}$/i, '')
+    ).replace(/^\d+\s+/, '');
+    const secHit = sections.find((s) => {
+      if (usedSectionIds.has(s.id) || isDefaultStoryAudioSection(s)) return false;
+      const normTitle = normalizeMatchText(s.title);
+      return (
+        normTitle.length >= 4 &&
+        normCandClean.length >= 4 &&
+        (normCandClean.includes(normTitle) || normTitle.includes(normCandClean))
+      );
+    });
+    if (secHit) {
+      claimSection(secHit, cand, 'Khớp mục bài nghe');
+    }
+  }
+
+  // Pass 3: Match explicit chapter/part number in filename against story chapters
+  for (const cand of cleanedCandidates) {
+    if (usedUrls.has(cand.url)) continue;
+    const role = classifyAudioCandidateRole(cand.name);
+    if (role === 'listening_exercise' || role === 'dossier_or_intro') continue;
+    const fileNum = extractExplicitChapterNumberFromFilename(cand.name);
     if (fileNum === null) continue;
     const hit = storySections.find(
       (s) =>
@@ -618,44 +796,55 @@ export function autoMatchAudioUrlsToSections(
         parseSectionOrderNumber(s.title) === fileNum
     );
     if (hit) {
-      claim(hit, cand, `Khớp số chương #${fileNum}`);
+      claimSection(hit, cand, `Khớp số chương #${fileNum}`);
     }
   }
 
-  // Pass 3: Fuzzy normalized title match against remaining story sections
+  // Pass 4: Fuzzy normalized title match against remaining story sections (strictly non-exercise files)
   for (const cand of cleanedCandidates) {
     if (usedUrls.has(cand.url)) continue;
-    const normFile = normalizeMatchText(cand.name.replace(/\.[a-z0-9]{2,5}$/i, ''));
-    if (normFile.length < 3) continue;
+    const role = classifyAudioCandidateRole(cand.name);
+    if (role === 'listening_exercise') continue;
+    const normFile = normalizeMatchText(cand.name.replace(/\.[a-z0-9]{2,5}$/i, '')).replace(
+      /^\d+\s+/,
+      ''
+    );
+    if (normFile.length < 4) continue;
     const hit = storySections.find((s) => {
       if (usedSectionIds.has(s.id)) return false;
       const normTitle = normalizeMatchText(s.title);
       return (
-        normTitle.length >= 3 &&
+        normTitle.length >= 4 &&
         (normFile.includes(normTitle) || normTitle.includes(normFile))
       );
     });
     if (hit) {
-      claim(hit, cand, 'Khớp theo tiêu đề chương');
+      claimSection(hit, cand, 'Khớp theo tiêu đề chương');
     }
   }
 
-  // Pass 4: Ordered sequential fallback strictly on unmatched story chapters (never activities/front matter)
-  const remainingCandidates = cleanedCandidates.filter((c) => !usedUrls.has(c.url));
+  // Pass 5: Ordered sequential fallback strictly when unmatched story count === unmatched non-exercise track count
+  // (Never guess when a book has 17 tracks for 7 chapters!)
+  const remainingStoryCandidates = cleanedCandidates.filter(
+    (c) =>
+      !usedUrls.has(c.url) &&
+      classifyAudioCandidateRole(c.name) !== 'listening_exercise' &&
+      classifyAudioCandidateRole(c.name) !== 'dossier_or_intro' &&
+      !/(?:glossary|activities|exercises|answer|key)/i.test(c.name)
+  );
   const remainingStories = storySections.filter((s) => !usedSectionIds.has(s.id));
   if (
-    remainingCandidates.length > 0 &&
+    remainingStoryCandidates.length > 0 &&
     remainingStories.length > 0 &&
-    remainingCandidates.length === remainingStories.length &&
-    remainingCandidates.every((c) => !/(?:glossary|activities|exercises|answer|key)/i.test(c.name))
+    remainingStoryCandidates.length === remainingStories.length
   ) {
-    const naturallySorted = [...remainingCandidates].sort((a, b) =>
+    const naturallySorted = [...remainingStoryCandidates].sort((a, b) =>
       a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' })
     );
     naturallySorted.forEach((cand, idx) => {
       const targetSec = remainingStories[idx];
       if (targetSec) {
-        claim(targetSec, cand, 'Khớp theo thứ tự chương truyện');
+        claimSection(targetSec, cand, 'Khớp theo thứ tự chương truyện');
       }
     });
   }
@@ -663,8 +852,10 @@ export function autoMatchAudioUrlsToSections(
   const unmatchedCandidates = cleanedCandidates.filter((c) => !usedUrls.has(c.url));
   return {
     urlBySectionId,
-    matchedCount: matchedDetails.length,
+    urlByActivityId,
+    matchedCount: matchedDetails.length + matchedActivityDetails.length,
     matchedDetails,
+    matchedActivityDetails,
     unmatchedCandidates,
   };
 }

@@ -1,10 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
+  ChevronDown,
+  ChevronUp,
   ClipboardPaste,
   Clock,
   Crosshair,
   FolderGit2,
+  Headphones,
   Link2,
   Loader2,
   Music,
@@ -25,7 +28,11 @@ import {
   resolveAudioUrl,
   type GitHubReleaseAsset,
 } from '../../../services/audioUrlService';
-import type { ReadingBookRecord, ReadingSectionRecord } from '../../../types/reading';
+import type {
+  ReadingActivityRecord,
+  ReadingBookRecord,
+  ReadingSectionRecord,
+} from '../../../types/reading';
 import {
   type AudioUrlCandidate,
   type ChapterAudioSegment,
@@ -35,6 +42,7 @@ import {
   detectAudioSilenceMidpointsBestEffort,
   formatAudioTimestamp,
   isDefaultStoryAudioSection,
+  isListeningReadingActivity,
   parseAudioTimestamp,
   parsePastedChapterTimestamps,
   snapSegmentsToNearestSilence,
@@ -47,6 +55,7 @@ interface ReadingAudioManagerModalProps {
   teacherId: string;
   book: ReadingBookRecord;
   sections: ReadingSectionRecord[];
+  activities?: ReadingActivityRecord[];
   onNotify: (kind: 'success' | 'error' | 'info', msg: string) => void;
   onSaved: () => Promise<void>;
 }
@@ -108,6 +117,7 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
   teacherId,
   book,
   sections,
+  activities = [],
   onNotify,
   onSaved,
 }) => {
@@ -115,6 +125,17 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
     () => [...sections].sort((a, b) => a.sort_order - b.sort_order),
     [sections]
   );
+
+  const activitiesBySectionId = useMemo(() => {
+    const map = new Map<string, ReadingActivityRecord[]>();
+    for (const act of activities) {
+      const list = map.get(act.section_id) ?? [];
+      list.push(act);
+      map.set(act.section_id, list);
+    }
+    map.forEach((arr) => arr.sort((a, b) => a.sort_order - b.sort_order));
+    return map;
+  }, [activities]);
 
   const [tab, setTab] = useState<AudioManagerTab>('book');
   const [bookAudioUrl, setBookAudioUrl] = useState('');
@@ -127,6 +148,10 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
     {}
   );
   const [perSectionUrls, setPerSectionUrls] = useState<Record<string, string>>({});
+  const [perActivityUrls, setPerActivityUrls] = useState<Record<string, string>>({});
+  const [audioPool, setAudioPool] = useState<AudioUrlCandidate[]>([]);
+  const [audioPoolOpen, setAudioPoolOpen] = useState(true);
+  const [showAllActivitiesForAudio, setShowAllActivitiesForAudio] = useState(false);
 
   // Paste timestamps & bulk per-section URL helpers
   const [timestampPasteOpen, setTimestampPasteOpen] = useState(false);
@@ -221,6 +246,14 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
     });
 
     setPerSectionUrls(urlMap);
+    const actUrlMap: Record<string, string> = {};
+    for (const act of activities) {
+      actUrlMap[act.id] = String(act.payload?.audio_url ?? '');
+    }
+    setPerActivityUrls(actUrlMap);
+    setAudioPool([]);
+    setAudioPoolOpen(true);
+    setShowAllActivitiesForAudio(false);
     setSegments(initialSegs);
     setTimeDrafts(draftMap);
     setTotalDurationInput(maxEnd > 0 ? formatAudioTimestamp(maxEnd) : '');
@@ -240,9 +273,11 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
     setStudioError('');
 
     const hasPerSectionOnly =
-      !book.audio_url && sortedSections.some((s) => Boolean(s.audio_url?.trim()));
+      !book.audio_url &&
+      (sortedSections.some((s) => Boolean(s.audio_url?.trim())) ||
+        activities.some((a) => Boolean(a.payload?.audio_url?.trim())));
     setTab(hasPerSectionOnly ? 'per_section' : 'book');
-  }, [open, book, sortedSections]);
+  }, [open, book, sortedSections, activities]);
 
   useEffect(() => {
     return () => {
@@ -286,6 +321,14 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
     try {
       const summary = await fetchGitHubReleaseAudioAssets(releaseInput.trim());
       setReleaseAssets(summary.assets);
+      if (summary.assets.length > 0) {
+        setAudioPool(
+          summary.assets.map((a) => ({
+            name: a.name,
+            url: a.downloadUrl,
+          }))
+        );
+      }
       if (summary.assets.length === 0) {
         onNotify('info', 'Release này chưa có file audio (.mp3/.m4a/.ogg/.wav).');
       } else {
@@ -534,15 +577,38 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
     setStudioCurrentSec(target);
   };
 
+  const normalizePoolCandidateName = (cand: AudioUrlCandidate): AudioUrlCandidate => {
+    if (cand.name.trim()) return cand;
+    try {
+      const noQuery = cand.url.split('?')[0].split('#')[0];
+      const seg = noQuery.split('/').pop() || cand.url;
+      return { name: decodeURIComponent(seg), url: cand.url };
+    } catch {
+      return { name: cand.url, url: cand.url };
+    }
+  };
+
   const handleAutoMatchCandidates = (candidates: AudioUrlCandidate[]) => {
-    const result = autoMatchAudioUrlsToSections(sortedSections, candidates);
+    const normalizedCandidates = candidates
+      .map(normalizePoolCandidateName)
+      .sort((a, b) =>
+        a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' })
+      );
+    setAudioPool(normalizedCandidates);
+    setAudioPoolOpen(true);
+
+    const result = autoMatchAudioUrlsToSections(
+      sortedSections,
+      normalizedCandidates,
+      activities
+    );
     if (result.matchedCount === 0) {
       onNotify(
         'info',
-        'Không khớp được tên file audio nào vào các chương truyện. Hãy kiểm tra số chương trong tên file (VD: ch01.mp3, chapter-2.mp3).'
+        `Đã nạp ${normalizedCandidates.length} file vào kho chọn nhanh bên dưới. Do số lượng track (${normalizedCandidates.length}) khác số chương truyện (${storyChapterCount}), hãy chọn thủ công từ danh sách hoặc đặt tên file rõ chapter/listening để tự khớp.`
       );
       setMatchSummaryNote(
-        `Chưa khớp tự động được file nào (${result.unmatchedCandidates.length} file chờ gán tay).`
+        `Đã nạp ${normalizedCandidates.length} file vào kho (${result.unmatchedCandidates.length} file chờ chọn gán vào Chương hoặc Bài nghe bên dưới).`
       );
       return;
     }
@@ -551,9 +617,18 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
       ...prev,
       ...result.urlBySectionId,
     }));
-    const note = `Đã tự động khớp ${result.matchedCount} file MP3 vào đúng ${result.matchedCount} chương truyện chính${
+    setPerActivityUrls((prev) => ({
+      ...prev,
+      ...result.urlByActivityId,
+    }));
+    const secCount = result.matchedDetails.length;
+    const actCount = result.matchedActivityDetails.length;
+    const parts: string[] = [];
+    if (secCount > 0) parts.push(`${secCount} chương/mục`);
+    if (actCount > 0) parts.push(`${actCount} bài tập nghe`);
+    const note = `Đã tự động khớp ${parts.join(' và ')}${
       result.unmatchedCandidates.length > 0
-        ? ` (${result.unmatchedCandidates.length} file còn lại chưa dùng).`
+        ? ` (${result.unmatchedCandidates.length} file còn lại vẫn giữ trong kho chọn nhanh bên dưới).`
         : '.'
     }`;
     setMatchSummaryNote(note);
@@ -648,8 +723,12 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
         const cleanUrl = (perSectionUrls[sec.id] ?? '').trim();
         assertNoBase64MediaUrl(cleanUrl);
       }
+      for (const act of activities) {
+        const cleanActUrl = (perActivityUrls[act.id] ?? '').trim();
+        assertNoBase64MediaUrl(cleanActUrl);
+      }
 
-      let updatedCount = 0;
+      let updatedSectionsCount = 0;
       for (const sec of sortedSections) {
         const cleanUrl = (perSectionUrls[sec.id] ?? '').trim();
         const needsClearSegment =
@@ -662,12 +741,31 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
             audio_start_sec: cleanUrl ? null : sec.audio_start_sec ?? null,
             audio_end_sec: cleanUrl ? null : sec.audio_end_sec ?? null,
           });
-          updatedCount += 1;
+          updatedSectionsCount += 1;
+        }
+      }
+
+      let updatedActsCount = 0;
+      for (const act of activities) {
+        const cleanActUrl = (perActivityUrls[act.id] ?? '').trim();
+        const prevActUrl = String(act.payload?.audio_url ?? '').trim();
+        if (cleanActUrl !== prevActUrl) {
+          await dataService.upsertReadingActivity({
+            ...act,
+            payload: {
+              ...act.payload,
+              audio_url: cleanActUrl || null,
+            },
+          });
+          updatedActsCount += 1;
         }
       }
 
       await onSaved();
-      onNotify('success', `Đã cập nhật MP3 riêng cho ${updatedCount} chương.`);
+      onNotify(
+        'success',
+        `Đã lưu MP3 cho ${updatedSectionsCount} chương/mục và ${updatedActsCount} bài tập nghe.`
+      );
       onClose();
     } catch (err) {
       onNotify('error', err instanceof Error ? err.message : 'Lỗi khi lưu MP3 từng chương.');
@@ -710,7 +808,7 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
               }`}
             >
               <Music className="w-4 h-4" />
-              <span>2. Nhiều file MP3 từng chương</span>
+              <span>2. Nhiều file MP3 (Chương &amp; Bài nghe)</span>
             </button>
           </div>
 
@@ -1353,20 +1451,31 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
           <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
               <div className="text-xs text-slate-700">
-                Mỗi chương có 1 file MP3 riêng — hệ thống ưu tiên phát trực tiếp file riêng và bỏ qua mốc cắt cũ.
+                Gán riêng từng file MP3 cho <b>Chương truyện</b> hoặc <b>Bài tập nghe (Listening)</b> — hữu ích khi sách có nhiều track hơn số chương.
               </div>
-              <button
-                type="button"
-                onClick={() => setBulkUrlsPasteOpen((v) => !v)}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-colors ${
-                  bulkUrlsPasteOpen
-                    ? 'bg-indigo-600 border-indigo-600 text-white'
-                    : 'bg-white border-slate-300 hover:border-indigo-300 text-slate-700'
-                }`}
-              >
-                <Link2 className="w-3.5 h-3.5" />
-                <span>Dán hàng loạt link MP3</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={showAllActivitiesForAudio}
+                    onChange={(e) => setShowAllActivitiesForAudio(e.target.checked)}
+                    className="rounded border-slate-300 text-indigo-600"
+                  />
+                  <span>Hiện cả bài tập không ghi Listening</span>
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setBulkUrlsPasteOpen((v) => !v)}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-colors ${
+                    bulkUrlsPasteOpen
+                      ? 'bg-indigo-600 border-indigo-600 text-white'
+                      : 'bg-white border-slate-300 hover:border-indigo-300 text-slate-700'
+                  }`}
+                >
+                  <Link2 className="w-3.5 h-3.5" />
+                  <span>Dán hàng loạt link MP3</span>
+                </button>
+              </div>
             </div>
 
             {bulkUrlsPasteOpen ? (
@@ -1410,15 +1519,100 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
               </div>
             ) : null}
 
+            {audioPool.length > 0 ? (() => {
+              const assignedSet = new Set<string>([
+                ...Object.values(perSectionUrls).map((u) => u.trim()).filter(Boolean),
+                ...Object.values(perActivityUrls).map((u) => u.trim()).filter(Boolean),
+              ]);
+              const unassignedPoolCount = audioPool.filter(
+                (c) => !assignedSet.has(c.url.trim())
+              ).length;
+              return (
+                <div className="rounded-xl border border-indigo-200 bg-indigo-50/40 overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => setAudioPoolOpen((v) => !v)}
+                    className="w-full px-3 py-2 flex items-center justify-between gap-2 text-xs font-bold text-indigo-950 hover:bg-indigo-50"
+                  >
+                    <span className="inline-flex items-center gap-1.5">
+                      <Music className="w-3.5 h-3.5 text-indigo-600" />
+                      <span>
+                        Kho track đã nạp ({audioPool.length} file • {assignedSet.size} đã gắn •{' '}
+                        {unassignedPoolCount} chưa gắn)
+                      </span>
+                    </span>
+                    {audioPoolOpen ? (
+                      <ChevronUp className="w-4 h-4 text-indigo-600" />
+                    ) : (
+                      <ChevronDown className="w-4 h-4 text-indigo-600" />
+                    )}
+                  </button>
+                  {audioPoolOpen ? (
+                    <div className="px-3 pb-2.5 pt-1 border-t border-indigo-100 max-h-40 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                      {audioPool.map((cand) => {
+                        const isUsed = assignedSet.has(cand.url.trim());
+                        const poolPlayKey = `pool:${cand.url}`;
+                        const isPoolPlaying = previewKey === poolPlayKey;
+                        return (
+                          <div
+                            key={cand.url}
+                            className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border text-[11px] ${
+                              isUsed
+                                ? 'bg-emerald-50/70 border-emerald-200 text-emerald-900'
+                                : 'bg-white border-slate-200 text-slate-700'
+                            }`}
+                          >
+                            <span className="truncate font-semibold" title={cand.name}>
+                              {isUsed ? '✓ ' : ''}
+                              {cand.name}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => void playSnippetPreview(poolPlayKey, cand.url, 0)}
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded font-bold shrink-0 ${
+                                isPoolPlaying
+                                  ? 'bg-rose-100 text-rose-700'
+                                  : 'bg-indigo-50 hover:bg-indigo-100 text-indigo-700'
+                              }`}
+                            >
+                              {isPoolPlaying ? (
+                                <>
+                                  <Square className="w-2.5 h-2.5" />
+                                  <span>Dừng</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Play className="w-2.5 h-2.5" />
+                                  <span>Nghe</span>
+                                </>
+                              )}
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : null}
+                </div>
+              );
+            })() : null}
+
             <div className="space-y-2.5 max-h-[420px] overflow-y-auto pr-1">
               {sortedSections.map((sec, idx) => {
                 const isStory = isDefaultStoryAudioSection(sec);
+                const secActs = activitiesBySectionId.get(sec.id) ?? [];
+                const visibleActs = showAllActivitiesForAudio
+                  ? secActs
+                  : secActs.filter(
+                      (a) =>
+                        isListeningReadingActivity(a) ||
+                        Boolean((perActivityUrls[a.id] ?? '').trim())
+                    );
                 const curUrl = perSectionUrls[sec.id] ?? '';
                 const isPlaying = previewKey === `sec:${sec.id}`;
                 return (
                   <div
                     key={sec.id}
-                    className={`rounded-xl border p-3 space-y-1.5 ${
+                    className={`rounded-xl border p-3 space-y-2 ${
                       isStory
                         ? 'border-slate-200 bg-white'
                         : 'border-slate-200/80 bg-slate-50/70'
@@ -1433,17 +1627,45 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                           className={`px-1.5 py-0.5 rounded text-[10px] font-bold border shrink-0 ${
                             isStory
                               ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
-                              : 'bg-slate-100 text-slate-600 border-slate-200'
+                              : visibleActs.length > 0
+                                ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                : 'bg-slate-100 text-slate-600 border-slate-200'
                           }`}
                         >
-                          {isStory ? '📖 Chương truyện' : '📝 Phụ lục / BT'}
+                          {isStory
+                            ? '📖 Chương truyện'
+                            : visibleActs.length > 0
+                              ? `🎧 Có ${visibleActs.length} bài nghe`
+                              : '📝 Phụ lục / BT'}
                         </span>
                       </div>
                       <span className="text-[11px] text-slate-500">
                         {sec.word_count ?? 0} từ
                       </span>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {audioPool.length > 0 ? (
+                        <select
+                          value={
+                            audioPool.some((c) => c.url === curUrl.trim()) ? curUrl.trim() : ''
+                          }
+                          onChange={(e) =>
+                            setPerSectionUrls((prev) => ({
+                              ...prev,
+                              [sec.id]: e.target.value,
+                            }))
+                          }
+                          className="max-w-[200px] rounded-lg border border-indigo-200 bg-indigo-50/60 px-2 py-1.5 text-[11px] font-semibold text-indigo-900"
+                          title="Chọn nhanh từ kho track đã nạp"
+                        >
+                          <option value="">-- Chọn từ kho track --</option>
+                          {audioPool.map((c) => (
+                            <option key={c.url} value={c.url}>
+                              {c.name}
+                            </option>
+                          ))}
+                        </select>
+                      ) : null}
                       <input
                         type="url"
                         value={curUrl}
@@ -1458,7 +1680,7 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                             ? 'https://.../chapter-1.mp3'
                             : 'Để trống nếu mục này không có audio riêng'
                         }
-                        className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        className="flex-1 min-w-[180px] rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                       />
                       {curUrl.trim() ? (
                         <button
@@ -1486,6 +1708,95 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                         </button>
                       ) : null}
                     </div>
+
+                    {visibleActs.length > 0 ? (
+                      <div className="pl-3 ml-1 border-l-2 border-amber-300 space-y-2 pt-1">
+                        {visibleActs.map((act) => {
+                          const actUrl = perActivityUrls[act.id] ?? '';
+                          const isActPlaying = previewKey === `act:${act.id}`;
+                          return (
+                            <div
+                              key={act.id}
+                              className="rounded-lg bg-amber-50/50 border border-amber-200 p-2 space-y-1.5"
+                            >
+                              <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-amber-950">
+                                <span className="inline-flex items-center gap-1.5 min-w-0 truncate">
+                                  <Headphones className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                                  <span className="truncate">
+                                    Bài tập: {act.title?.trim() || act.instruction.slice(0, 60)}
+                                  </span>
+                                </span>
+                                <span className="text-[10px] font-semibold text-amber-700 shrink-0">
+                                  {act.activity_type}
+                                </span>
+                              </div>
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {audioPool.length > 0 ? (
+                                  <select
+                                    value={
+                                      audioPool.some((c) => c.url === actUrl.trim())
+                                        ? actUrl.trim()
+                                        : ''
+                                    }
+                                    onChange={(e) =>
+                                      setPerActivityUrls((prev) => ({
+                                        ...prev,
+                                        [act.id]: e.target.value,
+                                      }))
+                                    }
+                                    className="max-w-[190px] rounded-lg border border-amber-300 bg-white px-2 py-1 text-[11px] font-semibold text-amber-950"
+                                  >
+                                    <option value="">-- Chọn track bài nghe --</option>
+                                    {audioPool.map((c) => (
+                                      <option key={c.url} value={c.url}>
+                                        {c.name}
+                                      </option>
+                                    ))}
+                                  </select>
+                                ) : null}
+                                <input
+                                  type="url"
+                                  value={actUrl}
+                                  onChange={(e) =>
+                                    setPerActivityUrls((prev) => ({
+                                      ...prev,
+                                      [act.id]: e.target.value,
+                                    }))
+                                  }
+                                  placeholder="https://.../listening-exercise.mp3"
+                                  className="flex-1 min-w-[160px] rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-[11px] text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                                />
+                                {actUrl.trim() ? (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      void playSnippetPreview(`act:${act.id}`, actUrl.trim(), 0)
+                                    }
+                                    className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-bold border shrink-0 ${
+                                      isActPlaying
+                                        ? 'bg-rose-50 text-rose-700 border-rose-300'
+                                        : 'bg-white text-amber-900 border-amber-300 hover:bg-amber-100'
+                                    }`}
+                                  >
+                                    {isActPlaying ? (
+                                      <>
+                                        <Square className="w-2.5 h-2.5" />
+                                        <span>Dừng</span>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Play className="w-2.5 h-2.5" />
+                                        <span>Nghe</span>
+                                      </>
+                                    )}
+                                  </button>
+                                ) : null}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : null}
                   </div>
                 );
               })}
@@ -1510,7 +1821,7 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                 ) : (
                   <Save className="w-4 h-4" />
                 )}
-                <span>Lưu MP3 từng chương</span>
+                <span>Lưu MP3 chương &amp; bài nghe</span>
               </button>
             </div>
           </div>

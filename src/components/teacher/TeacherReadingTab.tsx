@@ -3031,6 +3031,9 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
             teacherId={teacherId}
             book={selectedBook}
             sections={bookSections}
+            activities={activities.filter((a) =>
+              bookSections.some((s) => s.id === a.section_id)
+            )}
             onNotify={(kind, msg) => onNotify(msg, kind)}
             onSaved={async () => {
               await onReloadWorkspace();
