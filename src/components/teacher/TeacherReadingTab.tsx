@@ -12,6 +12,7 @@ import {
   FileText,
   Image as ImageIcon,
   Gauge,
+  HardDrive,
   ImageDown,
   Key,
   Lock,
@@ -142,6 +143,14 @@ const ReadingBookHealthModal = lazyWithRetry(
   'ReadingBookHealthModal'
 );
 
+const ReadingStorageCleanupModal = lazyWithRetry(
+  () =>
+    import('./reading/ReadingStorageCleanupModal').then((m) => ({
+      default: m.ReadingStorageCleanupModal,
+    })),
+  'ReadingStorageCleanupModal'
+);
+
 const SmartBulkImportModal = React.lazy(() =>
   import('../SmartBulkImportModal').then((m) => ({
     default: m.SmartBulkImportModal,
@@ -259,6 +268,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
   const [aiExtractModalOpen, setAiExtractModalOpen] = useState(false);
   const [rollbackModalOpen, setRollbackModalOpen] = useState(false);
   const [healthModalOpen, setHealthModalOpen] = useState(false);
+  const [storageCleanupOpen, setStorageCleanupOpen] = useState(false);
   const [analyticsStudentTarget, setAnalyticsStudentTarget] = useState<{
     id: string;
     name: string;
@@ -531,7 +541,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
         await persistSectionMarkdown(
           activeEditorSection,
           nextMd,
-          `Đã thay ảnh #${targetIndex + 1} (.webp ${compressed.width}px) thành công!`
+          `Đã thay ảnh #${targetIndex + 1} (.webp ${compressed.width}px) và dọn ảnh cũ trên Storage!`
         );
       } else {
         const altToUse = newChapImgAlt.trim() || activeEditorSection.title;
@@ -590,7 +600,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
       await persistSectionMarkdown(
         activeEditorSection,
         nextMd,
-        `Đã xóa ảnh #${targetIndex + 1} khỏi chương.`
+        `Đã xóa ảnh #${targetIndex + 1} khỏi chương và dọn file trên Storage.`
       );
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Không thể xóa ảnh.', 'error');
@@ -1183,6 +1193,16 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
               <span>Mở link Học sinh</span>
             </button>
           ) : null}
+
+          <button
+            type="button"
+            onClick={() => setStorageCleanupOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white hover:bg-slate-50 border border-slate-300 text-xs sm:text-sm font-semibold text-slate-700"
+            title="Quét và xóa sạch ảnh rác / mồ côi của các sách đã xóa trên Supabase Storage"
+          >
+            <HardDrive className="w-4 h-4 text-rose-600" />
+            <span>Dọn ảnh Storage</span>
+          </button>
 
           <button
             type="button"
@@ -2877,7 +2897,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
           await dataService.deleteReadingBook(deleteBookTarget.id);
           setDeleteBookTarget(null);
           await onReloadWorkspace();
-          onNotify('Đã xóa đầu sách.', 'info');
+          onNotify('Đã xóa đầu sách và dọn ảnh liên quan trên Storage.', 'info');
         }}
         onCancel={() => setDeleteBookTarget(null)}
       />
@@ -3124,6 +3144,16 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
               await onReloadWorkspace();
               if (nextBookId) setSelectedBookId(nextBookId);
             }}
+          />
+        </Suspense>
+      ) : null}
+
+      {storageCleanupOpen ? (
+        <Suspense fallback={null}>
+          <ReadingStorageCleanupModal
+            open={storageCleanupOpen}
+            onClose={() => setStorageCleanupOpen(false)}
+            onNotify={onNotify}
           />
         </Suspense>
       ) : null}

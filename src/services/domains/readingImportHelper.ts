@@ -1,6 +1,11 @@
 import { ReadingBookRecord, ReadingSectionRecord } from '../../types';
 import { ParsedReadingBookDraft } from '../../utils/readingBulkParser';
 import { getSupabaseClient } from '../supabaseClient';
+import {
+  collectAllBookSectionMediaUrlsHelper,
+  collectSectionsMediaUrlsHelper,
+  deleteUnreferencedReadingMediaUrlsHelper,
+} from './readingStorageHelper';
 import { loadDemoStore, useLiveSupabase } from './sharedRpcHelpers';
 
 /**
@@ -160,6 +165,7 @@ export async function importReadingBookBulkHelper(
   let createdNewBookId: string | null = null;
   let book: ReadingBookRecord;
   let baseSortOrder = 0;
+  let replacedSectionUrls: string[] = [];
 
   if (targetBookId) {
     const { data: existingBook, error: bErr } = await sb
@@ -183,6 +189,7 @@ export async function importReadingBookBulkHelper(
           `BẢO VỆ DỮ LIỆU: Sách "${book.title}" đang có ${subCount} bài làm của học sinh nên hệ thống từ chối ghi đè toàn bộ. Hãy chọn "Tạo đầu sách mới" hoặc "Thêm nối tiếp".`
         );
       }
+      replacedSectionUrls = await collectAllBookSectionMediaUrlsHelper(book.id);
       const { error: delErr } = await sb
         .from('reading_sections')
         .delete()
@@ -295,6 +302,10 @@ export async function importReadingBookBulkHelper(
       }
     }
 
+    if (replacedSectionUrls.length > 0) {
+      await deleteUnreferencedReadingMediaUrlsHelper(replacedSectionUrls);
+    }
+
     return {
       book,
       sectionsAdded: sortedInsertedSecs.length,
@@ -356,12 +367,14 @@ export async function safeDeleteReadingSectionsHelper(
   const skippedProtectedCount = uniqueIds.length - safeIds.length;
 
   if (safeIds.length > 0) {
+    const oldMediaUrls = await collectSectionsMediaUrlsHelper(safeIds);
     const { error: delErr } = await sb
       .from('reading_sections')
       .delete()
       .eq('book_id', bookId)
       .in('id', safeIds);
     if (delErr) throw new Error(delErr.message);
+    await deleteUnreferencedReadingMediaUrlsHelper(oldMediaUrls);
   }
 
   const remainingCount = await normalizeBookSectionOrder(bookId);

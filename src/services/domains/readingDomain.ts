@@ -32,6 +32,19 @@ import {
   uploadReadingMediaImageHelper,
 } from './readingImportHelper';
 import {
+  type ReadingStorageCleanupResult,
+  type ReadingStorageObjectInfo,
+  type ReadingStorageScanResult,
+  cleanupOrphanReadingMediaHelper,
+  collectAllBookSectionMediaUrlsHelper,
+  collectBookMediaUrlsHelper,
+  collectRemovedSectionMediaUrlsHelper,
+  collectReplacedBookCoverUrlHelper,
+  collectSectionsMediaUrlsHelper,
+  deleteUnreferencedReadingMediaUrlsHelper,
+  scanOrphanReadingMediaHelper,
+} from './readingStorageHelper';
+import {
   isMissingRpcError,
   loadDemoStore,
   resolveEffectiveStudentPin,
@@ -379,6 +392,7 @@ export const readingDomain = {
       audio_url: book.audio_url ?? null,
     };
     if (book.id) {
+      const staleCoverUrls = await collectReplacedBookCoverUrlHelper(book.id, book.cover_url);
       let { data, error } = await sb
         .from('reading_books')
         .update(extendedBookPayload)
@@ -396,6 +410,7 @@ export const readingDomain = {
         error = retry.error;
       }
       if (error) throw new Error(error.message);
+      await deleteUnreferencedReadingMediaUrlsHelper(staleCoverUrls);
       return data as ReadingBookRecord;
     }
     let { data, error } = await sb
@@ -423,8 +438,10 @@ export const readingDomain = {
       return;
     }
     const sb = getSupabaseClient()!;
+    const mediaUrls = await collectBookMediaUrlsHelper(bookId);
     const { error } = await sb.from('reading_books').delete().eq('id', bookId);
     if (error) throw new Error(error.message);
+    await deleteUnreferencedReadingMediaUrlsHelper(mediaUrls);
   },
 
   async upsertReadingSection(
@@ -466,6 +483,10 @@ export const readingDomain = {
     };
 
     if (section.id) {
+      const removedMediaUrls = await collectRemovedSectionMediaUrlsHelper(
+        section.id,
+        section.content_markdown
+      );
       let { data, error } = await sb
         .from('reading_sections')
         .update(extendedPayload)
@@ -488,6 +509,7 @@ export const readingDomain = {
         error = retry.error;
       }
       if (error) throw new Error(error.message);
+      await deleteUnreferencedReadingMediaUrlsHelper(removedMediaUrls);
       return data as ReadingSectionRecord;
     }
 
@@ -521,8 +543,10 @@ export const readingDomain = {
       return;
     }
     const sb = getSupabaseClient()!;
+    const mediaUrls = await collectSectionsMediaUrlsHelper([sectionId]);
     const { error } = await sb.from('reading_sections').delete().eq('id', sectionId);
     if (error) throw new Error(error.message);
+    await deleteUnreferencedReadingMediaUrlsHelper(mediaUrls);
   },
 
   async deleteAllBookSections(bookId: string): Promise<void> {
@@ -542,8 +566,10 @@ export const readingDomain = {
         `BẢO VỆ DỮ LIỆU: Sách này đang có ${subCount} bài làm của học sinh nên không thể xóa toàn bộ chương. Hãy dùng "Hoàn tác / Dọn chương nhầm" để chỉ xóa các chương chưa có bài làm.`
       );
     }
+    const mediaUrls = await collectAllBookSectionMediaUrlsHelper(bookId);
     const { error } = await sb.from('reading_sections').delete().eq('book_id', bookId);
     if (error) throw new Error(error.message);
+    await deleteUnreferencedReadingMediaUrlsHelper(mediaUrls);
   },
 
   async safeDeleteReadingSections(
@@ -856,5 +882,15 @@ export const readingDomain = {
       .eq('student_id', studentId)
       .eq('section_id', sectionId);
     if (error) throw new Error(error.message);
+  },
+
+  async scanOrphanReadingMedia(): Promise<ReadingStorageScanResult> {
+    return scanOrphanReadingMediaHelper();
+  },
+
+  async cleanupOrphanReadingMedia(
+    orphanItems: ReadonlyArray<ReadingStorageObjectInfo>
+  ): Promise<ReadingStorageCleanupResult> {
+    return cleanupOrphanReadingMediaHelper(orphanItems);
   },
 };
