@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { Modal } from '../../ui/Modal';
 import { dataService } from '../../../services/dataService';
+import { aiCoachService } from '../../../services/modules/aiCoachService';
 import {
   assertNoBase64MediaUrl,
   fetchGitHubReleaseAudioAssets,
@@ -153,7 +154,15 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
   const [audioPoolOpen, setAudioPoolOpen] = useState(true);
   const [showAllActivitiesForAudio, setShowAllActivitiesForAudio] = useState(false);
 
-  // Paste timestamps & bulk per-section URL helpers
+  // Paste timestamps & bulk per-section URL helpers + Auto/Manual 2-mode linking
+  const [linkAttachMode, setLinkAttachMode] = useState<'auto' | 'manual'>('auto');
+  const [skipExtraIntroFile, setSkipExtraIntroFile] = useState(true);
+  const [aiListeningProgress, setAiListeningProgress] = useState<string | null>(null);
+  const [skippedIntroBanner, setSkippedIntroBanner] = useState<{
+    name: string;
+    url: string;
+    reason: string;
+  } | null>(null);
   const [timestampPasteOpen, setTimestampPasteOpen] = useState(false);
   const [timestampPasteText, setTimestampPasteText] = useState('');
   const [bulkUrlsPasteOpen, setBulkUrlsPasteOpen] = useState(false);
@@ -260,6 +269,10 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
     setIntroOffsetInput('00:00');
     setOutroTrimInput('00:00');
     setCascadeAdjacent(true);
+    setLinkAttachMode('auto');
+    setSkipExtraIntroFile(true);
+    setAiListeningProgress(null);
+    setSkippedIntroBanner(null);
     setTimestampPasteOpen(false);
     setTimestampPasteText('');
     setBulkUrlsPasteOpen(false);
@@ -582,10 +595,32 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
     try {
       const noQuery = cand.url.split('?')[0].split('#')[0];
       const seg = noQuery.split('/').pop() || cand.url;
-      return { name: decodeURIComponent(seg), url: cand.url };
+      return {
+        name: decodeURIComponent(seg),
+        url: cand.url,
+        spokenTranscript: cand.spokenTranscript,
+      };
     } catch {
-      return { name: cand.url, url: cand.url };
+      return {
+        name: cand.url,
+        url: cand.url,
+        spokenTranscript: cand.spokenTranscript,
+      };
     }
+  };
+
+  const handleLoadManualCandidates = (candidates: AudioUrlCandidate[]) => {
+    const normalizedCandidates = candidates
+      .map(normalizePoolCandidateName)
+      .sort((a, b) =>
+        a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' })
+      );
+    setAudioPool(normalizedCandidates);
+    setAudioPoolOpen(true);
+    setSkippedIntroBanner(null);
+    const msg = `Chế độ Thủ công: Đã nạp ${normalizedCandidates.length} link MP3 vào Kho track bên dưới để bạn tự chọn và gắn cho từng chương/bài tập.`;
+    setMatchSummaryNote(msg);
+    onNotify('info', msg);
   };
 
   const handleAutoMatchCandidates = (candidates: AudioUrlCandidate[]) => {
@@ -600,15 +635,18 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
     const result = autoMatchAudioUrlsToSections(
       sortedSections,
       normalizedCandidates,
-      activities
+      activities,
+      { skipExtraLeadingIntroFile: skipExtraIntroFile }
     );
+    setSkippedIntroBanner(result.skippedIntroCandidate ?? null);
+
     if (result.matchedCount === 0) {
       onNotify(
         'info',
-        `Đã nạp ${normalizedCandidates.length} file vào kho chọn nhanh bên dưới. Do số lượng track (${normalizedCandidates.length}) khác số chương truyện (${storyChapterCount}), hãy chọn thủ công từ danh sách hoặc đặt tên file rõ chapter/listening để tự khớp.`
+        `Đã nạp ${normalizedCandidates.length} file vào kho. Vì có ${normalizedCandidates.length} track cho ${storyChapterCount} chương truyện và tên file chưa rõ, hãy bấm "Nghe 10s đầu AI & Tự gắn" hoặc chọn thủ công bên dưới.`
       );
       setMatchSummaryNote(
-        `Đã nạp ${normalizedCandidates.length} file vào kho (${result.unmatchedCandidates.length} file chờ chọn gán vào Chương hoặc Bài nghe bên dưới).`
+        `Đã nạp ${normalizedCandidates.length} file vào kho (${result.unmatchedCandidates.length} file chờ AI nghe 10s đầu hoặc gắn thủ công bên dưới).`
       );
       return;
     }
@@ -626,16 +664,186 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
     const parts: string[] = [];
     if (secCount > 0) parts.push(`${secCount} chương/mục`);
     if (actCount > 0) parts.push(`${actCount} bài tập nghe`);
-    const note = `Đã tự động khớp ${parts.join(' và ')}${
+    const strategySuffix =
+      result.countStrategyUsed === 'intro_skip_plus_one'
+        ? ' (Phát hiện dư 1 file mở đầu → Đã bỏ qua File 1 và khớp nối tiếp)'
+        : result.countStrategyUsed === 'exact_story_count'
+          ? ' (Số file = Số chương → Đã khớp 1–1 theo thứ tự)'
+          : '';
+    const note = `Đã tự động khớp ${parts.join(' và ')}${strategySuffix}${
       result.unmatchedCandidates.length > 0
-        ? ` (${result.unmatchedCandidates.length} file còn lại vẫn giữ trong kho chọn nhanh bên dưới).`
+        ? ` — ${result.unmatchedCandidates.length} file còn lại vẫn giữ trong kho bên dưới.`
         : '.'
     }`;
     setMatchSummaryNote(note);
     onNotify('success', note);
   };
 
-  const handleApplyBulkPastedUrls = () => {
+  const handleAiListen10sAndAutoMatch = async (
+    rawCandidates?: AudioUrlCandidate[]
+  ) => {
+    const sourceList = (rawCandidates ?? audioPool)
+      .map(normalizePoolCandidateName)
+      .sort((a, b) =>
+        a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' })
+      );
+    if (sourceList.length === 0) {
+      onNotify('info', 'Chưa có file MP3 nào. Hãy dán link MP3 hoặc lấy từ GitHub Release trước.');
+      return;
+    }
+
+    setAudioPool(sourceList);
+    setAudioPoolOpen(true);
+    setAiListeningProgress(`Đang chuẩn bị nghe 10 giây đầu của ${sourceList.length} file MP3...`);
+
+    try {
+      const listeningActs = activities.filter(
+        (a) =>
+          isListeningReadingActivity(a) ||
+          Boolean((perActivityUrls[a.id] ?? '').trim())
+      );
+
+      const aiRes = await aiCoachService.matchReadingAudioTracks(
+        {
+          bookTitle: book.title,
+          totalTrackCount: sourceList.length,
+          storyChapterCount,
+          skipExtraIntroFile,
+          sections: sortedSections.map((s, idx) => ({
+            id: s.id,
+            title: s.title,
+            sortOrder: s.sort_order || idx + 1,
+            isStoryChapter: isDefaultStoryAudioSection(s),
+            excerpt: (s.content_markdown ?? '').slice(0, 260),
+          })),
+          activities: listeningActs.map((a) => ({
+            id: a.id,
+            sectionId: a.section_id,
+            title: a.title?.trim() || '',
+            instruction: a.instruction,
+          })),
+          tracks: sourceList.map((cand, idx) => ({
+            trackIndex: idx,
+            name: cand.name,
+            url: cand.url,
+          })),
+        },
+        (done, total) =>
+          setAiListeningProgress(
+            `AI đang nghe 10 giây đầu và trích xuất nội dung (${done}/${total} file)...`
+          )
+      );
+
+      const matchByTrackIdx = new Map(
+        aiRes.data.matches.map((m) => [m.trackIndex, m])
+      );
+
+      // Enrich pool candidates with 10s spoken snippets so UI displays what AI heard!
+      const enrichedPool: AudioUrlCandidate[] = sourceList.map((cand, idx) => {
+        const hit = matchByTrackIdx.get(idx);
+        return {
+          ...cand,
+          spokenTranscript: hit?.transcriptSnippet || cand.spokenTranscript,
+        };
+      });
+      setAudioPool(enrichedPool);
+
+      const nextSecUrls: Record<string, string> = { ...perSectionUrls };
+      const nextActUrls: Record<string, string> = { ...perActivityUrls };
+      const claimedSecIds = new Set<string>();
+      const claimedActIds = new Set<string>();
+      const claimedUrls = new Set<string>();
+      let aiMatchedCount = 0;
+      let aiSkippedIntro: { name: string; url: string; reason: string } | null = null;
+
+      for (let idx = 0; idx < enrichedPool.length; idx += 1) {
+        const cand = enrichedPool[idx];
+        const m = matchByTrackIdx.get(idx);
+        if (!m) continue;
+
+        if (m.targetType === 'intro_skip' && !aiSkippedIntro) {
+          aiSkippedIntro = {
+            name: cand.name,
+            url: cand.url,
+            reason:
+              m.reason ||
+              (m.transcriptSnippet
+                ? `Nghe 10s đầu là phần giới thiệu: "${m.transcriptSnippet}"`
+                : 'File mở đầu / giới thiệu sách'),
+          };
+          claimedUrls.add(cand.url);
+          continue;
+        }
+
+        if (
+          m.targetType === 'section' &&
+          m.targetId &&
+          m.confidence >= 0.55 &&
+          !claimedSecIds.has(m.targetId) &&
+          sortedSections.some((s) => s.id === m.targetId)
+        ) {
+          nextSecUrls[m.targetId] = cand.url;
+          claimedSecIds.add(m.targetId);
+          claimedUrls.add(cand.url);
+          aiMatchedCount += 1;
+          continue;
+        }
+
+        if (
+          m.targetType === 'activity' &&
+          m.targetId &&
+          m.confidence >= 0.55 &&
+          !claimedActIds.has(m.targetId) &&
+          activities.some((a) => a.id === m.targetId)
+        ) {
+          nextActUrls[m.targetId] = cand.url;
+          claimedActIds.add(m.targetId);
+          claimedUrls.add(cand.url);
+          aiMatchedCount += 1;
+        }
+      }
+
+      // Run deterministic rule + N=N / N+1 fallback on any remaining unclaimed tracks/sections
+      const remainingPool = enrichedPool.filter((c) => !claimedUrls.has(c.url));
+      const remainingSections = sortedSections.filter((s) => !claimedSecIds.has(s.id));
+      const remainingActs = activities.filter((a) => !claimedActIds.has(a.id));
+      const ruleFallback = autoMatchAudioUrlsToSections(
+        remainingSections,
+        remainingPool,
+        remainingActs,
+        { skipExtraLeadingIntroFile: skipExtraIntroFile && !aiSkippedIntro }
+      );
+
+      Object.assign(nextSecUrls, ruleFallback.urlBySectionId);
+      Object.assign(nextActUrls, ruleFallback.urlByActivityId);
+      setPerSectionUrls(nextSecUrls);
+      setPerActivityUrls(nextActUrls);
+
+      const finalSkippedIntro = aiSkippedIntro ?? ruleFallback.skippedIntroCandidate ?? null;
+      setSkippedIntroBanner(finalSkippedIntro);
+
+      const totalMatched = aiMatchedCount + ruleFallback.matchedCount;
+      const heardCount = enrichedPool.filter((c) => Boolean(c.spokenTranscript)).length;
+      const summary = `🤖 AI (${aiRes.meta.model}) đã nghe 10 giây đầu ${heardCount}/${enrichedPool.length} file và tự gắn ${totalMatched} mục/bài tập${
+        finalSkippedIntro ? ` (đã bỏ qua File giới thiệu "${finalSkippedIntro.name}")` : ''
+      }.`;
+      setMatchSummaryNote(summary);
+      onNotify(totalMatched > 0 ? 'success' : 'info', summary);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Lỗi AI nghe audio';
+      onNotify(
+        'info',
+        `Không thể nghe 10s qua AI (${msg}) — đã chuyển sang khớp tự động theo Số chương & Tên file.`
+      );
+      handleAutoMatchCandidates(sourceList);
+    } finally {
+      setAiListeningProgress(null);
+    }
+  };
+
+  const handleApplyBulkPastedUrls = (
+    actionKind: 'ai_10s' | 'rules' | 'manual'
+  ) => {
     const lines = bulkUrlsPasteText
       .replace(/\r\n/g, '\n')
       .split('\n')
@@ -647,13 +855,19 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
       return;
     }
 
-    handleAutoMatchCandidates(
-      lines.map((url) => ({
-        name: '',
-        url,
-      }))
-    );
+    const candidates = lines.map((url) => ({
+      name: '',
+      url,
+    }));
+
     setBulkUrlsPasteOpen(false);
+    if (actionKind === 'manual') {
+      handleLoadManualCandidates(candidates);
+    } else if (actionKind === 'rules') {
+      handleAutoMatchCandidates(candidates);
+    } else {
+      void handleAiListen10sAndAutoMatch(candidates);
+    }
   };
 
   const handleSaveBookAudio = async () => {
@@ -826,18 +1040,55 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
               <span>Lấy nhanh link MP3 từ GitHub Release (tuỳ chọn)</span>
             </div>
             {tab === 'per_section' && releaseAssets.length > 0 ? (
-              <button
-                type="button"
-                onClick={() =>
-                  handleAutoMatchCandidates(
-                    releaseAssets.map((a) => ({ name: a.name, url: a.downloadUrl }))
-                  )
-                }
-                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-extrabold shadow-2xs"
-              >
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>Tự động khớp {releaseAssets.length} file vào chương truyện</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {linkAttachMode === 'auto' ? (
+                  <>
+                    <button
+                      type="button"
+                      disabled={Boolean(aiListeningProgress)}
+                      onClick={() =>
+                        void handleAiListen10sAndAutoMatch(
+                          releaseAssets.map((a) => ({ name: a.name, url: a.downloadUrl }))
+                        )
+                      }
+                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-extrabold shadow-2xs disabled:opacity-50"
+                    >
+                      {aiListeningProgress ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Headphones className="w-3.5 h-3.5" />
+                      )}
+                      <span>Nghe 10s đầu &amp; Tự gắn ({releaseAssets.length} file)</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={Boolean(aiListeningProgress)}
+                      onClick={() =>
+                        handleAutoMatchCandidates(
+                          releaseAssets.map((a) => ({ name: a.name, url: a.downloadUrl }))
+                        )
+                      }
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-indigo-50 border border-indigo-200 text-indigo-700 text-[11px] font-bold"
+                    >
+                      <Wand2 className="w-3 h-3" />
+                      <span>Khớp quy tắc</span>
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleLoadManualCandidates(
+                        releaseAssets.map((a) => ({ name: a.name, url: a.downloadUrl }))
+                      )
+                    }
+                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-[11px] font-extrabold shadow-2xs"
+                  >
+                    <Link2 className="w-3.5 h-3.5" />
+                    <span>Nạp {releaseAssets.length} file vào Kho để tự gắn</span>
+                  </button>
+                )}
+              </div>
             ) : null}
           </div>
           <div className="flex flex-col sm:flex-row gap-2">
@@ -1449,50 +1700,110 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
           </div>
         ) : (
           <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
-              <div className="text-xs text-slate-700">
-                Gán riêng từng file MP3 cho <b>Chương truyện</b> hoặc <b>Bài tập nghe (Listening)</b> — hữu ích khi sách có nhiều track hơn số chương.
+            {/* 2-Mode Link Attachment Header (Auto 10s + Count Rules vs Manual) */}
+            <div className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-3 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="inline-flex flex-wrap gap-1 bg-white p-1 rounded-xl border border-indigo-200">
+                  <button
+                    type="button"
+                    onClick={() => setLinkAttachMode('auto')}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-extrabold transition-all ${
+                      linkAttachMode === 'auto'
+                        ? 'bg-indigo-600 text-white shadow-2xs'
+                        : 'text-slate-700 hover:bg-slate-100'
+                    }`}
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>Chế độ 1: Tự động (Nghe 10s đầu &amp; So số chương)</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLinkAttachMode('manual')}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-extrabold transition-all ${
+                      linkAttachMode === 'manual'
+                        ? 'bg-slate-900 text-white shadow-2xs'
+                        : 'text-slate-700 hover:bg-slate-100'
+                    }`}
+                  >
+                    <Link2 className="w-3.5 h-3.5" />
+                    <span>Chế độ 2: Gắn link thủ công</span>
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={showAllActivitiesForAudio}
+                      onChange={(e) => setShowAllActivitiesForAudio(e.target.checked)}
+                      className="rounded border-slate-300 text-indigo-600"
+                    />
+                    <span>Hiện cả bài tập không ghi Listening</span>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setBulkUrlsPasteOpen((v) => !v)}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-colors ${
+                      bulkUrlsPasteOpen
+                        ? 'bg-indigo-600 border-indigo-600 text-white'
+                        : 'bg-white border-slate-300 hover:border-indigo-300 text-slate-700'
+                    }`}
+                  >
+                    <ClipboardPaste className="w-3.5 h-3.5" />
+                    <span>Dán hàng loạt link MP3</span>
+                  </button>
+                </div>
               </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={showAllActivitiesForAudio}
-                    onChange={(e) => setShowAllActivitiesForAudio(e.target.checked)}
-                    className="rounded border-slate-300 text-indigo-600"
-                  />
-                  <span>Hiện cả bài tập không ghi Listening</span>
-                </label>
-                <button
-                  type="button"
-                  onClick={() => setBulkUrlsPasteOpen((v) => !v)}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-colors ${
-                    bulkUrlsPasteOpen
-                      ? 'bg-indigo-600 border-indigo-600 text-white'
-                      : 'bg-white border-slate-300 hover:border-indigo-300 text-slate-700'
-                  }`}
-                >
-                  <Link2 className="w-3.5 h-3.5" />
-                  <span>Dán hàng loạt link MP3</span>
-                </button>
-              </div>
+
+              {linkAttachMode === 'auto' ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-indigo-950">
+                  <label className="inline-flex items-center gap-1.5 cursor-pointer font-semibold">
+                    <input
+                      type="checkbox"
+                      checked={skipExtraIntroFile}
+                      onChange={(e) => setSkipExtraIntroFile(e.target.checked)}
+                      className="rounded border-slate-300 text-indigo-600"
+                    />
+                    <span>
+                      Nếu số file = Số chương truyện + 1 (dư 1 file): tự bỏ qua File 1 (thường là Giới thiệu sách)
+                    </span>
+                  </label>
+                  <span className="text-[11px] font-bold text-indigo-700">
+                    Sách hiện có {storyChapterCount} chương truyện
+                  </span>
+                </div>
+              ) : (
+                <p className="text-[11px] text-slate-600 font-medium">
+                  Chế độ thủ công: Bạn tự chọn track từ Kho hoặc dán trực tiếp URL MP3 vào từng Chương / Bài nghe bên dưới mà không tự động ghi đè.
+                </p>
+              )}
             </div>
+
+            {aiListeningProgress ? (
+              <div className="rounded-xl border border-indigo-300 bg-indigo-50 px-3.5 py-2.5 flex items-center gap-2 text-xs font-bold text-indigo-950">
+                <Loader2 className="w-4 h-4 animate-spin text-indigo-600 shrink-0" />
+                <span>{aiListeningProgress}</span>
+              </div>
+            ) : null}
 
             {bulkUrlsPasteOpen ? (
               <div className="rounded-xl border border-indigo-200 bg-white p-3 space-y-2">
                 <div className="text-xs font-bold text-slate-800">
-                  Dán nhiều URL MP3 (mỗi dòng 1 link) để tự động khớp vào các chương truyện:
+                  Dán danh sách URL MP3 (mỗi dòng 1 link)
+                  {linkAttachMode === 'auto'
+                    ? ' — Tự động nghe 10 giây đầu + so sánh số chương/tên file:'
+                    : ' — Nạp vào Kho để tự gắn thủ công:'}
                 </div>
                 <textarea
                   rows={4}
                   value={bulkUrlsPasteText}
                   onChange={(e) => setBulkUrlsPasteText(e.target.value)}
                   placeholder={
-                    'https://cdn.example.com/robin-hood-ch01.mp3\nhttps://cdn.example.com/robin-hood-ch02.mp3'
+                    'https://cdn.example.com/robin-hood-01-intro.mp3\nhttps://cdn.example.com/robin-hood-02-ch01.mp3\nhttps://cdn.example.com/robin-hood-03-ch02.mp3'
                   }
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 />
-                <div className="flex justify-end gap-2">
+                <div className="flex flex-wrap items-center justify-end gap-2">
                   <button
                     type="button"
                     onClick={() => setBulkUrlsPasteOpen(false)}
@@ -1500,15 +1811,68 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                   >
                     Đóng
                   </button>
-                  <button
-                    type="button"
-                    onClick={handleApplyBulkPastedUrls}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-xs font-bold text-white"
-                  >
-                    <Sparkles className="w-3.5 h-3.5" />
-                    <span>Tự động khớp vào chương truyện</span>
-                  </button>
+                  {linkAttachMode === 'auto' ? (
+                    <>
+                      <button
+                        type="button"
+                        disabled={Boolean(aiListeningProgress)}
+                        onClick={() => handleApplyBulkPastedUrls('rules')}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-indigo-50 border border-indigo-300 text-xs font-bold text-indigo-800 disabled:opacity-50"
+                      >
+                        <Wand2 className="w-3.5 h-3.5" />
+                        <span>Khớp nhanh theo Số chương &amp; Tên file</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={Boolean(aiListeningProgress)}
+                        onClick={() => handleApplyBulkPastedUrls('ai_10s')}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-xs font-bold text-white disabled:opacity-50"
+                      >
+                        <Headphones className="w-3.5 h-3.5" />
+                        <span>Nghe 10s đầu AI &amp; Tự gắn</span>
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => handleApplyBulkPastedUrls('manual')}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs font-bold text-white"
+                    >
+                      <Link2 className="w-3.5 h-3.5" />
+                      <span>Nạp vào Kho track để tự gắn</span>
+                    </button>
+                  )}
                 </div>
+              </div>
+            ) : null}
+
+            {skippedIntroBanner ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-amber-50 border border-amber-300 px-3 py-2 text-xs text-amber-950">
+                <span>
+                  <b>ℹ️ Đã bỏ qua File mở đầu:</b> {skippedIntroBanner.reason}
+                </span>
+                {(() => {
+                  const introSec = sortedSections.find((s) =>
+                    /^(?:introduction|book\s*brief|prologue)\b/i.test(s.title.trim())
+                  );
+                  if (!introSec) return null;
+                  return (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPerSectionUrls((prev) => ({
+                          ...prev,
+                          [introSec.id]: skippedIntroBanner.url,
+                        }));
+                        setSkippedIntroBanner(null);
+                        onNotify('info', `Đã gắn "${skippedIntroBanner.name}" vào mục "${introSec.title}".`);
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-white hover:bg-amber-100 border border-amber-400 text-[11px] font-bold text-amber-900 shrink-0"
+                    >
+                      Gắn vào &ldquo;{introSec.title}&rdquo; nếu muốn
+                    </button>
+                  );
+                })()}
               </div>
             ) : null}
 
@@ -1529,26 +1893,49 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
               ).length;
               return (
                 <div className="rounded-xl border border-indigo-200 bg-indigo-50/40 overflow-hidden">
-                  <button
-                    type="button"
-                    onClick={() => setAudioPoolOpen((v) => !v)}
-                    className="w-full px-3 py-2 flex items-center justify-between gap-2 text-xs font-bold text-indigo-950 hover:bg-indigo-50"
-                  >
-                    <span className="inline-flex items-center gap-1.5">
+                  <div className="px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-indigo-950">
+                    <button
+                      type="button"
+                      onClick={() => setAudioPoolOpen((v) => !v)}
+                      className="inline-flex items-center gap-1.5 hover:text-indigo-700"
+                    >
                       <Music className="w-3.5 h-3.5 text-indigo-600" />
                       <span>
                         Kho track đã nạp ({audioPool.length} file • {assignedSet.size} đã gắn •{' '}
                         {unassignedPoolCount} chưa gắn)
                       </span>
-                    </span>
-                    {audioPoolOpen ? (
-                      <ChevronUp className="w-4 h-4 text-indigo-600" />
-                    ) : (
-                      <ChevronDown className="w-4 h-4 text-indigo-600" />
-                    )}
-                  </button>
+                      {audioPoolOpen ? (
+                        <ChevronUp className="w-4 h-4 text-indigo-600" />
+                      ) : (
+                        <ChevronDown className="w-4 h-4 text-indigo-600" />
+                      )}
+                    </button>
+
+                    {linkAttachMode === 'auto' ? (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={Boolean(aiListeningProgress)}
+                          onClick={() => handleAutoMatchCandidates(audioPool)}
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white hover:bg-indigo-100 border border-indigo-200 text-[11px] font-bold text-indigo-800 disabled:opacity-50"
+                        >
+                          <Wand2 className="w-3 h-3" />
+                          <span>Khớp quy tắc</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={Boolean(aiListeningProgress)}
+                          onClick={() => void handleAiListen10sAndAutoMatch(audioPool)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold disabled:opacity-50"
+                        >
+                          <Headphones className="w-3 h-3" />
+                          <span>Nghe 10s đầu AI &amp; Khớp</span>
+                        </button>
+                      </div>
+                    ) : null}
+                  </div>
                   {audioPoolOpen ? (
-                    <div className="px-3 pb-2.5 pt-1 border-t border-indigo-100 max-h-40 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                    <div className="px-3 pb-2.5 pt-1 border-t border-indigo-100 max-h-48 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                       {audioPool.map((cand) => {
                         const isUsed = assignedSet.has(cand.url.trim());
                         const poolPlayKey = `pool:${cand.url}`;
@@ -1562,10 +1949,20 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                                 : 'bg-white border-slate-200 text-slate-700'
                             }`}
                           >
-                            <span className="truncate font-semibold" title={cand.name}>
-                              {isUsed ? '✓ ' : ''}
-                              {cand.name}
-                            </span>
+                            <div className="min-w-0 flex-1">
+                              <div className="truncate font-semibold" title={cand.name}>
+                                {isUsed ? '✓ ' : ''}
+                                {cand.name}
+                              </div>
+                              {cand.spokenTranscript ? (
+                                <div
+                                  className="truncate text-[10px] italic text-indigo-700"
+                                  title={cand.spokenTranscript}
+                                >
+                                  🎙️ &ldquo;{cand.spokenTranscript}&rdquo;
+                                </div>
+                              ) : null}
+                            </div>
                             <button
                               type="button"
                               onClick={() => void playSnippetPreview(poolPlayKey, cand.url, 0)}

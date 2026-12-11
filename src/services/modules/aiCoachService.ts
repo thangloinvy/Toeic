@@ -6,12 +6,16 @@ import {
 import {
   buildDemoAiClassifyReadingStructure,
   buildDemoAiExtractReadingActivities,
+  buildDemoAiMatchReadingAudio,
   buildDemoAiReadingDraft,
   buildDemoAiTwinQuestions,
+  compactAudioContextIdsForAiRequest,
   compactSectionIdsForAiRequest,
+  restoreAudioContextIdsFromAiResponse,
   restoreCompactSectionIdsFromAiResponse,
   sanitizeAiClassifyReadingStructureResponse,
   sanitizeAiExtractReadingActivitiesResponse,
+  sanitizeAiMatchReadingAudioResponse,
   sanitizeAiReadingGradingResponse,
   sanitizeAiTwinQuestionsResponse,
   stripBase64ImagesForAiPrompt,
@@ -21,6 +25,9 @@ import {
   type AiCoachProvider,
   type AiExtractReadingActivitiesRequest,
   type AiExtractReadingActivitiesResponse,
+  type AiMatchReadingAudioItem,
+  type AiMatchReadingAudioRequest,
+  type AiMatchReadingAudioResponse,
   type AiReadingGradingDraftResponse,
   type AiReadingGradingRequest,
   type AiTwinQuestionsRequest,
@@ -44,7 +51,8 @@ async function invokeAiCoachEdgeFunction<T>(
     | 'grade_reading_submission'
     | 'generate_twin_questions'
     | 'extract_reading_activities'
-    | 'classify_reading_structure',
+    | 'classify_reading_structure'
+    | 'match_reading_audio_tracks',
   payload: unknown
 ): Promise<{ raw: unknown; meta: AiCoachMeta }> {
   const sb = getSupabaseClient();
@@ -289,6 +297,91 @@ export const aiCoachService = {
         ),
       },
       meta,
+    };
+  },
+
+  async matchReadingAudioTracks(
+    request: AiMatchReadingAudioRequest,
+    onBatchProgress?: (processedTracks: number, totalTracks: number) => void
+  ): Promise<AiCoachResponseEnvelope<AiMatchReadingAudioResponse>> {
+    if (!isLiveSupabaseMode()) {
+      const started = Date.now();
+      onBatchProgress?.(request.tracks.length, request.tracks.length);
+      return {
+        data: buildDemoAiMatchReadingAudio(request),
+        meta: {
+          provider: 'demo',
+          model: 'demo-local-audio',
+          latency_ms: Math.max(15, Date.now() - started),
+          usage: {
+            prompt_tokens: 0,
+            completion_tokens: 0,
+            total_tokens: 0,
+            today_used: 0,
+            daily_limit: 40,
+          },
+        },
+      };
+    }
+
+    const slicedSections = request.sections.slice(0, 60);
+    const slicedActs = request.activities.slice(0, 40);
+    const {
+      compactedSections,
+      compactedActivities,
+      sectionAliasToOriginal,
+      activityAliasToOriginal,
+      originalSectionIds,
+      originalActivityIds,
+    } = compactAudioContextIdsForAiRequest(slicedSections, slicedActs);
+
+    const BATCH_SIZE = 8;
+    const allMatches: AiMatchReadingAudioItem[] = [];
+    let latestMeta: AiCoachMeta | null = null;
+    const total = request.tracks.length;
+
+    for (let i = 0; i < total; i += BATCH_SIZE) {
+      const batchTracks = request.tracks.slice(i, i + BATCH_SIZE);
+      const { raw, meta } =
+        await invokeAiCoachEdgeFunction<AiMatchReadingAudioResponse>(
+          'match_reading_audio_tracks',
+          {
+            bookTitle: request.bookTitle,
+            totalTrackCount: request.totalTrackCount,
+            storyChapterCount: request.storyChapterCount,
+            skipExtraIntroFile: request.skipExtraIntroFile,
+            sections: compactedSections,
+            activities: compactedActivities,
+            tracks: batchTracks,
+          }
+        );
+      latestMeta = meta;
+      const sanitized = sanitizeAiMatchReadingAudioResponse(raw);
+      const restored = restoreAudioContextIdsFromAiResponse(
+        sanitized.matches,
+        sectionAliasToOriginal,
+        activityAliasToOriginal,
+        originalSectionIds,
+        originalActivityIds
+      );
+      allMatches.push(...restored);
+      onBatchProgress?.(Math.min(total, i + batchTracks.length), total);
+    }
+
+    return {
+      data: { matches: allMatches },
+      meta: latestMeta ?? {
+        provider: 'gemini',
+        model: 'gemini-3.5-flash-lite',
+        latency_ms: 0,
+        usage: {
+          prompt_tokens: 0,
+          completion_tokens: 0,
+          total_tokens: 0,
+          today_used: 0,
+          daily_limit: 100,
+        },
+      },
     };
   },
 

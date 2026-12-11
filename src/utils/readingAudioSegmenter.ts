@@ -21,6 +21,13 @@ export interface ProportionalSegmentOptions {
 export interface AudioUrlCandidate {
   name: string;
   url: string;
+  /** Đoạn lời thoại ~10 giây đầu tiên trích từ audio (do AI nghe hoặc nhập gợi ý) */
+  spokenTranscript?: string;
+}
+
+export interface AudioAutoMatchOptions {
+  /** Mặc định true: nếu số track truyện dư đúng 1 file so với số chương truyện (N+1), tự bỏ qua File 1 (Intro) */
+  skipExtraLeadingIntroFile?: boolean;
 }
 
 export interface AudioAutoMatchDetail {
@@ -47,6 +54,11 @@ export interface AudioAutoMatchResult {
   matchedDetails: AudioAutoMatchDetail[];
   matchedActivityDetails: ActivityAudioAutoMatchDetail[];
   unmatchedCandidates: AudioUrlCandidate[];
+  skippedIntroCandidate?: { name: string; url: string; reason: string } | null;
+  countStrategyUsed?:
+    | 'exact_story_count'
+    | 'intro_skip_plus_one'
+    | 'keyword_and_transcript';
 }
 
 export type AudioCandidateRole =
@@ -610,6 +622,15 @@ export function parsePastedChapterTimestamps(
  * vào đúng các chương truyện chính (ch01 -> Chapter 1, prologue -> Prologue...),
  * không bao giờ gắn nhầm sang mục bài tập/giới thiệu nếu không có tiêu đề khớp đích danh.
  */
+/**
+ * Tự động khớp danh sách file audio (từ GitHub Release hoặc danh sách URL dán hàng loạt)
+ * kết hợp:
+ * - Pass 0: Nội dung ~10 giây đầu tiên AI nghe được (`spokenTranscript`) so khớp với văn bản chương & bài nghe
+ * - Pass 1–4: Quy tắc đặt tên file (Prologue, Epilogue, Listening exercise, Chapter N, tiêu đề chương)
+ * - Pass 5: So sánh số chương truyện và số file audio:
+ *   + Nếu bằng nhau (N = N) -> tự sắp xếp khớp lần lượt 1–1
+ *   + Nếu file audio = N + 1 -> khả năng cao File 1 là phần Giới thiệu mở đầu -> tự bỏ qua File 1 và khớp N file còn lại!
+ */
 export function autoMatchAudioUrlsToSections(
   sections: Array<{
     id: string;
@@ -625,12 +646,15 @@ export function autoMatchAudioUrlsToSections(
     title?: string | null;
     instruction?: string | null;
     payload?: { audio_url?: string | null } | null;
-  }> = []
+  }> = [],
+  options?: AudioAutoMatchOptions
 ): AudioAutoMatchResult {
-  const cleanedCandidates = candidates
+  const skipExtraIntro = options?.skipExtraLeadingIntroFile !== false;
+  const cleanedCandidates: AudioUrlCandidate[] = candidates
     .map((c) => ({
       name: extractFilenameFromCandidate(c),
       url: String(c.url ?? '').trim(),
+      spokenTranscript: c.spokenTranscript?.trim() || undefined,
     }))
     .filter((c) => Boolean(c.url));
 
@@ -645,6 +669,9 @@ export function autoMatchAudioUrlsToSections(
   const urlByActivityId: Record<string, string> = {};
   const matchedDetails: AudioAutoMatchDetail[] = [];
   const matchedActivityDetails: ActivityAudioAutoMatchDetail[] = [];
+  let skippedIntroCandidate: AudioAutoMatchResult['skippedIntroCandidate'] = null;
+  let countStrategyUsed: AudioAutoMatchResult['countStrategyUsed'] =
+    'keyword_and_transcript';
 
   const claimSection = (
     sec: { id: string; title: string },
@@ -680,6 +707,101 @@ export function autoMatchAudioUrlsToSections(
       reason,
     });
   };
+
+  // Pass 0: Match using 10-second spoken opening transcript when available
+  const sectionProseCache = new Map<string, string>();
+  for (const s of sections) {
+    const cleanProse = String(s.content_markdown ?? '')
+      .replace(/!\[[^\]]*\]\([^)]+\)/g, ' ')
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/^#{1,6}\s+/gm, '')
+      .slice(0, 420);
+    sectionProseCache.set(s.id, normalizeMatchText(`${s.title} ${cleanProse}`));
+  }
+
+  for (const cand of cleanedCandidates) {
+    if (usedUrls.has(cand.url) || !cand.spokenTranscript) continue;
+    const spoken = cand.spokenTranscript;
+    const normSpoken = normalizeMatchText(spoken);
+    if (normSpoken.length < 6) continue;
+
+    // 0a. Spoken explicit chapter number (e.g. "Chapter One...", "Chapter 3...")
+    const spokenChNum =
+      extractExplicitChapterNumberFromFilename(spoken) ??
+      parseSectionOrderNumber(spoken);
+    if (spokenChNum !== null) {
+      const hit = storySections.find(
+        (s) => !usedSectionIds.has(s.id) && parseSectionOrderNumber(s.title) === spokenChNum
+      );
+      if (hit) {
+        claimSection(hit, cand, `Nghe 10s đầu nhắc Chương ${spokenChNum}`);
+        continue;
+      }
+    }
+
+    // 0b. Spoken listening exercise prompt
+    if (
+      /\b(?:listening\s+(?:exercise|activity)|listen\s+to|look\s+at\s+the\s+picture|fill\s+in\s+the\s+missing|tick\s+the|answer\s+the\s+questions)\b/i.test(
+        spoken
+      )
+    ) {
+      const spokenTokens = new Set(normSpoken.split(' ').filter((t) => t.length >= 4));
+      let bestAct: (typeof listeningActivities)[number] | null = null;
+      let bestScore = 0;
+      for (const act of listeningActivities) {
+        if (usedActivityIds.has(act.id)) continue;
+        const parentSec = sectionById.get(act.section_id);
+        const hayTokens = normalizeMatchText(
+          `${parentSec?.title ?? ''} ${act.title ?? ''} ${act.instruction ?? ''}`
+        ).split(' ');
+        let hits = 0;
+        for (const tok of hayTokens) {
+          if (tok.length >= 4 && spokenTokens.has(tok)) hits += 1;
+        }
+        if (hits > bestScore) {
+          bestScore = hits;
+          bestAct = act;
+        }
+      }
+      if (bestAct && bestScore >= 2) {
+        claimActivity(bestAct, cand, 'Nghe 10s đầu khớp lời dẫn bài tập nghe');
+        continue;
+      }
+    }
+
+    // 0c. Spoken opening prose overlap with a story chapter / dossier
+    const spokenWords = Array.from(
+      new Set(normSpoken.split(' ').filter((w) => w.length >= 4))
+    );
+    if (spokenWords.length >= 3) {
+      let bestSec: (typeof sections)[number] | null = null;
+      let bestScore = 0;
+      for (const s of sections) {
+        if (usedSectionIds.has(s.id)) continue;
+        const proseNorm = sectionProseCache.get(s.id) ?? '';
+        if (!proseNorm) continue;
+        if (normSpoken.length >= 16 && proseNorm.includes(normSpoken.slice(0, 28))) {
+          bestSec = s;
+          bestScore = 999;
+          break;
+        }
+        let overlap = 0;
+        for (const w of spokenWords) {
+          if (proseNorm.includes(` ${w}`) || proseNorm.startsWith(w)) {
+            overlap += 1;
+          }
+        }
+        if (overlap >= 3 && overlap > bestScore) {
+          bestScore = overlap;
+          bestSec = s;
+        }
+      }
+      if (bestSec && bestScore >= 3) {
+        claimSection(bestSec, cand, 'Nghe 10s đầu khớp đoạn mở đầu văn bản');
+        continue;
+      }
+    }
+  }
 
   // Pass 1: Prologue / Epilogue / Introduction / Dossier / Intro-title matches
   for (const cand of cleanedCandidates) {
@@ -823,8 +945,10 @@ export function autoMatchAudioUrlsToSections(
     }
   }
 
-  // Pass 5: Ordered sequential fallback strictly when unmatched story count === unmatched non-exercise track count
-  // (Never guess when a book has 17 tracks for 7 chapters!)
+  // Pass 5: So sánh số chương truyện và số file audio:
+  // - N = N -> tự động sắp xếp khớp 1–1 theo thứ tự
+  // - N + 1 -> khả năng cao File 1 là file giới thiệu sách -> tự skip File 1 và khớp N file sau vào N chương!
+  // (Vẫn an toàn tuyệt đối: nếu 17 track cho 7 chương mà chưa nhận diện được thì KHÔNG đoán bừa)
   const remainingStoryCandidates = cleanedCandidates.filter(
     (c) =>
       !usedUrls.has(c.url) &&
@@ -841,10 +965,43 @@ export function autoMatchAudioUrlsToSections(
     const naturallySorted = [...remainingStoryCandidates].sort((a, b) =>
       a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' })
     );
+    countStrategyUsed = 'exact_story_count';
     naturallySorted.forEach((cand, idx) => {
       const targetSec = remainingStories[idx];
       if (targetSec) {
-        claimSection(targetSec, cand, 'Khớp theo thứ tự chương truyện');
+        claimSection(
+          targetSec,
+          cand,
+          'Số file = Số chương truyện → Tự khớp theo thứ tự'
+        );
+      }
+    });
+  } else if (
+    skipExtraIntro &&
+    remainingStories.length > 0 &&
+    remainingStoryCandidates.length === remainingStories.length + 1
+  ) {
+    const naturallySorted = [...remainingStoryCandidates].sort((a, b) =>
+      a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' })
+    );
+    const introSkipped = naturallySorted[0];
+    const chapterTracks = naturallySorted.slice(1);
+    countStrategyUsed = 'intro_skip_plus_one';
+    if (introSkipped) {
+      skippedIntroCandidate = {
+        name: introSkipped.name,
+        url: introSkipped.url,
+        reason: `Có ${remainingStoryCandidates.length} file cho ${remainingStories.length} chương truyện → bỏ qua File 1 ("${introSkipped.name}", khả năng cao là phần Giới thiệu mở đầu)`,
+      };
+    }
+    chapterTracks.forEach((cand, idx) => {
+      const targetSec = remainingStories[idx];
+      if (targetSec) {
+        claimSection(
+          targetSec,
+          cand,
+          'Đã bỏ qua File 1 (Giới thiệu) → Khớp nối tiếp chương truyện'
+        );
       }
     });
   }
@@ -857,6 +1014,8 @@ export function autoMatchAudioUrlsToSections(
     matchedDetails,
     matchedActivityDetails,
     unmatchedCandidates,
+    skippedIntroCandidate,
+    countStrategyUsed,
   };
 }
 

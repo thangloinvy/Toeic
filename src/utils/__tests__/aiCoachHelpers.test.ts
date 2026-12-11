@@ -2,14 +2,18 @@ import assert from 'node:assert/strict';
 import {
   applyAiReadingDraftToGradingState,
   buildDemoAiExtractReadingActivities,
+  buildDemoAiMatchReadingAudio,
   buildDemoAiReadingDraft,
   buildDemoAiTwinQuestions,
   buildReadingGradingAiPayload,
   buildTwinQuestionAiRequestPayload,
+  compactAudioContextIdsForAiRequest,
   compactSectionIdsForAiRequest,
   formatAiTwinQuestionsAsPasteJson,
+  restoreAudioContextIdsFromAiResponse,
   restoreCompactSectionIdsFromAiResponse,
   sanitizeAiExtractReadingActivitiesResponse,
+  sanitizeAiMatchReadingAudioResponse,
   sanitizeAiReadingGradingResponse,
   sanitizeAiTwinQuestionsResponse,
   stripBase64ImagesForAiPrompt,
@@ -412,5 +416,96 @@ assert.equal(restoredItems[0].tempId, rawUuidSections[0].tempId);
 assert.equal(restoredItems[1].tempId, rawUuidSections[25].tempId);
 assert.equal(restoredItems[1].intent, 'read_only_reference');
 assert.equal(restoredItems[2].tempId, rawUuidSections[4].tempId);
+
+// 8. Reading Audio 10s AI matching contracts (compact S/A IDs, sanitizer, & N+1 demo fallback)
+const audioCtx = compactAudioContextIdsForAiRequest(
+  [
+    {
+      id: 'sec-uuid-1',
+      title: 'Chapter 1',
+      sortOrder: 1,
+      isStoryChapter: true,
+      excerpt: '![Img](https://cdn.example.com/pic.webp) Robin stood in Sherwood Forest.',
+    },
+    {
+      id: 'sec-uuid-2',
+      title: 'Chapter 2',
+      sortOrder: 2,
+      isStoryChapter: true,
+      excerpt: 'Little John crossed the bridge.',
+    },
+  ],
+  [
+    {
+      id: 'act-uuid-1',
+      sectionId: 'sec-uuid-1',
+      title: 'Listening Exercise',
+      instruction: 'Listen and choose.',
+    },
+  ]
+);
+assert.equal(audioCtx.compactedSections[0].id, 'S1');
+assert.equal(audioCtx.compactedActivities[0].id, 'A1');
+assert.equal(audioCtx.compactedActivities[0].sectionId, 'S1');
+assert.equal(audioCtx.compactedSections[0].excerpt.includes('https://cdn.example.com'), false);
+
+const sanitizedAudioMatches = sanitizeAiMatchReadingAudioResponse({
+  matches: [
+    {
+      trackIndex: 0,
+      transcriptSnippet: 'Robin Hood. Retold for learners.',
+      targetType: 'intro_skip',
+      targetId: '',
+      confidence: 0.92,
+      reason: 'Giọng đọc giới thiệu tên sách & NXB',
+    },
+    {
+      trackIndex: 1,
+      transcriptSnippet: 'Chapter One. Robin stood in Sherwood.',
+      targetType: 'section',
+      targetId: 'S1',
+      confidence: 0.98,
+      reason: 'Đọc rõ Chapter One',
+    },
+    {
+      trackIndex: 2,
+      transcriptSnippet: 'Listen and choose.',
+      targetType: 'activity',
+      targetId: 'A1',
+      confidence: 0.95,
+      reason: 'Lời dẫn bài nghe Chapter 1',
+    },
+  ],
+});
+const restoredAudioMatches = restoreAudioContextIdsFromAiResponse(
+  sanitizedAudioMatches.matches,
+  audioCtx.sectionAliasToOriginal,
+  audioCtx.activityAliasToOriginal,
+  audioCtx.originalSectionIds,
+  audioCtx.originalActivityIds
+);
+assert.equal(restoredAudioMatches[0].targetType, 'intro_skip');
+assert.equal(restoredAudioMatches[1].targetId, 'sec-uuid-1');
+assert.equal(restoredAudioMatches[2].targetId, 'act-uuid-1');
+
+const demoAudioMatch = buildDemoAiMatchReadingAudio({
+  bookTitle: 'Robin Hood',
+  totalTrackCount: 3,
+  storyChapterCount: 2,
+  skipExtraIntroFile: true,
+  sections: [
+    { id: 'sec-uuid-1', title: 'Chapter 1', sortOrder: 1, isStoryChapter: true, excerpt: 'Story 1' },
+    { id: 'sec-uuid-2', title: 'Chapter 2', sortOrder: 2, isStoryChapter: true, excerpt: 'Story 2' },
+  ],
+  activities: [],
+  tracks: [
+    { trackIndex: 0, name: 'track01.mp3', url: 'https://cdn.example.com/t1.mp3' },
+    { trackIndex: 1, name: 'track02.mp3', url: 'https://cdn.example.com/t2.mp3' },
+    { trackIndex: 2, name: 'track03.mp3', url: 'https://cdn.example.com/t3.mp3' },
+  ],
+});
+assert.equal(demoAudioMatch.matches[0].targetType, 'intro_skip');
+assert.equal(demoAudioMatch.matches[1].targetId, 'sec-uuid-1');
+assert.equal(demoAudioMatch.matches[2].targetId, 'sec-uuid-2');
 
 console.log('✓ aiCoachHelpers.test.ts: All reading grading, twin generation & AI extract assertions passed!');

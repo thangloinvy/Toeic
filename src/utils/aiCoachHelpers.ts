@@ -34,6 +34,7 @@ import type {
   SectionPedagogicalIntent,
 } from './readingBulkParser';
 import { classifySectionPedagogicalIntent } from './readingZipSmartOrganizer';
+import { autoMatchAudioUrlsToSections } from './readingAudioSegmenter';
 import { isMultiSelectRemediationState } from './multiSelectRemediationEngine';
 import { setActivityExplicitlyGraded } from './pendingGradingAuditor';
 import { setQuestionFeedback } from './readingFeedbackCodec';
@@ -1422,4 +1423,265 @@ export function buildDemoAiClassifyReadingStructure(
     };
   });
   return { items };
+}
+
+// ----------------------------------------------------------------------------
+// Reading Audio Auto-Matching (10s Opening Analysis + Track/Chapter Count Rules)
+// ----------------------------------------------------------------------------
+
+export interface AiMatchAudioSectionInput {
+  id: string;
+  title: string;
+  sortOrder: number;
+  isStoryChapter: boolean;
+  excerpt: string;
+}
+
+export interface AiMatchAudioActivityInput {
+  id: string;
+  sectionId: string;
+  title: string;
+  instruction: string;
+}
+
+export interface AiMatchAudioTrackInput {
+  trackIndex: number;
+  name: string;
+  url: string;
+}
+
+export interface AiMatchReadingAudioRequest {
+  bookTitle: string;
+  totalTrackCount: number;
+  storyChapterCount: number;
+  skipExtraIntroFile: boolean;
+  sections: AiMatchAudioSectionInput[];
+  activities: AiMatchAudioActivityInput[];
+  tracks: AiMatchAudioTrackInput[];
+}
+
+export type AiAudioTargetType =
+  | 'section'
+  | 'activity'
+  | 'intro_skip'
+  | 'unmatched';
+
+export interface AiMatchReadingAudioItem {
+  trackIndex: number;
+  transcriptSnippet: string;
+  targetType: AiAudioTargetType;
+  targetId: string;
+  confidence: number;
+  reason: string;
+}
+
+export interface AiMatchReadingAudioResponse {
+  matches: AiMatchReadingAudioItem[];
+}
+
+export function compactAudioContextIdsForAiRequest(
+  sections: ReadonlyArray<AiMatchAudioSectionInput>,
+  activities: ReadonlyArray<AiMatchAudioActivityInput>
+): {
+  compactedSections: AiMatchAudioSectionInput[];
+  compactedActivities: AiMatchAudioActivityInput[];
+  sectionAliasToOriginal: Map<string, string>;
+  activityAliasToOriginal: Map<string, string>;
+  originalSectionIds: Set<string>;
+  originalActivityIds: Set<string>;
+} {
+  const sectionAliasToOriginal = new Map<string, string>();
+  const sectionOriginalToAlias = new Map<string, string>();
+  const originalSectionIds = new Set<string>();
+
+  const compactedSections = sections.map((sec, idx) => {
+    const alias = `S${idx + 1}`;
+    const orig = String(sec.id ?? '').trim();
+    if (orig) {
+      sectionAliasToOriginal.set(alias.toLowerCase(), orig);
+      sectionOriginalToAlias.set(orig, alias);
+      originalSectionIds.add(orig);
+    }
+    return {
+      ...sec,
+      id: alias,
+      excerpt: stripMarkdownImagesForAiExcerpt(sec.excerpt, 260),
+    };
+  });
+
+  const activityAliasToOriginal = new Map<string, string>();
+  const originalActivityIds = new Set<string>();
+  const compactedActivities = activities.map((act, idx) => {
+    const alias = `A${idx + 1}`;
+    const orig = String(act.id ?? '').trim();
+    if (orig) {
+      activityAliasToOriginal.set(alias.toLowerCase(), orig);
+      originalActivityIds.add(orig);
+    }
+    return {
+      ...act,
+      id: alias,
+      sectionId: sectionOriginalToAlias.get(act.sectionId) ?? act.sectionId,
+      title: String(act.title ?? '').slice(0, 120),
+      instruction: String(act.instruction ?? '').slice(0, 200),
+    };
+  });
+
+  return {
+    compactedSections,
+    compactedActivities,
+    sectionAliasToOriginal,
+    activityAliasToOriginal,
+    originalSectionIds,
+    originalActivityIds,
+  };
+}
+
+const VALID_AUDIO_TARGET_TYPES: ReadonlySet<AiAudioTargetType> = new Set([
+  'section',
+  'activity',
+  'intro_skip',
+  'unmatched',
+]);
+
+export function sanitizeAiMatchReadingAudioResponse(
+  raw: unknown
+): AiMatchReadingAudioResponse {
+  const obj = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  const rawMatches = Array.isArray(obj.matches) ? obj.matches : [];
+  const matches: AiMatchReadingAudioItem[] = [];
+  const seenTracks = new Set<number>();
+
+  for (const row of rawMatches) {
+    if (!row || typeof row !== 'object') continue;
+    const rec = row as Record<string, unknown>;
+    const trackIndex = Math.round(Number(rec.trackIndex));
+    if (!Number.isFinite(trackIndex) || trackIndex < 0 || seenTracks.has(trackIndex)) {
+      continue;
+    }
+    seenTracks.add(trackIndex);
+    const rawType = String(rec.targetType ?? 'unmatched').trim() as AiAudioTargetType;
+    const targetType = VALID_AUDIO_TARGET_TYPES.has(rawType) ? rawType : 'unmatched';
+    const rawConf = Number(rec.confidence ?? 0.5);
+    matches.push({
+      trackIndex,
+      transcriptSnippet: String(rec.transcriptSnippet ?? '').trim().slice(0, 240),
+      targetType,
+      targetId: String(rec.targetId ?? '').trim(),
+      confidence: Number.isFinite(rawConf)
+        ? Math.max(0, Math.min(1, rawConf))
+        : 0.5,
+      reason: String(rec.reason ?? '').trim().slice(0, 160),
+    });
+  }
+
+  return { matches };
+}
+
+export function restoreAudioContextIdsFromAiResponse(
+  items: ReadonlyArray<AiMatchReadingAudioItem>,
+  sectionAliasToOriginal: ReadonlyMap<string, string>,
+  activityAliasToOriginal: ReadonlyMap<string, string>,
+  originalSectionIds: ReadonlySet<string>,
+  originalActivityIds: ReadonlySet<string>
+): AiMatchReadingAudioItem[] {
+  return items.map((item) => {
+    if (item.targetType === 'section') {
+      const mapped =
+        sectionAliasToOriginal.get(item.targetId.toLowerCase()) ??
+        (originalSectionIds.has(item.targetId) ? item.targetId : '');
+      return {
+        ...item,
+        targetType: mapped ? 'section' : 'unmatched',
+        targetId: mapped,
+      };
+    }
+    if (item.targetType === 'activity') {
+      const mapped =
+        activityAliasToOriginal.get(item.targetId.toLowerCase()) ??
+        (originalActivityIds.has(item.targetId) ? item.targetId : '');
+      return {
+        ...item,
+        targetType: mapped ? 'activity' : 'unmatched',
+        targetId: mapped,
+      };
+    }
+    return item;
+  });
+}
+
+export function buildDemoAiMatchReadingAudio(
+  req: AiMatchReadingAudioRequest
+): AiMatchReadingAudioResponse {
+  const autoRes = autoMatchAudioUrlsToSections(
+    req.sections.map((s) => ({
+      id: s.id,
+      title: s.title,
+      category: s.isStoryChapter ? 'chapter_check' : 'pre_reading',
+      word_count: s.isStoryChapter ? 200 : 30,
+      content_markdown: s.excerpt,
+    })),
+    req.tracks.map((t) => ({ name: t.name, url: t.url })),
+    req.activities.map((a) => ({
+      id: a.id,
+      section_id: a.sectionId,
+      title: a.title,
+      instruction: a.instruction,
+    })),
+    { skipExtraLeadingIntroFile: req.skipExtraIntroFile }
+  );
+
+  const sectionByUrl = new Map<string, { sectionId: string; reason: string }>();
+  for (const d of autoRes.matchedDetails) {
+    sectionByUrl.set(d.url, { sectionId: d.sectionId, reason: d.reason });
+  }
+  const actByUrl = new Map<string, { activityId: string; reason: string }>();
+  for (const d of autoRes.matchedActivityDetails) {
+    actByUrl.set(d.url, { activityId: d.activityId, reason: d.reason });
+  }
+
+  return {
+    matches: req.tracks.map((t) => {
+      const secHit = sectionByUrl.get(t.url);
+      if (secHit) {
+        return {
+          trackIndex: t.trackIndex,
+          transcriptSnippet: '',
+          targetType: 'section',
+          targetId: secHit.sectionId,
+          confidence: 0.88,
+          reason: secHit.reason,
+        };
+      }
+      const actHit = actByUrl.get(t.url);
+      if (actHit) {
+        return {
+          trackIndex: t.trackIndex,
+          transcriptSnippet: '',
+          targetType: 'activity',
+          targetId: actHit.activityId,
+          confidence: 0.86,
+          reason: actHit.reason,
+        };
+      }
+      if (autoRes.skippedIntroCandidate?.url === t.url) {
+        return {
+          trackIndex: t.trackIndex,
+          transcriptSnippet: '',
+          targetType: 'intro_skip',
+          targetId: '',
+          confidence: 0.85,
+          reason: autoRes.skippedIntroCandidate.reason,
+        };
+      }
+      return {
+        trackIndex: t.trackIndex,
+        transcriptSnippet: '',
+        targetType: 'unmatched',
+        targetId: '',
+        confidence: 0,
+        reason: 'Chưa khớp tự động — cần gắn thủ công hoặc kiểm tra trên Live AI.',
+      };
+    }),
+  };
 }

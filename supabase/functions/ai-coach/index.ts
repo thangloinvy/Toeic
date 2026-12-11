@@ -25,7 +25,8 @@ type AiAction =
   | 'grade_reading_submission'
   | 'generate_twin_questions'
   | 'extract_reading_activities'
-  | 'classify_reading_structure';
+  | 'classify_reading_structure'
+  | 'match_reading_audio_tracks';
 
 class HttpError extends Error {
   status: number;
@@ -249,7 +250,8 @@ async function insertUsageLogBestEffort(params: {
         teacher_id: params.teacherId,
         action:
           params.action === 'extract_reading_activities' ||
-          params.action === 'classify_reading_structure'
+          params.action === 'classify_reading_structure' ||
+          params.action === 'match_reading_audio_tracks'
             ? 'grade_reading_submission'
             : params.action,
         provider: params.provider,
@@ -310,12 +312,17 @@ interface LlmCompletionResult {
   usedModel?: string;
 }
 
+type GeminiContentPart =
+  | { text: string }
+  | { inlineData: { mimeType: string; data: string } };
+
 async function callConfiguredLlm(params: {
   provider: AiProvider;
   model: string;
   apiKey: string;
   systemPrompt: string;
   userPrompt: string;
+  userParts?: GeminiContentPart[];
   temperature: number;
   maxOutputTokens: number;
 }): Promise<LlmCompletionResult> {
@@ -327,6 +334,11 @@ async function callConfiguredLlm(params: {
         (m) => m !== baseModel
       ),
     ];
+
+    const geminiParts: GeminiContentPart[] =
+      params.userParts && params.userParts.length > 0
+        ? params.userParts
+        : [{ text: params.userPrompt }];
 
     let lastMsg = 'Gemini API error';
     for (let i = 0; i < candidateModels.length; i++) {
@@ -345,7 +357,7 @@ async function callConfiguredLlm(params: {
           contents: [
             {
               role: 'user',
-              parts: [{ text: params.userPrompt }],
+              parts: geminiParts,
             },
           ],
           generationConfig: {
@@ -711,6 +723,347 @@ Trả về DUY NHẤT 1 JSON object:
   };
 }
 
+function isBlockedPrivateAudioHost(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/\.$/, '');
+  if (!host) return true;
+  if (
+    host === 'localhost' ||
+    host.endsWith('.localhost') ||
+    host.endsWith('.local') ||
+    host.endsWith('.internal') ||
+    host.includes(':') ||
+    host.includes('[') ||
+    host.includes(']')
+  ) {
+    return true;
+  }
+  const ipv4Match = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (ipv4Match) {
+    return true; // Reject raw IPv4 literals for SSRF protection
+  }
+  return false;
+}
+
+function validateSafeExternalAudioUrl(rawUrl: string): URL | null {
+  try {
+    const parsed = new URL(String(rawUrl ?? '').trim());
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
+    if (parsed.username || parsed.password) return null;
+    if (parsed.port && parsed.port !== '80' && parsed.port !== '443') return null;
+    if (isBlockedPrivateAudioHost(parsed.hostname)) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function inferAudioMimeType(url: string, contentType: string | null): string {
+  const ct = String(contentType ?? '').split(';')[0].trim().toLowerCase();
+  if (ct === 'audio/mpeg' || ct === 'audio/mp3') return 'audio/mp3';
+  if (ct === 'audio/mp4' || ct === 'audio/x-m4a' || ct === 'audio/aac') return 'audio/mp4';
+  if (ct === 'audio/wav' || ct === 'audio/x-wav' || ct === 'audio/wave') return 'audio/wav';
+  if (ct === 'audio/ogg' || ct === 'application/ogg') return 'audio/ogg';
+  if (ct === 'audio/webm') return 'audio/webm';
+
+  const clean = url.split('?')[0].toLowerCase();
+  if (clean.endsWith('.m4a') || clean.endsWith('.aac')) return 'audio/mp4';
+  if (clean.endsWith('.wav')) return 'audio/wav';
+  if (clean.endsWith('.ogg')) return 'audio/ogg';
+  if (clean.endsWith('.webm')) return 'audio/webm';
+  return 'audio/mp3';
+}
+
+function uint8ArrayToBase64Chunked(bytes: Uint8Array): string {
+  let binary = '';
+  const chunkSize = 0x2000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
+async function readUpToBytesFromResponse(
+  res: Response,
+  maxBytes: number
+): Promise<Uint8Array> {
+  if (!res.body) {
+    const ab = await res.arrayBuffer();
+    return new Uint8Array(ab.slice(0, maxBytes));
+  }
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let collected = 0;
+  try {
+    while (collected < maxBytes) {
+      const { done, value } = await reader.read();
+      if (done || !value) break;
+      const needed = Math.min(value.byteLength, maxBytes - collected);
+      chunks.push(needed === value.byteLength ? value : value.subarray(0, needed));
+      collected += needed;
+      if (collected >= maxBytes) {
+        await reader.cancel().catch(() => undefined);
+        break;
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const out = new Uint8Array(collected);
+  let offset = 0;
+  for (const c of chunks) {
+    out.set(c, offset);
+    offset += c.byteLength;
+  }
+  return out;
+}
+
+async function fetchSafeAudioRange(
+  rawUrl: string,
+  rangeHeader: string
+): Promise<{ res: Response; finalUrl: string } | null> {
+  let current = validateSafeExternalAudioUrl(rawUrl)?.toString() ?? null;
+  if (!current) return null;
+
+  for (let hop = 0; hop < 5; hop += 1) {
+    const res = await fetch(current, {
+      method: 'GET',
+      redirect: 'manual',
+      headers: {
+        Range: rangeHeader,
+        'User-Agent': 'TOEIC-1on1-Audio-Analyzer/1.0',
+      },
+      signal: AbortSignal.timeout(8_000),
+    });
+
+    if ([301, 302, 303, 307, 308].includes(res.status)) {
+      const loc = res.headers.get('location');
+      await res.body?.cancel().catch(() => undefined);
+      if (!loc) return null;
+      const resolved = new URL(loc, current).toString();
+      const validated = validateSafeExternalAudioUrl(resolved);
+      if (!validated) return null;
+      current = validated.toString();
+      continue;
+    }
+
+    if (!res.ok && res.status !== 206) {
+      await res.body?.cancel().catch(() => undefined);
+      return null;
+    }
+    return { res, finalUrl: current };
+  }
+  return null;
+}
+
+function parseId3v2TagByteLength(bytes: Uint8Array): number {
+  if (
+    bytes.byteLength >= 10 &&
+    bytes[0] === 0x49 && // 'I'
+    bytes[1] === 0x44 && // 'D'
+    bytes[2] === 0x33 // '3'
+  ) {
+    const size =
+      ((bytes[6] & 0x7f) << 21) |
+      ((bytes[7] & 0x7f) << 14) |
+      ((bytes[8] & 0x7f) << 7) |
+      (bytes[9] & 0x7f);
+    return size + 10;
+  }
+  return 0;
+}
+
+async function fetchFirst10SecondsAudioClip(
+  rawUrl: string
+): Promise<{ mimeType: string; data: string } | null> {
+  try {
+    const AUDIO_SLICE_BYTES = 220_000; // ~10-14 seconds of 128-160 kbps MP3
+    const first = await fetchSafeAudioRange(rawUrl, `bytes=0-${AUDIO_SLICE_BYTES - 1}`);
+    if (!first) return null;
+
+    const mimeType = inferAudioMimeType(
+      first.finalUrl,
+      first.res.headers.get('content-type')
+    );
+    const firstBytes = await readUpToBytesFromResponse(first.res, AUDIO_SLICE_BYTES);
+    if (firstBytes.byteLength < 1024) return null;
+
+    const id3Length = parseId3v2TagByteLength(firstBytes);
+    // If large embedded album-art ID3v2 tag covers the first slice, fetch actual audio frames right after id3Length
+    if (id3Length > 8_192 && id3Length < 12 * 1024 * 1024 && mimeType === 'audio/mp3') {
+      const audioRes = await fetchSafeAudioRange(
+        first.finalUrl,
+        `bytes=${id3Length}-${id3Length + AUDIO_SLICE_BYTES - 1}`
+      );
+      if (audioRes) {
+        const audioBytes = await readUpToBytesFromResponse(
+          audioRes.res,
+          AUDIO_SLICE_BYTES
+        );
+        if (audioBytes.byteLength >= 1024) {
+          return {
+            mimeType,
+            data: uint8ArrayToBase64Chunked(audioBytes),
+          };
+        }
+      }
+    }
+
+    const usable =
+      id3Length > 0 && id3Length + 1024 < firstBytes.byteLength && mimeType === 'audio/mp3'
+        ? firstBytes.subarray(id3Length)
+        : firstBytes;
+
+    return {
+      mimeType,
+      data: uint8ArrayToBase64Chunked(usable),
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function buildMatchReadingAudioPrompts(
+  payload: Record<string, unknown>,
+  provider: AiProvider
+): Promise<{
+  systemPrompt: string;
+  userPrompt: string;
+  userParts?: GeminiContentPart[];
+}> {
+  const bookTitle = String(payload.bookTitle ?? 'Graded Reader').slice(0, 180);
+  const totalTrackCount = Math.max(
+    0,
+    Math.round(Number(payload.totalTrackCount ?? 0) || 0)
+  );
+  const storyChapterCount = Math.max(
+    0,
+    Math.round(Number(payload.storyChapterCount ?? 0) || 0)
+  );
+  const skipExtraIntroFile = payload.skipExtraIntroFile !== false;
+
+  const rawSections = Array.isArray(payload.sections) ? payload.sections.slice(0, 60) : [];
+  const compactSections = rawSections.map((item) => {
+    const obj = item && typeof item === 'object' ? (item as Record<string, unknown>) : {};
+    return {
+      id: String(obj.id ?? ''),
+      title: String(obj.title ?? '').slice(0, 140),
+      sortOrder: Math.max(0, Math.round(Number(obj.sortOrder ?? 0) || 0)),
+      isStoryChapter: Boolean(obj.isStoryChapter),
+      excerpt: stripBase64ForPrompt(String(obj.excerpt ?? '')).slice(0, 260),
+    };
+  });
+
+  const rawActs = Array.isArray(payload.activities) ? payload.activities.slice(0, 40) : [];
+  const compactActivities = rawActs.map((item) => {
+    const obj = item && typeof item === 'object' ? (item as Record<string, unknown>) : {};
+    return {
+      id: String(obj.id ?? ''),
+      sectionId: String(obj.sectionId ?? ''),
+      title: String(obj.title ?? '').slice(0, 120),
+      instruction: String(obj.instruction ?? '').slice(0, 200),
+    };
+  });
+
+  const rawTracks = Array.isArray(payload.tracks) ? payload.tracks.slice(0, 8) : [];
+  const trackEntries = rawTracks.map((item, idx) => {
+    const obj = item && typeof item === 'object' ? (item as Record<string, unknown>) : {};
+    return {
+      trackIndex: Number.isFinite(Number(obj.trackIndex)) ? Number(obj.trackIndex) : idx,
+      name: String(obj.name ?? `track-${idx + 1}.mp3`).slice(0, 160),
+      url: String(obj.url ?? '').slice(0, 1000),
+    };
+  });
+
+  // Fetch 10-second clips in parallel (max 4 concurrent) ONLY for Gemini multimodal audio analysis
+  const clips: Array<{ mimeType: string; data: string } | null> = new Array(
+    trackEntries.length
+  ).fill(null);
+
+  if (provider === 'gemini') {
+    for (let start = 0; start < trackEntries.length; start += 4) {
+      const slice = trackEntries.slice(start, start + 4);
+      const fetched = await Promise.all(
+        slice.map((t) => fetchFirst10SecondsAudioClip(t.url))
+      );
+      fetched.forEach((clip, offset) => {
+        clips[start + offset] = clip;
+      });
+    }
+  }
+
+  const systemPrompt = `Bạn là trợ lý biên tập Sách Đọc Mở Rộng (Graded Readers / Audiobook).
+Nhiệm vụ: Nghe 10 giây đầu tiên của từng file MP3 đính kèm (kết hợp quy tắc đặt tên file & đối chiếu số lượng chương truyện vs số file audio) để xác định chính xác từng track khớp với mục nào của sách "${bookTitle}".
+
+QUY TẮC SUY LUẬN BẮT BUỘC:
+1. Nghe lời đọc ~10 giây đầu của từng track và tóm tắt nguyên văn những chữ nghe được vào "transcriptSnippet" (tiếng Anh ngắn 1 câu, nếu không tải được audio ghi "").
+2. So khớp lời đọc / tên file với danh sách "sections" (dựa vào tiêu đề chương & "excerpt" đoạn mở đầu) và "activities" (nếu lời đọc là đề bài tập Listening / Comprehension / Look at the picture / Tour guide...).
+3. Quy tắc ĐẶC BIỆT về số lượng file audio (${totalTrackCount}) vs số chương truyện chính (${storyChapterCount}):
+   - Nếu audio nhiều hơn số chương truyện (đặc biệt N+1 hoặc track 1 là lời giới thiệu tên sách / tác giả / nhà xuất bản / "This is the story of..." / "Book brief"): đánh dấu track mở đầu này là "intro_skip" (nếu skipExtraIntroFile=${skipExtraIntroFile} hoặc không phải Chapter 1) để không gắn lệch toàn bộ Chapter 1..N sang Chapter 2..N+1!
+   - Nếu nghe thấy "Chapter One / Chapter 1..." hoặc lời dẫn trùng khớp với văn bản Chapter N -> gán "targetType": "section" và "targetId" = ID của đúng Chapter N đó.
+   - Nếu nghe thấy bài tập nghe -> gán "targetType": "activity" và "targetId" = ID bài tập nghe khớp nhất.
+   - Tuyệt đối giữ nguyên "trackIndex" đầu vào và "targetId" là ID chính xác trong danh sách ("S1", "A1"...).
+
+Trả về DUY NHẤT 1 JSON object:
+{
+  "matches": [
+    {
+      "trackIndex": 0,
+      "transcriptSnippet": "Chapter One. How Robin Became an Outlaw...",
+      "targetType": "section" | "activity" | "intro_skip" | "unmatched",
+      "targetId": "S3",
+      "confidence": 0.96,
+      "reason": "Giải thích rất ngắn <= 14 từ tiếng Việt"
+    }
+  ]
+}`;
+
+  const metadataBlock = {
+    bookTitle,
+    totalTrackCount,
+    storyChapterCount,
+    skipExtraIntroFile,
+    sections: compactSections,
+    activities: compactActivities,
+    tracks: trackEntries.map((t, i) => ({
+      trackIndex: t.trackIndex,
+      name: t.name,
+      hasAudioClipAttached: Boolean(clips[i]),
+    })),
+  };
+
+  const userPromptText = `Dữ liệu cấu trúc sách & danh sách track cần phân tích:\n\n${JSON.stringify(
+    metadataBlock,
+    null,
+    2
+  )}`;
+
+  if (provider !== 'gemini') {
+    return { systemPrompt, userPrompt: userPromptText };
+  }
+
+  const parts: GeminiContentPart[] = [{ text: userPromptText }];
+  trackEntries.forEach((t, i) => {
+    const clip = clips[i];
+    if (clip) {
+      parts.push({
+        text: `\n[Audio 10 giây đầu của Track trackIndex=${t.trackIndex}, file="${t.name}"]:`,
+      });
+      parts.push({
+        inlineData: {
+          mimeType: clip.mimeType,
+          data: clip.data,
+        },
+      });
+    }
+  });
+
+  return {
+    systemPrompt,
+    userPrompt: userPromptText,
+    userParts: parts,
+  };
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') {
     return new Response(null, { status: 204, headers: CORS_HEADERS });
@@ -750,7 +1103,8 @@ Deno.serve(async (req: Request) => {
       requestedAction !== 'grade_reading_submission' &&
       requestedAction !== 'generate_twin_questions' &&
       requestedAction !== 'extract_reading_activities' &&
-      requestedAction !== 'classify_reading_structure'
+      requestedAction !== 'classify_reading_structure' &&
+      requestedAction !== 'match_reading_audio_tracks'
     ) {
       throw new HttpError(
         400,
@@ -806,7 +1160,9 @@ Deno.serve(async (req: Request) => {
           ? buildGenerateTwinPrompts(payloadObj)
           : action === 'classify_reading_structure'
             ? buildClassifyReadingStructurePrompts(payloadObj)
-            : buildExtractReadingActivitiesPrompts(payloadObj);
+            : action === 'match_reading_audio_tracks'
+              ? await buildMatchReadingAudioPrompts(payloadObj, providerCfg.provider)
+              : buildExtractReadingActivitiesPrompts(payloadObj);
 
     const completion = await callConfiguredLlm({
       provider: providerCfg.provider,
@@ -814,9 +1170,12 @@ Deno.serve(async (req: Request) => {
       apiKey: providerCfg.apiKey,
       systemPrompt: prompts.systemPrompt,
       userPrompt: prompts.userPrompt,
+      userParts: 'userParts' in prompts ? prompts.userParts : undefined,
       temperature: action === 'generate_twin_questions' ? 0.6 : 0.2,
       maxOutputTokens:
-        action === 'extract_reading_activities' || action === 'classify_reading_structure'
+        action === 'extract_reading_activities' ||
+        action === 'classify_reading_structure' ||
+        action === 'match_reading_audio_tracks'
           ? 4096
           : 2400,
     });

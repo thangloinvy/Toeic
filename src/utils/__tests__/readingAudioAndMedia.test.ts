@@ -482,6 +482,78 @@ async function run(): Promise<void> {
   assert.equal(smart17Match.urlByActivityId['act-ch1-listen'], 'https://cdn.example.com/04_chapter_1_listening.mp3');
   assert.equal(smart17Match.urlByActivityId['act-before-listen'], 'https://cdn.example.com/05_before_reading_listening.mp3');
 
+  // 13. Chapter-count vs track-count rules (N=N exact count & N+1 auto-skip File 1 intro) + 10s spokenTranscript matching
+  const sevenStoryChapters = Array.from({ length: 7 }, (_, i) => ({
+    id: `story-${i + 1}`,
+    title: `Chapter ${i + 1}`,
+    category: 'chapter_check' as const,
+    word_count: 300,
+    content_markdown: i === 0
+      ? 'It was a warm sunny day in Sherwood Forest when Robin met a tall stranger.'
+      : `Narrative prose for chapter ${i + 1}.`,
+  }));
+
+  // 13a. N = N (7 generic tracks for 7 chapters) -> 1-to-1 ordered match
+  const exact7Tracks = Array.from({ length: 7 }, (_, i) => ({
+    name: `track_${String(i + 1).padStart(2, '0')}.mp3`,
+    url: `https://cdn.example.com/exact_${i + 1}.mp3`,
+  }));
+  const exactRes = autoMatchAudioUrlsToSections(sevenStoryChapters, exact7Tracks);
+  assert.equal(exactRes.countStrategyUsed, 'exact_story_count');
+  assert.equal(exactRes.urlBySectionId['story-1'], 'https://cdn.example.com/exact_1.mp3');
+  assert.equal(exactRes.urlBySectionId['story-7'], 'https://cdn.example.com/exact_7.mp3');
+
+  // 13b. N + 1 (8 generic tracks for 7 chapters) -> skip File 1 (likely Intro) & map tracks 2..8 -> chapters 1..7
+  const plusOne8Tracks = Array.from({ length: 8 }, (_, i) => ({
+    name: `file_${String(i + 1).padStart(2, '0')}.mp3`,
+    url: `https://cdn.example.com/file_${i + 1}.mp3`,
+  }));
+  const plusOneRes = autoMatchAudioUrlsToSections(sevenStoryChapters, plusOne8Tracks);
+  assert.equal(plusOneRes.countStrategyUsed, 'intro_skip_plus_one');
+  assert.equal(plusOneRes.skippedIntroCandidate?.url, 'https://cdn.example.com/file_1.mp3');
+  assert.equal(plusOneRes.urlBySectionId['story-1'], 'https://cdn.example.com/file_2.mp3');
+  assert.equal(plusOneRes.urlBySectionId['story-7'], 'https://cdn.example.com/file_8.mp3');
+
+  // When skipExtraLeadingIntroFile=false -> do not auto-skip File 1
+  const noSkipRes = autoMatchAudioUrlsToSections(sevenStoryChapters, plusOne8Tracks, [], {
+    skipExtraLeadingIntroFile: false,
+  });
+  assert.equal(noSkipRes.matchedCount, 0);
+
+  // 13c. 10-second spoken opening transcript matching even with completely opaque filenames
+  const transcriptTracks = [
+    {
+      name: 'opaque_a.mp3',
+      url: 'https://cdn.example.com/opaque_a.mp3',
+      spokenTranscript: 'It was a warm sunny day in Sherwood Forest when Robin met a tall stranger.',
+    },
+    {
+      name: 'opaque_b.mp3',
+      url: 'https://cdn.example.com/opaque_b.mp3',
+      spokenTranscript: 'Chapter Two. Friar Tuck walked slowly beside the forest river.',
+    },
+    {
+      name: 'opaque_c.mp3',
+      url: 'https://cdn.example.com/opaque_c.mp3',
+      spokenTranscript: 'Listening exercise. Listen to the guide and fill in the missing details.',
+    },
+  ];
+  const transcriptRes = autoMatchAudioUrlsToSections(
+    sevenStoryChapters.slice(0, 2),
+    transcriptTracks,
+    [
+      {
+        id: 'act-tour',
+        section_id: 'story-1',
+        title: 'Listening Guide',
+        instruction: 'Listen to the guide and fill in the missing details.',
+      },
+    ]
+  );
+  assert.equal(transcriptRes.urlBySectionId['story-1'], 'https://cdn.example.com/opaque_a.mp3');
+  assert.equal(transcriptRes.urlBySectionId['story-2'], 'https://cdn.example.com/opaque_b.mp3');
+  assert.equal(transcriptRes.urlByActivityId['act-tour'], 'https://cdn.example.com/opaque_c.mp3');
+
   console.log('✓ readingAudioAndMedia.test.ts: All audio segmentation, alignment, auto-match, Base64 WebP & ZIP tests passed!');
 }
 
