@@ -278,6 +278,193 @@ export const SPEAKING_RECOMMENDED_RELEASE_TAGS = [
 
 const AUDIO_EXT_RE = /\.(mp3|wav|m4a|ogg|aac|webm)$/i;
 const CACHE_TTL_MS = 5 * 60 * 1000;
+const PERSIST_CACHE_TTL_MS = 30 * 60 * 1000;
+const GITHUB_TOKEN_KEY = 'toeic_github_api_token_v1';
+const GITHUB_POOL_PERSIST_CACHE_KEY = 'toeic_gh_audio_pool_cache_v1';
+
+export function getSavedGitHubApiToken(): string {
+  try {
+    if (typeof localStorage === 'undefined') return '';
+    return localStorage.getItem(GITHUB_TOKEN_KEY)?.trim() ?? '';
+  } catch {
+    return '';
+  }
+}
+
+export function saveGitHubApiToken(token: string): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    const trimmed = token.trim();
+    if (!trimmed) {
+      localStorage.removeItem(GITHUB_TOKEN_KEY);
+    } else {
+      localStorage.setItem(GITHUB_TOKEN_KEY, trimmed);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export class GitHubApiRateLimitError extends Error {
+  status: number;
+  constructor(status: number, detail?: string) {
+    const suffix = detail ? ` (${detail})` : '';
+    super(
+      `GitHub API đang giới hạn lượt truy cập theo IP (HTTP ${status})${suffix}. Hãy đăng nhập Giáo viên để dùng máy chủ quét dự phòng, hoặc dán GitHub Token cá nhân vào mục "Cài GitHub Token".`
+    );
+    this.name = 'GitHubApiRateLimitError';
+    this.status = status;
+  }
+}
+
+function buildGitHubApiHeaders(githubToken?: string): Record<string, string> {
+  const headers: Record<string, string> = {
+    Accept: 'application/vnd.github+json',
+  };
+  const tok = (githubToken ?? getSavedGitHubApiToken()).trim();
+  if (tok) {
+    headers.Authorization = `Bearer ${tok}`;
+  }
+  return headers;
+}
+
+async function throwForGitHubApiError(
+  res: Response,
+  genericPrefix: string,
+  notFoundMessage: string
+): Promise<never> {
+  if (res.status === 404) {
+    throw new Error(notFoundMessage);
+  }
+  if (res.status === 403 || res.status === 429) {
+    const remaining = res.headers?.get?.('x-ratelimit-remaining');
+    const bodyText = await res.text().catch(() => '');
+    const reason =
+      remaining === '0' || /rate limit/i.test(bodyText)
+        ? 'hết 60 lượt miễn phí/giờ'
+        : undefined;
+    throw new GitHubApiRateLimitError(res.status, reason);
+  }
+  throw new Error(`${genericPrefix} (HTTP ${res.status}).`);
+}
+
+function readPersistedPoolCache(cacheKey: string): GitHubRepoAudioPoolResult | null {
+  try {
+    if (typeof localStorage === 'undefined') return null;
+    const raw = localStorage.getItem(GITHUB_POOL_PERSIST_CACHE_KEY);
+    if (!raw) return null;
+    const map = JSON.parse(raw) as Record<
+      string,
+      { expiresAt: number; value: GitHubRepoAudioPoolResult }
+    >;
+    const entry = map?.[cacheKey];
+    if (!entry || entry.expiresAt <= Date.now()) return null;
+    return entry.value ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function writePersistedPoolCache(
+  cacheKey: string,
+  value: GitHubRepoAudioPoolResult
+): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    const raw = localStorage.getItem(GITHUB_POOL_PERSIST_CACHE_KEY);
+    const map: Record<
+      string,
+      { expiresAt: number; value: GitHubRepoAudioPoolResult }
+    > = raw ? (JSON.parse(raw) as Record<string, { expiresAt: number; value: GitHubRepoAudioPoolResult }>) : {};
+    const now = Date.now();
+    // Prune expired entries & keep cache compact
+    const nextMap: Record<string, { expiresAt: number; value: GitHubRepoAudioPoolResult }> = {};
+    const freshEntries = Object.entries(map).filter(([, v]) => v && v.expiresAt > now);
+    for (const [k, v] of freshEntries.slice(-8)) {
+      if (k !== cacheKey) nextMap[k] = v;
+    }
+    nextMap[cacheKey] = {
+      expiresAt: now + PERSIST_CACHE_TTL_MS,
+      value,
+    };
+    localStorage.setItem(GITHUB_POOL_PERSIST_CACHE_KEY, JSON.stringify(nextMap));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function deletePersistedPoolCache(cacheKey: string): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    const raw = localStorage.getItem(GITHUB_POOL_PERSIST_CACHE_KEY);
+    if (!raw) return;
+    const map = JSON.parse(raw) as Record<string, unknown>;
+    if (cacheKey in map) {
+      delete map[cacheKey];
+      localStorage.setItem(GITHUB_POOL_PERSIST_CACHE_KEY, JSON.stringify(map));
+    }
+  } catch {
+    // ignore
+  }
+}
+
+async function invokeEdgeGitHubAudioPoolFallback(
+  repoOrReleaseInput: string,
+  githubToken?: string
+): Promise<GitHubRepoAudioPoolResult | null> {
+  try {
+    const { getSupabaseClient, getSupabaseConfig, isLiveSupabaseMode } = await import(
+      './supabaseClient'
+    );
+    if (!isLiveSupabaseMode()) return null;
+    const sb = getSupabaseClient();
+    const cfg = getSupabaseConfig();
+    if (!sb || !cfg.url || !cfg.anonKey) return null;
+
+    const { data: sessionData, error: sessionErr } = await sb.auth.getSession();
+    const accessToken = sessionData?.session?.access_token?.trim();
+    if (sessionErr || !accessToken) return null;
+
+    const tok = (githubToken ?? getSavedGitHubApiToken()).trim();
+    const res = await fetch(`${cfg.url}/functions/v1/ai-coach`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        apikey: cfg.anonKey,
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: JSON.stringify({
+        action: 'list_github_repo_audio',
+        payload: {
+          repoOrReleaseInput,
+          ...(tok ? { githubToken: tok } : {}),
+        },
+      }),
+      signal: AbortSignal.timeout(45_000),
+    });
+
+    const parsed = (await res.json().catch(() => null)) as {
+      ok?: boolean;
+      message?: string;
+      data?: GitHubRepoAudioPoolResult;
+    } | null;
+
+    if (!res.ok || !parsed?.ok || !parsed.data) {
+      if (parsed?.message) {
+        throw new Error(parsed.message);
+      }
+      throw new Error(`Không thể quét GitHub Repo qua máy chủ dự phòng (HTTP ${res.status}).`);
+    }
+
+    return parsed.data;
+  } catch (err) {
+    // If the edge call itself was unreachable/blocked rather than throwing a domain error, rethrow domain error
+    if (err instanceof Error && /Không tìm thấy|Chưa cấu hình|Chỉ tài khoản|GitHub/i.test(err.message)) {
+      throw err;
+    }
+    return null;
+  }
+}
 
 export function isSupportedAudioFilename(name: string): boolean {
   return AUDIO_EXT_RE.test(name.trim());
@@ -359,7 +546,7 @@ const releasesListCache = new Map<
 
 export async function fetchGitHubReleaseAudioAssets(
   releaseInput: string,
-  options?: { bypassCache?: boolean }
+  options?: { bypassCache?: boolean; githubToken?: string }
 ): Promise<{
   tagName: string;
   downloadBaseUrl: string;
@@ -387,17 +574,51 @@ export async function fetchGitHubReleaseAudioAssets(
     : `https://api.github.com/repos/${parsed.owner}/${parsed.repo}/releases/latest`;
 
   const res = await fetch(endpoint, {
-    headers: { Accept: 'application/vnd.github+json' },
+    headers: buildGitHubApiHeaders(options?.githubToken),
     ...(options?.bypassCache ? { cache: 'no-store' as RequestCache } : {}),
   });
 
-  if (res.status === 404) {
-    throw new Error(
-      'Không tìm thấy Release này trên GitHub. Hãy chắc chắn Repo ở chế độ Public và đã bấm "Publish release".'
-    );
-  }
   if (!res.ok) {
-    throw new Error(`Không thể đọc dữ liệu từ GitHub API (HTTP ${res.status}).`);
+    try {
+      await throwForGitHubApiError(
+        res,
+        'Không thể đọc dữ liệu từ GitHub API',
+        'Không tìm thấy Release này trên GitHub. Hãy chắc chắn Repo ở chế độ Public và đã bấm "Publish release".'
+      );
+    } catch (err) {
+      if (err instanceof GitHubApiRateLimitError) {
+        const edgePool = await invokeEdgeGitHubAudioPoolFallback(
+          releaseInput,
+          options?.githubToken
+        );
+        if (edgePool) {
+          const fallbackTag = parsed.tag || 'latest';
+          const result = {
+            tagName: fallbackTag,
+            downloadBaseUrl: buildGitHubReleaseDownloadBase(
+              parsed.owner,
+              parsed.repo,
+              fallbackTag
+            ),
+            assets: edgePool.items
+              .map((item) => ({
+                name: item.name,
+                downloadUrl: item.downloadUrl,
+                sizeBytes: item.sizeBytes,
+              }))
+              .sort((a, b) =>
+                a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' })
+              ),
+          };
+          singleReleaseCache.set(cacheKey, {
+            expiresAt: Date.now() + CACHE_TTL_MS,
+            value: result,
+          });
+          return result;
+        }
+      }
+      throw err;
+    }
   }
 
   const data = (await res.json()) as {
@@ -446,7 +667,7 @@ export async function fetchGitHubReleaseAudioAssets(
  */
 export async function fetchGitHubReleasesList(
   repoInput: string,
-  options?: { bypassCache?: boolean }
+  options?: { bypassCache?: boolean; githubToken?: string }
 ): Promise<GitHubReleaseSummary[]> {
   const parsed = parseGitHubReleaseInput(repoInput);
   if (!parsed) {
@@ -467,17 +688,61 @@ export async function fetchGitHubReleasesList(
 
   const endpoint = `https://api.github.com/repos/${parsed.owner}/${parsed.repo}/releases?per_page=30`;
   const res = await fetch(endpoint, {
-    headers: { Accept: 'application/vnd.github+json' },
+    headers: buildGitHubApiHeaders(options?.githubToken),
     ...(options?.bypassCache ? { cache: 'no-store' as RequestCache } : {}),
   });
 
-  if (res.status === 404) {
-    throw new Error(
-      'Không tìm thấy Repo hoặc chưa có GitHub Release nào được Public.'
-    );
-  }
   if (!res.ok) {
-    throw new Error(`Không thể tải danh sách Release từ GitHub (HTTP ${res.status}).`);
+    try {
+      await throwForGitHubApiError(
+        res,
+        'Không thể tải danh sách Release từ GitHub',
+        'Không tìm thấy Repo hoặc chưa có GitHub Release nào được Public.'
+      );
+    } catch (err) {
+      if (err instanceof GitHubApiRateLimitError) {
+        const edgePool = await invokeEdgeGitHubAudioPoolFallback(
+          `https://github.com/${parsed.owner}/${parsed.repo}/releases`,
+          options?.githubToken
+        );
+        if (edgePool) {
+          const byTag = new Map<string, GitHubReleaseAsset[]>();
+          for (const item of edgePool.items) {
+            if (item.sourceKind !== 'release') continue;
+            const matchTag = item.downloadUrl.match(/\/releases\/download\/([^/]+)\//i);
+            const tag = matchTag?.[1] ? decodeURIComponent(matchTag[1]) : item.groupLabel;
+            const arr = byTag.get(tag) ?? [];
+            arr.push({
+              name: item.name,
+              downloadUrl: item.downloadUrl,
+              sizeBytes: item.sizeBytes,
+            });
+            byTag.set(tag, arr);
+          }
+          const fallbackResult: GitHubReleaseSummary[] = Array.from(byTag.entries()).map(
+            ([tagName, assets]) => ({
+              tagName,
+              name: tagName,
+              publishedAt: null,
+              downloadBaseUrl: buildGitHubReleaseDownloadBase(
+                parsed.owner,
+                parsed.repo,
+                tagName
+              ),
+              assets: assets.sort((a, b) =>
+                a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' })
+              ),
+            })
+          );
+          releasesListCache.set(cacheKey, {
+            expiresAt: Date.now() + CACHE_TTL_MS,
+            value: fallbackResult,
+          });
+          return fallbackResult;
+        }
+      }
+      throw err;
+    }
   }
 
   const rawList = (await res.json()) as Array<{
@@ -559,21 +824,22 @@ async function fetchGitHubRepoTreeAudioItems(
   repo: string,
   preferredBranch: string | null,
   subpath: string,
-  bypassCache?: boolean
+  bypassCache?: boolean,
+  githubToken?: string
 ): Promise<GitHubAudioPoolItem[]> {
   let branch = preferredBranch;
+  const headers = buildGitHubApiHeaders(githubToken);
   if (!branch) {
     const repoRes = await fetch(`https://api.github.com/repos/${owner}/${repo}`, {
-      headers: { Accept: 'application/vnd.github+json' },
+      headers,
       ...(bypassCache ? { cache: 'no-store' as RequestCache } : {}),
     });
-    if (repoRes.status === 404) {
-      throw new Error(
+    if (!repoRes.ok) {
+      await throwForGitHubApiError(
+        repoRes,
+        'Không thể đọc thông tin GitHub Repo',
         'Không tìm thấy GitHub Repo này. Hãy kiểm tra URL và đảm bảo Repo ở chế độ Public.'
       );
-    }
-    if (!repoRes.ok) {
-      throw new Error(`Không thể đọc thông tin GitHub Repo (HTTP ${repoRes.status}).`);
     }
     const repoMeta = (await repoRes.json()) as { default_branch?: string };
     branch = repoMeta.default_branch?.trim() || 'main';
@@ -582,11 +848,18 @@ async function fetchGitHubRepoTreeAudioItems(
   const treeRes = await fetch(
     `https://api.github.com/repos/${owner}/${repo}/git/trees/${encodeURIComponent(branch)}?recursive=1`,
     {
-      headers: { Accept: 'application/vnd.github+json' },
+      headers,
       ...(bypassCache ? { cache: 'no-store' as RequestCache } : {}),
     }
   );
   if (!treeRes.ok) {
+    if (treeRes.status === 403 || treeRes.status === 429) {
+      await throwForGitHubApiError(
+        treeRes,
+        'Không thể đọc cây thư mục GitHub Repo',
+        'Không tìm thấy nhánh trên GitHub Repo.'
+      );
+    }
     return [];
   }
   const treeData = (await treeRes.json()) as {
@@ -629,7 +902,7 @@ async function fetchGitHubRepoTreeAudioItems(
  */
 export async function fetchGitHubRepoAndReleaseAudioPool(
   repoOrReleaseInput: string,
-  options?: { bypassCache?: boolean }
+  options?: { bypassCache?: boolean; githubToken?: string }
 ): Promise<GitHubRepoAudioPoolResult> {
   const parsed = parseGitHubAudioSourceInput(repoOrReleaseInput);
   if (!parsed) {
@@ -641,10 +914,19 @@ export async function fetchGitHubRepoAndReleaseAudioPool(
   const cacheKey = `${parsed.owner}/${parsed.repo}:${parsed.kind}:${parsed.tag ?? ''}:${parsed.branch ?? ''}:${parsed.subpath}`;
   if (options?.bypassCache) {
     repoAudioPoolCache.delete(cacheKey);
+    deletePersistedPoolCache(cacheKey);
   } else {
     const cached = repoAudioPoolCache.get(cacheKey);
     if (cached && cached.expiresAt > Date.now()) {
       return cached.value;
+    }
+    const persisted = readPersistedPoolCache(cacheKey);
+    if (persisted) {
+      repoAudioPoolCache.set(cacheKey, {
+        expiresAt: Date.now() + CACHE_TTL_MS,
+        value: persisted,
+      });
+      return persisted;
     }
   }
 
@@ -679,13 +961,39 @@ export async function fetchGitHubRepoAndReleaseAudioPool(
             parsed.repo,
             parsed.branch,
             parsed.subpath,
-            options?.bypassCache
+            options?.bypassCache,
+            options?.githubToken
           )
         : Promise.resolve<GitHubAudioPoolItem[]>([]),
       wantReleases
         ? fetchGitHubReleasesList(`${parsed.owner}/${parsed.repo}`, options)
         : Promise.resolve<GitHubReleaseSummary[]>([]),
     ]);
+
+    const rateLimitError =
+      (treeRes.status === 'rejected' && treeRes.reason instanceof GitHubApiRateLimitError
+        ? treeRes.reason
+        : null) ??
+      (releasesRes.status === 'rejected' &&
+      releasesRes.reason instanceof GitHubApiRateLimitError
+        ? releasesRes.reason
+        : null);
+
+    if (rateLimitError) {
+      const edgePool = await invokeEdgeGitHubAudioPoolFallback(
+        repoOrReleaseInput,
+        options?.githubToken
+      );
+      if (edgePool) {
+        repoAudioPoolCache.set(cacheKey, {
+          expiresAt: Date.now() + CACHE_TTL_MS,
+          value: edgePool,
+        });
+        writePersistedPoolCache(cacheKey, edgePool);
+        return edgePool;
+      }
+      throw rateLimitError;
+    }
 
     if (treeRes.status === 'fulfilled') {
       for (const item of treeRes.value) pushUnique(item);
@@ -750,6 +1058,7 @@ export async function fetchGitHubRepoAndReleaseAudioPool(
     expiresAt: Date.now() + CACHE_TTL_MS,
     value: result,
   });
+  writePersistedPoolCache(cacheKey, result);
   return result;
 }
 

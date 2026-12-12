@@ -8,6 +8,7 @@ import {
   Crosshair,
   FolderGit2,
   Headphones,
+  KeyRound,
   Link2,
   Loader2,
   Music,
@@ -27,7 +28,9 @@ import { aiCoachService } from '../../../services/modules/aiCoachService';
 import {
   assertNoBase64MediaUrl,
   fetchGitHubRepoAndReleaseAudioPool,
+  getSavedGitHubApiToken,
   resolveAudioUrl,
+  saveGitHubApiToken,
   type GitHubAudioPoolItem,
 } from '../../../services/audioUrlService';
 import type {
@@ -179,6 +182,11 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
   >([]);
   const [selectedRepoGroupFilter, setSelectedRepoGroupFilter] = useState<string>('all');
   const [loadingRelease, setLoadingRelease] = useState(false);
+  const [releaseLoadError, setReleaseLoadError] = useState<string | null>(null);
+  const [githubTokenOpen, setGithubTokenOpen] = useState(false);
+  const [githubTokenInput, setGithubTokenInput] = useState(() =>
+    getSavedGitHubApiToken()
+  );
 
   // Split & Save states
   const [analyzing, setAnalyzing] = useState(false);
@@ -353,7 +361,7 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
     setTimeDrafts(nextDrafts);
   };
 
-  const handleLoadReleaseAssets = async () => {
+  const handleLoadReleaseAssets = async (bypassCache = false) => {
     if (!releaseInput.trim()) {
       onNotify(
         'info',
@@ -362,8 +370,15 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
       return;
     }
     setLoadingRelease(true);
+    setReleaseLoadError(null);
     try {
-      const poolRes = await fetchGitHubRepoAndReleaseAudioPool(releaseInput.trim());
+      const poolRes = await fetchGitHubRepoAndReleaseAudioPool(
+        releaseInput.trim(),
+        {
+          bypassCache,
+          githubToken: githubTokenInput.trim() || undefined,
+        }
+      );
       setReleaseAssets(poolRes.items);
       setRepoGroups(poolRes.groups);
 
@@ -420,10 +435,13 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
         );
       }
     } catch (err) {
-      onNotify(
-        'error',
-        err instanceof Error ? err.message : 'Không đọc được GitHub Repo / Release.'
-      );
+      const msg =
+        err instanceof Error ? err.message : 'Không đọc được GitHub Repo / Release.';
+      setReleaseLoadError(msg);
+      if (/403|429|giới hạn|token/i.test(msg)) {
+        setGithubTokenOpen(true);
+      }
+      onNotify('error', msg);
     } finally {
       setLoadingRelease(false);
     }
@@ -1306,7 +1324,7 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
             />
             <button
               type="button"
-              onClick={() => void handleLoadReleaseAssets()}
+              onClick={() => void handleLoadReleaseAssets(false)}
               disabled={loadingRelease}
               className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-xs font-bold text-slate-700 disabled:opacity-50"
             >
@@ -1314,6 +1332,95 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
               <span>Quét toàn bộ MP3</span>
             </button>
           </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+            <button
+              type="button"
+              onClick={() => setGithubTokenOpen((prev) => !prev)}
+              className="inline-flex items-center gap-1 text-slate-600 hover:text-indigo-700 font-semibold"
+            >
+              <KeyRound className="w-3 h-3" />
+              <span>Cài GitHub Token (nếu gặp lỗi giới hạn 403 / repo riêng)</span>
+              {githubTokenInput.trim() ? (
+                <span className="ml-1 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 font-bold text-[10px]">
+                  Đã lưu token
+                </span>
+              ) : null}
+              {githubTokenOpen ? (
+                <ChevronUp className="w-3 h-3" />
+              ) : (
+                <ChevronDown className="w-3 h-3" />
+              )}
+            </button>
+
+            {(releaseAssets.length > 0 || releaseLoadError) && (
+              <button
+                type="button"
+                disabled={loadingRelease}
+                onClick={() => void handleLoadReleaseAssets(true)}
+                className="inline-flex items-center gap-1 text-slate-500 hover:text-indigo-700 font-semibold disabled:opacity-50"
+              >
+                <RotateCcw className="w-3 h-3" />
+                <span>Quét lại (bỏ cache)</span>
+              </button>
+            )}
+          </div>
+
+          {githubTokenOpen ? (
+            <div className="rounded-lg border border-slate-200 bg-white p-2.5 space-y-1.5">
+              <p className="text-[11px] text-slate-600 leading-relaxed">
+                Hệ thống tự động quét qua máy chủ dự phòng khi GitHub API giới hạn IP (HTTP 403).
+                Nếu bạn chạy chế độ Demo hoặc muốn quét Repo riêng tư, hãy dán GitHub Personal Access
+                Token (chỉ lưu trong trình duyệt này).
+              </p>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  type="password"
+                  value={githubTokenInput}
+                  onChange={(e) => setGithubTokenInput(e.target.value)}
+                  placeholder="ghp_... hoặc github_pat_..."
+                  autoComplete="off"
+                  className="flex-1 rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+                <button
+                  type="button"
+                  disabled={loadingRelease}
+                  onClick={() => {
+                    saveGitHubApiToken(githubTokenInput);
+                    if (releaseInput.trim()) {
+                      void handleLoadReleaseAssets(true);
+                    } else {
+                      onNotify('success', 'Đã lưu GitHub Token vào trình duyệt.');
+                    }
+                  }}
+                  className="inline-flex items-center justify-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold disabled:opacity-50"
+                >
+                  <Save className="w-3 h-3" />
+                  <span>Lưu &amp; Quét lại</span>
+                </button>
+                {githubTokenInput.trim() ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setGithubTokenInput('');
+                      saveGitHubApiToken('');
+                      onNotify('info', 'Đã xóa GitHub Token khỏi trình duyệt.');
+                    }}
+                    className="inline-flex items-center justify-center gap-1 px-2.5 py-1 rounded-lg border border-slate-300 hover:bg-rose-50 hover:text-rose-700 text-[11px] font-bold text-slate-600"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                    <span>Xóa</span>
+                  </button>
+                ) : null}
+              </div>
+            </div>
+          ) : null}
+
+          {releaseLoadError ? (
+            <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] text-rose-700 font-medium">
+              {releaseLoadError}
+            </div>
+          ) : null}
 
           {repoGroups.length > 1 ? (
             <div className="flex flex-wrap items-center gap-1.5 pt-0.5">

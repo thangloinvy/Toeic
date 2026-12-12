@@ -1078,6 +1078,522 @@ Trả về DUY NHẤT 1 JSON object:
   };
 }
 
+// ----------------------------------------------------------------------------
+// Server-Side GitHub Repo/Release Audio Scanner (Bypasses Client API 403/60-hr)
+// ----------------------------------------------------------------------------
+
+const GH_AUDIO_EXT_RE = /\.(mp3|wav|m4a|ogg|aac|webm)$/i;
+const GH_SLUG_RE = /^[A-Za-z0-9_.-]{1,100}$/;
+const GH_WEB_UA =
+  'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
+
+interface GhAudioPoolItem {
+  name: string;
+  downloadUrl: string;
+  sizeBytes: number;
+  groupLabel: string;
+  sourceKind: 'repo_tree' | 'release';
+  repoPath?: string;
+}
+
+function ghDeriveGroupLabel(repoPath: string): string {
+  const parts = repoPath.split('/').filter(Boolean);
+  if (parts.length <= 1) return 'Thư mục gốc';
+  const dirParts = parts.slice(0, -1);
+  const meaningful =
+    dirParts.length >= 2 &&
+    /^(?:audio|audios|mp3|media|books|stories|tracks|files)$/i.test(dirParts[0])
+      ? dirParts.slice(1)
+      : dirParts;
+  return meaningful.join('/') || dirParts[dirParts.length - 1] || 'Thư mục gốc';
+}
+
+function ghEncodePath(repoPath: string): string {
+  return repoPath
+    .split('/')
+    .map((seg) => encodeURIComponent(seg))
+    .join('/');
+}
+
+function parseGhInputServer(raw: string): {
+  owner: string;
+  repo: string;
+  kind: 'single_release' | 'all_releases' | 'repo_and_releases' | 'repo_tree';
+  tag: string | null;
+  branch: string | null;
+  subpath: string;
+} | null {
+  const s = String(raw ?? '').trim().replace(/\/+$/, '');
+  if (!s) return null;
+  const shortMatch = s.match(/^([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)$/);
+  if (shortMatch && GH_SLUG_RE.test(shortMatch[1]) && GH_SLUG_RE.test(shortMatch[2])) {
+    return {
+      owner: shortMatch[1],
+      repo: shortMatch[2],
+      kind: 'repo_and_releases',
+      tag: null,
+      branch: null,
+      subpath: '',
+    };
+  }
+  try {
+    const u = new URL(s);
+    if (u.hostname !== 'github.com' && u.hostname !== 'www.github.com') return null;
+    const parts = u.pathname.split('/').filter(Boolean);
+    if (parts.length < 2) return null;
+    const owner = parts[0];
+    const repo = parts[1].replace(/\.git$/, '');
+    if (!GH_SLUG_RE.test(owner) || !GH_SLUG_RE.test(repo)) return null;
+
+    if (parts[2] === 'releases') {
+      if ((parts[3] === 'tag' || parts[3] === 'download') && parts[4]) {
+        return {
+          owner,
+          repo,
+          kind: 'single_release',
+          tag: decodeURIComponent(parts[4]),
+          branch: null,
+          subpath: '',
+        };
+      }
+      if (parts[3] === 'latest') {
+        return { owner, repo, kind: 'single_release', tag: null, branch: null, subpath: '' };
+      }
+      return { owner, repo, kind: 'all_releases', tag: null, branch: null, subpath: '' };
+    }
+    if (parts[2] === 'tree' && parts[3]) {
+      return {
+        owner,
+        repo,
+        kind: 'repo_tree',
+        tag: null,
+        branch: decodeURIComponent(parts[3]),
+        subpath: parts.slice(4).map((p) => decodeURIComponent(p)).join('/'),
+      };
+    }
+    return { owner, repo, kind: 'repo_and_releases', tag: null, branch: null, subpath: '' };
+  } catch {
+    return null;
+  }
+}
+
+async function fetchGhHtmlText(url: string): Promise<string | null> {
+  try {
+    const res = await fetch(url, {
+      method: 'GET',
+      headers: {
+        'User-Agent': GH_WEB_UA,
+        Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+      },
+      signal: AbortSignal.timeout(7_000),
+    });
+    if (!res.ok) return null;
+    return await res.text();
+  } catch {
+    return null;
+  }
+}
+
+async function scrapeGitHubReleasesViaWeb(
+  owner: string,
+  repo: string,
+  specificTag: string | null
+): Promise<GhAudioPoolItem[]> {
+  const tagsToFetch: string[] = [];
+  if (specificTag) {
+    tagsToFetch.push(specificTag);
+  } else {
+    const relPageHtml = await fetchGhHtmlText(
+      `https://github.com/${owner}/${repo}/releases`
+    );
+    if (relPageHtml) {
+      const seen = new Set<string>();
+      const re = new RegExp(
+        `/${owner}/${repo}/releases/(?:tag|expanded_assets)/([^"'?#<>\\s]+)`,
+        'gi'
+      );
+      let m: RegExpExecArray | null;
+      while ((m = re.exec(relPageHtml)) !== null) {
+        const t = decodeURIComponent(m[1]).trim();
+        if (t && !seen.has(t)) {
+          seen.add(t);
+          tagsToFetch.push(t);
+          if (tagsToFetch.length >= 15) break;
+        }
+      }
+    }
+  }
+
+  const items: GhAudioPoolItem[] = [];
+  const seenUrls = new Set<string>();
+  const dlRe = new RegExp(
+    `href="(/${owner}/${repo}/releases/download/([^/"?#]+)/([^"?#<]+))"`,
+    'gi'
+  );
+
+  for (let i = 0; i < tagsToFetch.length; i += 5) {
+    const batch = tagsToFetch.slice(i, i + 5);
+    const pages = await Promise.all(
+      batch.map(async (tag) => ({
+        tag,
+        html: await fetchGhHtmlText(
+          `https://github.com/${owner}/${repo}/releases/expanded_assets/${encodeURIComponent(tag)}`
+        ),
+      }))
+    );
+    for (const { tag, html } of pages) {
+      if (!html) continue;
+      dlRe.lastIndex = 0;
+      let m: RegExpExecArray | null;
+      while ((m = dlRe.exec(html)) !== null) {
+        const hrefPath = m[1];
+        const fileName = decodeURIComponent(m[3]);
+        if (!GH_AUDIO_EXT_RE.test(fileName)) continue;
+        const fullUrl = `https://github.com${hrefPath}`;
+        if (seenUrls.has(fullUrl)) continue;
+        seenUrls.add(fullUrl);
+        items.push({
+          name: fileName,
+          downloadUrl: fullUrl,
+          sizeBytes: 0,
+          groupLabel: `Release: ${tag}`,
+          sourceKind: 'release',
+        });
+      }
+    }
+  }
+  return items;
+}
+
+function parseEmbeddedTreeItems(
+  html: string
+): { branch: string | null; items: Array<{ name: string; path: string; contentType: string }> } {
+  const embMatch = html.match(
+    /<script[^>]*data-target="react-app\.embeddedData"[^>]*>([\s\S]*?)<\/script>/i
+  );
+  if (!embMatch) return { branch: null, items: [] };
+  try {
+    const parsed = JSON.parse(embMatch[1]) as {
+      payload?: {
+        codeViewTreeRoute?: {
+          refInfo?: { name?: string };
+          tree?: { items?: Array<{ name?: string; path?: string; contentType?: string }> };
+        };
+      };
+    };
+    const route = parsed?.payload?.codeViewTreeRoute;
+    const branch = route?.refInfo?.name?.trim() || null;
+    const rawItems = Array.isArray(route?.tree?.items) ? route.tree.items : [];
+    const items = rawItems
+      .filter((it) => it && typeof it.path === 'string' && typeof it.contentType === 'string')
+      .map((it) => ({
+        name: String(it.name ?? ''),
+        path: String(it.path ?? ''),
+        contentType: String(it.contentType ?? ''),
+      }));
+    return { branch, items };
+  } catch {
+    return { branch: null, items: [] };
+  }
+}
+
+async function scrapeGitHubRepoTreeViaWeb(
+  owner: string,
+  repo: string,
+  preferredBranch: string | null,
+  subpath: string
+): Promise<GhAudioPoolItem[]> {
+  let branch = preferredBranch;
+  const cleanSub = subpath.replace(/^\/+|\/+$/g, '');
+  const seedUrl = branch
+    ? cleanSub
+      ? `https://github.com/${owner}/${repo}/tree/${encodeURIComponent(branch)}/${ghEncodePath(cleanSub)}`
+      : `https://github.com/${owner}/${repo}/tree/${encodeURIComponent(branch)}`
+    : `https://github.com/${owner}/${repo}`;
+
+  const rootHtml = await fetchGhHtmlText(seedUrl);
+  if (!rootHtml) return [];
+
+  const rootParsed = parseEmbeddedTreeItems(rootHtml);
+  if (!branch) {
+    branch =
+      rootParsed.branch ||
+      rootHtml.match(/"defaultBranch"\s*:\s*"([^"]+)"/)?.[1] ||
+      'main';
+  }
+
+  const audioItems: GhAudioPoolItem[] = [];
+  const seenUrls = new Set<string>();
+  const visitedDirs = new Set<string>([cleanSub]);
+  const dirQueue: string[] = [];
+
+  const collectFromList = (list: Array<{ name: string; path: string; contentType: string }>) => {
+    for (const it of list) {
+      if (it.contentType === 'directory') {
+        if (!visitedDirs.has(it.path)) {
+          visitedDirs.add(it.path);
+          dirQueue.push(it.path);
+        }
+      } else if (it.contentType === 'file' && GH_AUDIO_EXT_RE.test(it.path)) {
+        const downloadUrl = `https://raw.githubusercontent.com/${owner}/${repo}/${encodeURIComponent(branch!)}/${ghEncodePath(it.path)}`;
+        if (!seenUrls.has(downloadUrl)) {
+          seenUrls.add(downloadUrl);
+          audioItems.push({
+            name: it.name || it.path.split('/').pop() || it.path,
+            downloadUrl,
+            sizeBytes: 0,
+            groupLabel: ghDeriveGroupLabel(it.path),
+            sourceKind: 'repo_tree',
+            repoPath: it.path,
+          });
+        }
+      }
+    }
+  };
+
+  if (rootParsed.items.length > 0) {
+    collectFromList(rootParsed.items);
+  } else {
+    // Fallback link scanner if root overview didn't embed codeViewTreeRoute
+    const treeRe = new RegExp(
+      `/${owner}/${repo}/(tree|blob)/${branch}/([^"'?#<>&]+)`,
+      'gi'
+    );
+    let m: RegExpExecArray | null;
+    while ((m = treeRe.exec(rootHtml)) !== null) {
+      const kind = m[1];
+      const rawPath = decodeURIComponent(m[2]);
+      if (kind === 'tree') {
+        if (!visitedDirs.has(rawPath)) {
+          visitedDirs.add(rawPath);
+          dirQueue.push(rawPath);
+        }
+      } else if (GH_AUDIO_EXT_RE.test(rawPath)) {
+        const downloadUrl = `https://raw.githubusercontent.com/${owner}/${repo}/${encodeURIComponent(branch)}/${ghEncodePath(rawPath)}`;
+        if (!seenUrls.has(downloadUrl)) {
+          seenUrls.add(downloadUrl);
+          audioItems.push({
+            name: rawPath.split('/').pop() || rawPath,
+            downloadUrl,
+            sizeBytes: 0,
+            groupLabel: ghDeriveGroupLabel(rawPath),
+            sourceKind: 'repo_tree',
+            repoPath: rawPath,
+          });
+        }
+      }
+    }
+  }
+
+  // BFS traverse subfolders (up to 30 folders, 4 concurrent per batch)
+  let scannedDirs = 0;
+  while (dirQueue.length > 0 && scannedDirs < 30) {
+    const batchDirs = dirQueue.splice(0, Math.min(4, 30 - scannedDirs));
+    scannedDirs += batchDirs.length;
+    const htmls = await Promise.all(
+      batchDirs.map((dir) =>
+        fetchGhHtmlText(
+          `https://github.com/${owner}/${repo}/tree/${encodeURIComponent(branch!)}/${ghEncodePath(dir)}`
+        )
+      )
+    );
+    for (const html of htmls) {
+      if (!html) continue;
+      const parsed = parseEmbeddedTreeItems(html);
+      collectFromList(parsed.items);
+    }
+  }
+
+  return audioItems;
+}
+
+async function handleListGitHubRepoAudio(
+  payload: Record<string, unknown>
+): Promise<{
+  owner: string;
+  repo: string;
+  items: GhAudioPoolItem[];
+  groups: Array<{ label: string; count: number; sourceKind: 'repo_tree' | 'release' }>;
+  strategy: string;
+}> {
+  const input = String(payload.repoOrReleaseInput ?? '').trim();
+  const parsed = parseGhInputServer(input);
+  if (!parsed) {
+    throw new HttpError(
+      400,
+      'INVALID_GITHUB_URL',
+      'Link GitHub chưa đúng định dạng (VD: https://github.com/owner/repo).'
+    );
+  }
+
+  const serverToken =
+    String(payload.githubToken ?? '').trim() ||
+    (Deno.env.get('GITHUB_TOKEN') ?? '').trim();
+  const apiHeaders: Record<string, string> = {
+    Accept: 'application/vnd.github+json',
+    'User-Agent': 'toeic-1on1-coach-edge',
+    ...(serverToken ? { Authorization: `Bearer ${serverToken}` } : {}),
+  };
+
+  const merged: GhAudioPoolItem[] = [];
+  const seenUrls = new Set<string>();
+  const strategies: string[] = [];
+  const pushUnique = (item: GhAudioPoolItem) => {
+    const key = item.downloadUrl.trim();
+    if (!key || seenUrls.has(key)) return;
+    seenUrls.add(key);
+    merged.push(item);
+  };
+
+  // 1) Try GitHub API with server GITHUB_TOKEN (if set) for fast single-call recursive tree + releases
+  let treeDone = parsed.kind === 'single_release' || parsed.kind === 'all_releases';
+  let releasesDone = parsed.kind === 'repo_tree';
+
+  if (serverToken) {
+    try {
+      if (!treeDone) {
+        let branch = parsed.branch;
+        if (!branch) {
+          const rMeta = await fetch(
+            `https://api.github.com/repos/${parsed.owner}/${parsed.repo}`,
+            { headers: apiHeaders, signal: AbortSignal.timeout(6_000) }
+          );
+          if (rMeta.ok) {
+            const j = (await rMeta.json()) as { default_branch?: string };
+            branch = j.default_branch?.trim() || 'main';
+          }
+        }
+        if (branch) {
+          const tRes = await fetch(
+            `https://api.github.com/repos/${parsed.owner}/${parsed.repo}/git/trees/${encodeURIComponent(branch)}?recursive=1`,
+            { headers: apiHeaders, signal: AbortSignal.timeout(7_000) }
+          );
+          if (tRes.ok) {
+            const tData = (await tRes.json()) as {
+              tree?: Array<{ path?: string; type?: string; size?: number }>;
+            };
+            const cleanSub = parsed.subpath.replace(/^\/+|\/+$/g, '');
+            const subPrefix = cleanSub ? `${cleanSub}/` : '';
+            for (const node of tData.tree ?? []) {
+              if (node.type !== 'blob' || !node.path || !GH_AUDIO_EXT_RE.test(node.path)) continue;
+              if (cleanSub && node.path !== cleanSub && !node.path.startsWith(subPrefix)) continue;
+              pushUnique({
+                name: node.path.split('/').pop() || node.path,
+                downloadUrl: `https://raw.githubusercontent.com/${parsed.owner}/${parsed.repo}/${encodeURIComponent(branch)}/${ghEncodePath(node.path)}`,
+                sizeBytes: Number(node.size ?? 0),
+                groupLabel: ghDeriveGroupLabel(node.path),
+                sourceKind: 'repo_tree',
+                repoPath: node.path,
+              });
+            }
+            treeDone = true;
+            strategies.push('api_token_tree');
+          }
+        }
+      }
+
+      if (!releasesDone) {
+        const relUrl =
+          parsed.kind === 'single_release'
+            ? parsed.tag
+              ? `https://api.github.com/repos/${parsed.owner}/${parsed.repo}/releases/tags/${encodeURIComponent(parsed.tag)}`
+              : `https://api.github.com/repos/${parsed.owner}/${parsed.repo}/releases/latest`
+            : `https://api.github.com/repos/${parsed.owner}/${parsed.repo}/releases?per_page=30`;
+        const relRes = await fetch(relUrl, {
+          headers: apiHeaders,
+          signal: AbortSignal.timeout(6_000),
+        });
+        if (relRes.ok) {
+          const relJson = await relRes.json();
+          const list = Array.isArray(relJson) ? relJson : [relJson];
+          for (const rel of list as Array<{
+            tag_name?: string;
+            name?: string;
+            draft?: boolean;
+            assets?: Array<{ name?: string; browser_download_url?: string; size?: number }>;
+          }>) {
+            if (!rel || rel.draft || !rel.tag_name) continue;
+            const lbl =
+              rel.name && rel.name !== rel.tag_name
+                ? `${rel.name} (${rel.tag_name})`
+                : `Release: ${rel.tag_name}`;
+            for (const a of rel.assets ?? []) {
+              if (!a.name || !a.browser_download_url || !GH_AUDIO_EXT_RE.test(a.name)) continue;
+              pushUnique({
+                name: a.name,
+                downloadUrl: a.browser_download_url,
+                sizeBytes: Number(a.size ?? 0),
+                groupLabel: lbl,
+                sourceKind: 'release',
+              });
+            }
+          }
+          releasesDone = true;
+          strategies.push('api_token_releases');
+        }
+      }
+    } catch {
+      // Fall through to GitHub HTML web fallback!
+    }
+  }
+
+  // 2) Zero-rate-limit GitHub HTML web scraper fallback (works even with ZERO token & when API hits HTTP 403!)
+  const fallbackPromises: Array<Promise<void>> = [];
+  if (!treeDone) {
+    fallbackPromises.push(
+      scrapeGitHubRepoTreeViaWeb(
+        parsed.owner,
+        parsed.repo,
+        parsed.branch,
+        parsed.subpath
+      ).then((items) => {
+        for (const it of items) pushUnique(it);
+        if (items.length > 0) strategies.push('web_html_tree');
+      })
+    );
+  }
+  if (!releasesDone) {
+    fallbackPromises.push(
+      scrapeGitHubReleasesViaWeb(
+        parsed.owner,
+        parsed.repo,
+        parsed.kind === 'single_release' ? parsed.tag : null
+      ).then((items) => {
+        for (const it of items) pushUnique(it);
+        if (items.length > 0) strategies.push('web_html_releases');
+      })
+    );
+  }
+  await Promise.all(fallbackPromises);
+
+  merged.sort((a, b) => {
+    const cmpG = a.groupLabel.localeCompare(b.groupLabel, undefined, {
+      numeric: true,
+      sensitivity: 'base',
+    });
+    if (cmpG !== 0) return cmpG;
+    return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
+  });
+
+  const groupMap = new Map<
+    string,
+    { label: string; count: number; sourceKind: 'repo_tree' | 'release' }
+  >();
+  for (const item of merged) {
+    const ex = groupMap.get(item.groupLabel);
+    if (ex) ex.count += 1;
+    else groupMap.set(item.groupLabel, { label: item.groupLabel, count: 1, sourceKind: item.sourceKind });
+  }
+
+  return {
+    owner: parsed.owner,
+    repo: parsed.repo,
+    items: merged,
+    groups: Array.from(groupMap.values()),
+    strategy: strategies.join('+') || 'web_html_fallback',
+  };
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') {
     return new Response(null, { status: 204, headers: CORS_HEADERS });
@@ -1113,6 +1629,24 @@ Deno.serve(async (req: Request) => {
     }
 
     const requestedAction = String(body.action ?? '').trim();
+    const payloadObj =
+      body.payload && typeof body.payload === 'object' && !Array.isArray(body.payload)
+        ? (body.payload as Record<string, unknown>)
+        : {};
+
+    if (requestedAction === 'list_github_repo_audio') {
+      const ghData = await handleListGitHubRepoAudio(payloadObj);
+      return jsonResponse(200, {
+        ok: true,
+        data: ghData,
+        meta: {
+          provider: 'github_proxy',
+          model: ghData.strategy,
+          latency_ms: Date.now() - startedAt,
+        },
+      });
+    }
+
     if (
       requestedAction !== 'grade_reading_submission' &&
       requestedAction !== 'generate_twin_questions' &&
@@ -1161,11 +1695,6 @@ Deno.serve(async (req: Request) => {
         usage: { today_used: todayUsed, daily_limit: dailyLimit },
       });
     }
-
-    const payloadObj =
-      body.payload && typeof body.payload === 'object' && !Array.isArray(body.payload)
-        ? (body.payload as Record<string, unknown>)
-        : {};
 
     const prompts =
       action === 'grade_reading_submission'

@@ -22,9 +22,12 @@ import {
   slugifyBookKey,
 } from '../readingBase64MediaOptimizer';
 import {
+  fetchGitHubRepoAndReleaseAudioPool,
+  getSavedGitHubApiToken,
   normalizeDirectShareAudioUrl,
   parseGitHubAudioSourceInput,
   resolveAudioUrl,
+  saveGitHubApiToken,
 } from '../../services/audioUrlService';
 
 async function run(): Promise<void> {
@@ -665,7 +668,103 @@ async function run(): Promise<void> {
   assert.equal(anchoredRes.urlBySectionId['story-6'], 'https://cdn.example.com/file_13.mp3');
   assert.equal(anchoredRes.urlBySectionId['story-7'], 'https://cdn.example.com/file_14.mp3');
 
-  console.log('✓ readingAudioAndMedia.test.ts: All audio segmentation, alignment, multi-book repo scoping, anchor preservation, share URL, Base64 WebP & ZIP tests passed!');
+  // 16. GitHub API HTTP 403 rate-limit friendly error, token storage & Authorization header forwarding
+  const origLocalStorage = (globalThis as { localStorage?: Storage }).localStorage;
+  const origFetch = globalThis.fetch;
+  const memStore = new Map<string, string>();
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (k: string) => memStore.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        memStore.set(k, String(v));
+      },
+      removeItem: (k: string) => {
+        memStore.delete(k);
+      },
+      clear: () => memStore.clear(),
+    },
+  });
+
+  try {
+    saveGitHubApiToken('  ghp_demo_token_xyz  ');
+    assert.equal(getSavedGitHubApiToken(), 'ghp_demo_token_xyz');
+    saveGitHubApiToken('');
+    assert.equal(getSavedGitHubApiToken(), '');
+
+    // 16a. Simulate HTTP 403 rate limit from api.github.com (demo / unauthenticated context)
+    globalThis.fetch = (async () =>
+      new Response('API rate limit exceeded', {
+        status: 403,
+        headers: { 'x-ratelimit-remaining': '0' },
+      })) as typeof fetch;
+
+    await assert.rejects(
+      () =>
+        fetchGitHubRepoAndReleaseAudioPool(
+          'https://github.com/demo-owner/rate-limited-repo',
+          { bypassCache: true }
+        ),
+      /giới hạn lượt truy cập.*HTTP 403/i
+    );
+
+    // 16b. Verify saved/passed GitHub token is forwarded via Authorization header and caches cleanly
+    const seenAuthHeaders: string[] = [];
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      const hdrs = (init?.headers ?? {}) as Record<string, string>;
+      if (hdrs.Authorization) seenAuthHeaders.push(hdrs.Authorization);
+      if (url.endsWith('/repos/demo-owner/rate-limited-repo')) {
+        return new Response(JSON.stringify({ default_branch: 'main' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.includes('/git/trees/main')) {
+        return new Response(
+          JSON.stringify({
+            tree: [
+              { type: 'blob', path: 'Robin Hood/01_ch1.mp3', size: 12345 },
+              { type: 'blob', path: 'README.md', size: 200 },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      if (url.includes('/releases?')) {
+        return new Response(JSON.stringify([]), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      return new Response('Not found', { status: 404 });
+    }) as typeof fetch;
+
+    const okPool = await fetchGitHubRepoAndReleaseAudioPool(
+      'https://github.com/demo-owner/rate-limited-repo',
+      { bypassCache: true, githubToken: 'ghp_custom_123' }
+    );
+    assert.equal(okPool.items.length, 1);
+    assert.equal(okPool.items[0].name, '01_ch1.mp3');
+    assert.equal(okPool.items[0].groupLabel, 'Robin Hood');
+    assert.ok(
+      seenAuthHeaders.length >= 2 &&
+        seenAuthHeaders.every((h) => h === 'Bearer ghp_custom_123'),
+      'All GitHub API requests should attach Bearer token when provided'
+    );
+  } finally {
+    globalThis.fetch = origFetch;
+    if (origLocalStorage === undefined) {
+      delete (globalThis as { localStorage?: Storage }).localStorage;
+    } else {
+      Object.defineProperty(globalThis, 'localStorage', {
+        configurable: true,
+        value: origLocalStorage,
+      });
+    }
+  }
+
+  console.log('✓ readingAudioAndMedia.test.ts: All audio segmentation, alignment, multi-book repo scoping, anchor preservation, GitHub 403 fallback/token, share URL, Base64 WebP & ZIP tests passed!');
 }
 
 void run();
