@@ -1161,7 +1161,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
 
         {/* Variant 3: cloze_passage */}
         {p.variant === 'cloze_passage' && p.passage ? (
-          <div className="p-4 sm:p-5 rounded-2xl bg-white border border-slate-200 text-sm sm:text-base text-slate-800 leading-[2.3]">
+          <div className="p-4 sm:p-5 rounded-2xl bg-white border border-slate-200 text-sm sm:text-base text-slate-800 leading-[2.3] whitespace-pre-line break-words">
             {p.passage.split(/(\{\{\d+\}\})/g).map((chunk, i) => {
               const m = chunk.match(/^\{\{(\d+)\}\}$/);
               if (m) {
@@ -1652,7 +1652,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
                 <span>{p.reading_box.title}</span>
               </div>
             ) : null}
-            <p className="text-sm text-slate-800 leading-relaxed">
+            <p className="text-sm sm:text-[15px] text-slate-800 leading-relaxed whitespace-pre-line break-words">
               {p.reading_box.text}
             </p>
           </div>
@@ -1672,7 +1672,9 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
                 >
                   {line.speaker}
                 </span>
-                <p className="text-slate-800 leading-relaxed">{line.text}</p>
+                <p className="text-slate-800 leading-relaxed whitespace-pre-line break-words">
+                  {line.text}
+                </p>
               </div>
             ))}
           </div>
@@ -1709,7 +1711,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
 
         {/* Teacher Reference Note (shown in Teacher Review / Sample mode or when Explanation toggled open) */}
         {(showTeacherSamples || (isReview && isExplainVisible)) && p.reference_note ? (
-          <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900">
+          <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 whitespace-pre-line break-words">
             <b>Gợi ý / Giải thích:</b> {p.reference_note}
           </div>
         ) : null}
@@ -1725,7 +1727,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
                 : null;
               return (
                 <div key={q.id} className="space-y-2">
-                  <label className="block text-sm sm:text-base font-bold text-[#16151B]">
+                  <label className="block text-sm sm:text-base font-bold text-[#16151B] whitespace-pre-line break-words">
                     {q.prompt}
                   </label>
                   {interactive ? (
@@ -1765,7 +1767,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
                     </div>
                   )}
                   {(showTeacherSamples || (isReview && isExplainVisible)) && q.sample_answer ? (
-                    <div className="text-sm text-emerald-800 font-medium">
+                    <div className="text-sm text-emerald-800 font-medium whitespace-pre-line break-words">
                       ✓ Đáp án tham khảo: <b>{q.sample_answer}</b>
                     </div>
                   ) : null}
@@ -1846,7 +1848,9 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
         ) : null}
 
         {p.prompt_hint ? (
-          <p className="text-xs text-slate-600 italic">{p.prompt_hint}</p>
+          <p className="text-xs text-slate-600 italic whitespace-pre-line break-words">
+            {p.prompt_hint}
+          </p>
         ) : null}
 
         <div className="space-y-2">
@@ -1921,7 +1925,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
               />
             </div>
           ) : (
-            <h3 className="text-sm sm:text-base font-bold text-slate-900 leading-snug">
+            <h3 className="text-sm sm:text-base font-bold text-slate-900 leading-snug whitespace-pre-line break-words">
               {activity.instruction}
             </h3>
           )}

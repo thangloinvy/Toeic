@@ -1278,7 +1278,7 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                             <div className="text-xs font-extrabold uppercase tracking-wider text-[var(--ux-accent)]">
                               {exLabel}
                             </div>
-                            <h3 className="text-base sm:text-lg font-extrabold text-[#16151B] leading-snug">
+                            <h3 className="text-base sm:text-lg font-extrabold text-[#16151B] leading-snug whitespace-pre-line break-words">
                               {act.instruction}
                             </h3>
                           </div>
@@ -1296,7 +1296,7 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                                 {p.reading_box.title}
                               </div>
                             ) : null}
-                            <p className="text-sm text-slate-800 leading-relaxed">
+                            <p className="text-sm text-slate-800 leading-relaxed whitespace-pre-line break-words">
                               {p.reading_box.text}
                             </p>
                           </div>
@@ -1305,7 +1305,7 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                         {p.dialogue_lines && p.dialogue_lines.length > 0 ? (
                           <div className="p-4 rounded-2xl bg-[var(--ux-surface-2)] border border-[var(--ux-line)] space-y-2">
                             {p.dialogue_lines.map((line, i) => (
-                              <div key={i} className="text-sm text-slate-800">
+                              <div key={i} className="text-sm text-slate-800 whitespace-pre-line break-words">
                                 <b>{line.speaker}:</b> {line.text}
                               </div>
                             ))}
@@ -1402,7 +1402,7 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                             <div className="text-xs font-extrabold uppercase tracking-wider text-[var(--ux-accent)]">
                               {exLabel}
                             </div>
-                            <h3 className="text-base sm:text-lg font-extrabold text-[#16151B] leading-snug">
+                            <h3 className="text-base sm:text-lg font-extrabold text-[#16151B] leading-snug whitespace-pre-line break-words">
                               {act.instruction}
                             </h3>
                           </div>
@@ -1414,7 +1414,7 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                         </div>
 
                         {p.prompt_hint ? (
-                          <p className="text-xs sm:text-sm text-[var(--ux-ink-2)] italic">
+                          <p className="text-xs sm:text-sm text-[var(--ux-ink-2)] italic whitespace-pre-line break-words">
                             {p.prompt_hint}
                           </p>
                         ) : null}

@@ -384,11 +384,11 @@ export const ReadingActivityEditorModal: React.FC<
             Đoạn trích bài đọc (Passage — hỗ trợ bôi đen tìm bằng chứng)
           </label>
           <textarea
-            rows={3}
+            rows={6}
             value={p.passage ?? ''}
             onChange={(e) => updatePayload({ ...p, passage: e.target.value })}
             placeholder="Dán đoạn văn đọc hiểu của chương này (nếu muốn HS chọn bằng chứng trực tiếp)..."
-            className="w-full px-3 py-2 text-xs sm:text-sm border border-slate-200 rounded-lg"
+            className="w-full min-h-[130px] resize-y px-3 py-2 text-xs sm:text-sm leading-relaxed border border-slate-200 rounded-lg"
           />
         </div>
 
@@ -693,10 +693,10 @@ export const ReadingActivityEditorModal: React.FC<
               Đoạn văn Cloze (dùng {'{{1}}'}, {'{{2}}'}... cho vị trí điền)
             </label>
             <textarea
-              rows={4}
+              rows={7}
               value={p.passage ?? ''}
               onChange={(e) => updatePayload({ ...p, passage: e.target.value })}
-              className="w-full px-3 py-2 text-xs sm:text-sm border border-slate-200 rounded-lg"
+              className="w-full min-h-[160px] resize-y px-3 py-2 text-xs sm:text-sm leading-relaxed border border-slate-200 rounded-lg"
             />
           </div>
         ) : (
@@ -774,23 +774,41 @@ export const ReadingActivityEditorModal: React.FC<
 
     return (
       <div className="space-y-3">
-        <div>
-          <label className="block text-xs font-bold text-slate-700 mb-1">
-            Đoạn văn / Reading Box đính kèm (tuỳ chọn)
-          </label>
+        <div className="space-y-2">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <label className="block text-xs font-bold text-slate-700">
+              Đoạn văn / Reading Box đính kèm (tuỳ chọn — giữ nguyên xuống dòng khi hiển thị cho HS)
+            </label>
+            <input
+              type="text"
+              value={p.reading_box?.title ?? ''}
+              onChange={(e) =>
+                updatePayload({
+                  ...p,
+                  reading_box:
+                    p.reading_box?.text || e.target.value.trim()
+                      ? { title: e.target.value, text: p.reading_box?.text ?? '' }
+                      : undefined,
+                })
+              }
+              placeholder="Tiêu đề hộp (VD: Read, Story Notes...)"
+              className="sm:w-56 px-2.5 py-1 text-xs border border-slate-200 rounded-lg bg-white"
+            />
+          </div>
           <textarea
-            rows={2}
+            rows={8}
             value={p.reading_box?.text ?? ''}
             onChange={(e) =>
               updatePayload({
                 ...p,
-                reading_box: e.target.value.trim()
-                  ? { title: p.reading_box?.title ?? 'Read', text: e.target.value }
-                  : undefined,
+                reading_box:
+                  e.target.value.length > 0 || p.reading_box?.title?.trim()
+                    ? { title: p.reading_box?.title ?? 'Read', text: e.target.value }
+                    : undefined,
               })
             }
-            placeholder="Nội dung đoạn đọc phụ (nếu có)..."
-            className="w-full px-3 py-2 text-xs sm:text-sm border border-slate-200 rounded-lg"
+            placeholder="Nội dung đoạn đọc phụ (nhấn Enter để xuống dòng, hiển thị đúng dòng cho học sinh)..."
+            className="w-full min-h-[180px] resize-y px-3.5 py-2.5 text-sm leading-relaxed border border-slate-300 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
           />
         </div>
 
@@ -1218,10 +1236,10 @@ export const ReadingActivityEditorModal: React.FC<
               Đoạn văn DECODE *
             </label>
             <textarea
-              rows={4}
+              rows={7}
               value={p.text ?? ''}
               onChange={(e) => updatePayload({ ...p, text: e.target.value })}
-              className="w-full px-3 py-2 text-xs sm:text-sm border border-slate-200 rounded-lg"
+              className="w-full min-h-[160px] resize-y px-3 py-2 text-xs sm:text-sm leading-relaxed border border-slate-200 rounded-lg"
             />
           </div>
           <div>
@@ -1249,12 +1267,12 @@ export const ReadingActivityEditorModal: React.FC<
             Gợi ý đề bài viết (prompt_hint)
           </label>
           <textarea
-            rows={2}
+            rows={4}
             value={wp.prompt_hint ?? ''}
             onChange={(e) =>
               updatePayload({ ...wp, prompt_hint: e.target.value || undefined })
             }
-            className="w-full px-3 py-2 text-xs sm:text-sm border border-slate-200 rounded-lg"
+            className="w-full min-h-[96px] resize-y px-3 py-2 text-xs sm:text-sm leading-relaxed border border-slate-200 rounded-lg"
           />
         </div>
         <div>
@@ -1262,7 +1280,7 @@ export const ReadingActivityEditorModal: React.FC<
             Bài mẫu tham khảo (Model Profile — tuỳ chọn)
           </label>
           <textarea
-            rows={3}
+            rows={7}
             value={wp.model_profile?.text ?? ''}
             onChange={(e) =>
               updatePayload({
@@ -1275,7 +1293,7 @@ export const ReadingActivityEditorModal: React.FC<
                   : undefined,
               })
             }
-            className="w-full px-3 py-2 text-xs sm:text-sm border border-slate-200 rounded-lg"
+            className="w-full min-h-[160px] resize-y px-3 py-2 text-xs sm:text-sm leading-relaxed border border-slate-200 rounded-lg"
           />
         </div>
       </div>
@@ -1291,7 +1309,7 @@ export const ReadingActivityEditorModal: React.FC<
           ? `Chỉnh sửa bài tập — ${section.title}`
           : `Thêm bài tập mới vào "${section.title}"`
       }
-      maxWidthClass="max-w-4xl"
+      maxWidthClass="max-w-5xl"
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
@@ -1364,16 +1382,16 @@ export const ReadingActivityEditorModal: React.FC<
             Yêu cầu / Đề bài (Instruction) *
           </label>
           <textarea
-            rows={2}
+            rows={3}
             required
             value={instruction}
             onChange={(e) => setInstruction(e.target.value)}
             placeholder="Nhập hướng dẫn hoặc đề bài chi tiết cho học sinh..."
-            className="w-full px-3 py-2 text-xs sm:text-sm border border-slate-200 rounded-lg"
+            className="w-full min-h-[76px] resize-y px-3 py-2 text-xs sm:text-sm leading-relaxed border border-slate-200 rounded-lg"
           />
         </div>
 
-        <div className="p-3.5 rounded-2xl bg-slate-50/70 border border-slate-200 space-y-3 max-h-[42vh] overflow-y-auto">
+        <div className="p-3.5 rounded-2xl bg-slate-50/70 border border-slate-200 space-y-3 max-h-[58vh] overflow-y-auto">
           {activityType === 'multi_select'
             ? renderMultiSelectEditor()
             : activityType === 'true_false'
