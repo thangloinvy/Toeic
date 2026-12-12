@@ -1294,7 +1294,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                 label:
                   subTab === 'tracker'
                     ? 'Ma trận Tiến độ & Chấm bài'
-                    : 'Soạn thảo Chương, Bài tập & Đáp án',
+                    : 'Sửa sách, Chương & Đáp án',
                 current: !reviewCell,
               },
               ...(reviewCell
@@ -1333,16 +1333,6 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                   </option>
                 ))}
               </select>
-
-              <button
-                type="button"
-                onClick={() => openEditBookModal(selectedBook, 'general')}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-xs font-bold text-slate-700"
-                title="Sửa thông tin sách, chương, audio, chế độ chấm & dán Answer Key hàng loạt"
-              >
-                <Pencil className="w-3.5 h-3.5 text-indigo-600" />
-                <span>Sửa sách &amp; Đáp án</span>
-              </button>
 
               <button
                 type="button"
@@ -1475,9 +1465,10 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                     ? 'bg-white text-indigo-700 shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
+                title="Chỉnh sửa thông tin sách, bìa, chương, bài tập, chế độ chấm và đáp án"
               >
                 <Pencil className="w-3.5 h-3.5" />
-                <span>Soạn thảo Chương, Bài tập &amp; Đáp án</span>
+                <span>Sửa sách, Chương &amp; Đáp án</span>
               </button>
             </div>
           </div>
@@ -1493,7 +1484,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-extrabold shrink-0"
               >
                 <Pencil className="w-3.5 h-3.5" />
-                <span>Mở trình chỉnh sửa bài tập</span>
+                <span>Sửa sách, Chương &amp; Đáp án</span>
               </button>
             </div>
           ) : null}
@@ -1806,15 +1797,35 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                   })}
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => openEditBookModal(selectedBook, 'general')}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-xs font-bold text-slate-700"
+                    title="Chỉnh sửa tên sách, cấp độ, mô tả, ảnh bìa và trạng thái xuất bản"
+                  >
+                    <BookOpen className="w-3.5 h-3.5 text-indigo-600" />
+                    <span>Thông tin sách &amp; Bìa</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => openEditBookModal(selectedBook, 'answers')}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-xs font-bold text-slate-700"
+                    title="Chuyển nhanh chế độ Tự động / Giáo viên chấm và rà đáp án toàn sách"
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5 text-indigo-600" />
+                    <span>Chế độ chấm toàn sách</span>
+                  </button>
+
                   <button
                     type="button"
                     onClick={() => openEditBookModal(selectedBook, 'bulk_key')}
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-xs font-bold text-white shadow-2xs"
-                    title="Mở Sửa sách → Tab Dán Answer Key hàng loạt"
+                    title="Dán bộ Answer Key hàng loạt cho toàn bộ sách"
                   >
                     <Key className="w-3.5 h-3.5" />
-                    <span>Dán Answer Key</span>
+                    <span>Dán Answer Key hàng loạt</span>
                   </button>
 
                   <button
