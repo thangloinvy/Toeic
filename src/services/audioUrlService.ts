@@ -233,15 +233,16 @@ export function normalizeDirectShareAudioUrl(rawUrl: string): string {
     }
   }
 
-  // GitHub web blob URL -> raw.githubusercontent.com
-  const ghBlobMatch = val.match(
-    /^https?:\/\/github\.com\/([^/]+)\/([^/]+)\/blob\/([^?#]+)/i
+  // GitHub web blob/raw URL -> raw.githubusercontent.com
+  const ghMatch = val.match(
+    /^https?:\/\/github\.com\/([^/]+)\/([^/]+)\/(?:blob|raw)\/([^?#]+)/i
   );
-  if (ghBlobMatch) {
-    return `https://raw.githubusercontent.com/${ghBlobMatch[1]}/${ghBlobMatch[2]}/${ghBlobMatch[3]}`;
+  if (ghMatch) {
+    const encodedPath = ghMatch[3].replace(/ /g, '%20');
+    return `https://raw.githubusercontent.com/${ghMatch[1]}/${ghMatch[2]}/${encodedPath}`;
   }
 
-  return val;
+  return val.replace(/ /g, '%20');
 }
 
 export function resolveAudioUrl(

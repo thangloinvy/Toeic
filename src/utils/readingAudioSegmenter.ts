@@ -253,8 +253,14 @@ export function isDefaultStoryAudioSection(sec: {
   content_markdown?: string | null;
 }): boolean {
   const title = String(sec.title ?? '').trim();
-  const words = Math.max(0, Number(sec.word_count ?? 0) || 0);
+  const rawWords = Math.max(0, Number(sec.word_count ?? 0) || 0);
   const hasStoryText = Boolean(sec.content_markdown?.trim());
+  const words =
+    rawWords > 0
+      ? rawWords
+      : hasStoryText
+        ? (sec.content_markdown ?? '').trim().split(/\s+/).filter(Boolean).length
+        : 0;
 
   if (words <= 0 && !hasStoryText) {
     return false;

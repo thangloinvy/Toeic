@@ -192,6 +192,22 @@ export const ReadingChapterStoryPanel: React.FC<
   const [audioFileDurationSec, setAudioFileDurationSec] = useState(0);
   const [audioRate, setAudioRate] = useState<number>(1);
   const [audioError, setAudioError] = useState<string>('');
+  const pendingSeekSecRef = useRef<number | null>(null);
+  const prevResolvedAudioUrlRef = useRef<string | null>(resolvedAudioUrl);
+
+  const applyAudioSeekSafely = (el: HTMLAudioElement, targetSec: number) => {
+    const safeSec = Math.max(0, targetSec);
+    if (el.readyState >= 1) {
+      try {
+        el.currentTime = safeSec;
+        pendingSeekSecRef.current = null;
+        return;
+      } catch {
+        // Defer seek if browser rejects setting currentTime during buffering
+      }
+    }
+    pendingSeekSecRef.current = safeSec;
+  };
 
   const persistAudioPos = (sec: number) => {
     try {
@@ -224,19 +240,23 @@ export const ReadingChapterStoryPanel: React.FC<
     }
   };
 
-  // Reset audio element cleanly whenever resolvedAudioUrl changes (even within same section)
+  // Reload audio element ONLY when the actual audio URL changes (avoids aborting playback on same-file chapter seeks)
   useEffect(() => {
     setAudioPlaying(false);
     setAudioFinished(false);
     setAudioError('');
-    setAudioFileDurationSec(0);
-    setAudioCurrentSec(segStartSec);
-    if (audioRef.current) {
-      audioRef.current.pause();
-      try {
-        audioRef.current.load();
-      } catch {
-        // ignore
+    pendingSeekSecRef.current = segStartSec > 0 ? segStartSec : null;
+    if (prevResolvedAudioUrlRef.current !== resolvedAudioUrl) {
+      prevResolvedAudioUrlRef.current = resolvedAudioUrl;
+      setAudioFileDurationSec(0);
+      setAudioCurrentSec(segStartSec);
+      if (audioRef.current) {
+        audioRef.current.pause();
+        try {
+          audioRef.current.load();
+        } catch {
+          // ignore
+        }
       }
     }
   }, [resolvedAudioUrl, segStartSec]);
@@ -263,11 +283,7 @@ export const ReadingChapterStoryPanel: React.FC<
       setAudioError('');
       if (audioRef.current) {
         audioRef.current.pause();
-        try {
-          audioRef.current.currentTime = initSec;
-        } catch {
-          // wait for metadata
-        }
+        applyAudioSeekSafely(audioRef.current, initSec);
       }
     } else if (savedWpm > 0 && finalizedWpm === 0 && !running) {
       setFinalizedWpm(savedWpm);
@@ -398,20 +414,31 @@ export const ReadingChapterStoryPanel: React.FC<
       return;
     }
     try {
+      if (el.error) {
+        el.load();
+      }
       if (
         audioFinished ||
         el.currentTime < segStartSec ||
         (effectiveSegmentEnd > segStartSec && el.currentTime >= effectiveSegmentEnd - 0.3)
       ) {
-        el.currentTime = segStartSec;
+        applyAudioSeekSafely(el, segStartSec);
         setAudioCurrentSec(segStartSec);
       }
       setAudioFinished(false);
       el.playbackRate = audioRate;
       await el.play();
+      if (pendingSeekSecRef.current !== null && el.readyState >= 1) {
+        applyAudioSeekSafely(el, pendingSeekSecRef.current);
+      }
       setAudioPlaying(true);
-    } catch {
-      setAudioError('Không thể phát file MP3 này. Hãy kiểm tra kết nối hoặc link audio.');
+    } catch (err) {
+      const errName = err instanceof Error ? err.name : '';
+      setAudioError(
+        errName === 'NotAllowedError'
+          ? 'Trình duyệt đang chặn phát tự động. Em hãy bấm lại nút "Nghe truyện" hoặc dùng trình phát chuẩn bên dưới.'
+          : 'Không thể phát file MP3 này trực tiếp. Em có thể bấm "Thử lại" hoặc dùng trình phát / link trực tiếp bên dưới.'
+      );
       setAudioPlaying(false);
     }
   };
@@ -910,15 +937,27 @@ export const ReadingChapterStoryPanel: React.FC<
             preload="metadata"
             onLoadedMetadata={(e) => {
               const el = e.currentTarget;
+              setAudioError('');
               const fileDur = Number.isFinite(el.duration) ? el.duration : 0;
               if (fileDur > 0) {
                 setAudioFileDurationSec(fileDur);
               }
               const saved = readSavedAudioPos(segEndSec ?? fileDur);
-              const startTarget = saved ?? segStartSec;
+              const startTarget = pendingSeekSecRef.current ?? saved ?? segStartSec;
+              pendingSeekSecRef.current = null;
               if (startTarget > 0 && Math.abs(el.currentTime - startTarget) > 0.5) {
-                el.currentTime = startTarget;
-                setAudioCurrentSec(startTarget);
+                try {
+                  el.currentTime = startTarget;
+                  setAudioCurrentSec(startTarget);
+                } catch {
+                  pendingSeekSecRef.current = startTarget;
+                }
+              }
+            }}
+            onCanPlay={(e) => {
+              const el = e.currentTarget;
+              if (pendingSeekSecRef.current !== null && el.readyState >= 1) {
+                applyAudioSeekSafely(el, pendingSeekSecRef.current);
               }
             }}
             onTimeUpdate={(e) => {
@@ -943,8 +982,17 @@ export const ReadingChapterStoryPanel: React.FC<
               setAudioFinished(true);
               clearSavedAudioPos();
             }}
-            onError={() => {
-              setAudioError('Không tải được file MP3 từ đường dẫn đã cài.');
+            onError={(e) => {
+              const code = e.currentTarget.error?.code;
+              const detail =
+                code === 2
+                  ? 'Lỗi mạng khi tải file MP3'
+                  : code === 3
+                    ? 'Lỗi giải mã file audio'
+                    : code === 4
+                      ? 'Trình duyệt không hỗ trợ định dạng hoặc đường dẫn audio này'
+                      : 'Không tải được file MP3 từ đường dẫn đã cài';
+              setAudioError(`${detail}.`);
               setAudioPlaying(false);
             }}
           />
@@ -1037,17 +1085,42 @@ export const ReadingChapterStoryPanel: React.FC<
           ) : null}
 
           {audioError ? (
-            <div className="w-full flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold text-rose-700">
-              <span>{audioError}</span>
+            <div className="w-full space-y-2 pt-1 text-[11px] font-semibold text-rose-700">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span>{audioError}</span>
+                <div className="inline-flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAudioError('');
+                      if (audioRef.current) {
+                        audioRef.current.load();
+                      }
+                      void togglePlayChapterAudio();
+                    }}
+                    className="px-2 py-0.5 rounded bg-indigo-600 text-white hover:bg-indigo-700 font-bold"
+                  >
+                    Thử lại
+                  </button>
+                  {resolvedAudioUrl ? (
+                    <a
+                      href={resolvedAudioUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-2 py-0.5 rounded bg-white border border-rose-200 text-rose-700 hover:bg-rose-50 font-bold"
+                    >
+                      Mở file audio trực tiếp ↗
+                    </a>
+                  ) : null}
+                </div>
+              </div>
               {resolvedAudioUrl ? (
-                <a
-                  href={resolvedAudioUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="px-2 py-0.5 rounded bg-white border border-rose-200 text-rose-700 hover:bg-rose-50 font-bold"
-                >
-                  Mở file audio trực tiếp ↗
-                </a>
+                <audio
+                  src={resolvedAudioUrl}
+                  controls
+                  preload="metadata"
+                  className="w-full h-8"
+                />
               ) : null}
             </div>
           ) : null}

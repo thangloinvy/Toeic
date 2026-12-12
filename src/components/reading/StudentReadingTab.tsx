@@ -2080,6 +2080,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                     </div>
                   ) : (
                     <div className="max-w-4xl mx-auto space-y-4">
+                      {storyPanelNode}
                       {redoBannerNode}
                       {teacherFeedbackNode}
                       {hasActivities ? readingProgressCardNode : null}

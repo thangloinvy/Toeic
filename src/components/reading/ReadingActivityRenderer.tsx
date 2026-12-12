@@ -270,6 +270,7 @@ const InlineActivityAudioBar: React.FC<{ url: string; label: string }> = ({
 }) => {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [rate, setRate] = useState<number>(1);
+  const [loadError, setLoadError] = useState<string>('');
 
   const handleRateChange = (nextRate: number) => {
     setRate(nextRate);
@@ -281,38 +282,63 @@ const InlineActivityAudioBar: React.FC<{ url: string; label: string }> = ({
   return (
     <div
       data-testid="reading-activity-audio-bar"
-      className="rounded-xl border border-amber-200 bg-amber-50/60 px-3 py-2.5 flex flex-wrap items-center gap-2.5"
+      className="rounded-xl border border-amber-200 bg-amber-50/60 px-3 py-2.5 space-y-2"
     >
-      <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-amber-950 shrink-0">
-        <Headphones className="w-4 h-4 text-amber-600" />
-        <span>{label}</span>
+      <div className="flex flex-wrap items-center gap-2.5">
+        <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-amber-950 shrink-0">
+          <Headphones className="w-4 h-4 text-amber-600" />
+          <span>{label}</span>
+        </div>
+        <audio
+          ref={audioRef}
+          src={url}
+          controls
+          preload="metadata"
+          onPlay={() => {
+            setLoadError('');
+            if (audioRef.current) audioRef.current.playbackRate = rate;
+          }}
+          onLoadedMetadata={() => setLoadError('')}
+          onError={(e) => {
+            const code = e.currentTarget.error?.code;
+            setLoadError(
+              code === 4
+                ? 'Trình duyệt không hỗ trợ định dạng/đường dẫn file nghe này.'
+                : 'Không tải được file nghe bài tập này.'
+            );
+          }}
+          className="flex-1 min-w-[200px] h-8"
+        />
+        <div className="inline-flex items-center gap-1 bg-white rounded-lg border border-amber-200 p-0.5 shrink-0">
+          {[0.8, 1, 1.2].map((r) => (
+            <button
+              key={r}
+              type="button"
+              onClick={() => handleRateChange(r)}
+              className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold tabular-nums ${
+                rate === r
+                  ? 'bg-amber-600 text-white'
+                  : 'text-amber-900 hover:bg-amber-50'
+              }`}
+            >
+              {r}x
+            </button>
+          ))}
+        </div>
       </div>
-      <audio
-        ref={audioRef}
-        src={url}
-        controls
-        preload="metadata"
-        onPlay={() => {
-          if (audioRef.current) audioRef.current.playbackRate = rate;
-        }}
-        className="flex-1 min-w-[200px] h-8"
-      />
-      <div className="inline-flex items-center gap-1 bg-white rounded-lg border border-amber-200 p-0.5 shrink-0">
-        {[0.8, 1, 1.2].map((r) => (
-          <button
-            key={r}
-            type="button"
-            onClick={() => handleRateChange(r)}
-            className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold tabular-nums ${
-              rate === r
-                ? 'bg-amber-600 text-white'
-                : 'text-amber-900 hover:bg-amber-50'
-            }`}
+      {loadError ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold text-rose-700">
+          <span>{loadError}</span>
+          <a
+            href={url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="px-2 py-0.5 rounded bg-white border border-rose-200 text-rose-700 hover:bg-rose-50 font-bold"
           >
-            {r}x
-          </button>
-        ))}
-      </div>
+            Mở file audio trực tiếp ↗
+          </a>
+        </div>
+      ) : null}
     </div>
   );
 };

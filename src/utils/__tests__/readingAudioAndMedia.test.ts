@@ -764,6 +764,25 @@ async function run(): Promise<void> {
     }
   }
 
+  // 17. Direct share URL normalization (/blob/, /raw/, spaces) & legacy word_count=0 story fallback
+  assert.equal(
+    normalizeDirectShareAudioUrl('https://github.com/u/r/raw/main/Robin Hood/ch 1.mp3?raw=true'),
+    'https://raw.githubusercontent.com/u/r/main/Robin%20Hood/ch%201.mp3'
+  );
+  assert.equal(
+    normalizeDirectShareAudioUrl('https://github.com/u/r/blob/main/audio/01.mp3'),
+    'https://raw.githubusercontent.com/u/r/main/audio/01.mp3'
+  );
+  assert.equal(
+    isDefaultStoryAudioSection({
+      title: '1. The Sheriff Plan',
+      category: 'chapter_check',
+      word_count: 0,
+      content_markdown: Array.from({ length: 85 }, (_, i) => `word${i}`).join(' '),
+    }),
+    true
+  );
+
   console.log('✓ readingAudioAndMedia.test.ts: All audio segmentation, alignment, multi-book repo scoping, anchor preservation, GitHub 403 fallback/token, share URL, Base64 WebP & ZIP tests passed!');
 }
 
