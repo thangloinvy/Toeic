@@ -2885,6 +2885,23 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                       );
                     })
                   )}
+                      {editorActivities.length > 0 ? (
+                        <div className="pt-1 flex justify-end">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingActivityTarget(null);
+                              setActivityEditorOpen(true);
+                            }}
+                            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs"
+                          >
+                            <Plus className="w-4 h-4" />
+                            <span>
+                              Thêm bài tập tiếp theo (#{editorActivities.length + 1})
+                            </span>
+                          </button>
+                        </div>
+                      ) : null}
                     </>
                   )}
                 </div>
