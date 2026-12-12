@@ -29,6 +29,13 @@ import {
   resolveAudioUrl,
   saveGitHubApiToken,
 } from '../../services/audioUrlService';
+import {
+  hasAudioFileMagicBytes,
+  inferAudioMimeTypeFromUrl,
+  isProbablyGitLfsPointerText,
+  recoverPlayableAudioSrc,
+  rewriteRawGitHubToMediaLfsUrl,
+} from '../audioPlaybackHelper';
 
 async function run(): Promise<void> {
   // 1. Timestamp formatting & parsing
@@ -783,7 +790,68 @@ async function run(): Promise<void> {
     true
   );
 
-  console.log('✓ readingAudioAndMedia.test.ts: All audio segmentation, alignment, multi-book repo scoping, anchor preservation, GitHub 403 fallback/token, share URL, Base64 WebP & ZIP tests passed!');
+  // 18. In-browser audio recovery: Git LFS detection, octet-stream MP3 magic bytes & Edge stream proxy
+  assert.equal(
+    rewriteRawGitHubToMediaLfsUrl('https://raw.githubusercontent.com/u/r/main/audio/01.mp3'),
+    'https://media.githubusercontent.com/media/u/r/main/audio/01.mp3'
+  );
+  assert.equal(
+    isProbablyGitLfsPointerText(
+      'version https://git-lfs.github.com/spec/v1\noid sha256:abc\nsize 12345\n'
+    ),
+    true
+  );
+  assert.equal(inferAudioMimeTypeFromUrl('https://cdn.example.com/track.m4a', 'application/octet-stream'), 'audio/mp4');
+  assert.equal(hasAudioFileMagicBytes(new Uint8Array([0x49, 0x44, 0x33, 0x03])), true, 'ID3 MP3');
+  assert.equal(hasAudioFileMagicBytes(new Uint8Array([0x3c, 0x21, 0x44, 0x4f])), false, 'HTML not audio');
+
+  const origFetchAudio = globalThis.fetch;
+  const origCreateObjectUrl = URL.createObjectURL;
+  try {
+    globalThis.fetch = (async () =>
+      new Response('version https://git-lfs.github.com/spec/v1\noid sha256:123\nsize 999\n', {
+        status: 200,
+        headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+      })) as typeof fetch;
+
+    const lfsRecovered = await recoverPlayableAudioSrc(
+      'https://raw.githubusercontent.com/u/r/main/Robin%20Hood/ch1.mp3',
+      0
+    );
+    assert.ok(lfsRecovered);
+    assert.equal(lfsRecovered.kind, 'lfs_media');
+    assert.equal(
+      lfsRecovered.src,
+      'https://media.githubusercontent.com/media/u/r/main/Robin%20Hood/ch1.mp3'
+    );
+
+    // Binary MP3 served as application/octet-stream -> recovers cleanly to audio/mpeg Blob URL
+    let createdBlobType = '';
+    URL.createObjectURL = ((blob: Blob) => {
+      createdBlobType = blob.type;
+      return 'blob:recovered-mp3-1';
+    }) as typeof URL.createObjectURL;
+
+    globalThis.fetch = (async () =>
+      new Response(new Uint8Array([0x49, 0x44, 0x33, 0x04, 0x00]), {
+        status: 200,
+        headers: { 'Content-Type': 'application/octet-stream' },
+      })) as typeof fetch;
+
+    const blobRecovered = await recoverPlayableAudioSrc(
+      'https://cdn.example.com/ch1.mp3',
+      0
+    );
+    assert.ok(blobRecovered);
+    assert.equal(blobRecovered.kind, 'client_blob');
+    assert.equal(blobRecovered.src, 'blob:recovered-mp3-1');
+    assert.equal(createdBlobType, 'audio/mpeg');
+  } finally {
+    globalThis.fetch = origFetchAudio;
+    URL.createObjectURL = origCreateObjectUrl;
+  }
+
+  console.log('✓ readingAudioAndMedia.test.ts: All audio segmentation, alignment, multi-book repo scoping, anchor preservation, GitHub 403 fallback/token, LFS/Blob audio recovery, share URL, Base64 WebP & ZIP tests passed!');
 }
 
 void run();

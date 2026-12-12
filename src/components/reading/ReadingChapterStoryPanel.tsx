@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import type { ReadingSectionRecord } from '../../types/reading';
 import { resolveAudioUrl } from '../../services/audioUrlService';
+import { recoverPlayableAudioSrc } from '../../utils/audioPlaybackHelper';
 import { speakEnglishWord } from '../../utils/vocabStudy';
 import {
   formatAudioTimestamp,
@@ -192,8 +193,30 @@ export const ReadingChapterStoryPanel: React.FC<
   const [audioFileDurationSec, setAudioFileDurationSec] = useState(0);
   const [audioRate, setAudioRate] = useState<number>(1);
   const [audioError, setAudioError] = useState<string>('');
+  const [activeAudioSrc, setActiveAudioSrc] = useState<string | null>(resolvedAudioUrl);
+  const [recoveringAudio, setRecoveringAudio] = useState(false);
   const pendingSeekSecRef = useRef<number | null>(null);
   const prevResolvedAudioUrlRef = useRef<string | null>(resolvedAudioUrl);
+  const recoveryStageRef = useRef<number>(0);
+  const recoveryObjectUrlRef = useRef<string | null>(null);
+  const autoPlayAfterRecoverRef = useRef<boolean>(false);
+
+  const revokeRecoveryObjectUrl = () => {
+    if (recoveryObjectUrlRef.current) {
+      try {
+        URL.revokeObjectURL(recoveryObjectUrlRef.current);
+      } catch {
+        // ignore
+      }
+      recoveryObjectUrlRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      revokeRecoveryObjectUrl();
+    };
+  }, []);
 
   const applyAudioSeekSafely = (el: HTMLAudioElement, targetSec: number) => {
     const safeSec = Math.max(0, targetSec);
@@ -207,6 +230,34 @@ export const ReadingChapterStoryPanel: React.FC<
       }
     }
     pendingSeekSecRef.current = safeSec;
+  };
+
+  const tryRecoverChapterAudio = async (autoPlay: boolean): Promise<boolean> => {
+    if (!resolvedAudioUrl || recoveryStageRef.current >= 2) {
+      return false;
+    }
+    setRecoveringAudio(true);
+    setAudioError('');
+    try {
+      const recovered = await recoverPlayableAudioSrc(
+        resolvedAudioUrl,
+        recoveryStageRef.current
+      );
+      if (!recovered) {
+        recoveryStageRef.current = 2;
+        return false;
+      }
+      recoveryStageRef.current = recovered.stage;
+      revokeRecoveryObjectUrl();
+      if (recovered.isObjectUrl) {
+        recoveryObjectUrlRef.current = recovered.src;
+      }
+      autoPlayAfterRecoverRef.current = autoPlay;
+      setActiveAudioSrc(recovered.src);
+      return true;
+    } finally {
+      setRecoveringAudio(false);
+    }
   };
 
   const persistAudioPos = (sec: number) => {
@@ -248,6 +299,11 @@ export const ReadingChapterStoryPanel: React.FC<
     pendingSeekSecRef.current = segStartSec > 0 ? segStartSec : null;
     if (prevResolvedAudioUrlRef.current !== resolvedAudioUrl) {
       prevResolvedAudioUrlRef.current = resolvedAudioUrl;
+      revokeRecoveryObjectUrl();
+      recoveryStageRef.current = 0;
+      autoPlayAfterRecoverRef.current = false;
+      setRecoveringAudio(false);
+      setActiveAudioSrc(resolvedAudioUrl);
       setAudioFileDurationSec(0);
       setAudioCurrentSec(segStartSec);
       if (audioRef.current) {
@@ -434,10 +490,16 @@ export const ReadingChapterStoryPanel: React.FC<
       setAudioPlaying(true);
     } catch (err) {
       const errName = err instanceof Error ? err.name : '';
+      if (errName !== 'NotAllowedError' && recoveryStageRef.current < 2) {
+        const switched = await tryRecoverChapterAudio(true);
+        if (switched) {
+          return;
+        }
+      }
       setAudioError(
         errName === 'NotAllowedError'
-          ? 'Trình duyệt đang chặn phát tự động. Em hãy bấm lại nút "Nghe truyện" hoặc dùng trình phát chuẩn bên dưới.'
-          : 'Không thể phát file MP3 này trực tiếp. Em có thể bấm "Thử lại" hoặc dùng trình phát / link trực tiếp bên dưới.'
+          ? 'Trình duyệt đang chặn phát tự động. Em hãy bấm lại nút "Nghe truyện".'
+          : 'Không thể phát trực tiếp audio này. Hãy bấm "Thử lại" hoặc báo Thầy/Cô kiểm tra lại nguồn audio.'
       );
       setAudioPlaying(false);
     }
@@ -933,7 +995,7 @@ export const ReadingChapterStoryPanel: React.FC<
         >
           <audio
             ref={audioRef}
-            src={resolvedAudioUrl}
+            src={activeAudioSrc ?? undefined}
             preload="metadata"
             onLoadedMetadata={(e) => {
               const el = e.currentTarget;
@@ -959,6 +1021,14 @@ export const ReadingChapterStoryPanel: React.FC<
               if (pendingSeekSecRef.current !== null && el.readyState >= 1) {
                 applyAudioSeekSafely(el, pendingSeekSecRef.current);
               }
+              if (autoPlayAfterRecoverRef.current) {
+                autoPlayAfterRecoverRef.current = false;
+                el.playbackRate = audioRate;
+                void el
+                  .play()
+                  .then(() => setAudioPlaying(true))
+                  .catch(() => setAudioPlaying(false));
+              }
             }}
             onTimeUpdate={(e) => {
               const el = e.currentTarget;
@@ -983,16 +1053,29 @@ export const ReadingChapterStoryPanel: React.FC<
               clearSavedAudioPos();
             }}
             onError={(e) => {
+              if (recoveryStageRef.current < 2) {
+                void tryRecoverChapterAudio(audioPlaying || autoPlayAfterRecoverRef.current).then(
+                  (switched) => {
+                    if (!switched) {
+                      setAudioError(
+                        'Không thể phát trực tiếp audio này. Hãy bấm "Thử lại" hoặc báo Thầy/Cô kiểm tra lại nguồn audio.'
+                      );
+                      setAudioPlaying(false);
+                    }
+                  }
+                );
+                return;
+              }
               const code = e.currentTarget.error?.code;
               const detail =
                 code === 2
-                  ? 'Lỗi mạng khi tải file MP3'
+                  ? 'Lỗi mạng khi tải luồng audio'
                   : code === 3
-                    ? 'Lỗi giải mã file audio'
+                    ? 'Lỗi giải mã âm thanh'
                     : code === 4
-                      ? 'Trình duyệt không hỗ trợ định dạng hoặc đường dẫn audio này'
-                      : 'Không tải được file MP3 từ đường dẫn đã cài';
-              setAudioError(`${detail}.`);
+                      ? 'Trình duyệt chưa phát được luồng audio này'
+                      : 'Không thể phát audio từ nguồn đã cài';
+              setAudioError(`${detail}. Hãy bấm "Thử lại" hoặc báo Thầy/Cô kiểm tra nguồn MP3.`);
               setAudioPlaying(false);
             }}
           />
@@ -1084,40 +1167,40 @@ export const ReadingChapterStoryPanel: React.FC<
             </span>
           ) : null}
 
-          {audioError ? (
+          {recoveringAudio ? (
+            <div className="w-full text-[11px] font-semibold text-indigo-700">
+              Đang tối ưu luồng phát audio để nghe trực tiếp...
+            </div>
+          ) : audioError ? (
             <div className="w-full space-y-2 pt-1 text-[11px] font-semibold text-rose-700">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span>{audioError}</span>
-                <div className="inline-flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAudioError('');
-                      if (audioRef.current) {
-                        audioRef.current.load();
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAudioError('');
+                    revokeRecoveryObjectUrl();
+                    recoveryStageRef.current = 0;
+                    setActiveAudioSrc(resolvedAudioUrl);
+                    void tryRecoverChapterAudio(true).then((switched) => {
+                      if (!switched) {
+                        if (audioRef.current) {
+                          audioRef.current.load();
+                        }
+                        void togglePlayChapterAudio();
                       }
-                      void togglePlayChapterAudio();
-                    }}
-                    className="px-2 py-0.5 rounded bg-indigo-600 text-white hover:bg-indigo-700 font-bold"
-                  >
-                    Thử lại
-                  </button>
-                  {resolvedAudioUrl ? (
-                    <a
-                      href={resolvedAudioUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="px-2 py-0.5 rounded bg-white border border-rose-200 text-rose-700 hover:bg-rose-50 font-bold"
-                    >
-                      Mở file audio trực tiếp ↗
-                    </a>
-                  ) : null}
-                </div>
+                    });
+                  }}
+                  className="px-2.5 py-1 rounded bg-indigo-600 text-white hover:bg-indigo-700 font-bold shrink-0"
+                >
+                  Thử lại
+                </button>
               </div>
-              {resolvedAudioUrl ? (
+              {activeAudioSrc ? (
                 <audio
-                  src={resolvedAudioUrl}
+                  src={activeAudioSrc}
                   controls
+                  controlsList="nodownload"
                   preload="metadata"
                   className="w-full h-8"
                 />

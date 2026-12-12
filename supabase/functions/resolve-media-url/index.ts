@@ -4,8 +4,10 @@
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers':
-    'authorization, x-client-info, apikey, content-type, x-student-token',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'authorization, x-client-info, apikey, content-type, x-student-token, range',
+  'Access-Control-Expose-Headers':
+    'content-length, content-range, accept-ranges, content-type',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
 };
 
 const JSON_CACHED_HEADERS = {
@@ -25,8 +27,26 @@ const ALLOWED_MEDIA_DOMAINS = [
   'wikimedia.org',
 ] as const;
 
+const ALLOWED_AUDIO_DOMAINS = [
+  'github.com',
+  'raw.githubusercontent.com',
+  'media.githubusercontent.com',
+  'objects.githubusercontent.com',
+  'release-assets.githubusercontent.com',
+  'githubusercontent.com',
+  'drive.google.com',
+  'drive.usercontent.google.com',
+  'docs.google.com',
+  'dropbox.com',
+  'dl.dropboxusercontent.com',
+  'wikimedia.org',
+  'supabase.co',
+  'supabase.in',
+] as const;
+
 const FETCH_TIMEOUT_MS = 5000;
-const MAX_REDIRECTS = 4;
+const AUDIO_FETCH_TIMEOUT_MS = 15000;
+const MAX_REDIRECTS = 5;
 const MAX_HTML_BYTES = 512 * 1024;
 const MAX_OEMBED_BYTES = 64 * 1024;
 
@@ -241,12 +261,250 @@ function extractMetaContent(html: string, attrName: string, attrVal: string): st
   return m?.[1]?.replace(/&amp;/g, '&').trim() ?? null;
 }
 
+function isAllowedAudioDomain(hostname: string): boolean {
+  const clean = hostname.toLowerCase().replace(/\.$/, '');
+  return ALLOWED_AUDIO_DOMAINS.some(
+    (domain) => clean === domain || clean.endsWith(`.${domain}`)
+  );
+}
+
+function validateSafeAudioUrl(rawUrl: string): URL {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl.trim());
+  } catch {
+    throw new HttpStatusError(400, 'URL audio không hợp lệ.');
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    throw new HttpStatusError(400, 'Chỉ hỗ trợ URL giao thức HTTP hoặc HTTPS.');
+  }
+  if (parsed.username || parsed.password) {
+    throw new HttpStatusError(400, 'URL không được chứa thông tin xác thực.');
+  }
+  if (parsed.port && parsed.port !== '80' && parsed.port !== '443') {
+    throw new HttpStatusError(400, 'Cổng URL không được phép.');
+  }
+  if (isBlockedIpOrLocalHost(parsed.hostname)) {
+    throw new HttpStatusError(400, 'Host nội bộ hoặc địa chỉ IP không được phép.');
+  }
+  if (!isAllowedAudioDomain(parsed.hostname)) {
+    throw new HttpStatusError(
+      400,
+      'Tên miền URL audio chưa nằm trong danh sách cho phép (GitHub, Google Drive, Dropbox, Supabase Storage).'
+    );
+  }
+  return parsed;
+}
+
+function normalizeInputAudioUrl(rawUrl: string): string {
+  const val = rawUrl.trim();
+  const ghMatch = val.match(
+    /^https?:\/\/github\.com\/([^/]+)\/([^/]+)\/(?:blob|raw)\/([^?#]+)/i
+  );
+  if (ghMatch) {
+    return `https://raw.githubusercontent.com/${ghMatch[1]}/${ghMatch[2]}/${ghMatch[3].replace(/ /g, '%20')}`;
+  }
+  const driveMatch = val.match(
+    /^https?:\/\/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/i
+  );
+  if (driveMatch?.[1]) {
+    return `https://drive.usercontent.google.com/download?id=${driveMatch[1]}&export=download&confirm=t`;
+  }
+  const driveUcMatch = val.match(
+    /^https?:\/\/drive\.google\.com\/(?:open|uc)\?[^#]*\bid=([a-zA-Z0-9_-]+)/i
+  );
+  if (driveUcMatch?.[1]) {
+    return `https://drive.usercontent.google.com/download?id=${driveUcMatch[1]}&export=download&confirm=t`;
+  }
+  if (/^https?:\/\/(?:www\.)?dropbox\.com\//i.test(val)) {
+    if (/[?&]dl=[01]\b/i.test(val)) {
+      return val.replace(/([?&])dl=[01]\b/i, '$1raw=1');
+    }
+    if (!/[?&]raw=1\b/i.test(val)) {
+      return `${val}${val.includes('?') ? '&' : '?'}raw=1`;
+    }
+  }
+  return val.replace(/ /g, '%20');
+}
+
+function inferAudioMimeForStream(url: string, upstreamCt: string): string {
+  const ct = upstreamCt.split(';')[0].trim().toLowerCase();
+  if (ct.startsWith('audio/')) {
+    return ct === 'audio/mp3' ? 'audio/mpeg' : ct;
+  }
+  const clean = url.split('?')[0].split('#')[0].toLowerCase();
+  if (clean.endsWith('.m4a')) return 'audio/mp4';
+  if (clean.endsWith('.aac')) return 'audio/aac';
+  if (clean.endsWith('.wav')) return 'audio/wav';
+  if (clean.endsWith('.ogg')) return 'audio/ogg';
+  if (clean.endsWith('.webm')) return 'audio/webm';
+  return 'audio/mpeg';
+}
+
+async function fetchSafeAudioWithRedirects(
+  initialUrl: string,
+  rangeHeader: string | null,
+  extraAuthToken?: string
+): Promise<{ res: Response; finalUrl: string }> {
+  let currentUrl = validateSafeAudioUrl(initialUrl).toString();
+
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+    const reqHeaders: Record<string, string> = {
+      'User-Agent': BROWSER_UA,
+      Accept: 'audio/*,*/*;q=0.8',
+    };
+    if (rangeHeader) {
+      reqHeaders.Range = rangeHeader;
+    }
+    if (
+      extraAuthToken &&
+      hop === 0 &&
+      /^https:\/\/(?:api\.github\.com|raw\.githubusercontent\.com|github\.com)\//i.test(
+        currentUrl
+      )
+    ) {
+      reqHeaders.Authorization = `Bearer ${extraAuthToken}`;
+    }
+
+    let res: Response;
+    try {
+      res = await fetch(currentUrl, {
+        method: 'GET',
+        redirect: 'manual',
+        signal: AbortSignal.timeout(AUDIO_FETCH_TIMEOUT_MS),
+        headers: reqHeaders,
+      });
+    } catch (err) {
+      if (
+        err instanceof DOMException &&
+        (err.name === 'TimeoutError' || err.name === 'AbortError')
+      ) {
+        throw new HttpStatusError(504, 'Hết thời gian chờ kết nối tới nguồn audio.');
+      }
+      throw err;
+    }
+
+    if ([301, 302, 303, 307, 308].includes(res.status)) {
+      const location = res.headers.get('location');
+      await res.body?.cancel().catch(() => undefined);
+      if (!location) {
+        throw new HttpStatusError(502, 'Phản hồi chuyển hướng thiếu Location.');
+      }
+      if (hop === MAX_REDIRECTS) {
+        throw new HttpStatusError(400, 'Vượt quá số lần chuyển hướng URL cho phép.');
+      }
+      const nextUrl = new URL(location, currentUrl).toString();
+      currentUrl = validateSafeAudioUrl(nextUrl).toString();
+      continue;
+    }
+
+    return { res, finalUrl: currentUrl };
+  }
+
+  throw new HttpStatusError(400, 'Vượt quá số lần chuyển hướng URL cho phép.');
+}
+
+async function handleAudioStreamProxy(req: Request, rawTargetUrl: string): Promise<Response> {
+  const normalized = normalizeInputAudioUrl(rawTargetUrl);
+  const rangeHeader = req.headers.get('range');
+
+  // Scope server GITHUB_TOKEN strictly to configured GITHUB_MEDIA_REPO when direct public fetch returns 401/403/404
+  const configuredRepo = (Deno.env.get('GITHUB_MEDIA_REPO') ?? '').trim().toLowerCase();
+  const configuredToken = (Deno.env.get('GITHUB_TOKEN') ?? '').trim();
+
+  let { res, finalUrl } = await fetchSafeAudioWithRedirects(normalized, rangeHeader);
+
+  if (
+    (res.status === 401 || res.status === 403 || res.status === 404) &&
+    configuredRepo &&
+    configuredToken &&
+    normalized.toLowerCase().includes(`/${configuredRepo}/`)
+  ) {
+    await res.body?.cancel().catch(() => undefined);
+    const retried = await fetchSafeAudioWithRedirects(
+      normalized,
+      rangeHeader,
+      configuredToken
+    );
+    res = retried.res;
+    finalUrl = retried.finalUrl;
+  }
+
+  // Handle GitHub LFS pointer text served on raw.githubusercontent.com -> media.githubusercontent.com
+  const initialCt = (res.headers.get('content-type') ?? '').toLowerCase();
+  const rawMatch = normalized.match(
+    /^https?:\/\/raw\.githubusercontent\.com\/([^/]+)\/([^/]+)\/([^?#]+)/i
+  );
+  if (
+    rawMatch &&
+    (initialCt.startsWith('text/plain') ||
+      Number(res.headers.get('content-length') ?? '0') > 0 &&
+        Number(res.headers.get('content-length') ?? '0') < 512)
+  ) {
+    const snippet = await readBodyTextLimited(res, 4096).catch(() => '');
+    if (/^\s*version\s+https:\/\/git-lfs\.github\.com\/spec\/v1\b/i.test(snippet)) {
+      const mediaUrl = `https://media.githubusercontent.com/media/${rawMatch[1]}/${rawMatch[2]}/${rawMatch[3]}`;
+      const lfsFetched = await fetchSafeAudioWithRedirects(mediaUrl, rangeHeader);
+      res = lfsFetched.res;
+      finalUrl = lfsFetched.finalUrl;
+    } else {
+      throw new HttpStatusError(415, 'File trên GitHub không phải dữ liệu audio hợp lệ.');
+    }
+  }
+
+  const resolvedCt = (res.headers.get('content-type') ?? '').toLowerCase();
+  if (!res.ok && res.status !== 206) {
+    await res.body?.cancel().catch(() => undefined);
+    throw new HttpStatusError(
+      res.status === 404 ? 404 : 502,
+      `Không tải được audio từ nguồn gốc (HTTP ${res.status}).`
+    );
+  }
+  if (resolvedCt.includes('text/html') || resolvedCt.includes('application/json')) {
+    await res.body?.cancel().catch(() => undefined);
+    throw new HttpStatusError(
+      415,
+      'Đường dẫn không trỏ tới file audio trực tiếp (trả về trang HTML).'
+    );
+  }
+
+  const outHeaders = new Headers(CORS_HEADERS);
+  outHeaders.set('Content-Type', inferAudioMimeForStream(finalUrl || normalized, resolvedCt));
+  outHeaders.set('Content-Disposition', 'inline');
+  outHeaders.set('Accept-Ranges', res.headers.get('accept-ranges') || 'bytes');
+  outHeaders.set('Cache-Control', 'public, max-age=3600');
+  const contentLength = res.headers.get('content-length');
+  if (contentLength) outHeaders.set('Content-Length', contentLength);
+  const contentRange = res.headers.get('content-range');
+  if (contentRange) outHeaders.set('Content-Range', contentRange);
+
+  return new Response(res.body, {
+    status: res.status === 206 ? 206 : 200,
+    headers: outHeaders,
+  });
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: CORS_HEADERS });
   }
 
   try {
+    if (req.method === 'GET') {
+      const reqUrl = new URL(req.url);
+      if (reqUrl.searchParams.get('mode') === 'audio') {
+        const target = (reqUrl.searchParams.get('url') ?? '').trim();
+        if (!target) {
+          throw new HttpStatusError(400, 'Thiếu tham số url audio.');
+        }
+        return await handleAudioStreamProxy(req, target);
+      }
+      throw new HttpStatusError(405, 'Chỉ hỗ trợ GET ?mode=audio hoặc POST.');
+    }
+
+    if (req.method !== 'POST') {
+      throw new HttpStatusError(405, 'Phương thức không được hỗ trợ.');
+    }
     const body = (await req.json()) as { url?: string };
     const inputUrl = (body?.url ?? '').trim();
 

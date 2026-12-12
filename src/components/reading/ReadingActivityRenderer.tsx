@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { LucianQuestionFeedbackButton, LucianSentenceFocus } from '../ui/lucian';
 import {
   ArrowDown,
@@ -28,6 +28,7 @@ import {
 import { WordDiffComparison } from './WordDiffComparison';
 import { MultiSelectRemediationPanel } from './MultiSelectRemediationPanel';
 import { resolveAudioUrl } from '../../services/audioUrlService';
+import { recoverPlayableAudioSrc } from '../../utils/audioPlaybackHelper';
 import { UnifiedReadingMatchingBoard } from '../shared/UnifiedMatchingBoard';
 import {
   FillWordBankPayload,
@@ -270,12 +271,61 @@ const InlineActivityAudioBar: React.FC<{ url: string; label: string }> = ({
 }) => {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [rate, setRate] = useState<number>(1);
+  const [activeSrc, setActiveSrc] = useState<string>(url);
+  const [recovering, setRecovering] = useState(false);
   const [loadError, setLoadError] = useState<string>('');
+  const recoveryStageRef = useRef<number>(0);
+  const objectUrlRef = useRef<string | null>(null);
+
+  const revokeObjectUrl = () => {
+    if (objectUrlRef.current) {
+      try {
+        URL.revokeObjectURL(objectUrlRef.current);
+      } catch {
+        // ignore
+      }
+      objectUrlRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    revokeObjectUrl();
+    recoveryStageRef.current = 0;
+    setRecovering(false);
+    setLoadError('');
+    setActiveSrc(url);
+    return () => {
+      revokeObjectUrl();
+    };
+  }, [url]);
 
   const handleRateChange = (nextRate: number) => {
     setRate(nextRate);
     if (audioRef.current) {
       audioRef.current.playbackRate = nextRate;
+    }
+  };
+
+  const tryRecoverActivityAudio = async () => {
+    if (recoveryStageRef.current >= 2) {
+      setLoadError('Không thể phát trực tiếp audio bài nghe này.');
+      return;
+    }
+    setRecovering(true);
+    setLoadError('');
+    try {
+      const recovered = await recoverPlayableAudioSrc(url, recoveryStageRef.current);
+      if (!recovered) {
+        recoveryStageRef.current = 2;
+        setLoadError('Không thể phát trực tiếp audio bài nghe này.');
+        return;
+      }
+      recoveryStageRef.current = recovered.stage;
+      revokeObjectUrl();
+      if (recovered.isObjectUrl) objectUrlRef.current = recovered.src;
+      setActiveSrc(recovered.src);
+    } finally {
+      setRecovering(false);
     }
   };
 
@@ -291,21 +341,17 @@ const InlineActivityAudioBar: React.FC<{ url: string; label: string }> = ({
         </div>
         <audio
           ref={audioRef}
-          src={url}
+          src={activeSrc}
           controls
+          controlsList="nodownload"
           preload="metadata"
           onPlay={() => {
             setLoadError('');
             if (audioRef.current) audioRef.current.playbackRate = rate;
           }}
           onLoadedMetadata={() => setLoadError('')}
-          onError={(e) => {
-            const code = e.currentTarget.error?.code;
-            setLoadError(
-              code === 4
-                ? 'Trình duyệt không hỗ trợ định dạng/đường dẫn file nghe này.'
-                : 'Không tải được file nghe bài tập này.'
-            );
+          onError={() => {
+            void tryRecoverActivityAudio();
           }}
           className="flex-1 min-w-[200px] h-8"
         />
@@ -326,17 +372,24 @@ const InlineActivityAudioBar: React.FC<{ url: string; label: string }> = ({
           ))}
         </div>
       </div>
-      {loadError ? (
+      {recovering ? (
+        <div className="text-[11px] font-semibold text-amber-900">
+          Đang tối ưu luồng phát bài nghe...
+        </div>
+      ) : loadError ? (
         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold text-rose-700">
           <span>{loadError}</span>
-          <a
-            href={url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="px-2 py-0.5 rounded bg-white border border-rose-200 text-rose-700 hover:bg-rose-50 font-bold"
+          <button
+            type="button"
+            onClick={() => {
+              recoveryStageRef.current = 0;
+              setLoadError('');
+              void tryRecoverActivityAudio();
+            }}
+            className="px-2 py-0.5 rounded bg-amber-600 text-white hover:bg-amber-700 font-bold"
           >
-            Mở file audio trực tiếp ↗
-          </a>
+            Thử lại
+          </button>
         </div>
       ) : null}
     </div>
