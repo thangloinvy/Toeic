@@ -175,12 +175,27 @@ export const ExamQuestionFormatRenderer: React.FC<
               Danh sách lựa chọn dùng chung (Matching Pool):
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-slate-800">
-              {pool.map((p) => (
-                <div key={p.key}>
-                  <b className="text-amber-950 mr-1">{p.key}.</b>
-                  <span>{p.text}</span>
-                </div>
-              ))}
+              {pool.map((p) => {
+                const active = selectedOption?.toLowerCase() === p.key.toLowerCase();
+                return (
+                  <button
+                    key={p.key}
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onSelectSingle(p.key);
+                    }}
+                    className={`text-left px-2.5 py-1.5 rounded-lg border transition-colors ${
+                      active
+                        ? 'bg-indigo-600 text-white border-indigo-600 font-semibold'
+                        : 'bg-white/80 hover:bg-amber-100/70 border-amber-200/70 text-slate-800'
+                    }`}
+                  >
+                    <b className="mr-1">{p.key}.</b>
+                    <span>{p.text}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
         ) : null}

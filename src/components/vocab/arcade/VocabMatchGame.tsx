@@ -11,7 +11,9 @@ import { VocabMediaPreview } from '../VocabMediaPreview';
 import { GameSummaryCard } from './GameSummaryCard';
 import {
   InteractiveMatchTile,
+  PointerDragFloatingGhost,
   UNIFIED_MATCH_STYLES_CSS,
+  usePointerMatchDrag,
 } from '../../shared/UnifiedMatchingBoard';
 
 interface VocabMatchGameProps {
@@ -45,14 +47,11 @@ export const VocabMatchGame: React.FC<VocabMatchGameProps> = ({
   const [roundSeed, setRoundSeed] = useState(0);
 
   const [selectedTileId, setSelectedTileId] = useState<string | null>(null);
-  const [draggedTileId, setDraggedTileId] = useState<string | null>(null);
-  const [dropHoverTileId, setDropHoverTileId] = useState<string | null>(null);
+  const [draggingTileId, setDraggingTileId] = useState<string | null>(null);
 
   const [matchedCardIds, setMatchedCardIds] = useState<Record<string, boolean>>({});
   const [successFlashPair, setSuccessFlashPair] = useState<string[]>([]);
   const [wrongShakePair, setWrongShakePair] = useState<string[]>([]);
-  const [missedWords, setMissedWords] = useState<string[]>([]);
-  const [wrongCount, setWrongCount] = useState(0);
 
   // Đồng hồ chính xác 0.1 giây + phạt +2.0s khi ghép sai
   const [elapsedDeciSec, setElapsedDeciSec] = useState(0);
@@ -69,6 +68,10 @@ export const VocabMatchGame: React.FC<VocabMatchGameProps> = ({
 
   const startMsRef = useRef<number>(performance.now());
   const submittedRef = useRef(false);
+  const matchedCardIdsRef = useRef<Record<string, boolean>>({});
+  const wrongCountRef = useRef(0);
+  const penaltyDeciRef = useRef(0);
+  const missedWordsRef = useRef<string[]>([]);
 
   const actualPairs = Math.min(pairTarget, poolCards.length) as 6 | 8;
 
@@ -84,15 +87,16 @@ export const VocabMatchGame: React.FC<VocabMatchGameProps> = ({
       if (nextPairs) setPairTarget(nextPairs);
       if (nextMode) setMatchMode(nextMode);
       setSelectedTileId(null);
-      setDraggedTileId(null);
-      setDropHoverTileId(null);
+      setDraggingTileId(null);
       setMatchedCardIds({});
+      matchedCardIdsRef.current = {};
       setSuccessFlashPair([]);
       setWrongShakePair([]);
-      setMissedWords([]);
-      setWrongCount(0);
+      missedWordsRef.current = [];
+      wrongCountRef.current = 0;
       setElapsedDeciSec(0);
       setPenaltyDeciSec(0);
+      penaltyDeciRef.current = 0;
       setPenaltyPopKey(0);
       setFinishedResult(null);
       submittedRef.current = false;
@@ -127,7 +131,9 @@ export const VocabMatchGame: React.FC<VocabMatchGameProps> = ({
       const tileA = tiles.find((t) => t.tileId === tileAId);
       const tileB = tiles.find((t) => t.tileId === tileBId);
       if (!tileA || !tileB) return;
-      if (matchedCardIds[tileA.cardId] || matchedCardIds[tileB.cardId]) return;
+      if (matchedCardIdsRef.current[tileA.cardId] || matchedCardIdsRef.current[tileB.cardId]) {
+        return;
+      }
 
       setSelectedTileId(null);
 
@@ -136,23 +142,31 @@ export const VocabMatchGame: React.FC<VocabMatchGameProps> = ({
         if (soundEnabled) {
           speakEnglishWord(tileA.card.word, 0.95);
         }
-        setSuccessFlashPair([tileA.tileId, tileB.tileId]);
-        const nextMatched = { ...matchedCardIds, [tileA.cardId]: true };
+        const pairIds = [tileA.tileId, tileB.tileId];
+        setSuccessFlashPair((prev) => [...prev, ...pairIds]);
+        matchedCardIdsRef.current = {
+          ...matchedCardIdsRef.current,
+          [tileA.cardId]: true,
+        };
+        const snapshotMatched = { ...matchedCardIdsRef.current };
 
         window.setTimeout(() => {
-          setSuccessFlashPair([]);
-          setMatchedCardIds(nextMatched);
+          setSuccessFlashPair((prev) => prev.filter((id) => !pairIds.includes(id)));
+          setMatchedCardIds(snapshotMatched);
 
-          const matchedCount = Object.keys(nextMatched).length;
+          const matchedCount = Object.keys(snapshotMatched).length;
           if (matchedCount >= totalPairs && totalPairs > 0 && !submittedRef.current) {
             submittedRef.current = true;
             const finalTenths =
-              Math.floor((performance.now() - startMsRef.current) / 100) + penaltyDeciSec;
+              Math.floor((performance.now() - startMsRef.current) / 100) +
+              penaltyDeciRef.current;
             const finalSec = Math.max(1, Math.round(finalTenths / 10));
-            const attempts = totalPairs + wrongCount;
+            const curWrong = wrongCountRef.current;
+            const curMissed = missedWordsRef.current;
+            const attempts = totalPairs + curWrong;
             const accuracy = attempts > 0 ? (totalPairs / attempts) * 100 : 100;
             const speedBonus = Math.max(0, 600 - finalTenths);
-            const score = Math.max(80, totalPairs * 100 + speedBonus - wrongCount * 25);
+            const score = Math.max(80, totalPairs * 100 + speedBonus - curWrong * 25);
 
             const beatFastest =
               fastestSeconds !== undefined && fastestSeconds !== null && fastestSeconds > 0
@@ -165,7 +179,7 @@ export const VocabMatchGame: React.FC<VocabMatchGameProps> = ({
               score,
               durationTenths: finalTenths,
               accuracy,
-              missedWords,
+              missedWords: curMissed,
               isNewBest: beatFastest || beatScore,
             });
 
@@ -173,41 +187,32 @@ export const VocabMatchGame: React.FC<VocabMatchGameProps> = ({
               score,
               durationSeconds: finalSec,
               accuracy,
-              missedWords,
+              missedWords: curMissed,
             });
           }
-        }, 280);
+        }, 260);
       } else {
         // Ghép sai -> rung viền đỏ 400ms + cộng phạt +2.0s + ghi missed_words
-        setWrongShakePair([tileA.tileId, tileB.tileId]);
-        setWrongCount((w) => w + 1);
-        setPenaltyDeciSec((p) => p + 20);
+        const pairIds = [tileA.tileId, tileB.tileId];
+        setWrongShakePair(pairIds);
+        wrongCountRef.current += 1;
+        penaltyDeciRef.current += 20;
+        setPenaltyDeciSec(penaltyDeciRef.current);
         setPenaltyPopKey((k) => k + 1);
-        setMissedWords((prev) =>
-          Array.from(new Set([...prev, tileA.card.word, tileB.card.word]))
+        missedWordsRef.current = Array.from(
+          new Set([...missedWordsRef.current, tileA.card.word, tileB.card.word])
         );
 
         window.setTimeout(() => {
-          setWrongShakePair([]);
+          setWrongShakePair((prev) => prev.filter((id) => !pairIds.includes(id)));
         }, 420);
       }
     },
-    [
-      tiles,
-      matchedCardIds,
-      soundEnabled,
-      totalPairs,
-      penaltyDeciSec,
-      wrongCount,
-      fastestSeconds,
-      bestScore,
-      missedWords,
-      onCompleteSession,
-    ]
+    [tiles, soundEnabled, totalPairs, fastestSeconds, bestScore, onCompleteSession]
   );
 
   const handleTileClick = (tileId: string) => {
-    if (wrongShakePair.length > 0 || successFlashPair.length > 0) return;
+    if (wrongShakePair.includes(tileId) || successFlashPair.includes(tileId)) return;
     if (!selectedTileId) {
       setSelectedTileId(tileId);
       return;
@@ -218,6 +223,18 @@ export const VocabMatchGame: React.FC<VocabMatchGameProps> = ({
     }
     evaluateTilePair(selectedTileId, tileId);
   };
+
+  const pointerDrag = usePointerMatchDrag({
+    enabled: !finishedResult,
+    onDragStartTile: (id) => setDraggingTileId(id),
+    onDropTile: (sourceId, targetId) => {
+      setDraggingTileId(null);
+      if (sourceId && targetId && sourceId !== targetId) {
+        evaluateTilePair(sourceId, targetId);
+      }
+    },
+    onDragCancel: () => setDraggingTileId(null),
+  });
 
   if (finishedResult) {
     return (
@@ -239,6 +256,7 @@ export const VocabMatchGame: React.FC<VocabMatchGameProps> = ({
   return (
     <div className="space-y-4">
       <style>{UNIFIED_MATCH_STYLES_CSS}</style>
+      <PointerDragFloatingGhost preview={pointerDrag.dragPreview} />
 
       {/* Top Controls & Stopwatch */}
       <div className="bg-white border border-slate-200 rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3">
@@ -344,8 +362,9 @@ export const VocabMatchGame: React.FC<VocabMatchGameProps> = ({
           const isSelected = selectedTileId === tile.tileId;
           const isSuccess = successFlashPair.includes(tile.tileId);
           const isWrong = wrongShakePair.includes(tile.tileId);
+          const isBeingDragged = draggingTileId === tile.tileId;
           const isDropTarget =
-            dropHoverTileId === tile.tileId && draggedTileId !== tile.tileId;
+            pointerDrag.hoveredTileId === tile.tileId && draggingTileId !== tile.tileId;
 
           if (isMatched) {
             return (
@@ -363,9 +382,11 @@ export const VocabMatchGame: React.FC<VocabMatchGameProps> = ({
             <InteractiveMatchTile
               key={tile.tileId}
               tileId={tile.tileId}
+              dragLabel={tile.side === 'en' ? tile.card.word : tile.card.toeic_meaning}
               draggable
               isSelected={isSelected}
               isDropTarget={isDropTarget}
+              isBeingDragged={isBeingDragged}
               isSuccess={isSuccess}
               isWrong={isWrong}
               badgeText={tile.side === 'en' ? 'EN' : 'TOEIC'}
@@ -374,30 +395,9 @@ export const VocabMatchGame: React.FC<VocabMatchGameProps> = ({
                   ? 'bg-indigo-100 text-indigo-700'
                   : 'bg-emerald-100 text-emerald-700'
               }
+              onPointerStartDrag={pointerDrag.beginTilePointerDown}
+              shouldSuppressClick={pointerDrag.shouldSuppressClick}
               onSelect={() => handleTileClick(tile.tileId)}
-              onDragStartTile={(id) => setDraggedTileId(id)}
-              onDragEndTile={() => {
-                setDraggedTileId(null);
-                setDropHoverTileId(null);
-              }}
-              onDragOverTile={(id) => {
-                if (draggedTileId && draggedTileId !== id) {
-                  setDropHoverTileId(id);
-                }
-              }}
-              onDragLeaveTile={(id) => {
-                if (dropHoverTileId === id) {
-                  setDropHoverTileId(null);
-                }
-              }}
-              onDropTile={(sourceId, targetId) => {
-                const resolvedSource = draggedTileId || sourceId;
-                setDraggedTileId(null);
-                setDropHoverTileId(null);
-                if (resolvedSource && resolvedSource !== targetId) {
-                  evaluateTilePair(resolvedSource, targetId);
-                }
-              }}
               className="min-h-[96px] sm:min-h-[108px] p-3 flex flex-col items-center justify-center text-center gap-1.5"
             >
               {tile.side === 'en' ? (

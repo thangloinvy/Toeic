@@ -1157,6 +1157,30 @@ export const ReadingActivityEditorModal: React.FC<
           ? (answerKey as Record<string, string>)
           : {};
 
+      const removeLeftItem = (idx: number) => {
+        const removedId = lefts[idx]?.id;
+        const nextLefts = lefts.filter((_, i) => i !== idx);
+        updatePayload({ ...p, left_items: nextLefts });
+        if (removedId && removedId in keyObj) {
+          const nextKey = { ...keyObj };
+          delete nextKey[removedId];
+          setAnswerKey(nextKey);
+        }
+      };
+
+      const removeRightItem = (idx: number) => {
+        const removedId = rights[idx]?.id;
+        const nextRights = rights.filter((_, i) => i !== idx);
+        updatePayload({ ...p, right_items: nextRights });
+        if (removedId) {
+          const nextKey: Record<string, string> = {};
+          for (const [k, v] of Object.entries(keyObj)) {
+            if (v !== removedId) nextKey[k] = v;
+          }
+          setAnswerKey(nextKey);
+        }
+      };
+
       return (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="space-y-2">
@@ -1166,15 +1190,18 @@ export const ReadingActivityEditorModal: React.FC<
               </span>
               <button
                 type="button"
-                onClick={() =>
+                onClick={() => {
+                  let nextNum = lefts.length + 1;
+                  const used = new Set(lefts.map((x) => x.id));
+                  while (used.has(String(nextNum))) nextNum += 1;
                   updatePayload({
                     ...p,
                     left_items: [
                       ...lefts,
-                      { id: String(lefts.length + 1), text: '' },
+                      { id: String(nextNum), text: '' },
                     ],
-                  })
-                }
+                  });
+                }}
                 className="text-xs font-bold text-indigo-700 hover:underline"
               >
                 + Thêm trái
@@ -1182,7 +1209,7 @@ export const ReadingActivityEditorModal: React.FC<
             </div>
             {lefts.map((li, idx) => (
               <div key={`${li.id}-${idx}`} className="flex items-center gap-1.5">
-                <span className="text-xs font-bold w-5">{li.id}.</span>
+                <span className="text-xs font-bold w-6 shrink-0">{li.id}.</span>
                 <input
                   type="text"
                   value={li.text}
@@ -1194,22 +1221,40 @@ export const ReadingActivityEditorModal: React.FC<
                       ),
                     })
                   }
-                  className="flex-1 px-2 py-1 text-xs border border-slate-200 rounded-lg"
+                  placeholder={`Nội dung mục ${li.id}...`}
+                  className="flex-1 min-w-0 px-2 py-1 text-xs border border-slate-200 rounded-lg"
                 />
                 <select
                   value={keyObj[li.id] ?? ''}
-                  onChange={(e) =>
-                    setAnswerKey({ ...keyObj, [li.id]: e.target.value })
-                  }
-                  className="px-2 py-1 text-xs font-bold border border-emerald-200 bg-emerald-50/40 rounded-lg"
+                  onChange={(e) => {
+                    const nextVal = e.target.value;
+                    const nextKey = { ...keyObj };
+                    if (nextVal) nextKey[li.id] = nextVal;
+                    else delete nextKey[li.id];
+                    setAnswerKey(nextKey);
+                  }}
+                  className="max-w-[130px] px-2 py-1 text-xs font-bold border border-emerald-200 bg-emerald-50/40 rounded-lg shrink-0"
+                  title="Chọn đáp án đúng ở Cột Phải"
                 >
                   <option value="">—</option>
                   {rights.map((r) => (
                     <option key={r.id} value={r.id}>
                       {r.id}
+                      {r.text.trim()
+                        ? ` · ${r.text.trim().slice(0, 22)}${r.text.trim().length > 22 ? '…' : ''}`
+                        : ''}
                     </option>
                   ))}
                 </select>
+                <button
+                  type="button"
+                  disabled={lefts.length <= 1}
+                  onClick={() => removeLeftItem(idx)}
+                  className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 disabled:opacity-30 shrink-0"
+                  title="Xóa mục này"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
               </div>
             ))}
           </div>
@@ -1221,15 +1266,20 @@ export const ReadingActivityEditorModal: React.FC<
               </span>
               <button
                 type="button"
-                onClick={() =>
+                onClick={() => {
+                  const used = new Set(rights.map((x) => x.id));
+                  let code = 97 + rights.length;
+                  let nextId =
+                    code <= 122 ? String.fromCharCode(code) : `r${rights.length + 1}`;
+                  while (used.has(nextId)) {
+                    code += 1;
+                    nextId = code <= 122 ? String.fromCharCode(code) : `r${code}`;
+                  }
                   updatePayload({
                     ...p,
-                    right_items: [
-                      ...rights,
-                      { id: String.fromCharCode(97 + rights.length), text: '' },
-                    ],
-                  })
-                }
+                    right_items: [...rights, { id: nextId, text: '' }],
+                  });
+                }}
                 className="text-xs font-bold text-indigo-700 hover:underline"
               >
                 + Thêm phải
@@ -1237,7 +1287,7 @@ export const ReadingActivityEditorModal: React.FC<
             </div>
             {rights.map((ri, idx) => (
               <div key={`${ri.id}-${idx}`} className="flex items-center gap-1.5">
-                <span className="text-xs font-bold w-5">{ri.id}.</span>
+                <span className="text-xs font-bold w-6 shrink-0">{ri.id}.</span>
                 <input
                   type="text"
                   value={ri.text}
@@ -1249,8 +1299,18 @@ export const ReadingActivityEditorModal: React.FC<
                       ),
                     })
                   }
-                  className="flex-1 px-2 py-1 text-xs border border-slate-200 rounded-lg"
+                  placeholder={`Nội dung đáp án ${ri.id}...`}
+                  className="flex-1 min-w-0 px-2 py-1 text-xs border border-slate-200 rounded-lg"
                 />
+                <button
+                  type="button"
+                  disabled={rights.length <= 1}
+                  onClick={() => removeRightItem(idx)}
+                  className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 disabled:opacity-30 shrink-0"
+                  title="Xóa mục này"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
               </div>
             ))}
           </div>
