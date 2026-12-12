@@ -21,6 +21,7 @@ import {
   safeParseLooseJson,
 } from './bulkInputNormalizer';
 import { tokenizeHighlightPassage } from './readingEngine';
+import { extractMatchingPairsFromLines } from './matchingBoardHelper';
 
 export interface ParsedReadingActivityDraft {
   tempId: string;
@@ -301,12 +302,21 @@ function splitSectionIntoActivities(
   if (subStartIndices.length === 0) {
     const firstNonEmptyIdx = nonEmpty.findIndex((l) => l.trim().length > 0);
     if (firstNonEmptyIdx === -1 && !inlineInstruction) return [];
+    const firstLineTrimmed = firstNonEmptyIdx >= 0 ? nonEmpty[firstNonEmptyIdx].trim() : '';
+    const firstIsListItemOrTable =
+      firstLineTrimmed.startsWith('|') ||
+      /^\*{0,2}\(?\d{1,2}\)?[.):\-]?\*{0,2}\s+\S+/.test(firstLineTrimmed) ||
+      /^\(?[a-zA-Z]\)?[.):\-]\s+\S+/.test(firstLineTrimmed);
+    const shouldConsumeFirstAsInstruction =
+      !inlineInstruction && firstNonEmptyIdx >= 0 && !firstIsListItemOrTable;
     const instruction =
       inlineInstruction ||
-      (firstNonEmptyIdx >= 0 ? stripMarkdownFormatting(nonEmpty[firstNonEmptyIdx].trim()) : sectionTitle);
-    const bodyLines = inlineInstruction
-      ? nonEmpty
-      : nonEmpty.slice(firstNonEmptyIdx + 1);
+      (shouldConsumeFirstAsInstruction
+        ? stripMarkdownFormatting(firstLineTrimmed)
+        : sectionTitle);
+    const bodyLines = shouldConsumeFirstAsInstruction
+      ? nonEmpty.slice(firstNonEmptyIdx + 1)
+      : nonEmpty;
     return [
       {
         title: `${sectionTitle} Check`,
@@ -772,7 +782,7 @@ function parseSingleActivityBlock(
   }
 
   // --------------------------------------------------------------------------
-  // RULE 6: matching
+  // RULE 6: matching (chuẩn 1./a., bảng Markdown, và OCR MinerU mất dấu chấm)
   // --------------------------------------------------------------------------
   const inheritsDecode =
     /\bmatch\b/i.test(instrLower) &&
@@ -780,24 +790,36 @@ function parseSingleActivityBlock(
     letterItems.length === 0 &&
     Boolean(ctx.previousDecodeMatches && ctx.previousDecodeMatches.length > 0);
 
-  if (
-    (numberedItems.length >= 2 && letterItems.length >= 2) ||
-    inheritsDecode
-  ) {
-    const leftItems = numberedItems.map((it) => ({
-      id: it.id,
-      text: stripMarkdownFormatting(it.text),
-    }));
+  const smartMatching =
+    numberedItems.length >= 2 && letterItems.length >= 2
+      ? {
+          leftItems: numberedItems.map((it) => ({
+            id: it.id,
+            text: stripMarkdownFormatting(it.text),
+          })),
+          rightItems: letterItems.map((it) => ({
+            id: it.id,
+            text: stripMarkdownFormatting(it.text),
+          })),
+        }
+      : !inheritsDecode
+        ? extractMatchingPairsFromLines(nonEmptyLines, block.instruction)
+        : null;
+
+  if (smartMatching || (inheritsDecode && numberedItems.length >= 2)) {
+    const leftItems = smartMatching
+      ? smartMatching.leftItems
+      : numberedItems.map((it) => ({
+          id: it.id,
+          text: stripMarkdownFormatting(it.text),
+        }));
 
     const rightItems = inheritsDecode
       ? (ctx.previousDecodeMatches ?? []).map((m, idx) => ({
           id: String.fromCharCode(97 + idx),
           text: m.snippet,
         }))
-      : letterItems.map((it) => ({
-          id: it.id,
-          text: stripMarkdownFormatting(it.text),
-        }));
+      : smartMatching!.rightItems;
 
     if (inheritsDecode) {
       warnings.push(
@@ -1327,7 +1349,16 @@ export function parseReadingBulkInput(
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     const header = isSectionHeaderLine(line);
-    if (header.isHeader) {
+    const headerPlain = header.isHeader ? stripMarkdownFormatting(header.rawText) : '';
+    const isSubExerciseHeading =
+      header.isHeader &&
+      header.level === 3 &&
+      Boolean(current) &&
+      !CONTAINER_HEADING_RE.test(headerPlain) &&
+      !/^(?:chapter|unit|part|think\s+ahead|before\s+(?:you\s+)?read|after\s+reading|focus\s+on|discussion|project|glossary)\b/i.test(
+        headerPlain
+      );
+    if (header.isHeader && !isSubExerciseHeading) {
       // Check if very first H1 is the book title (e.g. "# Ellis Island")
       if (
         chunks.length === 0 &&
@@ -1512,15 +1543,32 @@ export function convertReadingActivityType(
         })),
       };
       break;
-    case 'matching':
-      nextPayload = {
-        left_items: extractedLines.map((text, i) => ({ id: String(i + 1), text })),
-        right_items: extractedLines.map((_, i) => ({
-          id: String.fromCharCode(97 + i),
-          text: `Option ${String.fromCharCode(65 + i)}`,
-        })),
-      };
+    case 'matching': {
+      const smartFromRaw = draft.rawBlock
+        ? extractMatchingPairsFromLines(
+            draft.rawBlock.split(/\r?\n/),
+            draft.instruction
+          )
+        : null;
+      const smartFromLines =
+        !smartFromRaw
+          ? extractMatchingPairsFromLines(extractedLines, draft.instruction)
+          : null;
+      const resolvedMatch = smartFromRaw ?? smartFromLines;
+      nextPayload = resolvedMatch
+        ? {
+            left_items: resolvedMatch.leftItems,
+            right_items: resolvedMatch.rightItems,
+          }
+        : {
+            left_items: extractedLines.map((text, i) => ({ id: String(i + 1), text })),
+            right_items: extractedLines.map((_, i) => ({
+              id: String.fromCharCode(97 + i),
+              text: `Option ${String.fromCharCode(65 + i)}`,
+            })),
+          };
       break;
+    }
     case 'inline_choice':
       nextPayload = {
         items: extractedLines.map((line, i) => {

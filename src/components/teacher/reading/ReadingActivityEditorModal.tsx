@@ -13,6 +13,7 @@ import { dataService } from '../../../services/dataService';
 import { assertNoBase64MediaUrl, resolveAudioUrl } from '../../../services/audioUrlService';
 import { compressReadingIllustrationToWebp } from '../../../utils/readingMinerUImporter';
 import { insertSectionMarkdownImage } from '../../../utils/readingSectionImageEditor';
+import { detectMatchingUpgradeFromActivity } from '../../../utils/matchingBoardHelper';
 import {
   FillWordBankPayload,
   FillWordBankVariant,
@@ -236,12 +237,33 @@ export const ReadingActivityEditorModal: React.FC<
   const handleChangeActivityType = (nextType: ReadingActivityType) => {
     if (nextType === activityType) return;
     const def = createDefaultPayloadForType(nextType);
+    let nextPayload = def.payload;
+    let nextKey = def.answerKey;
+
+    if (nextType === 'matching') {
+      const detected = detectMatchingUpgradeFromActivity({
+        id: activity?.id ?? 'draft',
+        section_id: section.id,
+        sort_order: sortOrder,
+        title,
+        instruction,
+        activity_type: activityType,
+        grading_mode: gradingMode,
+        payload,
+        answer_key: answerKey,
+      });
+      if (detected) {
+        nextPayload = detected.payload;
+        nextKey = null;
+      }
+    }
+
     setActivityType(nextType);
     setGradingMode(def.gradingMode);
-    setPayload(def.payload);
-    setAnswerKey(def.answerKey);
+    setPayload(nextPayload);
+    setAnswerKey(nextKey);
     setItemExplanations({});
-    setRawJsonText(JSON.stringify(def.payload, null, 2));
+    setRawJsonText(JSON.stringify(nextPayload, null, 2));
   };
 
   const handleApplyRawJson = () => {

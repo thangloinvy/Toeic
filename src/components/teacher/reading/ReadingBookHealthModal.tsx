@@ -94,6 +94,9 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
   const [selectedDeleteBogusActIds, setSelectedDeleteBogusActIds] = useState<
     Set<string>
   >(() => new Set());
+  const [selectedMatchingUpgradeIds, setSelectedMatchingUpgradeIds] = useState<
+    Set<string>
+  >(() => new Set());
   const [selectedMergeSecIds, setSelectedMergeSecIds] = useState<Set<string>>(
     () => new Set()
   );
@@ -127,6 +130,13 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
         report.bogusActivitiesToDelete
           .filter((b) => !b.safety.isRealStudentProtected)
           .map((b) => b.activity.id)
+      )
+    );
+    setSelectedMatchingUpgradeIds(
+      new Set(
+        report.matchingUpgrades
+          .filter((m) => !m.safety.isRealStudentProtected)
+          .map((m) => m.activity.id)
       )
     );
     setSelectedMergeSecIds(
@@ -195,6 +205,7 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
   const totalSelectedActions =
     selectedDeleteMetaIds.size +
     selectedDeleteBogusActIds.size +
+    selectedMatchingUpgradeIds.size +
     selectedMergeSecIds.size +
     (applyReorder && report.reorderPlan.hasChanges ? 1 : 0) +
     selectedTrimSecIds.size +
@@ -233,6 +244,28 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
         );
         for (const item of bogusTargets) {
           await dataService.deleteReadingActivity(item.activity.id);
+          completedOps += 1;
+        }
+      }
+
+      // 2b. Upgrade legacy misclassified Matching activities into interactive Matching card boards
+      const matchingTargets = report.matchingUpgrades.filter(
+        (m) =>
+          selectedMatchingUpgradeIds.has(m.activity.id) &&
+          !m.safety.isRealStudentProtected &&
+          !deletedSectionIds.has(m.section.id)
+      );
+      if (matchingTargets.length > 0) {
+        setApplyStepLabel(
+          `Đang nâng cấp ${matchingTargets.length} bài tập sang thẻ Nối cặp (Matching)...`
+        );
+        for (const item of matchingTargets) {
+          await dataService.upsertReadingActivity({
+            ...item.activity,
+            activity_type: 'matching',
+            grading_mode: 'auto',
+            payload: item.payload,
+          });
           completedOps += 1;
         }
       }
@@ -443,6 +476,7 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
   const hasAnyFindings =
     report.metadataToDelete.length > 0 ||
     report.bogusActivitiesToDelete.length > 0 ||
+    report.matchingUpgrades.length > 0 ||
     report.chapterPairMerges.length > 0 ||
     report.reorderPlan.hasChanges ||
     report.storyTrims.length > 0 ||
@@ -708,6 +742,74 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
                         ) : (
                           <span className="text-[11px] font-bold text-amber-700 shrink-0">
                             Xóa bài tập giả
+                          </span>
+                        )}
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : null}
+
+            {/* 2b. Upgrade misclassified Matching activities into interactive card boards */}
+            {report.matchingUpgrades.length > 0 ? (
+              <div className="rounded-xl border border-emerald-200 bg-white overflow-hidden">
+                <div className="px-3.5 py-2 bg-emerald-50/70 border-b border-emerald-200 flex items-center justify-between text-xs font-extrabold text-emerald-950">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Sparkles className="w-4 h-4 text-emerald-600" />
+                    <span>
+                      Nâng cấp sang thẻ Nối cặp tương tác (Matching) (
+                      {report.matchingUpgrades.length})
+                    </span>
+                  </span>
+                </div>
+                <div className="divide-y divide-slate-100">
+                  {report.matchingUpgrades.map((item) => {
+                    const locked = item.safety.isRealStudentProtected;
+                    const checked =
+                      !locked && selectedMatchingUpgradeIds.has(item.activity.id);
+                    return (
+                      <label
+                        key={item.activity.id}
+                        className={`px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs ${
+                          locked
+                            ? 'bg-slate-50 opacity-75 cursor-not-allowed'
+                            : 'hover:bg-slate-50 cursor-pointer'
+                        }`}
+                      >
+                        <div className="flex items-start gap-2.5 min-w-0">
+                          <input
+                            type="checkbox"
+                            disabled={locked}
+                            checked={checked}
+                            onChange={() =>
+                              toggleSetItem(
+                                setSelectedMatchingUpgradeIds,
+                                item.activity.id
+                              )
+                            }
+                            className="mt-0.5 rounded border-slate-300 text-emerald-600"
+                          />
+                          <div className="min-w-0">
+                            <div className="font-bold text-slate-900">
+                              [{item.section.title}] →{' '}
+                              {item.activity.title || item.activity.instruction}
+                            </div>
+                            <div className="text-[11px] text-slate-500">
+                              {item.reason} ({item.activity.activity_type} → matching)
+                            </div>
+                          </div>
+                        </div>
+                        {locked ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-[10px] font-bold text-amber-900 shrink-0">
+                            <Lock className="w-3 h-3" />
+                            <span>
+                              Bảo toàn bài của {item.safety.realStudentNames.join(', ')}
+                            </span>
+                          </span>
+                        ) : (
+                          <span className="text-[11px] font-bold text-emerald-700 shrink-0">
+                            Nâng cấp Matching
                           </span>
                         )}
                       </label>

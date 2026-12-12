@@ -1,9 +1,11 @@
 import type {
+  MatchingPayload,
   ReadingActivityRecord,
   ReadingBookRecord,
   ReadingSectionRecord,
   ReadingSubmissionRecord,
 } from '../types/reading';
+import { detectMatchingUpgradeFromActivity } from './matchingBoardHelper';
 import type { SectionPedagogicalIntent } from './readingBulkParser';
 import {
   extractBookCoverCandidatesFromSections,
@@ -34,6 +36,14 @@ export interface MetadataDeleteCandidate {
 export interface BogusActivityCandidate {
   section: ReadingSectionRecord;
   activity: ReadingActivityRecord;
+  reason: string;
+  safety: SectionStudentSafetyInfo;
+}
+
+export interface MatchingUpgradeCandidate {
+  section: ReadingSectionRecord;
+  activity: ReadingActivityRecord;
+  payload: MatchingPayload;
   reason: string;
   safety: SectionStudentSafetyInfo;
 }
@@ -78,6 +88,7 @@ export interface ReadingBookHealthReport {
   sectionAudits: SectionHealthAuditRow[];
   metadataToDelete: MetadataDeleteCandidate[];
   bogusActivitiesToDelete: BogusActivityCandidate[];
+  matchingUpgrades: MatchingUpgradeCandidate[];
   chapterPairMerges: ChapterPairMergeCandidate[];
   reorderPlan: ReorderPlan;
   storyTrims: StoryTrimCandidate[];
@@ -249,6 +260,7 @@ export function auditReadingBookHealth(params: {
   const sectionAudits: SectionHealthAuditRow[] = [];
   const metadataToDelete: MetadataDeleteCandidate[] = [];
   const bogusActivitiesToDelete: BogusActivityCandidate[] = [];
+  const matchingUpgrades: MatchingUpgradeCandidate[] = [];
   const storyTrims: StoryTrimCandidate[] = [];
   const storyByChapterNum = new Map<number, ReadingSectionRecord>();
 
@@ -352,6 +364,17 @@ export function auditReadingBookHealth(params: {
           reason: bogusReason,
           safety,
         });
+      } else {
+        const matchProposal = detectMatchingUpgradeFromActivity(act);
+        if (matchProposal) {
+          matchingUpgrades.push({
+            section: sec,
+            activity: act,
+            payload: matchProposal.payload,
+            reason: matchProposal.reason,
+            safety,
+          });
+        }
       }
     }
 
@@ -565,6 +588,9 @@ export function auditReadingBookHealth(params: {
   const unlockedBogusActsCount = bogusActivitiesToDelete.filter(
     (b) => !b.safety.isRealStudentProtected
   ).length;
+  const unlockedMatchingUpgradesCount = matchingUpgrades.filter(
+    (m) => !m.safety.isRealStudentProtected
+  ).length;
   const unlockedMergesCount = chapterPairMerges.filter(
     (p) => !p.safety.isRealStudentProtected
   ).length;
@@ -572,6 +598,7 @@ export function auditReadingBookHealth(params: {
   const actionableIssueCount =
     unlockedMetaCount +
     unlockedBogusActsCount +
+    unlockedMatchingUpgradesCount +
     unlockedMergesCount +
     (reorderHasChanges ? 1 : 0) +
     storyTrims.length +
@@ -585,6 +612,7 @@ export function auditReadingBookHealth(params: {
     sectionAudits,
     metadataToDelete,
     bogusActivitiesToDelete,
+    matchingUpgrades,
     chapterPairMerges,
     reorderPlan: {
       hasChanges: reorderHasChanges,
