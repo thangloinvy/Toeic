@@ -86,7 +86,9 @@ import {
 } from '../../utils/readingSafeRollback';
 import {
   auditReadingBookHealth,
+  collectMatchingWordsForSection,
   countRealStudentSubmissionsForBook,
+  detectMissingVocabularyExercisesFromSectionMarkdown,
 } from '../../utils/readingBookHealthDoctor';
 import {
   TeacherReadingGradingModal,
@@ -103,6 +105,7 @@ import {
 } from '../../utils/readingSectionImageEditor';
 import { isCharacterOrIntroSection } from '../../utils/readingStoryParser';
 import { detectMatchingUpgradeFromActivity } from '../../utils/matchingBoardHelper';
+import { detectWordSearchUpgradeFromActivity } from '../../utils/readingWordSearchHelper';
 import { ReadingChapterStoryPanel } from '../reading/ReadingChapterStoryPanel';
 import {
   assertNoBase64MediaUrl,
@@ -2589,7 +2592,82 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                         </button>
                       </div>
                     </div>
-                  ) : editorActivities.length === 0 ? (
+                  ) : (
+                    <>
+                      {(() => {
+                        const currentEditorSec = bookSections.find(
+                          (s) => s.id === selectedEditorSecId
+                        );
+                        if (!currentEditorSec) return null;
+                        const missingVocabDrafts =
+                          detectMissingVocabularyExercisesFromSectionMarkdown(
+                            currentEditorSec,
+                            editorActivities
+                          );
+                        if (missingVocabDrafts.length === 0) return null;
+                        const labels = missingVocabDrafts.map((d) =>
+                          d.activity_type === 'matching'
+                            ? 'Matching'
+                            : 'Word Search'
+                        );
+                        return (
+                          <div className="px-3.5 py-2.5 rounded-2xl bg-indigo-50 border border-indigo-300 flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <span className="inline-flex items-center gap-1.5 font-bold text-indigo-950">
+                              <Sparkles className="w-4 h-4 text-indigo-600 shrink-0" />
+                              <span>
+                                Phát hiện bài tập <b>{labels.join(' + ')}</b> nằm trong văn bản của mục này chưa tách ra!
+                              </span>
+                            </span>
+                            <button
+                              type="button"
+                              disabled={savingKeyId === `extract-${currentEditorSec.id}`}
+                              onClick={async () => {
+                                setSavingKeyId(`extract-${currentEditorSec.id}`);
+                                try {
+                                  const baseOrder = editorActivities.length;
+                                  for (
+                                    let idx = 0;
+                                    idx < missingVocabDrafts.length;
+                                    idx++
+                                  ) {
+                                    const draft = missingVocabDrafts[idx];
+                                    await dataService.upsertReadingActivity({
+                                      section_id: currentEditorSec.id,
+                                      sort_order: baseOrder + idx + 1,
+                                      title: draft.title,
+                                      instruction: draft.instruction,
+                                      activity_type: draft.activity_type,
+                                      grading_mode: draft.grading_mode,
+                                      payload: draft.payload,
+                                      answer_key: draft.answer_key,
+                                    });
+                                  }
+                                  await onReloadWorkspace();
+                                  onNotify(
+                                    `Đã tách thành công ${missingVocabDrafts.length} bài tập (${labels.join(' + ')}) vào mục "${currentEditorSec.title}"!`,
+                                    'success'
+                                  );
+                                } catch (err) {
+                                  onNotify(
+                                    err instanceof Error
+                                      ? err.message
+                                      : 'Không thể tách bài tập Vocabulary.',
+                                    'error'
+                                  );
+                                } finally {
+                                  setSavingKeyId(null);
+                                }
+                              }}
+                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold disabled:opacity-50 shrink-0"
+                            >
+                              <Sparkles className="w-3.5 h-3.5" />
+                              <span>Tách thành bài tập tương tác ngay</span>
+                            </button>
+                          </div>
+                        );
+                      })()}
+
+                      {editorActivities.length === 0 ? (
                     <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center space-y-3">
                       <p className="text-xs sm:text-sm text-slate-500">
                         Mục này chưa có bài tập nào. Bấm nút bên dưới để tạo bài tập (Chọn nhiều đáp án, True/False, Điền từ, Tự luận…).
@@ -2612,6 +2690,12 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                       const hasSavedKey =
                         act.answer_key !== null && act.answer_key !== undefined;
                       const matchingUpgrade = detectMatchingUpgradeFromActivity(act);
+                      const wsUpgrade = !matchingUpgrade
+                        ? detectWordSearchUpgradeFromActivity(
+                            act,
+                            collectMatchingWordsForSection(editorActivities)
+                          )
+                        : null;
 
                       return (
                         <div key={act.id} className="space-y-2">
@@ -2655,6 +2739,51 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                               >
                                 <Sparkles className="w-3 h-3" />
                                 <span>Nâng cấp sang Matching</span>
+                              </button>
+                            </div>
+                          ) : null}
+
+                          {wsUpgrade ? (
+                            <div className="px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-300 flex flex-wrap items-center justify-between gap-2 text-xs">
+                              <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-900">
+                                <Sparkles className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                                <span>
+                                  {wsUpgrade.reason} — chuyển ngay sang Ô chữ Word Search kéo chọn như phần Vocab!
+                                </span>
+                              </span>
+                              <button
+                                type="button"
+                                disabled={savingKeyId === act.id}
+                                onClick={async () => {
+                                  setSavingKeyId(act.id);
+                                  try {
+                                    await dataService.upsertReadingActivity({
+                                      ...act,
+                                      activity_type: 'text_highlight',
+                                      grading_mode: 'auto',
+                                      payload: wsUpgrade.payload,
+                                      answer_key: wsUpgrade.answerKey,
+                                    });
+                                    await onReloadWorkspace();
+                                    onNotify(
+                                      `Đã nâng cấp "${act.title || 'bài tập'}" sang Ô chữ Word Search!`,
+                                      'success'
+                                    );
+                                  } catch (err) {
+                                    onNotify(
+                                      err instanceof Error
+                                        ? err.message
+                                        : 'Không thể nâng cấp bài tập sang Word Search.',
+                                      'error'
+                                    );
+                                  } finally {
+                                    setSavingKeyId(null);
+                                  }
+                                }}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold disabled:opacity-50 shrink-0"
+                              >
+                                <Sparkles className="w-3 h-3" />
+                                <span>Nâng cấp sang Word Search</span>
                               </button>
                             </div>
                           ) : null}
@@ -2755,6 +2884,8 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                         </div>
                       );
                     })
+                  )}
+                    </>
                   )}
                 </div>
               </div>

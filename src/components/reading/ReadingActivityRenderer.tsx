@@ -31,6 +31,7 @@ import { resolveAudioUrl } from '../../services/audioUrlService';
 import { recoverPlayableAudioSrc } from '../../utils/audioPlaybackHelper';
 import { normalizeReadingImageUrl } from '../../utils/readingSectionImageEditor';
 import { UnifiedReadingMatchingBoard } from '../shared/UnifiedMatchingBoard';
+import { ReadingWordSearchBoard } from './ReadingWordSearchBoard';
 import {
   FillWordBankPayload,
   InlineChoicePayload,
@@ -1477,6 +1478,34 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
   // ==========================================================================
   const renderTextHighlight = () => {
     const p = activity.payload as TextHighlightPayload;
+    if (p.variant === 'word_search' && p.word_search) {
+      return (
+        <ReadingWordSearchBoard
+          data={p.word_search}
+          value={Array.isArray(value) ? value.map((v) => String(v)) : []}
+          answerKey={
+            Array.isArray(activity.answer_key)
+              ? activity.answer_key.map((v) => String(v))
+              : []
+          }
+          interactive={interactive}
+          isReview={isReview}
+          hasKey={evaluation.hasKey}
+          onChange={onChange ? (next) => onChange(next) : undefined}
+          onQuickSaveWord={
+            onQuickSaveVocabWord
+              ? (draft) =>
+                  onQuickSaveVocabWord({
+                    word: draft.word,
+                    meaning: draft.meaning,
+                    exampleSentence: sectionTitle || bookTitle || '',
+                  })
+              : undefined
+          }
+        />
+      );
+    }
+
     const tokens = tokenizeHighlightPassage(p.text);
     const selectedSet = new Set(
       Array.isArray(value) ? value.map((v) => String(v)) : []

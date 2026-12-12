@@ -413,10 +413,22 @@ function shouldSuppressEmbeddedActivityExtraction(chunk: {
     chunk.sectionRole === 'intro' ||
     chunk.sectionRole === 'story' ||
     chunk.sectionRole === 'dossier' ||
-    chunk.sectionRole === 'grammar' ||
-    chunk.sectionRole === 'vocabulary'
+    chunk.sectionRole === 'grammar'
   ) {
     return true;
+  }
+
+  if (chunk.sectionRole === 'vocabulary') {
+    const joinedBody = chunk.lines.join('\n');
+    const hasVocabExercise =
+      /\b(?:word\s*square|word\s*search|match|complete|circle|tick|choose)\b/i.test(
+        joinedBody
+      ) ||
+      (/(?:^|\n)\s*\d{1,2}[.)]?\s+\S+/m.test(joinedBody) &&
+        /(?:^|\n)\s*[A-Ha-h][.)]?\s+\S+/m.test(joinedBody));
+    if (!hasVocabExercise) {
+      return true;
+    }
   }
 
   const cleanTitle = cleanDisplayTitle(chunk.title);
@@ -486,6 +498,12 @@ function isExplicitActivityHeading(title: string): {
   }
   if (/^(?:after[\s-]+reading(?:\s+activities)?|discussion)$/i.test(t)) {
     return { matched: true, role: 'activity', category: 'discussion' };
+  }
+  if (/^(?:focus\s+on\s+(?:vocabulary|words?)|vocabulary(?:\s+check|\s+practice)?)$/i.test(t)) {
+    return { matched: true, role: 'vocabulary', category: 'vocabulary' };
+  }
+  if (/^(?:focus\s+on\s+(?:language|grammar)|language\s+check|grammar\s+check)$/i.test(t)) {
+    return { matched: true, role: 'activity', category: 'language' };
   }
   if (/^(?:focus\s+on\b.*|dossier\b.*)$/i.test(t)) {
     return { matched: true, role: 'dossier', category: 'discussion' };
@@ -627,8 +645,13 @@ function extractEmbeddedActivities(
   bodyMd: string,
   bookTitleHint: string
 ): ParsedReadingActivityDraft[] {
+  const hasDotlessMatchingSignature =
+    /(?:^|\n)\s*\d{1,2}\s+[A-Za-z][^\n]*[\s\S]*?\n\s*[A-Ha-h]\s+[A-Za-z]/m.test(
+      bodyMd
+    );
   if (
-    !/(?:true or false|check.*sentences|complete the sentences|complete the text|match|put .* order|read & research|questions|choose a, b|decide if the sentences)/i.test(
+    !hasDotlessMatchingSignature &&
+    !/(?:true or false|check.*sentences|complete the sentences|complete the text|match|put .* order|read & research|questions|choose a, b|decide if the sentences|word\s*square|word\s*search|circle\s+the\s+.*words)/i.test(
       bodyMd
     )
   ) {

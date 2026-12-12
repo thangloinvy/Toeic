@@ -4,9 +4,20 @@ import type {
   ReadingBookRecord,
   ReadingSectionRecord,
   ReadingSubmissionRecord,
+  TextHighlightPayload,
 } from '../types/reading';
 import { detectMatchingUpgradeFromActivity } from './matchingBoardHelper';
-import type { SectionPedagogicalIntent } from './readingBulkParser';
+import {
+  buildReadingWordSearchPayload,
+  detectWordSearchUpgradeFromActivity,
+  isWordSearchActivityBlock,
+  type WordSearchWordInput,
+} from './readingWordSearchHelper';
+import {
+  parseReadingBulkInput,
+  type ParsedReadingActivityDraft,
+  type SectionPedagogicalIntent,
+} from './readingBulkParser';
 import {
   extractBookCoverCandidatesFromSections,
   normalizeCoverUrl,
@@ -46,6 +57,144 @@ export interface MatchingUpgradeCandidate {
   payload: MatchingPayload;
   reason: string;
   safety: SectionStudentSafetyInfo;
+}
+
+export interface WordSearchUpgradeCandidate {
+  section: ReadingSectionRecord;
+  activity: ReadingActivityRecord;
+  payload: TextHighlightPayload;
+  answerKey: string[];
+  reason: string;
+  safety: SectionStudentSafetyInfo;
+}
+
+export interface SectionVocabExtractionCandidate {
+  section: ReadingSectionRecord;
+  activitiesToCreate: ParsedReadingActivityDraft[];
+  reason: string;
+  safety: SectionStudentSafetyInfo;
+}
+
+export function collectMatchingWordsForSection(
+  secActs: readonly ReadingActivityRecord[]
+): WordSearchWordInput[] {
+  const words: WordSearchWordInput[] = [];
+  const seen = new Set<string>();
+  const addFromMatching = (p: MatchingPayload, keyMap?: Record<string, string> | null) => {
+    const rightById = new Map((p.right_items ?? []).map((r) => [r.id.toLowerCase(), r.text]));
+    for (const li of p.left_items ?? []) {
+      const cleanW = li.text.replace(/^\d+[.)]\s*/, '').trim();
+      if (!cleanW || seen.has(cleanW.toLowerCase())) continue;
+      seen.add(cleanW.toLowerCase());
+      const k = keyMap?.[li.id]?.toLowerCase();
+      words.push({
+        word: cleanW,
+        ...(k && rightById.get(k) ? { hint: rightById.get(k) } : {}),
+      });
+    }
+  };
+
+  for (const act of secActs) {
+    if (act.activity_type === 'matching') {
+      const keyObj =
+        act.answer_key && !Array.isArray(act.answer_key) && typeof act.answer_key === 'object'
+          ? (act.answer_key as Record<string, string>)
+          : null;
+      addFromMatching(act.payload as MatchingPayload, keyObj);
+      continue;
+    }
+    const up = detectMatchingUpgradeFromActivity(act);
+    if (up) {
+      addFromMatching(up.payload, null);
+    }
+  }
+  return words;
+}
+
+/**
+ * Phát hiện các bài Matching hoặc Word Search vẫn đang nằm thô trong `section.content_markdown`
+ * (ví dụ mục Vocabulary / Before Reading của sách Robin Hood nhập trước bản nâng cấp)
+ * mà chưa được tách thành hoạt động tương tác ở cột Phải.
+ */
+export function detectMissingVocabularyExercisesFromSectionMarkdown(
+  sec: ReadingSectionRecord,
+  secActs: readonly ReadingActivityRecord[]
+): ParsedReadingActivityDraft[] {
+  const md = String(sec.content_markdown ?? '').trim();
+  if (!md) return [];
+
+  const isVocabOrPreReading =
+    sec.category === 'vocabulary' ||
+    sec.category === 'pre_reading' ||
+    /\b(?:vocab|word\s*square|word\s*search|before\s+(?:you\s+)?read|think\s+ahead)\b/i.test(
+      `${sec.title}\n${md}`
+    );
+  if (!isVocabOrPreReading) return [];
+
+  const mdLines = md.split(/\r?\n/);
+  const hasWsInMd = isWordSearchActivityBlock(mdLines, sec.title);
+  const hasDotlessMatchInMd =
+    /(?:^|\n)\s*\d{1,2}[.)]?\s+\S+[\s\S]*\n\s*[A-Ha-h][.)]?\s+\S+/m.test(md);
+  if (!hasWsInMd && !hasDotlessMatchInMd) return [];
+
+  const existingHasMatching = secActs.some(
+    (a) => a.activity_type === 'matching' || Boolean(detectMatchingUpgradeFromActivity(a))
+  );
+  const existingHasWordSearch = secActs.some(
+    (a) =>
+      (a.activity_type === 'text_highlight' &&
+        (a.payload as TextHighlightPayload)?.variant === 'word_search') ||
+      Boolean(detectWordSearchUpgradeFromActivity(a))
+  );
+
+  if (existingHasMatching && existingHasWordSearch) return [];
+
+  try {
+    const parsed = parseReadingBulkInput(`## ${sec.title || 'Vocabulary'}\n${md}`);
+    const drafts = parsed.sections.flatMap((s) => s.activities);
+    const out: ParsedReadingActivityDraft[] = [];
+    const contextWords = [...collectMatchingWordsForSection(secActs)];
+
+    for (const d of drafts) {
+      if (d.activity_type === 'matching') {
+        const p = d.payload as MatchingPayload;
+        for (const li of p.left_items ?? []) {
+          const w = li.text.replace(/^\d+[.)]\s*/, '').trim();
+          if (w && !contextWords.some((x) => x.word.toLowerCase() === w.toLowerCase())) {
+            contextWords.push({ word: w });
+          }
+        }
+        if (!existingHasMatching) {
+          out.push(d);
+        }
+      } else if (
+        d.activity_type === 'text_highlight' &&
+        (d.payload as TextHighlightPayload)?.variant === 'word_search'
+      ) {
+        if (!existingHasWordSearch) {
+          const curWs = (d.payload as TextHighlightPayload).word_search;
+          if ((!curWs || curWs.words.length < 2) && contextWords.length >= 2) {
+            const rebuilt = buildReadingWordSearchPayload(
+              contextWords,
+              d.instruction,
+              `${sec.id}:ws`
+            );
+            out.push({
+              ...d,
+              payload: rebuilt.payload,
+              answer_key: rebuilt.answerKey,
+              warnings: [],
+            });
+          } else if (curWs && curWs.words.length >= 2) {
+            out.push(d);
+          }
+        }
+      }
+    }
+    return out;
+  } catch {
+    return [];
+  }
 }
 
 export interface ChapterPairMergeCandidate {
@@ -89,6 +238,8 @@ export interface ReadingBookHealthReport {
   metadataToDelete: MetadataDeleteCandidate[];
   bogusActivitiesToDelete: BogusActivityCandidate[];
   matchingUpgrades: MatchingUpgradeCandidate[];
+  wordSearchUpgrades: WordSearchUpgradeCandidate[];
+  sectionVocabExtractions: SectionVocabExtractionCandidate[];
   chapterPairMerges: ChapterPairMergeCandidate[];
   reorderPlan: ReorderPlan;
   storyTrims: StoryTrimCandidate[];
@@ -261,6 +412,8 @@ export function auditReadingBookHealth(params: {
   const metadataToDelete: MetadataDeleteCandidate[] = [];
   const bogusActivitiesToDelete: BogusActivityCandidate[] = [];
   const matchingUpgrades: MatchingUpgradeCandidate[] = [];
+  const wordSearchUpgrades: WordSearchUpgradeCandidate[] = [];
+  const sectionVocabExtractions: SectionVocabExtractionCandidate[] = [];
   const storyTrims: StoryTrimCandidate[] = [];
   const storyByChapterNum = new Map<number, ReadingSectionRecord>();
 
@@ -351,6 +504,7 @@ export function auditReadingBookHealth(params: {
       continue;
     }
 
+    const secMatchingWords = collectMatchingWordsForSection(secActs);
     for (const act of secActs) {
       const bogusReason = detectBogusActivityReason(
         act,
@@ -374,7 +528,40 @@ export function auditReadingBookHealth(params: {
             reason: matchProposal.reason,
             safety,
           });
+        } else {
+          const wsProposal = detectWordSearchUpgradeFromActivity(
+            act,
+            secMatchingWords
+          );
+          if (wsProposal) {
+            wordSearchUpgrades.push({
+              section: sec,
+              activity: act,
+              payload: wsProposal.payload,
+              answerKey: wsProposal.answerKey,
+              reason: wsProposal.reason,
+              safety,
+            });
+          }
         }
+      }
+    }
+
+    if (resolvedIntent !== 'read_only_reference') {
+      const missingVocabDrafts = detectMissingVocabularyExercisesFromSectionMarkdown(
+        sec,
+        secActs
+      );
+      if (missingVocabDrafts.length > 0) {
+        const labels = missingVocabDrafts.map((d) =>
+          d.activity_type === 'matching' ? 'Matching' : 'Word Search'
+        );
+        sectionVocabExtractions.push({
+          section: sec,
+          activitiesToCreate: missingVocabDrafts,
+          reason: `Phát hiện ${labels.join(' + ')} nằm trong nội dung văn bản chưa tách thành bài tương tác`,
+          safety,
+        });
       }
     }
 
@@ -591,6 +778,12 @@ export function auditReadingBookHealth(params: {
   const unlockedMatchingUpgradesCount = matchingUpgrades.filter(
     (m) => !m.safety.isRealStudentProtected
   ).length;
+  const unlockedWordSearchUpgradesCount = wordSearchUpgrades.filter(
+    (w) => !w.safety.isRealStudentProtected
+  ).length;
+  const unlockedVocabExtractionsCount = sectionVocabExtractions.filter(
+    (v) => !v.safety.isRealStudentProtected
+  ).length;
   const unlockedMergesCount = chapterPairMerges.filter(
     (p) => !p.safety.isRealStudentProtected
   ).length;
@@ -599,6 +792,8 @@ export function auditReadingBookHealth(params: {
     unlockedMetaCount +
     unlockedBogusActsCount +
     unlockedMatchingUpgradesCount +
+    unlockedWordSearchUpgradesCount +
+    unlockedVocabExtractionsCount +
     unlockedMergesCount +
     (reorderHasChanges ? 1 : 0) +
     storyTrims.length +
@@ -613,6 +808,8 @@ export function auditReadingBookHealth(params: {
     metadataToDelete,
     bogusActivitiesToDelete,
     matchingUpgrades,
+    wordSearchUpgrades,
+    sectionVocabExtractions,
     chapterPairMerges,
     reorderPlan: {
       hasChanges: reorderHasChanges,

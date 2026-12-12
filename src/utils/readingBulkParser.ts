@@ -22,6 +22,12 @@ import {
 } from './bulkInputNormalizer';
 import { tokenizeHighlightPassage } from './readingEngine';
 import { extractMatchingPairsFromLines } from './matchingBoardHelper';
+import {
+  buildReadingWordSearchPayload,
+  extractWordSearchTargetWords,
+  isWordSearchActivityBlock,
+  type WordSearchWordInput,
+} from './readingWordSearchHelper';
 
 export interface ParsedReadingActivityDraft {
   tempId: string;
@@ -89,7 +95,7 @@ const NUMBER_WORD_MAP: Record<string, number> = {
 };
 
 const ACTIVITY_START_VERB_RE =
-  /^(?:\*{0,2}(?:RESEARCH|DECODE|THINK\s+CRITICALLY|COMMUNICATE|CREATE|PROJECT|WRITING|SPEAKING|DISCUSS)\*{0,2}\b[:.\-\s]*|(?:Read|Imagine|Research|Complete|Replace|Match|Look\s+at|Think|Discuss|Communicate|Answer|Create|Write|Check|Put|Choose|Decode|Find|Tick|Circle|Underline|Listen|Work|Rank|Order|Use|Now\s+answer)\b)/i;
+  /^(?:\*{0,2}(?:RESEARCH|DECODE|THINK\s+CRITICALLY|COMMUNICATE|CREATE|PROJECT|WRITING|SPEAKING|DISCUSS|WORD\s*SQUARE|WORD\s*SEARCH|VOCABULARY|MATCHING)\*{0,2}\b[:.\-\s]*|(?:Read|Imagine|Research|Complete|Replace|Match|Look\s+at|Think|Discuss|Communicate|Answer|Create|Write|Check|Put|Choose|Decode|Find|Tick|Circle|Underline|Listen|Work|Rank|Order|Use|Now\s+answer|Now\s+circle)\b)/i;
 
 const CONTAINER_HEADING_RE =
   /^(?:activities|chapter\s+check|after\s+reading|before\s+reading|exercises|comprehension\s+check)$/i;
@@ -282,13 +288,13 @@ function splitSectionIntoActivities(
         // Heuristic: if previous non-empty line was a question item of same numbering sequence, skip unless it has bold keyword or starts at 1 or follows blank line + long instruction
         const num = Number(exMatch[1]);
         const hasKeyword =
-          /\*\*(?:RESEARCH|DECODE|THINK\s+CRITICALLY|COMMUNICATE|CREATE)\*\*/i.test(rest) ||
-          /^(?:RESEARCH|DECODE|THINK\s+CRITICALLY|COMMUNICATE|CREATE)\b/i.test(rest);
+          /\*\*(?:RESEARCH|DECODE|THINK\s+CRITICALLY|COMMUNICATE|CREATE|WORD\s*SQUARE|WORD\s*SEARCH|VOCABULARY)\*\*/i.test(rest) ||
+          /^(?:RESEARCH|DECODE|THINK\s+CRITICALLY|COMMUNICATE|CREATE|WORD\s*SQUARE|WORD\s*SEARCH|VOCABULARY)\b/i.test(rest);
         const prevLine = i > 0 ? nonEmpty[i - 1].trim() : '';
         const prevIsShortQuestion = /^\d+[.)]\s+/.test(prevLine) && prevLine.length < 130;
         const looksLikeInstruction =
           hasKeyword ||
-          /(?:sentences?|questions?|words?|order|match|underline|profile|discussion|conversation|journey|partner|exercise|below|above|following|back cover|imagine|true or false)/i.test(
+          /(?:sentences?|questions?|words?|order|match|underline|profile|discussion|conversation|journey|partner|exercise|below|above|following|back cover|imagine|true or false|word\s*square|word\s*search)/i.test(
             rest
           );
 
@@ -498,6 +504,7 @@ function parseWordBankLine(line: string): string[] | null {
 interface ActivityParseContext {
   sectionCategory: ReadingSectionCategory;
   previousDecodeMatches?: Array<{ word: string; snippet: string }>;
+  previousMatchingWords?: WordSearchWordInput[];
   sectionModelProfile?: { title: string; text: string };
 }
 
@@ -508,6 +515,7 @@ function parseSingleActivityBlock(
 ): {
   draft: ParsedReadingActivityDraft;
   decodeMatches?: Array<{ word: string; snippet: string }>;
+  matchingWords?: WordSearchWordInput[];
   extractedModelProfile?: { title: string; text: string };
 } {
   const { bodyLines, answerLines } = extractExplicitAnswerBlock(block.bodyLines);
@@ -629,6 +637,60 @@ function parseSingleActivityBlock(
         rawBlock: block.rawBlock,
       },
       decodeMatches,
+    };
+  }
+
+  // --------------------------------------------------------------------------
+  // RULE 2b: Word Search / Word Square (lưu dưới text_highlight variant='word_search')
+  // --------------------------------------------------------------------------
+  if (isWordSearchActivityBlock(nonEmptyLines, block.instruction)) {
+    const targetWords = extractWordSearchTargetWords(
+      nonEmptyLines,
+      block.instruction,
+      ctx.previousMatchingWords ?? []
+    );
+
+    if (targetWords.length >= 2) {
+      const built = buildReadingWordSearchPayload(
+        targetWords,
+        block.instruction,
+        `${block.title}:${sortOrder}`
+      );
+      return {
+        draft: {
+          tempId: nextTempId('act'),
+          sort_order: sortOrder,
+          title: block.title,
+          instruction: block.instruction,
+          activity_type: 'text_highlight',
+          grading_mode: 'auto',
+          payload: built.payload,
+          answer_key: built.answerKey,
+          confidence: 0.96,
+          warnings,
+          rawBlock: block.rawBlock,
+        },
+      };
+    }
+
+    warnings.push(
+      'Nhận diện khung Word Square nhưng chưa tìm thấy danh sách từ cần tìm — Giáo viên vui lòng nhập danh sách từ ở nút Sửa nội dung bài tập.'
+    );
+    const emptyBuilt = buildReadingWordSearchPayload([], block.instruction);
+    return {
+      draft: {
+        tempId: nextTempId('act'),
+        sort_order: sortOrder,
+        title: block.title,
+        instruction: block.instruction,
+        activity_type: 'text_highlight',
+        grading_mode: 'auto',
+        payload: emptyBuilt.payload,
+        answer_key: null,
+        confidence: 0.85,
+        warnings,
+        rawBlock: block.rawBlock,
+      },
     };
   }
 
@@ -842,6 +904,15 @@ function parseSingleActivityBlock(
       left_items: leftItems,
       right_items: rightItems,
     };
+    const rightById = new Map(rightItems.map((r) => [r.id.toLowerCase(), r.text]));
+    const matchingWords: WordSearchWordInput[] = leftItems
+      .map((l) => {
+        const cleanW = l.text.replace(/^\d+[.)]\s*/, '').trim();
+        const k = keyMap[l.id]?.toLowerCase();
+        const hint = k ? rightById.get(k) : undefined;
+        return { word: cleanW, ...(hint ? { hint } : {}) };
+      })
+      .filter((w) => w.word.length >= 2);
     return {
       draft: {
         tempId: nextTempId('act'),
@@ -856,6 +927,7 @@ function parseSingleActivityBlock(
         warnings,
         rawBlock: block.rawBlock,
       },
+      matchingWords,
     };
   }
 
@@ -1416,6 +1488,9 @@ export function parseReadingBulkInput(
       const res = parseSingleActivityBlock(rawBlocks[bIdx], activities.length + 1, ctx);
       if (res.decodeMatches && res.decodeMatches.length > 0) {
         ctx.previousDecodeMatches = res.decodeMatches;
+      }
+      if (res.matchingWords && res.matchingWords.length > 0) {
+        ctx.previousMatchingWords = res.matchingWords;
       }
       if (res.extractedModelProfile) {
         ctx.sectionModelProfile = res.extractedModelProfile;

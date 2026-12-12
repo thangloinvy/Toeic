@@ -164,11 +164,13 @@ export function classifySectionPedagogicalIntent(
     !/\b(?:exercises?|activities|practice)\b/i.test(low) &&
     sec.activities.length === 0
   ) {
-    // Glossary with only definitions (no numbered exercise rubrics) is read-only
+    // Glossary with only definitions (no numbered exercise rubrics or Word Square) is read-only
     const hasInteractivePrompt =
-      /(?:^|\n)\s*(?:\*\*|#{1,4}\s*)?(?:1[.)]?\s+[A-Z]|Complete|Choose|Match|Circle|Tick)/m.test(
+      /(?:^|\n)\s*(?:\*\*|#{1,4}\s*)?(?:\d{1,2}[.)]?\s+[A-Za-z]|Complete|Choose|Match|Circle|Tick|WORD\s*SQUARE|WORD\s*SEARCH)/im.test(
         body
-      );
+      ) ||
+      (/(?:^|\n)\s*\d{1,2}\s+[A-Za-z]/m.test(body) &&
+        /(?:^|\n)\s*[A-Ha-h]\s+[A-Za-z]/m.test(body));
     if (!hasInteractivePrompt) {
       return 'read_only_reference';
     }

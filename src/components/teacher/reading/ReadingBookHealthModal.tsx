@@ -97,6 +97,12 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
   const [selectedMatchingUpgradeIds, setSelectedMatchingUpgradeIds] = useState<
     Set<string>
   >(() => new Set());
+  const [selectedWordSearchUpgradeIds, setSelectedWordSearchUpgradeIds] = useState<
+    Set<string>
+  >(() => new Set());
+  const [selectedVocabExtractSecIds, setSelectedVocabExtractSecIds] = useState<
+    Set<string>
+  >(() => new Set());
   const [selectedMergeSecIds, setSelectedMergeSecIds] = useState<Set<string>>(
     () => new Set()
   );
@@ -137,6 +143,20 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
         report.matchingUpgrades
           .filter((m) => !m.safety.isRealStudentProtected)
           .map((m) => m.activity.id)
+      )
+    );
+    setSelectedWordSearchUpgradeIds(
+      new Set(
+        report.wordSearchUpgrades
+          .filter((w) => !w.safety.isRealStudentProtected)
+          .map((w) => w.activity.id)
+      )
+    );
+    setSelectedVocabExtractSecIds(
+      new Set(
+        report.sectionVocabExtractions
+          .filter((v) => !v.safety.isRealStudentProtected)
+          .map((v) => v.section.id)
       )
     );
     setSelectedMergeSecIds(
@@ -206,6 +226,8 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
     selectedDeleteMetaIds.size +
     selectedDeleteBogusActIds.size +
     selectedMatchingUpgradeIds.size +
+    selectedWordSearchUpgradeIds.size +
+    selectedVocabExtractSecIds.size +
     selectedMergeSecIds.size +
     (applyReorder && report.reorderPlan.hasChanges ? 1 : 0) +
     selectedTrimSecIds.size +
@@ -267,6 +289,61 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
             payload: item.payload,
           });
           completedOps += 1;
+        }
+      }
+
+      // 2c. Upgrade legacy misclassified Word Square activities into interactive Word Search grids
+      const wsTargets = report.wordSearchUpgrades.filter(
+        (w) =>
+          selectedWordSearchUpgradeIds.has(w.activity.id) &&
+          !w.safety.isRealStudentProtected &&
+          !deletedSectionIds.has(w.section.id)
+      );
+      if (wsTargets.length > 0) {
+        setApplyStepLabel(
+          `Đang nâng cấp ${wsTargets.length} bài tập sang Ô chữ Word Search...`
+        );
+        for (const item of wsTargets) {
+          await dataService.upsertReadingActivity({
+            ...item.activity,
+            activity_type: 'text_highlight',
+            grading_mode: 'auto',
+            payload: item.payload,
+            answer_key: item.answerKey,
+          });
+          completedOps += 1;
+        }
+      }
+
+      // 2d. Extract Matching & Word Search hidden inside Vocabulary / Before Reading markdown
+      const vocabExtractTargets = report.sectionVocabExtractions.filter(
+        (v) =>
+          selectedVocabExtractSecIds.has(v.section.id) &&
+          !v.safety.isRealStudentProtected &&
+          !deletedSectionIds.has(v.section.id)
+      );
+      if (vocabExtractTargets.length > 0) {
+        setApplyStepLabel(
+          `Đang trích xuất bài tập Matching / Word Search cho ${vocabExtractTargets.length} mục...`
+        );
+        for (const item of vocabExtractTargets) {
+          const existingCount = activities.filter(
+            (a) => a.section_id === item.section.id
+          ).length;
+          for (let idx = 0; idx < item.activitiesToCreate.length; idx++) {
+            const draft = item.activitiesToCreate[idx];
+            await dataService.upsertReadingActivity({
+              section_id: item.section.id,
+              sort_order: existingCount + idx + 1,
+              title: draft.title,
+              instruction: draft.instruction,
+              activity_type: draft.activity_type,
+              grading_mode: draft.grading_mode,
+              payload: draft.payload,
+              answer_key: draft.answer_key,
+            });
+            completedOps += 1;
+          }
         }
       }
 
@@ -477,6 +554,8 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
     report.metadataToDelete.length > 0 ||
     report.bogusActivitiesToDelete.length > 0 ||
     report.matchingUpgrades.length > 0 ||
+    report.wordSearchUpgrades.length > 0 ||
+    report.sectionVocabExtractions.length > 0 ||
     report.chapterPairMerges.length > 0 ||
     report.reorderPlan.hasChanges ||
     report.storyTrims.length > 0 ||
@@ -810,6 +889,141 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
                         ) : (
                           <span className="text-[11px] font-bold text-emerald-700 shrink-0">
                             Nâng cấp Matching
+                          </span>
+                        )}
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : null}
+
+            {/* 2c. Upgrade misclassified Word Square activities into interactive Word Search grids */}
+            {report.wordSearchUpgrades.length > 0 ? (
+              <div className="rounded-xl border border-emerald-200 bg-white overflow-hidden">
+                <div className="px-3.5 py-2 bg-emerald-50/70 border-b border-emerald-200 flex items-center justify-between text-xs font-extrabold text-emerald-950">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Sparkles className="w-4 h-4 text-emerald-600" />
+                    <span>
+                      Nâng cấp bài Word Square sang Ô chữ Word Search tương tác (
+                      {report.wordSearchUpgrades.length})
+                    </span>
+                  </span>
+                </div>
+                <div className="divide-y divide-slate-100">
+                  {report.wordSearchUpgrades.map((item) => {
+                    const locked = item.safety.isRealStudentProtected;
+                    const checked =
+                      !locked && selectedWordSearchUpgradeIds.has(item.activity.id);
+                    return (
+                      <label
+                        key={item.activity.id}
+                        className={`px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs ${
+                          locked
+                            ? 'bg-slate-50 opacity-75 cursor-not-allowed'
+                            : 'hover:bg-slate-50 cursor-pointer'
+                        }`}
+                      >
+                        <div className="flex items-start gap-2.5 min-w-0">
+                          <input
+                            type="checkbox"
+                            disabled={locked}
+                            checked={checked}
+                            onChange={() =>
+                              toggleSetItem(
+                                setSelectedWordSearchUpgradeIds,
+                                item.activity.id
+                              )
+                            }
+                            className="mt-0.5 rounded border-slate-300 text-emerald-600"
+                          />
+                          <div className="min-w-0">
+                            <div className="font-bold text-slate-900">
+                              [{item.section.title}] →{' '}
+                              {item.activity.title || item.activity.instruction}
+                            </div>
+                            <div className="text-[11px] text-slate-500">
+                              {item.reason}
+                            </div>
+                          </div>
+                        </div>
+                        {locked ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-[10px] font-bold text-amber-900 shrink-0">
+                            <Lock className="w-3 h-3" />
+                            <span>
+                              Bảo toàn bài của {item.safety.realStudentNames.join(', ')}
+                            </span>
+                          </span>
+                        ) : (
+                          <span className="text-[11px] font-bold text-emerald-700 shrink-0">
+                            Nâng cấp Word Search
+                          </span>
+                        )}
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : null}
+
+            {/* 2d. Extract Matching & Word Search lying inside Vocabulary / Before Reading markdown */}
+            {report.sectionVocabExtractions.length > 0 ? (
+              <div className="rounded-xl border border-indigo-200 bg-white overflow-hidden">
+                <div className="px-3.5 py-2 bg-indigo-50/70 border-b border-indigo-200 flex items-center justify-between text-xs font-extrabold text-indigo-950">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Sparkles className="w-4 h-4 text-indigo-600" />
+                    <span>
+                      Tách bài Matching / Word Search nằm trong văn bản (
+                      {report.sectionVocabExtractions.length})
+                    </span>
+                  </span>
+                </div>
+                <div className="divide-y divide-slate-100">
+                  {report.sectionVocabExtractions.map((item) => {
+                    const locked = item.safety.isRealStudentProtected;
+                    const checked =
+                      !locked && selectedVocabExtractSecIds.has(item.section.id);
+                    return (
+                      <label
+                        key={item.section.id}
+                        className={`px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs ${
+                          locked
+                            ? 'bg-slate-50 opacity-75 cursor-not-allowed'
+                            : 'hover:bg-slate-50 cursor-pointer'
+                        }`}
+                      >
+                        <div className="flex items-start gap-2.5 min-w-0">
+                          <input
+                            type="checkbox"
+                            disabled={locked}
+                            checked={checked}
+                            onChange={() =>
+                              toggleSetItem(
+                                setSelectedVocabExtractSecIds,
+                                item.section.id
+                              )
+                            }
+                            className="mt-0.5 rounded border-slate-300 text-indigo-600"
+                          />
+                          <div className="min-w-0">
+                            <div className="font-bold text-slate-900">
+                              [{item.section.title}]
+                            </div>
+                            <div className="text-[11px] text-slate-500">
+                              {item.reason} ({item.activitiesToCreate.length} hoạt động)
+                            </div>
+                          </div>
+                        </div>
+                        {locked ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-[10px] font-bold text-amber-900 shrink-0">
+                            <Lock className="w-3 h-3" />
+                            <span>
+                              Bảo toàn bài của {item.safety.realStudentNames.join(', ')}
+                            </span>
+                          </span>
+                        ) : (
+                          <span className="text-[11px] font-bold text-indigo-700 shrink-0">
+                            Tách bài tập ngay
                           </span>
                         )}
                       </label>

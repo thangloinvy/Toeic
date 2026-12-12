@@ -15,6 +15,11 @@ import { compressReadingIllustrationToWebp } from '../../../utils/readingMinerUI
 import { insertSectionMarkdownImage } from '../../../utils/readingSectionImageEditor';
 import { detectMatchingUpgradeFromActivity } from '../../../utils/matchingBoardHelper';
 import {
+  buildReadingWordSearchPayload,
+  extractWordSearchTargetWords,
+  isWordSearchActivityBlock,
+} from '../../../utils/readingWordSearchHelper';
+import {
   FillWordBankPayload,
   FillWordBankVariant,
   InlineChoicePayload,
@@ -199,6 +204,7 @@ export const ReadingActivityEditorModal: React.FC<
   const [showRawJson, setShowRawJson] = useState(false);
   const [rawJsonText, setRawJsonText] = useState('');
   const [saving, setSaving] = useState(false);
+  const [wordSearchWordsDraft, setWordSearchWordsDraft] = useState('');
 
   useEffect(() => {
     if (!open) return;
@@ -216,6 +222,16 @@ export const ReadingActivityEditorModal: React.FC<
       setTeacherReference(activity.teacher_reference ?? '');
       setAllowStudentReference(Boolean(activity.allow_student_reference));
       setRawJsonText(JSON.stringify(activity.payload, null, 2));
+      const thP = activity.payload as TextHighlightPayload;
+      if (activity.activity_type === 'text_highlight' && thP?.word_search?.words) {
+        setWordSearchWordsDraft(
+          thP.word_search.words
+            .map((w) => (w.hint ? `${w.word} | ${w.hint}` : w.word))
+            .join('\n')
+        );
+      } else {
+        setWordSearchWordsDraft('');
+      }
     } else {
       const def = createDefaultPayloadForType('short_answer');
       setTitle('');
@@ -229,6 +245,7 @@ export const ReadingActivityEditorModal: React.FC<
       setTeacherReference('');
       setAllowStudentReference(false);
       setRawJsonText(JSON.stringify(def.payload, null, 2));
+      setWordSearchWordsDraft('');
     }
     setShowRawJson(false);
     setSaving(false);
@@ -255,6 +272,21 @@ export const ReadingActivityEditorModal: React.FC<
       if (detected) {
         nextPayload = detected.payload;
         nextKey = null;
+      }
+    } else if (nextType === 'text_highlight' && activityType === 'short_answer') {
+      const sa = payload as ShortAnswerPayload;
+      const lines = [
+        ...(sa?.reading_box?.text ? sa.reading_box.text.split(/\r?\n/) : []),
+        ...((sa?.questions ?? []).flatMap((q) => (q.prompt ? q.prompt.split(/\r?\n/) : []))),
+      ];
+      if (isWordSearchActivityBlock(lines, instruction)) {
+        const wsWords = extractWordSearchTargetWords(lines, instruction);
+        const built = buildReadingWordSearchPayload(wsWords, instruction, activity?.id);
+        nextPayload = built.payload;
+        nextKey = built.answerKey;
+        setWordSearchWordsDraft(
+          wsWords.map((w) => (w.hint ? `${w.word} | ${w.hint}` : w.word)).join('\n')
+        );
       }
     }
 
@@ -1461,32 +1493,125 @@ export const ReadingActivityEditorModal: React.FC<
 
     if (activityType === 'text_highlight') {
       const p = (payload as TextHighlightPayload) ?? { text: '' };
+      const isWs = p.variant === 'word_search';
+
+      const rebuildWordSearchFromDraft = (rawDraft: string, seedNonce = '') => {
+        const lines = rawDraft
+          .split(/\r?\n|,/)
+          .map((l) => l.trim())
+          .filter(Boolean);
+        const inputs = lines.map((line) => {
+          const [wPart, ...hintParts] = line.split('|');
+          const word = (wPart ?? '').trim();
+          const hint = hintParts.join('|').trim();
+          return { word, ...(hint ? { hint } : {}) };
+        });
+        const built = buildReadingWordSearchPayload(
+          inputs,
+          instruction || 'Find the hidden vocabulary words in the word square.',
+          seedNonce || `${Date.now()}`
+        );
+        updatePayload(built.payload);
+        setAnswerKey(built.answerKey);
+        setGradingMode('auto');
+      };
+
       return (
-        <div className="space-y-2.5">
-          <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">
-              Đoạn văn DECODE *
-            </label>
-            <textarea
-              rows={7}
-              value={p.text ?? ''}
-              onChange={(e) => updatePayload({ ...p, text: e.target.value })}
-              className="w-full min-h-[160px] resize-y px-3 py-2 text-xs sm:text-sm leading-relaxed border border-slate-200 rounded-lg"
-            />
+        <div className="space-y-3">
+          <div className="inline-flex bg-slate-100 p-0.5 rounded-xl border border-slate-200 text-xs">
+            <button
+              type="button"
+              onClick={() => updatePayload({ ...p, variant: 'decode' })}
+              className={`px-3 py-1 rounded-lg font-bold transition-all ${
+                !isWs
+                  ? 'bg-white text-indigo-700 shadow-2xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Gạch chân từ trong đoạn (DECODE)
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (p.word_search) {
+                  updatePayload({ ...p, variant: 'word_search' });
+                } else {
+                  const defaultText = wordSearchWordsDraft.trim() || 'outlaw\ngreedy\nearl\nmerchants\nstaff\nstream\ncave';
+                  setWordSearchWordsDraft(defaultText);
+                  rebuildWordSearchFromDraft(defaultText);
+                }
+              }}
+              className={`px-3 py-1 rounded-lg font-bold transition-all ${
+                isWs
+                  ? 'bg-white text-emerald-700 shadow-2xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Ô chữ Truy tìm từ (Word Search)
+            </button>
           </div>
-          <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">
-              Gợi ý mục tiêu (target_hint)
-            </label>
-            <input
-              type="text"
-              value={p.target_hint ?? ''}
-              onChange={(e) =>
-                updatePayload({ ...p, target_hint: e.target.value || undefined })
-              }
-              className="w-full px-3 py-1.5 text-xs sm:text-sm border border-slate-200 rounded-lg"
-            />
-          </div>
+
+          {isWs ? (
+            <div className="space-y-2.5 p-3 rounded-xl bg-emerald-50/40 border border-emerald-200">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="text-xs font-bold text-slate-800">
+                  Danh sách từ cần tìm (mỗi dòng 1 từ, có thể thêm `| nghĩa gợi ý`):
+                </label>
+                <button
+                  type="button"
+                  onClick={() =>
+                    rebuildWordSearchFromDraft(wordSearchWordsDraft, `${Math.random()}`)
+                  }
+                  className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
+                >
+                  Tạo / Xáo bảng Word Search
+                </button>
+              </div>
+              <textarea
+                rows={5}
+                value={wordSearchWordsDraft}
+                onChange={(e) => setWordSearchWordsDraft(e.target.value)}
+                placeholder={'outlaw | criminal\ngreedy\nearl\nmerchants\nstaff\nstream\ncave'}
+                className="w-full px-3 py-2 text-xs sm:text-sm font-mono bg-white border border-emerald-200 rounded-lg"
+              />
+              {p.word_search?.grid?.length ? (
+                <div className="text-[11px] text-emerald-900 bg-white border border-emerald-200 rounded-lg px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+                  <span>
+                    ✓ Đã tạo lưới <b>{p.word_search.size}×{p.word_search.size}</b> chứa{' '}
+                    <b>{p.word_search.words.length}</b> từ:{' '}
+                    {p.word_search.words.map((w) => w.word).join(', ')}
+                  </span>
+                </div>
+              ) : null}
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Đoạn văn DECODE *
+                </label>
+                <textarea
+                  rows={7}
+                  value={p.text ?? ''}
+                  onChange={(e) => updatePayload({ ...p, text: e.target.value })}
+                  className="w-full min-h-[160px] resize-y px-3 py-2 text-xs sm:text-sm leading-relaxed border border-slate-200 rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Gợi ý mục tiêu (target_hint)
+                </label>
+                <input
+                  type="text"
+                  value={p.target_hint ?? ''}
+                  onChange={(e) =>
+                    updatePayload({ ...p, target_hint: e.target.value || undefined })
+                  }
+                  className="w-full px-3 py-1.5 text-xs sm:text-sm border border-slate-200 rounded-lg"
+                />
+              </div>
+            </div>
+          )}
         </div>
       );
     }

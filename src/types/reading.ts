@@ -45,7 +45,7 @@ export const READING_ACTIVITY_TYPE_LABELS: Record<ReadingActivityType, string> =
   ordering: 'Sắp xếp thứ tự (Ordering)',
   matching: 'Nối cặp (Matching)',
   inline_choice: 'Chọn 1 trong 2 từ trong câu (Inline Choice)',
-  text_highlight: 'Bấm gạch chân từ trong đoạn (DECODE)',
+  text_highlight: 'Bấm gạch chân / Truy tìm từ (Word Search)',
   short_answer: 'Trả lời câu hỏi mở / Thảo luận',
   writing_project: 'Đọc mẫu & Viết dự án (Writing Project)',
 };
@@ -147,9 +147,24 @@ export interface InlineChoicePayload {
   }>;
 }
 
+export interface ReadingWordSearchPlacedWord {
+  word: string;
+  normalized: string;
+  hint?: string;
+  cells: Array<{ r: number; c: number }>;
+}
+
+export interface ReadingWordSearchData {
+  size: number;
+  grid: string[][];
+  words: ReadingWordSearchPlacedWord[];
+}
+
 export interface TextHighlightPayload {
   text: string;
   target_hint?: string;
+  variant?: 'decode' | 'word_search';
+  word_search?: ReadingWordSearchData;
 }
 
 export interface ShortAnswerPayload {
