@@ -96,8 +96,10 @@ import { compressReadingIllustrationToWebp, countMarkdownWords } from '../../uti
 import {
   extractSectionMarkdownImages,
   insertSectionMarkdownImage,
+  listSectionMarkdownInsertAnchors,
   removeSectionMarkdownImage,
   replaceSectionMarkdownImage,
+  type InsertSectionImagePosition,
 } from '../../utils/readingSectionImageEditor';
 import { isCharacterOrIntroSection } from '../../utils/readingStoryParser';
 import { ReadingChapterStoryPanel } from '../reading/ReadingChapterStoryPanel';
@@ -313,10 +315,13 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
   const [imgDraftMap, setImgDraftMap] = useState<Record<number, { url: string; alt: string }>>({});
   const [newChapImgUrl, setNewChapImgUrl] = useState('');
   const [newChapImgAlt, setNewChapImgAlt] = useState('');
-  const [newChapImgPos, setNewChapImgPos] = useState<'top' | 'bottom'>('bottom');
+  const [newChapImgPos, setNewChapImgPos] = useState<string>('bottom');
   const replacingImgIdxRef = useRef<number | null>(null);
   const chapterImgFileInputRef = useRef<HTMLInputElement | null>(null);
   const newChapImgFileInputRef = useRef<HTMLInputElement | null>(null);
+  const mdInlineImgInputRef = useRef<HTMLInputElement | null>(null);
+  const storyMdTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const storyMdCursorRef = useRef<{ start: number; end: number }>({ start: 0, end: 0 });
 
   const [sectionModalOpen, setSectionModalOpen] = useState(false);
   const [editingSectionTarget, setEditingSectionTarget] = useState<ReadingSectionRecord | null>(null);
@@ -606,7 +611,26 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
     }
   };
 
-  const handleUploadChapterImageFile = async (file: File, targetIndex: number | null) => {
+  const resolveSelectedInsertPosition = (
+    overrideKey?: string
+  ): InsertSectionImagePosition => {
+    const key = overrideKey ?? newChapImgPos;
+    if (key === 'top') return 'top';
+    if (key === 'cursor') {
+      return { cursorOffset: storyMdCursorRef.current.start };
+    }
+    const afterMatch = key.match(/^after-(\d+)$/);
+    if (afterMatch) {
+      return { afterBlockIndex: Number(afterMatch[1]) };
+    }
+    return 'bottom';
+  };
+
+  const handleUploadChapterImageFile = async (
+    file: File,
+    targetIndex: number | null,
+    overridePosKey?: string
+  ) => {
     if (!activeEditorSection) return;
     if (!file.type.startsWith('image/')) {
       onNotify('Vui lòng chọn tệp hình ảnh (PNG, JPG, WebP...).', 'error');
@@ -627,10 +651,13 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
         compressed.blob,
         compressed.dataUrl
       );
-      const currentMd = activeEditorSection.content_markdown ?? '';
+      const currentMd = editingStoryMdOpen
+        ? storyMdDraft
+        : activeEditorSection.content_markdown ?? '';
       if (targetIndex !== null) {
         const draftAlt = imgDraftMap[targetIndex]?.alt;
         const nextMd = replaceSectionMarkdownImage(currentMd, targetIndex, uploadedUrl, draftAlt);
+        setStoryMdDraft(nextMd);
         await persistSectionMarkdown(
           activeEditorSection,
           nextMd,
@@ -638,13 +665,15 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
         );
       } else {
         const altToUse = newChapImgAlt.trim() || activeEditorSection.title;
-        const nextMd = insertSectionMarkdownImage(currentMd, uploadedUrl, altToUse, newChapImgPos);
+        const pos = resolveSelectedInsertPosition(overridePosKey);
+        const nextMd = insertSectionMarkdownImage(currentMd, uploadedUrl, altToUse, pos);
         setNewChapImgUrl('');
         setNewChapImgAlt('');
+        setStoryMdDraft(nextMd);
         await persistSectionMarkdown(
           activeEditorSection,
           nextMd,
-          `Đã chèn ảnh mới (.webp ${compressed.width}px) vào chương!`
+          `Đã chèn ảnh mới (.webp ${compressed.width}px) vào vị trí đã chọn!`
         );
       }
     } catch (err) {
@@ -702,7 +731,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
     }
   };
 
-  const handleInsertImageByUrl = async () => {
+  const handleInsertImageByUrl = async (overridePosKey?: string) => {
     if (!activeEditorSection) return;
     if (!newChapImgUrl.trim()) {
       onNotify('Vui lòng dán URL ảnh trước khi chèn.', 'error');
@@ -710,18 +739,22 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
     }
     setImgActionBusyKey('insert-new');
     try {
+      const baseMd = editingStoryMdOpen
+        ? storyMdDraft
+        : activeEditorSection.content_markdown ?? '';
       const nextMd = insertSectionMarkdownImage(
-        activeEditorSection.content_markdown ?? '',
+        baseMd,
         newChapImgUrl.trim(),
         newChapImgAlt.trim() || activeEditorSection.title,
-        newChapImgPos
+        resolveSelectedInsertPosition(overridePosKey)
       );
       setNewChapImgUrl('');
       setNewChapImgAlt('');
+      setStoryMdDraft(nextMd);
       await persistSectionMarkdown(
         activeEditorSection,
         nextMd,
-        'Đã chèn ảnh mới vào chương!'
+        'Đã chèn ảnh mới vào đúng vị trí trong chương!'
       );
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Không thể chèn ảnh.', 'error');
@@ -2160,6 +2193,19 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                                   }
                                 }}
                               />
+                              <input
+                                ref={mdInlineImgInputRef}
+                                type="file"
+                                accept="image/*"
+                                className="hidden"
+                                onChange={(e) => {
+                                  const f = e.target.files?.[0];
+                                  e.target.value = '';
+                                  if (f) {
+                                    void handleUploadChapterImageFile(f, null, 'cursor');
+                                  }
+                                }}
+                              />
 
                               <div className="mt-3 pt-3 border-t border-slate-200 space-y-3">
                                 {/* Embedded chapter images */}
@@ -2300,15 +2346,28 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                                     />
                                     <select
                                       value={newChapImgPos}
-                                      onChange={(e) =>
-                                        setNewChapImgPos(
-                                          e.target.value === 'top' ? 'top' : 'bottom'
-                                        )
-                                      }
-                                      className="px-2 py-1.5 text-[11px] font-semibold border border-slate-200 rounded-lg bg-slate-50"
+                                      onChange={(e) => setNewChapImgPos(e.target.value)}
+                                      className="max-w-[260px] px-2 py-1.5 text-[11px] font-semibold border border-slate-200 rounded-lg bg-slate-50"
+                                      title="Chọn vị trí chèn ảnh (đầu, giữa các đoạn văn, hoặc cuối chương)"
                                     >
                                       <option value="bottom">Chèn cuối chương</option>
                                       <option value="top">Chèn đầu chương</option>
+                                      {editingStoryMdOpen ? (
+                                        <option value="cursor">
+                                          📍 Chèn tại vị trí con trỏ Markdown
+                                        </option>
+                                      ) : null}
+                                      {listSectionMarkdownInsertAnchors(
+                                        editingStoryMdOpen ? storyMdDraft : currentMd
+                                      ).map((anchor) => (
+                                        <option
+                                          key={anchor.blockIndex}
+                                          value={`after-${anchor.blockIndex}`}
+                                        >
+                                          ↳ Sau đoạn {anchor.blockIndex + 1}: &ldquo;
+                                          {anchor.preview}&rdquo;
+                                        </option>
+                                      ))}
                                     </select>
                                     <button
                                       type="button"
@@ -2357,12 +2416,90 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
 
                                   {editingStoryMdOpen ? (
                                     <div className="space-y-2">
+                                      <div className="flex flex-wrap items-center justify-between gap-2 bg-indigo-50/70 border border-indigo-200 rounded-xl px-3 py-1.5">
+                                        <span className="text-[11px] font-semibold text-indigo-950">
+                                          Đặt con trỏ vào giữa 2 đoạn văn (hoặc Ctrl+V / Cmd+V ảnh trực tiếp) để chèn ảnh xen giữa chữ:
+                                        </span>
+                                        <div className="flex flex-wrap items-center gap-1.5">
+                                          <button
+                                            type="button"
+                                            disabled={Boolean(imgActionBusyKey)}
+                                            onClick={() => mdInlineImgInputRef.current?.click()}
+                                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold disabled:opacity-50"
+                                          >
+                                            <Upload className="w-3 h-3" />
+                                            <span>
+                                              {imgActionBusyKey === 'insert-new'
+                                                ? 'Đang chèn ảnh...'
+                                                : 'Chèn ảnh từ máy tại con trỏ'}
+                                            </span>
+                                          </button>
+                                          {newChapImgUrl.trim() ? (
+                                            <button
+                                              type="button"
+                                              disabled={Boolean(imgActionBusyKey)}
+                                              onClick={() =>
+                                                void handleInsertImageByUrl('cursor')
+                                              }
+                                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold disabled:opacity-50"
+                                            >
+                                              <Plus className="w-3 h-3" />
+                                              <span>Chèn URL trên tại con trỏ</span>
+                                            </button>
+                                          ) : null}
+                                        </div>
+                                      </div>
                                       <textarea
-                                        rows={10}
+                                        ref={storyMdTextareaRef}
+                                        rows={12}
                                         value={storyMdDraft}
-                                        onChange={(e) => setStoryMdDraft(e.target.value)}
+                                        onChange={(e) => {
+                                          storyMdCursorRef.current = {
+                                            start: e.target.selectionStart ?? e.target.value.length,
+                                            end: e.target.selectionEnd ?? e.target.value.length,
+                                          };
+                                          setStoryMdDraft(e.target.value);
+                                        }}
+                                        onSelect={(e) => {
+                                          storyMdCursorRef.current = {
+                                            start: e.currentTarget.selectionStart ?? 0,
+                                            end: e.currentTarget.selectionEnd ?? 0,
+                                          };
+                                        }}
+                                        onKeyUp={(e) => {
+                                          storyMdCursorRef.current = {
+                                            start: e.currentTarget.selectionStart ?? 0,
+                                            end: e.currentTarget.selectionEnd ?? 0,
+                                          };
+                                        }}
+                                        onClick={(e) => {
+                                          storyMdCursorRef.current = {
+                                            start: e.currentTarget.selectionStart ?? 0,
+                                            end: e.currentTarget.selectionEnd ?? 0,
+                                          };
+                                        }}
+                                        onPaste={(e) => {
+                                          const items = e.clipboardData?.files;
+                                          const imgFile = items
+                                            ? Array.from(items).find((f) =>
+                                                f.type.startsWith('image/')
+                                              )
+                                            : undefined;
+                                          if (imgFile) {
+                                            e.preventDefault();
+                                            storyMdCursorRef.current = {
+                                              start: e.currentTarget.selectionStart ?? 0,
+                                              end: e.currentTarget.selectionEnd ?? 0,
+                                            };
+                                            void handleUploadChapterImageFile(
+                                              imgFile,
+                                              null,
+                                              'cursor'
+                                            );
+                                          }
+                                        }}
                                         placeholder="Nhập hoặc dán nội dung Markdown của chương..."
-                                        className="w-full font-mono text-[12px] leading-relaxed p-3 rounded-xl border border-indigo-300 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                                        className="w-full min-h-[240px] resize-y font-mono text-[12px] leading-relaxed p-3 rounded-xl border border-indigo-300 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
                                       />
                                       <div className="flex flex-wrap items-center justify-between gap-2">
                                         <span className="text-[11px] text-slate-500">

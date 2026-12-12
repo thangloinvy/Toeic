@@ -114,20 +114,108 @@ export function removeSectionMarkdownImage(
   return combined.replace(/\n{3,}/g, '\n\n').trim();
 }
 
+export interface InsertSectionImageAnchor {
+  blockIndex: number;
+  preview: string;
+  endOffset: number;
+}
+
+export type InsertSectionImagePosition =
+  | 'top'
+  | 'bottom'
+  | { afterBlockIndex: number }
+  | { cursorOffset: number };
+
 /**
- * Chèn thêm 1 ảnh mới vào đầu hoặc cuối văn bản Markdown của chương.
+ * Liệt kê từng khối văn bản / đoạn (ngăn bởi dòng trống) trong Markdown để giáo viên
+ * chọn chèn ảnh ngay sau bất kỳ đoạn nào ở giữa bài đọc.
+ */
+export function listSectionMarkdownInsertAnchors(
+  markdown: string
+): InsertSectionImageAnchor[] {
+  const source = String(markdown ?? '').replace(/\r\n/g, '\n');
+  if (!source.trim()) return [];
+
+  const anchors: InsertSectionImageAnchor[] = [];
+  const sepRe = /\n[ \t]*\n+/g;
+  let lastStart = 0;
+  let match: RegExpExecArray | null;
+
+  const pushSegment = (start: number, end: number) => {
+    const chunk = source.slice(start, end);
+    const trimmed = chunk.trim();
+    if (!trimmed) return;
+    const isOnlyImage = /^!\[[^\]]*\]\([^)]+\)$|^<img\b[^>]*>$/i.test(trimmed);
+    const cleanPreview = (
+      isOnlyImage
+        ? `[Ảnh: ${trimmed.match(/!\[([^\]]*)\]/)?.[1] || 'Minh họa'}]`
+        : trimmed
+            .replace(/^#{1,4}\s+/, '')
+            .replace(/\*\*|__/g, '')
+            .replace(/<[^>]+>/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim()
+    ).slice(0, 48);
+    anchors.push({
+      blockIndex: anchors.length,
+      preview: cleanPreview || `Đoạn ${anchors.length + 1}`,
+      endOffset: end,
+    });
+  };
+
+  while ((match = sepRe.exec(source)) !== null) {
+    pushSegment(lastStart, match.index);
+    lastStart = match.index + match[0].length;
+  }
+  pushSegment(lastStart, source.length);
+
+  return anchors;
+}
+
+/**
+ * Chèn thêm 1 ảnh mới vào đầu, cuối, sau đoạn chỉ định, hoặc ngay tại vị trí con trỏ
+ * trong văn bản Markdown của chương / Reading Box.
  */
 export function insertSectionMarkdownImage(
   markdown: string,
   url: string,
   alt = 'Minh họa chương truyện',
-  position: 'top' | 'bottom' = 'bottom'
+  position: InsertSectionImagePosition = 'bottom'
 ): string {
-  const source = String(markdown ?? '').trim();
+  const normalizedSource = String(markdown ?? '').replace(/\r\n/g, '\n');
+  const trimmedSource = normalizedSource.trim();
   const cleanUrl = String(url ?? '').trim();
-  if (!cleanUrl) return source;
+  if (!cleanUrl) return trimmedSource;
 
   const tag = `![${cleanAltForMarkdown(alt) || 'Minh họa chương truyện'}](${cleanUrl})`;
-  if (!source) return tag;
-  return position === 'top' ? `${tag}\n\n${source}` : `${source}\n\n${tag}`;
+  if (!trimmedSource) return tag;
+
+  if (position === 'top') {
+    return `${tag}\n\n${trimmedSource}`;
+  }
+  if (position === 'bottom') {
+    return `${trimmedSource}\n\n${tag}`;
+  }
+
+  let insertAt = normalizedSource.length;
+  if ('afterBlockIndex' in position) {
+    const anchors = listSectionMarkdownInsertAnchors(normalizedSource);
+    const target = anchors[position.afterBlockIndex];
+    if (!target) {
+      return `${trimmedSource}\n\n${tag}`;
+    }
+    insertAt = target.endOffset;
+  } else if ('cursorOffset' in position) {
+    const safeOffset = Math.max(
+      0,
+      Math.min(normalizedSource.length, Math.round(position.cursorOffset || 0))
+    );
+    insertAt = safeOffset;
+  }
+
+  const before = normalizedSource.slice(0, insertAt).replace(/[ \t]+$/g, '').replace(/\n+$/, '');
+  const after = normalizedSource.slice(insertAt).replace(/^[ \t]+/g, '').replace(/^\n+/, '');
+  if (!before) return `${tag}\n\n${after}`;
+  if (!after) return `${before}\n\n${tag}`;
+  return `${before}\n\n${tag}\n\n${after}`.replace(/\n{3,}/g, '\n\n').trim();
 }

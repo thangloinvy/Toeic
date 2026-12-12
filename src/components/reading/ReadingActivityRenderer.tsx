@@ -265,6 +265,42 @@ const WordChipUnscrambleControl: React.FC<WordChipUnscrambleControlProps> = ({
   );
 };
 
+function renderRichTextWithInlineImages(
+  raw: string,
+  textClassName: string
+): React.ReactNode {
+  const parts = String(raw ?? '').split(/(!\[[^\]]*\]\(\s*<?[^\s)>"]+>?(?:\s+"[^"]*")?\s*\))/g);
+  return (
+    <div className="space-y-2.5">
+      {parts.map((part, idx) => {
+        const imgMatch = part.match(
+          /^!\[([^\]]*)\]\(\s*<?([^\s)>"]+)>?(?:\s+"[^"]*")?\s*\)$/
+        );
+        if (imgMatch?.[2]) {
+          return (
+            <figure key={idx} className="my-1.5 flex justify-center">
+              <img
+                src={imgMatch[2].trim()}
+                alt={imgMatch[1].trim() || 'Minh họa'}
+                loading="lazy"
+                referrerPolicy="no-referrer"
+                className="max-h-72 w-auto max-w-full rounded-xl border border-indigo-200/80 shadow-xs bg-white object-contain"
+              />
+            </figure>
+          );
+        }
+        const cleaned = part.replace(/^\n+|\n+$/g, '');
+        if (!cleaned) return null;
+        return (
+          <p key={idx} className={textClassName}>
+            {cleaned}
+          </p>
+        );
+      })}
+    </div>
+  );
+}
+
 const InlineActivityAudioBar: React.FC<{ url: string; label: string }> = ({
   url,
   label,
@@ -1652,9 +1688,10 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
                 <span>{p.reading_box.title}</span>
               </div>
             ) : null}
-            <p className="text-sm sm:text-[15px] text-slate-800 leading-relaxed whitespace-pre-line break-words">
-              {p.reading_box.text}
-            </p>
+            {renderRichTextWithInlineImages(
+              p.reading_box.text,
+              'text-sm sm:text-[15px] text-slate-800 leading-relaxed whitespace-pre-line break-words'
+            )}
           </div>
         ) : null}
 

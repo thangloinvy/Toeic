@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Code2,
   Headphones,
@@ -6,10 +6,13 @@ import {
   Plus,
   Save,
   Trash2,
+  Upload,
 } from 'lucide-react';
 import { Modal } from '../../ui/Modal';
 import { dataService } from '../../../services/dataService';
 import { assertNoBase64MediaUrl, resolveAudioUrl } from '../../../services/audioUrlService';
+import { compressReadingIllustrationToWebp } from '../../../utils/readingMinerUImporter';
+import { insertSectionMarkdownImage } from '../../../utils/readingSectionImageEditor';
 import {
   FillWordBankPayload,
   FillWordBankVariant,
@@ -169,6 +172,11 @@ export const ReadingActivityEditorModal: React.FC<
   onNotify,
 }) => {
   const isEditing = Boolean(activity?.id);
+
+  const [uploadingBoxImg, setUploadingBoxImg] = useState(false);
+  const readingBoxTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const readingBoxCursorRef = useRef<number>(0);
+  const readingBoxImgInputRef = useRef<HTMLInputElement | null>(null);
 
   const [title, setTitle] = useState('');
   const [instruction, setInstruction] = useState('');
@@ -768,6 +776,52 @@ export const ReadingActivityEditorModal: React.FC<
     );
   };
 
+  const handleInsertImageIntoReadingBox = async (file: File) => {
+    if (!file.type.startsWith('image/')) {
+      onNotify('Vui lòng chọn tệp hình ảnh (PNG, JPG, WebP...).', 'error');
+      return;
+    }
+    setUploadingBoxImg(true);
+    try {
+      const compressed = await compressReadingIllustrationToWebp(file, {
+        maxWidth: 960,
+        quality: 0.78,
+      });
+      const safeName = `actbox_${section.id.slice(0, 8)}_${Date.now()}.webp`;
+      const uploadedUrl = await dataService.uploadReadingMediaImage(
+        section.book_id,
+        safeName,
+        compressed.blob,
+        compressed.dataUrl
+      );
+      setPayload((prev) => {
+        const cur = (prev as ShortAnswerPayload) ?? { questions: [] };
+        const currentText = cur.reading_box?.text ?? '';
+        const nextText = insertSectionMarkdownImage(
+          currentText,
+          uploadedUrl,
+          cur.reading_box?.title?.trim() || section.title || 'Minh họa',
+          { cursorOffset: readingBoxCursorRef.current }
+        );
+        return {
+          ...cur,
+          reading_box: {
+            title: cur.reading_box?.title ?? 'Read',
+            text: nextText,
+          },
+        };
+      });
+      onNotify(`Đã chèn ảnh (.webp ${compressed.width}px) vào giữa Reading Box!`, 'success');
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : 'Không thể tải ảnh lên Reading Box.',
+        'error'
+      );
+    } finally {
+      setUploadingBoxImg(false);
+    }
+  };
+
   const renderShortAnswerEditor = () => {
     const p = (payload as ShortAnswerPayload) ?? { questions: [] };
     const questions = p.questions ?? [];
@@ -775,39 +829,89 @@ export const ReadingActivityEditorModal: React.FC<
     return (
       <div className="space-y-3">
         <div className="space-y-2">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <label className="block text-xs font-bold text-slate-700">
-              Đoạn văn / Reading Box đính kèm (tuỳ chọn — giữ nguyên xuống dòng khi hiển thị cho HS)
+              Đoạn văn / Reading Box đính kèm (nhấn Enter xuống dòng hoặc chèn ảnh giữa đoạn)
             </label>
-            <input
-              type="text"
-              value={p.reading_box?.title ?? ''}
-              onChange={(e) =>
-                updatePayload({
-                  ...p,
-                  reading_box:
-                    p.reading_box?.text || e.target.value.trim()
-                      ? { title: e.target.value, text: p.reading_box?.text ?? '' }
-                      : undefined,
-                })
-              }
-              placeholder="Tiêu đề hộp (VD: Read, Story Notes...)"
-              className="sm:w-56 px-2.5 py-1 text-xs border border-slate-200 rounded-lg bg-white"
-            />
+            <div className="flex flex-wrap items-center gap-1.5">
+              <input
+                type="text"
+                value={p.reading_box?.title ?? ''}
+                onChange={(e) =>
+                  updatePayload({
+                    ...p,
+                    reading_box:
+                      p.reading_box?.text || e.target.value.trim()
+                        ? { title: e.target.value, text: p.reading_box?.text ?? '' }
+                        : undefined,
+                  })
+                }
+                placeholder="Tiêu đề hộp (VD: Read...)"
+                className="sm:w-44 px-2.5 py-1 text-xs border border-slate-200 rounded-lg bg-white"
+              />
+              <input
+                ref={readingBoxImgInputRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = '';
+                  if (f) {
+                    void handleInsertImageIntoReadingBox(f);
+                  }
+                }}
+              />
+              <button
+                type="button"
+                disabled={uploadingBoxImg}
+                onClick={() => readingBoxImgInputRef.current?.click()}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-[11px] font-bold disabled:opacity-50"
+                title="Đặt con trỏ vào giữa đoạn văn rồi bấm để chèn ảnh"
+              >
+                {uploadingBoxImg ? (
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                ) : (
+                  <Upload className="w-3 h-3" />
+                )}
+                <span>{uploadingBoxImg ? 'Đang chèn...' : 'Chèn ảnh tại con trỏ'}</span>
+              </button>
+            </div>
           </div>
           <textarea
+            ref={readingBoxTextareaRef}
             rows={8}
             value={p.reading_box?.text ?? ''}
-            onChange={(e) =>
+            onChange={(e) => {
+              readingBoxCursorRef.current = e.target.selectionStart ?? e.target.value.length;
               updatePayload({
                 ...p,
                 reading_box:
                   e.target.value.length > 0 || p.reading_box?.title?.trim()
                     ? { title: p.reading_box?.title ?? 'Read', text: e.target.value }
                     : undefined,
-              })
-            }
-            placeholder="Nội dung đoạn đọc phụ (nhấn Enter để xuống dòng, hiển thị đúng dòng cho học sinh)..."
+              });
+            }}
+            onSelect={(e) => {
+              readingBoxCursorRef.current = e.currentTarget.selectionStart ?? 0;
+            }}
+            onKeyUp={(e) => {
+              readingBoxCursorRef.current = e.currentTarget.selectionStart ?? 0;
+            }}
+            onClick={(e) => {
+              readingBoxCursorRef.current = e.currentTarget.selectionStart ?? 0;
+            }}
+            onPaste={(e) => {
+              const imgFile = Array.from(e.clipboardData?.files ?? []).find((f) =>
+                f.type.startsWith('image/')
+              );
+              if (imgFile) {
+                e.preventDefault();
+                readingBoxCursorRef.current = e.currentTarget.selectionStart ?? 0;
+                void handleInsertImageIntoReadingBox(imgFile);
+              }
+            }}
+            placeholder="Nội dung đoạn đọc phụ (nhấn Enter để xuống dòng, hoặc dán/chèn ảnh ![alt](url) ngay giữa đoạn)..."
             className="w-full min-h-[180px] resize-y px-3.5 py-2.5 text-sm leading-relaxed border border-slate-300 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
           />
         </div>

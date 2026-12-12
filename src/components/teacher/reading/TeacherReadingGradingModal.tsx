@@ -1296,9 +1296,35 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                                 {p.reading_box.title}
                               </div>
                             ) : null}
-                            <p className="text-sm text-slate-800 leading-relaxed whitespace-pre-line break-words">
-                              {p.reading_box.text}
-                            </p>
+                            <div className="space-y-2">
+                              {p.reading_box.text
+                                .split(/(!\[[^\]]*\]\(\s*<?[^\s)>"]+>?(?:\s+"[^"]*")?\s*\))/g)
+                                .map((part, idx) => {
+                                  const m = part.match(
+                                    /^!\[([^\]]*)\]\(\s*<?([^\s)>"]+)>?(?:\s+"[^"]*")?\s*\)$/
+                                  );
+                                  if (m?.[2]) {
+                                    return (
+                                      <img
+                                        key={idx}
+                                        src={m[2].trim()}
+                                        alt={m[1].trim() || 'Minh họa'}
+                                        className="max-h-60 w-auto max-w-full rounded-xl border border-indigo-200 bg-white object-contain mx-auto"
+                                      />
+                                    );
+                                  }
+                                  const trimmed = part.replace(/^\n+|\n+$/g, '');
+                                  if (!trimmed) return null;
+                                  return (
+                                    <p
+                                      key={idx}
+                                      className="text-sm text-slate-800 leading-relaxed whitespace-pre-line break-words"
+                                    >
+                                      {trimmed}
+                                    </p>
+                                  );
+                                })}
+                            </div>
                           </div>
                         ) : null}
 

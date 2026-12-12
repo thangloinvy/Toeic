@@ -7,6 +7,7 @@ import {
 import {
   extractSectionMarkdownImages,
   insertSectionMarkdownImage,
+  listSectionMarkdownInsertAnchors,
   removeSectionMarkdownImage,
   replaceSectionMarkdownImage,
 } from '../readingSectionImageEditor';
@@ -128,6 +129,44 @@ const insertedBottomMd = insertSectionMarkdownImage(
   'bottom'
 );
 assert.ok(insertedBottomMd.endsWith('![End Scene](https://cdn.example.com/end.webp)'));
+
+// 4b. Mid-text image insertion (after paragraph index AND at cursor offset)
+const multiParaStory = [
+  'Paragraph one talks about Robin.',
+  'Paragraph two talks about Sherwood Forest.',
+  'Paragraph three ends the chapter.',
+].join('\n\n');
+
+const anchors = listSectionMarkdownInsertAnchors(multiParaStory);
+assert.equal(anchors.length, 3);
+assert.ok(anchors[0].preview.includes('Paragraph one'));
+
+const insertedMidPara = insertSectionMarkdownImage(
+  multiParaStory,
+  'https://cdn.example.com/mid-forest.webp',
+  'Sherwood Tree',
+  { afterBlockIndex: 0 }
+);
+const midBlocks = parseReadingStoryBlocks(insertedMidPara);
+assert.deepEqual(
+  midBlocks.map((b) => b.kind),
+  ['paragraph', 'image', 'paragraph', 'paragraph'],
+  'Inserting after paragraph 1 must render image cleanly between paragraph 1 and 2'
+);
+
+const splitPoint = multiParaStory.indexOf('Paragraph three');
+const insertedCursor = insertSectionMarkdownImage(
+  multiParaStory,
+  'https://cdn.example.com/cursor.webp',
+  'Cursor Scene',
+  { cursorOffset: splitPoint }
+);
+const cursorBlocks = parseReadingStoryBlocks(insertedCursor);
+assert.deepEqual(
+  cursorBlocks.map((b) => b.kind),
+  ['paragraph', 'paragraph', 'image', 'paragraph'],
+  'Inserting at cursor offset places image right before paragraph three'
+);
 
 // 5. Kindle lookup helpers
 assert.equal(normalizeLookupTerm('“outlaw,”'), 'outlaw');
