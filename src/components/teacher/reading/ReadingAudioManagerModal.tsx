@@ -181,6 +181,7 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
     Array<{ label: string; count: number; sourceKind: 'repo_tree' | 'release' }>
   >([]);
   const [selectedRepoGroupFilter, setSelectedRepoGroupFilter] = useState<string>('all');
+  const [poolSearchQuery, setPoolSearchQuery] = useState('');
   const [loadingRelease, setLoadingRelease] = useState(false);
   const [releaseLoadError, setReleaseLoadError] = useState<string | null>(null);
   const [githubTokenOpen, setGithubTokenOpen] = useState(false);
@@ -224,12 +225,26 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
     setStudioPlaying(false);
   };
 
+  const wasOpenRef = useRef(false);
+  const initBookIdRef = useRef<string>('');
+
   useEffect(() => {
     if (!open) {
+      wasOpenRef.current = false;
+      initBookIdRef.current = '';
       stopPreview();
       stopStudioAudio();
       return;
     }
+
+    // Only reset modal draft & scanned GitHub pool when opening OR switching books.
+    // Prevents parent re-renders (e.g. onNotify toast updates or unmemoized array props)
+    // from wiping out newly scanned audioPool / releaseAssets!
+    if (wasOpenRef.current && initBookIdRef.current === book.id) {
+      return;
+    }
+    wasOpenRef.current = true;
+    initBookIdRef.current = book.id;
 
     setBookAudioUrl(book.audio_url ?? '');
     const urlMap: Record<string, string> = {};
@@ -314,6 +329,7 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
     setAnalysisNote(null);
     setRepoGroups([]);
     setSelectedRepoGroupFilter('all');
+    setPoolSearchQuery('');
     setReleaseAssets([]);
     setStudioPlaying(false);
     setStudioCurrentSec(0);
@@ -405,6 +421,7 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
             'all'
           : 'all';
       setSelectedRepoGroupFilter(autoPickedGroup);
+      setPoolSearchQuery('');
 
       if (candidates.length > 0) {
         setAudioPool((prev) => {
@@ -1297,7 +1314,7 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                     type="button"
                     onClick={() =>
                       handleLoadManualCandidates(
-                        filteredReleaseAssets.map((a) => ({
+                        releaseAssets.map((a) => ({
                           name: a.name,
                           url: a.downloadUrl,
                           groupLabel: a.groupLabel,
@@ -1308,7 +1325,7 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                     className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-[11px] font-extrabold shadow-2xs"
                   >
                     <Link2 className="w-3.5 h-3.5" />
-                    <span>Nạp {filteredReleaseAssets.length} file vào Kho để tự gắn</span>
+                    <span>Nạp {releaseAssets.length} file vào Kho để tự gắn</span>
                   </button>
                 )}
               </div>
@@ -1487,6 +1504,21 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
 
         {tab === 'book' ? (
           <div className="space-y-4">
+            {releaseAssets.length > 1 && audioPool.length > 1 ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs text-indigo-900">
+                <span>
+                  Đã nạp <b>{audioPool.length}</b> file MP3 vào Kho track (Tab 2). Chuyển sang{' '}
+                  <b>2. Nhiều file MP3</b> để xem kho &amp; gắn từng chương/bài tập.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setTab('per_section')}
+                  className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold shrink-0"
+                >
+                  Mở Kho &amp; Gắn từng chương →
+                </button>
+              </div>
+            ) : null}
             {/* Book MP3 URL + Intro/Outro + Auto-split controls */}
             <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end">
               <div className="md:col-span-5 space-y-1">
@@ -2241,6 +2273,21 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                 ...Object.values(perSectionUrls).map((u) => u.trim()).filter(Boolean),
                 ...Object.values(perActivityUrls).map((u) => u.trim()).filter(Boolean),
               ]);
+              const normalizedSearch = poolSearchQuery.trim().toLowerCase();
+              const visiblePool = audioPool.filter((c) => {
+                if (
+                  selectedRepoGroupFilter !== 'all' &&
+                  c.groupLabel &&
+                  c.groupLabel !== selectedRepoGroupFilter
+                ) {
+                  return false;
+                }
+                if (normalizedSearch) {
+                  const hay = `${c.name} ${c.groupLabel ?? ''} ${c.repoPath ?? ''}`.toLowerCase();
+                  if (!hay.includes(normalizedSearch)) return false;
+                }
+                return true;
+              });
               const unassignedPoolCount = audioPool.filter(
                 (c) => !assignedSet.has(c.url.trim())
               ).length;
@@ -2254,8 +2301,11 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                     >
                       <Music className="w-3.5 h-3.5 text-indigo-600" />
                       <span>
-                        Kho track đã nạp ({audioPool.length} file • {assignedSet.size} đã gắn •{' '}
-                        {unassignedPoolCount} chưa gắn)
+                        Kho track đã nạp ({visiblePool.length}
+                        {visiblePool.length !== audioPool.length
+                          ? ` / ${audioPool.length}`
+                          : ''}{' '}
+                        file • {assignedSet.size} đã gắn • {unassignedPoolCount} chưa gắn)
                       </span>
                       {audioPoolOpen ? (
                         <ChevronUp className="w-4 h-4 text-indigo-600" />
@@ -2264,82 +2314,129 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                       )}
                     </button>
 
-                    {linkAttachMode === 'auto' ? (
-                      <div className="flex flex-wrap items-center gap-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {selectedRepoGroupFilter !== 'all' ? (
                         <button
                           type="button"
-                          disabled={Boolean(aiListeningProgress)}
-                          onClick={() => handleAutoMatchCandidates(audioPool)}
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white hover:bg-indigo-100 border border-indigo-200 text-[11px] font-bold text-indigo-800 disabled:opacity-50"
+                          onClick={() => setSelectedRepoGroupFilter('all')}
+                          className="px-2 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 border border-amber-300 text-[11px] font-bold text-amber-900"
+                          title="Đang lọc theo 1 thư mục/bộ sách — bấm để hiện toàn bộ kho"
                         >
-                          <Wand2 className="w-3 h-3" />
-                          <span>Khớp quy tắc</span>
+                          Đang lọc: {selectedRepoGroupFilter} (Hiện hết {audioPool.length})
                         </button>
-                        <button
-                          type="button"
-                          disabled={Boolean(aiListeningProgress)}
-                          onClick={() => void handleAiListen10sAndAutoMatch(audioPool)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold disabled:opacity-50"
-                        >
-                          <Headphones className="w-3 h-3" />
-                          <span>Nghe 10s đầu AI &amp; Khớp</span>
-                        </button>
-                      </div>
-                    ) : null}
+                      ) : null}
+                      {linkAttachMode === 'auto' ? (
+                        <>
+                          <button
+                            type="button"
+                            disabled={Boolean(aiListeningProgress)}
+                            onClick={() => handleAutoMatchCandidates(audioPool)}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white hover:bg-indigo-100 border border-indigo-200 text-[11px] font-bold text-indigo-800 disabled:opacity-50"
+                          >
+                            <Wand2 className="w-3 h-3" />
+                            <span>Khớp quy tắc</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={Boolean(aiListeningProgress)}
+                            onClick={() => void handleAiListen10sAndAutoMatch(audioPool)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold disabled:opacity-50"
+                          >
+                            <Headphones className="w-3 h-3" />
+                            <span>Nghe 10s đầu AI &amp; Khớp</span>
+                          </button>
+                        </>
+                      ) : null}
+                    </div>
                   </div>
                   {audioPoolOpen ? (
-                    <div className="px-3 pb-2.5 pt-1 border-t border-indigo-100 max-h-48 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                      {audioPool.map((cand) => {
-                        const isUsed = assignedSet.has(cand.url.trim());
-                        const poolPlayKey = `pool:${cand.url}`;
-                        const isPoolPlaying = previewKey === poolPlayKey;
-                        return (
-                          <div
-                            key={cand.url}
-                            className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border text-[11px] ${
-                              isUsed
-                                ? 'bg-emerald-50/70 border-emerald-200 text-emerald-900'
-                                : 'bg-white border-slate-200 text-slate-700'
-                            }`}
+                    <div className="px-3 pb-2.5 pt-1.5 border-t border-indigo-100 space-y-2">
+                      {audioPool.length > 8 ? (
+                        <input
+                          type="text"
+                          value={poolSearchQuery}
+                          onChange={(e) => setPoolSearchQuery(e.target.value)}
+                          placeholder="Tìm nhanh file trong kho theo tên hoặc thư mục..."
+                          className="w-full rounded-lg border border-indigo-200 bg-white px-2.5 py-1 text-[11px] text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        />
+                      ) : null}
+                      {visiblePool.length === 0 ? (
+                        <div className="text-[11px] text-slate-500 py-2 text-center">
+                          Không có file nào khớp bộ lọc hiện tại.{' '}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedRepoGroupFilter('all');
+                              setPoolSearchQuery('');
+                            }}
+                            className="text-indigo-600 font-bold underline"
                           >
-                            <div className="min-w-0 flex-1">
-                              <div className="truncate font-semibold" title={cand.name}>
-                                {isUsed ? '✓ ' : ''}
-                                {cand.name}
-                              </div>
-                              {cand.spokenTranscript ? (
-                                <div
-                                  className="truncate text-[10px] italic text-indigo-700"
-                                  title={cand.spokenTranscript}
-                                >
-                                  🎙️ &ldquo;{cand.spokenTranscript}&rdquo;
+                            Hiện toàn bộ {audioPool.length} file
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="max-h-52 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                          {visiblePool.map((cand) => {
+                            const isUsed = assignedSet.has(cand.url.trim());
+                            const poolPlayKey = `pool:${cand.url}`;
+                            const isPoolPlaying = previewKey === poolPlayKey;
+                            return (
+                              <div
+                                key={cand.url}
+                                className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border text-[11px] ${
+                                  isUsed
+                                    ? 'bg-emerald-50/70 border-emerald-200 text-emerald-900'
+                                    : 'bg-white border-slate-200 text-slate-700'
+                                }`}
+                              >
+                                <div className="min-w-0 flex-1">
+                                  <div className="truncate font-semibold" title={cand.name}>
+                                    {isUsed ? '✓ ' : ''}
+                                    {cand.name}
+                                  </div>
+                                  {cand.groupLabel ? (
+                                    <div
+                                      className="truncate text-[10px] text-slate-500"
+                                      title={cand.repoPath || cand.groupLabel}
+                                    >
+                                      📁 {cand.groupLabel}
+                                    </div>
+                                  ) : null}
+                                  {cand.spokenTranscript ? (
+                                    <div
+                                      className="truncate text-[10px] italic text-indigo-700"
+                                      title={cand.spokenTranscript}
+                                    >
+                                      🎙️ &ldquo;{cand.spokenTranscript}&rdquo;
+                                    </div>
+                                  ) : null}
                                 </div>
-                              ) : null}
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => void playSnippetPreview(poolPlayKey, cand.url, 0)}
-                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded font-bold shrink-0 ${
-                                isPoolPlaying
-                                  ? 'bg-rose-100 text-rose-700'
-                                  : 'bg-indigo-50 hover:bg-indigo-100 text-indigo-700'
-                              }`}
-                            >
-                              {isPoolPlaying ? (
-                                <>
-                                  <Square className="w-2.5 h-2.5" />
-                                  <span>Dừng</span>
-                                </>
-                              ) : (
-                                <>
-                                  <Play className="w-2.5 h-2.5" />
-                                  <span>Nghe</span>
-                                </>
-                              )}
-                            </button>
-                          </div>
-                        );
-                      })}
+                                <button
+                                  type="button"
+                                  onClick={() => void playSnippetPreview(poolPlayKey, cand.url, 0)}
+                                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded font-bold shrink-0 ${
+                                    isPoolPlaying
+                                      ? 'bg-rose-100 text-rose-700'
+                                      : 'bg-indigo-50 hover:bg-indigo-100 text-indigo-700'
+                                  }`}
+                                >
+                                  {isPoolPlaying ? (
+                                    <>
+                                      <Square className="w-2.5 h-2.5" />
+                                      <span>Dừng</span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Play className="w-2.5 h-2.5" />
+                                      <span>Nghe</span>
+                                    </>
+                                  )}
+                                </button>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
                   ) : null}
                 </div>
@@ -2411,7 +2508,9 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                           <option value="">-- Chọn từ kho track --</option>
                           {audioPool.map((c) => (
                             <option key={c.url} value={c.url}>
-                              {c.name}
+                              {repoGroups.length > 1 && c.groupLabel
+                                ? `[${c.groupLabel}] ${c.name}`
+                                : c.name}
                             </option>
                           ))}
                         </select>
@@ -2543,7 +2642,9 @@ export const ReadingAudioManagerModal: React.FC<ReadingAudioManagerModalProps> =
                                     <option value="">-- Chọn track bài nghe --</option>
                                     {audioPool.map((c) => (
                                       <option key={c.url} value={c.url}>
-                                        {c.name}
+                                        {repoGroups.length > 1 && c.groupLabel
+                                          ? `[${c.groupLabel}] ${c.name}`
+                                          : c.name}
                                       </option>
                                     ))}
                                   </select>

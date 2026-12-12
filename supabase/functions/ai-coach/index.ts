@@ -1194,11 +1194,17 @@ async function fetchGhHtmlText(url: string): Promise<string | null> {
   }
 }
 
+function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 async function scrapeGitHubReleasesViaWeb(
   owner: string,
   repo: string,
   specificTag: string | null
 ): Promise<GhAudioPoolItem[]> {
+  const safeOwner = escapeRegExp(owner);
+  const safeRepo = escapeRegExp(repo);
   const tagsToFetch: string[] = [];
   if (specificTag) {
     tagsToFetch.push(specificTag);
@@ -1209,7 +1215,7 @@ async function scrapeGitHubReleasesViaWeb(
     if (relPageHtml) {
       const seen = new Set<string>();
       const re = new RegExp(
-        `/${owner}/${repo}/releases/(?:tag|expanded_assets)/([^"'?#<>\\s]+)`,
+        `/${safeOwner}/${safeRepo}/releases/(?:tag|expanded_assets)/([^"'?#<>\\s]+)`,
         'gi'
       );
       let m: RegExpExecArray | null;
@@ -1218,7 +1224,7 @@ async function scrapeGitHubReleasesViaWeb(
         if (t && !seen.has(t)) {
           seen.add(t);
           tagsToFetch.push(t);
-          if (tagsToFetch.length >= 15) break;
+          if (tagsToFetch.length >= 40) break;
         }
       }
     }
@@ -1227,12 +1233,12 @@ async function scrapeGitHubReleasesViaWeb(
   const items: GhAudioPoolItem[] = [];
   const seenUrls = new Set<string>();
   const dlRe = new RegExp(
-    `href="(/${owner}/${repo}/releases/download/([^/"?#]+)/([^"?#<]+))"`,
+    `href="(/${safeOwner}/${safeRepo}/releases/download/([^/"?#]+)/([^"?#<]+))"`,
     'gi'
   );
 
-  for (let i = 0; i < tagsToFetch.length; i += 5) {
-    const batch = tagsToFetch.slice(i, i + 5);
+  for (let i = 0; i < tagsToFetch.length; i += 8) {
+    const batch = tagsToFetch.slice(i, i + 8);
     const pages = await Promise.all(
       batch.map(async (tag) => ({
         tag,
@@ -1268,33 +1274,65 @@ async function scrapeGitHubReleasesViaWeb(
 function parseEmbeddedTreeItems(
   html: string
 ): { branch: string | null; items: Array<{ name: string; path: string; contentType: string }> } {
-  const embMatch = html.match(
-    /<script[^>]*data-target="react-app\.embeddedData"[^>]*>([\s\S]*?)<\/script>/i
-  );
-  if (!embMatch) return { branch: null, items: [] };
-  try {
-    const parsed = JSON.parse(embMatch[1]) as {
-      payload?: {
-        codeViewTreeRoute?: {
-          refInfo?: { name?: string };
+  const scriptRe =
+    /<script[^>]*data-target="(?:react-app\.embeddedData|react-partial\.embeddedData)"[^>]*>([\s\S]*?)<\/script>/gi;
+  let branch: string | null = null;
+  let items: Array<{ name: string; path: string; contentType: string }> = [];
+  let match: RegExpExecArray | null;
+
+  while ((match = scriptRe.exec(html)) !== null) {
+    try {
+      const parsed = JSON.parse(match[1]) as {
+        payload?: {
+          codeViewTreeRoute?: {
+            refInfo?: { name?: string };
+            tree?: { items?: Array<{ name?: string; path?: string; contentType?: string }> };
+          };
           tree?: { items?: Array<{ name?: string; path?: string; contentType?: string }> };
+          refInfo?: { name?: string };
+        };
+        props?: {
+          initialPayload?: {
+            refInfo?: { name?: string };
+            tree?: { items?: Array<{ name?: string; path?: string; contentType?: string }> };
+            overview?: { defaultBranch?: string };
+            codeViewTreeRoute?: {
+              refInfo?: { name?: string };
+              tree?: { items?: Array<{ name?: string; path?: string; contentType?: string }> };
+            };
+          };
         };
       };
-    };
-    const route = parsed?.payload?.codeViewTreeRoute;
-    const branch = route?.refInfo?.name?.trim() || null;
-    const rawItems = Array.isArray(route?.tree?.items) ? route.tree.items : [];
-    const items = rawItems
-      .filter((it) => it && typeof it.path === 'string' && typeof it.contentType === 'string')
-      .map((it) => ({
-        name: String(it.name ?? ''),
-        path: String(it.path ?? ''),
-        contentType: String(it.contentType ?? ''),
-      }));
-    return { branch, items };
-  } catch {
-    return { branch: null, items: [] };
+      const route =
+        parsed?.payload?.codeViewTreeRoute ??
+        parsed?.props?.initialPayload?.codeViewTreeRoute;
+      const candidateBranch =
+        route?.refInfo?.name?.trim() ||
+        parsed?.payload?.refInfo?.name?.trim() ||
+        parsed?.props?.initialPayload?.refInfo?.name?.trim() ||
+        parsed?.props?.initialPayload?.overview?.defaultBranch?.trim() ||
+        null;
+      if (candidateBranch && !branch) branch = candidateBranch;
+
+      const rawItems =
+        route?.tree?.items ??
+        parsed?.payload?.tree?.items ??
+        parsed?.props?.initialPayload?.tree?.items ??
+        [];
+      if (Array.isArray(rawItems) && rawItems.length > items.length) {
+        items = rawItems
+          .filter((it) => it && typeof it.path === 'string' && typeof it.contentType === 'string')
+          .map((it) => ({
+            name: String(it.name ?? ''),
+            path: String(it.path ?? ''),
+            contentType: String(it.contentType ?? ''),
+          }));
+      }
+    } catch {
+      // ignore malformed script JSON and keep scanning
+    }
   }
+  return { branch, items };
 }
 
 async function scrapeGitHubRepoTreeViaWeb(
@@ -1303,6 +1341,8 @@ async function scrapeGitHubRepoTreeViaWeb(
   preferredBranch: string | null,
   subpath: string
 ): Promise<GhAudioPoolItem[]> {
+  const safeOwner = escapeRegExp(owner);
+  const safeRepo = escapeRegExp(repo);
   let branch = preferredBranch;
   const cleanSub = subpath.replace(/^\/+|\/+$/g, '');
   const seedUrl = branch
@@ -1314,12 +1354,23 @@ async function scrapeGitHubRepoTreeViaWeb(
   const rootHtml = await fetchGhHtmlText(seedUrl);
   if (!rootHtml) return [];
 
-  const rootParsed = parseEmbeddedTreeItems(rootHtml);
+  let rootParsed = parseEmbeddedTreeItems(rootHtml);
   if (!branch) {
     branch =
       rootParsed.branch ||
       rootHtml.match(/"defaultBranch"\s*:\s*"([^"]+)"/)?.[1] ||
       'main';
+  }
+
+  // If repo overview page didn't embed the tree items directly, fetch explicit /tree/{branch} view
+  if (rootParsed.items.length === 0 && !preferredBranch) {
+    const branchTreeHtml = await fetchGhHtmlText(
+      `https://github.com/${owner}/${repo}/tree/${encodeURIComponent(branch)}`
+    );
+    if (branchTreeHtml) {
+      const bp = parseEmbeddedTreeItems(branchTreeHtml);
+      if (bp.items.length > 0) rootParsed = bp;
+    }
   }
 
   const audioItems: GhAudioPoolItem[] = [];
@@ -1354,9 +1405,9 @@ async function scrapeGitHubRepoTreeViaWeb(
   if (rootParsed.items.length > 0) {
     collectFromList(rootParsed.items);
   } else {
-    // Fallback link scanner if root overview didn't embed codeViewTreeRoute
+    const safeBranch = escapeRegExp(branch);
     const treeRe = new RegExp(
-      `/${owner}/${repo}/(tree|blob)/${branch}/([^"'?#<>&]+)`,
+      `/${safeOwner}/${safeRepo}/(tree|blob)/${safeBranch}/([^"'?#<>&]+)`,
       'gi'
     );
     let m: RegExpExecArray | null;
@@ -1385,10 +1436,11 @@ async function scrapeGitHubRepoTreeViaWeb(
     }
   }
 
-  // BFS traverse subfolders (up to 30 folders, 4 concurrent per batch)
+  // BFS traverse subfolders (up to 120 folders, 8 concurrent per batch, 22s deadline guard)
   let scannedDirs = 0;
-  while (dirQueue.length > 0 && scannedDirs < 30) {
-    const batchDirs = dirQueue.splice(0, Math.min(4, 30 - scannedDirs));
+  const deadlineMs = Date.now() + 22_000;
+  while (dirQueue.length > 0 && scannedDirs < 120 && Date.now() < deadlineMs) {
+    const batchDirs = dirQueue.splice(0, Math.min(8, 120 - scannedDirs));
     scannedDirs += batchDirs.length;
     const htmls = await Promise.all(
       batchDirs.map((dir) =>
@@ -1445,96 +1497,99 @@ async function handleListGitHubRepoAudio(
     merged.push(item);
   };
 
-  // 1) Try GitHub API with server GITHUB_TOKEN (if set) for fast single-call recursive tree + releases
+  // 1) Try single-shot GitHub REST API from Edge IP first (even without serverToken, Edge IP has
+  //    its own 60/hr pool and returns 100% recursive tree + releases in 1 call; on 403/truncated
+  //    we immediately fall through to zero-limit HTML scraping below!).
   let treeDone = parsed.kind === 'single_release' || parsed.kind === 'all_releases';
   let releasesDone = parsed.kind === 'repo_tree';
 
-  if (serverToken) {
-    try {
-      if (!treeDone) {
-        let branch = parsed.branch;
-        if (!branch) {
-          const rMeta = await fetch(
-            `https://api.github.com/repos/${parsed.owner}/${parsed.repo}`,
-            { headers: apiHeaders, signal: AbortSignal.timeout(6_000) }
-          );
-          if (rMeta.ok) {
-            const j = (await rMeta.json()) as { default_branch?: string };
-            branch = j.default_branch?.trim() || 'main';
-          }
+  try {
+    if (!treeDone) {
+      let branch = parsed.branch;
+      if (!branch) {
+        const rMeta = await fetch(
+          `https://api.github.com/repos/${parsed.owner}/${parsed.repo}`,
+          { headers: apiHeaders, signal: AbortSignal.timeout(6_000) }
+        );
+        if (rMeta.ok) {
+          const j = (await rMeta.json()) as { default_branch?: string };
+          branch = j.default_branch?.trim() || 'main';
         }
-        if (branch) {
-          const tRes = await fetch(
-            `https://api.github.com/repos/${parsed.owner}/${parsed.repo}/git/trees/${encodeURIComponent(branch)}?recursive=1`,
-            { headers: apiHeaders, signal: AbortSignal.timeout(7_000) }
-          );
-          if (tRes.ok) {
-            const tData = (await tRes.json()) as {
-              tree?: Array<{ path?: string; type?: string; size?: number }>;
-            };
-            const cleanSub = parsed.subpath.replace(/^\/+|\/+$/g, '');
-            const subPrefix = cleanSub ? `${cleanSub}/` : '';
-            for (const node of tData.tree ?? []) {
-              if (node.type !== 'blob' || !node.path || !GH_AUDIO_EXT_RE.test(node.path)) continue;
-              if (cleanSub && node.path !== cleanSub && !node.path.startsWith(subPrefix)) continue;
-              pushUnique({
-                name: node.path.split('/').pop() || node.path,
-                downloadUrl: `https://raw.githubusercontent.com/${parsed.owner}/${parsed.repo}/${encodeURIComponent(branch)}/${ghEncodePath(node.path)}`,
-                sizeBytes: Number(node.size ?? 0),
-                groupLabel: ghDeriveGroupLabel(node.path),
-                sourceKind: 'repo_tree',
-                repoPath: node.path,
-              });
-            }
+      }
+      if (branch) {
+        const tRes = await fetch(
+          `https://api.github.com/repos/${parsed.owner}/${parsed.repo}/git/trees/${encodeURIComponent(branch)}?recursive=1`,
+          { headers: apiHeaders, signal: AbortSignal.timeout(8_000) }
+        );
+        if (tRes.ok) {
+          const tData = (await tRes.json()) as {
+            truncated?: boolean;
+            tree?: Array<{ path?: string; type?: string; size?: number }>;
+          };
+          const cleanSub = parsed.subpath.replace(/^\/+|\/+$/g, '');
+          const subPrefix = cleanSub ? `${cleanSub}/` : '';
+          for (const node of tData.tree ?? []) {
+            if (node.type !== 'blob' || !node.path || !GH_AUDIO_EXT_RE.test(node.path)) continue;
+            if (cleanSub && node.path !== cleanSub && !node.path.startsWith(subPrefix)) continue;
+            pushUnique({
+              name: node.path.split('/').pop() || node.path,
+              downloadUrl: `https://raw.githubusercontent.com/${parsed.owner}/${parsed.repo}/${encodeURIComponent(branch)}/${ghEncodePath(node.path)}`,
+              sizeBytes: Number(node.size ?? 0),
+              groupLabel: ghDeriveGroupLabel(node.path),
+              sourceKind: 'repo_tree',
+              repoPath: node.path,
+            });
+          }
+          if (!tData.truncated) {
             treeDone = true;
-            strategies.push('api_token_tree');
           }
+          strategies.push(serverToken ? 'api_token_tree' : 'api_edge_tree');
         }
       }
-
-      if (!releasesDone) {
-        const relUrl =
-          parsed.kind === 'single_release'
-            ? parsed.tag
-              ? `https://api.github.com/repos/${parsed.owner}/${parsed.repo}/releases/tags/${encodeURIComponent(parsed.tag)}`
-              : `https://api.github.com/repos/${parsed.owner}/${parsed.repo}/releases/latest`
-            : `https://api.github.com/repos/${parsed.owner}/${parsed.repo}/releases?per_page=30`;
-        const relRes = await fetch(relUrl, {
-          headers: apiHeaders,
-          signal: AbortSignal.timeout(6_000),
-        });
-        if (relRes.ok) {
-          const relJson = await relRes.json();
-          const list = Array.isArray(relJson) ? relJson : [relJson];
-          for (const rel of list as Array<{
-            tag_name?: string;
-            name?: string;
-            draft?: boolean;
-            assets?: Array<{ name?: string; browser_download_url?: string; size?: number }>;
-          }>) {
-            if (!rel || rel.draft || !rel.tag_name) continue;
-            const lbl =
-              rel.name && rel.name !== rel.tag_name
-                ? `${rel.name} (${rel.tag_name})`
-                : `Release: ${rel.tag_name}`;
-            for (const a of rel.assets ?? []) {
-              if (!a.name || !a.browser_download_url || !GH_AUDIO_EXT_RE.test(a.name)) continue;
-              pushUnique({
-                name: a.name,
-                downloadUrl: a.browser_download_url,
-                sizeBytes: Number(a.size ?? 0),
-                groupLabel: lbl,
-                sourceKind: 'release',
-              });
-            }
-          }
-          releasesDone = true;
-          strategies.push('api_token_releases');
-        }
-      }
-    } catch {
-      // Fall through to GitHub HTML web fallback!
     }
+
+    if (!releasesDone) {
+      const relUrl =
+        parsed.kind === 'single_release'
+          ? parsed.tag
+            ? `https://api.github.com/repos/${parsed.owner}/${parsed.repo}/releases/tags/${encodeURIComponent(parsed.tag)}`
+            : `https://api.github.com/repos/${parsed.owner}/${parsed.repo}/releases/latest`
+          : `https://api.github.com/repos/${parsed.owner}/${parsed.repo}/releases?per_page=100`;
+      const relRes = await fetch(relUrl, {
+        headers: apiHeaders,
+        signal: AbortSignal.timeout(6_000),
+      });
+      if (relRes.ok) {
+        const relJson = await relRes.json();
+        const list = Array.isArray(relJson) ? relJson : [relJson];
+        for (const rel of list as Array<{
+          tag_name?: string;
+          name?: string;
+          draft?: boolean;
+          assets?: Array<{ name?: string; browser_download_url?: string; size?: number }>;
+        }>) {
+          if (!rel || rel.draft || !rel.tag_name) continue;
+          const lbl =
+            rel.name && rel.name !== rel.tag_name
+              ? `${rel.name} (${rel.tag_name})`
+              : `Release: ${rel.tag_name}`;
+          for (const a of rel.assets ?? []) {
+            if (!a.name || !a.browser_download_url || !GH_AUDIO_EXT_RE.test(a.name)) continue;
+            pushUnique({
+              name: a.name,
+              downloadUrl: a.browser_download_url,
+              sizeBytes: Number(a.size ?? 0),
+              groupLabel: lbl,
+              sourceKind: 'release',
+            });
+          }
+        }
+        releasesDone = true;
+        strategies.push(serverToken ? 'api_token_releases' : 'api_edge_releases');
+      }
+    }
+  } catch {
+    // Fall through to GitHub HTML web fallback!
   }
 
   // 2) Zero-rate-limit GitHub HTML web scraper fallback (works even with ZERO token & when API hits HTTP 403!)

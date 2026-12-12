@@ -390,6 +390,11 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
     [sections, selectedBookId]
   );
 
+  const bookActivities = useMemo(() => {
+    const secIds = new Set(bookSections.map((s) => s.id));
+    return activities.filter((a) => secIds.has(a.section_id));
+  }, [activities, bookSections]);
+
   const bookBase64ImagesCount = useMemo(
     () =>
       selectedBook
@@ -2930,9 +2935,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
             teacherId={teacherId}
             book={selectedBook}
             sections={bookSections}
-            activities={activities.filter((a) =>
-              bookSections.some((s) => s.id === a.section_id)
-            )}
+            activities={bookActivities}
             onNotify={(kind, msg) => onNotify(msg, kind)}
             onSaved={async () => {
               await onReloadWorkspace();

@@ -686,7 +686,7 @@ export async function fetchGitHubReleasesList(
     }
   }
 
-  const endpoint = `https://api.github.com/repos/${parsed.owner}/${parsed.repo}/releases?per_page=30`;
+  const endpoint = `https://api.github.com/repos/${parsed.owner}/${parsed.repo}/releases?per_page=100`;
   const res = await fetch(endpoint, {
     headers: buildGitHubApiHeaders(options?.githubToken),
     ...(options?.bypassCache ? { cache: 'no-store' as RequestCache } : {}),
