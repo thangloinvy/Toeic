@@ -19,6 +19,26 @@ function cleanAltForMarkdown(raw: string): string {
 }
 
 /**
+ * Chuẩn hóa link ảnh dán trực tiếp từ GitHub / Web sang định dạng render được trong `<img>`:
+ * - `https://github.com/owner/repo/blob/main/img/1.png?raw=true` -> `https://raw.githubusercontent.com/owner/repo/main/img/1.png`
+ * - `https://github.com/owner/repo/raw/main/img/1.png` -> `https://raw.githubusercontent.com/owner/repo/main/img/1.png`
+ * - Tự động mã hóa khoảng trắng thành `%20`
+ */
+export function normalizeReadingImageUrl(rawUrl: string): string {
+  const val = String(rawUrl ?? '').trim().replace(/^<|>$/g, '');
+  if (!val) return '';
+
+  const ghMatch = val.match(
+    /^https?:\/\/github\.com\/([^/]+)\/([^/]+)\/(?:blob|raw)\/([^?#]+)/i
+  );
+  if (ghMatch) {
+    return `https://raw.githubusercontent.com/${ghMatch[1]}/${ghMatch[2]}/${ghMatch[3].replace(/ /g, '%20')}`;
+  }
+
+  return val.replace(/ /g, '%20');
+}
+
+/**
  * Quét danh sách toàn bộ ảnh đang nhúng trong `content_markdown` của một chương
  * (hỗ trợ cả Markdown `![alt](url)` lẫn HTML `<img src="url" alt="...">`) theo đúng thứ tự xuất hiện.
  */
@@ -79,7 +99,7 @@ export function replaceSectionMarkdownImage(
   nextAlt?: string
 ): string {
   const source = String(markdown ?? '');
-  const cleanUrl = String(nextUrl ?? '').trim();
+  const cleanUrl = normalizeReadingImageUrl(nextUrl);
   if (!cleanUrl) return source;
 
   const images = extractSectionMarkdownImages(source);
@@ -184,7 +204,7 @@ export function insertSectionMarkdownImage(
 ): string {
   const normalizedSource = String(markdown ?? '').replace(/\r\n/g, '\n');
   const trimmedSource = normalizedSource.trim();
-  const cleanUrl = String(url ?? '').trim();
+  const cleanUrl = normalizeReadingImageUrl(url);
   if (!cleanUrl) return trimmedSource;
 
   const tag = `![${cleanAltForMarkdown(alt) || 'Minh họa chương truyện'}](${cleanUrl})`;

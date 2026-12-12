@@ -29,6 +29,7 @@ import { WordDiffComparison } from './WordDiffComparison';
 import { MultiSelectRemediationPanel } from './MultiSelectRemediationPanel';
 import { resolveAudioUrl } from '../../services/audioUrlService';
 import { recoverPlayableAudioSrc } from '../../utils/audioPlaybackHelper';
+import { normalizeReadingImageUrl } from '../../utils/readingSectionImageEditor';
 import { UnifiedReadingMatchingBoard } from '../shared/UnifiedMatchingBoard';
 import {
   FillWordBankPayload,
@@ -280,7 +281,7 @@ function renderRichTextWithInlineImages(
           return (
             <figure key={idx} className="my-1.5 flex justify-center">
               <img
-                src={imgMatch[2].trim()}
+                src={normalizeReadingImageUrl(imgMatch[2])}
                 alt={imgMatch[1].trim() || 'Minh họa'}
                 loading="lazy"
                 referrerPolicy="no-referrer"

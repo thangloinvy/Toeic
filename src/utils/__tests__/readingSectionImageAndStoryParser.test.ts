@@ -8,6 +8,7 @@ import {
   extractSectionMarkdownImages,
   insertSectionMarkdownImage,
   listSectionMarkdownInsertAnchors,
+  normalizeReadingImageUrl,
   removeSectionMarkdownImage,
   replaceSectionMarkdownImage,
 } from '../readingSectionImageEditor';
@@ -166,6 +167,20 @@ assert.deepEqual(
   cursorBlocks.map((b) => b.kind),
   ['paragraph', 'paragraph', 'image', 'paragraph'],
   'Inserting at cursor offset places image right before paragraph three'
+);
+
+assert.equal(
+  normalizeReadingImageUrl('https://github.com/u/r/blob/main/My Book/pic 1.webp?raw=true'),
+  'https://raw.githubusercontent.com/u/r/main/My%20Book/pic%201.webp'
+);
+const ghInserted = insertSectionMarkdownImage(
+  multiParaStory,
+  'https://github.com/u/r/blob/main/images/scene 2.png',
+  'Scene 2',
+  { afterBlockIndex: 0 }
+);
+assert.ok(
+  ghInserted.includes('![Scene 2](https://raw.githubusercontent.com/u/r/main/images/scene%202.png)')
 );
 
 // 5. Kindle lookup helpers

@@ -36,6 +36,7 @@ import {
   type WritingProjectStudentResponse,
 } from '../../../types';
 import { isMultiSelectRemediationState } from '../../../utils/multiSelectRemediationEngine';
+import { normalizeReadingImageUrl } from '../../../utils/readingSectionImageEditor';
 import {
   formatReadingDuration,
   stripMarkdownForEvidenceMatching,
@@ -1307,7 +1308,7 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                                     return (
                                       <img
                                         key={idx}
-                                        src={m[2].trim()}
+                                        src={normalizeReadingImageUrl(m[2])}
                                         alt={m[1].trim() || 'Minh họa'}
                                         className="max-h-60 w-auto max-w-full rounded-xl border border-indigo-200 bg-white object-contain mx-auto"
                                       />

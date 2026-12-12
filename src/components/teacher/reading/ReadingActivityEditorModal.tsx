@@ -174,6 +174,7 @@ export const ReadingActivityEditorModal: React.FC<
   const isEditing = Boolean(activity?.id);
 
   const [uploadingBoxImg, setUploadingBoxImg] = useState(false);
+  const [readingBoxImgUrl, setReadingBoxImgUrl] = useState('');
   const readingBoxTextareaRef = useRef<HTMLTextAreaElement | null>(null);
   const readingBoxCursorRef = useRef<number>(0);
   const readingBoxImgInputRef = useRef<HTMLInputElement | null>(null);
@@ -822,6 +823,33 @@ export const ReadingActivityEditorModal: React.FC<
     }
   };
 
+  const handleInsertUrlIntoReadingBox = () => {
+    const raw = readingBoxImgUrl.trim();
+    if (!raw) {
+      onNotify('Hãy dán link ảnh (GitHub / Web) trước khi chèn.', 'error');
+      return;
+    }
+    setPayload((prev) => {
+      const cur = (prev as ShortAnswerPayload) ?? { questions: [] };
+      const currentText = cur.reading_box?.text ?? '';
+      const nextText = insertSectionMarkdownImage(
+        currentText,
+        raw,
+        cur.reading_box?.title?.trim() || section.title || 'Minh họa',
+        { cursorOffset: readingBoxCursorRef.current }
+      );
+      return {
+        ...cur,
+        reading_box: {
+          title: cur.reading_box?.title ?? 'Read',
+          text: nextText,
+        },
+      };
+    });
+    setReadingBoxImgUrl('');
+    onNotify('Đã chèn link ảnh vào đúng vị trí con trỏ trong Reading Box!', 'success');
+  };
+
   const renderShortAnswerEditor = () => {
     const p = (payload as ShortAnswerPayload) ?? { questions: [] };
     const questions = p.questions ?? [];
@@ -874,9 +902,27 @@ export const ReadingActivityEditorModal: React.FC<
                 ) : (
                   <Upload className="w-3 h-3" />
                 )}
-                <span>{uploadingBoxImg ? 'Đang chèn...' : 'Chèn ảnh tại con trỏ'}</span>
+                <span>{uploadingBoxImg ? 'Đang chèn...' : 'Chèn ảnh từ máy'}</span>
               </button>
             </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <input
+              type="url"
+              value={readingBoxImgUrl}
+              onChange={(e) => setReadingBoxImgUrl(e.target.value)}
+              placeholder="Dán link ảnh GitHub (blob / raw / releases) hoặc URL ảnh để chèn tại con trỏ..."
+              className="flex-1 min-w-[200px] px-2.5 py-1 text-[11px] border border-slate-200 rounded-lg bg-white"
+            />
+            <button
+              type="button"
+              disabled={!readingBoxImgUrl.trim()}
+              onClick={handleInsertUrlIntoReadingBox}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-800 text-[11px] font-bold disabled:opacity-50"
+            >
+              <Plus className="w-3 h-3" />
+              <span>Chèn link ảnh tại con trỏ</span>
+            </button>
           </div>
           <textarea
             ref={readingBoxTextareaRef}

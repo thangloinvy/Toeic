@@ -1,4 +1,5 @@
 import type { ReadingSectionRecord } from '../types/reading';
+import { normalizeReadingImageUrl } from './readingSectionImageEditor';
 
 export interface StoryFootnoteItem {
   marker?: string;
@@ -205,7 +206,7 @@ function parseStandaloneImageLine(
 ): { alt: string; url: string } | null {
   const mdMatch = trimmedLine.match(/^!\[([^\]]*)\]\(([^)]+)\)$/);
   if (mdMatch) {
-    const url = mdMatch[2].trim().replace(/^<|>$/g, '');
+    const url = normalizeReadingImageUrl(mdMatch[2]);
     if (url) {
       return {
         alt: decodeBasicHtmlEntities(mdMatch[1].trim()) || 'Minh họa chương truyện',
@@ -220,7 +221,7 @@ function parseStandaloneImageLine(
       const altMatch = trimmedLine.match(/\balt\s*=\s*["']([^"']*)["']/i);
       return {
         alt: decodeBasicHtmlEntities(altMatch?.[1]?.trim() ?? '') || 'Minh họa chương truyện',
-        url: srcMatch[1].trim(),
+        url: normalizeReadingImageUrl(srcMatch[1]),
       };
     }
   }
