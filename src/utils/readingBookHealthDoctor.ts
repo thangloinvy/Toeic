@@ -599,32 +599,56 @@ export function auditReadingBookHealth(params: {
     }))
   );
 
-  // Only propose merging / reordering if the book genuinely back-loaded its chapter exercises!
+  // Đề xuất ghép bài tập của từng chương vào cột Phải của chính chương truyện đó
+  // (áp dụng cho cả sách dồn cuối sách lẫn sách xen kẽ như Robin Hood để hiển thị chia đôi màn hình)
   const chapterPairMerges: ChapterPairMergeCandidate[] = [];
-  if (isBackLoadedBook) {
-    for (const sec of bookSections) {
-      const intent = intentBySecId.get(sec.id);
-      if (intent !== 'exercise_block') continue;
-      const secActs = actsBySecId.get(sec.id) ?? [];
-      if (secActs.length === 0) continue;
+  const mergedExerciseIds = new Set<string>();
+  let lastStorySection: ReadingSectionRecord | null = null;
 
-      const refChs = extractReferencedChapterNumbers(sec.title);
-      if (refChs.length === 1 && storyByChapterNum.has(refChs[0])) {
-        const targetStory = storyByChapterNum.get(refChs[0])!;
-        if (targetStory.id !== sec.id) {
-          chapterPairMerges.push({
-            exerciseSection: sec,
-            targetStorySection: targetStory,
-            activitiesCount: secActs.length,
-            safety: safetyBySecId.get(sec.id) ?? {
-              realSubmissionCount: 0,
-              testSubmissionCount: 0,
-              realStudentNames: [],
-              isRealStudentProtected: false,
-            },
-          });
-        }
+  for (const sec of bookSections) {
+    const intent = intentBySecId.get(sec.id);
+    if (intent === 'story_chapter') {
+      lastStorySection = sec;
+      continue;
+    }
+    if (intent !== 'exercise_block') {
+      if (intent === 'read_only_reference') {
+        lastStorySection = null;
       }
+      continue;
+    }
+
+    const secActs = actsBySecId.get(sec.id) ?? [];
+    if (secActs.length === 0) continue;
+
+    const refChs = extractReferencedChapterNumbers(sec.title);
+    let targetStory: ReadingSectionRecord | null = null;
+
+    if (refChs.length === 1 && storyByChapterNum.has(refChs[0])) {
+      targetStory = storyByChapterNum.get(refChs[0])!;
+    } else if (
+      refChs.length === 0 &&
+      lastStorySection &&
+      /^(?:activities|exercises?|chapter\s*\d*\s*check|understanding\s+the\s+text|comprehension(?:\s+check)?|the\s+text\s+and\s+beyond)\b/i.test(
+        sec.title.trim()
+      )
+    ) {
+      targetStory = lastStorySection;
+    }
+
+    if (targetStory && targetStory.id !== sec.id && !mergedExerciseIds.has(sec.id)) {
+      mergedExerciseIds.add(sec.id);
+      chapterPairMerges.push({
+        exerciseSection: sec,
+        targetStorySection: targetStory,
+        activitiesCount: secActs.length,
+        safety: safetyBySecId.get(sec.id) ?? {
+          realSubmissionCount: 0,
+          testSubmissionCount: 0,
+          realStudentNames: [],
+          isRealStudentProtected: false,
+        },
+      });
     }
   }
 

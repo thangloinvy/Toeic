@@ -316,13 +316,13 @@ assert.equal(
   true
 );
 
-// 8. Interleaved published book must NOT suggest chapter merges or reorders
+// 8. Interleaved published book preserves order (no reorderPlan) while proposing split-screen chapter merges
 const interleavedBookSections = [
   { ...sections[2], id: 'il-s-before', title: 'Think Ahead', sort_order: 1 },
   { ...sections[4], id: 'il-s-ch1', title: 'Chapter 1', sort_order: 2 },
   { ...sections[6], id: 'il-s-chk1', title: 'Chapter 1 Check', sort_order: 3 },
   { ...sections[5], id: 'il-s-ch2', title: 'Chapter 2', sort_order: 4 },
-  { ...sections[7], id: 'il-s-chk2', title: 'Chapter 2 Check', sort_order: 5 },
+  { ...sections[7], id: 'il-s-chk2', title: 'Activities', sort_order: 5 },
 ];
 const interleavedActivities = [
   { ...activities[2], id: 'il-a-1', section_id: 'il-s-chk1' },
@@ -336,7 +336,9 @@ const interleavedReport = auditReadingBookHealth({
   students,
 });
 assert.equal(interleavedReport.isBackLoadedBook, false);
-assert.equal(interleavedReport.chapterPairMerges.length, 0);
+assert.equal(interleavedReport.chapterPairMerges.length, 2);
+assert.equal(interleavedReport.chapterPairMerges[0].targetStorySection.id, 'il-s-ch1');
+assert.equal(interleavedReport.chapterPairMerges[1].targetStorySection.id, 'il-s-ch2');
 assert.equal(interleavedReport.reorderPlan.hasChanges, false);
 
 // 9. Per-section audit breakdown (sectionAudits) & manual override support

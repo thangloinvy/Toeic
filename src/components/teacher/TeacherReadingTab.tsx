@@ -106,6 +106,7 @@ import {
 import { isCharacterOrIntroSection } from '../../utils/readingStoryParser';
 import { detectMatchingUpgradeFromActivity } from '../../utils/matchingBoardHelper';
 import { detectWordSearchUpgradeFromActivity } from '../../utils/readingWordSearchHelper';
+import { extractReferencedChapterNumbers } from '../../utils/readingZipSmartOrganizer';
 import { ReadingChapterStoryPanel } from '../reading/ReadingChapterStoryPanel';
 import {
   assertNoBase64MediaUrl,
@@ -312,6 +313,8 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
   const [secAudioDraft, setSecAudioDraft] = useState('');
   const [savingSecAudio, setSavingSecAudio] = useState(false);
   const [moveAudioTargetSecId, setMoveAudioTargetSecId] = useState('');
+  const [mergeIntoStoryTargetId, setMergeIntoStoryTargetId] = useState('');
+  const [mergingSecIntoStory, setMergingSecIntoStory] = useState(false);
   const [editingStoryMdOpen, setEditingStoryMdOpen] = useState(false);
   const [storyMdDraft, setStoryMdDraft] = useState('');
   const [savingStoryMd, setSavingStoryMd] = useState(false);
@@ -495,6 +498,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
     setStoryMdDraft(md);
     setSecAudioDraft(activeEditorSection?.audio_url ?? '');
     setMoveAudioTargetSecId('');
+    setMergeIntoStoryTargetId('');
     const extracted = extractSectionMarkdownImages(md);
     const nextMap: Record<number, { url: string; alt: string }> = {};
     for (const img of extracted) {
@@ -572,6 +576,75 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
       onNotify(err instanceof Error ? err.message : 'Không thể chuyển Audio.', 'error');
     } finally {
       setSavingSecAudio(false);
+    }
+  };
+
+  const handleMergeExerciseSectionIntoStory = async (
+    exerciseSec: ReadingSectionRecord,
+    targetStorySec: ReadingSectionRecord
+  ) => {
+    if (!exerciseSec || !targetStorySec || exerciseSec.id === targetStorySec.id) return;
+
+    const testStudentIds = new Set(
+      workspace.students.filter((s) => Boolean(s.is_test_student)).map((s) => s.id)
+    );
+    const hasRealStudentSub = submissions.some(
+      (sub) => sub.section_id === exerciseSec.id && !testStudentIds.has(sub.student_id)
+    );
+    if (hasRealStudentSub) {
+      onNotify(
+        `Không thể gộp tự động vì đã có học sinh thật làm bài ở "${exerciseSec.title}".`,
+        'error'
+      );
+      return;
+    }
+
+    const exActs = activities
+      .filter((a) => a.section_id === exerciseSec.id)
+      .sort((a, b) => a.sort_order - b.sort_order);
+    if (exActs.length === 0) {
+      onNotify(`Mục "${exerciseSec.title}" chưa có bài tập nào để gộp.`, 'info');
+      return;
+    }
+
+    setMergingSecIntoStory(true);
+    try {
+      const existingTargetCount = activities.filter(
+        (a) => a.section_id === targetStorySec.id
+      ).length;
+
+      for (let idx = 0; idx < exActs.length; idx++) {
+        const act = exActs[idx];
+        await dataService.upsertReadingActivity({
+          ...act,
+          section_id: targetStorySec.id,
+          sort_order: existingTargetCount + idx + 1,
+        });
+      }
+
+      if (exerciseSec.audio_url?.trim() && !targetStorySec.audio_url?.trim()) {
+        await dataService.upsertReadingSection({
+          ...targetStorySec,
+          audio_url: exerciseSec.audio_url.trim(),
+        });
+      }
+
+      await dataService.deleteReadingSection(exerciseSec.id);
+      pendingSelectSecIdRef.current = targetStorySec.id;
+      setSelectedEditorSecId(targetStorySec.id);
+      setMergeIntoStoryTargetId('');
+      await onReloadWorkspace();
+      onNotify(
+        `Đã gộp ${exActs.length} bài tập từ "${exerciseSec.title}" vào cột Phải của "${targetStorySec.title}" (hiển thị chia đôi màn hình)!`,
+        'success'
+      );
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : 'Không thể gộp bài tập vào chương truyện.',
+        'error'
+      );
+    } finally {
+      setMergingSecIntoStory(false);
     }
   };
 
@@ -2595,75 +2668,214 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                   ) : (
                     <>
                       {(() => {
-                        const currentEditorSec = bookSections.find(
+                        const currentIdx = bookSections.findIndex(
                           (s) => s.id === selectedEditorSecId
                         );
+                        const currentEditorSec =
+                          currentIdx >= 0 ? bookSections[currentIdx] : undefined;
                         if (!currentEditorSec) return null;
+
+                        const curWordCount = currentEditorSec.word_count ?? 0;
+                        const storyCandidates = bookSections.filter(
+                          (s) =>
+                            s.id !== currentEditorSec.id &&
+                            ((s.word_count ?? 0) >= 80 ||
+                              Boolean(s.content_markdown?.trim())) &&
+                            !isCharacterOrIntroSection(s)
+                        );
+
+                        // Case A: Đang mở chương truyện chưa có bài tập, ngay phía dưới là mục bài tập tách rời
+                        const nextSec =
+                          currentIdx + 1 < bookSections.length
+                            ? bookSections[currentIdx + 1]
+                            : undefined;
+                        const nextSecActs = nextSec
+                          ? activities.filter((a) => a.section_id === nextSec.id)
+                          : [];
+                        const nextIsSplitExerciseSibling =
+                          Boolean(nextSec) &&
+                          curWordCount >= 80 &&
+                          editorActivities.length === 0 &&
+                          nextSecActs.length > 0 &&
+                          (nextSec!.word_count ?? 0) < 120 &&
+                          !isCharacterOrIntroSection(nextSec!);
+
+                        // Case B: Đang mở mục bài tập tách rời (chỉ có bài tập, ít/không có văn bản truyện)
+                        const isExerciseOnlyBlock =
+                          editorActivities.length > 0 &&
+                          curWordCount < 120 &&
+                          !isCharacterOrIntroSection(currentEditorSec) &&
+                          storyCandidates.length > 0;
+
+                        let suggestedTargetStory: ReadingSectionRecord | undefined;
+                        if (isExerciseOnlyBlock) {
+                          const refs = extractReferencedChapterNumbers(
+                            currentEditorSec.title
+                          );
+                          if (refs.length === 1) {
+                            suggestedTargetStory = storyCandidates.find((c) =>
+                              extractReferencedChapterNumbers(c.title).includes(refs[0])
+                            );
+                          }
+                          if (!suggestedTargetStory) {
+                            for (let k = currentIdx - 1; k >= 0; k--) {
+                              const prev = bookSections[k];
+                              if (
+                                (prev.word_count ?? 0) >= 80 &&
+                                !isCharacterOrIntroSection(prev)
+                              ) {
+                                suggestedTargetStory = prev;
+                                break;
+                              }
+                            }
+                          }
+                        }
+
+                        const effectiveTargetId =
+                          mergeIntoStoryTargetId || suggestedTargetStory?.id || '';
+                        const targetStoryObj = storyCandidates.find(
+                          (c) => c.id === effectiveTargetId
+                        );
+
                         const missingVocabDrafts =
                           detectMissingVocabularyExercisesFromSectionMarkdown(
                             currentEditorSec,
                             editorActivities
                           );
-                        if (missingVocabDrafts.length === 0) return null;
                         const labels = missingVocabDrafts.map((d) =>
                           d.activity_type === 'matching'
                             ? 'Matching'
                             : 'Word Search'
                         );
+
                         return (
-                          <div className="px-3.5 py-2.5 rounded-2xl bg-indigo-50 border border-indigo-300 flex flex-wrap items-center justify-between gap-2 text-xs">
-                            <span className="inline-flex items-center gap-1.5 font-bold text-indigo-950">
-                              <Sparkles className="w-4 h-4 text-indigo-600 shrink-0" />
-                              <span>
-                                Phát hiện bài tập <b>{labels.join(' + ')}</b> nằm trong văn bản của mục này chưa tách ra!
-                              </span>
-                            </span>
-                            <button
-                              type="button"
-                              disabled={savingKeyId === `extract-${currentEditorSec.id}`}
-                              onClick={async () => {
-                                setSavingKeyId(`extract-${currentEditorSec.id}`);
-                                try {
-                                  const baseOrder = editorActivities.length;
-                                  for (
-                                    let idx = 0;
-                                    idx < missingVocabDrafts.length;
-                                    idx++
-                                  ) {
-                                    const draft = missingVocabDrafts[idx];
-                                    await dataService.upsertReadingActivity({
-                                      section_id: currentEditorSec.id,
-                                      sort_order: baseOrder + idx + 1,
-                                      title: draft.title,
-                                      instruction: draft.instruction,
-                                      activity_type: draft.activity_type,
-                                      grading_mode: draft.grading_mode,
-                                      payload: draft.payload,
-                                      answer_key: draft.answer_key,
-                                    });
+                          <>
+                            {nextIsSplitExerciseSibling && nextSec ? (
+                              <div className="px-3.5 py-2.5 rounded-2xl bg-amber-50 border border-amber-300 flex flex-wrap items-center justify-between gap-2 text-xs">
+                                <span className="inline-flex items-center gap-1.5 font-bold text-amber-950">
+                                  <Sparkles className="w-4 h-4 text-amber-600 shrink-0" />
+                                  <span>
+                                    Phát hiện mục <b>{nextSec.title}</b> ({nextSecActs.length} bài tập) đang nằm tách ngay bên dưới — gộp vào cột Phải của chương này để hiển thị chia đôi màn hình?
+                                  </span>
+                                </span>
+                                <button
+                                  type="button"
+                                  disabled={mergingSecIntoStory}
+                                  onClick={() =>
+                                    void handleMergeExerciseSectionIntoStory(
+                                      nextSec,
+                                      currentEditorSec
+                                    )
                                   }
-                                  await onReloadWorkspace();
-                                  onNotify(
-                                    `Đã tách thành công ${missingVocabDrafts.length} bài tập (${labels.join(' + ')}) vào mục "${currentEditorSec.title}"!`,
-                                    'success'
-                                  );
-                                } catch (err) {
-                                  onNotify(
-                                    err instanceof Error
-                                      ? err.message
-                                      : 'Không thể tách bài tập Vocabulary.',
-                                    'error'
-                                  );
-                                } finally {
-                                  setSavingKeyId(null);
-                                }
-                              }}
-                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold disabled:opacity-50 shrink-0"
-                            >
-                              <Sparkles className="w-3.5 h-3.5" />
-                              <span>Tách thành bài tập tương tác ngay</span>
-                            </button>
-                          </div>
+                                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold disabled:opacity-50 shrink-0"
+                                >
+                                  <Sparkles className="w-3.5 h-3.5" />
+                                  <span>
+                                    {mergingSecIntoStory
+                                      ? 'Đang gộp...'
+                                      : `Gộp ${nextSecActs.length} bài tập vào chương này`}
+                                  </span>
+                                </button>
+                              </div>
+                            ) : null}
+
+                            {isExerciseOnlyBlock ? (
+                              <div className="px-3.5 py-2.5 rounded-2xl bg-amber-50 border border-amber-300 flex flex-wrap items-center justify-between gap-2 text-xs">
+                                <span className="font-bold text-amber-950">
+                                  Mục này đang tách riêng phần bài tập (chưa có truyện bên trái). Gộp sang cột Phải của:
+                                </span>
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <select
+                                    value={effectiveTargetId}
+                                    onChange={(e) =>
+                                      setMergeIntoStoryTargetId(e.target.value)
+                                    }
+                                    className="px-2.5 py-1 rounded-lg border border-amber-300 bg-white text-xs font-semibold text-slate-900"
+                                  >
+                                    <option value="">-- Chọn chương truyện --</option>
+                                    {storyCandidates.map((c) => (
+                                      <option key={c.id} value={c.id}>
+                                        {c.title}
+                                      </option>
+                                    ))}
+                                  </select>
+                                  <button
+                                    type="button"
+                                    disabled={!targetStoryObj || mergingSecIntoStory}
+                                    onClick={() => {
+                                      if (targetStoryObj) {
+                                        void handleMergeExerciseSectionIntoStory(
+                                          currentEditorSec,
+                                          targetStoryObj
+                                        );
+                                      }
+                                    }}
+                                    className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold disabled:opacity-40"
+                                  >
+                                    {mergingSecIntoStory
+                                      ? 'Đang gộp...'
+                                      : 'Gộp chia đôi màn hình'}
+                                  </button>
+                                </div>
+                              </div>
+                            ) : null}
+
+                            {missingVocabDrafts.length > 0 ? (
+                              <div className="px-3.5 py-2.5 rounded-2xl bg-indigo-50 border border-indigo-300 flex flex-wrap items-center justify-between gap-2 text-xs">
+                                <span className="inline-flex items-center gap-1.5 font-bold text-indigo-950">
+                                  <Sparkles className="w-4 h-4 text-indigo-600 shrink-0" />
+                                  <span>
+                                    Phát hiện bài tập <b>{labels.join(' + ')}</b> nằm trong văn bản của mục này chưa tách ra!
+                                  </span>
+                                </span>
+                                <button
+                                  type="button"
+                                  disabled={savingKeyId === `extract-${currentEditorSec.id}`}
+                                  onClick={async () => {
+                                    setSavingKeyId(`extract-${currentEditorSec.id}`);
+                                    try {
+                                      const baseOrder = editorActivities.length;
+                                      for (
+                                        let idx = 0;
+                                        idx < missingVocabDrafts.length;
+                                        idx++
+                                      ) {
+                                        const draft = missingVocabDrafts[idx];
+                                        await dataService.upsertReadingActivity({
+                                          section_id: currentEditorSec.id,
+                                          sort_order: baseOrder + idx + 1,
+                                          title: draft.title,
+                                          instruction: draft.instruction,
+                                          activity_type: draft.activity_type,
+                                          grading_mode: draft.grading_mode,
+                                          payload: draft.payload,
+                                          answer_key: draft.answer_key,
+                                        });
+                                      }
+                                      await onReloadWorkspace();
+                                      onNotify(
+                                        `Đã tách thành công ${missingVocabDrafts.length} bài tập (${labels.join(' + ')}) vào mục "${currentEditorSec.title}"!`,
+                                        'success'
+                                      );
+                                    } catch (err) {
+                                      onNotify(
+                                        err instanceof Error
+                                          ? err.message
+                                          : 'Không thể tách bài tập Vocabulary.',
+                                        'error'
+                                      );
+                                    } finally {
+                                      setSavingKeyId(null);
+                                    }
+                                  }}
+                                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold disabled:opacity-50 shrink-0"
+                                >
+                                  <Sparkles className="w-3.5 h-3.5" />
+                                  <span>Tách thành bài tập tương tác ngay</span>
+                                </button>
+                              </div>
+                            ) : null}
+                          </>
                         );
                       })()}
 

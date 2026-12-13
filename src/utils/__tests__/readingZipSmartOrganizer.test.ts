@@ -308,13 +308,13 @@ assert.equal(aiApplied.sections[0].sectionIntent, 'metadata_skip');
 assert.equal(aiApplied.sections[0].excludedFromImport, true);
 assert.equal(aiApplied.sections[0].activities.length, 0);
 
-// 8. Interleaved book preserves original section order (auto-reorder only activates for back-loaded books)
+// 8. Interleaved book preserves overall section order while pairing each chapter's exercises into split-screen
 const interleavedSections: ParsedReadingSectionDraft[] = [
   makeSec('il-before', 'Think Ahead', { category: 'pre_reading', sort_order: 1 }),
   makeSec('il-ch1', 'Chapter 1', { category: 'chapter_check', sectionRole: 'story', sort_order: 2, hasExercises: false }),
   makeSec('il-act1', 'Activities Chapter 1', { category: 'chapter_check', sectionRole: 'activity', sort_order: 3 }),
   makeSec('il-ch2', 'Chapter 2', { category: 'chapter_check', sectionRole: 'story', sort_order: 4, hasExercises: false }),
-  makeSec('il-act2', 'Activities Chapter 2', { category: 'chapter_check', sectionRole: 'activity', sort_order: 5 }),
+  makeSec('il-act2', 'Activities', { category: 'chapter_check', sectionRole: 'activity', sort_order: 5 }),
   makeSec('il-glo', 'Glossary', { category: 'vocabulary', sectionRole: 'vocabulary', sort_order: 6, hasExercises: false }),
 ];
 assert.equal(
@@ -328,12 +328,14 @@ const interleavedOrg = organizeReadingBookSectionsSmart(interleavedSections, {
   trimExercisesFromStory: true,
 });
 assert.equal(interleavedOrg.summary.isBackLoadedBook, false);
-assert.equal(interleavedOrg.summary.reorderedOrPairedCount, 0);
+assert.equal(interleavedOrg.summary.reorderedOrPairedCount, 2);
 assert.deepEqual(
   interleavedOrg.sections.map((s) => s.title),
-  interleavedSections.map((s) => s.title),
-  'Interleaved book keeps 100% original publisher order'
+  ['Think Ahead', 'Chapter 1', 'Chapter 2', 'Glossary'],
+  'Interleaved book pairs chapter exercises into story chapters without shuffling section order'
 );
+assert.equal(interleavedOrg.sections[1].hasExercises, true, 'Chapter 1 must have paired split-screen exercises');
+assert.equal(interleavedOrg.sections[2].hasExercises, true, 'Chapter 2 must have paired adjacent Activities');
 
 assert.equal(
   classifySectionPedagogicalIntent(makeSec('rh-chars', 'The Characters', { category: 'pre_reading' })),

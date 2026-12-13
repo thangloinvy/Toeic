@@ -451,6 +451,47 @@ export function isBookBackLoadedActivities(
   return interleavedExerciseCount === 0 && backLoadedTargetCount >= 1;
 }
 
+function isGenericChapterExerciseTitle(title: string): boolean {
+  const low = normalizeTitle(title).toLowerCase();
+  if (
+    isBeforeReadingTitle(low) ||
+    isProjectOrExitTitle(low) ||
+    isGlossaryTitle(low) ||
+    /^(?:vocabulary|focus\s+on|dossier|grammar|after[\s-]+reading|discussion|beyond\s+the\s+story)\b/i.test(
+      low
+    )
+  ) {
+    return false;
+  }
+  return /^(?:activities|exercises?|chapter\s*\d*\s*check|understanding\s+the\s+text|comprehension(?:\s+check)?|the\s+text\s+and\s+beyond)\b/i.test(
+    low
+  );
+}
+
+function mergeExerciseSectionIntoStoryDraft(
+  targetStory: ParsedReadingSectionDraft,
+  sec: ParsedReadingSectionDraft
+): void {
+  const extraAiText = sec.content_markdown?.trim();
+  targetStory.activities = [
+    ...targetStory.activities,
+    ...sec.activities.map((a, aIdx) => ({
+      ...a,
+      sort_order: targetStory.activities.length + aIdx + 1,
+    })),
+  ];
+  if (extraAiText) {
+    targetStory.aiSourceMarkdown = [
+      targetStory.aiSourceMarkdown || targetStory.content_markdown,
+      `## ${sec.title}\n\n${extraAiText}`,
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+  }
+  targetStory.hasExercises = true;
+  targetStory.reorderedNote = `🔀 Đã ghép "${sec.title}" vào cột Phải chương này (Chia đôi màn hình)`;
+}
+
 export function organizeReadingBookSectionsSmart(
   inputSections: ParsedReadingSectionDraft[],
   options: SmartOrganizeOptions
@@ -550,24 +591,7 @@ export function organizeReadingBookSectionsSmart(
       if (refChs.length === 1 && storyByChapterNum.has(refChs[0])) {
         // 1-1 match (e.g. Chapter 2 Check -> merge straight into Chapter 2's Right column!)
         const targetStory = storyByChapterNum.get(refChs[0])!;
-        const extraAiText = sec.content_markdown?.trim();
-        targetStory.activities = [
-          ...targetStory.activities,
-          ...sec.activities.map((a, aIdx) => ({
-            ...a,
-            sort_order: targetStory.activities.length + aIdx + 1,
-          })),
-        ];
-        if (extraAiText) {
-          targetStory.aiSourceMarkdown = [
-            targetStory.aiSourceMarkdown || targetStory.content_markdown,
-            `## ${sec.title}\n\n${extraAiText}`,
-          ]
-            .filter(Boolean)
-            .join('\n\n');
-        }
-        targetStory.hasExercises = true;
-        targetStory.reorderedNote = `🔀 Đã ghép "${sec.title}" vào cột Phải chương này`;
+        mergeExerciseSectionIntoStoryDraft(targetStory, sec);
         reorderedOrPairedCount += 1;
         continue;
       }
@@ -667,6 +691,54 @@ export function organizeReadingBookSectionsSmart(
 
       finalList = [...leadingMeta, ...hoistedIntros, ...remaining];
     }
+
+    // Gộp bài tập của từng chương vào cột Phải của chính chương truyện đó để hiển thị chia đôi màn hình
+    // (giữ nguyên 100% thứ tự các chương truyện trong sách xen kẽ như Robin Hood)
+    const storyByChapNum = new Map<number, ParsedReadingSectionDraft>();
+    for (const s of finalList) {
+      if (s.sectionIntent === 'story_chapter' && !s.excludedFromImport) {
+        const chNums = extractReferencedChapterNumbers(s.title);
+        if (chNums.length > 0 && !storyByChapNum.has(chNums[0])) {
+          storyByChapNum.set(chNums[0], s);
+        }
+      }
+    }
+
+    const pairedList: ParsedReadingSectionDraft[] = [];
+    let lastStorySec: ParsedReadingSectionDraft | null = null;
+    for (let i = 0; i < finalList.length; i += 1) {
+      const sec = finalList[i];
+      if (sec.excludedFromImport || sec.sectionIntent !== 'exercise_block') {
+        if (sec.sectionIntent === 'story_chapter' && !sec.excludedFromImport) {
+          lastStorySec = sec;
+        } else if (sec.sectionIntent === 'read_only_reference') {
+          lastStorySec = null;
+        }
+        pairedList.push(sec);
+        continue;
+      }
+
+      const refChs = extractReferencedChapterNumbers(sec.title);
+      if (refChs.length === 1 && storyByChapNum.has(refChs[0])) {
+        const target = storyByChapNum.get(refChs[0])!;
+        mergeExerciseSectionIntoStoryDraft(target, sec);
+        reorderedOrPairedCount += 1;
+        continue;
+      }
+
+      if (
+        refChs.length === 0 &&
+        lastStorySec &&
+        isGenericChapterExerciseTitle(sec.title)
+      ) {
+        mergeExerciseSectionIntoStoryDraft(lastStorySec, sec);
+        reorderedOrPairedCount += 1;
+        continue;
+      }
+
+      pairedList.push(sec);
+    }
+    finalList = pairedList;
   }
 
   let trimmedStoryCount = 0;
