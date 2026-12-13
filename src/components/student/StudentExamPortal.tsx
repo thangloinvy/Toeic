@@ -17,6 +17,7 @@ import {
   KeyRound,
   LayoutList,
   Lock,
+  MessageSquareQuote,
   PlayCircle,
   RefreshCw,
   RotateCcw,
@@ -59,6 +60,7 @@ import {
   QuestionChunkHighlight,
   StudentAnswerSubmitItem,
   StudentExamStartPayload,
+  StudentFeedbackNotificationRecord,
   StudentPublicExamInfo,
   StudentQuestionPayload,
   StudentSubmissionResult,
@@ -91,6 +93,8 @@ import { ExamQuestionFormatRenderer } from '../exam/question-types/ExamQuestionF
 import { SplitReadingAnnotator } from '../exam/question-types/SplitReadingAnnotator';
 import { ThptRichPassageRenderer } from '../exam/question-types/ThptRichPassageRenderer';
 import { StudentFontScaleControl } from './StudentFontScaleControl';
+import { FeedbackReadTracker } from './FeedbackReadTracker';
+import { feedbackReceiptService } from '../../services/modules/feedbackReceiptService';
 import { LucianQuestionFeedbackButton } from '../ui/lucian';
 import { formatScaledScoreLabel } from '../../utils/examScoringEngine';
 import {
@@ -219,6 +223,9 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
 
   const [phase, setPhase] = useState<'pin' | 'ready' | 'taking' | 'submitted'>('pin');
   const [examPayload, setExamPayload] = useState<StudentExamStartPayload | null>(null);
+  const [examFeedbackNotifs, setExamFeedbackNotifs] = useState<
+    StudentFeedbackNotificationRecord[]
+  >([]);
   const [clueStepMap, setClueStepMap] = useState<
     Record<string, { signal: string; clueText: string; unlocked: boolean }>
   >({});
@@ -242,6 +249,27 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
         durationSeconds: examPayload.assignment.pre_read_seconds,
       });
     }
+    let cancelled = false;
+    void feedbackReceiptService
+      .fetchStudentFeedbackNotifications(examPayload.student.id)
+      .then((rows) => {
+        if (cancelled) return;
+        const asgId = examPayload.assignment.id;
+        const asgCode = (examPayload.assignment.code ?? '').trim().toUpperCase();
+        const matched = rows.filter(
+          (n) =>
+            n.module_type === 'exam' &&
+            ((asgId && n.container_id === asgId) ||
+              (asgCode && (n.section_key ?? '').trim().toUpperCase() === asgCode))
+        );
+        setExamFeedbackNotifs(matched);
+      })
+      .catch(() => {
+        if (!cancelled) setExamFeedbackNotifs([]);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [examPayload, sendPreRead]);
 
   // Reset Show/Hide explanations về mặc định ẨN mỗi khi có bài nộp mới
@@ -1753,6 +1781,47 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                 </div>
               </div>
             </div>
+
+            {examFeedbackNotifs.length > 0 ? (
+              <div className="space-y-3">
+                {examFeedbackNotifs.map((fn) => (
+                  <div
+                    key={fn.id}
+                    data-testid="exam-teacher-feedback-box"
+                    className="p-4 sm:p-5 rounded-2xl bg-[#F4FBF8] border-2 border-[#119C72]/35 space-y-2.5 text-left"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[#0E7F5D]">
+                        <MessageSquareQuote className="w-4 h-4 shrink-0" />
+                        <span>Nhận xét &amp; Lời nhắn của Thầy/Cô</span>
+                      </div>
+                      {fn.requires_redo ? (
+                        <span className="px-2 py-0.5 rounded-full bg-rose-100 border border-rose-300 text-rose-800 text-[10px] font-extrabold">
+                          Cần làm lại theo góp ý
+                        </span>
+                      ) : null}
+                    </div>
+                    {fn.summary_preview ? (
+                      <p className="text-sm sm:text-base leading-relaxed text-[#16151B] whitespace-pre-wrap font-medium">
+                        {fn.summary_preview}
+                      </p>
+                    ) : null}
+                    <FeedbackReadTracker
+                      studentId={examPayload.student.id}
+                      moduleType="exam"
+                      sourceId={fn.source_id}
+                      notification={fn}
+                      onUpdated={(updated) =>
+                        setExamFeedbackNotifs((prev) =>
+                          prev.map((item) => (item.id === updated.id ? updated : item))
+                        )
+                      }
+                      onNotify={onNotify}
+                    />
+                  </div>
+                ))}
+              </div>
+            ) : null}
 
             {hasListening ? (
               <div className="p-4 rounded-xl bg-indigo-50/70 border border-indigo-200 flex flex-wrap items-center justify-between gap-3">

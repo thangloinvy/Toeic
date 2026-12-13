@@ -18,6 +18,7 @@ import {
   PROGRESS_STATUS_META,
   SPEAKING_SOURCE_TYPE_LABELS,
   SPEAKING_TASK_MODE_LABELS,
+  StudentFeedbackNotificationRecord,
   StudentSpeakingHubPayload,
   StudentSpeakingHubTaskItem,
   SpeakingSubmissionRecord,
@@ -41,6 +42,10 @@ import {
 interface StudentSpeakingPortalProps {
   student: { id: string; name: string };
   pin: string;
+  initialTaskId?: string | null;
+  focusFeedbackToken?: number;
+  feedbackNotifications?: StudentFeedbackNotificationRecord[];
+  onFeedbackReceiptUpdated?: (record: StudentFeedbackNotificationRecord) => void;
   onNotify?: (msg: string, type?: 'success' | 'info' | 'error') => void;
 }
 
@@ -49,6 +54,10 @@ const FLUENCY_432_ROUNDS = [240, 180, 120] as const;
 export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
   student,
   pin,
+  initialTaskId = null,
+  focusFeedbackToken = 0,
+  feedbackNotifications = [],
+  onFeedbackReceiptUpdated,
   onNotify,
 }) => {
   const [hub, setHub] = useState<StudentSpeakingHubPayload | null>(null);
@@ -104,7 +113,7 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
     void loadHub();
   }, [loadHub]);
 
-  const openTaskWorkspace = (task: StudentSpeakingHubTaskItem) => {
+  const openTaskWorkspace = useCallback((task: StudentSpeakingHubTaskItem) => {
     setActiveTask(task);
     sendP2({
       type: 'LOAD_TASK',
@@ -121,7 +130,18 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
     setSelectedAttemptNum(
       attempts.length > 0 ? attempts[attempts.length - 1].attempt_number : 1
     );
-  };
+  }, [sendP2, sendF432]);
+
+  useEffect(() => {
+    if (!initialTaskId || !hub?.tasks || hub.tasks.length === 0) return;
+    const found =
+      hub.tasks.find(
+        (t) => t.id === initialTaskId || t.submission?.id === initialTaskId
+      ) ?? null;
+    if (found) {
+      openTaskWorkspace(found);
+    }
+  }, [initialTaskId, focusFeedbackToken, hub?.tasks, openTaskWorkspace]);
 
   // Part 2 atomic countdown effect
   useEffect(() => {
@@ -748,6 +768,15 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
                     studentId={student.id}
                     moduleType="speaking"
                     sourceId={sub.id}
+                    notification={
+                      feedbackNotifications.find(
+                        (n) =>
+                          n.module_type === 'speaking' &&
+                          (n.source_id === sub.id ||
+                            n.container_id === activeTask.id)
+                      ) ?? null
+                    }
+                    onUpdated={onFeedbackReceiptUpdated}
                     onNotify={onNotify}
                   />
                 </div>

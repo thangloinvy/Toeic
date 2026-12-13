@@ -190,6 +190,10 @@ import { DailyGuidedSessionHeroCard } from './DailyGuidedSessionHeroCard';
 import { StudentDailyReflexCards } from './StudentDailyReflexCards';
 import { StudentCockpitSidebar } from './StudentCockpitSidebar';
 import { StudentFeedbackBell } from './StudentFeedbackBell';
+import {
+  StudentFeedbackDetailModal,
+  type StudentFeedbackDetailContext,
+} from './StudentFeedbackDetailModal';
 import { CompactJourneyBar } from './CompactJourneyBar';
 
 export type StudentHubTabId =
@@ -447,12 +451,18 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   const [writingInitialClinicId, setWritingInitialClinicId] = useState<string | null>(
     null
   );
+  const [writingFocusTaskId, setWritingFocusTaskId] = useState<string | null>(null);
+  const [writingFocusToken, setWritingFocusToken] = useState<number>(0);
+  const [speakingFocusTaskId, setSpeakingFocusTaskId] = useState<string | null>(null);
+  const [speakingFocusToken, setSpeakingFocusToken] = useState<number>(0);
   const [readingFocusBookId, setReadingFocusBookId] = useState<string | null>(bookId);
   const [readingFocusSectionId, setReadingFocusSectionId] = useState<string | null>(null);
   const [readingFocusFeedbackToken, setReadingFocusFeedbackToken] = useState<number>(0);
   const [feedbackNotifications, setFeedbackNotifications] = useState<
     StudentFeedbackNotificationRecord[]
   >([]);
+  const [activeFeedbackDetail, setActiveFeedbackDetail] =
+    useState<StudentFeedbackDetailContext | null>(null);
   const [liveFeedbackToast, setLiveFeedbackToast] =
     useState<StudentFeedbackNotificationRecord | null>(null);
   const knownNotifKeysRef = useRef<Set<string>>(new Set());
@@ -834,30 +844,102 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     return map;
   }, [publishedAssignments]);
 
+  const handleFeedbackReceiptUpdated = useCallback(
+    (updated: StudentFeedbackNotificationRecord) => {
+      setFeedbackNotifications((prev) => {
+        const exists = prev.some((p) => p.id === updated.id);
+        return exists
+          ? prev.map((p) => (p.id === updated.id ? updated : p))
+          : [updated, ...prev];
+      });
+      setActiveFeedbackDetail((prev) =>
+        prev && prev.notification.id === updated.id
+          ? { ...prev, notification: updated }
+          : prev
+      );
+    },
+    []
+  );
+
+  const navigateIssueModule = useCallback((modType: string) => {
+    if (modType === 'structure_clinic') {
+      setWritingInitialSection('clinic');
+      setActiveTab('writing');
+    } else if (modType === 'writing') {
+      setWritingInitialSection('essays');
+      setActiveTab('writing');
+    } else if (modType === 'speaking') {
+      setActiveTab('speaking');
+    } else if (modType === 'extensive_reading') {
+      setReadingFocusSectionId(null);
+      setActiveTab('reading');
+    } else if (modType === 'speed_reading') {
+      setActiveTab('speed-reading');
+    } else if (modType === 'vocab_srs') {
+      setActiveTab('srs');
+    } else if (modType === 'weakness_drill') {
+      setActiveTab('insights');
+    } else {
+      setActiveTab('assignments');
+    }
+  }, []);
+
   const handleOpenFeedbackNotification = useCallback(
     (notif: StudentFeedbackNotificationRecord) => {
       if (isReadingFeedbackModule(notif.module_type)) {
-        if (notif.container_id) {
-          setReadingFocusBookId(notif.container_id);
+        const fallbackBook =
+          readingBooks.find(
+            (b) =>
+              b.book.id === notif.container_id ||
+              Boolean(b.teacher_notes_by_submission_id?.[notif.source_id]) ||
+              Boolean(
+                notif.section_key &&
+                  b.section_titles_by_id?.[notif.section_key]
+              )
+          ) ?? null;
+        const resolvedBookId = notif.container_id || fallbackBook?.book.id || null;
+        const resolvedSectionId =
+          notif.section_key ||
+          fallbackBook?.teacher_notes_by_submission_id?.[notif.source_id]?.section_id ||
+          null;
+        if (resolvedBookId) {
+          setReadingFocusBookId(resolvedBookId);
         }
-        setReadingFocusSectionId(notif.section_key ?? null);
+        setReadingFocusSectionId(resolvedSectionId);
         setReadingFocusFeedbackToken((t) => t + 1);
         setActiveTab('reading');
         return;
       }
       if (notif.module_type === 'writing') {
+        const matchedWriting = writingTasks.find(
+          (w) =>
+            w.id === notif.container_id ||
+            w.submission?.id === notif.source_id ||
+            w.submission?.id === notif.section_key
+        );
         setWritingInitialSection('essays');
         setWritingInitialClinicId(null);
+        setWritingFocusTaskId(matchedWriting?.id ?? notif.container_id ?? null);
+        setWritingFocusToken((t) => t + 1);
         setActiveTab('writing');
         return;
       }
       if (notif.module_type === 'structure_clinic') {
         setWritingInitialSection('clinic');
         setWritingInitialClinicId(notif.container_id ?? notif.source_id);
+        setWritingFocusTaskId(null);
         setActiveTab('writing');
         return;
       }
       if (notif.module_type === 'speaking') {
+        const matchedSpeaking = speakingTasks.find(
+          (sp) =>
+            sp.id === notif.container_id ||
+            sp.submission?.id === notif.source_id ||
+            sp.submission?.id === notif.section_key
+        );
+        setSpeakingFocusTaskId(matchedSpeaking?.id ?? notif.container_id ?? null);
+        setSpeakingFocusToken((t) => t + 1);
         setActiveTab('speaking');
         return;
       }
@@ -868,9 +950,33 @@ export const StudentHub: React.FC<StudentHubProps> = ({
           ) ?? null;
         if (match) {
           setActiveErrorRedo(match);
-        } else {
-          setActiveTab('assignments');
+          return;
         }
+      }
+      if (notif.module_type === 'issue_report') {
+        const matchedIssue = studentIssueReports.find(
+          (r) => r.id === notif.source_id
+        );
+        const fullReply =
+          matchedIssue?.teacher_reply?.trim() ||
+          notif.summary_preview?.trim() ||
+          'Thầy/Cô đã kiểm tra và xử lý câu hỏi em báo lỗi.';
+        setActiveFeedbackDetail({
+          notification: notif,
+          title: matchedIssue
+            ? `Phản hồi báo lỗi · ${matchedIssue.container_title}`
+            : notif.title,
+          subtitle: matchedIssue
+            ? `${ISSUE_MODULE_LABELS[matchedIssue.module_type]} · ${matchedIssue.item_label}`
+            : 'Phản hồi báo lỗi đề',
+          fullText: fullReply,
+          badgeText:
+            matchedIssue?.status === 'resolved' ? 'Thầy/Cô đã xử lý' : null,
+          actionLabel: matchedIssue ? 'Mở khu vực bài tập liên quan' : null,
+          onAction: matchedIssue
+            ? () => navigateIssueModule(matchedIssue.module_type)
+            : null,
+        });
         return;
       }
       if (notif.module_type === 'exam') {
@@ -880,16 +986,56 @@ export const StudentHub: React.FC<StudentHubProps> = ({
             a.code === notif.section_key ||
             a.latest_submission?.id === notif.source_id
         );
-        if (matchedAsg) {
-          onOpenExam(matchedAsg.code, {
-            studentId: hubData?.student.id ?? studentId ?? null,
-          });
-          return;
-        }
+        const rawRedo = (
+          matchedAsg?.redo_note ||
+          matchedAsg?.latest_submission?.redo_note ||
+          ''
+        ).trim();
+        const rawPreview = (notif.summary_preview || '').trim();
+        const fullText =
+          rawRedo.length > rawPreview.length ? rawRedo : rawPreview || rawRedo;
+        const sub = matchedAsg?.latest_submission;
+        const scoreMeta = sub
+          ? `Đúng ${sub.score_correct}/${sub.score_total} câu`
+          : undefined;
+
+        setActiveFeedbackDetail({
+          notification: notif,
+          title: matchedAsg
+            ? cleanStudentTaskTitle(matchedAsg.title, matchedAsg.code).title
+            : notif.title,
+          subtitle: scoreMeta || 'Nhận xét / Đánh giá từ Thầy/Cô',
+          fullText,
+          badgeText: notif.requires_redo ? 'Cần sửa lại' : null,
+          actionLabel: matchedAsg ? 'Mở đề bài / Làm lại ngay' : null,
+          onAction: matchedAsg
+            ? () =>
+                onOpenExam(matchedAsg.code, {
+                  studentId: hubData?.student.id ?? studentId ?? null,
+                })
+            : null,
+        });
+        return;
       }
-      setActiveTab('assignments');
+
+      setActiveFeedbackDetail({
+        notification: notif,
+        title: notif.title,
+        fullText: notif.summary_preview || notif.title,
+      });
     },
-    [errorRedos, publishedAssignments, onOpenExam, hubData?.student.id, studentId]
+    [
+      readingBooks,
+      writingTasks,
+      speakingTasks,
+      errorRedos,
+      studentIssueReports,
+      publishedAssignments,
+      navigateIssueModule,
+      onOpenExam,
+      hubData?.student.id,
+      studentId,
+    ]
   );
 
   const enrolledClassIdSet = useMemo(
@@ -1082,12 +1228,21 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         return;
       }
       if (task.kind === 'reading') {
+        const unreadNotifForBook = feedbackNotifications.find(
+          (n) =>
+            isReadingFeedbackModule(n.module_type) &&
+            !n.seen_at &&
+            n.container_id === (task.targetId ?? null)
+        );
         setReadingFocusBookId(task.targetId ?? null);
-        setReadingFocusSectionId(null);
+        setReadingFocusSectionId(unreadNotifForBook?.section_key ?? null);
+        if (unreadNotifForBook) {
+          setReadingFocusFeedbackToken((t) => t + 1);
+        }
         setActiveTab('reading');
       }
     },
-    [onOpenExam, listeningRedos, errorRedos]
+    [onOpenExam, listeningRedos, errorRedos, feedbackNotifications]
   );
 
   const handleCardsUpdated = useCallback((nextCards: VocabCardRecord[]) => {
@@ -1379,8 +1534,49 @@ export const StudentHub: React.FC<StudentHubProps> = ({
             : 'bg-emerald-50 border-emerald-200 text-emerald-800',
           isNew: isRedo,
           note: teacherWritten || null,
-          actionLabel: isRedo ? 'Làm lại ngay' : 'Xem lại',
-          onAction: () => onOpenExam(a.code),
+          actionLabel: teacherWritten
+            ? 'Mở xem lời phê'
+            : isRedo
+              ? 'Làm lại ngay'
+              : 'Xem lại',
+          onAction: () => {
+            if (teacherWritten) {
+              setActiveFeedbackDetail({
+                notification: {
+                  id: `synthetic-exam-${sub.id}`,
+                  student_id: hubData?.student.id ?? studentId ?? '',
+                  module_type: 'exam',
+                  source_id: sub.id,
+                  container_id: a.id,
+                  section_key: a.code,
+                  title: cleaned.title,
+                  summary_preview: teacherWritten,
+                  requires_redo: isRedo,
+                  sent_at: sub.submitted_at,
+                  seen_at: null,
+                  acknowledged_at: null,
+                  student_reaction: null,
+                  student_followup_note: null,
+                  teacher_seen_followup_at: null,
+                  created_at: sub.submitted_at,
+                  updated_at: sub.submitted_at,
+                },
+                title: cleaned.title,
+                subtitle: `Đúng ${sub.score_correct}/${sub.score_total} câu`,
+                fullText: teacherWritten,
+                badgeText: isRedo ? 'Cần sửa lại' : null,
+                actionLabel: isRedo ? 'Làm lại ngay' : 'Mở bài tập',
+                onAction: () =>
+                  onOpenExam(a.code, {
+                    studentId: hubData?.student.id ?? studentId ?? null,
+                  }),
+              });
+              return;
+            }
+            onOpenExam(a.code, {
+              studentId: hubData?.student.id ?? studentId ?? null,
+            });
+          },
           sortIso: sub.submitted_at,
         };
 
@@ -1518,28 +1714,38 @@ export const StudentHub: React.FC<StudentHubProps> = ({
               : 'bg-indigo-50 border-indigo-200 text-indigo-800',
           isNew: false,
           note: r.teacher_reply || 'Thầy/Cô đã kiểm tra và xử lý câu hỏi em báo lỗi.',
-          actionLabel: 'Mở xem',
+          actionLabel: 'Mở xem lời phê',
           onAction: () => {
-            if (r.module_type === 'structure_clinic') {
-              setWritingInitialSection('clinic');
-              setActiveTab('writing');
-            } else if (r.module_type === 'writing') {
-              setWritingInitialSection('essays');
-              setActiveTab('writing');
-            } else if (r.module_type === 'speaking') {
-              setActiveTab('speaking');
-            } else if (r.module_type === 'extensive_reading') {
-              setReadingFocusSectionId(null);
-              setActiveTab('reading');
-            } else if (r.module_type === 'speed_reading') {
-              setActiveTab('speed-reading');
-            } else if (r.module_type === 'vocab_srs') {
-              setActiveTab('srs');
-            } else if (r.module_type === 'weakness_drill') {
-              setActiveTab('insights');
-            } else {
-              setActiveTab('assignments');
-            }
+            const replyFull =
+              r.teacher_reply ||
+              'Thầy/Cô đã kiểm tra và xử lý câu hỏi em báo lỗi.';
+            setActiveFeedbackDetail({
+              notification: {
+                id: `synthetic-issue-${r.id}`,
+                student_id: hubData?.student.id ?? studentId ?? '',
+                module_type: 'issue_report',
+                source_id: r.id,
+                container_id: r.container_id ?? null,
+                section_key: r.module_type,
+                title: `Phản hồi báo lỗi · ${r.container_title}`,
+                summary_preview: replyFull,
+                requires_redo: false,
+                sent_at: sortIso,
+                seen_at: null,
+                acknowledged_at: null,
+                student_reaction: null,
+                student_followup_note: null,
+                teacher_seen_followup_at: null,
+                created_at: r.created_at,
+                updated_at: sortIso,
+              },
+              title: `Phản hồi báo lỗi · ${r.container_title}`,
+              subtitle: `${ISSUE_MODULE_LABELS[r.module_type]} · ${r.item_label}`,
+              fullText: replyFull,
+              badgeText: r.status === 'resolved' ? 'Thầy/Cô đã xử lý' : null,
+              actionLabel: 'Mở khu vực bài tập liên quan',
+              onAction: () => navigateIssueModule(r.module_type),
+            });
           },
           sortIso,
         });
@@ -1569,6 +1775,9 @@ export const StudentHub: React.FC<StudentHubProps> = ({
       readingBooks,
       feedbackNotifications,
       handleOpenFeedbackNotification,
+      navigateIssueModule,
+      hubData?.student.id,
+      studentId,
       onOpenExam,
     ]);
 
@@ -3290,14 +3499,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                   initialSectionId={readingFocusSectionId}
                   focusFeedbackToken={readingFocusFeedbackToken}
                   feedbackNotifications={feedbackNotifications}
-                  onFeedbackReceiptUpdated={(updated) =>
-                    setFeedbackNotifications((prev) => {
-                      const exists = prev.some((p) => p.id === updated.id);
-                      return exists
-                        ? prev.map((p) => (p.id === updated.id ? updated : p))
-                        : [updated, ...prev];
-                    })
-                  }
+                  onFeedbackReceiptUpdated={handleFeedbackReceiptUpdated}
                   vocabCards={hubData.vocab_cards}
                   onVocabCardSaved={(savedCard) =>
                     setHubData((prev) => {
@@ -3356,7 +3558,11 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                   }}
                   pin={activePin}
                   initialSection={writingInitialSection}
+                  initialTaskId={writingFocusTaskId}
+                  focusFeedbackToken={writingFocusToken}
                   initialClinicId={writingInitialClinicId}
+                  feedbackNotifications={feedbackNotifications}
+                  onFeedbackReceiptUpdated={handleFeedbackReceiptUpdated}
                   onInitialClinicConsumed={() => {
                     setWritingInitialSection(undefined);
                     setWritingInitialClinicId(null);
@@ -3378,6 +3584,10 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                     name: hubData.student.name,
                   }}
                   pin={activePin}
+                  initialTaskId={speakingFocusTaskId}
+                  focusFeedbackToken={speakingFocusToken}
+                  feedbackNotifications={feedbackNotifications}
+                  onFeedbackReceiptUpdated={handleFeedbackReceiptUpdated}
                   onNotify={onNotify}
                 />
               </Suspense>
@@ -3469,6 +3679,14 @@ export const StudentHub: React.FC<StudentHubProps> = ({
           />
         </Suspense>
       ) : null}
+
+      <StudentFeedbackDetailModal
+        detail={activeFeedbackDetail}
+        studentId={hubData.student.id}
+        onClose={() => setActiveFeedbackDetail(null)}
+        onUpdated={handleFeedbackReceiptUpdated}
+        onNotify={onNotify}
+      />
     </div>
   );
 };

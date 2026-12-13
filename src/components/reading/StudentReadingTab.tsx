@@ -133,6 +133,8 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
   const feedbackBoxRef = useRef<HTMLDivElement | null>(null);
   const [highlightFeedbackRing, setHighlightFeedbackRing] = useState(false);
   const lastAppliedFocusTokenRef = useRef<number>(0);
+  const feedbackNotificationsRef = useRef(feedbackNotifications);
+  feedbackNotificationsRef.current = feedbackNotifications;
   const [draftAnswersBySec, setDraftAnswersBySec] = useState<
     Record<string, Record<string, ReadingStudentActivityAnswer>>
   >({});
@@ -304,18 +306,42 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
           const sortedDetailSecs = [...detail.sections].sort(
             (a, b) => a.sort_order - b.sort_order
           );
+          const subBySec = new Map(detail.submissions.map((s) => [s.section_id, s]));
+          const bookNotifs = feedbackNotificationsRef.current.filter(
+            (n) =>
+              isReadingFeedbackModule(n.module_type) &&
+              (!n.container_id || n.container_id === bookId)
+          );
+          const subById = new Map(detail.submissions.map((s) => [s.id, s]));
           const matchedDeepSec =
             initialSectionId && (!initialBookId || initialBookId === bookId)
               ? sortedDetailSecs.find(
                   (s) =>
                     s.id === initialSectionId ||
                     s.title.toLowerCase() === initialSectionId.toLowerCase()
-                )
+                ) ??
+                (() => {
+                  const matchedNotif = bookNotifs.find(
+                    (n) => n.section_key === initialSectionId || n.source_id === initialSectionId
+                  );
+                  const movedSecId = matchedNotif
+                    ? subById.get(matchedNotif.source_id)?.section_id
+                    : undefined;
+                  return movedSecId
+                    ? sortedDetailSecs.find((s) => s.id === movedSecId)
+                    : undefined;
+                })()
               : undefined;
+          const firstUnreadFeedbackSec = sortedDetailSecs.find((s) =>
+            bookNotifs.some(
+              (n) =>
+                !n.seen_at &&
+                (n.section_key === s.id || subById.get(n.source_id)?.section_id === s.id)
+            )
+          );
           const firstUnlocked =
             sortedDetailSecs.find((s) => s.is_unlocked) ??
             sortedDetailSecs[0];
-          const subBySec = new Map(detail.submissions.map((s) => [s.section_id, s]));
           // Ưu tiên hàng đầu: mở mục giáo viên yêu cầu sửa lại (Redo)
           const firstRedo = sortedDetailSecs.find(
             (s) =>
@@ -332,7 +358,13 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
             (s) => s.is_unlocked && !submittedIds.has(s.id)
           );
           setActiveSectionId(
-            (matchedDeepSec ?? firstRedo ?? firstTodo ?? firstUnlocked)?.id ?? null
+            (
+              matchedDeepSec ??
+              firstUnreadFeedbackSec ??
+              firstRedo ??
+              firstTodo ??
+              firstUnlocked
+            )?.id ?? null
           );
         }
       } catch (err) {
@@ -365,12 +397,30 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
   // Deep-link to exact section & scroll smoothly to teacher feedback box when focusFeedbackToken bumps
   useEffect(() => {
     if (!bookDetail || focusFeedbackToken <= 0) return;
+    if (splitLayoutChoice === 'story_full') {
+      setSplitLayoutChoice('balanced');
+    }
     if (initialSectionId) {
-      const target = bookDetail.sections.find(
-        (s) =>
-          s.id === initialSectionId ||
-          s.title.toLowerCase() === initialSectionId.toLowerCase()
-      );
+      const target =
+        bookDetail.sections.find(
+          (s) =>
+            s.id === initialSectionId ||
+            s.title.toLowerCase() === initialSectionId.toLowerCase()
+        ) ??
+        (() => {
+          const n = feedbackNotificationsRef.current.find(
+            (item) =>
+              isReadingFeedbackModule(item.module_type) &&
+              (item.section_key === initialSectionId ||
+                item.source_id === initialSectionId)
+          );
+          const sub = n
+            ? bookDetail.submissions.find((s) => s.id === n.source_id)
+            : undefined;
+          return sub
+            ? bookDetail.sections.find((s) => s.id === sub.section_id)
+            : undefined;
+        })();
       if (target && target.id !== activeSectionId) {
         setActiveSectionId(target.id);
         return;
@@ -389,7 +439,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
       }
     }, 220);
     return () => window.clearTimeout(t);
-  }, [bookDetail, focusFeedbackToken, initialSectionId, activeSectionId]);
+  }, [bookDetail, focusFeedbackToken, initialSectionId, activeSectionId, splitLayoutChoice]);
 
   // Đếm thời gian làm bài trên từng section
   useEffect(() => {
@@ -1319,28 +1369,44 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                 </div>
               ) : null;
 
-            const activeNotif = activeSub
-              ? feedbackNotifications.find(
-                  (n) =>
-                    isReadingFeedbackModule(n.module_type) &&
-                    (n.source_id === activeSub.id || n.section_key === activeSection.id)
-                ) ?? null
-              : null;
+            const activeNotif =
+              feedbackNotifications.find(
+                (n) =>
+                  isReadingFeedbackModule(n.module_type) &&
+                  ((activeSub && n.source_id === activeSub.id) ||
+                    n.section_key === activeSection.id)
+              ) ?? null;
             const extractedNoteSummary = activeSub
               ? extractReadingFeedbackPreview(
                   activeSub.teacher_feedback,
                   activeSub.teacher_item_notes as Record<string, unknown>
                 )
               : '';
+            const hasStructuredItemNotes = Boolean(
+              activeSub?.teacher_item_notes &&
+                Object.entries(activeSub.teacher_item_notes).some(
+                  ([k, v]) => (!k.startsWith('__') || k.startsWith('__q__')) && Boolean(v)
+                )
+            );
             const hasTeacherFeedbackBox =
-              isSubmittedView &&
-              Boolean(activeSub) &&
+              (Boolean(activeSub) || Boolean(activeNotif)) &&
               (Boolean(activeSub?.teacher_feedback?.trim()) ||
                 Boolean(extractedNoteSummary) ||
+                hasStructuredItemNotes ||
                 Boolean(activeNotif));
 
+            const feedbackTrackerSourceId =
+              activeSub?.id ?? activeNotif?.source_id ?? '';
+            const feedbackDisplayText =
+              activeSub?.teacher_feedback?.trim() ||
+              extractedNoteSummary ||
+              activeNotif?.summary_preview?.trim() ||
+              (hasStructuredItemNotes
+                ? 'Thầy/cô đã để lại góp ý chi tiết ở từng câu hỏi bên dưới.'
+                : '');
+
             const teacherFeedbackNode =
-              hasTeacherFeedbackBox && activeSub ? (
+              hasTeacherFeedbackBox && (activeSub || activeNotif) ? (
                 <div
                   ref={feedbackBoxRef}
                   data-testid="reading-teacher-feedback-box"
@@ -1355,7 +1421,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                     <div className="space-y-1.5 min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-[#0E7F5D]">
-                          {activeSub.teacher_feedback?.trim()
+                          {activeSub?.teacher_feedback?.trim()
                             ? 'Nhận xét tổng kết của Thầy/Cô'
                             : 'Nhận xét từ Thầy/Cô cho bài làm này'}
                         </span>
@@ -1365,20 +1431,22 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                           </span>
                         ) : null}
                       </div>
-                      <p className="text-[16.5px] sm:text-[18px] leading-[1.7] text-[#16151B] whitespace-pre-line font-medium">
-                        {activeSub.teacher_feedback?.trim() ||
-                          extractedNoteSummary ||
-                          activeNotif?.summary_preview}
-                      </p>
+                      {feedbackDisplayText ? (
+                        <p className="text-[16.5px] sm:text-[18px] leading-[1.7] text-[#16151B] whitespace-pre-line font-medium">
+                          {feedbackDisplayText}
+                        </p>
+                      ) : null}
 
-                      <FeedbackReadTracker
-                        studentId={student.id}
-                        moduleType="reading"
-                        sourceId={activeSub.id}
-                        notification={activeNotif}
-                        onUpdated={onFeedbackReceiptUpdated}
-                        onNotify={onNotify}
-                      />
+                      {feedbackTrackerSourceId ? (
+                        <FeedbackReadTracker
+                          studentId={student.id}
+                          moduleType={activeNotif?.module_type ?? 'reading'}
+                          sourceId={feedbackTrackerSourceId}
+                          notification={activeNotif}
+                          onUpdated={onFeedbackReceiptUpdated}
+                          onNotify={onNotify}
+                        />
+                      ) : null}
                     </div>
                   </div>
                 </div>
@@ -2034,6 +2102,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                   {isSplitLayout && splitLayoutChoice === 'story_full' ? (
                     <div className="max-w-5xl mx-auto space-y-4">
                       {storyPanelNode}
+                      {teacherFeedbackNode}
                       <div className="flex justify-end">
                         <button
                           type="button"

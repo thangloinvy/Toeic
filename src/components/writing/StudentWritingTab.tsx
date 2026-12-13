@@ -14,6 +14,7 @@ import {
 import {
   PROGRESS_STATUS_META,
   StructureClinicSubmissionRecord,
+  StudentFeedbackNotificationRecord,
   StudentStructureClinicItem,
   StudentWritingHubPayload,
   StudentWritingHubTaskItem,
@@ -38,7 +39,11 @@ interface StudentWritingTabProps {
   student: { id: string; name: string };
   pin: string;
   initialSection?: 'essays' | 'clinic';
+  initialTaskId?: string | null;
+  focusFeedbackToken?: number;
   initialClinicId?: string | null;
+  feedbackNotifications?: StudentFeedbackNotificationRecord[];
+  onFeedbackReceiptUpdated?: (record: StudentFeedbackNotificationRecord) => void;
   onInitialClinicConsumed?: () => void;
   onNotify?: (msg: string, type?: 'success' | 'info' | 'error') => void;
 }
@@ -47,7 +52,11 @@ export const StudentWritingTab: React.FC<StudentWritingTabProps> = ({
   student,
   pin,
   initialSection,
+  initialTaskId = null,
+  focusFeedbackToken = 0,
   initialClinicId,
+  feedbackNotifications = [],
+  onFeedbackReceiptUpdated,
   onInitialClinicConsumed,
   onNotify,
 }) => {
@@ -96,19 +105,47 @@ export const StudentWritingTab: React.FC<StudentWritingTabProps> = ({
   }, [loadHub]);
 
   useEffect(() => {
-    if (!initialSection && !initialClinicId) return;
+    if (!initialSection && !initialClinicId && !initialTaskId) return;
     if (initialSection) setSection(initialSection);
     if (initialClinicId && clinics.length > 0) {
       const found = clinics.find((c) => c.id === initialClinicId);
       if (found) {
         setSection('clinic');
         setActiveClinic(found);
+        setActiveReviewTask(null);
+        setActiveWriteTask(null);
         onInitialClinicConsumed?.();
       }
-    } else if (initialSection && !initialClinicId) {
+      return;
+    }
+    if (initialTaskId && hub?.tasks && hub.tasks.length > 0) {
+      const foundTask = hub.tasks.find((t) => t.id === initialTaskId);
+      if (foundTask) {
+        setSection('essays');
+        setActiveClinic(null);
+        if (foundTask.submission) {
+          setActiveWriteTask(null);
+          setActiveReviewTask(foundTask);
+        } else {
+          setActiveReviewTask(null);
+          setActiveWriteTask(foundTask);
+        }
+        onInitialClinicConsumed?.();
+      }
+      return;
+    }
+    if (initialSection && !initialClinicId && !initialTaskId) {
       onInitialClinicConsumed?.();
     }
-  }, [initialSection, initialClinicId, clinics, onInitialClinicConsumed]);
+  }, [
+    initialSection,
+    initialClinicId,
+    initialTaskId,
+    focusFeedbackToken,
+    clinics,
+    hub?.tasks,
+    onInitialClinicConsumed,
+  ]);
 
   const pendingClinicsCount = useMemo(
     () =>
@@ -168,6 +205,13 @@ export const StudentWritingTab: React.FC<StudentWritingTabProps> = ({
   }
 
   if (activeReviewTask && activeReviewTask.submission) {
+    const matchedWritingNotif =
+      feedbackNotifications.find(
+        (n) =>
+          n.module_type === 'writing' &&
+          (n.source_id === activeReviewTask.submission?.id ||
+            n.container_id === activeReviewTask.id)
+      ) ?? null;
     return (
       <div className="max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-10 pt-7 pb-10">
         <WritingRewriteAndDiffView
@@ -177,6 +221,8 @@ export const StudentWritingTab: React.FC<StudentWritingTabProps> = ({
           studentId={student.id}
           pinCode={pin}
           viewerRole="student"
+          feedbackNotification={matchedWritingNotif}
+          onFeedbackReceiptUpdated={onFeedbackReceiptUpdated}
           onBack={() => setActiveReviewTask(null)}
           onRewriteSubmitted={handleSubmissionUpdated}
           onNotify={onNotify}
@@ -186,6 +232,14 @@ export const StudentWritingTab: React.FC<StudentWritingTabProps> = ({
   }
 
   if (activeClinic) {
+    const matchedClinicNotif =
+      feedbackNotifications.find(
+        (n) =>
+          n.module_type === 'structure_clinic' &&
+          (n.source_id === activeClinic.id ||
+            n.container_id === activeClinic.id ||
+            n.section_key === activeClinic.submission?.id)
+      ) ?? null;
     return (
       <Suspense
         fallback={
@@ -198,6 +252,8 @@ export const StudentWritingTab: React.FC<StudentWritingTabProps> = ({
           clinic={activeClinic}
           student={student}
           pinCode={pin}
+          feedbackNotification={matchedClinicNotif}
+          onFeedbackReceiptUpdated={onFeedbackReceiptUpdated}
           onBack={() => setActiveClinic(null)}
           onSubmitted={handleClinicSubmitted}
           onNotify={onNotify}

@@ -80,6 +80,10 @@ interface StudentStructureClinicPlayerProps {
   clinic: StudentStructureClinicItem;
   student: { id: string; name: string };
   pinCode: string;
+  feedbackNotification?: import('../../../types').StudentFeedbackNotificationRecord | null;
+  onFeedbackReceiptUpdated?: (
+    record: import('../../../types').StudentFeedbackNotificationRecord
+  ) => void;
   onBack: () => void;
   onSubmitted: (submission: StructureClinicSubmissionRecord) => void;
   onNotify?: (msg: string, type?: 'success' | 'info' | 'error') => void;
@@ -123,6 +127,8 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
   clinic,
   student,
   pinCode,
+  feedbackNotification = null,
+  onFeedbackReceiptUpdated,
   onBack,
   onSubmitted,
   onNotify,
@@ -760,8 +766,8 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
 
       {existingSub &&
       (existingSub.workflow_status === 'needs_redo' ||
-        existingSub.workflow_status === 'completed') &&
-      (existingSub.teacher_feedback ||
+        existingSub.workflow_status === 'completed' ||
+        Boolean(existingSub.teacher_feedback?.trim()) ||
         (existingSub.sentence_corrections?.length ?? 0) > 0) ? (
         <div
           className={`rounded-2xl p-5 md:p-6 border-2 space-y-3 ${
@@ -828,6 +834,8 @@ export const StudentStructureClinicPlayer: React.FC<StudentStructureClinicPlayer
             studentId={student.id}
             moduleType="structure_clinic"
             sourceId={clinic.id}
+            notification={feedbackNotification}
+            onUpdated={onFeedbackReceiptUpdated}
             onNotify={onNotify}
           />
         </div>

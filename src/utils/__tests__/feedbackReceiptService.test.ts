@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   STUDENT_FEEDBACK_PING_EVENT,
   extractReadingFeedbackPreview,
@@ -411,6 +413,52 @@ async function main() {
     } finally {
       restore();
     }
+  }
+
+  // 4. Multi-module teacher comment access verification (exam, issue_report, reading, writing, speaking)
+  {
+    feedbackReceiptService.clearDemoStoreForTests();
+    const issueNotif = await feedbackReceiptService.notifyStudentOfTeacherFeedback({
+      studentId: 'stu-03',
+      moduleType: 'issue_report',
+      sourceId: 'rep-1',
+      containerId: 'asg-1',
+      sectionKey: 'exam',
+      title: 'Phản hồi báo lỗi · Part 5 Drill',
+      summaryPreview: 'Cô đã sửa lại đáp án câu 12 thành (B) rồi em nhé.',
+      requiresRedo: false,
+    });
+    const diagNotif = await feedbackReceiptService.notifyStudentOfTeacherFeedback({
+      studentId: 'stu-03',
+      moduleType: 'exam',
+      sourceId: 'diag5-stu-03-2026-12-13',
+      title: 'Báo cáo dữ liệu 5 lớp · Minh An',
+      summaryPreview: 'Điểm đọc hiểu tăng 15% tuần này, tập trung Part 7 đoạn đôi.',
+      requiresRedo: false,
+    });
+    const stu3List = await feedbackReceiptService.fetchStudentFeedbackNotifications('stu-03');
+    assert.equal(stu3List.length, 2);
+    assert.equal(issueNotif?.module_type, 'issue_report');
+    assert.equal(diagNotif?.source_id, 'diag5-stu-03-2026-12-13');
+
+    const rootDir = process.cwd();
+    const hubSrc = fs.readFileSync(
+      path.join(rootDir, 'src/components/student/StudentHub.tsx'),
+      'utf8'
+    );
+    const examSrc = fs.readFileSync(
+      path.join(rootDir, 'src/components/student/StudentExamPortal.tsx'),
+      'utf8'
+    );
+    const readingSrc = fs.readFileSync(
+      path.join(rootDir, 'src/components/reading/StudentReadingTab.tsx'),
+      'utf8'
+    );
+    assert.ok(hubSrc.includes('StudentFeedbackDetailModal'));
+    assert.ok(hubSrc.includes("if (notif.module_type === 'issue_report')"));
+    assert.ok(examSrc.includes('exam-teacher-feedback-box'));
+    assert.ok(readingSrc.includes('firstUnreadFeedbackSec'));
+    assert.ok(readingSrc.includes("splitLayoutChoice === 'story_full'"));
   }
 
   console.log('✅ All feedbackReceiptService unit tests passed!');

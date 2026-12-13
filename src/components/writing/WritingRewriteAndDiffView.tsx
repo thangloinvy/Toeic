@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import {
   PROGRESS_STATUS_META,
+  StudentFeedbackNotificationRecord,
   WritingErrorTagRecord,
   WritingFlaggedSentenceFix,
   WritingSubmissionRecord,
@@ -40,6 +41,8 @@ interface WritingRewriteAndDiffViewProps {
   studentId: string;
   pinCode: string;
   viewerRole: 'student' | 'teacher';
+  feedbackNotification?: StudentFeedbackNotificationRecord | null;
+  onFeedbackReceiptUpdated?: (record: StudentFeedbackNotificationRecord) => void;
   onBack?: () => void;
   onRewriteSubmitted?: (updated: WritingSubmissionRecord) => void;
   onNotify?: (msg: string, type?: 'success' | 'info' | 'error') => void;
@@ -54,6 +57,8 @@ export const WritingRewriteAndDiffView: React.FC<
   studentId,
   pinCode,
   viewerRole,
+  feedbackNotification = null,
+  onFeedbackReceiptUpdated,
   onBack,
   onRewriteSubmitted,
   onNotify,
@@ -339,7 +344,9 @@ export const WritingRewriteAndDiffView: React.FC<
       </div>
 
       {/* Criteria Scores & Error Tag Counts */}
-      {submission.graded_at && (
+      {(submission.graded_at ||
+        submission.teacher_overall_feedback?.trim() ||
+        submission.teacher_final_comment?.trim()) && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
           <div className="lg:col-span-6 bg-white border border-slate-200 rounded-2xl p-4 space-y-3">
             <div className="text-xs font-bold uppercase tracking-wide text-slate-500">
@@ -371,11 +378,19 @@ export const WritingRewriteAndDiffView: React.FC<
                 {submission.teacher_overall_feedback}
               </div>
             )}
+            {submission.teacher_final_comment?.trim() ? (
+              <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 text-xs text-emerald-950 whitespace-pre-line">
+                <b>Nhận xét tổng kết cuối bài:</b>{' '}
+                {submission.teacher_final_comment}
+              </div>
+            ) : null}
             {viewerRole === 'student' && (
               <FeedbackReadTracker
                 studentId={studentId}
                 moduleType="writing"
                 sourceId={submission.id}
+                notification={feedbackNotification}
+                onUpdated={onFeedbackReceiptUpdated}
                 onNotify={onNotify}
               />
             )}
