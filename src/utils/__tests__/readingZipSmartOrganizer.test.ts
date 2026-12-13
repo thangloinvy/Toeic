@@ -14,6 +14,18 @@ import {
   overrideSectionIntent,
   stripInlineExercisesFromStoryMarkdown,
 } from '../readingZipSmartOrganizer';
+import {
+  convertReadingActivityType,
+  extractMultipleChoiceQuestions,
+  parseReadingBulkInput,
+} from '../readingBulkParser';
+import { parseMinerUMarkdownToChapters } from '../readingMinerUImporter';
+import { evaluateReadingActivity } from '../readingEngine';
+import {
+  parseReadingBulkAnswerKey,
+  remapParsedAnswerKeyForActivity,
+} from '../readingBulkAnswerKeyParser';
+import type { MultipleChoicePayload } from '../../types/reading';
 import { sanitizeAiClassifyReadingStructureResponse } from '../aiCoachHelpers';
 
 const makeSec = (
@@ -345,5 +357,142 @@ assert.equal(
   classifySectionPedagogicalIntent(makeSec('rh-intro', 'Introduction', { category: 'pre_reading' })),
   'read_only_reference'
 );
+
+// 9. Native multiple_choice parsing (multiline, checkbox MinerU, inline horizontal, answer keys, Robin Hood Chapter 1 Split-Screen)
+const checkboxMcqMd = `Choose the best answer A, B, or C.
+1. Why did Robin hide in Sherwood Forest?
+□ A He wanted to become a merchant.
+□ B He had to flee from the Sheriff of Nottingham.
+□ C He worked for King Henry.
+Answer: B
+2. Who was King Henry's son?
+A King John   B Little John   C Friar Tuck
+3. What did Robin's men steal from rich travellers?
+A. Gold and silver
+B. Old wooden bows
+C. Heavy taxes`;
+const parsedMcq = extractMultipleChoiceQuestions(checkboxMcqMd.split('\n'));
+assert.ok(parsedMcq, 'extractMultipleChoiceQuestions must detect checkbox & inline A/B/C MCQs');
+assert.equal(parsedMcq.items.length, 3);
+assert.equal(parsedMcq.items[0].options.length, 3);
+assert.equal(parsedMcq.items[0].options[1].id, 'b');
+assert.equal(parsedMcq.items[1].options.map((o) => o.id).join(','), 'a,b,c');
+assert.equal((parsedMcq.answerKey as Record<string, string>)['1'], 'b');
+
+const bulkMcqBook = parseReadingBulkInput(
+  `# COMPREHENSION CHECK
+Choose the correct answer A, B, C or D.
+1. Where did Robin Hood live?
+A. In London
+B. In Sherwood Forest
+C. In Lincoln Castle
+D. In York
+2. How did Robin help the poor?
+A. He invented taxes
+B. He sold horses
+C. He stole from the rich to give to the poor
+D. He built a stone castle`,
+  { fallbackTitle: 'Comprehension Check', fallbackLevel: 'Intermediate' }
+);
+assert.equal(bulkMcqBook.sections[0].activities[0]?.activity_type, 'multiple_choice');
+const convertedFromShort = convertReadingActivityType(
+  {
+    ...bulkMcqBook.sections[0].activities[0],
+    rawBlock: '',
+    activity_type: 'short_answer',
+    payload: {
+      questions: [
+        {
+          id: '1',
+          prompt: 'Where did Robin Hood live? A. In London B. In Sherwood Forest C. In York',
+        },
+      ],
+    },
+  },
+  'multiple_choice'
+);
+assert.equal(convertedFromShort.activity_type, 'multiple_choice');
+assert.equal((convertedFromShort.payload as MultipleChoicePayload).items[0].options.length, 3);
+
+// Robin Hood Chapter 1 + Comprehension check MinerU -> auto Split-Screen pairing
+const robinCh1MinerU = `# CHAPTER ONE
+How Robin Became an Outlaw
+
+King Henry lived in Normandy for many years while the Sheriff ruled Nottingham harshly with heavy new taxes every single day. Many poor villagers had no bread left for their children, so they looked toward the green trees of Sherwood Forest for hope and protection against cruel soldiers. Robin Hood led his band of brave archers beneath the tall oaks and helped everyone who suffered under unjust laws across England.
+
+# COMPREHENSION CHECK
+Choose the correct letter A, B, or C.
+1. Why did the Sheriff call Robin an outlaw?
+A. Because Robin invented new taxes.
+B. Because Robin helped poor people by robbing rich nobles.
+C. Because Robin lived in Normandy.
+2. What were Robin's men good at?
+A. Sailing ships
+B. Shooting with bows and arrows
+C. Cooking meals`;
+const mineruChapters = parseMinerUMarkdownToChapters(robinCh1MinerU, {
+  splitMode: 'book_structure',
+});
+assert.ok(mineruChapters.chapters.length >= 2, 'MinerU must split CHAPTER ONE and COMPREHENSION CHECK');
+const robinDrafts: ParsedReadingSectionDraft[] = mineruChapters.chapters.map((ch, idx) => ({
+  tempId: `rh-${idx}`,
+  category: ch.category,
+  title: ch.title,
+  sort_order: idx + 1,
+  is_unlocked: true,
+  content_markdown: ch.content_markdown,
+  aiSourceMarkdown: ch.content_markdown,
+  sectionRole: ch.sectionRole,
+  hasExercises: true,
+  excludedFromImport: false,
+  activities: ch.activities || [],
+}));
+const organizedRobin = organizeReadingBookSectionsSmart(robinDrafts, {
+  skipMetadata: true,
+  autoReorderBackActivities: true,
+  trimExercisesFromStory: true,
+});
+assert.equal(organizedRobin.sections.length, 1, 'Comprehension check must merge into Chapter One for Split-Screen');
+assert.equal(organizedRobin.sections[0].title.toUpperCase().includes('CHAPTER ONE'), true);
+assert.equal(
+  organizedRobin.sections[0].activities.some((a) => a.activity_type === 'multiple_choice'),
+  true,
+  'Chapter One right column must contain interactive multiple_choice Comprehension check'
+);
+
+// Evaluate multiple_choice answers case-insensitively & remap answer key
+const mcqAct = organizedRobin.sections[0].activities.find((a) => a.activity_type === 'multiple_choice')!;
+const parsedKey = parseReadingBulkAnswerKey(`Comprehension check\n1 B\n2 B`);
+const remappedKey = remapParsedAnswerKeyForActivity(
+  parsedKey.blocks[0],
+  {
+    id: 'act-mcq-test',
+    section_id: 'sec-1',
+    sort_order: 1,
+    title: mcqAct.title,
+    instruction: mcqAct.instruction,
+    activity_type: 'multiple_choice',
+    grading_mode: 'auto',
+    payload: mcqAct.payload,
+    answer_key: {},
+  },
+  'auto'
+);
+const evalResult = evaluateReadingActivity(
+  {
+    id: 'act-mcq-test',
+    section_id: 'sec-1',
+    sort_order: 1,
+    title: mcqAct.title,
+    instruction: mcqAct.instruction,
+    activity_type: 'multiple_choice',
+    grading_mode: 'auto',
+    payload: mcqAct.payload,
+    answer_key: remappedKey.mappedAnswerKey,
+  },
+  { '1': 'b', '2': 'A' }
+);
+assert.equal(evalResult.score, 1);
+assert.equal(evalResult.total, 2);
 
 console.log('✓ readingZipSmartOrganizer.test.ts: All smart ZIP intent, author/publisher suppression, AI structure & cover detection tests passed!');

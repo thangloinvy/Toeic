@@ -5,6 +5,9 @@ import {
   type ErrorBankRecord,
   type ErrorTagId,
   type MultiSelectPayload,
+  type MultipleChoiceOption,
+  type MultipleChoicePayload,
+  type MultipleChoiceItem,
   type ReadingActivityRecord,
   type ReadingManualEvaluationEntry,
   type ReadingManualVerdict,
@@ -29,9 +32,10 @@ import {
   type ReadingGradingMode,
   type ReadingSectionCategory,
 } from '../types';
-import type {
-  ParsedReadingActivityDraft,
-  SectionPedagogicalIntent,
+import {
+  extractMultipleChoiceQuestions,
+  type ParsedReadingActivityDraft,
+  type SectionPedagogicalIntent,
 } from './readingBulkParser';
 import { classifySectionPedagogicalIntent } from './readingZipSmartOrganizer';
 import { autoMatchAudioUrlsToSections } from './readingAudioSegmenter';
@@ -829,6 +833,7 @@ export function stripBase64ImagesForAiPrompt(markdown: string): string {
 
 const VALID_AI_READING_ACTIVITY_TYPES: ReadonlySet<ReadingActivityType> = new Set([
   'multi_select',
+  'multiple_choice',
   'true_false',
   'fill_word_bank',
   'ordering',
@@ -901,7 +906,52 @@ export function sanitizeAiExtractReadingActivitiesResponse(
         ? (rawGrading as ReadingGradingMode)
         : 'auto';
 
-    if (activityType === 'true_false') {
+    if (activityType === 'multiple_choice') {
+      const items: MultipleChoiceItem[] = (
+        Array.isArray(rawPayload.items) ? rawPayload.items : []
+      )
+        .map((it, iIdx) => {
+          if (!it || typeof it !== 'object') return null;
+          const o = it as Record<string, unknown>;
+          const id = String(o.id ?? iIdx + 1).trim();
+          const prompt = String(o.prompt ?? o.question ?? o.text ?? '').trim();
+          const rawOpts = Array.isArray(o.options) ? o.options : [];
+          const options: MultipleChoiceOption[] = rawOpts
+            .map((opt, oIdx) => {
+              if (typeof opt === 'string') {
+                return { id: String.fromCharCode(97 + oIdx), text: opt.trim() };
+              }
+              if (opt && typeof opt === 'object') {
+                const oo = opt as Record<string, unknown>;
+                const oid = String(oo.id ?? String.fromCharCode(97 + oIdx))
+                  .trim()
+                  .toLowerCase();
+                const otext = String(oo.text ?? '').trim();
+                return oid && otext ? { id: oid, text: otext } : null;
+              }
+              return null;
+            })
+            .filter((x): x is MultipleChoiceOption => Boolean(x));
+          return id && prompt && options.length >= 2 ? { id, prompt, options } : null;
+        })
+        .filter((x): x is MultipleChoiceItem => Boolean(x));
+      if (items.length === 0) return;
+      payload = { items } as MultipleChoicePayload;
+      if (rawKey && typeof rawKey === 'object' && !Array.isArray(rawKey)) {
+        const keyMap: Record<string, string> = {};
+        for (const it of items) {
+          const val = (rawKey as Record<string, unknown>)[it.id];
+          if (typeof val === 'string' && val.trim()) {
+            const low = val.trim().toLowerCase();
+            const matchOpt = it.options.find(
+              (o) => o.id.toLowerCase() === low || o.text.toLowerCase() === low
+            );
+            if (matchOpt) keyMap[it.id] = matchOpt.id;
+          }
+        }
+        if (Object.keys(keyMap).length > 0) answerKey = keyMap;
+      }
+    } else if (activityType === 'true_false') {
       const items = (Array.isArray(rawPayload.items) ? rawPayload.items : [])
         .map((it, iIdx) => {
           if (!it || typeof it !== 'object') return null;
@@ -1220,6 +1270,35 @@ export function buildDemoAiExtractReadingActivities(
       prompt: l.replace(/^\d+[.)]\s+/, '').trim(),
       sample_answer: '(Gợi ý Demo AI — học sinh trả lời dựa theo nội dung chương truyện.)',
     }));
+
+  const demoMcq = extractMultipleChoiceQuestions(lines);
+  if (demoMcq && demoMcq.items.length >= 1) {
+    const fallbackKey: Record<string, string> = {};
+    demoMcq.items.forEach((it) => {
+      fallbackKey[it.id] = demoMcq.answerKey[it.id] ?? it.options[0]?.id ?? 'a';
+    });
+    return {
+      summary_note: `[Demo AI] Tách được 1 bài Trắc nghiệm (${demoMcq.items.length} câu A/B/C/D) từ "${request.sectionTitle}".`,
+      activities: [
+        {
+          tempId: `demo-ai-${Date.now().toString(36)}-1`,
+          sort_order: 1,
+          title: `${request.sectionTitle} • Trắc nghiệm`,
+          instruction: 'Choose the best answer (A, B, or C).',
+          activity_type: 'multiple_choice',
+          grading_mode: 'auto',
+          payload: { items: demoMcq.items },
+          answer_key: fallbackKey,
+          item_explanations: {},
+          confidence: 0.9,
+          warnings: demoMcq.hasExplicitKey
+            ? []
+            : ['Đáp án do AI gợi ý — Thầy/cô kiểm tra lại trước khi lưu.'],
+          rawBlock: cleanMd.slice(0, 400),
+        },
+      ],
+    };
+  }
 
   if (/true\s*(?:or|\/)\s*false/i.test(cleanMd) && numberedQuestions.length >= 2) {
     const tfItems = numberedQuestions.map((q) => ({ id: q.id, text: q.prompt }));

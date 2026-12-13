@@ -285,6 +285,31 @@ export function evaluateReadingActivity(
     };
   }
 
+  if (activity.activity_type === 'multiple_choice' && !Array.isArray(key) && typeof key === 'object') {
+    const keyObj = key as Record<string, string>;
+    const ansObj =
+      studentAnswer && !Array.isArray(studentAnswer) && typeof studentAnswer === 'object'
+        ? (studentAnswer as Record<string, string>)
+        : {};
+    let score = 0;
+    const entries = Object.entries(keyObj);
+    for (const [k, expected] of entries) {
+      const actualNorm = String(ansObj[k] ?? '').trim().toLowerCase();
+      const expectedNorm = String(expected ?? '').trim().toLowerCase();
+      const ok = Boolean(actualNorm) && actualNorm === expectedNorm;
+      itemCorrectMap[k] = ok;
+      if (ok) score += 1;
+    }
+    return {
+      score,
+      total: entries.length,
+      hasKey: true,
+      isTeacherReview: false,
+      isOpinionOnly: false,
+      itemCorrectMap,
+    };
+  }
+
   if (
     (activity.activity_type === 'fill_word_bank' ||
       activity.activity_type === 'matching' ||

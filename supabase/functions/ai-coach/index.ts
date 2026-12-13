@@ -628,6 +628,7 @@ Nhiệm vụ: Đọc nội dung Markdown của một chương/mục trong sách 
 
 QUY TẮC BÓC TÁCH BẮT BUỘC:
 1. Chọn đúng "activity_type" từ danh sách sau:
+   - "multiple_choice": Trắc nghiệm chọn 1 đáp án (A/B/C/D, thường dùng cho Comprehension Check). payload={ "items": [{ "id": "1", "prompt": "Where did Robin live?", "options": [{ "id": "a", "text": "In London" }, { "id": "b", "text": "In Sherwood Forest" }, { "id": "c", "text": "In York" }] }] }, answer_key={ "1": "b" }. TUYỆT ĐỐI KHÔNG xếp bài trắc nghiệm A/B/C/D vào "matching" hoặc "short_answer"!
    - "true_false": Bài đúng/sai. payload={ "items": [{ "id": "1", "text": "..." }] }, answer_key={ "1": true, "2": false }.
    - "multi_select": Tick nhiều câu đúng ("Choose the 4 true sentences"). payload={ "max_select": 4, "items": [{ "id": "1", "text": "...", "evidence": "trích câu gốc nếu có" }] }, answer_key=["1","3","4","6"].
    - "fill_word_bank": Điền từ (có word bank hoặc Open Cloze gõ từ). payload={ "variant": "sentence_list"|"replace_underlined"|"cloze_passage", "reusable": false, "word_bank": ["..."], "items": [{ "id": "1", "text": "Câu có _____" }] } (nếu cloze_passage dùng "passage" có {{1}}, {{2}} và "blank_ids":["1","2"]). answer_key={ "1": "didn't | did not" } (hỗ trợ biến thể bằng dấu | cho Open Cloze).

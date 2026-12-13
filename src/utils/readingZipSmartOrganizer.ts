@@ -8,9 +8,11 @@ import {
   parseReadingBulkAnswerKey,
   remapParsedAnswerKeyForActivity,
 } from './readingBulkAnswerKeyParser';
-import type {
-  ParsedReadingSectionDraft,
-  SectionPedagogicalIntent,
+import {
+  parseReadingBulkInput,
+  type ParsedReadingActivityDraft,
+  type ParsedReadingSectionDraft,
+  type SectionPedagogicalIntent,
 } from './readingBulkParser';
 import type { MinerUImageAsset } from './readingMinerUImporter';
 
@@ -468,14 +470,55 @@ function isGenericChapterExerciseTitle(title: string): boolean {
   );
 }
 
+/**
+ * Bóc tách bài tập tương tác từ đoạn Markdown bài tập bị dính ở cuối chương
+ * hoặc từ mục bài tập tách rời (VD: Comprehension Check, Chapter Check, Activities).
+ */
+export function extractAutoActivitiesFromExerciseMarkdown(
+  markdown: string,
+  fallbackTitle = 'Activities'
+): ParsedReadingActivityDraft[] {
+  const clean = String(markdown ?? '').trim();
+  if (!clean) return [];
+  const wrapped = /^\s*#/m.test(clean)
+    ? clean
+    : `## ${fallbackTitle}\n\n${clean}`;
+  try {
+    const parsed = parseReadingBulkInput(wrapped, { fallbackTitle });
+    // Chỉ tự động bóc tách các dạng bài tập tương tác có cấu trúc rõ ràng;
+    // KHÔNG bao giờ tự bịa `short_answer` hay `writing_project` từ văn bản thường.
+    const STRUCTURED_INTERACTIVE_TYPES = new Set([
+      'multiple_choice',
+      'true_false',
+      'matching',
+      'fill_word_bank',
+      'ordering',
+      'inline_choice',
+      'multi_select',
+      'text_highlight',
+    ]);
+    return parsed.sections
+      .flatMap((s) => s.activities)
+      .filter((act) => STRUCTURED_INTERACTIVE_TYPES.has(act.activity_type));
+  } catch {
+    return [];
+  }
+}
+
 function mergeExerciseSectionIntoStoryDraft(
   targetStory: ParsedReadingSectionDraft,
   sec: ParsedReadingSectionDraft
 ): void {
   const extraAiText = sec.content_markdown?.trim();
+  const resolvedActs =
+    sec.activities.length > 0
+      ? sec.activities
+      : extraAiText
+        ? extractAutoActivitiesFromExerciseMarkdown(extraAiText, sec.title)
+        : [];
   targetStory.activities = [
     ...targetStory.activities,
-    ...sec.activities.map((a, aIdx) => ({
+    ...resolvedActs.map((a, aIdx) => ({
       ...a,
       sort_order: targetStory.activities.length + aIdx + 1,
     })),
@@ -754,7 +797,14 @@ export function organizeReadingBookSectionsSmart(
     let nextContent = sec.originalContentMarkdown ?? sec.content_markdown ?? null;
     let nextWordCount = nextContent ? countPlainWords(nextContent) : sec.word_count ?? 0;
     let nextAiSource = shouldSuppressActs ? null : sec.aiSourceMarkdown ?? null;
-    const nextActivities = shouldSuppressActs ? [] : sec.activities;
+    let nextActivities = shouldSuppressActs ? [] : [...sec.activities];
+
+    if (!shouldSuppressActs && intent === 'exercise_block' && nextActivities.length === 0 && nextContent) {
+      const autoActs = extractAutoActivitiesFromExerciseMarkdown(nextContent, sec.title);
+      if (autoActs.length > 0) {
+        nextActivities = autoActs;
+      }
+    }
 
     if (
       options.trimExercisesFromStory &&
@@ -763,6 +813,19 @@ export function organizeReadingBookSectionsSmart(
     ) {
       const trimmed = stripInlineExercisesFromStoryMarkdown(nextContent);
       if (trimmed.wasTrimmed && trimmed.strippedExerciseMarkdown) {
+        const extractedFromInline = extractAutoActivitiesFromExerciseMarkdown(
+          trimmed.strippedExerciseMarkdown,
+          `${sec.title} Check`
+        );
+        if (extractedFromInline.length > 0) {
+          nextActivities = [
+            ...nextActivities,
+            ...extractedFromInline.map((a, idx2) => ({
+              ...a,
+              sort_order: nextActivities.length + idx2 + 1,
+            })),
+          ];
+        }
         nextAiSource = [trimmed.strippedExerciseMarkdown, nextAiSource]
           .filter(Boolean)
           .join('\n\n');

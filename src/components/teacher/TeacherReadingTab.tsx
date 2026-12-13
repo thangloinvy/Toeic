@@ -106,7 +106,10 @@ import {
 import { isCharacterOrIntroSection } from '../../utils/readingStoryParser';
 import { detectMatchingUpgradeFromActivity } from '../../utils/matchingBoardHelper';
 import { detectWordSearchUpgradeFromActivity } from '../../utils/readingWordSearchHelper';
-import { extractReferencedChapterNumbers } from '../../utils/readingZipSmartOrganizer';
+import {
+  extractAutoActivitiesFromExerciseMarkdown,
+  extractReferencedChapterNumbers,
+} from '../../utils/readingZipSmartOrganizer';
 import { ReadingChapterStoryPanel } from '../reading/ReadingChapterStoryPanel';
 import {
   assertNoBase64MediaUrl,
@@ -602,7 +605,14 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
     const exActs = activities
       .filter((a) => a.section_id === exerciseSec.id)
       .sort((a, b) => a.sort_order - b.sort_order);
-    if (exActs.length === 0) {
+    const autoExtractedDrafts =
+      exActs.length === 0
+        ? extractAutoActivitiesFromExerciseMarkdown(
+            exerciseSec.content_markdown ?? '',
+            exerciseSec.title
+          )
+        : [];
+    if (exActs.length === 0 && autoExtractedDrafts.length === 0) {
       onNotify(`Mục "${exerciseSec.title}" chưa có bài tập nào để gộp.`, 'info');
       return;
     }
@@ -613,13 +623,32 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
         (a) => a.section_id === targetStorySec.id
       ).length;
 
-      for (let idx = 0; idx < exActs.length; idx++) {
-        const act = exActs[idx];
-        await dataService.upsertReadingActivity({
-          ...act,
-          section_id: targetStorySec.id,
-          sort_order: existingTargetCount + idx + 1,
-        });
+      let mergedCount = 0;
+      if (exActs.length > 0) {
+        for (let idx = 0; idx < exActs.length; idx++) {
+          const act = exActs[idx];
+          await dataService.upsertReadingActivity({
+            ...act,
+            section_id: targetStorySec.id,
+            sort_order: existingTargetCount + idx + 1,
+          });
+        }
+        mergedCount = exActs.length;
+      } else {
+        for (let idx = 0; idx < autoExtractedDrafts.length; idx++) {
+          const draft = autoExtractedDrafts[idx];
+          await dataService.upsertReadingActivity({
+            section_id: targetStorySec.id,
+            sort_order: existingTargetCount + idx + 1,
+            title: draft.title,
+            instruction: draft.instruction,
+            activity_type: draft.activity_type,
+            grading_mode: draft.grading_mode,
+            payload: draft.payload,
+            answer_key: draft.answer_key,
+          });
+        }
+        mergedCount = autoExtractedDrafts.length;
       }
 
       if (exerciseSec.audio_url?.trim() && !targetStorySec.audio_url?.trim()) {
@@ -635,7 +664,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
       setMergeIntoStoryTargetId('');
       await onReloadWorkspace();
       onNotify(
-        `Đã gộp ${exActs.length} bài tập từ "${exerciseSec.title}" vào cột Phải của "${targetStorySec.title}" (hiển thị chia đôi màn hình)!`,
+        `Đã gộp ${mergedCount} bài tập từ "${exerciseSec.title}" vào cột Phải của "${targetStorySec.title}" (hiển thị chia đôi màn hình)!`,
         'success'
       );
     } catch (err) {
@@ -2692,18 +2721,42 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                         const nextSecActs = nextSec
                           ? activities.filter((a) => a.section_id === nextSec.id)
                           : [];
+                        const nextAutoExtractableCount =
+                          nextSec &&
+                          nextSecActs.length === 0 &&
+                          (nextSec.word_count ?? 0) < 250 &&
+                          !isCharacterOrIntroSection(nextSec)
+                            ? extractAutoActivitiesFromExerciseMarkdown(
+                                nextSec.content_markdown ?? '',
+                                nextSec.title
+                              ).length
+                            : 0;
+                        const nextDisplayActsCount =
+                          nextSecActs.length > 0
+                            ? nextSecActs.length
+                            : nextAutoExtractableCount;
                         const nextIsSplitExerciseSibling =
                           Boolean(nextSec) &&
                           curWordCount >= 80 &&
                           editorActivities.length === 0 &&
-                          nextSecActs.length > 0 &&
-                          (nextSec!.word_count ?? 0) < 120 &&
+                          nextDisplayActsCount > 0 &&
+                          (nextSec!.word_count ?? 0) < 250 &&
                           !isCharacterOrIntroSection(nextSec!);
 
                         // Case B: Đang mở mục bài tập tách rời (chỉ có bài tập, ít/không có văn bản truyện)
+                        const curAutoExtractableCount =
+                          editorActivities.length === 0 &&
+                          curWordCount < 250 &&
+                          !isCharacterOrIntroSection(currentEditorSec)
+                            ? extractAutoActivitiesFromExerciseMarkdown(
+                                currentEditorSec.content_markdown ?? '',
+                                currentEditorSec.title
+                              ).length
+                            : 0;
                         const isExerciseOnlyBlock =
-                          editorActivities.length > 0 &&
-                          curWordCount < 120 &&
+                          (editorActivities.length > 0 ||
+                            curAutoExtractableCount > 0) &&
+                          curWordCount < 250 &&
                           !isCharacterOrIntroSection(currentEditorSec) &&
                           storyCandidates.length > 0;
 
@@ -2755,7 +2808,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                                 <span className="inline-flex items-center gap-1.5 font-bold text-amber-950">
                                   <Sparkles className="w-4 h-4 text-amber-600 shrink-0" />
                                   <span>
-                                    Phát hiện mục <b>{nextSec.title}</b> ({nextSecActs.length} bài tập) đang nằm tách ngay bên dưới — gộp vào cột Phải của chương này để hiển thị chia đôi màn hình?
+                                    Phát hiện mục <b>{nextSec.title}</b> ({nextDisplayActsCount} bài tập) đang nằm tách ngay bên dưới — gộp vào cột Phải của chương này để hiển thị chia đôi màn hình?
                                   </span>
                                 </span>
                                 <button
@@ -2773,7 +2826,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                                   <span>
                                     {mergingSecIntoStory
                                       ? 'Đang gộp...'
-                                      : `Gộp ${nextSecActs.length} bài tập vào chương này`}
+                                      : `Gộp ${nextDisplayActsCount} bài tập vào chương này`}
                                   </span>
                                 </button>
                               </div>

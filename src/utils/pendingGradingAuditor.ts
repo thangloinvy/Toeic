@@ -35,6 +35,7 @@ export const OPEN_ENDED_READING_TYPES = new Set<string>([
 
 export const EXPLICIT_AUTO_READING_TYPES = new Set<string>([
   'multi_select',
+  'multiple_choice',
   'true_false',
   'fill_word_bank',
   'ordering',

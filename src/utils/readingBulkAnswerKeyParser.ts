@@ -2,6 +2,7 @@ import type {
   FillWordBankPayload,
   InlineChoicePayload,
   MatchingPayload,
+  MultipleChoicePayload,
   MultiSelectPayload,
   OrderingPayload,
   ReadingActivityPayload,
@@ -18,6 +19,7 @@ import type {
 
 export type ParsedAnswerKeyPattern =
   | 'manual_open'
+  | 'multiple_choice'
   | 'true_false'
   | 'multi_select'
   | 'ordering'
@@ -319,9 +321,13 @@ function parseHeaderLine(rawLine: string): RawParsedHeader | null {
 
   // **READ & RESEARCH** Read 'Beyond the Story'...
   const tagHeaderMatch = clean.match(
-    /^(READ\s*&\s*RESEARCH|RESEARCH|DECODE|THINK\s+CRITICALLY|COMMUNICATE|CREATE)\b[\s:.\-–]*(.*)$/i
+    /^(READ\s*&\s*RESEARCH|RESEARCH|DECODE|THINK\s+CRITICALLY|COMMUNICATE|CREATE|COMPREHENSION\s+CHECK|MULTIPLE\s+CHOICE)\b[\s:.\-–]*(.*)$/i
   );
-  if (tagHeaderMatch && isBoldLine) {
+  if (
+    tagHeaderMatch &&
+    (isBoldLine ||
+      /^(?:COMPREHENSION\s+CHECK|MULTIPLE\s+CHOICE)\b/i.test(clean))
+  ) {
     const tag = tagHeaderMatch[1].replace(/\s+/g, ' ').trim().toUpperCase();
     return {
       kind: 'activity',
@@ -395,7 +401,19 @@ function detectOrderedOrMatchingPattern(
   if (/\b(?:order|sequence|correct order)\b/.test(lower)) {
     return 'ordering';
   }
+  if (
+    /\b(?:comprehension|multiple\s*choice|trắc\s+nghiệm)\b|choose\s+(?:the\s+(?:best|correct)|a,\s*b)/i.test(
+      lower
+    )
+  ) {
+    return 'matching';
+  }
   if (/\bmatch\b/.test(lower)) {
+    return 'matching';
+  }
+  // Nếu chữ cái lặp lại (VD: 1 B, 2 B) thì chắc chắn không phải Ordering mà là Matching/MCQ
+  const uniqueLetters = new Set(numberedItems.map((it) => it.value.trim().toLowerCase()));
+  if (uniqueLetters.size < numberedItems.length) {
     return 'matching';
   }
   // Mặc định nếu không rõ vẫn ưu tiên ordering khi đề cập a-f, matching khi nói halves/columns
@@ -630,6 +648,17 @@ function buildBlockFromBody(params: {
       for (const it of numbered) {
         answerObj[it.parsed.number] = it.parsed.value.toLowerCase();
       }
+      const lowerHeadingInstr = `${params.title} ${params.instruction}`.toLowerCase();
+      const allLettersMcqRange = numbered.every((n) =>
+        /^[a-d]$/i.test(n.parsed.value.trim())
+      );
+      const looksLikeMcqKey =
+        allLettersMcqRange &&
+        /(?:comprehension|multiple\s*choice|choose\s+(?:the\s+(?:best|correct)|a,\s*b)|trắc\s+nghiệm)/i.test(
+          lowerHeadingInstr
+        ) &&
+        !/\bmatch\b/i.test(lowerHeadingInstr);
+
       return {
         id: `ak-blk-${params.idx}`,
         bookHeading: params.bookHeading,
@@ -637,8 +666,8 @@ function buildBlockFromBody(params: {
         sectionCategory,
         title: params.title,
         instruction: params.instruction,
-        activityType: 'matching',
-        detectedPattern: 'matching',
+        activityType: looksLikeMcqKey ? 'multiple_choice' : 'matching',
+        detectedPattern: looksLikeMcqKey ? 'multiple_choice' : 'matching',
         gradingMode: 'auto',
         items: numbered.map((it) => ({
           number: it.parsed.number,
@@ -969,6 +998,31 @@ export function remapParsedAnswerKeyForActivity(
     return { mappedAnswerKey: mapped, itemExplanations: {} };
   }
 
+  // 4b. Multiple Choice: map question IDs to lowercase option IDs ('a'|'b'|'c'|'d')
+  if (
+    tType === 'multiple_choice' &&
+    typeof baseKey === 'object' &&
+    !Array.isArray(baseKey)
+  ) {
+    const p = targetActivity.payload as MultipleChoicePayload;
+    const items = p?.items ?? [];
+    const mapped: Record<string, string> = {};
+    for (const [qKey, optVal] of Object.entries(baseKey as Record<string, string>)) {
+      const idx = Number(qKey) - 1;
+      const dbItem =
+        items.find((it) => it.id === qKey) ??
+        (Number.isInteger(idx) && idx >= 0 && idx < items.length ? items[idx] : undefined);
+      const valLow = String(optVal).trim().toLowerCase();
+      const matchedOpt = dbItem?.options.find(
+        (o) =>
+          o.id.toLowerCase() === valLow ||
+          o.text.trim().toLowerCase() === valLow
+      );
+      mapped[dbItem?.id ?? qKey] = matchedOpt?.id ?? valLow;
+    }
+    return { mappedAnswerKey: mapped, itemExplanations: {} };
+  }
+
   // 5. Inline Choice: map phrase "first-class" to exact option casing in db item.options
   if (
     tType === 'inline_choice' &&
@@ -1117,6 +1171,31 @@ export function buildScaffoldForAnswerKeyBlock(
     };
   }
 
+  if (block.detectedPattern === 'multiple_choice') {
+    const answerObj =
+      block.answerKey && !Array.isArray(block.answerKey)
+        ? (block.answerKey as Record<string, string>)
+        : {};
+    const items = (block.items.length > 0 ? block.items : [{ number: '1', value: 'a' }]).map(
+      (it) => ({
+        id: it.number,
+        prompt: `Câu ${it.number} (${block.title})`,
+        options: [
+          { id: 'a', text: 'Option A' },
+          { id: 'b', text: 'Option B' },
+          { id: 'c', text: 'Option C' },
+          { id: 'd', text: 'Option D' },
+        ],
+      })
+    );
+    const payload: MultipleChoicePayload = { items };
+    return {
+      activityType: 'multiple_choice',
+      payload,
+      answerKey: Object.keys(answerObj).length > 0 ? answerObj : null,
+    };
+  }
+
   if (block.detectedPattern === 'matching') {
     const count = Math.max(2, block.items.length);
     const letters = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].slice(0, count);
@@ -1230,6 +1309,11 @@ function scoreActivitySimilarity(
   // Activity type compatibility bonus
   if (block.detectedPattern === 'true_false' && act.activity_type === 'true_false') {
     score += 20;
+  } else if (
+    (block.detectedPattern === 'multiple_choice' || block.detectedPattern === 'matching') &&
+    act.activity_type === 'multiple_choice'
+  ) {
+    score += block.detectedPattern === 'multiple_choice' ? 22 : 16;
   } else if (block.detectedPattern === 'ordering' && act.activity_type === 'ordering') {
     score += 20;
   } else if (block.detectedPattern === 'matching' && act.activity_type === 'matching') {

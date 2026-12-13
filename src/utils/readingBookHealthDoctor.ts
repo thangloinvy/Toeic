@@ -1,9 +1,11 @@
 import type {
   MatchingPayload,
+  MultipleChoicePayload,
   ReadingActivityRecord,
   ReadingBookRecord,
   ReadingSectionRecord,
   ReadingSubmissionRecord,
+  ShortAnswerPayload,
   TextHighlightPayload,
 } from '../types/reading';
 import { detectMatchingUpgradeFromActivity } from './matchingBoardHelper';
@@ -14,6 +16,7 @@ import {
   type WordSearchWordInput,
 } from './readingWordSearchHelper';
 import {
+  extractMultipleChoiceQuestions,
   parseReadingBulkInput,
   type ParsedReadingActivityDraft,
   type SectionPedagogicalIntent,
@@ -25,6 +28,7 @@ import {
 } from './readingCoverHelpers';
 import {
   classifySectionPedagogicalIntent,
+  extractAutoActivitiesFromExerciseMarkdown,
   extractReferencedChapterNumbers,
   isBookBackLoadedActivities,
   isFrontIntroReferenceTitle,
@@ -73,6 +77,133 @@ export interface SectionVocabExtractionCandidate {
   activitiesToCreate: ParsedReadingActivityDraft[];
   reason: string;
   safety: SectionStudentSafetyInfo;
+}
+
+export interface MultipleChoiceUpgradeCandidate {
+  section: ReadingSectionRecord;
+  activity: ReadingActivityRecord;
+  payload: MultipleChoicePayload;
+  answerKey: Record<string, string> | null;
+  reason: string;
+  safety: SectionStudentSafetyInfo;
+}
+
+export interface SectionExerciseExtractionCandidate {
+  section: ReadingSectionRecord;
+  activitiesToCreate: ParsedReadingActivityDraft[];
+  reason: string;
+  safety: SectionStudentSafetyInfo;
+}
+
+/**
+ * Phát hiện bài tập bị parser cũ nhận nhầm (VD: matching / short_answer / ordering)
+ * nhưng thực chất là bài Trắc nghiệm A/B/C/D (Comprehension check).
+ */
+export function detectMultipleChoiceUpgradeFromActivity(
+  act: ReadingActivityRecord,
+  sec: ReadingSectionRecord
+): {
+  payload: MultipleChoicePayload;
+  answerKey: Record<string, string> | null;
+  reason: string;
+} | null {
+  if (act.activity_type === 'multiple_choice' || act.activity_type === 'true_false') {
+    return null;
+  }
+
+  // Giữ lại đáp án giáo viên đã nhập nếu có (VD: { '1': 'A', '2': 'B' })
+  const existingKeyMap: Record<string, string> = {};
+  if (
+    act.answer_key &&
+    typeof act.answer_key === 'object' &&
+    !Array.isArray(act.answer_key)
+  ) {
+    for (const [k, v] of Object.entries(act.answer_key)) {
+      if (typeof v === 'string' && v.trim()) {
+        existingKeyMap[k.trim().toLowerCase()] = v.trim();
+      }
+    }
+  }
+
+  // 1. Thử bóc trực tiếp từ các dòng câu hỏi trong activity (VD: short_answer) hoặc từ section markdown
+  const candidateLines: string[] = [];
+  if (act.instruction?.trim()) candidateLines.push(act.instruction.trim());
+  if (act.activity_type === 'short_answer') {
+    const p = act.payload as ShortAnswerPayload;
+    for (const q of p?.questions ?? []) {
+      if (q.prompt?.trim()) {
+        candidateLines.push(...q.prompt.split(/\r?\n/));
+      }
+    }
+  } else if (act.activity_type === 'matching') {
+    const mp = act.payload as MatchingPayload;
+    const lefts = mp?.left_items ?? [];
+    const rights = mp?.right_items ?? [];
+    // Dấu hiệu kinh điển của MCQ bị parser cũ bẻ thành Matching: nhiều right_items có text lặp/nhiều hơn left_items (>= 2x)
+    const looksLikeMangledMcq =
+      lefts.length >= 1 &&
+      (rights.length >= lefts.length * 2 ||
+        rights.some((r, idx) =>
+          rights.slice(0, idx).some((prev) => prev.id === r.id)
+        ));
+    if (looksLikeMangledMcq && rights.length >= 2) {
+      const perQ = Math.max(2, Math.round(rights.length / lefts.length));
+      if (rights.length === lefts.length * perQ && perQ >= 2 && perQ <= 5) {
+        const items = lefts.map((l, lIdx) => ({
+          id: l.id || String(lIdx + 1),
+          prompt: l.text.replace(/^\d+[.)]\s*/, '').trim(),
+          options: rights
+            .slice(lIdx * perQ, (lIdx + 1) * perQ)
+            .map((r, oIdx) => ({
+              id: String.fromCharCode(97 + oIdx),
+              text: r.text.trim(),
+            })),
+        }));
+        if (items.every((it) => it.prompt && it.options.length >= 2)) {
+          return {
+            payload: { items },
+            answerKey: null,
+            reason: `Chuyển đổi bài Trắc nghiệm A/B/C (${items.length} câu) bị nhận nhầm sang Matching`,
+          };
+        }
+      }
+    }
+  }
+
+  const fromActivity = extractMultipleChoiceQuestions(candidateLines, existingKeyMap);
+  if (fromActivity && fromActivity.items.length >= 1) {
+    return {
+      payload: { items: fromActivity.items },
+      answerKey:
+        fromActivity.hasExplicitKey || Object.keys(fromActivity.answerKey).length > 0
+          ? fromActivity.answerKey
+          : null,
+      reason: `Chuyển đổi bài Trắc nghiệm (${fromActivity.items.length} câu A/B/C/D) từ ${act.activity_type}`,
+    };
+  }
+
+  // 2. Fallback: đối chiếu từ nội dung gốc của section (khi section chỉ chứa bài tập đó)
+  const secMd = String(sec.content_markdown ?? '').trim();
+  if (
+    secMd &&
+    (act.activity_type === 'matching' ||
+      act.activity_type === 'short_answer' ||
+      act.activity_type === 'ordering')
+  ) {
+    const fromSec = extractMultipleChoiceQuestions(secMd.split(/\r?\n/), existingKeyMap);
+    if (fromSec && fromSec.items.length >= 1) {
+      return {
+        payload: { items: fromSec.items },
+        answerKey:
+          fromSec.hasExplicitKey || Object.keys(fromSec.answerKey).length > 0
+            ? fromSec.answerKey
+            : null,
+        reason: `Khôi phục ${fromSec.items.length} câu Trắc nghiệm A/B/C/D từ nội dung "${sec.title}"`,
+      };
+    }
+  }
+
+  return null;
 }
 
 export function collectMatchingWordsForSection(
@@ -210,6 +341,7 @@ export interface StoryTrimCandidate {
   newWordCount: number;
   removedWordCount: number;
   strippedPreview: string;
+  extractedActivities?: ParsedReadingActivityDraft[];
 }
 
 export interface ReorderPlan {
@@ -237,9 +369,11 @@ export interface ReadingBookHealthReport {
   sectionAudits: SectionHealthAuditRow[];
   metadataToDelete: MetadataDeleteCandidate[];
   bogusActivitiesToDelete: BogusActivityCandidate[];
+  multipleChoiceUpgrades: MultipleChoiceUpgradeCandidate[];
   matchingUpgrades: MatchingUpgradeCandidate[];
   wordSearchUpgrades: WordSearchUpgradeCandidate[];
   sectionVocabExtractions: SectionVocabExtractionCandidate[];
+  sectionExerciseExtractions: SectionExerciseExtractionCandidate[];
   chapterPairMerges: ChapterPairMergeCandidate[];
   reorderPlan: ReorderPlan;
   storyTrims: StoryTrimCandidate[];
@@ -411,9 +545,12 @@ export function auditReadingBookHealth(params: {
   const sectionAudits: SectionHealthAuditRow[] = [];
   const metadataToDelete: MetadataDeleteCandidate[] = [];
   const bogusActivitiesToDelete: BogusActivityCandidate[] = [];
+  const multipleChoiceUpgrades: MultipleChoiceUpgradeCandidate[] = [];
   const matchingUpgrades: MatchingUpgradeCandidate[] = [];
   const wordSearchUpgrades: WordSearchUpgradeCandidate[] = [];
   const sectionVocabExtractions: SectionVocabExtractionCandidate[] = [];
+  const sectionExerciseExtractions: SectionExerciseExtractionCandidate[] = [];
+  const extractedExerciseActsBySecId = new Map<string, ParsedReadingActivityDraft[]>();
   const storyTrims: StoryTrimCandidate[] = [];
   const storyByChapterNum = new Map<number, ReadingSectionRecord>();
 
@@ -519,6 +656,18 @@ export function auditReadingBookHealth(params: {
           safety,
         });
       } else {
+        const mcqProposal = detectMultipleChoiceUpgradeFromActivity(act, sec);
+        if (mcqProposal) {
+          multipleChoiceUpgrades.push({
+            section: sec,
+            activity: act,
+            payload: mcqProposal.payload,
+            answerKey: mcqProposal.answerKey,
+            reason: mcqProposal.reason,
+            safety,
+          });
+          continue;
+        }
         const matchProposal = detectMatchingUpgradeFromActivity(act);
         if (matchProposal) {
           matchingUpgrades.push({
@@ -562,6 +711,26 @@ export function auditReadingBookHealth(params: {
           reason: `Phát hiện ${labels.join(' + ')} nằm trong nội dung văn bản chưa tách thành bài tương tác`,
           safety,
         });
+      } else if (
+        resolvedIntent === 'exercise_block' &&
+        secActs.length === 0 &&
+        sec.content_markdown?.trim()
+      ) {
+        const extractedActs = extractAutoActivitiesFromExerciseMarkdown(
+          sec.content_markdown,
+          sec.title
+        );
+        if (extractedActs.length > 0) {
+          extractedExerciseActsBySecId.set(sec.id, extractedActs);
+          sectionExerciseExtractions.push({
+            section: sec,
+            activitiesToCreate: extractedActs,
+            reason: `Phát hiện ${extractedActs.length} bài tập (${extractedActs
+              .map((a) => a.activity_type)
+              .join(', ')}) trong mục "${sec.title}" chưa được tạo thẻ tương tác`,
+            safety,
+          });
+        }
       }
     }
 
@@ -580,12 +749,20 @@ export function auditReadingBookHealth(params: {
         if (trimmed.wasTrimmed && trimmed.strippedExerciseMarkdown) {
           const oldWords = countPlainWordsSafe(sec.content_markdown);
           const newWords = countPlainWordsSafe(trimmed.cleanedStoryMarkdown);
+          const inlineExtracted =
+            secActs.length === 0
+              ? extractAutoActivitiesFromExerciseMarkdown(
+                  trimmed.strippedExerciseMarkdown,
+                  `${sec.title} Check`
+                )
+              : [];
           storyTrims.push({
             section: sec,
             cleanedMarkdown: trimmed.cleanedStoryMarkdown,
             newWordCount: newWords,
             removedWordCount: Math.max(1, oldWords - newWords),
             strippedPreview: trimmed.strippedExerciseMarkdown.slice(0, 180),
+            ...(inlineExtracted.length > 0 ? { extractedActivities: inlineExtracted } : {}),
           });
         }
       }
@@ -619,7 +796,8 @@ export function auditReadingBookHealth(params: {
     }
 
     const secActs = actsBySecId.get(sec.id) ?? [];
-    if (secActs.length === 0) continue;
+    const extractedActsCount = extractedExerciseActsBySecId.get(sec.id)?.length ?? 0;
+    if (secActs.length === 0 && extractedActsCount === 0) continue;
 
     const refChs = extractReferencedChapterNumbers(sec.title);
     let targetStory: ReadingSectionRecord | null = null;
@@ -641,7 +819,7 @@ export function auditReadingBookHealth(params: {
       chapterPairMerges.push({
         exerciseSection: sec,
         targetStorySection: targetStory,
-        activitiesCount: secActs.length,
+        activitiesCount: secActs.length > 0 ? secActs.length : extractedActsCount,
         safety: safetyBySecId.get(sec.id) ?? {
           realSubmissionCount: 0,
           testSubmissionCount: 0,
@@ -799,6 +977,9 @@ export function auditReadingBookHealth(params: {
   const unlockedBogusActsCount = bogusActivitiesToDelete.filter(
     (b) => !b.safety.isRealStudentProtected
   ).length;
+  const unlockedMcqUpgradesCount = multipleChoiceUpgrades.filter(
+    (m) => !m.safety.isRealStudentProtected
+  ).length;
   const unlockedMatchingUpgradesCount = matchingUpgrades.filter(
     (m) => !m.safety.isRealStudentProtected
   ).length;
@@ -808,6 +989,9 @@ export function auditReadingBookHealth(params: {
   const unlockedVocabExtractionsCount = sectionVocabExtractions.filter(
     (v) => !v.safety.isRealStudentProtected
   ).length;
+  const unlockedExerciseExtractionsCount = sectionExerciseExtractions.filter(
+    (v) => !v.safety.isRealStudentProtected
+  ).length;
   const unlockedMergesCount = chapterPairMerges.filter(
     (p) => !p.safety.isRealStudentProtected
   ).length;
@@ -815,9 +999,11 @@ export function auditReadingBookHealth(params: {
   const actionableIssueCount =
     unlockedMetaCount +
     unlockedBogusActsCount +
+    unlockedMcqUpgradesCount +
     unlockedMatchingUpgradesCount +
     unlockedWordSearchUpgradesCount +
     unlockedVocabExtractionsCount +
+    unlockedExerciseExtractionsCount +
     unlockedMergesCount +
     (reorderHasChanges ? 1 : 0) +
     storyTrims.length +
@@ -831,9 +1017,11 @@ export function auditReadingBookHealth(params: {
     sectionAudits,
     metadataToDelete,
     bogusActivitiesToDelete,
+    multipleChoiceUpgrades,
     matchingUpgrades,
     wordSearchUpgrades,
     sectionVocabExtractions,
+    sectionExerciseExtractions,
     chapterPairMerges,
     reorderPlan: {
       hasChanges: reorderHasChanges,

@@ -29,6 +29,7 @@ export const READING_CATEGORY_LABELS: Record<ReadingSectionCategory, string> = {
 
 export type ReadingActivityType =
   | 'multi_select'
+  | 'multiple_choice'
   | 'true_false'
   | 'fill_word_bank'
   | 'ordering'
@@ -40,6 +41,7 @@ export type ReadingActivityType =
 
 export const READING_ACTIVITY_TYPE_LABELS: Record<ReadingActivityType, string> = {
   multi_select: 'Tick chọn câu đúng (Multi-select)',
+  multiple_choice: 'Trắc nghiệm (Multiple Choice A/B/C/D)',
   true_false: 'Đúng / Sai (True / False)',
   fill_word_bank: 'Điền từ từ hộp từ (Word Bank)',
   ordering: 'Sắp xếp thứ tự (Ordering)',
@@ -113,6 +115,22 @@ export interface MultiSelectPayload {
 
 export interface TrueFalsePayload {
   items: Array<{ id: string; text: string }>;
+}
+
+export interface MultipleChoiceOption {
+  id: string;
+  text: string;
+}
+
+export interface MultipleChoiceItem {
+  id: string;
+  prompt: string;
+  options: MultipleChoiceOption[];
+}
+
+export interface MultipleChoicePayload {
+  passage?: string;
+  items: MultipleChoiceItem[];
 }
 
 export type FillWordBankVariant = 'sentence_list' | 'replace_underlined' | 'cloze_passage';
@@ -206,6 +224,7 @@ export interface ReadingActivityAudioAttachment {
 
 export type ReadingActivityPayload = (
   | MultiSelectPayload
+  | MultipleChoicePayload
   | TrueFalsePayload
   | FillWordBankPayload
   | OrderingPayload
@@ -219,6 +238,7 @@ export type ReadingActivityPayload = (
 
 // Answer key schemas:
 // - multi_select: string[] (item ids)
+// - multiple_choice: Record<string, string> (question id -> option id e.g. 'a'|'b'|'c'|'d')
 // - true_false: Record<string, boolean>
 // - fill_word_bank: Record<string, string>
 // - ordering: string[] (ordered item ids)

@@ -26,6 +26,7 @@ import {
   MatchingPayload,
   MultiSelectItem,
   MultiSelectPayload,
+  MultipleChoicePayload,
   OrderingPayload,
   READING_ACTIVITY_TYPE_LABELS,
   ReadingActivityPayload,
@@ -69,6 +70,24 @@ function createDefaultPayloadForType(type: ReadingActivityType): {
           ],
         } satisfies MultiSelectPayload,
         answerKey: ['1'],
+      };
+    case 'multiple_choice':
+      return {
+        gradingMode: 'auto',
+        payload: {
+          items: [
+            {
+              id: '1',
+              prompt: 'Question 1?',
+              options: [
+                { id: 'a', text: 'Option A' },
+                { id: 'b', text: 'Option B' },
+                { id: 'c', text: 'Option C' },
+              ],
+            },
+          ],
+        } satisfies MultipleChoicePayload,
+        answerKey: { '1': 'a' },
       };
     case 'true_false':
       return {
@@ -678,6 +697,161 @@ export const ReadingActivityEditorModal: React.FC<
             />
           </div>
         ))}
+      </div>
+    );
+  };
+
+  const renderMultipleChoiceEditor = () => {
+    const p = (payload as MultipleChoicePayload) ?? { items: [] };
+    const items = p.items ?? [];
+    const keyObj =
+      answerKey && !Array.isArray(answerKey) && typeof answerKey === 'object'
+        ? (answerKey as Record<string, string>)
+        : {};
+
+    return (
+      <div className="space-y-3">
+        <div className="flex items-center justify-between">
+          <label className="text-xs font-extrabold text-slate-800">
+            Câu hỏi Trắc nghiệm ({items.length} câu)
+          </label>
+          <button
+            type="button"
+            onClick={() =>
+              updatePayload({
+                ...p,
+                items: [
+                  ...items,
+                  {
+                    id: String(items.length + 1),
+                    prompt: '',
+                    options: [
+                      { id: 'a', text: '' },
+                      { id: 'b', text: '' },
+                      { id: 'c', text: '' },
+                    ],
+                  },
+                ],
+              })
+            }
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-bold hover:bg-indigo-100"
+          >
+            <Plus className="w-3.5 h-3.5" /> Thêm câu hỏi
+          </button>
+        </div>
+
+        {items.map((it, qIdx) => {
+          const pickedKey = String(keyObj[it.id] ?? '').trim().toLowerCase();
+          return (
+            <div
+              key={`${it.id}-${qIdx}`}
+              className="p-3 rounded-xl border border-slate-200 bg-white space-y-2"
+            >
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-extrabold text-indigo-700 w-6 text-center shrink-0">
+                  {it.id || qIdx + 1}.
+                </span>
+                <input
+                  type="text"
+                  value={it.prompt}
+                  onChange={(e) => {
+                    const next = items.map((x, i) =>
+                      i === qIdx ? { ...x, prompt: e.target.value } : x
+                    );
+                    updatePayload({ ...p, items: next });
+                  }}
+                  placeholder="Nội dung câu hỏi..."
+                  className="flex-1 px-2.5 py-1.5 text-xs font-semibold bg-white border border-slate-200 rounded-lg"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = items.filter((_, i) => i !== qIdx);
+                    updatePayload({ ...p, items: next });
+                  }}
+                  className="p-1.5 text-slate-400 hover:text-rose-600"
+                  title="Xóa câu hỏi"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              <div className="space-y-1.5 pl-6">
+                {it.options.map((opt, oIdx) => {
+                  const optNorm = opt.id.trim().toLowerCase();
+                  const isCorrect = pickedKey === optNorm;
+                  return (
+                    <div key={`${opt.id}-${oIdx}`} className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setAnswerKey({ ...keyObj, [it.id]: optNorm })
+                        }
+                        title="Bấm để chọn làm đáp án đúng"
+                        className={`w-7 h-7 rounded-lg text-[11px] font-extrabold border shrink-0 transition-colors ${
+                          isCorrect
+                            ? 'bg-emerald-600 border-emerald-600 text-white'
+                            : 'bg-slate-50 border-slate-200 text-slate-600 hover:border-indigo-300'
+                        }`}
+                      >
+                        {optNorm.toUpperCase()}
+                      </button>
+                      <input
+                        type="text"
+                        value={opt.text}
+                        onChange={(e) => {
+                          const next = items.map((x, i) =>
+                            i === qIdx
+                              ? {
+                                  ...x,
+                                  options: x.options.map((oo, oi) =>
+                                    oi === oIdx ? { ...oo, text: e.target.value } : oo
+                                  ),
+                                }
+                              : x
+                          );
+                          updatePayload({ ...p, items: next });
+                        }}
+                        placeholder={`Phương án ${optNorm.toUpperCase()}...`}
+                        className="flex-1 px-2.5 py-1 text-xs bg-white border border-slate-200 rounded-lg"
+                      />
+                    </div>
+                  );
+                })}
+                {it.options.length < 5 ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const nextId = String.fromCharCode(97 + it.options.length);
+                      const next = items.map((x, i) =>
+                        i === qIdx
+                          ? { ...x, options: [...x.options, { id: nextId, text: '' }] }
+                          : x
+                      );
+                      updatePayload({ ...p, items: next });
+                    }}
+                    className="text-[11px] font-bold text-indigo-700 hover:underline"
+                  >
+                    + Thêm lựa chọn {String.fromCharCode(65 + it.options.length)}
+                  </button>
+                ) : null}
+              </div>
+
+              <input
+                type="text"
+                value={itemExplanations[it.id] ?? ''}
+                onChange={(e) =>
+                  setItemExplanations((prev) => ({
+                    ...prev,
+                    [it.id]: e.target.value,
+                  }))
+                }
+                placeholder="Giải thích ngắn khi HS xem lại (tuỳ chọn)..."
+                className="w-full px-2.5 py-1 text-xs bg-slate-50 border border-slate-200 rounded-lg"
+              />
+            </div>
+          );
+        })}
       </div>
     );
   };
@@ -1751,13 +1925,15 @@ export const ReadingActivityEditorModal: React.FC<
         <div className="p-3.5 rounded-2xl bg-slate-50/70 border border-slate-200 space-y-3 max-h-[58vh] overflow-y-auto">
           {activityType === 'multi_select'
             ? renderMultiSelectEditor()
-            : activityType === 'true_false'
-              ? renderTrueFalseEditor()
-              : activityType === 'fill_word_bank'
-                ? renderFillWordBankEditor()
-                : activityType === 'short_answer'
-                  ? renderShortAnswerEditor()
-                  : renderGenericVisualEditor()}
+            : activityType === 'multiple_choice'
+              ? renderMultipleChoiceEditor()
+              : activityType === 'true_false'
+                ? renderTrueFalseEditor()
+                : activityType === 'fill_word_bank'
+                  ? renderFillWordBankEditor()
+                  : activityType === 'short_answer'
+                    ? renderShortAnswerEditor()
+                    : renderGenericVisualEditor()}
         </div>
 
         {/* Optional Audio for Listening Exercises */}

@@ -35,6 +35,7 @@ import {
   FillWordBankPayload,
   InlineChoicePayload,
   MatchingPayload,
+  MultipleChoicePayload,
   MultiSelectPayload,
   OrderingPayload,
   QUESTION_FORMAT_META,
@@ -135,6 +136,7 @@ interface SmartBulkImportModalProps {
 }
 
 const ALL_ACTIVITY_TYPES: ReadingActivityType[] = [
+  'multiple_choice',
   'multi_select',
   'true_false',
   'fill_word_bank',
@@ -2632,6 +2634,10 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                         act.activity_type === 'fill_word_bank'
                           ? (act.payload as FillWordBankPayload)
                           : null;
+                      const mcqPayload =
+                        act.activity_type === 'multiple_choice'
+                          ? (act.payload as MultipleChoicePayload)
+                          : null;
                       const tfPayload =
                         act.activity_type === 'true_false'
                           ? (act.payload as TrueFalsePayload)
@@ -2853,6 +2859,80 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                                   : `${wbPayload.items?.length ?? 0} câu`}
                                 {wbPayload.example_text ? ` · Có câu ví dụ` : ''}
                               </div>
+                            </div>
+                          ) : null}
+
+                          {/* Quick answer_key setter for Multiple Choice */}
+                          {mcqPayload ? (
+                            <div className="space-y-1.5 text-xs">
+                              {mcqPayload.items.map((it, idx) => {
+                                const curKey =
+                                  act.answer_key && !Array.isArray(act.answer_key)
+                                    ? String(
+                                        (act.answer_key as Record<string, string>)[it.id] ?? '',
+                                      )
+                                        .trim()
+                                        .toUpperCase()
+                                    : '';
+                                return (
+                                  <div
+                                    key={it.id}
+                                    className="bg-white px-2.5 py-2 rounded border border-slate-200 space-y-1.5"
+                                  >
+                                    <div className="font-medium text-slate-800">
+                                      <span className="font-mono text-indigo-600 mr-1.5">
+                                        {idx + 1}.
+                                      </span>
+                                      {it.prompt}
+                                    </div>
+                                    <div className="flex flex-wrap gap-1.5">
+                                      {(it.options || []).map((opt) => {
+                                        const keyUpper = opt.id.trim().toUpperCase();
+                                        const isSelected = curKey === keyUpper;
+                                        return (
+                                          <button
+                                            key={opt.id}
+                                            type="button"
+                                            onClick={() =>
+                                              updateActivity(sec.tempId, act.tempId, (a) => {
+                                                const prevObj =
+                                                  a.answer_key &&
+                                                  typeof a.answer_key === 'object' &&
+                                                  !Array.isArray(a.answer_key)
+                                                    ? {
+                                                        ...(a.answer_key as Record<
+                                                          string,
+                                                          string
+                                                        >),
+                                                      }
+                                                    : {};
+                                                return {
+                                                  ...a,
+                                                  answer_key: {
+                                                    ...prevObj,
+                                                    [it.id]: opt.id,
+                                                  },
+                                                  warnings: [],
+                                                };
+                                              })
+                                            }
+                                            className={`px-2 py-0.5 rounded text-left border transition-colors ${
+                                              isSelected
+                                                ? 'bg-emerald-600 text-white border-emerald-600 font-semibold'
+                                                : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                                            }`}
+                                          >
+                                            <span className="font-mono font-bold mr-1">
+                                              {keyUpper}.
+                                            </span>
+                                            {opt.text}
+                                          </button>
+                                        );
+                                      })}
+                                    </div>
+                                  </div>
+                                );
+                              })}
                             </div>
                           ) : null}
 

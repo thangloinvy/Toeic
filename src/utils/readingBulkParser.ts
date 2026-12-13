@@ -2,6 +2,9 @@ import {
   FillWordBankPayload,
   InlineChoicePayload,
   MatchingPayload,
+  MultipleChoiceItem,
+  MultipleChoiceOption,
+  MultipleChoicePayload,
   MultiSelectPayload,
   OrderingPayload,
   ReadingActivityPayload,
@@ -95,10 +98,10 @@ const NUMBER_WORD_MAP: Record<string, number> = {
 };
 
 const ACTIVITY_START_VERB_RE =
-  /^(?:\*{0,2}(?:RESEARCH|DECODE|THINK\s+CRITICALLY|COMMUNICATE|CREATE|PROJECT|WRITING|SPEAKING|DISCUSS|WORD\s*SQUARE|WORD\s*SEARCH|VOCABULARY|MATCHING)\*{0,2}\b[:.\-\s]*|(?:Read|Imagine|Research|Complete|Replace|Match|Look\s+at|Think|Discuss|Communicate|Answer|Create|Write|Check|Put|Choose|Decode|Find|Tick|Circle|Underline|Listen|Work|Rank|Order|Use|Now\s+answer|Now\s+circle)\b)/i;
+  /^(?:\*{0,2}(?:RESEARCH|DECODE|THINK\s+CRITICALLY|COMMUNICATE|CREATE|PROJECT|WRITING|SPEAKING|DISCUSS|WORD\s*SQUARE|WORD\s*SEARCH|VOCABULARY|MATCHING|COMPREHENSION(?:\s+CHECK)?)\*{0,2}\b[:.\-\s]*|(?:Read|Imagine|Research|Complete|Replace|Match|Look\s+at|Think|Discuss|Communicate|Answer|Create|Write|Check|Put|Choose|Decode|Find|Tick|Circle|Underline|Listen|Work|Rank|Order|Use|Now\s+answer|Now\s+circle|Select)\b)/i;
 
 const CONTAINER_HEADING_RE =
-  /^(?:activities|chapter\s+check|after\s+reading|before\s+reading|exercises|comprehension\s+check)$/i;
+  /^(?:\d+[.):]?\s*)?(?:activities|chapter\s*\d*\s*check|after[\s-]+reading|before[\s-]+reading|while[\s-]+reading|exercises?|comprehension(?:\s+check)?|reading\s+comprehension)$/i;
 
 const KNOWN_MULTI_WORD_BANK_PHRASES = [
   'bunk bed',
@@ -259,6 +262,356 @@ interface RawActivityBlock {
   rawBlock: string;
 }
 
+function stripCheckboxAndBulletPrefix(raw: string): {
+  text: string;
+  hasCheckboxMarker: boolean;
+  isChecked: boolean;
+} {
+  let s = raw.trim();
+  let hasCheckboxMarker = false;
+  let isChecked = false;
+
+  // Strip Markdown table cell boundaries around single-row option strips: "| □ A ... | □ B ... |"
+  if (s.startsWith('|') && s.endsWith('|')) {
+    s = s.replace(/^\|+|\|+$/g, '').replace(/\s*\|\s*/g, '   ').trim();
+  }
+
+  const checkMatch = s.match(
+    /^(?:[-•*]\s+)?(?:\[(x|✓|✔|\s)?\]|([□☐☑✅]))\s*(.*)$/iu
+  );
+  if (checkMatch) {
+    hasCheckboxMarker = true;
+    const inner = (checkMatch[1] ?? checkMatch[2] ?? '').trim();
+    isChecked = /[x✓✔☑✅]/iu.test(inner);
+    s = (checkMatch[3] ?? '').trim();
+  } else if (/^\$\\square\$\s*/i.test(s)) {
+    hasCheckboxMarker = true;
+    s = s.replace(/^\$\\square\$\s*/i, '').trim();
+  } else if (/^[-•*]\s+\(?[A-Ea-e][.)\]]/.test(s)) {
+    s = s.replace(/^[-•*]\s+/, '').trim();
+  }
+
+  return { text: s, hasCheckboxMarker, isChecked };
+}
+
+function splitInlineMcqSegments(rawLine: string): string[] {
+  let line = rawLine.trim();
+  if (!line) return [];
+  if (line.startsWith('|') && line.endsWith('|')) {
+    const cells = line
+      .split('|')
+      .map((c) => c.trim())
+      .filter((c) => c && !/^[-:]+$/.test(c));
+    if (cells.length >= 2) {
+      return cells.flatMap((c) => splitInlineMcqSegments(c));
+    }
+  }
+
+  // Split inline checkbox/spaced options like:
+  // "1 Where did Robin live? A In London  B In Sherwood Forest  C In York"
+  // or "□ A London □ B Sherwood □ C York"
+  // or "A) London B) Sherwood C) York"
+  const normalized = line.replace(/\$\\square\$/gi, '□');
+  const markerRe =
+    /(?:^|\s{2,}|\s+(?=(?:\[[x✓✔\s]?\]\s*|[□☐☑✅]\s*)\(?[A-E](?:[.):\]]|\s+))|\s+(?=\(?[A-E][.)\]]\s+)|\s+(?=[B-E]\s+[A-Z0-9"‘“]))(?=(?:\[[x✓✔\s]?\]\s*|[□☐☑✅]\s*)?(?:\*\*|__)?\(?([A-E])(?:\*\*|__)?(?:[.):\]]|\s+))/g;
+
+  const indices: Array<{ index: number; letter: string }> = [];
+  let m: RegExpExecArray | null;
+  while ((m = markerRe.exec(normalized)) !== null) {
+    if (m.index === markerRe.lastIndex) {
+      markerRe.lastIndex += 1;
+    }
+    const startAt = m.index + (m[0].length - m[0].trimStart().length);
+    indices.push({ index: startAt, letter: m[1].toUpperCase() });
+  }
+
+  if (indices.length >= 2) {
+    // Verify we have sequential A -> B (or starts before A with stem + A + B)
+    const letters = indices.map((x) => x.letter);
+    const hasAandB = letters.includes('A') && letters.includes('B');
+    if (hasAandB) {
+      const segments: string[] = [];
+      if (indices[0].index > 0) {
+        const prefix = normalized.slice(0, indices[0].index).trim();
+        if (prefix) segments.push(prefix);
+      }
+      for (let k = 0; k < indices.length; k += 1) {
+        const end = k + 1 < indices.length ? indices[k + 1].index : normalized.length;
+        const seg = normalized.slice(indices[k].index, end).trim();
+        if (seg) segments.push(seg);
+      }
+      return segments;
+    }
+  }
+
+  return [normalized];
+}
+
+function parseExplicitOptionCandidate(rawLine: string): {
+  id: string;
+  text: string;
+  isMarkedCorrect: boolean;
+  explicitDelimiter: boolean;
+} | null {
+  const { text: stripped, hasCheckboxMarker, isChecked } = stripCheckboxAndBulletPrefix(rawLine);
+  if (!stripped) return null;
+
+  // Match: "A. text", "A) text", "(A) text", "[A] text", "**A** text", "**A.** text"
+  const explicitM = stripped.match(
+    /^(?:\*\*|__)?\(?([A-Ea-e])\)?(?:\*\*|__)?([.):\]])\s*(.+)$/
+  );
+  if (explicitM) {
+    let optText = explicitM[3].trim();
+    let correct = isChecked;
+    const endCheck = optText.match(/\s*(?:\[(?:x|✓|✔)\]|\((?:✓|✔|correct|đúng)\))\s*$/i);
+    if (endCheck) {
+      correct = true;
+      optText = optText.slice(0, endCheck.index).trim();
+    }
+    if (hasCheckboxMarker && /\s*\[(?:x|✓|✔)\]\s*$/i.test(optText)) {
+      correct = true;
+    }
+    return {
+      id: explicitM[1].toLowerCase(),
+      text: stripMarkdownFormatting(optText),
+      isMarkedCorrect: correct,
+      explicitDelimiter: true,
+    };
+  }
+
+  // Match bold or checkbox-prefixed dotless option: "□ A In London", "**A** In London"
+  const boldOrCheckM = stripped.match(
+    /^(?:\*\*|__)([A-Ea-e])(?:\*\*|__)\s+(.+)$/
+  );
+  if (boldOrCheckM) {
+    return {
+      id: boldOrCheckM[1].toLowerCase(),
+      text: stripMarkdownFormatting(boldOrCheckM[2]),
+      isMarkedCorrect: isChecked,
+      explicitDelimiter: true,
+    };
+  }
+
+  // Match dotless uppercase option (or checkbox-prefixed lowercase): "A In London"
+  const dotlessM = stripped.match(
+    hasCheckboxMarker ? /^([A-Ea-e])\s+(.+)$/ : /^([A-E])\s+(.+)$/
+  );
+  if (dotlessM) {
+    let optText = dotlessM[2].trim();
+    let correct = isChecked;
+    const endCheck = optText.match(/\s*(?:\[(?:x|✓|✔)\]|\((?:✓|✔|correct|đúng)\))\s*$/i);
+    if (endCheck) {
+      correct = true;
+      optText = optText.slice(0, endCheck.index).trim();
+    }
+    return {
+      id: dotlessM[1].toLowerCase(),
+      text: stripMarkdownFormatting(optText),
+      isMarkedCorrect: correct,
+      explicitDelimiter: hasCheckboxMarker,
+    };
+  }
+
+  return null;
+}
+
+/**
+ * Bóc tách câu hỏi Trắc nghiệm A/B/C/D từ danh sách dòng Markdown/OCR.
+ * Hỗ trợ nhiều định dạng: A. / A) / (A) / □ A / A (mất dấu chấm MinerU) / nhiều đáp án trên 1 dòng.
+ */
+export function extractMultipleChoiceQuestions(
+  rawLines: readonly string[],
+  explicitAnswers: Record<string, string> = {}
+): {
+  items: MultipleChoiceItem[];
+  answerKey: Record<string, string>;
+  hasExplicitKey: boolean;
+} | null {
+  const expandedLines = rawLines.flatMap((l) => splitInlineMcqSegments(l));
+  const cleanLines = expandedLines.map((l) => l.trim()).filter(Boolean);
+  if (cleanLines.length < 3) return null;
+
+  const isNextSequentialOptionAhead = (idx: number, expectedLetter: string): boolean => {
+    const cand = parseExplicitOptionCandidate(cleanLines[idx]);
+    if (!cand || cand.id !== expectedLetter) return false;
+    if (cand.explicitDelimiter) return true;
+    // For dotless uppercase "A ...", verify "B ..." appears within next 1-3 lines!
+    if (expectedLetter === 'a') {
+      for (let j = idx + 1; j < Math.min(cleanLines.length, idx + 4); j += 1) {
+        const nextCand = parseExplicitOptionCandidate(cleanLines[j]);
+        if (nextCand && nextCand.id === 'b') return true;
+      }
+      return false;
+    }
+    return true;
+  };
+
+  interface WorkingMcq {
+    id: string;
+    promptLines: string[];
+    options: MultipleChoiceOption[];
+    markedCorrectId?: string;
+  }
+
+  const questions: WorkingMcq[] = [];
+  let cur: WorkingMcq | null = null;
+
+  const flushCur = () => {
+    if (!cur) return;
+    const prompt = stripMarkdownFormatting(cur.promptLines.join(' ')).trim();
+    if (prompt && cur.options.length >= 2) {
+      questions.push({
+        ...cur,
+        promptLines: [prompt],
+      });
+    }
+    cur = null;
+  };
+
+  for (let i = 0; i < cleanLines.length; i += 1) {
+    const line = cleanLines[i];
+    const singleAnsM = line.match(
+      /^(?:answer|answers|key|đáp án)\s*[:\-]\s*\(?([a-e])\)?(?:\b|$)/i
+    );
+    if (
+      singleAnsM &&
+      cur &&
+      cur.options.some((o) => o.id === singleAnsM[1].toLowerCase())
+    ) {
+      cur.markedCorrectId = singleAnsM[1].toLowerCase();
+      continue;
+    }
+    if (/^(?:answer|answers|key|đáp án)\s*:/i.test(line)) break;
+
+    const numMatch = line.match(/^(?:\*\*|__)?\(?(?:Q(?:uestion)?\s*)?(\d{1,2})\)?(?:\*\*|__)?[.):\-]?\s+(.+)$/i);
+    if (numMatch && !/^[A-Ea-e][.)\]]/.test(line)) {
+      const qNum = numMatch[1];
+      const stemText = numMatch[2].trim();
+      // Skip if this is just a rubric line like "1 Comprehension check"
+      if (
+        /^(?:comprehension(?:\s+check)?|choose\s+(?:the\s+(?:best|correct)|a,\s*b)|multiple\s+choice|tick\s+the\s+correct)/i.test(
+          stripMarkdownFormatting(stemText)
+        )
+      ) {
+        continue;
+      }
+      flushCur();
+      cur = {
+        id: qNum,
+        promptLines: [stemText],
+        options: [],
+      };
+      continue;
+    }
+
+    const expectedNext = cur
+      ? String.fromCharCode(97 + cur.options.length)
+      : 'a';
+    const optCand = parseExplicitOptionCandidate(line);
+    if (
+      optCand &&
+      ((cur &&
+        (optCand.id === expectedNext ||
+          (optCand.explicitDelimiter &&
+            cur.options.length > 0 &&
+            !cur.options.some((o) => o.id === optCand.id)))) ||
+        (!cur &&
+          questions.length === 0 &&
+          optCand.id === 'a' &&
+          i > 0 &&
+          isNextSequentialOptionAhead(i, 'a')))
+    ) {
+      if (!cur) {
+        // Recover un-numbered first question right before Option A
+        const prevStem = cleanLines[i - 1];
+        cur = {
+          id: String(questions.length + 1),
+          promptLines: [prevStem],
+          options: [],
+        };
+      }
+      if (isNextSequentialOptionAhead(i, optCand.id) || (cur.options.length > 0 && optCand.id === expectedNext)) {
+        cur.options.push({ id: optCand.id, text: optCand.text });
+        if (optCand.isMarkedCorrect) {
+          cur.markedCorrectId = optCand.id;
+        }
+        continue;
+      }
+    }
+
+    // Continuation line for stem (before options start) or wrapped option
+    if (cur) {
+      if (cur.options.length === 0) {
+        cur.promptLines.push(line);
+      } else if (!/^\d{1,2}[.):\-]?\s+/.test(line)) {
+        const lastOpt = cur.options[cur.options.length - 1];
+        if (lastOpt) {
+          lastOpt.text = `${lastOpt.text} ${stripMarkdownFormatting(line)}`.trim();
+        }
+      }
+    }
+  }
+  flushCur();
+
+  if (questions.length === 0) return null;
+
+  // Ensure question IDs are unique ("1", "2", ...)
+  const seenIds = new Set<string>();
+  const items: MultipleChoiceItem[] = questions.map((q, idx) => {
+    let qId = q.id;
+    if (seenIds.has(qId)) qId = String(idx + 1);
+    seenIds.add(qId);
+    return {
+      id: qId,
+      prompt: q.promptLines[0],
+      options: q.options,
+    };
+  });
+
+  const answerKey: Record<string, string> = {};
+  questions.forEach((q, idx) => {
+    const qId = items[idx].id;
+    if (q.markedCorrectId) {
+      answerKey[qId] = q.markedCorrectId;
+    } else if (explicitAnswers[qId] || explicitAnswers[q.id]) {
+      const rawAns = (explicitAnswers[qId] || explicitAnswers[q.id] || '').trim().toLowerCase();
+      const letterMatch = rawAns.match(/^([a-e])\b/);
+      if (letterMatch && items[idx].options.some((o) => o.id === letterMatch[1])) {
+        answerKey[qId] = letterMatch[1];
+      } else {
+        const textMatch = items[idx].options.find(
+          (o) => o.text.toLowerCase() === rawAns
+        );
+        if (textMatch) answerKey[qId] = textMatch.id;
+      }
+    }
+  });
+
+  const hasExplicitKey = Object.keys(answerKey).length === items.length;
+  return { items, answerKey, hasExplicitKey };
+}
+
+function looksLikeMcqQuestionAt(lines: string[], idx: number): boolean {
+  const m = lines[idx]?.trim().match(/^(?:\*\*|__)?\(?(\d{1,2})\)?(?:\*\*|__)?[.):\-]?\s+(.+)$/);
+  if (!m) return false;
+  const inlineSegs = splitInlineMcqSegments(lines[idx]);
+  if (inlineSegs.length >= 3) return true;
+  let foundA = false;
+  let foundB = false;
+  for (let j = idx + 1; j < Math.min(lines.length, idx + 8); j += 1) {
+    const t = lines[j].trim();
+    if (!t) continue;
+    if (/^\d{1,2}[.):\-]?\s+\S+/.test(t) && j > idx + 1) break;
+    const cand = parseExplicitOptionCandidate(t);
+    if (cand?.id === 'a') foundA = true;
+    if (cand?.id === 'b' && foundA) {
+      foundB = true;
+      break;
+    }
+  }
+  return foundA && foundB;
+}
+
 function splitSectionIntoActivities(
   sectionTitle: string,
   inlineInstruction: string,
@@ -299,6 +652,15 @@ function splitSectionIntoActivities(
           );
 
         if (looksLikeInstruction && (!prevIsShortQuestion || num === 1 || hasKeyword)) {
+          // Do NOT split numbered MCQ questions (e.g. "1 Complete the sentence... A ... B ... C ...")
+          // when they share the same Comprehension/MCQ sequence!
+          const isMcqItem = looksLikeMcqQuestionAt(nonEmpty, i);
+          const prevSubIsMcq =
+            subStartIndices.length > 0 &&
+            looksLikeMcqQuestionAt(nonEmpty, subStartIndices[subStartIndices.length - 1]);
+          if (isMcqItem && (prevSubIsMcq || num > 1)) {
+            continue;
+          }
           subStartIndices.push(i);
         }
       }
@@ -692,6 +1054,38 @@ function parseSingleActivityBlock(
         rawBlock: block.rawBlock,
       },
     };
+  }
+
+  // --------------------------------------------------------------------------
+  // RULE 2c: multiple_choice (A/B/C[/D] trắc nghiệm — PHẢI chạy trước Matching/Ordering!)
+  // --------------------------------------------------------------------------
+  if (!/true or false|t\s*\/\s*f/i.test(instrLower)) {
+    const mcq = extractMultipleChoiceQuestions(nonEmptyLines, explicitAnswers);
+    if (mcq && mcq.items.length >= 1) {
+      if (!mcq.hasExplicitKey) {
+        warnings.push(
+          'Chưa có đáp án trắc nghiệm (answer_key = null) — Thầy/cô có thể tick chọn đáp án A/B/C/D ngay trên màn hình Xem trước hoặc Nhập Đáp Án Hàng Loạt.'
+        );
+      }
+      const payload: MultipleChoicePayload = {
+        items: mcq.items,
+      };
+      return {
+        draft: {
+          tempId: nextTempId('act'),
+          sort_order: sortOrder,
+          title: block.title,
+          instruction: block.instruction,
+          activity_type: 'multiple_choice',
+          grading_mode: 'auto',
+          payload,
+          answer_key: mcq.hasExplicitKey ? mcq.answerKey : null,
+          confidence: 0.96,
+          warnings,
+          rawBlock: block.rawBlock,
+        },
+      };
+    }
   }
 
   // --------------------------------------------------------------------------
@@ -1591,6 +1985,29 @@ export function convertReadingActivityType(
   let nextGrading: ReadingGradingMode = 'auto';
 
   switch (nextType) {
+    case 'multiple_choice': {
+      const fromRaw = extractMultipleChoiceQuestions(
+        draft.rawBlock
+          ? draft.rawBlock.split(/\r?\n/)
+          : extractedLines.map((l, idx) => (/^\d+[.)]\s+/.test(l) ? l : `${idx + 1}. ${l}`))
+      );
+      if (fromRaw && fromRaw.items.length > 0) {
+        nextPayload = { items: fromRaw.items } satisfies MultipleChoicePayload;
+      } else {
+        nextPayload = {
+          items: extractedLines.map((prompt, i) => ({
+            id: String(i + 1),
+            prompt,
+            options: [
+              { id: 'a', text: 'Option A' },
+              { id: 'b', text: 'Option B' },
+              { id: 'c', text: 'Option C' },
+            ],
+          })),
+        } satisfies MultipleChoicePayload;
+      }
+      break;
+    }
     case 'true_false':
       nextPayload = {
         items: extractedLines.map((text, i) => ({ id: String(i + 1), text })),

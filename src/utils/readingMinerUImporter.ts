@@ -490,7 +490,7 @@ function isExplicitActivityHeading(title: string): {
     return { matched: true, role: 'activity', category: 'pre_reading' };
   }
   if (
-    /^(?:while[\s-]+reading|activities|exercises?|chapter\s*\d*\s*check|understanding\s+the\s+text|test\s+yourself|exit\s+test|final\s+test|review\s+test)$/i.test(
+    /^(?:\d+[.):]?\s*)?(?:while[\s-]+reading|activities|exercises?|chapter\s*\d*\s*check|understanding\s+the\s+text|comprehension(?:\s+check)?|test\s+yourself|exit\s+test|final\s+test|review\s+test)$/i.test(
       t
     )
   ) {
@@ -581,7 +581,7 @@ function detectMarkdownHeadingCandidate(
   }
 
   const plainLandmark = trimmed.match(
-    /^(?:\*\*)?((?:CHAPTER|PART|UNIT|LESSON|STORY|SECTION)\s+(?:\d+|[ivxlcdm]+|one|two|three|four|five|six|seven|eight|nine|ten)(?:[:.\-\s]+.*)?|(?:Before\s+(?:you\s+)?read(?:ing)?|While[\s-]+Reading|After[\s-]+Reading(?:\s+activities)?|Activities|Exercises?|Chapter Check|Understanding\s+the\s+text|Glossary|Word\s*list|Prologue|Epilogue|Introduction|(?:The\s+)?(?:Main\s+)?Characters|Who'?s\s+Who|Book\s*brief|About the author|People in the story|Think Ahead|Beyond the Story|Focus on Vocabulary|Focus on Language|Focus on\.\.\..*|Discussion|Projects?|Test\s+Yourself|Exit\s+Test))(?:\*\*)?$/i
+    /^(?:\*\*)?((?:CHAPTER|PART|UNIT|LESSON|STORY|SECTION)\s+(?:\d+|[ivxlcdm]+|one|two|three|four|five|six|seven|eight|nine|ten)(?:[:.\-\s]+.*)?|(?:Before\s+(?:you\s+)?read(?:ing)?|While[\s-]+Reading|After[\s-]+Reading(?:\s+activities)?|Activities|Exercises?|Chapter Check|Comprehension(?:\s+check)?|Understanding\s+the\s+text|Glossary|Word\s*list|Prologue|Epilogue|Introduction|(?:The\s+)?(?:Main\s+)?Characters|Who'?s\s+Who|Book\s*brief|About the author|People in the story|Think Ahead|Beyond the Story|Focus on Vocabulary|Focus on Language|Focus on\.\.\..*|Discussion|Projects?|Test\s+Yourself|Exit\s+Test))(?:\*\*)?$/i
   );
   if (plainLandmark) {
     const rawTitle = plainLandmark[1].replace(/\*\*/g, '').replace(/\s+/g, ' ').trim();
@@ -649,9 +649,14 @@ function extractEmbeddedActivities(
     /(?:^|\n)\s*\d{1,2}\s+[A-Za-z][^\n]*[\s\S]*?\n\s*[A-Ha-h]\s+[A-Za-z]/m.test(
       bodyMd
     );
+  const hasMcqSignature =
+    /(?:^|\n)\s*(?:\*\*|__)?\d{1,2}[.)]?\s+[^\n]+\n[^\n]*(?:\[[x✓✔\s]?\]\s*|[□☐☑✅]\s*)?\(?[Aa]\)?[.)\]]?\s+\S+/m.test(
+      bodyMd
+    );
   if (
     !hasDotlessMatchingSignature &&
-    !/(?:true or false|check.*sentences|complete the sentences|complete the text|match|put .* order|read & research|questions|choose a, b|decide if the sentences|word\s*square|word\s*search|circle\s+the\s+.*words)/i.test(
+    !hasMcqSignature &&
+    !/(?:true or false|check.*sentences|complete the sentences|complete the text|match|put .* order|read & research|questions|comprehension|choose\s+(?:the\s+(?:best|correct)\s+answer|a,\s*b)|decide if the sentences|word\s*square|word\s*search|circle\s+the\s+.*words)/i.test(
       bodyMd
     )
   ) {

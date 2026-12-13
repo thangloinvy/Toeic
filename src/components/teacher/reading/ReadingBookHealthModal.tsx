@@ -97,10 +97,16 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
   const [selectedMatchingUpgradeIds, setSelectedMatchingUpgradeIds] = useState<
     Set<string>
   >(() => new Set());
+  const [selectedMcqUpgradeIds, setSelectedMcqUpgradeIds] = useState<
+    Set<string>
+  >(() => new Set());
   const [selectedWordSearchUpgradeIds, setSelectedWordSearchUpgradeIds] = useState<
     Set<string>
   >(() => new Set());
   const [selectedVocabExtractSecIds, setSelectedVocabExtractSecIds] = useState<
+    Set<string>
+  >(() => new Set());
+  const [selectedExerciseExtractSecIds, setSelectedExerciseExtractSecIds] = useState<
     Set<string>
   >(() => new Set());
   const [selectedMergeSecIds, setSelectedMergeSecIds] = useState<Set<string>>(
@@ -145,6 +151,13 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
           .map((m) => m.activity.id)
       )
     );
+    setSelectedMcqUpgradeIds(
+      new Set(
+        report.multipleChoiceUpgrades
+          .filter((m) => !m.safety.isRealStudentProtected)
+          .map((m) => m.activity.id)
+      )
+    );
     setSelectedWordSearchUpgradeIds(
       new Set(
         report.wordSearchUpgrades
@@ -155,6 +168,13 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
     setSelectedVocabExtractSecIds(
       new Set(
         report.sectionVocabExtractions
+          .filter((v) => !v.safety.isRealStudentProtected)
+          .map((v) => v.section.id)
+      )
+    );
+    setSelectedExerciseExtractSecIds(
+      new Set(
+        report.sectionExerciseExtractions
           .filter((v) => !v.safety.isRealStudentProtected)
           .map((v) => v.section.id)
       )
@@ -225,9 +245,11 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
   const totalSelectedActions =
     selectedDeleteMetaIds.size +
     selectedDeleteBogusActIds.size +
+    selectedMcqUpgradeIds.size +
     selectedMatchingUpgradeIds.size +
     selectedWordSearchUpgradeIds.size +
     selectedVocabExtractSecIds.size +
+    selectedExerciseExtractSecIds.size +
     selectedMergeSecIds.size +
     (applyReorder && report.reorderPlan.hasChanges ? 1 : 0) +
     selectedTrimSecIds.size +
@@ -266,6 +288,29 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
         );
         for (const item of bogusTargets) {
           await dataService.deleteReadingActivity(item.activity.id);
+          completedOps += 1;
+        }
+      }
+
+      // 2a. Upgrade legacy misclassified MCQ activities into interactive multiple_choice
+      const mcqTargets = report.multipleChoiceUpgrades.filter(
+        (m) =>
+          selectedMcqUpgradeIds.has(m.activity.id) &&
+          !m.safety.isRealStudentProtected &&
+          !deletedSectionIds.has(m.section.id)
+      );
+      if (mcqTargets.length > 0) {
+        setApplyStepLabel(
+          `Đang nâng cấp ${mcqTargets.length} bài tập sang Trắc nghiệm A/B/C/D (multiple_choice)...`
+        );
+        for (const item of mcqTargets) {
+          await dataService.upsertReadingActivity({
+            ...item.activity,
+            activity_type: 'multiple_choice',
+            grading_mode: 'auto',
+            payload: item.payload,
+            ...(item.answerKey ? { answer_key: item.answerKey } : {}),
+          });
           completedOps += 1;
         }
       }
@@ -347,6 +392,64 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
         }
       }
 
+      // 2e. Extract missing exercises (e.g. Comprehension check) on 0-activity exercise blocks
+      const extractedCreatedBySec = new Map<string, number>();
+      const exerciseExtractTargets = report.sectionExerciseExtractions.filter(
+        (v) =>
+          selectedExerciseExtractSecIds.has(v.section.id) &&
+          !v.safety.isRealStudentProtected &&
+          !deletedSectionIds.has(v.section.id)
+      );
+      if (exerciseExtractTargets.length > 0) {
+        setApplyStepLabel(
+          `Đang tạo bài tập tương tác cho ${exerciseExtractTargets.length} mục Comprehension / Exercise...`
+        );
+        const mergeExerciseSecIds = new Set(
+          report.chapterPairMerges
+            .filter(
+              (p) =>
+                selectedMergeSecIds.has(p.exerciseSection.id) &&
+                !p.safety.isRealStudentProtected
+            )
+            .map((p) => p.exerciseSection.id)
+        );
+        for (const item of exerciseExtractTargets) {
+          // Nếu mục này sẽ được gộp ngay bên dưới, tạo thẳng vào chương đích luôn!
+          const mergePair = mergeExerciseSecIds.has(item.section.id)
+            ? report.chapterPairMerges.find(
+                (p) => p.exerciseSection.id === item.section.id
+              )
+            : undefined;
+          const destSecId = mergePair
+            ? mergePair.targetStorySection.id
+            : item.section.id;
+          const existingCount =
+            activities.filter((a) => a.section_id === destSecId).length +
+            (extractedCreatedBySec.get(destSecId) ?? 0);
+          for (let idx = 0; idx < item.activitiesToCreate.length; idx += 1) {
+            const draft = item.activitiesToCreate[idx];
+            await dataService.upsertReadingActivity({
+              section_id: destSecId,
+              sort_order: existingCount + idx + 1,
+              title: draft.title,
+              instruction: draft.instruction,
+              activity_type: draft.activity_type,
+              grading_mode: draft.grading_mode,
+              payload: draft.payload,
+              answer_key: draft.answer_key,
+            });
+            extractedCreatedBySec.set(
+              destSecId,
+              (extractedCreatedBySec.get(destSecId) ?? 0) + 1
+            );
+            completedOps += 1;
+          }
+          if (mergePair) {
+            extractedCreatedBySec.set(item.section.id, -1); // mark already created in target
+          }
+        }
+      }
+
       // 3. Merge unpaired Chapter X Check sections (with 0 real student subs) into Chapter X Right column
       const mergeTargets = report.chapterPairMerges.filter(
         (p) =>
@@ -413,6 +516,24 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
             content_markdown: trim.cleanedMarkdown,
             word_count: trim.newWordCount,
           });
+          if (trim.extractedActivities && trim.extractedActivities.length > 0) {
+            const existingTargetCount = activities.filter(
+              (a) => a.section_id === trim.section.id
+            ).length;
+            for (let aIdx = 0; aIdx < trim.extractedActivities.length; aIdx += 1) {
+              const draft = trim.extractedActivities[aIdx];
+              await dataService.upsertReadingActivity({
+                section_id: trim.section.id,
+                sort_order: existingTargetCount + aIdx + 1,
+                title: draft.title,
+                instruction: draft.instruction,
+                activity_type: draft.activity_type,
+                grading_mode: draft.grading_mode,
+                payload: draft.payload,
+                answer_key: draft.answer_key,
+              });
+            }
+          }
           completedOps += 1;
         }
       }
@@ -553,9 +674,11 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
   const hasAnyFindings =
     report.metadataToDelete.length > 0 ||
     report.bogusActivitiesToDelete.length > 0 ||
+    report.multipleChoiceUpgrades.length > 0 ||
     report.matchingUpgrades.length > 0 ||
     report.wordSearchUpgrades.length > 0 ||
     report.sectionVocabExtractions.length > 0 ||
+    report.sectionExerciseExtractions.length > 0 ||
     report.chapterPairMerges.length > 0 ||
     report.reorderPlan.hasChanges ||
     report.storyTrims.length > 0 ||
@@ -830,6 +953,74 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
               </div>
             ) : null}
 
+            {/* 2a. Upgrade misclassified Multiple Choice activities */}
+            {report.multipleChoiceUpgrades.length > 0 ? (
+              <div className="rounded-xl border border-indigo-200 bg-white overflow-hidden">
+                <div className="px-3.5 py-2 bg-indigo-50/70 border-b border-indigo-200 flex items-center justify-between text-xs font-extrabold text-indigo-950">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Sparkles className="w-4 h-4 text-indigo-600" />
+                    <span>
+                      Khôi phục bài Trắc nghiệm A/B/C/D (Multiple Choice) (
+                      {report.multipleChoiceUpgrades.length})
+                    </span>
+                  </span>
+                </div>
+                <div className="divide-y divide-slate-100">
+                  {report.multipleChoiceUpgrades.map((item) => {
+                    const locked = item.safety.isRealStudentProtected;
+                    const checked =
+                      !locked && selectedMcqUpgradeIds.has(item.activity.id);
+                    return (
+                      <label
+                        key={item.activity.id}
+                        className={`px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs ${
+                          locked
+                            ? 'bg-slate-50 opacity-75 cursor-not-allowed'
+                            : 'hover:bg-slate-50 cursor-pointer'
+                        }`}
+                      >
+                        <div className="flex items-start gap-2.5 min-w-0">
+                          <input
+                            type="checkbox"
+                            disabled={locked}
+                            checked={checked}
+                            onChange={() =>
+                              toggleSetItem(
+                                setSelectedMcqUpgradeIds,
+                                item.activity.id
+                              )
+                            }
+                            className="mt-0.5 rounded border-slate-300 text-indigo-600"
+                          />
+                          <div className="min-w-0">
+                            <div className="font-bold text-slate-900">
+                              [{item.section.title}] →{' '}
+                              {item.activity.title || item.activity.instruction}
+                            </div>
+                            <div className="text-[11px] text-slate-500">
+                              {item.reason} ({item.activity.activity_type} → multiple_choice)
+                            </div>
+                          </div>
+                        </div>
+                        {locked ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-[10px] font-bold text-amber-900 shrink-0">
+                            <Lock className="w-3 h-3" />
+                            <span>
+                              Bảo toàn bài của {item.safety.realStudentNames.join(', ')}
+                            </span>
+                          </span>
+                        ) : (
+                          <span className="text-[11px] font-bold text-indigo-700 shrink-0">
+                            Nâng cấp Trắc nghiệm
+                          </span>
+                        )}
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : null}
+
             {/* 2b. Upgrade misclassified Matching activities into interactive card boards */}
             {report.matchingUpgrades.length > 0 ? (
               <div className="rounded-xl border border-emerald-200 bg-white overflow-hidden">
@@ -1023,6 +1214,73 @@ export const ReadingBookHealthModal: React.FC<ReadingBookHealthModalProps> = ({
                           </span>
                         ) : (
                           <span className="text-[11px] font-bold text-indigo-700 shrink-0">
+                            Tách bài tập ngay
+                          </span>
+                        )}
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : null}
+
+            {/* 2e. Extract Comprehension / Exercise activities missing on 0-activity sections */}
+            {report.sectionExerciseExtractions.length > 0 ? (
+              <div className="rounded-xl border border-emerald-200 bg-white overflow-hidden">
+                <div className="px-3.5 py-2 bg-emerald-50/70 border-b border-emerald-200 flex items-center justify-between text-xs font-extrabold text-emerald-950">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Sparkles className="w-4 h-4 text-emerald-600" />
+                    <span>
+                      Tách bài tập Comprehension / Trắc nghiệm từ mục chưa có hoạt động (
+                      {report.sectionExerciseExtractions.length})
+                    </span>
+                  </span>
+                </div>
+                <div className="divide-y divide-slate-100">
+                  {report.sectionExerciseExtractions.map((item) => {
+                    const locked = item.safety.isRealStudentProtected;
+                    const checked =
+                      !locked && selectedExerciseExtractSecIds.has(item.section.id);
+                    return (
+                      <label
+                        key={item.section.id}
+                        className={`px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs ${
+                          locked
+                            ? 'bg-slate-50 opacity-75 cursor-not-allowed'
+                            : 'hover:bg-slate-50 cursor-pointer'
+                        }`}
+                      >
+                        <div className="flex items-start gap-2.5 min-w-0">
+                          <input
+                            type="checkbox"
+                            disabled={locked}
+                            checked={checked}
+                            onChange={() =>
+                              toggleSetItem(
+                                setSelectedExerciseExtractSecIds,
+                                item.section.id
+                              )
+                            }
+                            className="mt-0.5 rounded border-slate-300 text-emerald-600"
+                          />
+                          <div className="min-w-0">
+                            <div className="font-bold text-slate-900">
+                              [{item.section.title}]
+                            </div>
+                            <div className="text-[11px] text-slate-500">
+                              {item.reason}
+                            </div>
+                          </div>
+                        </div>
+                        {locked ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-[10px] font-bold text-amber-900 shrink-0">
+                            <Lock className="w-3 h-3" />
+                            <span>
+                              Bảo toàn bài của {item.safety.realStudentNames.join(', ')}
+                            </span>
+                          </span>
+                        ) : (
+                          <span className="text-[11px] font-bold text-emerald-700 shrink-0">
                             Tách bài tập ngay
                           </span>
                         )}
