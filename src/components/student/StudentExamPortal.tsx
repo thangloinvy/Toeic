@@ -85,7 +85,7 @@ import {
 } from '../../utils/listeningMaskPolicy';
 import { resolveListeningScript } from '../../utils/listeningScriptParser';
 import { AnnotatedScriptViewer } from '../AnnotatedScriptViewer';
-import { ConfirmModal } from '../ui/ConfirmModal';
+import { ExamSubmitDialog } from './ExamSubmitDialog';
 import { ChunkedTextRenderer } from '../vocab/ChunkedTextRenderer';
 import { HighlightVocabContainer } from '../vocab/HighlightVocabContainer';
 import { QuickAddVocabDraft } from '../vocab/QuickAddVocabModal';
@@ -446,6 +446,21 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
   const [confirmSubmitOpen, setConfirmSubmitOpen] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const examHeader = useRef<HTMLElement>(null);
+  const unitStart = useRef<HTMLDivElement>(null);
+  const sharedAudio = useRef<HTMLDivElement>(null);
+
+  React.useLayoutEffect(() => {
+    const header = examHeader.current;
+    const room = header?.parentElement;
+    if (!header || !room) return;
+    const measure = () => room.style.setProperty('--exam-header-height', `${header.offsetHeight}px`);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(header);
+    return () => observer.disconnect();
+  }, [phase]);
   const [volatileAttempt, setVolatileAttempt] = useState('');
   useEffect(() => examDraftStore.subscribe((draft, durable) => {
     if (draft.clientAttemptId === clientAttemptIdRef.current) {
@@ -2485,6 +2500,81 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
     }
   };
 
+  const reviewFirstBlank = () => {
+    setConfirmSubmitOpen(false);
+    setToolsOpen(false);
+    const idx = examPayload.questions.findIndex((q) => !isQuestionDone(q));
+    if (idx < 0 || isClockPaused) return;
+    const id = examPayload.questions[idx].id;
+    if (activeUnit.indices.includes(idx) || (part5Layout === 'list' && isAllPart5)) {
+      setCurrentIndex(idx);
+      setHighlightedQId(id);
+    } else {
+      jumpToQuestion(idx);
+    }
+    window.requestAnimationFrame(() => {
+      const card = questionRefs.current[id];
+      if (!card) return;
+      card.focus({ preventScroll: true });
+      // Align below the actual sticky bars, including enlarged text and grouped audio.
+      const audio = sharedAudio.current;
+      const audioHeight = audio && getComputedStyle(audio).position === 'sticky' ? audio.offsetHeight : 0;
+      window.scrollBy(0, card.getBoundingClientRect().top - (examHeader.current?.offsetHeight ?? 0) - audioHeight - 12);
+    });
+  };
+
+  const changeUnit = (idx: number) => {
+    setToolsOpen(false);
+    jumpToQuestion(idx);
+    window.requestAnimationFrame(() => {
+      unitStart.current?.focus({ preventScroll: true });
+      unitStart.current?.scrollIntoView({ block: 'start' });
+    });
+  };
+
+  const renderExamNavigation = () => (
+    <nav
+      aria-label="Điều hướng bài thi"
+      className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-2 border-t border-slate-200 bg-white px-3 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] shadow-[0_-4px_16px_rgba(15,23,42,0.06)] sm:static sm:border-0 sm:bg-transparent sm:px-0 sm:pt-1 sm:pb-0 sm:shadow-none"
+    >
+      <button
+        type="button"
+        disabled={!prevUnit || isClockPaused}
+        onClick={() => { if (prevUnit) changeUnit(prevUnit.indices[0]); }}
+        className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+      >
+        <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+        {isAudioGroup ? 'Đoạn trước' : 'Câu trước'}
+      </button>
+      {nextUnit ? (
+        <button
+          type="button"
+          disabled={isClockPaused}
+          onClick={() => changeUnit(nextUnit.indices[0])}
+          className="inline-flex min-h-[44px] min-w-0 flex-1 items-center justify-center gap-1 rounded-xl bg-slate-900 px-3 py-2 text-sm font-semibold text-white hover:bg-slate-800 sm:flex-none"
+        >
+          <span>
+            {nextUnit.kind === 'group' ? (
+              <>Đoạn tiếp theo<span className="hidden sm:inline"> (Câu {nextUnit.startNumber}
+                {nextUnit.endNumber !== nextUnit.startNumber && <>–{nextUnit.endNumber}</>})</span></>
+            ) : 'Câu tiếp theo'}
+          </span>
+          <ChevronRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+        </button>
+      ) : (
+        <button
+          type="button"
+          disabled={isClockPaused}
+          onClick={() => setConfirmSubmitOpen(true)}
+          className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800 sm:flex-none"
+        >
+          <Send className="h-4 w-4" aria-hidden="true" />
+          Nộp bài
+        </button>
+      )}
+    </nav>
+  );
+
   const renderGroupInstructionBanner = () => {
     if (!isGroupUnit) return null;
     const rangeLabel =
@@ -2586,7 +2676,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
     );
   };
 
-  const renderStickySharedAudio = (extraStickyClass = 'sticky top-[74px] z-20') => {
+  const renderStickySharedAudio = (extraStickyClass = 'sticky top-[var(--exam-header-height)] z-20') => {
     if (!isAudioGroup) return null;
     const anchorQ = groupQuestions[0];
     const audioRangeLabel =
@@ -2596,6 +2686,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
 
     return (
       <div
+        ref={sharedAudio}
         className={`${extraStickyClass} bg-white/95 backdrop-blur-xs border border-blue-200 rounded-xl p-3.5 shadow-sm space-y-2`}
       >
         <div className="flex items-center justify-between gap-2">
@@ -2672,6 +2763,9 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
     return (
       <div
         key={q.id}
+        tabIndex={-1}
+        role="group"
+        aria-label={`Câu ${displayNum}`}
         ref={(el) => {
           questionRefs.current[q.id] = el;
         }}
@@ -3051,10 +3145,10 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col">
       {/* Sticky CBT Header */}
-      <header className="sticky top-0 z-30 bg-white border-b border-slate-200 px-4 sm:px-6 py-3">
-        <div className="max-w-[1360px] mx-auto flex flex-wrap items-center justify-between gap-3">
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
+      <header ref={examHeader} className="sticky top-0 z-30 border-b border-slate-200 bg-white px-3 py-1.5 sm:px-6 sm:py-3">
+        <div className="mx-auto flex max-w-[1360px] flex-wrap items-center justify-between gap-x-1 sm:gap-3">
+          <div className="contents sm:block sm:min-w-0">
+            <div className="flex w-full min-w-0 items-center gap-2">
               <span className="text-xs font-bold px-2 py-0.5 bg-blue-600 text-white rounded">
                 CBT
               </span>
@@ -3062,24 +3156,34 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                 {examPayload.assignment.title}
               </h1>
               <span
-                className="px-1.5 py-0.5 text-[10px] font-mono font-semibold bg-slate-100 text-slate-500 border border-slate-200 rounded shrink-0"
+                className="hidden sm:inline px-1.5 py-0.5 text-[10px] font-mono font-semibold bg-slate-100 text-slate-500 border border-slate-200 rounded shrink-0"
                 title={`Phiên bản ${__APP_VERSION__} (Build ${__BUILD_DATE__})`}
               >
                 v{__APP_VERSION__}
               </span>
+              <button type="button" aria-expanded={toolsOpen} aria-controls="exam-tools"
+                className="ml-auto inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-lg px-1 text-xs font-semibold text-blue-800 sm:hidden"
+                onClick={() => setToolsOpen((open) => !open)}>
+                Tùy chọn
+                {toolsOpen ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+              </button>
             </div>
-            <div className="text-sm text-slate-700 mt-0.5">
-              Học sinh: <b>{examPayload.student.name}</b> • Đã làm {answeredCount}/
-              {examPayload.questions.length} câu
+            <div className="text-xs font-semibold text-slate-700 sm:mt-0.5 sm:text-sm sm:font-normal">
+              <span className={toolsOpen ? 'block sm:inline' : 'hidden sm:inline'}>Học sinh: <b>{examPayload.student.name}</b><span className="hidden sm:inline"> • </span></span>
+              Đã làm {answeredCount}/{examPayload.questions.length}<span className="hidden sm:inline"> câu</span>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="contents sm:flex sm:flex-wrap sm:items-center sm:gap-2.5">
+            <div id="exam-tools" className={`${toolsOpen ? 'flex' : 'hidden'} order-last w-full flex-wrap items-center justify-between gap-2 py-2 sm:contents`}>
             <StudentFontScaleControl compact />
             {isAllPart5 ? (
               <button
                 type="button"
-                onClick={() => setPart5Layout((m) => (m === 'single' ? 'list' : 'single'))}
+                onClick={() => {
+                  setToolsOpen(false);
+                  setPart5Layout((m) => (m === 'single' ? 'list' : 'single'));
+                }}
                 className="min-h-[42px] inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold text-slate-800 bg-slate-100 rounded-xl hover:bg-slate-200"
               >
                 {part5Layout === 'single' ? (
@@ -3096,8 +3200,9 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
               </button>
             ) : null}
 
+            </div>
             <div
-              className={`min-h-[42px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-sm font-bold tabular-nums ${
+              className={`inline-flex items-center gap-1 rounded-xl border px-2 py-2 text-xs font-bold tabular-nums sm:min-h-[42px] sm:gap-1.5 sm:px-3.5 sm:text-sm ${
                 isOverTime
                   ? 'bg-rose-50 border-rose-300 text-rose-800'
                   : remainingSec <= 120
@@ -3107,9 +3212,8 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
             >
               <Clock className="w-4 h-4 text-blue-600" />
               <span>
-                {isOverTime
-                  ? `Quá giờ +${formatClock(elapsedTotal - limitSec)}`
-                  : `Còn lại ${formatClock(remainingSec)}`}
+                <span className="sr-only sm:not-sr-only">{isOverTime ? 'Quá giờ ' : 'Còn lại '}</span>
+                {isOverTime ? `+${formatClock(elapsedTotal - limitSec)}` : formatClock(remainingSec)}
               </span>
             </div>
 
@@ -3117,7 +3221,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
               type="button"
               disabled={isClockPaused}
               onClick={() => setConfirmSubmitOpen(true)}
-              className="min-h-[44px] inline-flex items-center gap-1.5 px-4 py-2 text-sm sm:text-base font-bold text-white bg-emerald-600 rounded-xl hover:bg-emerald-700 disabled:opacity-50"
+              className="min-h-[44px] inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 text-sm sm:text-base font-bold text-white bg-emerald-700 rounded-xl hover:bg-emerald-800 disabled:opacity-50"
             >
               <Send className="w-3.5 h-3.5" />
               <span>{submitting ? 'Đang nộp...' : 'Nộp bài'}</span>
@@ -3126,7 +3230,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
         </div>
 
         {/* Progress Bar */}
-        <div className="max-w-[1360px] mx-auto mt-2.5 h-1.5 bg-slate-100 rounded-full overflow-hidden">
+        <div className="max-w-[1360px] mx-auto mt-1 sm:mt-2.5 h-1.5 bg-slate-100 rounded-full overflow-hidden">
           <div
             className="h-full bg-blue-600 transition-all"
             style={{
@@ -3276,7 +3380,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
           </div>
         ) : null}
 
-        <div inert={isClockPaused} className={isClockPaused ? 'opacity-60' : ''}>
+        <div inert={isClockPaused} className={isClockPaused ? 'opacity-60' : 'pb-[calc(5rem+env(safe-area-inset-bottom))] sm:pb-0'}>
         {/* Grouped Question Navigator */}
         {part5Layout === 'single' ? (
           <div className="flex flex-wrap items-center gap-2 pb-1">
@@ -3365,6 +3469,8 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
           </div>
         ) : null}
 
+        {/* Anchor above any shared passage/audio when moving between units. */}
+        <div ref={unitStart} tabIndex={-1} className="scroll-mt-[calc(var(--exam-header-height)+0.75rem)] outline-none" />
         {/* Content Area */}
         {part5Layout === 'list' && isAllPart5 ? (
           <div className="max-w-3xl mx-auto space-y-4">
@@ -3404,7 +3510,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
             >
               <div
                 style={{ '--split-left': `${splitLeftPct}%` } as React.CSSProperties}
-                className="w-full lg:w-[var(--split-left)] shrink-0 space-y-3 lg:sticky lg:top-[80px]"
+                className="w-full lg:w-[var(--split-left)] shrink-0 space-y-3 lg:sticky lg:top-[var(--exam-header-height)]"
               >
                 {renderStickySharedAudio('')}
                 <div className="bg-white border border-slate-200 rounded-xl p-5 lg:max-h-[calc(100vh-260px)] lg:overflow-y-auto clean-scroll space-y-3">
@@ -3512,44 +3618,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                       })
                     )
                   : renderQuestionCard(currentQuestion, currentIndex)}
-                <div className="flex items-center justify-between pt-1">
-                  <button
-                    type="button"
-                    disabled={!prevUnit}
-                    onClick={() => {
-                      if (prevUnit) jumpToQuestion(prevUnit.indices[0]);
-                    }}
-                    className="inline-flex items-center gap-1 px-4 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 disabled:opacity-40"
-                  >
-                    <ChevronLeft className="w-4 h-4" />
-                    <span>{isAudioGroup ? 'Đoạn trước' : 'Câu trước'}</span>
-                  </button>
-                  {nextUnit ? (
-                    <button
-                      type="button"
-                      onClick={() => jumpToQuestion(nextUnit.indices[0])}
-                      className="inline-flex items-center gap-1 px-4 py-2 text-xs font-semibold text-white bg-slate-900 rounded-lg hover:bg-slate-800"
-                    >
-                      <span>
-                        {nextUnit.kind === 'group'
-                          ? nextUnit.startNumber === nextUnit.endNumber
-                            ? `Đoạn tiếp theo (Câu ${nextUnit.startNumber})`
-                            : `Đoạn tiếp theo (Câu ${nextUnit.startNumber}–${nextUnit.endNumber})`
-                          : 'Câu tiếp theo'}
-                      </span>
-                      <ChevronRight className="w-4 h-4" />
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setConfirmSubmitOpen(true)}
-                      className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700"
-                    >
-                      <Send className="w-3.5 h-3.5" />
-                      <span>Nộp bài</span>
-                    </button>
-                  )}
-                </div>
+                {!isClockPaused && renderExamNavigation()}
               </div>
             </div>
           </div>
@@ -3568,44 +3637,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                   })
                 )
               : renderQuestionCard(currentQuestion, currentIndex)}
-            <div className="flex items-center justify-between pt-1">
-              <button
-                type="button"
-                disabled={!prevUnit}
-                onClick={() => {
-                  if (prevUnit) jumpToQuestion(prevUnit.indices[0]);
-                }}
-                className="inline-flex items-center gap-1 px-4 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 disabled:opacity-40"
-              >
-                <ChevronLeft className="w-4 h-4" />
-                <span>{isAudioGroup ? 'Đoạn trước' : 'Câu trước'}</span>
-              </button>
-              {nextUnit ? (
-                <button
-                  type="button"
-                  onClick={() => jumpToQuestion(nextUnit.indices[0])}
-                  className="inline-flex items-center gap-1 px-4 py-2 text-xs font-semibold text-white bg-slate-900 rounded-lg hover:bg-slate-800"
-                >
-                  <span>
-                    {nextUnit.kind === 'group'
-                      ? nextUnit.startNumber === nextUnit.endNumber
-                        ? `Đoạn tiếp theo (Câu ${nextUnit.startNumber})`
-                        : `Đoạn tiếp theo (Câu ${nextUnit.startNumber}–${nextUnit.endNumber})`
-                      : 'Câu tiếp theo'}
-                  </span>
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setConfirmSubmitOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700"
-                >
-                  <Send className="w-3.5 h-3.5" />
-                  <span>Nộp bài</span>
-                </button>
-              )}
-            </div>
+            {!isClockPaused && renderExamNavigation()}
           </div>
         )}
         </div>
@@ -3628,19 +3660,15 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
         }}
       />
 
-      <ConfirmModal
-        open={confirmSubmitOpen}
-        title="Xác nhận nộp bài?"
-        variant="primary"
-        message={
-          answeredCount < examPayload.questions.length
-            ? `Em mới chọn ${answeredCount}/${examPayload.questions.length} câu. Em vẫn muốn nộp bài ngay bây giờ chứ?`
-            : `Em đã hoàn thành đủ ${examPayload.questions.length} câu. Bấm xác nhận để gửi kết quả về giáo viên.`
-        }
-        confirmLabel="Nộp bài ngay"
-        onConfirm={handleConfirmSubmit}
-        onCancel={() => setConfirmSubmitOpen(false)}
-      />
+      {confirmSubmitOpen && !isClockPaused && (
+        <ExamSubmitDialog
+          total={examPayload.questions.length}
+          answered={answeredCount}
+          onClose={() => setConfirmSubmitOpen(false)}
+          onReview={reviewFirstBlank}
+          onSubmit={handleConfirmSubmit}
+        />
+      )}
     </div>
   );
 };

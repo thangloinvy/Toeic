@@ -8,6 +8,8 @@ import {
   BookOpen,
   Check,
   ClipboardCheck,
+  ChevronDown,
+  SlidersHorizontal,
   Clock,
   Copy,
   Eye,
@@ -173,6 +175,15 @@ const SKILL_BADGE_META: Record<
   speed_reading: { label: 'Đọc nhanh', icon: Zap, cls: 'bg-amber-50 text-amber-800' },
 };
 
+const INBOX_STATUS_LABELS: Record<InboxStatusTab, string> = {
+  needs_action: 'Cần chấm & kiểm tra',
+  needs_manual_grading: 'Cần chấm tay',
+  needs_homework_review: 'Cần kiểm tra',
+  waiting_student_redo: 'Chờ học sinh làm lại',
+  reviewed_completed: 'Đã chấm xong',
+  all: 'Tất cả trạng thái',
+};
+
 const SKILL_FILTER_ORDER: InboxSkillFilter[] = [
   'all',
   'exam',
@@ -268,6 +279,10 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
   const [statusTab, setStatusTab] = useState<InboxStatusTab>('needs_action');
   const [skillFilter, setSkillFilter] = useState<InboxSkillFilter>('all');
   const [onlyUnseenFeedback, setOnlyUnseenFeedback] = useState<boolean>(false);
+  const toggleUnseenFeedback = () => {
+    setOnlyUnseenFeedback(!onlyUnseenFeedback);
+    if (!onlyUnseenFeedback && statusTab === 'needs_action') setStatusTab('all');
+  };
   const [selectedStudentId, setSelectedStudentId] = useState<string | null>(null);
   const [showDemoItems, setShowDemoItems] = useState<boolean>(false);
   const [inboxPage, setInboxPage] = useState(1);
@@ -1283,6 +1298,32 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
     [server, localFilteredItems, safeInboxPage]
   );
 
+  // Use the actual page, not the unfiltered bell data or the SQL candidates
+  // (which only cover exam and reading). Never offer a stale or hidden row.
+  const nextPriorityItem = !loadingModules ? (
+    pagedInboxItems.find(item => item.reviewState === 'needs_manual_grading')
+    ?? pagedInboxItems.find(item => item.reviewState === 'needs_homework_review')
+  ) : undefined;
+  const openPriorityItem = (item: UnifiedInboxItem) => {
+    // If the normal row action can open this submission, reuse it.
+    const direct =
+      (item.skill === 'exam' && item.examSubmissionId) ||
+      (item.skill === 'reading' && item.readingSubmission && item.readingSection && studentMap.has(item.studentId)) ||
+      (item.skill === 'listening_redo' && item.listeningRedoRecord) ||
+      (item.skill === 'error_redo' && item.errorRedoRecord) ||
+      (item.skill === 'writing' && item.writingSubmissionId && onOpenWritingSubmission) ||
+      (item.skill === 'structure_clinic' && item.clinicSubmissionId && onOpenClinicSubmission) ||
+      (item.skill === 'speaking' && item.speakingSubmissionId && onOpenSpeakingSubmission);
+    if (direct) {
+      handleOpenInboxItem(item);
+      return;
+    }
+    // E.g. speed reading: focus the exact row, where the existing review action lives.
+    const card = document.getElementById(`inbox-item-${item.id}`);
+    card?.scrollIntoView({ block: 'center' });
+    card?.querySelector<HTMLButtonElement>('[data-inbox-primary-action]')?.focus({ preventScroll: true });
+  };
+
   const splitNeedsActionBlocks = {
     manualItems: pagedInboxItems.filter(i => i.reviewState === 'needs_manual_grading'),
     homeworkItems: pagedInboxItems.filter(i => i.reviewState === 'needs_homework_review'),
@@ -1466,16 +1507,16 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
   }
 
   return (
-    <div className="space-y-5">
+    <div className="min-w-0 space-y-3 sm:space-y-5">
       {/* Header + Mode Switcher */}
-      <div className="bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
+      <div className="min-w-0 bg-white border border-slate-200/80 rounded-2xl p-3 sm:p-5 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
+        <div className="flex min-w-0 items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0">
             <Inbox className="w-5 h-5" />
           </div>
           <div>
             <h1 className="text-base sm:text-lg font-bold text-slate-900">
-              Hộp thư Chấm bài Hợp nhất &amp; Ma trận Tiến độ Lớp
+              Hộp thư Chấm bài<span className="hidden sm:inline"> Hợp nhất &amp; Ma trận Tiến độ Lớp</span>
             </h1>
             <p className="text-xs text-slate-500">
               {loadingModules ? 'Đang cập nhật bài nộp…' : realNeedsActionGlobalCount > 0
@@ -1488,7 +1529,18 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto">
+          <select
+            aria-label="Chế độ hộp thư"
+            className="min-h-11 min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-900 sm:hidden"
+            value={viewMode}
+            onChange={e => setViewMode(e.target.value as typeof viewMode)}
+          >
+            <option value="inbox">Hộp thư chấm bài</option>
+            <option value="matrix">Ma trận tiến độ lớp</option>
+            <option value="issues">Báo lỗi &amp; góp ý đề{openIssuesCount > 0 ? ` (${openIssuesCount})` : ''}</option>
+          </select>
+          <div className="hidden max-w-full overflow-x-auto sm:block">
           <LucianElasticTabs
             size="sm"
             items={[
@@ -1516,11 +1568,12 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
             value={viewMode}
             onChange={(mode) => setViewMode(mode)}
           />
+          </div>
 
           <button
             type="button"
             onClick={() => onRefresh()}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            className="inline-flex min-h-11 sm:min-h-0 items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50"
           >
             <RefreshCw
               className={`w-3.5 h-3.5 ${loadingModules ? 'animate-spin' : ''}`}
@@ -1532,7 +1585,39 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
 
       {/* ===================== VIEW 1: 2-TIER UNIFIED GRADING INBOX ===================== */}
       {viewMode === 'inbox' ? (
-        <div className="space-y-4">
+        <div className="min-w-0 space-y-3 sm:space-y-4">
+          {(!queueController || server) && (tier1Counts.needs_action > 0 || selectedStudentId) ? (
+            <section aria-label="Ưu tiên chấm bài" className="min-w-0 rounded-2xl border border-indigo-200 bg-indigo-50/70 p-3 sm:p-4">
+              <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0 space-y-1">
+                  <p className="flex items-center gap-1.5 text-xs font-bold text-indigo-950">
+                    <BellRing aria-hidden="true" className="h-4 w-4 shrink-0" />
+                    {tier1Counts.needs_manual_grading} bài cần chấm tay · {tier1Counts.needs_homework_review} bài cần kiểm tra
+                  </p>
+                  {nextPriorityItem ? (
+                    <p className="truncate text-xs text-slate-700" title={`${nextPriorityItem.title} · ${nextPriorityItem.studentName}`}>
+                      {nextPriorityItem.title} · {nextPriorityItem.studentName}
+                    </p>
+                  ) : null}
+                </div>
+                {nextPriorityItem ? (
+                  <button
+                    type="button"
+                    data-testid="inbox-next-priority"
+                    className="inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-2 rounded-xl bg-indigo-700 px-3 text-sm font-bold text-white hover:bg-indigo-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700 sm:w-auto"
+                    onClick={() => openPriorityItem(nextPriorityItem)}
+                  >
+                    {nextPriorityItem.reviewState === 'needs_manual_grading' ? 'Chấm bài tiếp theo' : 'Kiểm tra bài tiếp theo'}
+                    <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0" />
+                  </button>
+                ) : selectedStudentId ? (
+                  <button type="button" className="min-h-11 rounded-xl px-2 text-xs font-bold text-indigo-700 hover:underline sm:hidden"
+                    onClick={() => setSelectedStudentId(null)}>Bỏ lọc học sinh</button>
+                ) : null}
+              </div>
+            </section>
+          ) : null}
+
           {/* 1. Cross-Class Smart Alert when filtered class has 0 pending items */}
           {(selectedClassId !== 'all' || selectedTrack !== 'all') &&
           tier1Counts.needs_action === 0 &&
@@ -1561,27 +1646,17 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
                   setSkillFilter('all');
                   setSelectedStudentId(null);
                 }}
-                className="px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-2xs"
+                className="min-h-11 sm:min-h-0 px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-2xs"
               >
                 Bấm hiển thị tất cả →
               </button>
             </div>
           ) : null}
 
-          {/* 2. Actionable Digest Banner */}
-          {tier1Counts.needs_action > 0 || selectedStudentId ? (
-            <div className="rounded-2xl bg-[#FFFDF7] border border-amber-200/90 p-4 shadow-2xs flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-              <div className="space-y-2 min-w-0">
-                <div className="flex items-center gap-2 text-xs sm:text-sm font-extrabold text-[#16151B]">
-                  <BellRing className="w-4 h-4 text-rose-600 shrink-0" />
-                  <span>
-                    Có{' '}
-                    <span className="text-rose-600">
-                      {tier1Counts.needs_manual_grading} bài cần chấm tay · {tier1Counts.needs_homework_review} bài cần kiểm tra
-                    </span>
-
-                  </span>
-                </div>
+          {/* Per-student shortcuts remain visible on desktop; mobile uses the filter select. */}
+          {(digestStudents.length > 0 || selectedStudentId) ? (
+            <div className="hidden min-w-0 rounded-2xl border border-amber-200/90 bg-[#FFFDF7] p-4 shadow-2xs sm:block">
+              <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-1.5">
                   {digestStudents.map((ds) => {
                     const activeStu = selectedStudentId === ds.studentId;
@@ -1592,13 +1667,13 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
                         onClick={() =>
                           setSelectedStudentId(activeStu ? null : ds.studentId)
                         }
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-semibold border transition-colors ${
+                        className={`inline-flex min-w-0 max-w-full flex-wrap items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-semibold border transition-colors ${
                           activeStu
                             ? 'bg-[#6A57F2] text-white border-[#6A57F2]'
                             : 'bg-white text-slate-800 border-amber-200 hover:border-indigo-300'
                         }`}
                       >
-                        <span className="font-bold">{ds.studentName}</span>
+                        <span className="min-w-0 break-words font-bold">{ds.studentName}</span>
                         {ds.isTestStudent ? (
                           <span className="px-1 py-0.5 rounded bg-violet-100 text-violet-800 border border-violet-300 text-[9px] font-extrabold leading-none">
                             TEST
@@ -1606,7 +1681,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
                         ) : null}
                         <span
                           className={
-                            activeStu ? 'text-white/85' : 'text-slate-500'
+                            activeStu ? 'min-w-0 break-words text-white/85' : 'min-w-0 break-words text-slate-500'
                           }
                         >
                           ({ds.summaryText})
@@ -1629,8 +1704,61 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
             </div>
           ) : null}
 
+          <details className="group min-w-0 rounded-2xl border border-slate-200 bg-white sm:hidden">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-2xl px-3 text-xs text-slate-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700 [&::-webkit-details-marker]:hidden">
+              <SlidersHorizontal aria-hidden="true" className="h-4 w-4 shrink-0" />
+              <strong className="shrink-0 text-slate-900">Bộ lọc</strong>
+              <span className="min-w-0 flex-1 truncate">{INBOX_STATUS_LABELS[statusTab]}{skillFilter !== 'all' ? ` · ${SKILL_BADGE_META[skillFilter].label}` : ''}</span>
+              <ChevronDown aria-hidden="true" className="h-4 w-4 shrink-0 group-open:rotate-180" />
+            </summary>
+            <div className="grid min-w-0 gap-2 border-t border-slate-100 px-3 py-2.5">
+              <label className="grid min-w-0 gap-1 text-xs font-semibold text-slate-800">
+                Trạng thái bài nộp
+                <select className="block min-h-11 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-2.5 text-sm font-normal"
+                  aria-label="Trạng thái bài nộp" value={statusTab} onChange={e => setStatusTab(e.target.value as InboxStatusTab)}>
+                  {Object.entries(INBOX_STATUS_LABELS).map(([value, label]) => (
+                    <option key={value} value={value}>{label}{server || !queueController ? ` (${tier1Counts[value as InboxStatusTab]})` : ''}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="grid min-w-0 gap-1 text-xs font-semibold text-slate-800">
+                Kỹ năng
+                <select className="block min-h-11 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-2.5 text-sm font-normal"
+                  aria-label="Kỹ năng" value={skillFilter} onChange={e => setSkillFilter(e.target.value as InboxSkillFilter)}>
+                  {SKILL_FILTER_ORDER.map(sk => (
+                    <option key={sk} value={sk}>{sk === 'all' ? 'Tất cả kỹ năng' : SKILL_BADGE_META[sk].label}{(skillBadges.get(sk)?.pending ?? 0) > 0 ? ` (${skillBadges.get(sk)?.pending})` : ''}</option>
+                  ))}
+                </select>
+              </label>
+              {digestStudents.length > 0 || selectedStudentId ? (
+                <label className="grid min-w-0 gap-1 text-xs font-semibold text-slate-800">
+                  Học sinh cần xử lý
+                  <select className="block min-h-11 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-2.5 text-sm font-normal"
+                    aria-label="Học sinh cần xử lý" value={selectedStudentId ?? ''} onChange={e => setSelectedStudentId(e.target.value || null)}>
+                    <option value="">Tất cả học sinh trong bộ lọc</option>
+                    {selectedStudentId && !digestStudents.some(student => student.studentId === selectedStudentId) ?
+                      <option value={selectedStudentId}>{studentMap.get(selectedStudentId)?.name ?? 'Học sinh đã chọn'}</option> : null}
+                    {digestStudents.map(student => <option key={student.studentId} value={student.studentId}>
+                      {student.studentName}{student.isTestStudent ? ' (Test)' : ''}
+                    </option>)}
+                  </select>
+                </label>
+              ) : null}
+              <label className="flex min-h-11 cursor-pointer items-center gap-2 text-xs font-semibold text-slate-800">
+                <input type="checkbox" checked={onlyUnseenFeedback} onChange={toggleUnseenFeedback} />
+                Nhận xét học sinh chưa đọc ({unseenFeedbackCountInScope})
+              </label>
+              {hiddenDemoCount > 0 || showDemoItems ? (
+                <label className="flex min-h-11 cursor-pointer items-center gap-2 text-xs font-semibold text-slate-800">
+                  <input type="checkbox" checked={showDemoItems} onChange={() => setShowDemoItems(v => !v)} />
+                  Hiện bài của học sinh Test ({hiddenDemoCount})
+                </label>
+              ) : null}
+            </div>
+          </details>
+
           {/* 3. Tier 1: Review Status Tabs + Demo Toggle */}
-          <div className="bg-white border border-[var(--ux-line)] rounded-2xl p-4 shadow-2xs space-y-3">
+          <div className="hidden min-w-0 bg-white border border-[var(--ux-line)] rounded-2xl p-4 shadow-2xs space-y-3 sm:block">
             <div className="flex flex-wrap items-center justify-between gap-2.5">
               <div className="overflow-x-auto max-w-full">
                 <LucianElasticTabs
@@ -1740,13 +1868,8 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
               <button
                 type="button"
                 data-testid="inbox-unseen-feedback-filter"
-                onClick={() => {
-                  const next = !onlyUnseenFeedback;
-                  setOnlyUnseenFeedback(next);
-                  if (next && statusTab === 'needs_action') {
-                    setStatusTab('all');
-                  }
-                }}
+                onClick={toggleUnseenFeedback}
+                aria-pressed={onlyUnseenFeedback}
                 className={`ml-auto inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border transition-all ${
                   onlyUnseenFeedback
                     ? 'bg-amber-500 text-white border-amber-500 shadow-2xs'
@@ -1829,7 +1952,8 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
               return (
                 <div
                   key={item.id}
-                  className={`bg-white rounded-2xl border p-4 sm:p-5 transition-all shadow-2xs flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 ${
+                  id={`inbox-item-${item.id}`}
+                  className={`min-w-0 bg-white rounded-2xl border p-4 sm:p-5 transition-all shadow-2xs flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 ${
                     item.reviewState === 'needs_manual_grading'
                       ? isReadingPartial
                         ? 'border-orange-300 hover:border-orange-400'
@@ -1951,13 +2075,14 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
                             }))
                           }
                           placeholder="Gõ nhanh 1 dòng lời dặn cho HS (tùy chọn)..."
-                          className="flex-1 min-w-[220px] px-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                          aria-label="Lời dặn cho học sinh (không bắt buộc)"
+                          className="min-h-11 sm:min-h-0 min-w-0 w-full flex-auto sm:w-auto sm:min-w-[220px] sm:flex-1 px-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
                         />
                         {onOpenErrorBankForStudent && item.skill === 'exam' ? (
                           <button
                             type="button"
                             onClick={() => onOpenErrorBankForStudent(item.studentId)}
-                            className="inline-flex items-center gap-1 text-xs font-bold text-indigo-700 hover:underline px-1.5"
+                            className="inline-flex min-h-11 sm:min-h-0 items-center gap-1 text-xs font-bold text-indigo-700 hover:underline px-1.5"
                           >
                             <span>Kho Câu yếu</span>
                             <ArrowRight className="w-3 h-3" />
@@ -1972,7 +2097,8 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
                       <button
                         type="button"
                         onClick={() => handleOpenInboxItem(item)}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#6A57F2] hover:bg-[#5845E0] text-white text-xs font-bold shadow-2xs transition-colors"
+                        data-inbox-primary-action
+                        className="inline-flex min-h-11 sm:min-h-0 items-center gap-1.5 px-4 py-2 rounded-xl bg-[#6A57F2] hover:bg-[#5845E0] text-white text-xs font-bold shadow-2xs transition-colors"
                       >
                         <span>
                           {item.skill === 'reading' && item.firstUngradedActivityId
@@ -1986,16 +2112,17 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
                         <button
                           type="button"
                           onClick={() => handleOpenInboxItem(item)}
-                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition-colors"
+                          className="inline-flex min-h-11 sm:min-h-0 items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition-colors"
                         >
                           <Eye className="w-3.5 h-3.5" />
                           <span>🔍 Xem chi tiết</span>
                         </button>
                         <button
                           type="button"
+                          data-inbox-primary-action
                           disabled={approvingItemId === item.id}
                           onClick={() => void handleQuickApproveHomework(item)}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold shadow-2xs transition-colors"
+                          className="inline-flex min-h-11 sm:min-h-0 items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold shadow-2xs transition-colors"
                         >
                           <Check className="w-3.5 h-3.5" />
                           <span>
@@ -2009,7 +2136,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
                       <button
                         type="button"
                         onClick={() => handleOpenInboxItem(item)}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-bold transition-colors"
+                        className="inline-flex min-h-11 sm:min-h-0 items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-bold transition-colors"
                       >
                         <Eye className="w-3.5 h-3.5" />
                         <span>Xem bài</span>
@@ -2024,7 +2151,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
                         onClick={() =>
                           setDeleteExamSubTarget(item.examSubmissionId!)
                         }
-                        className="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
+                        className="inline-flex min-h-11 min-w-11 items-center justify-center p-2 sm:min-h-0 sm:min-w-0 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
                         title="Xóa lượt nộp này"
                       >
                         <Trash2 className="w-3.5 h-3.5" />

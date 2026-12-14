@@ -1,4 +1,9 @@
-import { examDraftStore } from '../../utils/examDraftStore';
+import {
+  EXAM_DRAFT_TTL_MS,
+  FALLBACK_LS_DRAFT_PREFIX,
+  buildExamDraftKey,
+  examDraftStore,
+} from '../../utils/examDraftStore';
 import { StudyCoach } from './StudyCoach';
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -34,7 +39,7 @@ import {
   getExamDraftStorageKey,
 } from '../../services/dataService';
 import { StudentSignIn } from './StudentEntry';
-import { practiceLevel, type StudyBudget } from '../../utils/coaching';
+import { practiceLevel, recommendTask, type StudyBudget } from '../../utils/coaching';
 import { getAttemptDateKey } from '../../utils/transferMasteryEngine';
 import {
   getSavedStudentSessionSync,
@@ -99,8 +104,6 @@ import {
 import {
   LucianAccountMenu,
   LucianAccountMenuItem,
-  LucianAnnouncementItem,
-  LucianAnnouncementPill,
   LucianBentoMiniBar,
   LucianElasticTabItem,
   LucianElasticTabs,
@@ -388,12 +391,24 @@ export interface StudentHubProps {
 
 function hasBrowserDraftForCode(code: string, studentId: string): boolean {
   if (typeof window === 'undefined' || !code.trim()) return false;
-  try {
-    const raw = window.localStorage.getItem(getExamDraftStorageKey(code));
-    return !!raw && JSON.parse(raw)?.studentId === studentId;
-  } catch {
-    return false;
-  }
+  // Mirror the store's expiry policy, including non-expiring pending sync
+  // attempts if IndexedDB was unavailable when the student saved the exam.
+  const markers = [
+    FALLBACK_LS_DRAFT_PREFIX + buildExamDraftKey(studentId, code),
+    getExamDraftStorageKey(code),
+  ];
+  return markers.some(key => {
+    try {
+      const raw = window.localStorage.getItem(key);
+      if (!raw) return false;
+      const draft = JSON.parse(raw);
+      return draft?.studentId === studentId && (draft.status === 'pending_sync' ||
+        (Number.isFinite(draft.updatedAt) && draft.updatedAt > 0 &&
+          Date.now() - draft.updatedAt <= EXAM_DRAFT_TTL_MS));
+    } catch {
+      return false;
+    }
+  });
 }
 
 async function withTimeout<T>(
@@ -446,6 +461,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     bookId ? 'reading' : 'assignments'
   );
   const [assignFilter, setAssignFilter] = useState<AssignmentFilter>('todo');
+  const [showAllTasks, setShowAllTasks] = useState(false);
   const [trackFilter, setTrackFilter] = useState<AssignmentTrack | 'all'>('all');
   const [writingInitialSection, setWritingInitialSection] = useState<
     'essays' | 'clinic' | undefined
@@ -1188,11 +1204,6 @@ export const StudentHub: React.FC<StudentHubProps> = ({
       listeningRedos,
       errorRedos,
     ]
-  );
-
-  const pendingListeningRedos = useMemo(
-    () => listeningRedos.filter((r) => r.task.workflow_status !== 'completed'),
-    [listeningRedos]
   );
 
   const activeTracks: StudentTrackId[] = useMemo(() => {
@@ -2028,6 +2039,35 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     setActiveTab('insights');
   };
 
+  const recommendation = recommendTask(
+    unifiedSummary.tasks, budget, canResumeExam, topWeakness?.part ?? ownErrorItems[0]?.part,
+  );
+  const nextTasks = unifiedSummary.tasks
+    .filter(task => task.id !== recommendation.task?.id &&
+      (task.status === 'not_started' || task.status === 'needs_redo'))
+    .slice(0, 3);
+  const visibleTasks = showAllTasks ? filteredUnifiedTasks : nextTasks;
+  const practiceReady = extrasState === 'ready' && !loadingWeakness && Boolean(weaknessProfile);
+  const handleQuickPractice = () => {
+    const batch = ownErrorItems.slice(0, 5);
+    if (batch.length > 0) {
+      setActiveSelfPractice({
+        title: `Gói rèn phản xạ nhanh · ${batch.length} câu`,
+        subtitle: topWeakness?.prescription.weaknessTitle
+          ? toStudentActionableTip(topWeakness.prescription.weaknessTitle)
+          : 'Luyện lại các câu em hay sai',
+        items: batch,
+        batchEndIndex: batch.length,
+      });
+    }
+    setActiveTab('insights');
+  };
+  const fallbackPractice = ownErrorItems.length > 0
+    ? { title: `Luyện lại ${Math.min(5, ownErrorItems.length)} câu hay sai`, label: 'Luyện nhanh', onOpen: handleQuickPractice }
+    : hubData.vocab_cards.length > 0
+      ? { title: 'Ôn từ vựng đã học', label: 'Mở luyện từ vựng', onOpen: () => setActiveTab('arcade') }
+      : null;
+
   const accountMenuItems: LucianAccountMenuItem[] = [
     {
       id: 'refresh',
@@ -2041,7 +2081,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
       label: 'Bài còn lại',
       subtitle: `${todoTasksCount} nhiệm vụ đang chờ`,
       icon: BookOpenCheck,
-      onClick: () => setActiveTab('assignments'),
+      onClick: () => { setShowAllTasks(true); setActiveTab('assignments'); },
     },
     {
       id: 'logout',
@@ -2110,7 +2150,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
       {/* Mobile Header (< md, #412 LucianMobileHeader) */}
       <LucianMobileHeader
         title={hubData.student.name}
-        subtitle={`Ôn ${dueVocabCount} từ · Cần làm ${todoTasksCount} bài`}
+        subtitle={activeTab === 'assignments' ? 'Cổng học sinh' : `Ôn ${dueVocabCount} từ · Cần làm ${todoTasksCount} bài`}
         headerActionsSlot={
           <div className="flex items-center gap-1.5">
             <StudentFeedbackBell
@@ -2780,38 +2820,22 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                   })()}
                 </div>
                 <p className="text-xs sm:text-sm text-[var(--ux-ink-2)]">
-                  <span>{formatVietnameseWeekdayDate(new Date())} · </span>
-                  {extrasState === 'loading' ? 'Đang cập nhật bài tập…' : extrasState === 'partial' ? (
-                    <button className="text-amber-800 underline" type="button" onClick={handleRefreshHub}>Một số bài chưa tải được · Thử lại</button>
-                  ) : todoTasksCount > 0 ? (
-                    <span>
-                      Em có{' '}
-                      <strong className="text-[#16151B] font-extrabold">
-                        {todoTasksCount} nhiệm vụ
-                      </strong>{' '}
-                      đang chờ
-                      {unifiedSummary.redoCount > 0
-                        ? ` (${unifiedSummary.redoCount} bài thầy/cô nhắc sửa lại).`
-                        : '.'}
-                    </span>
-                  ) : (
-                    <span>
-                      Chưa có bài được giao cần làm.
-                    </span>
+                  <span>{formatVietnameseWeekdayDate(new Date())}</span>
+                  {extrasState === 'partial' && (
+                    <> · <button className="text-amber-800 underline" type="button" onClick={handleRefreshHub}>Một số bài chưa tải được · Thử lại</button></>
                   )}
                 </p>
               </div>
 
-              {/* Hero Card: Phiên học 15 phút Hôm nay (Chống ngộp #1) */}
+              {/* One next action: resume an exam, open an assignment, or practice. */}
               <DailyGuidedSessionHeroCard
                 plan={dailySessionPlan}
-                tasks={unifiedSummary.tasks}
+                recommendation={recommendation}
+                fallbackPractice={fallbackPractice}
                 onBudget={setBudget}
                 onOpen={handleOpenUnifiedTask}
                 onExtra={() => setActiveTab('srs')}
-                hasDraft={canResumeExam}
-                weakPart={topWeakness?.part ?? ownErrorItems[0]?.part}
-                ready={extrasState === 'ready' && !loadingWeakness && Boolean(weaknessProfile)}
+                ready={practiceReady}
                 onRefresh={handleRefreshHub}
                 loading={loadingWeakness || extrasState === 'loading'}
                 onStartSession={() => {
@@ -2825,6 +2849,379 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                   setDailyGuidedOpen(true);
                 }}
               />
+
+              {/* 2-Column Asymmetric Focus Cockpit */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                {/* Left Column (8/12): Focused Task Feed + 2 Daily Reflex Cards */}
+                <div className="lg:col-span-8 space-y-5 min-w-0">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h2 className="text-base font-bold text-slate-900">
+                      {showAllTasks ? 'Bài tập của em' : 'Các bài khác'}
+                    </h2>
+                    <button type="button" data-testid="show-all-today-tasks"
+                      aria-expanded={showAllTasks} aria-controls="student-today-task-list"
+                      onClick={() => setShowAllTasks(open => !open)}
+                      className="min-h-11 rounded-lg px-3 text-sm font-semibold text-violet-800 hover:bg-violet-50">
+                      {showAllTasks ? 'Thu gọn danh sách' : 'Xem tất cả bài tập'}
+                    </button>
+                  </div>
+                  <div id="student-today-task-list" className="space-y-4">
+                    {showAllTasks && <div className="flex flex-wrap items-center gap-2.5">
+                      <LucianElasticTabs
+                        items={cardFilterTabs}
+                        value={assignFilter}
+                        onChange={(id) => setAssignFilter(id)}
+                      />
+
+                      {activeTracks.length > 1 && (
+                        <LucianElasticTabs
+                          size="sm"
+                          items={trackFilterTabs}
+                          value={trackFilter}
+                          onChange={(tr) => setTrackFilter(tr)}
+                        />
+                      )}
+                    </div>}
+
+                    {visibleTasks.length === 0 ? (
+                      <p className="rounded-xl bg-white border border-slate-200 p-4 text-sm text-slate-700">
+                        {assignFilter === 'completed' && showAllTasks
+                          ? 'Chưa có bài đã nộp hoặc hoàn thành.'
+                          : extrasState === 'loading' ? 'Đang cập nhật danh sách bài tập…'
+                            : extrasState === 'partial' ? 'Danh sách bài tập chưa tải đầy đủ.'
+                              : !showAllTasks && recommendation.task ? 'Không có bài cần làm nào khác.'
+                                : showAllTasks && assignFilter === 'redo' ? 'Không có bài cần sửa trong danh sách này.'
+                                  : 'Không có bài cần làm trong danh sách này.'}
+                      </p>
+                    ) : (
+                      <div className="space-y-4">
+                        {visibleTasks.map((task, idx) => {
+                          const examItem =
+                            task.kind === 'exam' && task.targetId
+                              ? examById.get(task.targetId)
+                              : undefined;
+                          const hasDraft = Boolean(
+                            task.examCode && canResumeExam(task.examCode)
+                          );
+                          const statusMeta = PROGRESS_STATUS_META[task.status];
+                          const examMeta = examItem
+                            ? STUDENT_ASSIGNMENT_TYPE_META[examItem.type]
+                            : null;
+                          const kindMeta = examMeta
+                            ? {
+                                label: examMeta.fullLabel,
+                                badgeClass: examMeta.badgeClass,
+                                icon: EXAM_TYPE_ICON_MAP[examMeta.iconName],
+                              }
+                            : COCKPIT_KIND_META[task.kind] ?? {
+                                label: TASK_KIND_BADGE_META[task.kind].label,
+                                badgeClass: TASK_KIND_BADGE_META[task.kind].badgeClass,
+                                icon: FileText,
+                              };
+                          const KindIcon = kindMeta.icon;
+                          const dueBadge = task.dueAt
+                            ? formatSmartDueBadge(task.dueAt, task.isOverdue)
+                            : null;
+
+                          if (task.kind === 'reading' && task.readingProgress) {
+                            const rp = task.readingProgress;
+                            const isBookRedo = task.status === 'needs_redo';
+                            const isBookDone = task.status === 'completed';
+                            const hasUnreadBookFeedback = feedbackNotifications.some(
+                              (n) =>
+                                isReadingFeedbackModule(n.module_type) &&
+                                !n.seen_at &&
+                                n.container_id === rp.bookId
+                            );
+                            const bookCardTone = isBookRedo
+                              ? 'bg-gradient-to-br from-rose-50/60 via-white to-white ring-2 ring-rose-300 hover:ring-rose-400'
+                              : isBookDone
+                                ? 'bg-gradient-to-br from-emerald-50/50 via-white to-white ring-1 ring-emerald-200 hover:ring-emerald-300'
+                                : 'bg-gradient-to-br from-indigo-50/55 via-white to-white ring-1 ring-[var(--ux-line)] hover:ring-indigo-300';
+
+                            return (
+                              <div
+                                key={task.id}
+                                data-testid={`student-task-card-${idx}`}
+                                className={`group rounded-[22px] p-4 sm:p-5 shadow-[0_2px_12px_-3px_rgba(22,21,27,0.08)] transition-all duration-200 hover:-translate-y-0.5 space-y-3.5 ${bookCardTone}`}
+                              >
+                                <div className="flex items-start gap-3.5 sm:gap-5">
+                                  {/* Left: Tactile 2:3 Book Cover */}
+                                  <ReadingBookCover
+                                    title={task.title}
+                                    coverUrl={rp.coverUrl}
+                                    level={rp.level}
+                                    size="card"
+                                    completedBadge={isBookDone}
+                                    onClick={() => handleOpenUnifiedTask(task)}
+                                  />
+
+                                  {/* Right: Editorial Meta, Next Step & Progress */}
+                                  <div className="min-w-0 flex-1 flex flex-col justify-between gap-2.5">
+                                    {/* Meta Badges Row */}
+                                    <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                                      <span
+                                        className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-xs font-bold ${kindMeta.badgeClass}`}
+                                      >
+                                        {KindIcon ? (
+                                          <KindIcon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                                        ) : null}
+                                        <span>{kindMeta.label}</span>
+                                      </span>
+
+                                      {rp.level ? (
+                                        <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-indigo-50 border border-indigo-200/80 text-[11px] font-bold text-indigo-700">
+                                          {rp.level}
+                                        </span>
+                                      ) : null}
+
+                                      {hasUnreadBookFeedback ? (
+                                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-violet-600 text-white text-[11px] font-extrabold shadow-2xs animate-pulse">
+                                          💬 Nhận xét mới
+                                        </span>
+                                      ) : null}
+
+                                      {isBookRedo || isBookDone ? (
+                                        <span
+                                          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-xs font-bold tabular-nums ${statusMeta.badgeClass}`}
+                                        >
+                                          {isBookDone ? (
+                                            <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                                          ) : null}
+                                          <span>
+                                            {statusMeta.shortLabel}
+                                            {task.scoreLabel ? ` · ${task.scoreLabel}` : ''}
+                                          </span>
+                                        </span>
+                                      ) : null}
+                                    </div>
+
+                                    {/* Clickable Book Title & Next Chapter Cue */}
+                                    <div className="space-y-1.5">
+                                      <button
+                                        type="button"
+                                        onClick={() => handleOpenUnifiedTask(task)}
+                                        className="text-left group/title focus-visible:outline-none focus-visible:underline block"
+                                      >
+                                        <h3 className="text-[17px] sm:text-[20px] font-extrabold text-[#16151B] leading-snug group-hover/title:text-indigo-700 transition-colors">
+                                          {task.title}
+                                        </h3>
+                                      </button>
+
+                                      <div
+                                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs sm:text-sm font-semibold max-w-full ${
+                                          isBookRedo
+                                            ? 'bg-rose-50/90 border-rose-200 text-rose-800'
+                                            : isBookDone
+                                              ? 'bg-emerald-50/80 border-emerald-200 text-emerald-800'
+                                              : 'bg-indigo-50/75 border-indigo-100 text-indigo-900/85'
+                                        }`}
+                                      >
+                                        <BookOpen className="w-3.5 h-3.5 shrink-0 opacity-80" aria-hidden="true" />
+                                        <span className="truncate">{task.subtitle}</span>
+                                      </div>
+                                    </div>
+
+                                    {/* Progress Bar + WPM + CTA */}
+                                    <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 pt-1">
+                                      <div className="flex-1 min-w-0 space-y-1.5">
+                                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                                          <span className="font-bold text-slate-700 tabular-nums">
+                                            Đã xong {rp.completed}/{rp.total} mục
+                                          </span>
+                                          <div className="flex items-center gap-2">
+                                            {(rp.avgWpm ?? 0) > 0 ? (
+                                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-50 border border-indigo-200 text-[11px] font-extrabold text-indigo-700 tabular-nums">
+                                                <Gauge className="w-3 h-3" aria-hidden="true" />
+                                                <span>{rp.avgWpm} WPM</span>
+                                              </span>
+                                            ) : null}
+                                            <span
+                                              className={`font-extrabold tabular-nums ${
+                                                isBookDone ? 'text-emerald-700' : 'text-indigo-700'
+                                              }`}
+                                            >
+                                              {rp.pct}%
+                                            </span>
+                                          </div>
+                                        </div>
+                                        <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
+                                          <div
+                                            style={{ width: `${rp.pct}%` }}
+                                            className={`h-full rounded-full transition-all duration-500 ${
+                                              isBookDone
+                                                ? 'bg-gradient-to-r from-emerald-500 to-teal-500'
+                                                : 'bg-gradient-to-r from-indigo-500 to-violet-500'
+                                            }`}
+                                          />
+                                        </div>
+                                      </div>
+
+                                      <button
+                                        type="button"
+                                        onClick={() => handleOpenUnifiedTask(task)}
+                                        className={`inline-flex items-center justify-center gap-2 px-4 sm:px-5 h-10 sm:h-11 rounded-xl text-sm font-semibold shrink-0 transition-all ${
+                                          isBookRedo
+                                            ? 'bg-rose-600 hover:bg-rose-700 text-white shadow-sm'
+                                            : isBookDone
+                                              ? 'bg-[var(--ux-surface-2)] hover:bg-[var(--ux-surface-3)] text-[#16151B] border border-[var(--ux-line)] shadow-none'
+                                              : 'bg-white hover:bg-violet-50 text-violet-800 border border-violet-300'
+                                        }`}
+                                      >
+                                        <span>{task.actionLabel}</span>
+                                        <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+                                      </button>
+                                    </div>
+                                  </div>
+                                </div>
+
+                                {/* Optional Teacher Note Quote Inside Book Card */}
+                                {task.teacherNote ? (
+                                  <div
+                                    className={`px-3.5 py-2.5 rounded-xl border text-xs sm:text-sm leading-relaxed ${
+                                      isBookRedo
+                                        ? 'bg-rose-50/70 border-rose-200 text-rose-950'
+                                        : 'bg-[var(--ux-surface-2)]/80 border-[var(--ux-line)] text-slate-700'
+                                    }`}
+                                  >
+                                    <span className="font-bold text-[#16151B]">Nhắn nhủ từ thầy/cô: </span>
+                                    {task.teacherNote}
+                                  </div>
+                                ) : null}
+                              </div>
+                            );
+                          }
+
+                          return (
+                            <div
+                              key={task.id}
+                              data-testid={`student-task-card-${idx}`}
+                              className={`bg-white rounded-[22px] p-5 sm:p-6 shadow-[0_2px_10px_-3px_rgba(22,21,27,0.06)] transition-all duration-200 hover:-translate-y-0.5 space-y-4 ${
+                                task.status === 'needs_redo'
+                                  ? 'ring-2 ring-rose-300 hover:ring-rose-400'
+                                  : 'ring-1 ring-[var(--ux-line)] hover:ring-[var(--ux-accent)]/40'
+                              }`}
+                            >
+                              {/* Row 1: Priority + Kind Pill + Status Pill | Smart Due Badge */}
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span
+                                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-bold ${kindMeta.badgeClass}`}
+                                  >
+                                    {KindIcon ? (
+                                      <KindIcon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                                    ) : null}
+                                    <span>{kindMeta.label}</span>
+                                  </span>
+
+                                  {hasDraft && task.status === 'not_started' ? (
+                                    <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-amber-100 border border-amber-300 text-xs font-bold text-amber-900">
+                                      Đang làm dở
+                                    </span>
+                                  ) : task.status === 'needs_redo' ||
+                                    task.status === 'completed' ||
+                                    task.status === 'submitted_pending' ||
+                                    task.scoreLabel ? (
+                                    <span
+                                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-xs font-bold tabular-nums ${statusMeta.badgeClass}`}
+                                    >
+                                      {task.status === 'completed' ? (
+                                        <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                                      ) : null}
+                                      <span>
+                                        {statusMeta.shortLabel}
+                                        {task.scoreLabel ? ` · ${task.scoreLabel}` : ''}
+                                      </span>
+                                    </span>
+                                  ) : null}
+                                </div>
+
+                                {dueBadge ? (
+                                  <span
+                                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold tabular-nums ${
+                                      task.isOverdue
+                                        ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                                        : dueBadge.urgent
+                                          ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                                          : 'bg-[var(--ux-surface-2)] text-[var(--ux-ink-2)] border border-[var(--ux-line)]'
+                                    }`}
+                                  >
+                                    <Clock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                                    <span>{dueBadge.label}</span>
+                                  </span>
+                                ) : null}
+                              </div>
+
+                              {/* Row 2: Main Title + Subtitle + CTA */}
+                              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                                <div className="min-w-0 space-y-1">
+                                  <h3 className="text-[18px] sm:text-[20px] font-bold text-[#16151B] leading-snug">
+                                    {task.title}
+                                  </h3>
+                                  <p className="text-sm text-[var(--ux-ink-2)]">
+                                    {task.subtitle}
+                                  </p>
+                                </div>
+
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenUnifiedTask(task)}
+                                  className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl border border-violet-300 bg-white px-5 text-sm font-semibold text-violet-800 transition-all hover:bg-violet-50"
+                                >
+                                  <span>
+                                    {hasDraft && task.status === 'not_started'
+                                      ? 'Tiếp tục làm bài'
+                                      : task.actionLabel}
+                                  </span>
+                                  <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+                                </button>
+                              </div>
+
+                              {/* Optional Teacher Note Quote Inside Card */}
+                              {task.teacherNote ? (
+                                <div
+                                  className={`px-3.5 py-2.5 rounded-xl border text-xs sm:text-sm leading-relaxed ${
+                                    task.status === 'needs_redo'
+                                      ? 'bg-rose-50/70 border-rose-200 text-rose-950'
+                                      : 'bg-[var(--ux-surface-2)]/80 border-[var(--ux-line)] text-slate-700'
+                                  }`}
+                                >
+                                  <span className="font-bold text-[#16151B]">Nhắn nhủ từ thầy/cô: </span>
+                                  {task.teacherNote}
+                                </div>
+                              ) : null}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+
+                  <details className="rounded-xl border border-slate-200 bg-white p-3">
+                    <summary className="cursor-pointer min-h-10 font-semibold text-sm text-slate-900">Luyện thêm từ vựng và câu hay sai</summary>
+                    <StudentDailyReflexCards
+                      dueVocabCount={dueVocabCount}
+                      totalVocabCount={hubData.vocab_cards.length}
+                      vocabPreviewChips={bentoVocabChips}
+                      activeErrorCount={ownErrorItems.length}
+                      topWeaknessTitle={topWeakness?.prescription.weaknessTitle ?? null}
+                      onOpenSrs={() => setActiveTab('srs')}
+                      onOpenArcade={() => setActiveTab('arcade')}
+                      onStartQuickFive={handleQuickPractice}
+                      onOpenInsights={() => setActiveTab('insights')}
+                    />
+                  </details>
+                </div>
+
+                {/* Right Column (4/12): Concise Teacher Feedback Box + Mini Performance Chart */}
+                <StudentCockpitSidebar
+                  recentBars={practiceRecentBars}
+                  speedBars={speedWpmBars}
+                  feedbackItems={writtenFeedbackItems}
+                  collapsedAutoGradedItems={collapsedAutoGradedItems}
+                  unreadFeedbackCount={unreadWrittenCount}
+                />
+              </div>
 
               <StudyCoach studentId={hubData.student.id} dateKey={today} errors={ownErrorItems}
                 mastery={progressResult?.summary.error_bank_summary?.tag_mastery_list ?? []}
@@ -2853,479 +3250,6 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                 }}
               />
 
-              {/* Announcement Pill for Pending 2-Step Listening Redos */}
-              {pendingListeningRedos.length > 0 ? (
-                <div className="max-w-xl">
-                  <LucianAnnouncementPill
-                    items={pendingListeningRedos.map(
-                      (lr): LucianAnnouncementItem => {
-                        const done = lr.submission?.completed_count ?? 0;
-                        const total =
-                          lr.submission?.total_count || lr.task.items.length;
-                        return {
-                          id: `lr-pill-${lr.task.id}`,
-                          tag: 'Làm lại Listening',
-                          text: `${lr.task.title} (${done}/${total} câu · 2 bước)`,
-                          actionLabel: 'Làm ngay',
-                          tone: 'warn',
-                          onAction: () => setActiveListeningRedo(lr),
-                        };
-                      }
-                    )}
-                  />
-                </div>
-              ) : null}
-
-              {/* 2-Column Asymmetric Focus Cockpit */}
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-                {/* Left Column (8/12): Focused Task Feed + 2 Daily Reflex Cards */}
-                <div className="lg:col-span-8 space-y-5 min-w-0">
-                  {/* Top Filter Bar */}
-                  <div className="flex flex-wrap items-center justify-between gap-2.5">
-                    <div className="flex flex-wrap items-center gap-2.5">
-                      <LucianElasticTabs
-                        items={cardFilterTabs}
-                        value={assignFilter}
-                        onChange={(id) => setAssignFilter(id)}
-                      />
-
-                      {activeTracks.length > 1 && (
-                        <LucianElasticTabs
-                          size="sm"
-                          items={trackFilterTabs}
-                          value={trackFilter}
-                          onChange={(tr) => setTrackFilter(tr)}
-                        />
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Single-Occurrence Task Feed */}
-                  {filteredUnifiedTasks.length === 0 ? (
-                    <div className="bg-white rounded-[22px] p-10 text-center space-y-2.5 shadow-[0_2px_10px_-3px_rgba(22,21,27,0.06)] ring-1 ring-[var(--ux-line)]">
-                      <CheckCircle2 className="w-8 h-8 text-[var(--ux-mint)] mx-auto" />
-                      <div className="text-base font-bold text-[#16151B]">
-                        {assignFilter === 'todo'
-                          ? 'Tuyệt vời! Em đã hoàn thành hết các bài tập cần làm.'
-                          : assignFilter === 'redo'
-                            ? 'Không có bài tập nào cần sửa lại.'
-                            : 'Chưa có bài tập nào đã hoàn thành.'}
-                      </div>
-                      <p className="text-xs sm:text-sm text-[var(--ux-ink-2)]">
-                        Em có thể rèn thêm từ vựng SRS hoặc luyện kỹ năng ở 2 thẻ phản xạ ngay bên dưới nhé!
-                      </p>
-                    </div>
-                  ) : (
-                    <div className="space-y-4">
-                      {assignFilter === 'todo' && filteredUnifiedTasks.length > 0 ? (() => {
-                        const totalEstimatedMinutes = filteredUnifiedTasks.reduce(
-                          (acc, t) =>
-                            acc + (t.estimatedMinutes ?? t.timeLimitMinutes ?? 10),
-                          0
-                        );
-                        return (
-                          <div
-                            data-testid="today-duration-summary"
-                            className="rounded-xl bg-slate-50 border border-slate-200/90 px-4 py-2.5 text-xs sm:text-sm font-semibold text-slate-700 flex flex-wrap items-center justify-between gap-2"
-                          >
-                            <span className="inline-flex items-center gap-1.5 flex-wrap">
-                              <Target className="w-4 h-4 text-violet-600 shrink-0" aria-hidden="true" />
-                              <span>
-                                Trong danh sách có{' '}
-                                <strong className="text-slate-900 font-extrabold">
-                                  {filteredUnifiedTasks.length} nhiệm vụ
-                                </strong>{' '}
-                                · Tổng thời gian khoảng{' '}
-                                <strong className="text-violet-700 font-extrabold">
-                                  {totalEstimatedMinutes} phút
-                                </strong>
-                              </span>
-                            </span>
-                            <span className="text-[11px] font-bold text-slate-500">
-                              Sắp xếp theo thứ tự luyện từ cơ bản → kiểm tra chốt buổi
-                            </span>
-                          </div>
-                        );
-                      })() : null}
-
-                      {filteredUnifiedTasks.map((task, idx) => {
-                        const examItem =
-                          task.kind === 'exam' && task.targetId
-                            ? examById.get(task.targetId)
-                            : undefined;
-                        const hasDraft = Boolean(
-                          task.examCode && canResumeExam(task.examCode)
-                        );
-                        const statusMeta = PROGRESS_STATUS_META[task.status];
-                        const examMeta = examItem
-                          ? STUDENT_ASSIGNMENT_TYPE_META[examItem.type]
-                          : null;
-                        const kindMeta = examMeta
-                          ? {
-                              label: examMeta.fullLabel,
-                              badgeClass: examMeta.badgeClass,
-                              icon: EXAM_TYPE_ICON_MAP[examMeta.iconName],
-                            }
-                          : COCKPIT_KIND_META[task.kind] ?? {
-                              label: TASK_KIND_BADGE_META[task.kind].label,
-                              badgeClass: TASK_KIND_BADGE_META[task.kind].badgeClass,
-                              icon: FileText,
-                            };
-                        const KindIcon = kindMeta.icon;
-                        const dueBadge = task.dueAt
-                          ? formatSmartDueBadge(task.dueAt, task.isOverdue)
-                          : null;
-
-                        const isPriorityFirst =
-                          assignFilter === 'todo' &&
-                          (idx === 0 || task.status === 'needs_redo');
-
-                        if (task.kind === 'reading' && task.readingProgress) {
-                          const rp = task.readingProgress;
-                          const isBookRedo = task.status === 'needs_redo';
-                          const isBookDone = task.status === 'completed';
-                          const hasUnreadBookFeedback = feedbackNotifications.some(
-                            (n) =>
-                              isReadingFeedbackModule(n.module_type) &&
-                              !n.seen_at &&
-                              n.container_id === rp.bookId
-                          );
-                          const bookCardTone = isBookRedo
-                            ? 'bg-gradient-to-br from-rose-50/60 via-white to-white ring-2 ring-rose-300 hover:ring-rose-400'
-                            : isBookDone
-                              ? 'bg-gradient-to-br from-emerald-50/50 via-white to-white ring-1 ring-emerald-200 hover:ring-emerald-300'
-                              : isPriorityFirst
-                                ? 'bg-gradient-to-br from-indigo-50/75 via-white to-violet-50/30 ring-2 ring-violet-300 hover:ring-violet-400'
-                                : 'bg-gradient-to-br from-indigo-50/55 via-white to-white ring-1 ring-[var(--ux-line)] hover:ring-indigo-300';
-
-                          return (
-                            <div
-                              key={task.id}
-                              data-testid={`student-task-card-${idx}`}
-                              className={`group rounded-[22px] p-4 sm:p-5 shadow-[0_2px_12px_-3px_rgba(22,21,27,0.08)] transition-all duration-200 hover:-translate-y-0.5 space-y-3.5 ${bookCardTone}`}
-                            >
-                              <div className="flex items-start gap-3.5 sm:gap-5">
-                                {/* Left: Tactile 2:3 Book Cover */}
-                                <ReadingBookCover
-                                  title={task.title}
-                                  coverUrl={rp.coverUrl}
-                                  level={rp.level}
-                                  size="card"
-                                  completedBadge={isBookDone}
-                                  onClick={() => handleOpenUnifiedTask(task)}
-                                />
-
-                                {/* Right: Editorial Meta, Next Step & Progress */}
-                                <div className="min-w-0 flex-1 flex flex-col justify-between gap-2.5">
-                                  {/* Meta Badges Row */}
-                                  <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                                    {isPriorityFirst && idx === 0 && !isBookRedo ? (
-                                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-violet-600 text-white text-[11px] font-extrabold shadow-2xs">
-                                        <Sparkles className="w-3 h-3" aria-hidden="true" />
-                                        <span>Ưu tiên làm trước</span>
-                                      </span>
-                                    ) : null}
-
-                                    <span
-                                      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-xs font-bold ${kindMeta.badgeClass}`}
-                                    >
-                                      {KindIcon ? (
-                                        <KindIcon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                                      ) : null}
-                                      <span>{kindMeta.label}</span>
-                                    </span>
-
-                                    {rp.level ? (
-                                      <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-indigo-50 border border-indigo-200/80 text-[11px] font-bold text-indigo-700">
-                                        {rp.level}
-                                      </span>
-                                    ) : null}
-
-                                    {hasUnreadBookFeedback ? (
-                                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-violet-600 text-white text-[11px] font-extrabold shadow-2xs animate-pulse">
-                                        💬 Nhận xét mới
-                                      </span>
-                                    ) : null}
-
-                                    {isBookRedo || isBookDone ? (
-                                      <span
-                                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-xs font-bold tabular-nums ${statusMeta.badgeClass}`}
-                                      >
-                                        {isBookDone ? (
-                                          <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
-                                        ) : null}
-                                        <span>
-                                          {statusMeta.shortLabel}
-                                          {task.scoreLabel ? ` · ${task.scoreLabel}` : ''}
-                                        </span>
-                                      </span>
-                                    ) : null}
-                                  </div>
-
-                                  {/* Clickable Book Title & Next Chapter Cue */}
-                                  <div className="space-y-1.5">
-                                    <button
-                                      type="button"
-                                      onClick={() => handleOpenUnifiedTask(task)}
-                                      className="text-left group/title focus-visible:outline-none focus-visible:underline block"
-                                    >
-                                      <h3 className="text-[17px] sm:text-[20px] font-extrabold text-[#16151B] leading-snug group-hover/title:text-indigo-700 transition-colors">
-                                        {task.title}
-                                      </h3>
-                                    </button>
-
-                                    <div
-                                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs sm:text-sm font-semibold max-w-full ${
-                                        isBookRedo
-                                          ? 'bg-rose-50/90 border-rose-200 text-rose-800'
-                                          : isBookDone
-                                            ? 'bg-emerald-50/80 border-emerald-200 text-emerald-800'
-                                            : 'bg-indigo-50/75 border-indigo-100 text-indigo-900/85'
-                                      }`}
-                                    >
-                                      <BookOpen className="w-3.5 h-3.5 shrink-0 opacity-80" aria-hidden="true" />
-                                      <span className="truncate">{task.subtitle}</span>
-                                    </div>
-                                  </div>
-
-                                  {/* Progress Bar + WPM + CTA */}
-                                  <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 pt-1">
-                                    <div className="flex-1 min-w-0 space-y-1.5">
-                                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                                        <span className="font-bold text-slate-700 tabular-nums">
-                                          Đã xong {rp.completed}/{rp.total} mục
-                                        </span>
-                                        <div className="flex items-center gap-2">
-                                          {(rp.avgWpm ?? 0) > 0 ? (
-                                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-50 border border-indigo-200 text-[11px] font-extrabold text-indigo-700 tabular-nums">
-                                              <Gauge className="w-3 h-3" aria-hidden="true" />
-                                              <span>{rp.avgWpm} WPM</span>
-                                            </span>
-                                          ) : null}
-                                          <span
-                                            className={`font-extrabold tabular-nums ${
-                                              isBookDone ? 'text-emerald-700' : 'text-indigo-700'
-                                            }`}
-                                          >
-                                            {rp.pct}%
-                                          </span>
-                                        </div>
-                                      </div>
-                                      <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
-                                        <div
-                                          style={{ width: `${rp.pct}%` }}
-                                          className={`h-full rounded-full transition-all duration-500 ${
-                                            isBookDone
-                                              ? 'bg-gradient-to-r from-emerald-500 to-teal-500'
-                                              : 'bg-gradient-to-r from-indigo-500 to-violet-500'
-                                          }`}
-                                        />
-                                      </div>
-                                    </div>
-
-                                    <button
-                                      type="button"
-                                      onClick={() => handleOpenUnifiedTask(task)}
-                                      className={`inline-flex items-center justify-center gap-2 px-4 sm:px-5 h-10 sm:h-11 rounded-xl text-sm font-semibold shrink-0 transition-all ${
-                                        isBookRedo
-                                          ? 'bg-rose-600 hover:bg-rose-700 text-white shadow-sm'
-                                          : isBookDone
-                                            ? 'bg-[var(--ux-surface-2)] hover:bg-[var(--ux-surface-3)] text-[#16151B] border border-[var(--ux-line)] shadow-none'
-                                            : isPriorityFirst
-                                              ? 'bg-[var(--ux-accent)] hover:brightness-110 text-white shadow-sm'
-                                              : 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm'
-                                      }`}
-                                    >
-                                      <span>{task.actionLabel}</span>
-                                      <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
-                                    </button>
-                                  </div>
-                                </div>
-                              </div>
-
-                              {/* Optional Teacher Note Quote Inside Book Card */}
-                              {task.teacherNote ? (
-                                <div
-                                  className={`px-3.5 py-2.5 rounded-xl border text-xs sm:text-sm leading-relaxed ${
-                                    isBookRedo
-                                      ? 'bg-rose-50/70 border-rose-200 text-rose-950'
-                                      : 'bg-[var(--ux-surface-2)]/80 border-[var(--ux-line)] text-slate-700'
-                                  }`}
-                                >
-                                  <span className="font-bold text-[#16151B]">Nhắn nhủ từ thầy/cô: </span>
-                                  {task.teacherNote}
-                                </div>
-                              ) : null}
-                            </div>
-                          );
-                        }
-
-                        return (
-                          <div
-                            key={task.id}
-                            data-testid={`student-task-card-${idx}`}
-                            className={`bg-white rounded-[22px] p-5 sm:p-6 shadow-[0_2px_10px_-3px_rgba(22,21,27,0.06)] transition-all duration-200 hover:-translate-y-0.5 space-y-4 ${
-                              task.status === 'needs_redo'
-                                ? 'ring-2 ring-rose-300 hover:ring-rose-400'
-                                : isPriorityFirst
-                                  ? 'ring-2 ring-violet-300 hover:ring-violet-400'
-                                  : 'ring-1 ring-[var(--ux-line)] hover:ring-[var(--ux-accent)]/40'
-                            }`}
-                          >
-                            {/* Row 1: Priority + Kind Pill + Status Pill | Smart Due Badge */}
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <div className="flex flex-wrap items-center gap-2">
-                                {isPriorityFirst && idx === 0 && task.status !== 'needs_redo' ? (
-                                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-violet-600 text-white text-[11px] font-extrabold shadow-2xs">
-                                    <Sparkles className="w-3 h-3" aria-hidden="true" />
-                                    <span>Ưu tiên làm trước</span>
-                                  </span>
-                                ) : null}
-
-                                <span
-                                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-bold ${kindMeta.badgeClass}`}
-                                >
-                                  {KindIcon ? (
-                                    <KindIcon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                                  ) : null}
-                                  <span>{kindMeta.label}</span>
-                                </span>
-
-                                {hasDraft && task.status === 'not_started' ? (
-                                  <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-amber-100 border border-amber-300 text-xs font-bold text-amber-900">
-                                    Đang làm dở
-                                  </span>
-                                ) : task.status === 'needs_redo' ||
-                                  task.status === 'completed' ||
-                                  task.status === 'submitted_pending' ||
-                                  task.scoreLabel ? (
-                                  <span
-                                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-xs font-bold tabular-nums ${statusMeta.badgeClass}`}
-                                  >
-                                    {task.status === 'completed' ? (
-                                      <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
-                                    ) : null}
-                                    <span>
-                                      {statusMeta.shortLabel}
-                                      {task.scoreLabel ? ` · ${task.scoreLabel}` : ''}
-                                    </span>
-                                  </span>
-                                ) : null}
-                              </div>
-
-                              {dueBadge ? (
-                                <span
-                                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold tabular-nums ${
-                                    task.isOverdue
-                                      ? 'bg-rose-50 text-rose-700 border border-rose-200'
-                                      : dueBadge.urgent
-                                        ? 'bg-amber-50 text-amber-800 border border-amber-200'
-                                        : 'bg-[var(--ux-surface-2)] text-[var(--ux-ink-2)] border border-[var(--ux-line)]'
-                                  }`}
-                                >
-                                  <Clock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                                  <span>{dueBadge.label}</span>
-                                </span>
-                              ) : null}
-                            </div>
-
-                            {/* Row 2: Main Title + Subtitle + CTA */}
-                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                              <div className="min-w-0 space-y-1">
-                                <h3 className="text-[18px] sm:text-[20px] font-bold text-[#16151B] leading-snug">
-                                  {task.title}
-                                </h3>
-                                <p className="text-sm text-[var(--ux-ink-2)]">
-                                  {task.subtitle}
-                                </p>
-                              </div>
-
-                              <button
-                                type="button"
-                                onClick={() => handleOpenUnifiedTask(task)}
-                                className={`inline-flex items-center justify-center gap-2 px-5 h-11 rounded-xl text-sm font-semibold shrink-0 transition-all ${
-                                  task.status === 'needs_redo'
-                                    ? 'bg-rose-600 hover:bg-rose-700 text-white shadow-sm'
-                                    : hasDraft && task.status === 'not_started'
-                                      ? 'bg-amber-500 hover:bg-amber-600 text-slate-950 shadow-sm'
-                                      : task.status === 'completed' ||
-                                          task.status === 'submitted_pending'
-                                        ? 'bg-[var(--ux-surface-2)] hover:bg-[var(--ux-surface-3)] text-[#16151B] border border-[var(--ux-line)] shadow-none'
-                                        : isPriorityFirst
-                                          ? 'bg-[var(--ux-accent)] hover:brightness-110 text-white shadow-sm'
-                                          : 'bg-white hover:bg-violet-50 text-violet-700 border border-violet-300 shadow-none'
-                                }`}
-                              >
-                                <span>
-                                  {hasDraft && task.status === 'not_started'
-                                    ? 'Tiếp tục làm bài'
-                                    : isPriorityFirst && task.kind === 'exam' && task.status === 'not_started'
-                                      ? 'Mở bài tập'
-                                      : !isPriorityFirst && task.kind === 'exam' && task.status === 'not_started'
-                                        ? 'Làm tiếp theo'
-                                        : task.actionLabel}
-                                </span>
-                                <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
-                              </button>
-                            </div>
-
-                            {/* Optional Teacher Note Quote Inside Card */}
-                            {task.teacherNote ? (
-                              <div
-                                className={`px-3.5 py-2.5 rounded-xl border text-xs sm:text-sm leading-relaxed ${
-                                  task.status === 'needs_redo'
-                                    ? 'bg-rose-50/70 border-rose-200 text-rose-950'
-                                    : 'bg-[var(--ux-surface-2)]/80 border-[var(--ux-line)] text-slate-700'
-                                }`}
-                              >
-                                <span className="font-bold text-[#16151B]">Nhắn nhủ từ thầy/cô: </span>
-                                {task.teacherNote}
-                              </div>
-                            ) : null}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-
-                  {/* Daily Reflex 2-Card Section */}
-                  <StudentDailyReflexCards
-                    dueVocabCount={dueVocabCount}
-                    totalVocabCount={hubData.vocab_cards.length}
-                    vocabPreviewChips={bentoVocabChips}
-                    activeErrorCount={ownErrorItems.length}
-                    topWeaknessTitle={topWeakness?.prescription.weaknessTitle ?? null}
-                    onOpenSrs={() => setActiveTab('srs')}
-                    onOpenArcade={() => setActiveTab('arcade')}
-                    onStartQuickFive={() => {
-                      const batch = ownErrorItems.slice(0, 5);
-                      if (batch.length === 0) {
-                        setActiveTab('insights');
-                        return;
-                      }
-                      setActiveSelfPractice({
-                        title: `Gói rèn phản xạ nhanh · ${batch.length} câu`,
-                        subtitle: topWeakness?.prescription.weaknessTitle
-                          ? toStudentActionableTip(topWeakness.prescription.weaknessTitle)
-                          : 'Rèn tập trung 5 câu hay sai để xóa lỗi tận gốc',
-                        items: batch,
-                        batchEndIndex: batch.length,
-                      });
-                      setActiveTab('insights');
-                    }}
-                    onOpenInsights={() => setActiveTab('insights')}
-                  />
-                </div>
-
-                {/* Right Column (4/12): Concise Teacher Feedback Box + Mini Performance Chart */}
-                <StudentCockpitSidebar
-                  recentBars={practiceRecentBars}
-                  speedBars={speedWpmBars}
-                  feedbackItems={writtenFeedbackItems}
-                  collapsedAutoGradedItems={collapsedAutoGradedItems}
-                  unreadFeedbackCount={unreadWrittenCount}
-                />
-              </div>
             </div>
           </StudentErrorBoundary>
         ) : activeTab === 'srs' || activeTab === 'arcade' ? (

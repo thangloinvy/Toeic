@@ -96,7 +96,9 @@ export const TeacherPendingGradingBell: React.FC<TeacherPendingGradingBellProps>
         type="button"
         onClick={() => setOpen((v) => !v)}
         data-testid="topbar-pending-bell"
-        className={`inline-flex items-center gap-1.5 h-8 px-2.5 sm:px-3 rounded-full border text-xs font-extrabold whitespace-nowrap transition-all ${
+        aria-label={`Chuông hộp thư: ${effectiveBadgeCount} mục chưa chấm hoặc cần xem`}
+        aria-expanded={open}
+        className={`inline-flex min-h-11 min-w-11 items-center justify-center gap-0.5 md:gap-1.5 h-8 px-1 md:min-h-0 md:min-w-0 md:px-3 rounded-full border text-xs font-extrabold whitespace-nowrap transition-all ${
           effectiveBadgeCount > 0
             ? 'bg-rose-500 hover:bg-rose-600 text-white border-rose-500 shadow-xs'
             : 'bg-[var(--ux-page)] hover:bg-[var(--ux-hover)] text-[var(--ux-muted)] border-[var(--ux-border)]'
@@ -109,14 +111,17 @@ export const TeacherPendingGradingBell: React.FC<TeacherPendingGradingBellProps>
       >
         <Bell className={`w-3.5 h-3.5 shrink-0 ${effectiveBadgeCount > 0 ? 'animate-pulse' : ''}`} />
         <span className="tabular-nums">
-          {effectiveBadgeCount > 0 ? `${effectiveBadgeCount} mục chưa chấm` : '0 chưa chấm'}
+          <span className="md:hidden">{effectiveBadgeCount > 99 ? '99+' : effectiveBadgeCount}</span>
+          <span className="hidden md:inline">
+            {effectiveBadgeCount > 0 ? `${effectiveBadgeCount} mục chưa chấm` : '0 chưa chấm'}
+          </span>
         </span>
       </button>
 
       {open ? (
         <div
           data-testid="topbar-pending-bell-popover"
-          className="absolute right-0 mt-2 w-[92vw] sm:w-[440px] max-h-[78vh] flex flex-col rounded-2xl bg-white border border-[var(--ux-line-2,#E2E8F0)] shadow-2xl overflow-hidden z-50"
+          className="fixed inset-x-2 top-14 max-[359px]:top-24 md:inset-x-auto md:top-auto md:absolute md:right-0 md:mt-2 md:w-[440px] max-h-[75vh] sm:max-h-[78vh] flex flex-col rounded-2xl bg-white border border-[var(--ux-line-2,#E2E8F0)] shadow-2xl overflow-hidden z-50"
         >
           {/* Header */}
           <div className="px-4 py-3 bg-[#FFFDF9] border-b border-slate-200 flex items-center justify-between gap-2">

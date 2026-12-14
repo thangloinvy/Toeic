@@ -13,6 +13,8 @@ from pathlib import Path
 from urllib.parse import urlparse
 from playwright.sync_api import expect, sync_playwright
 
+from exam_navigation_smoke import check_navigation
+
 ORIGIN = 'http://127.0.0.1:4277'
 
 
@@ -61,6 +63,7 @@ def check_exam(page, code, width, height, count, *, indexed_only=False):
         raise AssertionError(page.locator("details").first.inner_text())
     option.click()
     expect(page.get_by_text(f"Đã làm 1/{count}", exact=False).first).to_be_visible()
+    check_navigation(page, count, width, height)
     if indexed_only:
         # Wait for an actual committed answer before exercising navigation.
         page.wait_for_function('''code => new Promise(resolve => {

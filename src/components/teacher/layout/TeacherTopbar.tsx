@@ -280,16 +280,16 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
   ];
 
   return (
-    <header className="no-print sticky top-0 z-30 h-14 shrink-0">
+    <header className="no-print sticky top-0 z-30 h-14 shrink-0 max-[359px]:h-auto">
       {/* Separated blur surface so fixed/absolute children are never trapped by backdrop-filter */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 bg-[var(--ux-surface)]/95 backdrop-blur-md border-b border-[var(--ux-border)]"
       />
 
-      <div className="relative z-10 h-full max-w-[1440px] mx-auto px-4 sm:px-6 flex items-center justify-between gap-2 flex-nowrap">
+      <div className="relative z-10 h-full max-w-[1440px] mx-auto px-2 md:px-6 flex items-center justify-between gap-1 md:gap-2 max-[359px]:h-auto max-[359px]:flex-wrap max-[359px]:py-1">
         {/* Left: Mobile radial trigger + Class switcher + Track Switcher */}
-        <div className="flex items-center gap-2 min-w-0 shrink">
+        <div className="flex items-center gap-1 min-w-0 max-md:flex-1 max-[359px]:basis-full md:gap-2">
           <button
             type="button"
             onClick={(e) => {
@@ -299,7 +299,7 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
                 y: r.top + r.height / 2,
               });
             }}
-            className="lg:hidden p-1.5 rounded-lg text-[var(--ux-muted)] hover:bg-[var(--ux-hover)] hover:text-[var(--ux-ink)] shrink-0"
+            className="lg:hidden inline-flex min-h-11 min-w-11 items-center justify-center md:min-h-0 md:min-w-0 p-1.5 rounded-lg text-[var(--ux-muted)] hover:bg-[var(--ux-hover)] hover:text-[var(--ux-ink)] shrink-0"
             aria-label="Mở menu điều hướng"
           >
             <Menu className="w-4 h-4" />
@@ -310,7 +310,8 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
             align="left"
             label={`Lớp: ${classLabel}`}
             icon={Users}
-            triggerClassName="max-w-[155px] sm:max-w-[185px]"
+            className="min-w-0 max-md:flex-1 max-md:shrink"
+            triggerClassName="min-w-0 max-md:min-h-11 max-md:px-2 md:max-w-[185px]"
             items={[
               {
                 id: 'cls-all',
@@ -373,7 +374,7 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
         </div>
 
         {/* Right: Global Pending Bell + Vocab pill + Command Palette + Morphing Quick Create + Student Portal + AI Report + Account */}
-        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <div className="flex shrink-0 items-center gap-1 max-[359px]:w-full max-[359px]:justify-between md:gap-2">
           {onNavigateTab ? (
             <TeacherPendingGradingBell
               totalPendingCount={pendingGradingCount}
@@ -413,18 +414,19 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
           <button
             type="button"
             onClick={onOpenCommandPalette}
-            className="inline-flex items-center gap-2 h-8 px-2.5 rounded-lg bg-[var(--ux-page)] border border-[var(--ux-border)] text-xs text-[var(--ux-muted)] hover:text-[var(--ux-ink)] hover:bg-[var(--ux-hover)] transition-colors"
+            aria-label="Tìm nhanh"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 h-8 px-2.5 md:min-h-0 md:min-w-0 rounded-lg bg-[var(--ux-page)] border border-[var(--ux-border)] text-xs text-[var(--ux-muted)] hover:text-[var(--ux-ink)] hover:bg-[var(--ux-hover)] transition-colors"
             title="Tìm nhanh học sinh, phòng học liệu & lệnh (⌘K / Ctrl+K)"
           >
             <Search className="w-3.5 h-3.5" />
             <span className="hidden lg:inline font-medium">Tìm nhanh</span>
-            <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 text-[10px] font-mono font-medium text-[var(--ux-muted)] bg-[var(--ux-card)] border border-[var(--ux-border)] rounded">
+            <kbd className="hidden md:inline-flex items-center px-1.5 py-0.5 text-[10px] font-mono font-medium text-[var(--ux-muted)] bg-[var(--ux-card)] border border-[var(--ux-border)] rounded">
               ⌘K
             </kbd>
           </button>
 
           {/* 2. Lucian Morphing Quick Create Pill (#475) */}
-          <div className="hidden sm:block">
+          <div className="hidden md:block">
             <LucianMorphingMenu
               label="Tạo nhanh"
               align="right"
@@ -435,8 +437,9 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
           {/* 3. Student Portal Rich Dropdown (#413) */}
           <LucianRichDropdown
             align="right"
-            label={<span className="hidden xl:inline">Cổng Học sinh</span>}
+            label={<span className="sr-only xl:not-sr-only">Cổng Học sinh</span>}
             icon={GraduationCap}
+            triggerClassName="max-md:min-h-11 max-md:min-w-11 max-md:justify-center max-md:px-0 max-md:[&_.lucian-rich-chevron]:hidden"
             items={[
               {
                 id: 'copy-hub-link',
@@ -492,14 +495,16 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
           <button
             type="button"
             onClick={onOpenAiReport}
-            className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-[var(--ux-accent)] hover:bg-[var(--ux-accent-hover)] text-white text-xs font-semibold shadow-xs transition-colors"
+            aria-label="Báo cáo AI"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 h-8 px-3 md:min-h-0 md:min-w-0 rounded-lg bg-[var(--ux-accent)] hover:bg-[var(--ux-accent-hover)] text-white text-xs font-semibold shadow-xs transition-colors"
             title="Xuất báo cáo tiến độ từng học sinh gửi AI phân tích"
           >
             <Sparkles className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Báo cáo AI</span>
+            <span className="hidden md:inline">Báo cáo AI</span>
           </button>
 
           {/* 5. Lucian Account Menu (#408) */}
+          <div className="max-md:[&_.lucian-avatar-btn]:min-h-11 max-md:[&_.lucian-avatar-btn]:min-w-11 max-md:[&_.lucian-avatar-btn]:justify-center max-md:[&_.lucian-avatar-btn]:p-0 max-md:[&_.lucian-avatar-btn>svg]:hidden">
           <LucianAccountMenu
             name={teacher.name}
             subtitle={isLiveSupabase ? 'Supabase Live' : 'Demo Sandbox'}
@@ -512,6 +517,7 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
             }
             items={teacherAccountItems}
           />
+          </div>
         </div>
       </div>
     </header>
