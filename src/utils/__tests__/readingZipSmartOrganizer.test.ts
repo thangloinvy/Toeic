@@ -17,6 +17,7 @@ import {
 import {
   convertReadingActivityType,
   extractMultipleChoiceQuestions,
+  parseBulkShortAnswerQuestions,
   parseReadingBulkInput,
 } from '../readingBulkParser';
 import { parseMinerUMarkdownToChapters } from '../readingMinerUImporter';
@@ -573,5 +574,24 @@ const splitEvidence = splitTextWithLabeledMarks(
 );
 assert.equal(splitEvidence.some((p) => p.mark?.questionLabel === 'Câu 1'), true);
 assert.equal(splitEvidence.some((p) => p.mark?.questionLabel === 'Câu 2'), true);
+
+// 13. Bulk short_answer / discussion questions parser
+const bulkOpenMd = `# Discussion
+1. When did the Normans conquer England?
+2. Why did the peasants dislike the Sheriff? | He was cruel and invented heavy taxes.
+- Would you like to live in Sherwood Forest? Why or why not?
+
+Possible answers:
+1. After the Battle of Hastings in 1066.`;
+const parsedShortList = parseBulkShortAnswerQuestions(bulkOpenMd);
+assert.equal(parsedShortList.length, 3);
+assert.equal(parsedShortList[0].id, 'q1');
+assert.equal(parsedShortList[0].sample_answer, 'After the Battle of Hastings in 1066.');
+assert.equal(parsedShortList[1].prompt, 'Why did the peasants dislike the Sheriff?');
+assert.equal(parsedShortList[1].sample_answer, 'He was cruel and invented heavy taxes.');
+assert.equal(
+  parsedShortList[2].prompt,
+  'Would you like to live in Sherwood Forest? Why or why not?'
+);
 
 console.log('✓ readingZipSmartOrganizer.test.ts: All smart ZIP intent, author/publisher suppression, AI structure & cover detection tests passed!');

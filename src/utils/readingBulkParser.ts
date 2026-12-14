@@ -2137,6 +2137,106 @@ export function convertReadingActivityType(
   };
 }
 
+/**
+ * Bóc tách hàng loạt câu hỏi mở / tự luận / Discussion (`short_answer`) từ Markdown hoặc Text thuần.
+ * Hỗ trợ: đánh số `1. / 1) / Q1:`, gạch đầu dòng `- / *`, gợi ý inline `Câu hỏi | Đáp án mẫu`,
+ * dòng `Answer: / Sample: / Gợi ý:` ngay dưới mỗi câu, hoặc khối `Answers: / Possible answers:` ở cuối.
+ */
+export function parseBulkShortAnswerQuestions(rawText: string): Array<{
+  id: string;
+  prompt: string;
+  sample_answer?: string;
+}> {
+  const lines = String(rawText ?? '')
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((l) => l.trim())
+    .filter((l) => l.length > 0 && !/^#{1,6}\s+/.test(l));
+
+  if (lines.length === 0) return [];
+
+  const answerBlockStartIdx = lines.findIndex((l) =>
+    /^(?:answers?|possible\s+answers?|suggested\s+answers?|sample\s+answers?|key|đáp\s+án(?:\s+tham\s+khảo)?)\s*:/i.test(
+      stripMarkdownFormatting(l)
+    )
+  );
+  const questionLines =
+    answerBlockStartIdx >= 0 ? lines.slice(0, answerBlockStartIdx) : lines;
+  const answerLines =
+    answerBlockStartIdx >= 0 ? lines.slice(answerBlockStartIdx + 1) : [];
+
+  const trailingSampleMap: Record<string, string> = {};
+  for (const ansLine of answerLines) {
+    const numAnsM = ansLine.match(
+      /^(?:\*\*|__)?\(?(?:Q(?:uestion)?\s*)?(\d{1,2})\)?(?:\*\*|__)?[.):\-]\s+(.+)$/i
+    );
+    if (numAnsM) {
+      trailingSampleMap[numAnsM[1]] = stripMarkdownFormatting(numAnsM[2]).trim();
+    }
+  }
+
+  const parsed: Array<{ id: string; numKey?: string; prompt: string; sample_answer?: string }> = [];
+  for (const rawLine of questionLines) {
+    const clean = stripMarkdownFormatting(rawLine).trim();
+    if (!clean) continue;
+
+    // Gắn gợi ý đáp án trực tiếp cho câu vừa bóc nếu bắt đầu bằng Answer: / Sample: / Gợi ý:
+    const inlineSampleLineM = clean.match(
+      /^(?:answer|sample(?:\s+answer)?|key|gợi\s+ý|đáp\s+án)\s*[:\-]\s*(.+)$/i
+    );
+    if (inlineSampleLineM && parsed.length > 0) {
+      const last = parsed[parsed.length - 1];
+      const noteText = inlineSampleLineM[1].trim();
+      last.sample_answer = last.sample_answer
+        ? `${last.sample_answer} ${noteText}`
+        : noteText;
+      continue;
+    }
+
+    let body = clean;
+    let numKey: string | undefined;
+    const numM = clean.match(
+      /^(?:[-•*]\s+)?\(?(?:Q(?:uestion)?\s*)?(\d{1,2})\)?[.):\-]\s+(.+)$/i
+    );
+    if (numM) {
+      numKey = numM[1];
+      body = numM[2].trim();
+    } else if (/^[-•*]\s+/.test(clean)) {
+      body = clean.replace(/^[-•*]\s+/, '').trim();
+    }
+
+    let prompt = body;
+    let sampleAnswer: string | undefined;
+    const pipeIdx = body.indexOf('|');
+    if (pipeIdx > 0) {
+      prompt = body.slice(0, pipeIdx).trim();
+      const rhs = body.slice(pipeIdx + 1).trim();
+      if (rhs) sampleAnswer = rhs;
+    }
+
+    if (!prompt) continue;
+    const seqIdx = parsed.length + 1;
+    parsed.push({
+      id: `q${seqIdx}`,
+      ...(numKey ? { numKey } : {}),
+      prompt,
+      ...(sampleAnswer ? { sample_answer: sampleAnswer } : {}),
+    });
+  }
+
+  return parsed.map((q, idx) => {
+    const matchedTrailing =
+      (q.numKey && trailingSampleMap[q.numKey]) ||
+      trailingSampleMap[String(idx + 1)];
+    const finalSample = q.sample_answer || matchedTrailing;
+    return {
+      id: q.id,
+      prompt: q.prompt,
+      ...(finalSample ? { sample_answer: finalSample } : {}),
+    };
+  });
+}
+
 export const SAMPLE_READING_MARKDOWN = `# Ellis Island
 
 ## Think Ahead
