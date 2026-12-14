@@ -37,6 +37,11 @@ import {
 } from '../../utils/readingAudioSegmenter';
 import { findEvidenceBlockIndex } from '../../utils/readingEvidenceLocator';
 import {
+  getEvidenceColorClasses,
+  splitTextWithLabeledMarks,
+  type LabeledEvidenceMark,
+} from '../../utils/evidenceHighlightHelper';
+import {
   StoryFootnoteItem,
   attachGlossaryTermsToTokens,
   buildParagraphFootnoteMaps,
@@ -77,6 +82,8 @@ interface ReadingChapterStoryPanelProps {
   onChangeSplitLayoutChoice?: (next: SplitLayoutChoice) => void;
   highlightForEvidenceActive?: boolean;
   highlightedEvidence?: { query: string; nonce: number } | null;
+  evidenceMarks?: readonly LabeledEvidenceMark[];
+  allowListeningCloze?: boolean;
   liveTimerRef?: React.MutableRefObject<LiveTimedReadingSnapshot>;
   onQuickSaveGlossaryWord?: (draft: {
     word: string;
@@ -126,6 +133,8 @@ export const ReadingChapterStoryPanel: React.FC<
   onChangeSplitLayoutChoice,
   highlightForEvidenceActive = false,
   highlightedEvidence = null,
+  evidenceMarks = [],
+  allowListeningCloze = false,
   liveTimerRef,
   onQuickSaveGlossaryWord,
   onTimedReadingUpdate,
@@ -771,6 +780,38 @@ export const ReadingChapterStoryPanel: React.FC<
       if (seg.kind === 'br') {
         return <br key={idx} />;
       }
+      if (evidenceMarks.length > 0 && seg.text.trim().length > 0) {
+        const splitPieces = splitTextWithLabeledMarks(seg.text, evidenceMarks);
+        if (splitPieces.some((p) => Boolean(p.mark))) {
+          return (
+            <React.Fragment key={idx}>
+              {splitPieces.map((piece, pIdx) => {
+                if (!piece.mark) {
+                  return <React.Fragment key={pIdx}>{piece.text}</React.Fragment>;
+                }
+                const style = getEvidenceColorClasses(
+                  piece.mark.questionLabel,
+                  piece.mark.color
+                );
+                return (
+                  <mark
+                    key={pIdx}
+                    className={style.markClass}
+                    title={`Bằng chứng cho ${piece.mark.questionLabel}`}
+                  >
+                    <span
+                      className={`inline-flex items-center px-1.5 py-0 mr-1 rounded text-[10px] font-extrabold leading-tight align-baseline select-none ${style.badgeClass}`}
+                    >
+                      {piece.mark.questionLabel}
+                    </span>
+                    {piece.text}
+                  </mark>
+                );
+              })}
+            </React.Fragment>
+          );
+        }
+      }
       return <React.Fragment key={idx}>{seg.text}</React.Fragment>;
     });
   };
@@ -1241,7 +1282,12 @@ export const ReadingChapterStoryPanel: React.FC<
       ) : null}
 
       {hasStoryContent && storyExpanded && !highlightForEvidenceActive &&
-        <ReadingAssistant key={section.id} root={storyText} cards={vocabCards} />}
+        <ReadingAssistant
+          key={section.id}
+          root={storyText}
+          cards={vocabCards}
+          allowListeningCloze={allowListeningCloze}
+        />}
       {hasStoryContent && storyExpanded ? (
         <div ref={storyText}
           className={`p-5 sm:p-7 space-y-4 select-text clean-scroll overscroll-y-contain ${

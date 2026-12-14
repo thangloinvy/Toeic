@@ -31,6 +31,11 @@ import {
 } from '../readingBulkAnswerKeyParser';
 import type { MultipleChoicePayload } from '../../types/reading';
 import { sanitizeAiClassifyReadingStructureResponse } from '../aiCoachHelpers';
+import {
+  extractQuestionLabelsFromActivities,
+  getEvidenceColorClasses,
+  splitTextWithLabeledMarks,
+} from '../evidenceHighlightHelper';
 
 const makeSec = (
   id: string,
@@ -539,5 +544,34 @@ assert.ok(parsedBulkStarred);
 assert.equal(parsedBulkStarred.items.length, 2);
 assert.equal(parsedBulkStarred.items[1].prompt, 'Who helped the poor villagers?');
 assert.deepEqual(parsedBulkStarred.answerKey, { '1': 'b', '2': 'b' });
+
+// 12. Question-labeled evidence highlight helpers (Đọc mở rộng + Bài đọc)
+const qLabels = extractQuestionLabelsFromActivities([
+  {
+    id: 'act-mcq',
+    section_id: 'sec-1',
+    sort_order: 1,
+    title: 'Comprehension Check',
+    instruction: 'Choose A, B, or C.',
+    activity_type: 'multiple_choice',
+    grading_mode: 'auto',
+    payload: mcqAct.payload,
+    answer_key: {},
+  },
+]);
+assert.deepEqual(qLabels, ['Câu 1', 'Câu 2']);
+assert.notEqual(
+  getEvidenceColorClasses('Câu 1').badgeClass,
+  getEvidenceColorClasses('Câu 2').badgeClass
+);
+const splitEvidence = splitTextWithLabeledMarks(
+  'Robin Hood lived in Sherwood Forest and helped the poor.',
+  [
+    { id: 'm1', quote: 'Sherwood Forest', questionLabel: 'Câu 1' },
+    { id: 'm2', quote: 'helped the poor', questionLabel: 'Câu 2' },
+  ]
+);
+assert.equal(splitEvidence.some((p) => p.mark?.questionLabel === 'Câu 1'), true);
+assert.equal(splitEvidence.some((p) => p.mark?.questionLabel === 'Câu 2'), true);
 
 console.log('✓ readingZipSmartOrganizer.test.ts: All smart ZIP intent, author/publisher suppression, AI structure & cover detection tests passed!');

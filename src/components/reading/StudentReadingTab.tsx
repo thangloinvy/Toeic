@@ -81,6 +81,11 @@ import {
   lookupEnglishWordDefinition,
   normalizeLookupTerm,
 } from '../../utils/readingDictionaryLookup';
+import {
+  extractQuestionLabelsFromActivities,
+  getEvidenceColorClasses,
+  type LabeledEvidenceMark,
+} from '../../utils/evidenceHighlightHelper';
 
 import { lazyWithRetry } from '../../utils/lazyWithRetry';
 
@@ -146,10 +151,14 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
   const [redoDrafts, setRedoDrafts] = useState<Record<string, string>>({});
   const [lastAutoSavedAt, setLastAutoSavedAt] = useState<string | null>(null);
 
-  // Highlight-to-Add Vocab & Evidence Snippets (#220)
+  // Highlight-to-Add Vocab & Labeled Evidence Snippets (#220)
   const [studentProposeDraft, setStudentProposeDraft] =
     useState<QuickAddVocabDraft | null>(null);
-  const [evidenceSnippets, setEvidenceSnippets] = useState<string[]>([]);
+  const [evidenceMarksBySec, setEvidenceMarksBySec] = useState<
+    Record<string, LabeledEvidenceMark[]>
+  >({});
+  const [activeEvidenceQuestionBySec, setActiveEvidenceQuestionBySec] =
+    useState<Record<string, string>>({});
   const [selToast, setSelToast] = useState<string | null>(null);
   const selToastTimerRef = useRef<number | null>(null);
 
@@ -1472,6 +1481,19 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                 bookAudioUrl={bookDetail.book.audio_url}
                 allBookSections={bookDetail.sections}
                 characterSections={characterSections}
+                evidenceMarks={
+                  activeSectionId ? (evidenceMarksBySec[activeSectionId] ?? []) : []
+                }
+                allowListeningCloze={
+                  Boolean(
+                    /\blistening\b/i.test(activeSection.title) ||
+                      activeActivities.some(
+                        (a) =>
+                          Boolean(a.payload?.audio_url?.trim()) ||
+                          /\blistening\b/i.test(a.title ?? '')
+                      )
+                  )
+                }
                 layoutMode={
                   isSplitLayout && splitLayoutChoice !== 'story_full' ? 'split' : 'full'
                 }
@@ -1573,20 +1595,124 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                 maxHeightClass={
                   isSplitLayout ? 'max-h-[65vh] lg:max-h-[calc(100vh-16rem)]' : 'max-h-[72vh]'
                 }
-                headerExtra={
-                  evidenceSnippets.length > 0 ? (
-                    <div className="flex flex-wrap gap-1.5">
-                      {evidenceSnippets.slice(-2).map((snip, idx) => (
-                        <span
-                          key={`${snip}-${idx}`}
-                          className="lucian-hl-mark text-[12px] font-bold text-slate-900"
-                        >
-                          {snip}
-                        </span>
-                      ))}
+                headerExtra={(() => {
+                  const secKey = activeSection.id;
+                  const qLabels = extractQuestionLabelsFromActivities(activeActivities);
+                  const activeQLabel =
+                    activeEvidenceQuestionBySec[secKey] ||
+                    qLabels[0] ||
+                    'Ghi chú chung';
+                  const curMarks = evidenceMarksBySec[secKey] ?? [];
+                  if (qLabels.length === 0 && curMarks.length === 0) return null;
+
+                  return (
+                    <div className="w-full space-y-2 pt-1">
+                      {hasStoryPanel && qLabels.length > 0 ? (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-[11px] font-bold text-slate-600 shrink-0">
+                            Tô sáng cho:
+                          </span>
+                          {qLabels.slice(0, 12).map((lbl) => {
+                            const selected = activeQLabel === lbl;
+                            const st = getEvidenceColorClasses(lbl);
+                            return (
+                              <button
+                                key={lbl}
+                                type="button"
+                                onClick={() =>
+                                  setActiveEvidenceQuestionBySec((prev) => ({
+                                    ...prev,
+                                    [secKey]: lbl,
+                                  }))
+                                }
+                                className={`px-2 py-0.5 rounded-full text-[11px] font-bold border transition-all ${
+                                  selected
+                                    ? `${st.badgeClass} border-transparent shadow-2xs ring-2 ring-offset-1 ring-indigo-300`
+                                    : `${st.chipClass} opacity-80 hover:opacity-100`
+                                }`}
+                                title={`Bôi đen văn bản bên trái sẽ tự gắn nhãn ${lbl}`}
+                              >
+                                {lbl}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      ) : null}
+
+                      {curMarks.length > 0 ? (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {curMarks.map((mark) => {
+                            const st = getEvidenceColorClasses(
+                              mark.questionLabel,
+                              mark.color
+                            );
+                            return (
+                              <div
+                                key={mark.id}
+                                className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border text-[11px] font-semibold max-w-full ${st.chipClass}`}
+                              >
+                                {qLabels.length > 0 ? (
+                                  <select
+                                    value={mark.questionLabel}
+                                    onChange={(e) => {
+                                      const nextLbl = e.target.value;
+                                      setEvidenceMarksBySec((prev) => ({
+                                        ...prev,
+                                        [secKey]: (prev[secKey] ?? []).map((m) =>
+                                          m.id === mark.id
+                                            ? { ...m, questionLabel: nextLbl }
+                                            : m
+                                        ),
+                                      }));
+                                    }}
+                                    aria-label="Đổi câu hỏi của bằng chứng"
+                                    className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold border-0 cursor-pointer ${st.badgeClass}`}
+                                  >
+                                    {qLabels.map((ql) => (
+                                      <option key={ql} value={ql} className="bg-white text-slate-900">
+                                        {ql}
+                                      </option>
+                                    ))}
+                                    <option value="Ghi chú chung" className="bg-white text-slate-900">
+                                      Chung
+                                    </option>
+                                  </select>
+                                ) : (
+                                  <span className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold ${st.badgeClass}`}>
+                                    {mark.questionLabel}
+                                  </span>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => handleJumpToEvidence(mark.quote)}
+                                  className="truncate max-w-[180px] text-left hover:underline"
+                                  title={`Nhấn để nhảy tới câu chứa: "${mark.quote}"`}
+                                >
+                                  &ldquo;{mark.quote}&rdquo;
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setEvidenceMarksBySec((prev) => ({
+                                      ...prev,
+                                      [secKey]: (prev[secKey] ?? []).filter(
+                                        (m) => m.id !== mark.id
+                                      ),
+                                    }))
+                                  }
+                                  className="text-slate-500 hover:text-rose-700 font-bold px-0.5"
+                                  aria-label="Xóa bằng chứng"
+                                >
+                                  ×
+                                </button>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ) : null}
                     </div>
-                  ) : null
-                }
+                  );
+                })()}
                 sections={
                   activeActivities.length > 0
                     ? activeActivities.map((act, idx) => {
@@ -2059,14 +2185,55 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                       },
                       {
                         id: 'highlight',
-                        label: 'Tô sáng bằng chứng',
+                        label: (() => {
+                          const qLabels =
+                            extractQuestionLabelsFromActivities(activeActivities);
+                          const chosen =
+                            (activeSectionId &&
+                              activeEvidenceQuestionBySec[activeSectionId]) ||
+                            qLabels[0] ||
+                            'Ghi chú chung';
+                          return qLabels.length > 0
+                            ? `Tô sáng (${chosen})`
+                            : 'Tô sáng bằng chứng';
+                        })(),
                         icon: Highlighter,
                         accentHex: '#D6731E',
                         onSelect: (ctx) => {
-                          setEvidenceSnippets((prev) =>
-                            prev.includes(ctx.selectedText) ? prev : [...prev, ctx.selectedText]
-                          );
-                          triggerSelToast('Đã lưu cụm bằng chứng đọc!');
+                          if (!activeSectionId) return;
+                          const qLabels =
+                            extractQuestionLabelsFromActivities(activeActivities);
+                          const chosenLabel =
+                            activeEvidenceQuestionBySec[activeSectionId] ||
+                            qLabels[0] ||
+                            'Ghi chú chung';
+                          const cleanQuote = ctx.selectedText.trim();
+                          if (!cleanQuote) return;
+                          setEvidenceMarksBySec((prev) => {
+                            const existing = prev[activeSectionId] ?? [];
+                            const dup = existing.find(
+                              (m) => m.quote.toLowerCase() === cleanQuote.toLowerCase()
+                            );
+                            const nextList = dup
+                              ? existing.map((m) =>
+                                  m.id === dup.id
+                                    ? { ...m, questionLabel: chosenLabel }
+                                    : m
+                                )
+                              : [
+                                  ...existing,
+                                  {
+                                    id: `ev-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                                    quote: cleanQuote,
+                                    questionLabel: chosenLabel,
+                                  },
+                                ];
+                            return {
+                              ...prev,
+                              [activeSectionId]: nextList,
+                            };
+                          });
+                          triggerSelToast(`Đã tô sáng bằng chứng cho ${chosenLabel}!`);
                         },
                       },
                       {

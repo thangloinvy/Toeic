@@ -163,7 +163,6 @@ export const LucianReadingProgressCard: React.FC<LucianReadingProgressCardProps>
           </div>
 
           <div className="flex items-center gap-3 shrink-0">
-            {headerExtra}
             {/* SVG Circular Reading Progress Ring */}
             <div
               className="relative w-12 h-12 flex items-center justify-center shrink-0"
@@ -205,6 +204,8 @@ export const LucianReadingProgressCard: React.FC<LucianReadingProgressCardProps>
             </div>
           </div>
         </div>
+
+        {headerExtra ? <div className="w-full">{headerExtra}</div> : null}
 
         {tocItems.length > 1 ? (
           <div className="overflow-x-auto clean-scroll pb-0.5">

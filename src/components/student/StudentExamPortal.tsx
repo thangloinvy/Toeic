@@ -3436,6 +3436,13 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                         <SplitReadingAnnotator
                           groupKey={anchorQ.group_id || anchorQ.id}
                           plainText={rawPassage ?? ''}
+                          questionLabels={
+                            isGroupUnit
+                              ? groupQuestions.map(
+                                  (_, i) => `Câu ${activeUnit.startNumber + i}`
+                                )
+                              : [`Câu ${currentIndex + 1}`]
+                          }
                         >
                           <ThptRichPassageRenderer
                             text={rawPassage ?? ''}

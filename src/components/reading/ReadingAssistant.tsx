@@ -13,8 +13,14 @@ function readingCue(sentence: string) {
   return 'Xác định chủ ngữ và động từ chính. Ai làm gì, vào lúc nào? Tìm chi tiết trong câu để chứng minh.';
 }
 
-export function ReadingAssistant({ root, cards }: {
-  root: RefObject<HTMLDivElement | null>; cards: VocabCardRecord[];
+export function ReadingAssistant({
+  root,
+  cards,
+  allowListeningCloze = false,
+}: {
+  root: RefObject<HTMLDivElement | null>;
+  cards: VocabCardRecord[];
+  allowListeningCloze?: boolean;
 }) {
   const [excerpt, setExcerpt] = useState<{ term: string; sentence: string }>();
   const [answer, setAnswer] = useState('');
@@ -38,25 +44,41 @@ export function ReadingAssistant({ root, cards }: {
     return () => document.removeEventListener('selectionchange', update);
   }, [root]);
   if (!excerpt) return <p className="bg-indigo-50 px-5 py-2 text-xs text-indigo-900">
-    Bôi đen từ hoặc câu để nghe, xem gợi ý ngữ pháp và tự kiểm tra.
+    {allowListeningCloze
+      ? 'Bôi đen từ hoặc câu để nghe, xem gợi ý ngữ pháp và luyện nghe điền từ còn thiếu.'
+      : 'Bôi đen từ hoặc câu để xem nghĩa, gợi ý ngữ pháp và tô sáng bằng chứng theo từng câu.'}
   </p>;
   const { term, sentence } = excerpt;
   const normalize = (text: string) => text.trim().replace(/\s+/g, ' ').toLowerCase();
   const card = cards.find(c => (c.status ?? 'approved') === 'approved' && normalize(c.word) === normalize(term));
-  const target = term === sentence ? term.match(/[a-z]{4,}/i)?.[0] : term;
+  const target = allowListeningCloze
+    ? term === sentence
+      ? term.match(/[a-z]{4,}/i)?.[0]
+      : term
+    : null;
+  const showCloze = allowListeningCloze && practice && Boolean(target);
   return <aside className="bg-indigo-50 text-indigo-950 p-4 text-sm space-y-2 border-y border-indigo-200">
     <div className="flex justify-between gap-2">
-      <b>{practice && target ? sentence.replace(target, '____') : term}</b>
+      <b>{showCloze && target ? sentence.replace(target, '____') : term}</b>
       <button className="font-semibold underline shrink-0" onClick={() => setExcerpt(undefined)}>Đóng</button>
     </div>
-    {!practice && card && <p>{card.toeic_meaning} · {card.example_sentence}</p>}
+    {!showCloze && card && <p>{card.toeic_meaning} · {card.example_sentence}</p>}
     <p className="text-xs">{readingCue(sentence)}</p>
     <div className="flex flex-wrap gap-2">
-      <button type="button" className="rounded-lg bg-white px-3 py-2" onClick={() => speakEnglishWord(sentence)}>Nghe cả câu</button>
-      {target && <button type="button" className="rounded-lg bg-indigo-700 text-white px-3 py-2"
-        onClick={() => setPractice(!practice)}>{practice ? 'Xem lại' : 'Điền chỗ trống'}</button>}
+      {allowListeningCloze ? (
+        <button type="button" className="rounded-lg bg-white px-3 py-2" onClick={() => speakEnglishWord(sentence)}>Nghe cả câu</button>
+      ) : null}
+      {allowListeningCloze && target ? (
+        <button
+          type="button"
+          className="rounded-lg bg-indigo-700 text-white px-3 py-2"
+          onClick={() => setPractice(!practice)}
+        >
+          {practice ? 'Xem lại' : 'Điền chỗ trống'}
+        </button>
+      ) : null}
     </div>
-    {practice && target && <label className="flex items-center gap-2 flex-wrap">
+    {showCloze && target && <label className="flex items-center gap-2 flex-wrap">
       <input aria-label="Từ còn thiếu" value={answer} autoComplete="off" onChange={e => setAnswer(e.target.value)}
         className="rounded-lg border p-2 max-w-full bg-white" placeholder="Nhập từ còn thiếu" />
       <span role="status">{answer && (normalize(answer) === normalize(target) ? 'Đúng rồi!' : 'Đọc lại câu và thử tiếp.')}</span>
