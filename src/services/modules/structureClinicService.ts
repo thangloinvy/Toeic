@@ -1,3 +1,4 @@
+import { readAllPages } from '../pagedQuery';
 import type {
   ClinicAntiCheatTelemetry,
   ClinicSentenceCorrection,
@@ -103,15 +104,15 @@ export const structureClinicService = {
     const authTeacherId = await resolveAuthenticatedTeacherId(sb, teacherId);
 
     const [clinicsRes, subsRes] = await Promise.all([
-      sb
+      readAllPages(sb
         .from('structure_clinics')
-        .select('*')
+        .select('*', { count: 'exact' })
         .eq('teacher_id', authTeacherId)
-        .order('created_at', { ascending: false }),
-      sb
+        .order('created_at', { ascending: false }).order('id')),
+      readAllPages(sb
         .from('structure_clinic_submissions')
-        .select('*')
-        .order('updated_at', { ascending: false }),
+        .select('*', { count: 'exact' })
+        .order('updated_at', { ascending: false }).order('id')),
     ]);
 
     if (

@@ -196,7 +196,7 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
     setVocabQueue(plan.stage1.items);
     setVocabIdx(0);
     setVocabFlipped(false);
-    setVocabLetterHintOpen(false);
+    setVocabLetterHintOpen(plan.level === 'guided');
     setTypedWord('');
     setTypedStatus('idle');
     setGradingVocab(false);
@@ -252,10 +252,10 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
 
   const resetVocabCardUi = useCallback(() => {
     setVocabFlipped(false);
-    setVocabLetterHintOpen(false);
+    setVocabLetterHintOpen(plan.level === 'guided');
     setTypedWord('');
     setTypedStatus('idle');
-  }, []);
+  }, [plan.level]);
 
   const handleCheckTypedWord = (e: React.FormEvent) => {
     e.preventDefault();
@@ -315,8 +315,9 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
         );
         onVocabCardsChange(nextAllCards);
 
-        let nextQueue = [...vocabQueue];
-        if (choice === 'forgot') {
+        const nextQueue = [...vocabQueue];
+        const repeated = vocabQueue.slice(0, vocabIdx).some(v => v.card.id === card.id);
+        if (choice === 'forgot' && !repeated) {
           nextQueue.push({
             ...currentVocabItem,
             card: updated,
@@ -467,12 +468,6 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
         status: res.status ?? 'reviewing',
         consecutive_correct_count: res.consecutive_correct_count ?? 0,
       });
-    } catch {
-      onErrorBankAttemptRecorded(currentErrorItem.id, false, {
-        status: currentErrorItem.status === 'mastered' ? 'relapsed' : 'reviewing',
-        consecutive_correct_count: 0,
-      });
-    } finally {
       const nextStats = recordDailySessionItemDone(
         student.id,
         snapshot?.dateKey ?? plan.dateKey,
@@ -484,6 +479,9 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
       setPersistedStats(nextStats);
       onSessionProgressChanged?.();
       setErrorPhase('checked_wrong');
+    } catch {
+      onNotify?.('Chưa lưu được kết quả. Hãy thử lại khi có mạng.', 'error');
+    } finally {
       setSavingErrorAttempt(false);
     }
   };
@@ -516,12 +514,6 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
           res.consecutive_correct_count ??
           (currentErrorItem.consecutive_correct_count ?? 0) + 1,
       });
-    } catch {
-      onErrorBankAttemptRecorded(currentErrorItem.id, true, {
-        status: 'resolved',
-        consecutive_correct_count: (currentErrorItem.consecutive_correct_count ?? 0) + 1,
-      });
-    } finally {
       const nextStats = recordDailySessionItemDone(
         student.id,
         snapshot?.dateKey ?? plan.dateKey,
@@ -533,6 +525,9 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
       setPersistedStats(nextStats);
       onSessionProgressChanged?.();
       setErrorPhase('checked_correct');
+    } catch {
+      onNotify?.('Chưa lưu được kết quả. Hãy thử lại khi có mạng.', 'error');
+    } finally {
       setSavingErrorAttempt(false);
     }
   };
@@ -556,7 +551,7 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
       className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
-      aria-label="Phiên học 15 phút Hôm nay"
+      aria-label="Phiên ôn tập · {plan.budget} phút"
     >
       <div className="bg-[var(--ux-page,#f8fafc)] w-full h-full sm:h-auto sm:max-h-[92vh] sm:max-w-4xl sm:rounded-[26px] shadow-2xl border border-slate-200 flex flex-col overflow-hidden">
         {/* Top Guided Stepper Bar */}
@@ -567,7 +562,7 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
             </div>
             <div>
               <div className="text-sm font-extrabold text-slate-900">
-                Phiên học 15 phút Hôm nay
+                Phiên học {plan.budget} phút Hôm nay
               </div>
               <div className="text-[11px] font-semibold text-slate-500 flex items-center gap-2 tabular-nums">
                 <span className="inline-flex items-center gap-1">
@@ -586,7 +581,7 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
               const isCurrent = step === st.id;
               const isDone =
                 step === 'summary'
-                  ? !st.skipped || st.status === 'completed'
+                  ? st.status === 'completed'
                   : snapshot.activeStageOrder.includes(st.id) &&
                     snapshot.activeStageOrder.indexOf(step) >
                       snapshot.activeStageOrder.indexOf(st.id);
@@ -594,7 +589,7 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
                 <div
                   key={st.id}
                   className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border whitespace-nowrap ${
-                    st.skipped && !isCurrent
+                    st.status === 'skipped' && !isCurrent
                       ? 'bg-slate-50 text-slate-400 border-slate-200 line-through'
                       : isCurrent
                         ? 'bg-violet-600 text-white border-violet-600 shadow-2xs'
@@ -624,7 +619,7 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
             ) : (
               <>
                 <PauseCircle className="w-3.5 h-3.5 text-amber-600" />
-                <span>Tạm dừng (Đã lưu)</span>
+                <span>Tạm dừng</span>
               </>
             )}
           </button>
@@ -885,7 +880,7 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
                       onSessionProgressChanged?.();
                       onErrorRedoCompleted?.(res.task);
                     }}
-                    onExit={() => advanceToNextStageOrSummary('error_lock')}
+                    onExit={onClose}
                     onNotify={onNotify}
                   />
                 </Suspense>
@@ -904,6 +899,13 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
                   </span>
                 </div>
 
+                {plan.level === 'guided' && errorPhase === 'answering' && (
+                  <p className="rounded-xl bg-indigo-50 p-3 text-sm text-indigo-900">
+                    {currentErrorItem.part <= 4 ? 'Nghe ý chính rồi loại đáp án lặp từ gây nhiễu.' :
+                      currentErrorItem.part === 7 ? 'Tìm câu có bằng chứng trong đoạn văn trước khi chọn.' :
+                      'Xác định từ loại và thì của động từ ở hai bên chỗ trống.'}
+                  </p>
+                )}
                 <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-7 space-y-4">
                   {currentErrorItem.audio_url && isRealHttpAudioUrl(currentErrorItem.audio_url) ? (
                     <InlineDiagnosticAudioPlayer
@@ -1082,7 +1084,7 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
                       initialRecord={snapshot.stage3Payload.record}
                       studentId={student.id}
                       studentName={student.name}
-                      onExit={() => advanceToNextStageOrSummary('reflex_boost')}
+                      onExit={onClose}
                       onRecordUpdated={(updated) => {
                         onListeningRedoUpdated?.(updated);
                         if (snapshot.stage3Payload.mode !== 'listening_redo') return;
@@ -1125,7 +1127,7 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
                     clinic={snapshot.stage3Payload.clinic}
                     student={student}
                     pinCode={pin}
-                    onBack={() => advanceToNextStageOrSummary('reflex_boost')}
+                    onBack={onClose}
                     onSubmitted={(sub) => {
                       const nextStats = recordDailySessionItemDone(
                         student.id,
@@ -1148,7 +1150,7 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
                     studentName={student.name}
                     pinCode={pin}
                     attemptContext="homework"
-                    onExit={() => advanceToNextStageOrSummary('reflex_boost')}
+                    onExit={onClose}
                     onAttemptSaved={(attempt) => {
                       const nextStats = recordDailySessionItemDone(
                         student.id,
@@ -1180,7 +1182,7 @@ export const DailyGuidedSessionModal: React.FC<DailyGuidedSessionModalProps> = (
                   Hoàn thành xuất sắc phiên học hôm nay!
                 </h3>
                 <p className="text-sm text-slate-600">
-                  Mỗi ngày giữ vững 10–15 phút tập trung giúp trí nhớ dài hạn và phản xạ làm bài tăng ổn định mà không bị quá tải.
+                  Những từ chưa nhớ sẽ trở lại theo lịch ôn. Em có thể nghỉ hoặc chọn học thêm.
                 </p>
               </div>
 

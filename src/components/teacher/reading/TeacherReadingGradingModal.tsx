@@ -95,6 +95,7 @@ interface TeacherReadingGradingModalProps {
   savingReview: boolean;
   hasPrevInQueue: boolean;
   hasNextPendingInQueue: boolean;
+  allowSaveNext?: boolean;
   pendingCountLabel?: string;
   onChangeFeedbackDraft: (val: string) => void;
   onChangeItemNotesDraft: (
@@ -110,6 +111,7 @@ interface TeacherReadingGradingModalProps {
         ) => Record<string, ReadingManualEvaluationEntry>)
   ) => void;
   onSaveReview: (options?: {
+    advance?: boolean;
     redoRequired?: boolean;
     markAllRemainingGraded?: boolean;
     keepPendingPartial?: boolean;
@@ -140,6 +142,7 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
   savingReview,
   hasPrevInQueue,
   hasNextPendingInQueue,
+  allowSaveNext,
   pendingCountLabel,
   onChangeFeedbackDraft,
   onChangeItemNotesDraft,
@@ -1653,6 +1656,13 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                 <span>Yêu cầu HS sửa lại câu sai</span>
               </button>
 
+              {allowSaveNext && (
+                <button type="button" disabled={savingReview || !liveAudit || liveAudit.ungradedOpenCount > 0}
+                  className="rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50"
+                  onClick={() => void onSaveReview({ advance: true, manualEvaluations: effectiveManualEvals })}>
+                  Lưu & chấm bài đọc tiếp theo
+                </button>
+              )}
               <button
                 type="button"
                 disabled={savingReview}

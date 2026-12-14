@@ -1,3 +1,4 @@
+import { readAllPages } from '../pagedQuery';
 import {
   AssignmentRecord,
   ClassMemberRecord,
@@ -71,13 +72,17 @@ export const classTrackService = {
     }
     const sb = getSupabaseClient()!;
     const [clsRes, memRes] = await Promise.all([
-      sb.from('classes').select('*').order('created_at', { ascending: true }),
-      sb.from('class_members').select('*').order('joined_at', { ascending: true }),
+      readAllPages(sb.from('classes').select('*', { count: 'exact' }).order('created_at', { ascending: true }).order('id')),
+      readAllPages(sb.from('class_members').select('*', { count: 'exact' }).order('joined_at', { ascending: true }).order('id')),
     ]);
 
     // Graceful fallback if migration 001 has not been applied yet
-    if (clsRes.error || memRes.error) {
-      return { classes: [], classMembers: [] };
+    const loadError = clsRes.error ?? memRes.error;
+    if (loadError) {
+      if (/relation .* does not exist|schema cache/i.test(loadError.message)) {
+        return { classes: [], classMembers: [] };
+      }
+      throw new Error(loadError.message);
     }
 
     const classes = ((clsRes.data ?? []) as ClassRecord[]).map((c) => ({

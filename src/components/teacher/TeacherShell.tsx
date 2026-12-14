@@ -1,3 +1,5 @@
+import { recordFailure } from '../../utils/diagnostics';
+import { WorkspaceCache } from '../../services/pagedQuery';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { lazyWithRetry } from '../../utils/lazyWithRetry';
 import { ModalLoadingSkeleton, WorkspacePanelSkeleton } from '../ui/Skeleton';
@@ -172,7 +174,7 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
   const [writingFocusSubId, setWritingFocusSubId] = useState<string | null>(null);
   const [clinicFocusSubId, setClinicFocusSubId] = useState<string | null>(null);
   const [speakingFocusSubId, setSpeakingFocusSubId] = useState<string | null>(null);
-  const [workspace, setWorkspace] = useState<WorkspaceSnapshot | null>(null);
+  const [workspace, applySnapshot] = useState<WorkspaceSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
 
@@ -261,25 +263,41 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
   const [seedingCloud, setSeedingCloud] = useState(false);
   const importInputRef = useRef<HTMLInputElement | null>(null);
 
-  const loadWorkspace = useCallback(async () => {
+  const inboxOnly = activeTab === 'submissions' && dataService.isLiveSupabase();
+  const cache = useMemo(() => new WorkspaceCache(), [teacher.id, inboxOnly]);
+  const [loadedCache, setLoadedCache] = useState<WorkspaceCache | null>(null);
+  const workspaceRequest = useRef(0);
+  // Local mutations make the cached server snapshot stale.
+  const setWorkspace: typeof applySnapshot = useCallback(update => {
+    cache.invalidate();
+    applySnapshot(update);
+  }, [cache]);
+  const loadWorkspace = useCallback(async (tables?: readonly string[]) => {
+    const request = ++workspaceRequest.current;
+    cache.invalidate(tables);
     try {
       setLoadError('');
-      const snap = await dataService.fetchWorkspace();
-      setWorkspace(snap);
+      const snap = await dataService.fetchWorkspace(cache, inboxOnly);
+      if (request !== workspaceRequest.current) return;
+      setLoadedCache(cache);
+      applySnapshot(snap);
+      if (tables) return;
       void issueReportService
         .getOpenCount()
         .then(setOpenIssuesCount)
         .catch(() => undefined);
     } catch (err) {
-      setLoadError(err instanceof Error ? err.message : 'Không thể tải dữ liệu.');
+      recordFailure('workspace', err);
+      if (request === workspaceRequest.current) setLoadError(err instanceof Error ? err.message : 'Không thể tải dữ liệu.');
     } finally {
-      setLoading(false);
+      if (request === workspaceRequest.current) setLoading(false);
     }
-  }, []);
+  }, [cache, inboxOnly]);
 
   const {
     moduleData: inboxModuleData,
     loadingModules: loadingInboxModules,
+    failedModules,
     allInboxItems,
     openIssueReports,
     openIssuesCount: inboxOpenIssuesCount,
@@ -308,10 +326,13 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
   // Đồng bộ 2 chiều real-time: Kho Câu yếu (error_bank), Từ vựng chung (vocab_cards / vocab_library)
   useEffect(() => {
     let reloadTimer: number | null = null;
-    const scheduleReload = () => {
+    const pending = new Set<string>();
+    const scheduleReload = (table?: string) => {
+      if (table) pending.add(table);
       if (reloadTimer !== null) window.clearTimeout(reloadTimer);
       reloadTimer = window.setTimeout(() => {
-        void loadWorkspace();
+        void loadWorkspace(pending.size ? [...pending] : undefined);
+        pending.clear();
       }, 450);
     };
 
@@ -335,17 +356,17 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
         .on(
           'postgres_changes',
           { event: '*', schema: 'public', table: 'error_bank' },
-          scheduleReload
+          () => scheduleReload('error_bank')
         )
         .on(
           'postgres_changes',
           { event: '*', schema: 'public', table: 'vocab_cards' },
-          scheduleReload
+          () => scheduleReload('vocab_cards')
         )
         .on(
           'postgres_changes',
           { event: '*', schema: 'public', table: 'vocab_library' },
-          scheduleReload
+          () => scheduleReload('vocab_library')
         )
         .subscribe();
     }
@@ -800,9 +821,15 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
   };
 
   const handleExportJson = async () => {
-    const jsonStr = dataService.isLiveSupabase()
-      ? JSON.stringify(workspace, null, 2)
-      : (await import('../../services/demoStore')).exportDemoSnapshotJson();
+    let jsonStr: string;
+    try {
+      jsonStr = dataService.isLiveSupabase()
+        ? JSON.stringify(await dataService.fetchWorkspace(), null, 2)
+        : (await import('../../services/demoStore')).exportDemoSnapshotJson();
+    } catch {
+      onNotify('Chưa tải đủ dữ liệu để xuất tệp. Vui lòng thử lại.', 'error');
+      return;
+    }
     const blob = new Blob([jsonStr], { type: 'application/json;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -968,15 +995,19 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
         />
 
         <main className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 pt-6 pb-10">
-        {loading ? (
+        {failedModules.length > 0 && <div role="status" className="mb-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-950">
+          Chưa thể cập nhật. Dữ liệu hiện có có thể chưa đầy đủ.
+          {failedModules.map(({ key, label }) => <button key={key} type="button"
+            className="ml-3 font-semibold underline" onClick={() => void refreshModuleData([key])}>Thử lại · {label}</button>)}
+        </div>}
+        {loadError && <div role="alert" className="mb-3 rounded-xl bg-rose-50 p-3 text-rose-900">
+          {loadError} <button className="font-bold underline" onClick={() => void loadWorkspace()}>Tải lại</button>
+        </div>}
+        {loading || (!loadError && loadedCache !== cache) ? (
           <div className="bg-white border border-slate-200 rounded-xl p-12 text-center text-sm text-slate-500">
             Đang tải dữ liệu Cổng Giáo viên...
           </div>
-        ) : loadError ? (
-          <div className="bg-rose-50 border border-rose-200 rounded-xl p-6 text-sm text-rose-800">
-            {loadError}
-          </div>
-        ) : workspace ? (
+        ) : workspace && loadedCache === cache ? (
           <>
             {dataService.isLiveSupabase() && workspace.students.length === 0 ? (
               <div className="mb-5 bg-blue-50 border border-blue-200 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
@@ -1078,7 +1109,12 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
                     setSpeakingFocusSubId(subId);
                     setActiveTab('speaking');
                   }}
-                  onRefresh={() => {
+                  onRefresh={(scope) => {
+                    if (scope === 'reading') {
+                      void loadWorkspace(['reading_submissions']);
+                      void refreshModuleData(['receipts']);
+                      return;
+                    }
                     void loadWorkspace();
                     void refreshModuleData();
                   }}
@@ -1476,7 +1512,7 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
                   onInitialSubmissionConsumed={() => setWritingFocusSubId(null)}
                   initialClinicSubmissionId={clinicFocusSubId}
                   onInitialClinicSubmissionConsumed={() => setClinicFocusSubId(null)}
-                  onGradingChanged={() => void refreshModuleData()}
+                  onGradingChanged={() => void refreshModuleData(['writing_submissions', 'structure_clinic_submissions', 'receipts'])}
                   onNotify={(m, t) => onNotify(m, t)}
                 />
               </Suspense>
@@ -1493,7 +1529,7 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
                   selectedTrack={selectedTrack}
                   initialSubmissionId={speakingFocusSubId}
                   onInitialSubmissionConsumed={() => setSpeakingFocusSubId(null)}
-                  onGradingChanged={() => void refreshModuleData()}
+                  onGradingChanged={() => void refreshModuleData(['speaking_submissions', 'receipts'])}
                   onNotify={(m, t) => onNotify(m, t)}
                 />
               </Suspense>

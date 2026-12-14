@@ -1,3 +1,5 @@
+import { recordFailure } from '../../utils/diagnostics';
+import { ExamDebrief } from './StudyCoach';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
@@ -443,6 +445,12 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
   const [confirmSubmitOpen, setConfirmSubmitOpen] = useState(false);
+  const [volatileAttempt, setVolatileAttempt] = useState('');
+  useEffect(() => examDraftStore.subscribe((draft, durable) => {
+    if (draft.clientAttemptId === clientAttemptIdRef.current) {
+      setVolatileAttempt(durable ? '' : draft.clientAttemptId);
+    }
+  }), []);
   const [clientAttemptId, setClientAttemptId] = useState('');
   const clientAttemptIdRef = useRef('');
   const [restoredBannerOpen, setRestoredBannerOpen] = useState(false);
@@ -609,7 +617,9 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
         }
 
         let detectedPin = '';
-        const saved = localStorage.getItem(draftKey(activeCode));
+        let saved: string | null = null;
+        try { saved = localStorage.getItem(draftKey(activeCode)); }
+        catch { /* IndexedDB may still be available. */ }
         if (saved) {
           try {
             const parsed = JSON.parse(saved) as ExamDraftState;
@@ -761,27 +771,18 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
 
   // Per-question timer + global elapsed timer + Part time-log (khóa khi đang nộp / chờ đồng bộ offline)
   const isClockPaused = submitting || offlineSyncState.active;
+  const memoryOnly = Boolean(clientAttemptId && clientAttemptId === volatileAttempt);
+  useEffect(() => {
+    if (!memoryOnly || phase !== 'taking') return;
+    recordFailure('draft');
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = true; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [phase, memoryOnly]);
   useEffect(() => {
     if (phase !== 'taking' || isClockPaused) return;
     const interval = window.setInterval(() => {
-      setElapsedTotal((t) => {
-        const nextTotal = t + 1;
-        if (latestDraftRef.current && !submittedCleanupRef.current) {
-          const limitSecNow = examPayload
-            ? Math.max(0, examPayload.assignment.time_limit_minutes * 60)
-            : 0;
-          latestDraftRef.current = {
-            ...latestDraftRef.current,
-            elapsedTotal: nextTotal,
-            remainingSeconds: Math.max(0, limitSecNow - nextTotal),
-            updatedAt: Date.now(),
-          };
-          if (nextTotal % 2 === 0) {
-            void examDraftStore.saveExamDraft(latestDraftRef.current);
-          }
-        }
-        return nextTotal;
-      });
+      setElapsedTotal((t) => t + 1);
       const unit = activeUnitRef.current;
       const q = activeQuestionRef.current;
       if (unit && unit.kind === 'group' && unit.questions.length > 0) {
@@ -810,6 +811,13 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
     }, 1000);
     return () => window.clearInterval(interval);
   }, [phase, isClockPaused, examPayload]);
+
+  useEffect(() => {
+    if (phase === 'taking' && !isClockPaused && elapsedTotal > 0 && elapsedTotal % 2 === 0 &&
+        latestDraftRef.current && !submittedCleanupRef.current) {
+      void examDraftStore.saveExamDraft(latestDraftRef.current);
+    }
+  }, [elapsedTotal, phase, isClockPaused]);
 
   // Tab switch detection + immediate IndexedDB flush when page goes hidden / closes
   useEffect(() => {
@@ -1252,6 +1260,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
           tabSwitchCount,
           timeLogByPart,
         };
+        debouncedSaverRef.current.cancel();
         const pendingDraft = await examDraftStore.markExamDraftPendingSync({
           draft: snapshotToLock,
           errorMessage: msg,
@@ -2250,7 +2259,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
             })()}
 
             <div className="flex flex-wrap justify-center gap-3 pt-2">
-              {onGoToVocabPortal && examPayload?.student.id ? (
+              {dueVocabCount > 0 && onGoToVocabPortal && examPayload?.student.id ? (
                 <button
                   type="button"
                   onClick={() => onGoToVocabPortal(examPayload.student.id)}
@@ -2297,6 +2306,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
           </div>
           </div>
 
+          <ExamDebrief key={submitResult.submission_id} result={submitResult} studentId={examPayload?.student.id} pin={pin} />
           {submitResult.show_result_immediately ? (
             <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -3100,7 +3110,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
 
             <button
               type="button"
-              disabled={submitting}
+              disabled={isClockPaused}
               onClick={() => setConfirmSubmitOpen(true)}
               className="min-h-[44px] inline-flex items-center gap-1.5 px-4 py-2 text-sm sm:text-base font-bold text-white bg-emerald-600 rounded-xl hover:bg-emerald-700 disabled:opacity-50"
             >
@@ -3129,6 +3139,15 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
         onRequestQuickAdd={openQuickVocabModal}
         className="flex-1 max-w-[1360px] w-full mx-auto px-4 sm:px-6 py-5 space-y-4"
       >
+        {memoryOnly && (
+          <div role="alert" className="rounded-2xl bg-rose-50 border border-rose-300 p-4 text-sm text-rose-950">
+            <b>Chưa thể lưu bài trên thiết bị.</b> Bài chỉ còn trong tab này. Đừng đóng hoặc tải lại trang trước khi nộp thành công.
+            <button type="button" onClick={handleDownloadEmergencyBackup}
+              className="block mt-3 rounded-xl bg-rose-700 px-4 py-3 font-bold text-white">
+              Tải bản sao bài làm ngay (.json)
+            </button>
+          </div>
+        )}
         {offlineSyncState.active ? (
           <div
             role="status"
@@ -3142,7 +3161,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                 </div>
                 <div className="space-y-1">
                   <div className="text-sm font-extrabold text-amber-950">
-                    Mất kết nối mạng — Bài làm của bạn đã được khóa an toàn trên máy và sẽ tự động nộp ngay khi có mạng
+                    {memoryOnly ? 'Chưa nộp được bài. Hãy giữ tab này mở và tải bản sao.' : 'Bài đang chờ gửi lại khi có mạng.'}
                   </div>
                   <p className="text-xs text-amber-900">
                     Mã phiên nộp chống trùng:{' '}
@@ -3181,7 +3200,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
           </div>
         ) : null}
 
-        {restoredBannerOpen ? (
+        {restoredBannerOpen && !offlineSyncState.active ? (
           <div
             role="status"
             data-testid="restored-draft-banner"
@@ -3252,6 +3271,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
           </div>
         ) : null}
 
+        <div inert={isClockPaused} className={isClockPaused ? 'opacity-60' : ''}>
         {/* Grouped Question Navigator */}
         {part5Layout === 'single' ? (
           <div className="flex flex-wrap items-center gap-2 pb-1">
@@ -3576,6 +3596,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
             </div>
           </div>
         )}
+        </div>
       </HighlightVocabContainer>
 
       <StudentAddSharedVocabModal

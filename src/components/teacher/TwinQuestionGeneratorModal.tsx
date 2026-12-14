@@ -39,6 +39,7 @@ export interface TwinQuestionGeneratorModalProps {
   open: boolean;
   onClose: () => void;
   student: StudentRecord;
+  deadline?: number;
   targetPart: ToeicPart;
   targetSkillTag?: string | null;
   sourceErrors: readonly ErrorBankRecord[];
@@ -57,6 +58,7 @@ export const TwinQuestionGeneratorModal: React.FC<
   open,
   onClose,
   student,
+  deadline,
   targetPart,
   targetSkillTag,
   sourceErrors,
@@ -69,6 +71,11 @@ export const TwinQuestionGeneratorModal: React.FC<
   const [promptCopied, setPromptCopied] = useState(false);
   const [showPromptPreview, setShowPromptPreview] = useState(false);
   const [pasteText, setPasteText] = useState('');
+  const [due, setDue] = useState(() => {
+    if (!deadline) return '';
+    const date = new Date(deadline > Date.now() ? deadline : Date.now() + 86400000);
+    return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  });
   const [customTitle, setCustomTitle] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [aiGenerating, setAiGenerating] = useState(false);
@@ -193,6 +200,10 @@ export const TwinQuestionGeneratorModal: React.FC<
     if (parsedResult.valid.length === 0 || parsedResult.errors.length > 0) {
       return;
     }
+    if (due && !(Date.parse(due) > Date.now())) {
+      onNotify('Chọn hạn nộp trong tương lai.', 'error');
+      return;
+    }
     setSubmitting(true);
     try {
       const payload = buildTwinVerificationAssignmentPayload({
@@ -202,6 +213,7 @@ export const TwinQuestionGeneratorModal: React.FC<
         track: track ?? sourceErrors.find((e) => e.track)?.track ?? null,
         questions: parsedResult.valid,
         customTitle,
+        dueAt: due ? new Date(due).toISOString() : null,
       });
       const created = await onCreateAssignment(
         payload.assignment,
@@ -451,6 +463,11 @@ export const TwinQuestionGeneratorModal: React.FC<
                 />
               </div>
 
+              <label className="block text-xs font-bold text-slate-700">
+                Hạn nộp câu mới (giờ địa phương, có thể bỏ trống)
+                <input type="datetime-local" value={due} onChange={e => setDue(e.target.value)}
+                  className="block mt-1 rounded-xl border p-2 text-sm"/>
+              </label>
               <textarea
                 rows={6}
                 value={pasteText}

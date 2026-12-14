@@ -1,3 +1,4 @@
+import { LessonCoachPanel } from './LessonCoachPanel';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
@@ -426,6 +427,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
   const [liveAgendaPreset, setLiveAgendaPreset] =
     useState<LessonAgendaPresetId>('standard_30m');
   const [twinTarget, setTwinTarget] = useState<{
+    deadline?: number;
     part: ToeicPart;
     skillTag: string | null;
     items: ErrorBankRecord[];
@@ -2472,6 +2474,13 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
         />
       ) : viewMode === 'individual' && activeStudent ? (
         <>
+          <LessonCoachPanel studentId={activeStudent.id} attempts={studentTagAttempts}
+            submissions={submissions} submissionAnswers={submissionAnswers} questions={questions}
+            assignments={assignments} errorBank={activeStudentErrors} preset={liveAgendaPreset}
+            interventionsMap={interventionsMap} taughtMap={taughtMap}
+            onPrepare={onCreateAssignment ? row => setTwinTarget({
+              items: [row.source], part: row.source.part, skillTag: row.tag, deadline: row.deadline,
+            }) : undefined} />
           {/* Personal Diagnostic Summary Banner + 1-Click Personal Drill */}
           <div className="rounded-2xl border border-[var(--ux-line)] bg-gradient-to-br from-white via-[#FAF9F7] to-[#F3F1FC] p-4 sm:p-5 space-y-4 shadow-2xs">
             <div className="flex flex-wrap items-start justify-between gap-3">
@@ -4372,6 +4381,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
       {diagnosticReportOpen ? (
         <Suspense fallback={<ModalLoadingSkeleton label="Đang mở Báo cáo Chẩn đoán 5 Lớp..." />}>
           <StudentDiagnosticReportModal
+            studentTagAttempts={studentTagAttempts}
             open={diagnosticReportOpen}
             onClose={() => setDiagnosticReportOpen(false)}
             student={activeStudent}
@@ -4530,6 +4540,7 @@ export const TeacherErrorBankTab: React.FC<TeacherErrorBankTabProps> = ({
             open={Boolean(twinTarget)}
             onClose={() => setTwinTarget(null)}
             student={activeStudent}
+            deadline={twinTarget.deadline}
             targetPart={twinTarget.part}
             targetSkillTag={twinTarget.skillTag}
             sourceErrors={twinTarget.items}

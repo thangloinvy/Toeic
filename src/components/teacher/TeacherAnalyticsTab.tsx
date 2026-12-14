@@ -1321,6 +1321,7 @@ export const TeacherAnalyticsTab: React.FC<TeacherAnalyticsTabProps> = ({
       {diagnosticReportOpen ? (
         <Suspense fallback={<ModalLoadingSkeleton label="Đang mở Báo cáo Chẩn đoán 5 Lớp..." />}>
           <StudentDiagnosticReportModal
+            studentTagAttempts={workspace.studentTagAttempts}
             open={diagnosticReportOpen}
             onClose={() => setDiagnosticReportOpen(false)}
             student={student}

@@ -31,7 +31,7 @@ import {
   formatSecondsToMmSs,
   isBlockedSpeakingUrl,
 } from '../../utils/speakingMediaResolver';
-import { TimestampedAudioReviewer } from './TimestampedAudioReviewer';
+import { SpeakingPractice } from './SpeakingPractice';
 import { LucianQuestionFeedbackButton, LucianSentenceFocus } from '../ui/lucian';
 import {
   fluency432Machine,
@@ -714,15 +714,8 @@ export const StudentSpeakingPortal: React.FC<StudentSpeakingPortalProps> = ({
             </div>
 
             {currentAttempt ? (
-              <TimestampedAudioReviewer
-                recordingUrl={currentAttempt.recording_url}
-                sourceType={currentAttempt.source_type}
-                externalScorePct={currentAttempt.external_score_pct}
-                resultScreenshotUrl={currentAttempt.result_screenshot_url}
-                attemptNumber={currentAttempt.attempt_number}
-                timestampNotes={sub.timestamp_notes ?? []}
-                viewerRole="student"
-              />
+              <SpeakingPractice selected={currentAttempt} submission={sub}
+                phrase={activeTask.target_vocab_phrases[0] ?? activeTask.reference_script?.split(/[.!?]/)[0]} />
             ) : null}
 
             {/* Rubric Scores Display */}

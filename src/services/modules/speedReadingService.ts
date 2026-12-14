@@ -1,3 +1,4 @@
+import { readAllPages } from '../pagedQuery';
 import {
   DEFAULT_ENABLED_MODES,
   DEFAULT_PACER_CONFIG,
@@ -50,11 +51,11 @@ export const speedReadingService = {
     }
     const sb = getSupabaseClient()!;
     const authTeacherId = await resolveAuthenticatedTeacherId(sb, teacherId);
-    const { data, error } = await sb
+    const { data, error } = await readAllPages(sb
       .from('speed_reading_tasks')
-      .select('*')
+      .select('*', { count: 'exact' })
       .eq('teacher_id', authTeacherId)
-      .order('created_at', { ascending: false });
+      .order('created_at', { ascending: false }).order('id'));
 
     if (error) {
       if (/relation .* does not exist|schema cache/i.test(error.message)) {
@@ -153,14 +154,14 @@ export const speedReadingService = {
     await resolveAuthenticatedTeacherId(sb);
     let query = sb
       .from('speed_reading_attempts')
-      .select('*, speed_reading_tasks(title)')
+      .select('*, speed_reading_tasks(title)', { count: 'exact' })
       .order('created_at', { ascending: true });
 
     if (studentId) {
       query = query.eq('student_id', studentId);
     }
 
-    const { data, error } = await query;
+    const { data, error } = await readAllPages(query.order('id'));
     if (error) {
       if (/relation .* does not exist|schema cache/i.test(error.message)) {
         return [];

@@ -1,3 +1,4 @@
+import { retests, retentionSummary, sevenDayWindow } from './coaching';
 import { getTagLabel, isKnownErrorTagId, normalizeLegacyTag } from '../constants/errorTaxonomy';
 import type {
   ErrorTagId,
@@ -135,8 +136,8 @@ export function buildWeeklyShareCard(
   const nowIso = options?.nowIso ?? new Date().toISOString();
   const parsedNow = parseMs(nowIso);
   const nowMs = parsedNow ?? Date.now();
-  const currentWeekStartMs = nowMs - 7 * DAY_MS;
-  const priorWeekStartMs = nowMs - 14 * DAY_MS;
+  const currentWeekStartMs = sevenDayWindow(nowMs);
+  const priorWeekStartMs = currentWeekStartMs - 7 * DAY_MS;
 
   const isInCurrentWeek = (iso?: string | null): boolean => {
     const ms = parseMs(iso);
@@ -200,19 +201,19 @@ export function buildWeeklyShareCard(
     (er) =>
       belongsToStudent(er.student_id) &&
       er.workflow_status === 'completed' &&
-      isInCurrentWeek(er.completed_at ?? er.updated_at ?? er.created_at)
+      isInCurrentWeek(er.completed_at)
   );
   const curListeningRedos = (contextData.listeningRedos ?? []).filter(
     (lr) =>
       belongsToStudent(lr.task?.student_id) &&
       (lr.task?.workflow_status === 'completed' ||
         Boolean(lr.submission?.submitted_at)) &&
-      isInCurrentWeek(lr.submission?.submitted_at ?? lr.task?.created_at)
+      isInCurrentWeek(lr.submission?.submitted_at)
   );
   const curReadingSubs = (contextData.readingSubmissions ?? []).filter(
     (rs) =>
       belongsToStudent(rs.student_id) &&
-      isInCurrentWeek(rs.submitted_at ?? rs.updated_at)
+      isInCurrentWeek(rs.submitted_at)
   );
 
   // 3. Từ vựng SRS trong tuần & tổng đang giữ đúng lịch
@@ -236,25 +237,15 @@ export function buildWeeklyShareCard(
   const allErrors = (contextData.errorBank ?? []).filter((eb) =>
     belongsToStudent(eb.student_id)
   );
-  const curMasteredErrors = allErrors.filter(
-    (eb) =>
-      eb.status === 'mastered' &&
-      (isInCurrentWeek(eb.mastered_at) || isInCurrentWeek(eb.updated_at))
-  );
-  const curResolvedErrors = allErrors.filter(
-    (eb) =>
-      eb.status === 'resolved' &&
-      (isInCurrentWeek(eb.resolved_at) || isInCurrentWeek(eb.updated_at))
-  );
-
-  const fallbackAllMastered = allErrors.filter((eb) => eb.status === 'mastered').length;
-  const fallbackAllResolved = allErrors.filter((eb) => eb.status === 'resolved').length;
-
-  const masteredCount =
-    curMasteredErrors.length > 0 ? curMasteredErrors.length : fallbackAllMastered;
-  const resolvedCount =
-    curResolvedErrors.length > 0 ? curResolvedErrors.length : fallbackAllResolved;
-  const resolvedAndMasteredCount = masteredCount + resolvedCount;
+  const masteredCount = allErrors.filter(eb => isInCurrentWeek(eb.mastered_at)).length;
+  const resolvedCount = allErrors.filter(eb => isInCurrentWeek(eb.resolved_at)).length;
+  const resolvedAndMasteredCount = allErrors.filter(eb =>
+    isInCurrentWeek(eb.mastered_at) || isInCurrentWeek(eb.resolved_at)).length;
+  // Include last week's corrections whose observation window closed this week.
+  const checks = retests(student.id, allErrors, contextData.studentTagAttempts ?? [], nowMs, priorWeekStartMs, questionById)
+    .filter(r => r.corrected >= currentWeekStartMs || r.deadline >= currentWeekStartMs &&
+      (!r.attempt || Date.parse(r.attempt.created_at) >= currentWeekStartMs));
+  const retention = retentionSummary(checks);
 
   // 5. Số ngày học thực tế trong 7 ngày qua
   const activeDayKeys = new Set<string>();
@@ -264,9 +255,9 @@ export function buildWeeklyShareCard(
     }
   };
   curSubs.forEach((s) => addActivityIso(s.submitted_at));
-  curErrorRedos.forEach((er) => addActivityIso(er.completed_at ?? er.updated_at ?? er.created_at));
+  curErrorRedos.forEach((er) => addActivityIso(er.completed_at));
   curListeningRedos.forEach((lr) => addActivityIso(lr.submission?.submitted_at));
-  curReadingSubs.forEach((rs) => addActivityIso(rs.submitted_at ?? rs.updated_at));
+  curReadingSubs.forEach((rs) => addActivityIso(rs.submitted_at));
   vocabReviewedThisWeek.forEach((vc) => addActivityIso(vc.last_reviewed_at));
   allErrors.forEach((eb) => {
     addActivityIso(eb.resolved_at);
@@ -347,20 +338,13 @@ export function buildWeeklyShareCard(
   // 8. Xây dựng các điểm sáng tiến bộ (tiếng Việt gần gũi, khích lệ, không thuật ngữ)
   const highlights: string[] = [];
 
+  if (retention.total && contextData.studentTagAttempts) {
+    highlights.push(retention.tested
+      ? `Kiểm tra lại ${retention.tested}/${retention.total} kỹ năng sau trung bình ${retention.meanDays} ngày. Đạt ${retention.passed}/${retention.tested} ở câu mới đầu tiên, không đoán và trong giới hạn thời gian hoặc số lượt nghe.`
+      : `Còn ${retention.pending} kỹ năng đã sửa chưa có kết quả kiểm tra bằng câu mới trong 7 ngày.`);
+  }
   if (resolvedAndMasteredCount > 0) {
-    if (masteredCount > 0 && resolvedCount > 0) {
-      highlights.push(
-        `Đã nắm vững hoàn toàn ${masteredCount} dạng kiến thức và xử lý gọn ${resolvedCount} câu hay nhầm trước đây.`
-      );
-    } else if (masteredCount > 0) {
-      highlights.push(
-        `Đã khóa chắc vĩnh viễn ${masteredCount} lỗ hổng kiến thức và làm đúng trên bài tập mới.`
-      );
-    } else {
-      highlights.push(
-        `Đã ôn lại và giải thích đúng quy tắc ${resolvedCount} câu từng sai trong tuần.`
-      );
-    }
+    highlights.push(`Trong tuần, đã sửa ${resolvedCount} câu và đạt mức làm chủ ở ${masteredCount} câu.`);
   }
 
   if (hasPriorWeekBaseline) {
@@ -425,14 +409,12 @@ export function buildWeeklyShareCard(
 
   if (highlights.length === 0) {
     highlights.push(
-      hasPriorWeekBaseline
-        ? 'Đang giữ kết nối lộ trình 1-kèm-1; tuần tới chỉ cần duy trì các phiên ngắn 15 phút mỗi ngày để tạo đà bứt phá.'
-        : 'Chào mừng tuần đầu đồng hành 1-kèm-1 — tài khoản đã sẵn sàng ghi nhận từng bước tiến bộ qua các phiên học ngắn 15 phút.'
+      'Chưa đủ dữ liệu để so sánh kết quả. Tuần tới, hãy thử một bài ngắn để theo dõi tiến bộ.'
     );
   }
 
   // 9. 1–2 Trọng tâm tuần tới bằng ngôn ngữ đời thường cho Học viên & Phụ huynh
-  const unmasteredErrors = allErrors.filter((eb) => eb.status !== 'mastered');
+  const unmasteredErrors = allErrors.filter((eb) => eb.status !== 'mastered' && eb.status !== 'resolved');
   const topicCounts = new Map<string, { label: string; weight: number }>();
 
   for (const eb of unmasteredErrors) {
@@ -449,6 +431,11 @@ export function buildWeeklyShareCard(
     .slice(0, 2)
     .map((item) => item.label);
 
+  const followup = checks.find(r => r.outcome === 'retry') ?? checks.find(r => !r.attempt);
+  if (followup && contextData.studentTagAttempts) {
+    nextWeekFocus.unshift('Kiểm tra lại bằng câu mới · ' + toParentFriendlyTagTopic(followup.tag, followup.source.part));
+    nextWeekFocus.splice(2);
+  }
   if (nextWeekFocus.length === 0) {
     nextWeekFocus.push(
       'Duy trì thói quen ôn từ vựng 15 phút/ngày và luyện thêm đề mới để mở rộng vốn câu thực chiến.'
@@ -475,6 +462,11 @@ export function buildWeeklyShareCard(
         ? 'Mỗi ngày tiến bộ một chút — chỉ cần 15 phút tập trung là đủ tạo khác biệt!'
         : 'Tuần mới bắt đầu thật nhẹ nhàng với 15 phút khởi động mỗi ngày cùng thầy/cô!';
 
+  const correctionSummary = 'Đã sửa ' + resolvedCount + ' câu · Làm chủ ' + masteredCount + ' câu trong tuần.';
+  const reportHighlights = [
+    ...(resolvedAndMasteredCount ? [] : [correctionSummary]),
+    ...highlights.slice(0, 3),
+  ];
   const summaryLines = [
     `📊 TỔNG KẾT TUẦN HỌC (${periodLabel})`,
     `👤 Học viên: ${student.name} · ${classLabel} (${targetLabel})`,
@@ -485,7 +477,7 @@ export function buildWeeklyShareCard(
     `• Độ đều đặn: ${activeDaysCount}/7 ngày có học${streakDays > 1 ? ` (chuỗi ${streakDays} ngày liên tiếp)` : ''}`,
     '',
     `✨ Điểm sáng tiến bộ:`,
-    ...highlights.slice(0, 3).map((h) => `• ${h}`),
+    ...reportHighlights.map((h) => `• ${h}`),
     '',
     `🎯 Trọng tâm tuần tới (1–2 mục):`,
     ...nextWeekFocus.slice(0, 2).map((f) => `• ${f}`),
@@ -524,7 +516,7 @@ export function buildWeeklyShareCard(
       priorPart5AvgSeconds: prevStats.part5AvgSeconds,
       part5SpeedGainSeconds,
     },
-    highlights: highlights.slice(0, 3),
+    highlights: reportHighlights,
     nextWeekFocus: nextWeekFocus.slice(0, 2),
     encouragementQuote,
     summaryMessageText: summaryLines.join('\n'),

@@ -1,3 +1,4 @@
+import { readAllPages } from '../pagedQuery';
 import type {
   CreateListeningRedoInput,
   ListeningRedoItemProgress,
@@ -215,15 +216,15 @@ export const listeningRedoService = {
     const sb = getSupabaseClient()!;
     let taskQuery = sb
       .from('listening_redo_tasks')
-      .select('*')
+      .select('*', { count: 'exact' })
       .order('created_at', { ascending: false })
-      .limit(200);
+      .order('id');
 
     if (teacherId && UUID_RE.test(teacherId)) {
       taskQuery = taskQuery.eq('teacher_id', teacherId);
     }
 
-    const { data: tasksData, error: taskErr } = await taskQuery;
+    const { data: tasksData, error: taskErr } = await readAllPages(taskQuery);
     if (taskErr) {
       throw new Error(
         taskErr.message || 'Không thể tải danh sách Yêu cầu Làm lại Listening.'
@@ -233,11 +234,13 @@ export const listeningRedoService = {
     const tasks = (tasksData ?? []) as ListeningRedoTaskRecord[];
     if (tasks.length === 0) return [];
 
-    const taskIds = tasks.map((t) => t.id);
-    const { data: subsData } = await sb
-      .from('listening_redo_submissions')
-      .select('*')
-      .in('redo_task_id', taskIds);
+    const subsData: ListeningRedoSubmissionRecord[] = [];
+    for (let i = 0; i < tasks.length; i += 100) {
+      const result = await readAllPages(sb.from('listening_redo_submissions').select('*', { count: 'exact' })
+        .in('redo_task_id', tasks.slice(i, i + 100).map(task => task.id)).order('id'));
+      if (result.error) throw new Error(result.error.message);
+      subsData.push(...result.data as ListeningRedoSubmissionRecord[]);
+    }
 
     const subByTaskId = new Map<string, ListeningRedoSubmissionRecord>();
     for (const s of (subsData ?? []) as ListeningRedoSubmissionRecord[]) {

@@ -44,7 +44,7 @@ export const CompactJourneyBar: React.FC<CompactJourneyBarProps> = ({
 
   const progressBarPct = Math.min(
     100,
-    Math.max(4, progressResult ? Math.round(progressResult.totalPercent) : taskPct)
+    Math.max(0, progressResult ? Math.round(progressResult.totalPercent) : taskPct)
   );
 
   return (

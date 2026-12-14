@@ -1,3 +1,4 @@
+import { readAllPages } from '../pagedQuery';
 import {
   DEFAULT_WRITING_ERROR_TAGS,
   StudentWritingHubPayload,
@@ -115,25 +116,25 @@ export const writingService = {
     );
 
     const [tasksRes, subsRes, tagsRes, bankRes] = await Promise.all([
-      sb
+      readAllPages(sb
         .from('writing_tasks')
-        .select('*')
+        .select('*', { count: 'exact' })
         .eq('teacher_id', authTeacherId)
-        .order('created_at', { ascending: false }),
-      sb
+        .order('created_at', { ascending: false }).order('id')),
+      readAllPages(sb
         .from('writing_submissions')
-        .select('*')
-        .order('updated_at', { ascending: false }),
-      sb
+        .select('*', { count: 'exact' })
+        .order('updated_at', { ascending: false }).order('id')),
+      readAllPages(sb
         .from('writing_error_tags')
-        .select('*')
+        .select('*', { count: 'exact' })
         .eq('teacher_id', authTeacherId)
-        .order('sort_order', { ascending: true }),
-      sb
+        .order('sort_order', { ascending: true }).order('id')),
+      readAllPages(sb
         .from('writing_comment_bank')
-        .select('*')
+        .select('*', { count: 'exact' })
         .eq('teacher_id', authTeacherId)
-        .order('usage_count', { ascending: false }),
+        .order('usage_count', { ascending: false }).order('id')),
     ]);
 
     if (tasksRes.error && /relation .* does not exist|schema cache/i.test(tasksRes.error.message)) {

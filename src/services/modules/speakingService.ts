@@ -1,3 +1,4 @@
+import { readAllPages } from '../pagedQuery';
 import {
   SpeakingAttemptRecord,
   SpeakingPromptsPayload,
@@ -121,11 +122,11 @@ export const speakingService = {
 
     const sb = getSupabaseClient()!;
     const authTeacherId = await resolveAuthenticatedTeacherId(sb, teacherId);
-    const { data: taskData, error: taskErr } = await sb
+    const { data: taskData, error: taskErr } = await readAllPages(sb
       .from('speaking_tasks')
-      .select('*')
+      .select('*', { count: 'exact' })
       .eq('teacher_id', authTeacherId)
-      .order('created_at', { ascending: false });
+      .order('created_at', { ascending: false }).order('id'));
 
     if (taskErr) {
       const msg = taskErr.message || '';
@@ -142,19 +143,19 @@ export const speakingService = {
     const tasks = (taskData ?? []) as SpeakingTaskRecord[];
     const taskIds = tasks.map((t) => t.id);
     let submissions: SpeakingSubmissionRecord[] = [];
-    if (taskIds.length > 0) {
-      const { data: subData, error: subErr } = await sb
+    for (let offset = 0; offset < taskIds.length; offset += 100) {
+      const { data: subData, error: subErr } = await readAllPages(sb
         .from('speaking_submissions')
-        .select('*')
-        .in('task_id', taskIds)
-        .order('updated_at', { ascending: false });
+        .select('*', { count: 'exact' })
+        .in('task_id', taskIds.slice(offset, offset + 100))
+        .order('updated_at', { ascending: false }).order('id'));
       if (subErr) {
         throw new Error(
           formatPermissionError(subErr.message, 'Không tải được bài nộp Speaking.')
         );
       }
       if (Array.isArray(subData)) {
-        submissions = subData as SpeakingSubmissionRecord[];
+        submissions.push(...subData as SpeakingSubmissionRecord[]);
       }
     }
 

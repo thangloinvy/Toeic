@@ -1,3 +1,4 @@
+import { readAllPages, WorkspaceCache } from '../pagedQuery';
 import { normalizeErrorTagList, normalizeLegacyTag } from '../../constants/errorTaxonomy';
 import {
   AssignmentFolderRecord,
@@ -128,7 +129,38 @@ export const studentAuthDomain = {
   // --------------------------------------------------------------------------
   // TEACHER WORKSPACE FETCH
   // --------------------------------------------------------------------------
-  async fetchWorkspace(): Promise<WorkspaceSnapshot> {
+  async fetchGradingDetails(kind: 'exam' | 'reading', id: string) {
+    if (!useLiveSupabase()) {
+      const { loadDemoSnapshot } = await loadDemoStore();
+      const snapshot = loadDemoSnapshot();
+      return {
+        answers: snapshot.submissionAnswers.filter(row => row.submission_id === id),
+        activities: (snapshot.readingActivities ?? []).filter(row => row.section_id === id),
+        section: snapshot.readingSections?.find(row => row.id === id),
+      };
+    }
+    const sb = getSupabaseClient()!;
+    if (kind === 'exam') {
+      const result = await readAllPages(sb.from('submission_answers').select('*', { count: 'exact' })
+        .eq('submission_id', id).order('id'));
+      if (result.error) throw new Error(result.error.message);
+      return { answers: result.data as WorkspaceSnapshot['submissionAnswers'], activities: [], section: null };
+    }
+    const [activities, section] = await Promise.all([
+      readAllPages(sb.from('reading_activities').select('*', { count: 'exact' })
+        .eq('section_id', id).order('sort_order').order('id')),
+      sb.from('reading_sections').select('*').eq('id', id).maybeSingle(),
+    ]);
+    if (activities.error) throw new Error(activities.error.message);
+    if (section.error) throw new Error(section.error.message);
+    return {
+      answers: [],
+      activities: activities.data as ReadingActivityRecord[],
+      section: section.data as ReadingSectionRecord | null,
+    };
+  },
+
+  async fetchWorkspace(cache = new WorkspaceCache(), inboxOnly = false): Promise<WorkspaceSnapshot> {
     const normalizeQuestionRow = (q: QuestionRecord): QuestionRecord => {
       const script =
         typeof q.audio_script === 'string'
@@ -174,25 +206,48 @@ export const studentAuthDomain = {
       rSubsRes,
       classData,
     ] = await Promise.all([
-      sb.from('students').select('*').order('created_at', { ascending: true }),
-      sb.from('score_checkpoints').select('*').order('recorded_at', { ascending: true }),
-      sb.from('student_score_checkpoints').select('*').order('recorded_at', { ascending: false }),
-      sb.from('assignment_folders').select('*').order('sort_order', { ascending: true }),
-      sb.from('assignments').select('*').order('created_at', { ascending: false }),
-      sb.from('questions').select('*').order('order_index', { ascending: true }),
-      sb.from('submissions').select('*').order('submitted_at', { ascending: false }),
-      sb.from('submission_answers').select('*'),
-      sb.from('error_bank').select('*').order('created_at', { ascending: false }),
-      sb.from('student_tag_attempts').select('*').order('attempted_at', { ascending: false }),
-      sb.from('student_tag_mastery').select('*').order('updated_at', { ascending: false }),
-      sb.from('vocab_cards').select('*').order('created_at', { ascending: false }),
-      sb.from('vocab_library').select('*').order('updated_at', { ascending: false }),
-      sb.from('vocab_game_sessions').select('*').order('played_at', { ascending: false }).limit(100),
-      sb.from('reading_books').select('*').order('created_at', { ascending: false }),
-      sb.from('reading_sections').select('*').order('sort_order', { ascending: true }),
-      sb.from('reading_activities').select('*').order('sort_order', { ascending: true }),
-      sb.from('reading_submissions').select('*').order('updated_at', { ascending: false }),
-      classTrackService.fetchClassesAndMembers(),
+      cache.read('students', () => readAllPages(sb.from('students').select('*', { count: 'exact' }).order('created_at', { ascending: true }).order('id'))),
+      cache.read('score_checkpoints', () => readAllPages(sb.from('score_checkpoints').select('*', { count: 'exact' }).order('recorded_at', { ascending: true }).order('id'))),
+      cache.read('student_score_checkpoints', () => inboxOnly
+        ? Promise.resolve({ data: [], error: null, count: 0 })
+        : readAllPages(sb.from('student_score_checkpoints').select('*', { count: 'exact' }).order('recorded_at', { ascending: false }).order('id'))),
+      cache.read('assignment_folders', () => inboxOnly
+        ? Promise.resolve({ data: [], error: null, count: 0 })
+        : readAllPages(sb.from('assignment_folders').select('*', { count: 'exact' }).order('sort_order', { ascending: true }).order('id'))),
+      cache.read('assignments', () => readAllPages(sb.from('assignments').select('*', { count: 'exact' }).order('created_at', { ascending: false }).order('id'))),
+      cache.read('questions', () => readAllPages(sb.from('questions').select('*', { count: 'exact' }).order('order_index', { ascending: true }).order('id'))),
+      cache.read('submissions', () => readAllPages(sb.from('submissions').select('*', { count: 'exact' }).order('submitted_at', { ascending: false }).order('id'))),
+      cache.read('submission_answers', () => inboxOnly
+        // The inbox checks open responses and suspicious Part 2 answer keys.
+        // Other answers and their timing data are fetched when the report opens.
+        ? readAllPages(sb.from('submission_answers')
+            .select('id,submission_id,question_id,text_answer,selected_option,questions!inner(id)', { count: 'exact' })
+            .or('part.eq.2,question_format.eq.short_answer', { referencedTable: 'questions' })
+            .order('id'))
+        : readAllPages(sb.from('submission_answers').select('*', { count: 'exact' }).order('id'))),
+      cache.read('error_bank', () => readAllPages(sb.from('error_bank').select('*', { count: 'exact' }).order('created_at', { ascending: false }).order('id'))),
+      cache.read('student_tag_attempts', () => inboxOnly
+        ? Promise.resolve({ data: [], error: null, count: 0 })
+        : readAllPages(sb.from('student_tag_attempts').select('*', { count: 'exact' }).order('attempted_at', { ascending: false }).order('id'))),
+      cache.read('student_tag_mastery', () => inboxOnly
+        ? Promise.resolve({ data: [], error: null, count: 0 })
+        : readAllPages(sb.from('student_tag_mastery').select('*', { count: 'exact' }).order('updated_at', { ascending: false }).order('id'))),
+      cache.read('vocab_cards', () => readAllPages(sb.from('vocab_cards').select('*', { count: 'exact' }).order('created_at', { ascending: false }).order('id'))),
+      cache.read('vocab_library', () => readAllPages(sb.from('vocab_library').select('*', { count: 'exact' }).order('updated_at', { ascending: false }).order('id'))),
+      cache.read('vocab_game_sessions', async () => inboxOnly ? { data: [], error: null } :
+        await sb.from('vocab_game_sessions').select('*').order('played_at', { ascending: false }).limit(100)),
+      cache.read('reading_books', () => readAllPages(sb.from('reading_books').select('*', { count: 'exact' }).order('created_at', { ascending: false }).order('id'))),
+      cache.read('reading_sections', () => inboxOnly
+        ? readAllPages(sb.from('reading_sections')
+            .select('id,book_id,category,title,sort_order,is_unlocked,word_count', { count: 'exact' })
+            .order('sort_order').order('id'))
+        : readAllPages(sb.from('reading_sections').select('*', { count: 'exact' }).order('sort_order').order('id'))),
+      cache.read('reading_activities', () => inboxOnly
+        ? readAllPages(sb.from('reading_activities').select('id,section_id,sort_order,title,activity_type,grading_mode', { count: 'exact' })
+            .order('sort_order').order('id'))
+        : readAllPages(sb.from('reading_activities').select('*', { count: 'exact' }).order('sort_order', { ascending: true }).order('id'))),
+      cache.read('reading_submissions', () => readAllPages(sb.from('reading_submissions').select('*', { count: 'exact' }).order('updated_at', { ascending: false }).order('id'))),
+      cache.read('classes', () => classTrackService.fetchClassesAndMembers()),
     ]);
 
     const firstErr =
@@ -202,6 +257,8 @@ export const studentAuthDomain = {
       questionsRes.error ||
       submissionsRes.error ||
       answersRes.error ||
+      rBooksRes.error || rSectionsRes.error || rActivitiesRes.error || rSubsRes.error ||
+      tagAttemptsRes.error || tagMasteryRes.error ||
       errorBankRes.error ||
       vocabRes.error;
 

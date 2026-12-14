@@ -1,22 +1,19 @@
+import type { QueueSpeakingSub, QueueSpeakingTask, QueueWritingSub, QueueWritingTask } from '../services/modules/teacherQueue';
+import { recordFailure } from '../utils/diagnostics';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   ErrorRedoTaskRecord,
   ListeningRedoWithSubmission,
   QuestionIssueReportRecord,
-  SpeakingSubmissionRecord,
-  SpeakingTaskRecord,
   SpeedReadingAttemptRecord,
   SpeedReadingTaskRecord,
   StructureClinicRecord,
   StructureClinicSubmissionRecord,
   StudentFeedbackNotificationRecord,
   WorkspaceSnapshot,
-  WritingSubmissionRecord,
-  WritingTaskRecord,
 } from '../types';
 import { speedReadingService } from '../services/modules/speedReadingService';
-import { writingService } from '../services/modules/writingService';
-import { speakingService } from '../services/modules/speakingService';
+import { fetchSpeakingQueue, fetchWritingQueue } from '../services/modules/teacherQueue';
 import { structureClinicService } from '../services/modules/structureClinicService';
 import { listeningRedoService } from '../services/modules/listeningRedoService';
 import { errorRedoService } from '../services/modules/errorRedoService';
@@ -37,10 +34,10 @@ import {
 import { auditPendingGradingSummary } from '../utils/pendingGradingAuditor';
 
 export interface TeacherInboxModuleData {
-  writingTasks: WritingTaskRecord[];
-  writingSubs: WritingSubmissionRecord[];
-  speakingTasks: SpeakingTaskRecord[];
-  speakingSubs: SpeakingSubmissionRecord[];
+  writingTasks: QueueWritingTask[];
+  writingSubs: QueueWritingSub[];
+  speakingTasks: QueueSpeakingTask[];
+  speakingSubs: QueueSpeakingSub[];
   speedTasks: SpeedReadingTaskRecord[];
   speedAttempts: SpeedReadingAttemptRecord[];
   clinics: StructureClinicRecord[];
@@ -78,7 +75,7 @@ const TABLE_SKILL_LABELS: Record<string, string> = {
 export function useTeacherInboxData(params: {
   teacherId: string;
   workspace: WorkspaceSnapshot | null;
-  onReloadWorkspace: () => Promise<void>;
+  onReloadWorkspace: (tables?: readonly string[]) => Promise<void>;
   onNotify: (msg: string, type?: 'success' | 'info' | 'error') => void;
 }) {
   const { teacherId, workspace, onReloadWorkspace, onNotify } = params;
@@ -113,72 +110,72 @@ export function useTeacherInboxData(params: {
     };
   }, [syncLocalMap]);
 
-  const refreshModuleData = useCallback(async () => {
+  const [failedModules, setFailedModules] = useState<string[]>([]);
+  const requests = useRef(new Map<string, symbol>());
+  const refreshModuleData = useCallback(async (tables?: readonly string[]) => {
+    const loaders: Record<string, () => Promise<Partial<TeacherInboxModuleData> & {
+      reports?: QuestionIssueReportRecord[];
+    }>> = {
+      writing_submissions: async () => {
+        const { tasks, submissions } = await fetchWritingQueue(teacherId);
+        return { writingTasks: tasks, writingSubs: submissions };
+      },
+      speaking_submissions: async () => {
+        const { tasks, submissions } = await fetchSpeakingQueue(teacherId);
+        return { speakingTasks: tasks, speakingSubs: submissions };
+      },
+      speed_reading_tasks: async () => ({ speedTasks: await speedReadingService.fetchTeacherTasks(teacherId) }),
+      speed_reading_attempts: async () => ({ speedAttempts: await speedReadingService.fetchTeacherAttempts() }),
+      structure_clinic_submissions: async () => {
+        const { clinics, submissions } = await structureClinicService.fetchTeacherClinicsWorkspace(teacherId);
+        return { clinics, clinicSubs: submissions };
+      },
+      listening_redo_submissions: async () => ({ listeningRedos: await listeningRedoService.fetchTeacherTasks(teacherId) }),
+      error_redo_tasks: async () => ({ errorRedos: await errorRedoService.fetchTeacherTasks(teacherId) }),
+      issues: async () => ({ reports: await issueReportService.listTeacherReports({ statusFilter: 'open' }) }),
+      receipts: async () => ({ feedbackReceipts: await feedbackReceiptService.fetchTeacherFeedbackReceipts() }),
+    };
     setLoadingModules(true);
-    try {
-      const [wRes, spkRes, srTasks, srAtt, clinicRes, lrList, erList, openIssues, receiptsList] =
-        await Promise.all([
-          writingService.fetchTeacherWritingWorkspace(teacherId).catch(() => ({
-            tasks: [],
-            submissions: [],
-            errorTags: [],
-            commentBank: [],
-          })),
-          speakingService.fetchTeacherSpeakingWorkspace(teacherId).catch(() => ({
-            tasks: [],
-            submissions: [],
-          })),
-          speedReadingService.fetchTeacherTasks(teacherId).catch(() => []),
-          speedReadingService.fetchTeacherAttempts().catch(() => []),
-          structureClinicService
-            .fetchTeacherClinicsWorkspace(teacherId)
-            .catch(() => ({
-              clinics: [],
-              submissions: [],
-            })),
-          listeningRedoService.fetchTeacherTasks(teacherId).catch(() => []),
-          errorRedoService.fetchTeacherTasks(teacherId).catch(() => []),
-          issueReportService
-            .listTeacherReports({ statusFilter: 'open' })
-            .catch(() => []),
-          feedbackReceiptService.fetchTeacherFeedbackReceipts().catch(() => []),
-        ]);
-      setModuleData({
-        writingTasks: wRes.tasks,
-        writingSubs: wRes.submissions,
-        speakingTasks: spkRes.tasks,
-        speakingSubs: spkRes.submissions,
-        speedTasks: srTasks,
-        speedAttempts: srAtt,
-        clinics: clinicRes.clinics,
-        clinicSubs: clinicRes.submissions,
-        listeningRedos: lrList,
-        errorRedos: erList,
-        feedbackReceipts: receiptsList,
-      });
-      setOpenIssueReports(openIssues);
-      syncLocalMap();
-    } finally {
-      setLoadingModules(false);
-    }
+    await Promise.all((tables ?? Object.keys(loaders)).map(async table => {
+      if (!loaders[table]) return;
+      const token = Symbol();
+      requests.current.set(table, token);
+      try {
+        const { reports, ...patch } = await loaders[table]();
+        if (requests.current.get(table) !== token) return;
+        if (reports) setOpenIssueReports(reports);
+        else setModuleData(prev => ({ ...prev, ...patch }));
+        setFailedModules(prev => prev.includes(table) ? prev.filter(t => t !== table) : prev);
+      } catch (error) {
+        if (requests.current.get(table) === token) {
+          recordFailure('inbox', error);
+          setFailedModules(prev => prev.includes(table) ? prev : [...prev, table]);
+        }
+      } finally {
+        if (requests.current.get(table) === token) requests.current.delete(table);
+      }
+    }));
+    syncLocalMap();
+    setLoadingModules(requests.current.size > 0);
   }, [teacherId, syncLocalMap]);
 
-  // Initial load + whenever core workspace submission counts shift
   useEffect(() => {
-    if (!workspace) return;
     void refreshModuleData();
-  }, [
-    Boolean(workspace),
-    workspace?.submissions.length,
-    workspace?.readingSubmissions?.length,
-    refreshModuleData,
-  ]);
+    return () => requests.current.clear();
+  }, [refreshModuleData]);
 
-  // Realtime across all 7 submission tables + window focus sync
   useEffect(() => {
     const unsub = inboxReviewService.subscribeToAllTeacherSubmissions((ev) => {
-      void onReloadWorkspace();
-      void refreshModuleData();
+      if (ev.table === 'demo' || !(ev.table in TABLE_SKILL_LABELS)) {
+        void onReloadWorkspace();
+        void refreshModuleData();
+      } else if (ev.table === 'submissions') {
+        void onReloadWorkspace(['submissions', 'submission_answers', 'error_bank', 'student_tag_attempts', 'student_tag_mastery']);
+      } else if (ev.table === 'reading_submissions') {
+        void onReloadWorkspace(['reading_submissions']);
+      } else {
+        void refreshModuleData([ev.table]);
+      }
 
       if (ev.eventType === 'INSERT' && ev.row) {
         const ws = workspaceRef.current;
@@ -236,17 +233,12 @@ export function useTeacherInboxData(params: {
     });
 
     const unsubReceipts = feedbackReceiptService.subscribeTeacherReceipts(() => {
-      void feedbackReceiptService
-        .fetchTeacherFeedbackReceipts()
-        .then((rows) => {
-          setModuleData((prev) => ({ ...prev, feedbackReceipts: rows }));
-        })
-        .catch(() => {});
+      void refreshModuleData(['receipts']);
     });
 
     const onFocus = () => {
       const now = Date.now();
-      if (now - lastFocusRefreshRef.current < 5000) return;
+      if (now - lastFocusRefreshRef.current < 30000) return;
       lastFocusRefreshRef.current = now;
       void onReloadWorkspace();
       void refreshModuleData();
@@ -345,7 +337,8 @@ export function useTeacherInboxData(params: {
           ),
         }));
       }
-      await onReloadWorkspace();
+      if (module === 'exam') await onReloadWorkspace(['submissions']);
+      if (module === 'reading') await onReloadWorkspace(['reading_submissions']);
     },
     [onReloadWorkspace, syncLocalMap]
   );
@@ -390,7 +383,10 @@ export function useTeacherInboxData(params: {
           ),
         }));
       }
-      await onReloadWorkspace();
+      const tables = [];
+      if (items.some(i => i.module === 'exam')) tables.push('submissions');
+      if (items.some(i => i.module === 'reading')) tables.push('reading_submissions');
+      if (tables.length) await onReloadWorkspace(tables);
     },
     [onReloadWorkspace, syncLocalMap]
   );
@@ -421,6 +417,10 @@ export function useTeacherInboxData(params: {
   return {
     moduleData,
     loadingModules,
+    failedModules: failedModules.map(key => ({
+      key,
+      label: TABLE_SKILL_LABELS[key] ?? (key === 'issues' ? 'Báo lỗi' : key === 'receipts' ? 'Phản hồi' : 'Bài đọc nhanh'),
+    })),
     allInboxItems,
     realNeedsActionItems,
     openIssueReports,

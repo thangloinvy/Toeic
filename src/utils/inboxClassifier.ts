@@ -1,3 +1,4 @@
+import type { QueueSpeakingSub, QueueSpeakingTask, QueueWritingSub, QueueWritingTask } from '../services/modules/teacherQueue';
 import type {
   ClassMemberRecord,
   ClassRecord,
@@ -6,16 +7,12 @@ import type {
   ReadingActivityRecord,
   ReadingSectionRecord,
   ReadingSubmissionRecord,
-  SpeakingSubmissionRecord,
-  SpeakingTaskRecord,
   SpeedReadingAttemptRecord,
   SpeedReadingTaskRecord,
   StructureClinicRecord,
   StructureClinicSubmissionRecord,
   TeacherTab,
   WorkspaceSnapshot,
-  WritingSubmissionRecord,
-  WritingTaskRecord,
 } from '../types';
 import { isManualReadingGradingMode, isTestStudentAccount } from '../types';
 import type { ReviewableInboxModule } from '../services/modules/inboxReviewService';
@@ -90,12 +87,12 @@ export interface UnifiedInboxItem {
 
 export interface BuildUnifiedInboxInput {
   workspace: WorkspaceSnapshot;
-  writingTasks: WritingTaskRecord[];
-  writingSubs: WritingSubmissionRecord[];
+  writingTasks: QueueWritingTask[];
+  writingSubs: QueueWritingSub[];
   clinics: StructureClinicRecord[];
   clinicSubs: StructureClinicSubmissionRecord[];
-  speakingTasks: SpeakingTaskRecord[];
-  speakingSubs: SpeakingSubmissionRecord[];
+  speakingTasks: QueueSpeakingTask[];
+  speakingSubs: QueueSpeakingSub[];
   speedTasks: SpeedReadingTaskRecord[];
   speedAttempts: SpeedReadingAttemptRecord[];
   listeningRedos: ListeningRedoWithSubmission[];
@@ -552,7 +549,7 @@ export function buildUnifiedInboxItems(
     if (!meta || !task) continue;
     const hasSubmittedText =
       Boolean(w.draft1_submitted_at || w.draft2_submitted_at) ||
-      Boolean(w.draft1_text?.trim());
+      Boolean(w.draft1_text?.trim() || w.draft1_word_count);
     if (w.workflow_status === 'not_started' && !hasSubmittedText) continue;
 
     let reviewState: InboxReviewState;
@@ -569,7 +566,7 @@ export function buildUnifiedInboxItems(
 
     const submittedAt =
       w.draft2_submitted_at || w.draft1_submitted_at || w.updated_at;
-    const risk = w.draft1_telemetry?.ai_risk_level;
+    const risk = w.risk ?? w.draft1_telemetry?.ai_risk_level;
 
     out.push({
       id: `writing-${w.id}`,
@@ -593,7 +590,7 @@ export function buildUnifiedInboxItems(
               w.draft2_word_count ?? w.draft1_word_count
             } từ`
           : `${w.draft2_word_count ?? w.draft1_word_count} từ`,
-      previewSnippet: truncateSnippet(w.draft2_text || w.draft1_text, 115),
+      previewSnippet: truncateSnippet(w.draft2_text || w.draft1_text || '', 115),
       warningLabel:
         risk === 'high'
           ? 'Cảnh báo AI Đỏ'
@@ -713,7 +710,7 @@ export function buildUnifiedInboxItems(
           ? `Band ${sp.rubric_scores.overall_band.toFixed(1)}`
           : typeof sp.rubric_scores?.shadowing_match_pct === 'number'
             ? `${sp.rubric_scores.shadowing_match_pct}% Shadowing`
-            : `${attemptCount} lượt thu âm`,
+            : sp.attempts ? `${attemptCount} lượt thu âm` : 'Đã nộp bản thu',
       previewSnippet: sp.teacher_overall_feedback
         ? `Nhận xét: ${truncateSnippet(sp.teacher_overall_feedback, 100)}`
         : null,

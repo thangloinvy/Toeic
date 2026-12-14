@@ -17,6 +17,7 @@ export default defineConfig({
     },
   },
   define: {
+    __BUILD_DATE__: JSON.stringify(new Date().toISOString()),
     __APP_VERSION__: JSON.stringify(pkg.version ?? '1.0.0'),
   },
   build: {

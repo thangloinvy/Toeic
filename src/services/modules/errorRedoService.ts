@@ -1,3 +1,4 @@
+import { readAllPages } from '../pagedQuery';
 import type {
   CreateErrorRedoTaskInput,
   ErrorRedoTaskRecord,
@@ -120,15 +121,14 @@ export const errorRedoService = {
     const sb = getSupabaseClient()!;
     let query = sb
       .from('error_redo_tasks')
-      .select('*')
+      .select('*', { count: 'exact' })
       .order('created_at', { ascending: false });
     if (teacherId && UUID_RE.test(teacherId)) {
       query = query.or(`teacher_id.eq.${teacherId},teacher_id.is.null`);
     }
-    const { data, error } = await query;
+    const { data, error } = await readAllPages(query.order('id'));
     if (error) {
-      console.warn('[errorRedoService.fetchTeacherTasks]', error.message);
-      return [];
+      throw new Error(error.message);
     }
     return (data ?? []).map((row) => normalizeTaskRow(row as Record<string, unknown>));
   },

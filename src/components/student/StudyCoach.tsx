@@ -1,0 +1,82 @@
+import { useEffect, useState } from 'react';
+import { dataService } from '../../services/dataService';
+import { getTagLabel } from '../../constants/errorTaxonomy';
+import type { ErrorBankRecord, StudentSubmissionResult, StudentTagMasteryRecord } from '../../types';
+import { loadDailySessionProgress } from '../../utils/dailySessionPlanner';
+import { getAttemptDateKey, getSpacingLockState } from '../../utils/transferMasteryEngine';
+
+export function ExamDebrief({ result, studentId, pin }: {
+  result: StudentSubmissionResult; studentId?: string; pin: string;
+}) {
+  const items = result.show_result_immediately
+    ? result.review_items.filter(i => !i.is_correct || i.is_lucky_guess)
+    : [];
+  const [reviews, setReviews] = useState<ErrorBankRecord[]>([]);
+  useEffect(() => {
+    if (!items.length || !studentId || !pin) return;
+    let active = true;
+    void dataService.getStudentWeaknessProfile(pin).then(profile => {
+      if (active) setReviews(profile.error_items.filter(e => e.student_id === studentId));
+    }).catch(() => { /* The hub can show the schedule once it is available. */ });
+    return () => { active = false; };
+  }, [studentId, pin, items.length, result.submission_id]);
+  if (!items.length) return null;
+  return <aside className="p-4 rounded-xl bg-indigo-50 text-indigo-950 space-y-2 text-sm">
+    <h2 className="font-bold">Điểm cần ôn · {items.length} câu sai hoặc đoán</h2>
+    {items.slice(0, 3).map(i => {
+      const review = reviews.find(e => e.question_id === i.question_id);
+      const lock = review && getSpacingLockState(review);
+      return <details key={i.question_id}>
+        <summary className="cursor-pointer py-1 font-semibold">
+          Câu {i.order_index} · {i.primary_tag ? getTagLabel(i.primary_tag) : 'Part ' + i.part}
+          {i.is_lucky_guess && ' · Đã đoán'}
+          {lock && (lock.locked && lock.unlockAtIso
+            ? ' · Ôn từ ' + new Date(lock.unlockAtIso).toLocaleString('vi-VN')
+            : ' · Đã mở ôn tập')}
+        </summary>
+        <p>{review?.teacher_note || i.explanation || i.evidence_sentence || i.auto_tag_reason ||
+          'Tìm chi tiết chứng minh đáp án rồi giải thích bằng lời của em.'}</p>
+      </details>;
+    })}
+    <p>Thử giải thích trước khi mở gợi ý. Xem lịch ôn của từng câu trong mục Hôm nay.</p>
+  </aside>;
+}
+
+export function StudyCoach({ studentId, errors, mastery, focus, current, target, dateKey }: {
+  studentId: string; errors: ErrorBankRecord[]; mastery: StudentTagMasteryRecord[];
+  focus?: string; current: number; target?: number; dateKey: string;
+}) {
+  const days = Array.from({ length: 7 }, (_, i) =>
+    getAttemptDateKey(new Date(Date.parse(dateKey + 'T12:00:00+07:00') - (6 - i) * 86400000).toISOString()));
+  const active = days.filter(day => {
+    const p = loadDailySessionProgress(studentId, day);
+    return p.completedVocabCardIds.length + p.completedErrorIds.length + p.completedStage2TaskIds.length + p.completedStage3Ids.length > 0;
+  });
+  const earned = mastery.filter(m => m.status === 'mastered' && m.unseen_distinct_days >= 2);
+  const unlocked = earned.filter(m => m.mastered_at && days.includes(getAttemptDateKey(m.mastered_at)));
+  const toReview = errors.filter(e => e.status !== 'resolved' && e.status !== 'mastered')
+    .map(e => ({ e, lock: getSpacingLockState(e) })).sort((a,b) => a.lock.remainingMs - b.lock.remainingMs);
+  const next = toReview[0];
+  const milestone = target && current > 0 && current < target ? Math.min(target, current + 50) : null;
+  return <details className="rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-800">
+    <summary className="cursor-pointer font-semibold">
+      {active.length >= 3 ? '🏅 Giữ nhịp' : 'Nhịp ôn'} · {active.length}/7 ngày
+      {earned.length > 0 && ' · ' + earned.length + ' kỹ năng vững'}
+      {unlocked.length > 0 && ' (+' + unlocked.length + ' tuần này)'}
+      {next && <span className="block pt-1 text-xs text-indigo-700">Ôn Part {next.e.part} · {next.lock.locked ?
+        'Mở lúc ' + new Date(next.lock.unlockAtIso!).toLocaleString('vi-VN') : 'Đã mở'}</span>}
+    </summary>
+    <div className="pt-3 space-y-2 text-xs leading-5 max-h-80 overflow-auto">
+      <p>Ôn ít nhất 3 ngày trong tuần để nhận huy hiệu Giữ nhịp. Số ngày tính theo phiên ôn trên thiết bị này.</p>
+      <p>{milestone ? 'Mốc TOEIC tiếp theo ' + milestone + ' · ' : ''}
+        {focus ? 'Tập trung vào ' + focus : 'Làm bài ngắn để tìm kỹ năng cần ưu tiên.'}
+        {' '}Sửa lỗi cũ, sau đó thử câu mới ở ít nhất 2 ngày khác nhau để kiểm tra khả năng ghi nhớ.</p>
+      {unlocked.map(m => <p className="text-emerald-800" key={m.tag_id}>✓ {getTagLabel(m.tag_id)} · {m.unseen_distinct_days} ngày luyện câu mới</p>)}
+      {toReview.map(({ e, lock }) => <div className="border-t pt-2" key={e.id}>
+        <b>Part {e.part} · {e.primary_tag ? getTagLabel(e.primary_tag) : e.source_label}</b>
+        {' · '}{lock.locked ? new Date(lock.unlockAtIso!).toLocaleString('vi-VN') : 'Có thể ôn ngay'}
+        <p>{e.teacher_note || e.auto_tag_reason || e.sub_skill || 'Tự giải thích quy tắc trước khi làm lại.'}</p>
+      </div>)}
+    </div>
+  </details>;
+}

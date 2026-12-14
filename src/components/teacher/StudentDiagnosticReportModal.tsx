@@ -45,6 +45,7 @@ export interface StudentDiagnosticReportModalProps {
   student: StudentRecord | null;
   allStudents?: readonly StudentRecord[];
   errorBank: readonly ErrorBankRecord[];
+  studentTagAttempts?: StudentDiagnosticContextData['studentTagAttempts'];
   assignments?: readonly AssignmentRecord[];
   questions?: readonly QuestionRecord[];
   submissions?: readonly SubmissionRecord[];
@@ -87,6 +88,7 @@ export const StudentDiagnosticReportModal: React.FC<StudentDiagnosticReportModal
   onClose,
   student,
   allStudents,
+  studentTagAttempts,
   errorBank,
   assignments = [],
   questions = [],
@@ -205,6 +207,7 @@ export const StudentDiagnosticReportModal: React.FC<StudentDiagnosticReportModal
   const diagnosticContextData = useMemo<StudentDiagnosticContextData>(
     () => ({
       allStudents,
+      studentTagAttempts,
       errorBank,
       assignments,
       questions,
@@ -222,6 +225,7 @@ export const StudentDiagnosticReportModal: React.FC<StudentDiagnosticReportModal
     }),
     [
       allStudents,
+      studentTagAttempts,
       errorBank,
       assignments,
       questions,

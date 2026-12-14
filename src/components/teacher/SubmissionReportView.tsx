@@ -81,7 +81,8 @@ interface SubmissionReportViewProps {
   studentClassNames?: string[];
   studentAllSubmissions?: SubmissionRecord[];
   isReviewed?: boolean;
-  onMarkReviewed?: () => Promise<void> | void;
+  allowReviewNext?: boolean;
+  onMarkReviewed?: (advance?: boolean) => Promise<void> | void;
   students?: StudentRecord[];
   questions: QuestionRecord[];
   workspaceQuestions?: QuestionRecord[];
@@ -108,6 +109,7 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
   studentClassNames = [],
   studentAllSubmissions = [],
   isReviewed,
+  allowReviewNext,
   onMarkReviewed,
   students = [],
   questions,
@@ -639,6 +641,13 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
                 <span>Đã duyệt</span>
               </span>
             ) : (
+              <>
+              {allowReviewNext && <button type="button" disabled={markingReviewed}
+                className="px-3 py-2 rounded-xl bg-indigo-600 text-white font-bold text-xs disabled:opacity-60"
+                onClick={async () => {
+                  setMarkingReviewed(true);
+                  try { await onMarkReviewed(true); } finally { setMarkingReviewed(false); }
+                }}>Duyệt & mở bài tiếp theo</button>}
               <button
                 type="button"
                 disabled={markingReviewed}
@@ -655,6 +664,7 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
                 <Check className="w-3.5 h-3.5" />
                 <span>{markingReviewed ? 'Đang lưu...' : 'Đánh dấu Đã duyệt'}</span>
               </button>
+              </>
             )
           ) : null}
 

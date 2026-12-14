@@ -1,3 +1,4 @@
+import type { Challenge, StudyBudget } from './coaching';
 import type {
   ErrorBankRecord,
   ErrorRedoTaskRecord,
@@ -20,7 +21,18 @@ export const DAILY_GUIDED_SESSION_STORAGE_PREFIX = 'toeic_daily_guided_session_v
 export type DailyGuidedStageId = 'vocab_warmup' | 'error_lock' | 'reflex_boost';
 export type DailyGuidedStageStatus = 'pending' | 'completed' | 'skipped';
 
+interface DailySelection {
+  budget: StudyBudget;
+  level: Challenge;
+  cards: string[];
+  reverse: string[];
+  errors: string[];
+  redo?: string;
+  reflex: string[];
+}
+
 export interface DailySessionPersistedProgress {
+  selection?: DailySelection;
   studentId: string;
   dateKey: string;
   completedVocabCardIds: string[];
@@ -89,6 +101,8 @@ export interface DailyGuidedStageSummary {
 }
 
 export interface DailyGuidedSessionPlan {
+  budget: StudyBudget;
+  level: Challenge;
   studentId: string;
   dateKey: string;
   generatedAtIso: string;
@@ -166,12 +180,16 @@ function uniqStrings(values: unknown): string[] {
   );
 }
 
+const unsavedSessions = new Map<string, DailySessionPersistedProgress>();
+
 export function loadDailySessionProgress(
   studentId: string,
   dateKey: string = getAttemptDateKey()
 ): DailySessionPersistedProgress {
   const empty = createEmptyDailySessionProgress(studentId, dateKey);
   if (!studentId) return empty;
+  const local = unsavedSessions.get(getDailySessionStorageKey(studentId, dateKey));
+  if (local) return local;
   const storage = getStorageSafe();
   if (!storage) return empty;
   try {
@@ -181,6 +199,15 @@ export function loadDailySessionProgress(
     return {
       studentId,
       dateKey,
+      selection: parsed.selection && [5,10,15].includes(parsed.selection.budget) ? {
+        budget: parsed.selection.budget,
+        level: parsed.selection.level,
+        cards: uniqStrings(parsed.selection.cards),
+        reverse: uniqStrings(parsed.selection.reverse),
+        errors: uniqStrings(parsed.selection.errors),
+        redo: parsed.selection.redo,
+        reflex: uniqStrings(parsed.selection.reflex),
+      } : undefined,
       completedVocabCardIds: uniqStrings(parsed.completedVocabCardIds),
       completedErrorIds: uniqStrings(parsed.completedErrorIds),
       completedStage2TaskIds: uniqStrings(parsed.completedStage2TaskIds),
@@ -203,16 +230,35 @@ export function saveDailySessionProgress(
 ): DailySessionPersistedProgress {
   if (!progress.studentId) return progress;
   const storage = getStorageSafe();
+  const key = getDailySessionStorageKey(progress.studentId, progress.dateKey);
+  unsavedSessions.set(key, progress);
   if (!storage) return progress;
   try {
-    storage.setItem(
-      getDailySessionStorageKey(progress.studentId, progress.dateKey),
-      JSON.stringify(progress)
-    );
+    storage.setItem(key, JSON.stringify(progress));
+    unsavedSessions.delete(key);
   } catch {
-    // ignore storage quota errors
+    // Keep this tab's plan fixed even while the device is out of space.
   }
   return progress;
+}
+
+// Freeze IDs only on Start. A refresh must not silently add work.
+export function startDailySession(plan: DailyGuidedSessionPlan) {
+  if (plan.persisted.selection || !plan.remainingTodayTotal) return;
+  const second = plan.stage2.payload;
+  const third = plan.stage3.payload;
+  const selection: DailySelection = {
+    budget: plan.budget, level: plan.level,
+    cards: plan.stage1.items.map(v => v.card.id),
+    reverse: plan.stage1.items.filter(v => v.plannedDirection === 'vi_media_to_en').map(v => v.card.id),
+    errors: second.mode === 'error_bank' ? second.items.map(e => e.id) : [],
+    redo: second.mode === 'error_redo' ? second.task.id : undefined,
+    reflex: third.mode === 'listening_redo'
+      ? third.targetQuestionIds.map(id => 'lr:' + third.record.task.id + ':' + id)
+      : third.mode === 'structure_clinic' ? ['clinic:' + third.clinic.id]
+      : third.mode === 'speed_reading' ? ['speed:' + third.task.id] : [],
+  };
+  saveDailySessionProgress({ ...plan.persisted, selection, startedAtIso: new Date().toISOString() });
 }
 
 export function recordDailySessionItemDone(
@@ -338,6 +384,8 @@ function compareNullableIsoAsc(a?: string | null, b?: string | null): number {
 }
 
 export interface BuildDailyGuidedSessionInput {
+  budget?: StudyBudget;
+  level?: Challenge;
   studentId: string;
   vocabCards?: readonly VocabCardRecord[];
   errorItems?: readonly ErrorBankRecord[];
@@ -369,6 +417,11 @@ export function buildDailyGuidedSessionPlan(
   const persisted =
     input.persistedProgress ?? loadDailySessionProgress(input.studentId, dateKey);
 
+  const pinned = persisted.selection;
+  const budget = pinned?.budget ?? input.budget ?? 15;
+  const level = pinned?.level ?? input.level ?? 'standard';
+  const maxCards = budget === 5 ? 4 : budget === 10 ? 5 : DAILY_STAGE1_MAX_VOCAB;
+  const maxErrors = budget === 5 ? 2 : budget === 10 ? 3 : DAILY_STAGE2_MAX_ERRORS;
   const doneVocabSet = new Set(persisted.completedVocabCardIds);
   const doneErrorSet = new Set(persisted.completedErrorIds);
   const doneStage2TaskSet = new Set(persisted.completedStage2TaskIds);
@@ -399,10 +452,14 @@ export function buildDailyGuidedSessionPlan(
       return compareNullableIsoAsc(a.next_review_at, b.next_review_at);
     });
 
-  const pickedVocab = duePendingCards.slice(0, DAILY_STAGE1_MAX_VOCAB);
+  const pickedVocab = pinned
+    ? pinned.cards.flatMap(id => ownApprovedCards.filter(c => c.id === id && !doneVocabSet.has(id)))
+    : duePendingCards.slice(0, Math.max(0, maxCards - doneVocabSet.size));
   const plannedVocabItems: DailyPlannedVocabItem[] = pickedVocab.map((card, idx) => ({
     card,
-    plannedDirection: pickPlannedDirectionForCard(
+    plannedDirection: pinned ? (pinned.reverse.includes(card.id) ? 'vi_media_to_en' : 'en_to_vi')
+      : level === 'stretch' ? 'vi_media_to_en'
+      : level === 'guided' && card.mastery_level < 1 ? 'en_to_vi' : pickPlannedDirectionForCard(
       card,
       idx,
       input.preferredVocabDirection
@@ -473,7 +530,9 @@ export function buildDailyGuidedSessionPlan(
     return compareNullableIsoAsc(a.created_at, b.created_at);
   });
 
-  const pickedErrorBank = unlockedErrors.slice(0, DAILY_STAGE2_MAX_ERRORS);
+  const pickedErrorBank = pinned
+    ? pinned.errors.flatMap(id => unlockedErrors.filter(e => e.id === id))
+    : unlockedErrors.slice(0, Math.max(0, maxErrors - doneErrorSet.size));
 
   let stage2Payload: DailyStage2Payload = { mode: 'none' };
   let stage2Remaining = 0;
@@ -487,6 +546,7 @@ export function buildDailyGuidedSessionPlan(
         (er) =>
           er.student_id === input.studentId &&
           er.workflow_status !== 'completed' &&
+          (pinned ? pinned.redo === er.id : (er.items?.length ?? 0) <= maxErrors && !doneErrorSet.size && !doneStage2TaskSet.size) &&
           (er.items?.length ?? 0) > 0 &&
           !doneStage2TaskSet.has(er.id)
       )
@@ -503,19 +563,16 @@ export function buildDailyGuidedSessionPlan(
 
     if (pendingErrorRedos[0]) {
       stage2Payload = { mode: 'error_redo', task: pendingErrorRedos[0] };
-      stage2Remaining = Math.min(
-        DAILY_STAGE2_MAX_ERRORS,
-        pendingErrorRedos[0].items.length
-      );
+      stage2Remaining = 1;
     }
   }
 
   const stage2CompletedCount =
-    persisted.completedErrorIds.length + persisted.completedStage2TaskIds.length;
+    persisted.completedErrorIds.filter(id => !id.startsWith('redo-task:')).length + persisted.completedStage2TaskIds.length;
   const stage2Minutes =
     stage2Remaining === 0
       ? 0
-      : Math.max(4, Math.min(7, Math.ceil(stage2Remaining * 1.4)));
+      : Math.max(2, Math.min(7, Math.ceil((stage2Payload.mode === 'error_redo' ? stage2Payload.task.items.length : stage2Remaining) * 1.4)));
 
   const stage2Summary: DailyGuidedStageSummary = {
     id: 'error_lock',
@@ -549,6 +606,9 @@ export function buildDailyGuidedSessionPlan(
   let stage3Payload: DailyStage3Payload = { mode: 'none' };
   let stage3Remaining = 0;
 
+  const canBoost = (key: string) => !doneStage3Set.has(key) && (pinned
+    ? pinned.reflex.includes(key)
+    : !doneStage3Set.size && budget - stage1Minutes - stage2Minutes >= 4);
   const pendingListeningRedos = (input.listeningRedos ?? [])
     .filter(
       (lr) =>
@@ -563,7 +623,7 @@ export function buildDailyGuidedSessionPlan(
       const p = progressMap[item.question_id];
       const alreadyPassed = Boolean(p?.step1_passed && p?.step2_passed);
       const itemKey = `lr:${lr.task.id}:${item.question_id}`;
-      return !alreadyPassed && !doneStage3Set.has(itemKey);
+      return !alreadyPassed && canBoost(itemKey);
     });
     if (pendingItems.length > 0) {
       const targetItems = pendingItems.slice(0, DAILY_STAGE3_MAX_LISTENING_ITEMS);
@@ -584,7 +644,7 @@ export function buildDailyGuidedSessionPlan(
         if (sc.status !== 'published') return false;
         const wf = sc.submission?.workflow_status ?? 'not_started';
         if (wf !== 'not_started' && wf !== 'needs_redo') return false;
-        return !doneStage3Set.has(`clinic:${sc.id}`);
+        return canBoost(`clinic:${sc.id}`);
       })
       .sort((a, b) => {
         const aRedo = a.submission?.workflow_status === 'needs_redo' ? 0 : 1;
@@ -610,7 +670,7 @@ export function buildDailyGuidedSessionPlan(
         (sr) =>
           sr.status === 'published' &&
           !completedSpeedTaskIds.has(sr.id) &&
-          !doneStage3Set.has(`speed:${sr.id}`)
+          canBoost(`speed:${sr.id}`)
       )
       .sort((a, b) => {
         const dueCmp = compareNullableIsoAsc(a.due_at, b.due_at);
@@ -667,20 +727,20 @@ export function buildDailyGuidedSessionPlan(
   const activeStages = stages.filter((s) => !s.skipped);
   const rawTotalMinutes = activeStages.reduce((sum, s) => sum + s.estimatedMinutes, 0);
   const estimatedTotalMinutes =
-    activeStages.length === 0 ? 0 : Math.max(3, Math.min(15, rawTotalMinutes));
+    activeStages.length === 0 ? 0 : Math.max(2, rawTotalMinutes);
 
   const completedTodayTotal =
     stage1CompletedCount + stage2CompletedCount + stage3CompletedCount;
   const remainingTodayTotal = stage1Remaining + stage2Remaining + stage3Remaining;
   const isAllClearToday = activeStages.length === 0;
   const hasCompletedSessionToday =
-    Boolean(persisted.finishedAtIso) ||
-    (isAllClearToday && completedTodayTotal > 0);
+    isAllClearToday && completedTodayTotal > 0;
 
   return {
     studentId: input.studentId,
     dateKey,
     generatedAtIso: nowIso,
+    level, budget,
     stage1: {
       ...stage1Summary,
       items: plannedVocabItems,

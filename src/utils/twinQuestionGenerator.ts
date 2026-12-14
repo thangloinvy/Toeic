@@ -317,6 +317,7 @@ export function buildTwinVerificationAssignmentPayload(params: {
   track?: AssignmentTrack | null;
   questions: readonly DraftQuestionInput[];
   customTitle?: string;
+  dueAt?: string | null;
 }): {
   assignment: Omit<AssignmentRecord, 'id' | 'created_at'>;
   questions: DraftQuestionInput[];
@@ -340,7 +341,7 @@ export function buildTwinVerificationAssignmentPayload(params: {
       target_class_ids: [],
       assigned_student_ids: [params.student.id],
       student_id: params.student.id,
-      due_at: null,
+      due_at: params.dueAt ?? null,
       time_limit_minutes: timeLimitMinutes,
       show_result_immediately: true,
     },

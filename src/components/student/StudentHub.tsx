@@ -1,3 +1,5 @@
+import { examDraftStore } from '../../utils/examDraftStore';
+import { StudyCoach } from './StudyCoach';
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
@@ -12,7 +14,6 @@ import {
   Gauge,
   GraduationCap,
   Headphones,
-  KeyRound,
   Layers,
   LogOut,
   Mic,
@@ -32,11 +33,9 @@ import {
   dataService,
   getExamDraftStorageKey,
 } from '../../services/dataService';
-import {
-  clearForceDemoMode,
-  isForceDemoEnabled,
-  isSupabaseConfigured,
-} from '../../services/supabaseClient';
+import { StudentSignIn } from './StudentEntry';
+import { practiceLevel, type StudyBudget } from '../../utils/coaching';
+import { getAttemptDateKey } from '../../utils/transferMasteryEngine';
 import {
   getSavedStudentSessionSync,
   saveStudentSessionSync,
@@ -185,7 +184,7 @@ const DailyGuidedSessionModal = lazyWithRetry(
     })),
   'DailyGuidedSessionModal',
 );
-import { buildDailyGuidedSessionPlan } from '../../utils/dailySessionPlanner';
+import { buildDailyGuidedSessionPlan, startDailySession } from '../../utils/dailySessionPlanner';
 import { DailyGuidedSessionHeroCard } from './DailyGuidedSessionHeroCard';
 import { StudentDailyReflexCards } from './StudentDailyReflexCards';
 import { StudentCockpitSidebar } from './StudentCockpitSidebar';
@@ -375,7 +374,8 @@ const EXAM_TYPE_ICON_MAP: Record<
   'file-text': FileText,
 };
 
-interface StudentHubProps {
+export interface StudentHubProps {
+  initialPin?: string;
   studentId?: string | null;
   bookId?: string | null;
   onOpenExam: (
@@ -386,10 +386,11 @@ interface StudentHubProps {
   onNotify?: (msg: string, type?: 'success' | 'info' | 'error') => void;
 }
 
-function hasBrowserDraftForCode(code: string): boolean {
+function hasBrowserDraftForCode(code: string, studentId: string): boolean {
   if (typeof window === 'undefined' || !code.trim()) return false;
   try {
-    return window.localStorage.getItem(getExamDraftStorageKey(code)) !== null;
+    const raw = window.localStorage.getItem(getExamDraftStorageKey(code));
+    return !!raw && JSON.parse(raw)?.studentId === studentId;
   } catch {
     return false;
   }
@@ -418,6 +419,7 @@ async function withTimeout<T>(
 }
 
 export const StudentHub: React.FC<StudentHubProps> = ({
+  initialPin,
   studentId,
   bookId = null,
   onOpenExam,
@@ -434,7 +436,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     () => getSavedStudentSessionSync()?.pin ?? ''
   );
   const [loading, setLoading] = useState(() =>
-    Boolean(getSavedStudentSessionSync()?.pin)
+    Boolean(initialPin || getSavedStudentSessionSync()?.pin)
   );
   const [loginError, setLoginError] = useState('');
   const [restoreError, setRestoreError] = useState('');
@@ -508,11 +510,21 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   const [progressResult, setProgressResult] = useState<ProgressCalculationResult | null>(null);
   const [dailyGuidedOpen, setDailyGuidedOpen] = useState(false);
   const [dailyGuidedMode, setDailyGuidedMode] = useState<'run' | 'summary'>('run');
+  const [budget, setBudget] = useState<StudyBudget>(15);
+  const [today, setToday] = useState(() => getAttemptDateKey());
+  useEffect(() => {
+    const timer = window.setInterval(() => setToday(getAttemptDateKey()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const [extrasState, setExtrasState] = useState<'loading'|'ready'|'partial'>('loading');
+  const extrasRequest = useRef(0);
   const [dailySessionNonce, setDailySessionNonce] = useState(0);
 
   const loadUnifiedExtras = useCallback(
     async (pinToUse: string, stuId?: string | null) => {
       if (!pinToUse.trim()) return;
+      const request = ++extrasRequest.current;
+      setExtrasState('loading');
       const results = await Promise.allSettled([
         writingService.getStudentWritingHub(pinToUse, {
           studentId: stuId,
@@ -535,6 +547,8 @@ export const StudentHub: React.FC<StudentHubProps> = ({
           : Promise.resolve([]),
       ]);
 
+      if (request !== extrasRequest.current) return;
+      setExtrasState(results.some(r => r.status === 'rejected') ? 'partial' : 'ready');
       const [writingRes, clinicRes, speakingRes, speedRes, readingRes, issueRes, lrRes, erRes, notifRes] = results;
 
       if (writingRes.status === 'fulfilled' && writingRes.value) {
@@ -654,17 +668,20 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     return unsub;
   }, [hubData?.student.id]);
 
+  const weaknessRequest = useRef(0);
+  const milestoneRequest = useRef(0);
   const loadWeaknessProfile = useCallback(
     async (pinToUse: string, _stuId?: string | null) => {
       if (!pinToUse.trim()) return;
+      const request = ++weaknessRequest.current;
       setLoadingWeakness(true);
       try {
         const profile = await dataService.getStudentWeaknessProfile(pinToUse);
-        setWeaknessProfile(profile);
+        if (request === weaknessRequest.current) setWeaknessProfile(profile);
       } catch (err) {
         console.warn('[StudentHub] Weakness profile fallback:', err);
       } finally {
-        setLoadingWeakness(false);
+        if (request === weaknessRequest.current) setLoadingWeakness(false);
       }
     },
     []
@@ -674,10 +691,11 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     async (pinToUse: string, stuId?: string | null) => {
       if (!pinToUse.trim()) return;
       try {
+        const request = ++milestoneRequest.current;
         const res = await dataService.getStudentProgressByPin(pinToUse, {
           studentId: stuId,
         });
-        setProgressResult(res);
+        if (request === milestoneRequest.current) setProgressResult(res);
       } catch (err) {
         console.warn('[StudentHub] Milestone progress fallback:', err);
       }
@@ -685,6 +703,10 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     []
   );
 
+  const activeTabRef = useRef(activeTab);
+  const activeStudentRef = useRef(hubData?.student.id);
+  activeTabRef.current = activeTab;
+  activeStudentRef.current = hubData?.student.id;
   const loginWithPin = useCallback(
     async (rawPin: string, silent = false) => {
       const clean = rawPin.trim();
@@ -735,7 +757,9 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         }
         void loadWeaknessProfile(clean, data.student.id);
         void loadUnifiedExtras(clean, data.student.id);
-        void loadMilestoneProgress(clean, data.student.id);
+        if (activeTabRef.current !== 'assignments' || activeStudentRef.current === data.student.id) {
+          void loadMilestoneProgress(clean, data.student.id);
+        }
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Mã PIN không chính xác.';
         // TUYỆT ĐỐI KHÔNG gọi clearStudentSession() khi lỗi mạng / timeout!
@@ -779,10 +803,12 @@ export const StudentHub: React.FC<StudentHubProps> = ({
       setPinInput(saved.pin);
       setActivePin(saved.pin);
       void loginWithPin(saved.pin, true);
+    } else if (initialPin) {
+      void loginWithPin(initialPin);
     } else {
       setLoading(false);
     }
-  }, [loginWithPin]);
+  }, [loginWithPin, initialPin]);
 
   // Chốt bảo hiểm timeout 10 giây: tự nhả vòng xoay loading nếu bất kỳ tác vụ nào treo bất thường
   useEffect(() => {
@@ -806,6 +832,15 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   };
 
   const handleLogout = () => {
+    extrasRequest.current++;
+    weaknessRequest.current++;
+    milestoneRequest.current++;
+    setBudget(15);
+    setWeaknessProfile(null);
+    setWritingTasks([]); setStructureClinics([]); setSpeakingTasks([]);
+    setReadingBooks([]); setSpeedTasks([]); setSpeedAttempts([]);
+    setFeedbackNotifications([]); setStudentIssueReports([]);
+    setListeningRedos([]); setErrorRedos([]);
     clearStudentSession();
     setSavedSession(null);
     setHubData(null);
@@ -835,6 +870,20 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     if (!hubData) return [];
     return hubData.assignments.filter((a) => (a.status ?? 'published') === 'published');
   }, [hubData]);
+
+  const [savedDrafts, setSavedDrafts] = useState<{ student: string; codes: Set<string> }>();
+  useEffect(() => {
+    const student = hubData?.student.id;
+    if (!student) return;
+    let cancelled = false;
+    void examDraftStore.listDraftCodes(student).then(codes => {
+      if (!cancelled) setSavedDrafts({ student, codes });
+    });
+    return () => { cancelled = true; };
+  }, [hubData?.student.id, publishedAssignments]);
+  const canResumeExam = (code: string) => Boolean(hubData && (
+    (savedDrafts?.student === hubData.student.id && savedDrafts.codes.has(code.trim().toUpperCase())) ||
+    hasBrowserDraftForCode(code, hubData.student.id)));
 
   const examById = useMemo(() => {
     const map = new Map<string, StudentHubAssignmentItem>();
@@ -1296,6 +1345,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   const dailySessionPlan = useMemo(
     () =>
       buildDailyGuidedSessionPlan({
+        budget, level: practiceLevel(weaknessProfile?.part_stats ?? []),
         studentId: hubData?.student.id ?? '',
         vocabCards: hubData?.vocab_cards ?? [],
         errorItems: ownErrorItems,
@@ -1316,7 +1366,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
       scopedStructureClinics,
       scopedSpeedTasks,
       speedAttempts,
-      dailySessionNonce,
+      dailySessionNonce, budget, today, weaknessProfile,
     ]
   );
 
@@ -1934,157 +1984,8 @@ export const StudentHub: React.FC<StudentHubProps> = ({
 
   // PIN Login Screen (when not logged in)
   if (!hubData) {
-    return (
-      <div className="min-h-screen bg-[var(--ux-page)] flex flex-col justify-between p-4 sm:p-6">
-        <div className="max-w-md w-full mx-auto mt-10 sm:mt-16 space-y-5">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <div className="w-10 h-10 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shadow-xs">
-                <GraduationCap className="w-5 h-5" />
-              </div>
-              <div>
-                <div className="text-base font-extrabold text-slate-900">
-                  Cổng Tự Học Học Sinh
-                </div>
-                <div className="text-xs text-slate-500">
-                  Làm bài tập • Flashcard SRS • Trò chơi Từ vựng
-                </div>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={onGoToTeacherPortal}
-              className="text-xs font-semibold text-slate-500 hover:text-slate-900"
-            >
-              Cổng Giáo viên →
-            </button>
-          </div>
-
-          <form
-            onSubmit={handleLoginSubmit}
-            className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs space-y-4"
-          >
-            {savedSession?.pin && restoreError ? (
-              <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 space-y-3">
-                <div className="text-xs font-bold text-amber-950">
-                  Phiên đăng nhập của em ({savedSession.name || 'Học sinh'}) vẫn được giữ an toàn
-                </div>
-                <p className="text-xs text-amber-900 leading-relaxed">{restoreError}</p>
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={() => void loginWithPin(savedSession.pin, true)}
-                    className="px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold"
-                  >
-                    Thử tải lại dữ liệu
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleLogout}
-                    className="px-3 py-2 rounded-lg bg-white border border-amber-300 text-amber-950 text-xs font-semibold"
-                  >
-                    Đăng xuất tài khoản khác
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <>
-                <div>
-                  <h1 className="text-lg font-bold text-slate-900">
-                    Đăng nhập bằng Mã PIN
-                  </h1>
-                  <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                    Chỉ cần nhập mã PIN 4 số do giáo viên cấp 1 lần — trình duyệt sẽ tự lưu để lần sau vào thẳng không cần gõ lại.
-                  </p>
-                </div>
-
-                {loginError ? (
-                  <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-800 space-y-1.5">
-                    <div>{loginError}</div>
-                  </div>
-                ) : null}
-
-                <div>
-                  <label
-                    htmlFor="student-hub-pin"
-                    className="block text-xs font-bold text-slate-700 mb-1.5"
-                  >
-                    Mã PIN học sinh
-                  </label>
-                  <div className="relative">
-                    <KeyRound className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                    <input
-                      id="student-hub-pin"
-                      name="pin"
-                      type="password"
-                      inputMode="numeric"
-                      autoComplete="current-password"
-                      enterKeyHint="done"
-                      maxLength={8}
-                      value={pinInput}
-                      onChange={(e) => setPinInput(e.target.value)}
-                      placeholder="••••"
-                      autoFocus
-                      required
-                      className="w-full pl-10 pr-4 py-3 text-lg tracking-[0.35em] font-extrabold border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                    />
-                  </div>
-
-                  {!dataService.isLiveSupabase() ? (
-                    <div className="mt-2 space-y-2">
-                      {isForceDemoEnabled() && isSupabaseConfigured() ? (
-                        <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-between gap-2">
-                          <span className="text-[11px] font-medium text-amber-900">
-                            Trình duyệt đang giữ Chế độ Demo cũ nên chưa đăng nhập tài khoản thật.
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              clearForceDemoMode();
-                              setLoginError('');
-                              window.location.reload();
-                            }}
-                            className="shrink-0 px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold"
-                          >
-                            Chuyển về Supabase Live
-                          </button>
-                        </div>
-                      ) : null}
-                      <div className="flex items-center justify-between">
-                        <span className="text-[11px] text-slate-500">
-                          Mã PIN Demo (Minh Khôi): <b>4601</b>
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setPinInput('4601')}
-                          className="text-[11px] font-bold text-indigo-600 hover:underline"
-                        >
-                          Điền nhanh 4601
-                        </button>
-                      </div>
-                    </div>
-                  ) : null}
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={loading || !pinInput.trim()}
-                  className="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-sm font-bold text-white inline-flex items-center justify-center gap-1.5 transition-colors"
-                >
-                  <span>{loading ? 'Đang đăng nhập...' : 'Vào Cổng Học sinh'}</span>
-                  <ArrowRight className="w-4 h-4" />
-                </button>
-              </>
-            )}
-          </form>
-        </div>
-
-        <div className="text-center text-xs text-slate-400 py-4">
-          TOEIC 1-1 CBT Coach • Không gian tự học cá nhân hóa
-        </div>
-      </div>
-    );
+    return <StudentSignIn {...{ onGoToTeacherPortal, handleLoginSubmit, pinInput, setPinInput, savedSession,
+      loginError, restoreError, loading, handleLogout, loginWithPin }} />;
   }
 
   const primaryNavTab: PrimaryNavTab =
@@ -2137,7 +2038,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     },
     {
       id: 'assignments',
-      label: 'Bài tập cần làm',
+      label: 'Bài còn lại',
       subtitle: `${todoTasksCount} nhiệm vụ đang chờ`,
       icon: BookOpenCheck,
       onClick: () => setActiveTab('assignments'),
@@ -2880,20 +2781,22 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                 </div>
                 <p className="text-xs sm:text-sm text-[var(--ux-ink-2)]">
                   <span>{formatVietnameseWeekdayDate(new Date())} · </span>
-                  {todoTasksCount > 0 ? (
+                  {extrasState === 'loading' ? 'Đang cập nhật bài tập…' : extrasState === 'partial' ? (
+                    <button className="text-amber-800 underline" type="button" onClick={handleRefreshHub}>Một số bài chưa tải được · Thử lại</button>
+                  ) : todoTasksCount > 0 ? (
                     <span>
                       Em có{' '}
                       <strong className="text-[#16151B] font-extrabold">
                         {todoTasksCount} nhiệm vụ
                       </strong>{' '}
-                      cần hoàn thành hôm nay
+                      đang chờ
                       {unifiedSummary.redoCount > 0
                         ? ` (${unifiedSummary.redoCount} bài thầy/cô nhắc sửa lại).`
                         : '.'}
                     </span>
                   ) : (
                     <span>
-                      Mọi bài tập đã hoàn tất — sẵn sàng bứt phá điểm số!
+                      Chưa có bài được giao cần làm.
                     </span>
                   )}
                 </p>
@@ -2902,7 +2805,18 @@ export const StudentHub: React.FC<StudentHubProps> = ({
               {/* Hero Card: Phiên học 15 phút Hôm nay (Chống ngộp #1) */}
               <DailyGuidedSessionHeroCard
                 plan={dailySessionPlan}
+                tasks={unifiedSummary.tasks}
+                onBudget={setBudget}
+                onOpen={handleOpenUnifiedTask}
+                onExtra={() => setActiveTab('srs')}
+                hasDraft={canResumeExam}
+                weakPart={topWeakness?.part ?? ownErrorItems[0]?.part}
+                ready={extrasState === 'ready' && !loadingWeakness && Boolean(weaknessProfile)}
+                onRefresh={handleRefreshHub}
+                loading={loadingWeakness || extrasState === 'loading'}
                 onStartSession={() => {
+                  startDailySession(dailySessionPlan);
+                  setDailySessionNonce(n => n+1);
                   setDailyGuidedMode('run');
                   setDailyGuidedOpen(true);
                 }}
@@ -2911,6 +2825,11 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                   setDailyGuidedOpen(true);
                 }}
               />
+
+              <StudyCoach studentId={hubData.student.id} dateKey={today} errors={ownErrorItems}
+                mastery={progressResult?.summary.error_bank_summary?.tag_mastery_list ?? []}
+                focus={topWeakness?.tagLabel} current={currentTotalScore}
+                target={hubData.student.active_tracks?.includes('toeic') ? hubData.student.target_score : undefined} />
 
               {/* Thanh Lộ trình Thu gọn Thông minh (CompactJourneyBar) */}
               <CompactJourneyBar
@@ -3012,7 +2931,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                             <span className="inline-flex items-center gap-1.5 flex-wrap">
                               <Target className="w-4 h-4 text-violet-600 shrink-0" aria-hidden="true" />
                               <span>
-                                Hôm nay em có{' '}
+                                Trong danh sách có{' '}
                                 <strong className="text-slate-900 font-extrabold">
                                   {filteredUnifiedTasks.length} nhiệm vụ
                                 </strong>{' '}
@@ -3035,7 +2954,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                             ? examById.get(task.targetId)
                             : undefined;
                         const hasDraft = Boolean(
-                          task.examCode && hasBrowserDraftForCode(task.examCode)
+                          task.examCode && canResumeExam(task.examCode)
                         );
                         const statusMeta = PROGRESS_STATUS_META[task.status];
                         const examMeta = examItem
@@ -3341,7 +3260,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                                   {hasDraft && task.status === 'not_started'
                                     ? 'Tiếp tục làm bài'
                                     : isPriorityFirst && task.kind === 'exam' && task.status === 'not_started'
-                                      ? 'Bắt đầu làm ngay'
+                                      ? 'Mở bài tập'
                                       : !isPriorityFirst && task.kind === 'exam' && task.status === 'not_started'
                                         ? 'Làm tiếp theo'
                                         : task.actionLabel}

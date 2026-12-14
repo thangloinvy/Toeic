@@ -1,3 +1,4 @@
+import { recordFailure, downloadDiagnostics } from '../../utils/diagnostics';
 import React from 'react';
 import { AlertTriangle, RefreshCw, RotateCcw } from 'lucide-react';
 import { clearStudentSessionSync } from '../../utils/studentSessionStorage';
@@ -37,6 +38,7 @@ export class StudentErrorBoundary extends React.Component<
   }
 
   componentDidCatch(error: Error, info: React.ErrorInfo): void {
+    recordFailure('render', error);
     console.error(`[StudentErrorBoundary:${this.props.scope ?? 'Cổng Học sinh'}]`, error, info);
     this.setState({
       componentStack: info.componentStack ?? '',
@@ -130,6 +132,7 @@ export class StudentErrorBoundary extends React.Component<
                 <div className="text-slate-600 pt-1 border-t border-slate-200">{stackPreview}</div>
               ) : null}
             </div>
+            <button type="button" className="mt-3 underline" onClick={downloadDiagnostics}>Tải nhật ký lỗi</button>
           </details>
 
           <div className="flex flex-wrap items-center gap-2.5 pt-1">

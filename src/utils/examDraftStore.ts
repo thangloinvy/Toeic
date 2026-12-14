@@ -39,7 +39,7 @@ export interface PersistedExamDraft {
 
 export interface ExamDraftStorageDriver {
   get(key: string): Promise<PersistedExamDraft | null>;
-  put(draft: PersistedExamDraft): Promise<void>;
+  put(draft: PersistedExamDraft): Promise<void | 'indexeddb' | 'local' | 'memory'>;
   delete(key: string): Promise<void>;
   getAll(): Promise<PersistedExamDraft[]>;
 }
@@ -85,6 +85,7 @@ function createMemoryDriver(): ExamDraftStorageDriver {
     },
     async put(draft) {
       mem.set(draft.draftKey, draft);
+      return 'memory';
     },
     async delete(key) {
       mem.delete(key);
@@ -109,22 +110,22 @@ function createLocalStorageDriver(): ExamDraftStorageDriver {
       if (!hasLs()) return memoryFallback.get(key);
       try {
         const raw = window.localStorage.getItem(getFallbackStorageKey(key));
-        if (!raw) return memoryFallback.get(key);
-        return JSON.parse(raw) as PersistedExamDraft;
+        const cached = await memoryFallback.get(key);
+        if (!raw) return cached;
+        const saved = JSON.parse(raw) as PersistedExamDraft;
+        return cached && cached.updatedAt >= saved.updatedAt ? cached : saved;
       } catch {
         return memoryFallback.get(key);
       }
     },
     async put(draft) {
       await memoryFallback.put(draft);
-      if (!hasLs()) return;
+      if (!hasLs()) return 'memory';
       try {
-        window.localStorage.setItem(
-          getFallbackStorageKey(draft.draftKey),
-          JSON.stringify(draft)
-        );
+        window.localStorage.setItem(getFallbackStorageKey(draft.draftKey), JSON.stringify(draft));
+        return 'local';
       } catch {
-        // Ignore storage quota or private-mode restriction; in-memory still holds draft
+        return 'memory';
       }
     },
     async delete(key) {
@@ -207,19 +208,16 @@ export function createBrowserIndexedDbDriver(): ExamDraftStorageDriver {
     },
     async put(draft) {
       const db = await openDb();
-      if (!db) {
-        await lsFallback.put(draft);
-        return;
-      }
-      await new Promise<void>((resolve) => {
+      if (!db) return lsFallback.put(draft);
+      return new Promise<void | 'indexeddb' | 'local' | 'memory'>((resolve) => {
+        const fallback = () => resolve(lsFallback.put(draft));
         try {
           const tx = db.transaction(IDB_EXAM_DRAFT_STORE_NAME, 'readwrite');
-          const store = tx.objectStore(IDB_EXAM_DRAFT_STORE_NAME);
-          const req = store.put(draft);
-          req.onsuccess = () => resolve();
-          req.onerror = () => resolve(lsFallback.put(draft));
+          tx.oncomplete = () => resolve('indexeddb');
+          tx.onabort = fallback;
+          tx.objectStore(IDB_EXAM_DRAFT_STORE_NAME).put(draft);
         } catch {
-          resolve(lsFallback.put(draft));
+          fallback();
         }
       });
     },
@@ -268,13 +266,15 @@ function readLocalFallbackRecord(draftKey: string): PersistedExamDraft | null {
   }
 }
 
-function writeLocalFallbackRecord(draft: PersistedExamDraft): void {
+function writeLocalFallbackRecord(draft: PersistedExamDraft): boolean {
+  let saved = false;
   try {
-    if (typeof window === 'undefined' || !window.localStorage) return;
+    if (typeof window === 'undefined' || !window.localStorage) return false;
     window.localStorage.setItem(
       getFallbackStorageKey(draft.draftKey),
       JSON.stringify(draft)
     );
+    saved = true;
     // Keep StudentHub legacy draft badge in sync seamlessly
     window.localStorage.setItem(
       getLegacyMarkerKey(draft.assignmentCode),
@@ -290,8 +290,9 @@ function writeLocalFallbackRecord(draft: PersistedExamDraft): void {
       })
     );
   } catch {
-    // ignore private-mode quota error
+    // The optional marker may fail independently of the full backup.
   }
+  return saved;
 }
 
 function removeLocalFallbackRecord(draftKey: string, assignmentCode?: string): void {
@@ -354,13 +355,41 @@ export function createExamDraftStore(options?: CreateExamDraftStoreOptions) {
   const now = options?.now ?? (() => Date.now());
   const ttlMs = options?.ttlMs ?? EXAM_DRAFT_TTL_MS;
 
+  const volatile = new Map<string, PersistedExamDraft>();
+  const pending = new Map<string, PersistedExamDraft>();
+  const listeners = new Set<(draft: PersistedExamDraft, durable: boolean) => void>();
+
+  async function persist(draft: PersistedExamDraft) {
+    const key = draft.draftKey;
+    pending.set(key, draft);
+    const local = writeLocalFallbackRecord(draft);
+    if (!local) volatile.set(key, draft);
+    let durable = local;
+    try {
+      const result = await driver.put(draft);
+      durable = local || result === 'indexeddb' || result === 'local';
+    } catch {
+      // Keep the in-memory copy if neither backend can commit.
+    }
+    if (pending.get(key) === draft) {
+      pending.delete(key);
+      if (durable) volatile.delete(key);
+      for (const listener of listeners) listener(draft, durable);
+    }
+    return { ...draft, durable };
+  }
+
   const isExpired = (draft: PersistedExamDraft): boolean =>
-    now() - Number(draft.updatedAt || 0) > ttlMs;
+    draft.status !== 'pending_sync' && now() - Number(draft.updatedAt || 0) > ttlMs;
 
   return {
     buildKey: buildExamDraftKey,
+    subscribe(listener: (draft: PersistedExamDraft, durable: boolean) => void) {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
 
-    async saveExamDraft(draftInput: PersistedExamDraft): Promise<PersistedExamDraft> {
+    async saveExamDraft(draftInput: PersistedExamDraft) {
       const normalized = normalizePersistedDraft(
         {
           ...draftInput,
@@ -368,13 +397,7 @@ export function createExamDraftStore(options?: CreateExamDraftStoreOptions) {
         },
         now()
       );
-      writeLocalFallbackRecord(normalized);
-      try {
-        await driver.put(normalized);
-      } catch {
-        // localStorage fallback already persisted above
-      }
-      return normalized;
+      return persist(normalized);
     },
 
     flushExamDraftSync(draftInput: PersistedExamDraft): PersistedExamDraft {
@@ -385,9 +408,19 @@ export function createExamDraftStore(options?: CreateExamDraftStoreOptions) {
         },
         now()
       );
-      writeLocalFallbackRecord(normalized);
-      void Promise.resolve(driver.put(normalized)).catch(() => {});
+      void persist(normalized);
       return normalized;
+    },
+
+    async listDraftCodes(studentId: string): Promise<Set<string>> {
+      const all = await driver.getAll().catch(() => []);
+      const codes = new Set<string>();
+      for (const draft of [...all, ...pending.values(), ...volatile.values()]) {
+        if (draft?.studentId === studentId && draft.assignmentCode && !isExpired(draft)) {
+          codes.add(draft.assignmentCode.trim().toUpperCase());
+        }
+      }
+      return codes;
     },
 
     async loadExamDraft(params: {
@@ -411,8 +444,11 @@ export function createExamDraftStore(options?: CreateExamDraftStoreOptions) {
         chosen = driverRecord ?? lsRecord;
       }
 
+      const cached = pending.get(key) ?? volatile.get(key);
+      if (cached && (!chosen || cached.updatedAt >= chosen.updatedAt)) chosen = cached;
+
       // Migrate legacy pre-Sprint-3 localStorage draft if present
-      if (!chosen && typeof window !== 'undefined' && window.localStorage) {
+      if (!chosen && typeof window !== 'undefined') {
         try {
           const legacyRaw = window.localStorage.getItem(
             getLegacyMarkerKey(params.assignmentCode)
@@ -479,7 +515,7 @@ export function createExamDraftStore(options?: CreateExamDraftStoreOptions) {
     async markExamDraftPendingSync(params: {
       draft: PersistedExamDraft;
       errorMessage?: string | null;
-    }): Promise<PersistedExamDraft> {
+    }) {
       const ts = now();
       const updated = normalizePersistedDraft(
         {
@@ -496,6 +532,8 @@ export function createExamDraftStore(options?: CreateExamDraftStoreOptions) {
 
     async deleteExamDraft(studentId: string, assignmentCode: string): Promise<void> {
       const key = buildExamDraftKey(studentId, assignmentCode);
+      pending.delete(key);
+      volatile.delete(key);
       removeLocalFallbackRecord(key, assignmentCode);
       try {
         await driver.delete(key);
@@ -518,7 +556,7 @@ export function createExamDraftStore(options?: CreateExamDraftStoreOptions) {
       } catch {
         // ignore
       }
-      if (typeof window !== 'undefined' && window.localStorage) {
+      if (typeof window !== 'undefined') {
         try {
           for (let i = 0; i < window.localStorage.length; i += 1) {
             const k = window.localStorage.key(i);
@@ -534,7 +572,12 @@ export function createExamDraftStore(options?: CreateExamDraftStoreOptions) {
         }
       }
       let deleted = 0;
+      for (const dk of [...volatile.keys(), ...pending.keys()]) {
+        if (dk.endsWith(':' + cleanCode)) keysToDelete.add(dk);
+      }
       for (const dk of keysToDelete) {
+        volatile.delete(dk);
+        pending.delete(dk);
         removeLocalFallbackRecord(dk, cleanCode);
         try {
           await driver.delete(dk);
@@ -558,7 +601,7 @@ export function createExamDraftStore(options?: CreateExamDraftStoreOptions) {
       } catch {
         // ignore
       }
-      if (typeof window !== 'undefined' && window.localStorage) {
+      if (typeof window !== 'undefined') {
         try {
           for (let i = 0; i < window.localStorage.length; i += 1) {
             const lsKey = window.localStorage.key(i);
@@ -580,6 +623,11 @@ export function createExamDraftStore(options?: CreateExamDraftStoreOptions) {
       }
       let pruned = 0;
       for (const dk of expiredKeys) {
+        const fresh = pending.get(dk) ?? volatile.get(dk) ?? readLocalFallbackRecord(dk);
+        if (fresh && !isExpired(fresh)) continue;
+        const disk = await driver.get(dk).catch(() => null);
+        if (disk && !isExpired(disk)) continue;
+        volatile.delete(dk);
         removeLocalFallbackRecord(dk);
         try {
           await driver.delete(dk);

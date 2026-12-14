@@ -37,6 +37,7 @@ export interface StudentDiagnosticReportOptions {
 export interface StudentDiagnosticContextData {
   allStudents?: readonly StudentRecord[];
   errorBank: readonly ErrorBankRecord[];
+  studentTagAttempts?: readonly import('../types').StudentTagAttemptRecord[];
   assignments?: readonly AssignmentRecord[];
   questions?: readonly QuestionRecord[];
   submissions?: readonly SubmissionRecord[];

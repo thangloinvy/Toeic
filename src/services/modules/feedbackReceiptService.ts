@@ -1,3 +1,4 @@
+import { readAllPages } from '../pagedQuery';
 import { getSupabaseClient, isLiveSupabaseMode as isLiveSupabase } from '../supabaseClient';
 import { loadDemoSnapshot } from '../demoStore';
 import { isGenericFeedbackPlaceholder } from '../../utils/studentCopyFormatter';
@@ -484,12 +485,12 @@ export const feedbackReceiptService = {
     }
 
     const sb = getSupabaseClient()!;
-    const { data, error } = await sb
+    const { data, error } = await readAllPages(sb
       .from('student_feedback_notifications')
-      .select('*')
-      .order('sent_at', { ascending: false });
+      .select('*', { count: 'exact' })
+      .order('sent_at', { ascending: false }).order('id'));
     if (error) {
-      return [];
+      throw new Error(error.message);
     }
     return (Array.isArray(data) ? data : []) as StudentFeedbackNotificationRecord[];
   },

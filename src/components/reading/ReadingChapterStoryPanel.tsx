@@ -1,3 +1,5 @@
+import { ReadingAssistant } from './ReadingAssistant';
+import type { VocabCardRecord } from '../../types';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -60,6 +62,7 @@ export type SplitLayoutChoice = 'balanced' | 'story_wide' | 'story_full';
 
 interface ReadingChapterStoryPanelProps {
   section: ReadingSectionRecord;
+  vocabCards?: VocabCardRecord[];
   bookAudioUrl?: string | null;
   allBookSections?: ReadonlyArray<
     Pick<ReadingSectionRecord, 'audio_start_sec' | 'audio_end_sec'>
@@ -110,6 +113,7 @@ export const ReadingChapterStoryPanel: React.FC<
   ReadingChapterStoryPanelProps
 > = ({
   section,
+  vocabCards = [],
   bookAudioUrl = null,
   allBookSections,
   characterSections = [],
@@ -126,6 +130,7 @@ export const ReadingChapterStoryPanel: React.FC<
   onQuickSaveGlossaryWord,
   onTimedReadingUpdate,
 }) => {
+  const storyText = useRef<HTMLDivElement>(null);
   const wordCount = Math.max(0, section.word_count ?? 0);
   const storyMarkdown = section.content_markdown?.trim() ?? '';
   const hasStoryContent = Boolean(storyMarkdown);
@@ -1232,8 +1237,10 @@ export const ReadingChapterStoryPanel: React.FC<
         </div>
       ) : null}
 
+      {hasStoryContent && storyExpanded && !highlightForEvidenceActive &&
+        <ReadingAssistant key={section.id} root={storyText} cards={vocabCards} />}
       {hasStoryContent && storyExpanded ? (
-        <div
+        <div ref={storyText}
           className={`p-5 sm:p-7 space-y-4 select-text clean-scroll ${
             layoutMode === 'split'
               ? 'max-h-[65vh] lg:max-h-[calc(100vh-15.5rem)] overflow-y-auto'

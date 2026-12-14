@@ -1,3 +1,4 @@
+import { readAllPages } from '../pagedQuery';
 import {
   QuestionIssueModuleType,
   QuestionIssueReportRecord,
@@ -113,9 +114,8 @@ export const issueReportService = {
     const sb = getSupabaseClient()!;
     let query = sb
       .from('question_issue_reports')
-      .select('*')
-      .order('created_at', { ascending: false })
-      .limit(200);
+      .select('*', { count: 'exact' })
+      .order('created_at', { ascending: false }).order('id');
 
     if (options?.moduleFilter && options.moduleFilter !== 'all') {
       query = query.eq('module_type', options.moduleFilter);
@@ -124,7 +124,7 @@ export const issueReportService = {
       query = query.eq('status', options.statusFilter);
     }
 
-    const { data, error } = await query;
+    const { data, error } = await readAllPages(query);
     if (error) {
       throw new Error(error.message);
     }

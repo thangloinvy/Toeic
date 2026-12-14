@@ -1467,6 +1467,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
               ) ? (
               <div ref={storyContainerRef}>
               <ReadingChapterStoryPanel
+                vocabCards={vocabCards}
                 section={activeSection}
                 bookAudioUrl={bookDetail.book.audio_url}
                 allBookSections={bookDetail.sections}

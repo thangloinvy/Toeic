@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useCallback, useEffect, useState } from 'react';
 import { StudentErrorBoundary } from './components/student/StudentErrorBoundary';
 import { PortalShellSkeleton } from './components/ui/Skeleton';
 import { ToastContainer, ToastItem } from './components/ui/Toast';
@@ -19,7 +19,7 @@ const TeacherShell = lazyWithRetry(
   'TeacherShell',
 );
 const StudentHub = lazyWithRetry(
-  () => import('./components/student/StudentHub').then((m) => ({ default: m.StudentHub })),
+  () => import('./components/student/StudentEntry').then((m) => ({ default: m.StudentEntry })),
   'StudentHub',
 );
 const StudentExamPortal = lazyWithRetry(
@@ -47,7 +47,7 @@ export function App() {
   );
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
-  const notify = (message: string, type: ToastItem['type'] = 'success') => {
+  const notify = useCallback((message: string, type: ToastItem['type'] = 'success') => {
     const id =
       typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
         ? crypto.randomUUID()
@@ -56,7 +56,7 @@ export function App() {
     window.setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
     }, 4000);
-  };
+  }, []);
 
   useEffect(() => {
     const onRouteChange = () => {
@@ -200,6 +200,7 @@ export function App() {
           <PortalShellSkeleton label="Đang khởi tạo hệ thống TOEIC 1-1 Coach..." />
         ) : teacher ? (
           <TeacherShell
+            key={teacher.id}
             teacher={teacher}
             onSignOut={() => {
               void import('./services/dataService')
