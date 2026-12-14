@@ -165,7 +165,7 @@ Chi tiết xem tại `.agents/rules/02-supabase-security-and-migrations.md`; tó
 - `033_ai_coach_usage_logs.sql`: Bảng `public.ai_usage_logs` (RLS theo giáo viên + index đếm quota theo ngày) và RPC `get_teacher_ai_usage_summary` phục vụ Edge Function `ai-coach`.
 - `034`–`037` bổ sung âm thanh theo chương, chấm điền từ linh hoạt, trích xuất bài đọc bằng AI và dạng câu hỏi chọn một đáp án.
 - `038_teacher_grading_queue.sql` tổng hợp 8 nguồn bài nộp, đếm theo học sinh, lọc và phân trang trong Supabase.
-- `039_exam_error_bank_integrity.sql` bổ sung liên kết đề, âm thanh và nhóm câu cho Kho Câu yếu. Khi nộp bài, `submit_student_exam` tự ghi kết quả vào Kho Câu yếu. Trigger tiếp tục xử lý nhập dữ liệu và chấm lại bên ngoài luồng này.
+- `039_exam_error_bank_integrity.sql` bổ sung liên kết đề, âm thanh và nhóm câu cho Kho Câu yếu. Trigger ghi nhận số lần sai cho cả nộp bài, nhập dữ liệu và chấm lại. `submit_student_exam` chỉ bổ sung nhãn phân tích và thời gian trả lời, không cộng số lần sai lần thứ hai.
 
 ### Kiểm thử dữ liệu bài thi
 

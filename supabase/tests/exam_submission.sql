@@ -34,7 +34,7 @@ declare
 begin
   result := public.submit_student_exam('EXAM39','390012', p_answers=>answers, p_client_attempt_id=>attempt);
   if (result @> '{"score_correct":4,"score_total":6,"idempotent_replay":false}') is not true
-      or jsonb_array_length(result->'review_items') <> 6 then
+      or jsonb_array_length(result->'review_items') is distinct from 6 then
     raise exception 'Unexpected score or review count %',result - 'review_items';
   end if;
   replay := public.submit_student_exam('EXAM39','390012', p_answers=>answers, p_client_attempt_id=>attempt);
@@ -63,7 +63,8 @@ begin
   end if;
   if not exists (select from public.error_bank where student_id=student
         and question_id='39000000-0000-0000-0000-000000000011' and audio_url='fixture.mp3'
-        and group_id='group-one' and last_time_spent_seconds=12 and last_selected_option='B')
+        and group_id='group-one' and last_time_spent_seconds=12 and last_selected_option='B'
+        and auto_confidence=0.65 and primary_tag='p2_indirect_response')
     or not exists (select from public.error_bank where student_id=student
         and question_id='39000000-0000-0000-0000-000000000012' and last_is_lucky_guess and auto_tags ? 'beh_lucky_guess')
     or not exists (select from public.error_bank where student_id=student
@@ -75,6 +76,13 @@ end $$;
 -- A new attempt must count once, preserve teacher feedback and reopen a
 -- mastered error. The initial submission and retries both respect hidden keys.
 update public.assignments set show_result_immediately=false where code='EXAM39';
+-- The skill stays mastered on a repeat question, but this particular miss
+-- still has to return to the review queue after tag mastery is recomputed.
+update public.questions set target_tags=array['teacher_tag']
+where id='39000000-0000-0000-0000-000000000011';
+insert into public.student_tag_mastery(teacher_id, student_id, tag_id, status, mastered_at)
+  values ('39000000-0000-0000-0000-000000000001','39000000-0000-0000-0000-000000000002',
+          'teacher_tag','mastered',now()-interval '1 day');
 update public.error_bank set status='mastered', mastered_at=now(), teacher_note='Keep this note',
   tag_verified=true, primary_tag='teacher_tag', error_tags=array['teacher_tag']
 where question_id='39000000-0000-0000-0000-000000000011';
@@ -115,10 +123,13 @@ begin
      or (select count(*) from public.student_tag_attempts where student_id=student) <> 12
      or (select count(*) from public.error_bank where student_id=student) <> 3
      or (select sum(wrong_count) from public.error_bank where student_id=student) <> 4
+     or not exists (select from public.student_tag_mastery where student_id=student
+       and tag_id='teacher_tag' and status='mastered')
      or not exists (select from public.error_bank where student_id=student
        and question_id='39000000-0000-0000-0000-000000000011' and wrong_count=2 and status='relapsed'
        and mastered_at is null and last_selected_option='C' and teacher_note='Keep this note'
-       and primary_tag='teacher_tag' and error_tags=array['teacher_tag'] and auto_tags ? 'auto_tag') then
+       and primary_tag='teacher_tag' and error_tags=array['teacher_tag'] and auto_tags ? 'auto_tag'
+       and auto_confidence=0.80) then
     raise exception 'New attempt corrupted history or replaced teacher tags';
   end if;
 
@@ -128,10 +139,16 @@ begin
     where submission_id=sub and question_id='39000000-0000-0000-0000-000000000013';
   update public.submission_answers set is_correct=false
     where submission_id=sub and question_id='39000000-0000-0000-0000-000000000013';
+  -- Changing an already counted answer is not a new attempt.
+  update public.submission_answers set selected_option='B'
+    where submission_id=sub and question_id='39000000-0000-0000-0000-000000000013';
+  update public.submission_answers set selected_option='A',is_correct=true,is_lucky_guess=true
+    where submission_id=sub and question_id='39000000-0000-0000-0000-000000000013';
   if not exists (select from public.error_bank where student_id=student
     and question_id='39000000-0000-0000-0000-000000000013' and wrong_count=1
-    and auto_confidence=0 and auto_tags='[]' and mastery_threshold=4) then
-    raise exception 'Regrade failed or unchanged answer counted twice';
+    and auto_confidence=0 and auto_tags='[]' and mastery_threshold=4
+    and last_is_lucky_guess and last_selected_option='A') then
+    raise exception 'Regrade failed or same submission answer counted twice';
   end if;
   insert into public.submissions(assignment_id,student_id)
     values ('39000000-0000-0000-0000-000000000003',student) returning id into sub;
@@ -140,6 +157,22 @@ begin
   if not exists (select from public.error_bank where student_id=student
     and question_id='39000000-0000-0000-0000-000000000013' and wrong_count=2 and last_is_lucky_guess) then
     raise exception 'Standalone import did not sync';
+  end if;
+end $$;
+-- Older clients have no attempt ID. They must use the same counter as RPC
+-- retries and imports, even when an answer previously given is now blank.
+set local role anon;
+select public.submit_student_exam('EXAM39','390012', p_answers=>'[]') ->> 'score_correct';
+reset role;
+do $$
+begin
+  if not exists (select from public.error_bank
+    where student_id='39000000-0000-0000-0000-000000000002'
+      and question_id='39000000-0000-0000-0000-000000000011'
+      and wrong_count=3 and last_selected_option is null and teacher_note='Keep this note')
+    or (select count(*) from public.error_bank
+        where student_id='39000000-0000-0000-0000-000000000002') <> 6 then
+    raise exception 'Submission without attempt ID lost or duplicated an omitted answer';
   end if;
 end $$;
 rollback;

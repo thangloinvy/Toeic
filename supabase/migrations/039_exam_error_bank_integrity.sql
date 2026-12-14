@@ -17,17 +17,14 @@ where e.question_id = q.id and e.teacher_id = a.teacher_id
   and (e.assignment_id is null or (e.audio_url is null and q.audio_url is not null)
     or (e.group_id is null and q.group_id is not null));
 
--- The exam RPC writes enriched outcomes itself. Its function-local setting
--- is restored on return, even when the caller continues the same transaction.
--- Imports and teacher regrading still use the normal answer trigger.
+-- The AFTER trigger is the only writer of wrong_count for submitted answers.
+-- This works for exams, imports and regrades without a custom session setting
+-- (Supabase rejects a function-level SET of an unregistered parameter).
 create or replace function public.fn_trg_sync_submission_answer_to_error_bank()
 returns trigger language plpgsql security definer set search_path = public, extensions as $$
 declare
   parent public.submissions%rowtype;
 begin
-  if tg_op = 'INSERT' and current_setting('toeic.exam_outcomes', true) = 'inline' then
-    return new;
-  end if;
   if tg_op = 'UPDATE' and old.is_correct is not distinct from new.is_correct
      and old.selected_option is not distinct from new.selected_option
      and old.is_lucky_guess is not distinct from new.is_lucky_guess then
@@ -36,6 +33,23 @@ begin
   if not coalesce(new.is_correct, false) or coalesce(new.is_lucky_guess, false) then
     select * into parent from public.submissions where id = new.submission_id;
     if found then
+      -- Editing a wrong answer or reclassifying it as a lucky guess does
+      -- not create another attempt. Only refresh its latest snapshot.
+      if tg_op = 'UPDATE' and (not coalesce(old.is_correct, false) or coalesce(old.is_lucky_guess, false)) then
+        update public.error_bank eb
+        set selected_option = new.selected_option, last_selected_option = new.selected_option,
+            last_is_lucky_guess = new.is_lucky_guess, updated_at = now()
+        where eb.id = (
+          select e.id from public.error_bank e
+          where e.student_id = parent.student_id and e.question_id = new.question_id
+          order by e.created_at desc, e.id desc limit 1
+        ) and not exists (
+          select from public.submissions s join public.submission_answers a on a.submission_id = s.id
+          where s.student_id = parent.student_id and a.question_id = new.question_id
+            and s.submitted_at > parent.submitted_at and (not a.is_correct or a.is_lucky_guess)
+        );
+        return new;
+      end if;
       perform public.sync_student_question_outcomes(parent.student_id, jsonb_build_array(jsonb_build_object(
         'question_id', new.question_id, 'assignment_id', parent.assignment_id,
         'selected_option', new.selected_option, 'is_correct', coalesce(new.is_correct, false),
@@ -47,7 +61,13 @@ begin
 end;
 $$;
 
--- Standalone sync uses text[] for error_tags, jsonb for auto_tags, and a
+-- Ensure older installations also use the immediate row trigger from 020.
+create or replace trigger trg_sync_submission_answers_to_error_bank
+  after insert or update of selected_option, is_correct, is_lucky_guess
+  on public.submission_answers
+  for each row execute function public.fn_trg_sync_submission_answer_to_error_bank();
+
+-- Outcome sync uses text[] for error_tags, jsonb for auto_tags, and a
 -- non-null confidence even when a teacher regrade has no analysis payload.
 create or replace function public.sync_student_question_outcomes(
   p_student_id uuid,
@@ -128,7 +148,7 @@ begin
         (v_eb_id is not null and eb.id = v_eb_id)
         or (v_q_id is not null and eb.question_id = v_q_id)
       )
-    order by eb.created_at desc
+    order by eb.created_at desc, eb.id desc
     limit 1;
 
     if (not v_is_correct) or v_is_lucky then
@@ -231,14 +251,12 @@ language plpgsql
 volatile
 security definer
 set search_path = public, extensions
-set "toeic.exam_outcomes" = 'inline'
 as $$
 declare
   v_assign record;
   v_auth_student_id uuid;
   v_student record;
   v_existing_sub record;
-  v_threshold integer;
   v_submission_id uuid;
   v_q record;
   v_sa record;
@@ -290,6 +308,7 @@ declare
   v_q_tag_list text[];
   v_tag text;
   v_touched_tags text[] := '{}';
+  v_relapsed_errors uuid[] := '{}';
   v_is_interleaved boolean;
   v_meets_cbt boolean;
 begin
@@ -437,10 +456,6 @@ begin
       );
     end if;
   end if;
-
-  select coalesce((select mastery_streak_threshold from public.teacher_pedagogy_settings
-                   where teacher_id = v_student.teacher_id), 2)
-    into v_threshold;
 
   insert into public.submissions (
     assignment_id, student_id, started_at, submitted_at,
@@ -610,73 +625,40 @@ begin
         v_primary_tag := v_auto_tags_arr[1];
       end if;
 
-      select * into v_existing_err
+      -- The AFTER INSERT trigger has already recorded this outcome. Enrich that
+      -- same row, never insert or count it again. A missing row aborts the exam
+      -- rather than silently losing the student's review item.
+      select id, error_tags, status into strict v_existing_err
       from public.error_bank
       where student_id = v_student.id
         and question_id = v_q.id
-      order by created_at desc
+      order by created_at desc, id desc
       limit 1;
 
-      if v_existing_err.id is not null then
-        v_merged_tags := coalesce(v_existing_err.error_tags, '{}'::text[]);
-        foreach v_beh_tag in array v_auto_tags_arr
-        loop
-          if v_beh_tag like 'beh_%' and not (v_beh_tag = any(v_merged_tags)) then
-            v_merged_tags := array_append(v_merged_tags, v_beh_tag);
-          end if;
-        end loop;
-
-        update public.error_bank
-        set consecutive_correct_count = 0,
-            mastery_threshold = v_threshold,
-            assignment_id = v_assign.id,
-            audio_url = coalesce(v_q.audio_url, audio_url),
-            group_id = coalesce(v_q.group_id, group_id),
-            wrong_count = coalesce(wrong_count, 1) + 1,
-            audio_script = coalesce(v_q.audio_script, audio_script),
-            selected_option = v_selected,
-            last_selected_option = v_selected,
-            last_time_spent_seconds = v_time_spent,
-            last_is_lucky_guess = v_is_lucky,
-            unlock_review_at = v_now + interval '24 hours',
-            last_review_verified_reason = false,
-            mastered_at = null,
-            status = case when status in ('mastered', 'resolved') then 'relapsed' else coalesce(status, 'new') end,
-            error_tags = case when coalesce(tag_verified, false) then v_merged_tags else v_auto_tags_arr end,
-            primary_tag = case when coalesce(tag_verified, false) then primary_tag else v_primary_tag end,
-            auto_tags = v_auto_tags_json,
-            auto_tag_reason = v_reason,
-            diagnostic_evidence = coalesce(v_diagnostic_evidence, diagnostic_evidence),
-            sub_skill = case when coalesce(tag_verified, false) then sub_skill else v_sub_skill end,
-            updated_at = v_now
-        where id = v_existing_err.id
-          and student_id = v_student.id;
-      else
-        insert into public.error_bank (
-          teacher_id, student_id, question_id, assignment_id, source_label, part,
-          question_text, passage_text, audio_script, audio_url, group_id,
-          options, correct_option, selected_option,
-          explanation, evidence_sentence, error_tags,
-          primary_tag, auto_tags, tag_source, tag_verified,
-          auto_confidence, auto_tag_reason, diagnostic_evidence, sub_skill,
-          last_selected_option, last_time_spent_seconds, last_is_lucky_guess,
-          wrong_count, self_practice_correct_count, mastery_threshold,
-          unlock_review_at, review_pass_count, last_review_verified_reason,
-          teacher_note, status, consecutive_correct_count, updated_at
-        ) values (
-          v_assign.teacher_id, v_student.id, v_q.id, v_assign.id, v_q.source_label, v_q.part,
-          v_q.question_text, v_q.passage_text, v_q.audio_script, v_q.audio_url, v_q.group_id,
-          v_q.options, coalesce(v_q.correct_option, ''), v_selected,
-          v_q.explanation, v_q.evidence_sentence, v_auto_tags_arr,
-          v_primary_tag, v_auto_tags_json, 'auto', false,
-          v_confidence, v_reason, v_diagnostic_evidence, v_sub_skill,
-          v_selected, v_time_spent, v_is_lucky,
-          1, 0, v_threshold,
-          v_now + interval '24 hours', 0, false,
-          case when v_is_lucky and v_is_correct then 'Học sinh tự tích Khoanh đại — đã tự gắn nhãn.' else '' end,
-          'new', 0, v_now
-        );
+      if v_existing_err.status = 'relapsed' then
+        v_relapsed_errors := array_append(v_relapsed_errors, v_existing_err.id);
       end if;
+      v_merged_tags := coalesce(v_existing_err.error_tags, '{}'::text[]);
+      foreach v_beh_tag in array v_auto_tags_arr
+      loop
+        if v_beh_tag like 'beh_%' and not (v_beh_tag = any(v_merged_tags)) then
+          v_merged_tags := array_append(v_merged_tags, v_beh_tag);
+        end if;
+      end loop;
+
+      update public.error_bank
+      set audio_script = coalesce(v_q.audio_script, audio_script),
+          selected_option = v_selected,
+          last_selected_option = v_selected,
+          last_time_spent_seconds = v_time_spent,
+          error_tags = case when coalesce(tag_verified, false) then v_merged_tags else v_auto_tags_arr end,
+          primary_tag = case when coalesce(tag_verified, false) then primary_tag else v_primary_tag end,
+          auto_tags = v_auto_tags_json,
+          auto_confidence = v_confidence,
+          auto_tag_reason = v_reason,
+          diagnostic_evidence = coalesce(v_diagnostic_evidence, diagnostic_evidence),
+          sub_skill = case when coalesce(tag_verified, false) then sub_skill else v_sub_skill end
+      where id = v_existing_err.id and student_id = v_student.id;
     end if;
 
     v_meets_cbt := (
@@ -768,6 +750,15 @@ begin
   loop
     perform public.recompute_student_tag_mastery(v_student.id, v_tag);
   end loop;
+
+  -- A tag can remain mastered after a miss on a previously seen question.
+  -- Keep only this attempt's reopened items available for review, without
+  -- changing the skill or any other question that shares the tag.
+  if cardinality(v_relapsed_errors) > 0 then
+    update public.error_bank
+    set status = 'relapsed', mastered_at = null, updated_at = v_now
+    where student_id = v_student.id and id = any(v_relapsed_errors) and status = 'mastered';
+  end if;
 
   v_track := coalesce(v_assign.track, 'toeic');
   v_primary_skill_section := case when v_listening_count > v_reading_count then 'listening' else 'reading' end;
