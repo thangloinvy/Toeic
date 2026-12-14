@@ -1,3 +1,4 @@
+import type { QueueFilters, TeacherQueueResult } from '../../../services/modules/teacherGradingQueue';
 import { useGradingDetails } from '../../../hooks/useGradingDetails';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
@@ -93,6 +94,13 @@ interface UnifiedGradingInboxProps {
   workspace: WorkspaceSnapshot;
   moduleData: TeacherInboxModuleData;
   inboxItems: UnifiedInboxItem[];
+  queueController?: {
+    data?: TeacherQueueResult;
+    filters?: QueueFilters | null;
+    setFilters: (filters: QueueFilters) => void;
+    setMatrix: (active: boolean) => void;
+    failed: boolean;
+  };
   loadingModules: boolean;
   selectedClassId: string | 'all';
   selectedTrack: AssignmentTrack | 'all';
@@ -182,6 +190,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
   workspace,
   moduleData,
   inboxItems,
+  queueController,
   loadingModules,
   selectedClassId,
   selectedTrack,
@@ -223,12 +232,20 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
     clinicSubs,
     listeningRedos,
     errorRedos = [],
-    feedbackReceipts = [],
   } = moduleData;
+  const feedbackReceipts = queueController?.data?.receipts ?? moduleData.feedbackReceipts;
 
   const [viewMode, setViewMode] = useState<'inbox' | 'matrix' | 'issues'>(
     initialViewMode ?? 'inbox'
   );
+  const setMatrix = queueController?.setMatrix;
+  useEffect(() => {
+    if (viewMode !== 'matrix' || !setMatrix) return;
+    setMatrix(true);
+    return () => setMatrix(false);
+  }, [viewMode, setMatrix]);
+  const matrixExams = queueController ? moduleData.matrixExams : workspace.submissions;
+  const matrixReading = queueController ? moduleData.matrixReading : workspace.readingSubmissions;
   const [openIssuesCount, setOpenIssuesCount] = useState<number>(0);
 
   useEffect(() => {
@@ -342,6 +359,15 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
     () => new Map(workspace.students.map((s) => [s.id, s])),
     [workspace.students]
   );
+  const filters = useMemo<QueueFilters>(() => ({
+    classId: selectedClassId, track: selectedTrack, studentId: selectedStudentId,
+    showTests: showDemoItems, skill: skillFilter, status: statusTab, unseen: onlyUnseenFeedback, page: inboxPage,
+  }), [selectedClassId, selectedTrack, selectedStudentId, showDemoItems, skillFilter, statusTab, onlyUnseenFeedback, inboxPage]);
+  const setServerFilters = queueController?.setFilters;
+  useEffect(() => { setServerFilters?.(filters); }, [setServerFilters, filters]);
+  const server = queueController?.filters === filters ? queueController.data : undefined;
+  const localItems = useMemo(() => setServerFilters ? [] : inboxItems, [setServerFilters, inboxItems]);
+
   const classMemberStudentIds = useMemo(() => {
     if (selectedClassId === 'all') return null;
     return new Set(
@@ -358,29 +384,30 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
   };
 
   // Real items vs Demo toggle counts
-  const realNeedsActionGlobalCount = useMemo(
+  const localGlobalCount = useMemo(
     () =>
-      inboxItems.filter(
+      localItems.filter(
         (item) => !item.isDemoStudent && isNeedsTeacherAction(item.reviewState)
       ).length,
-    [inboxItems]
+    [localItems]
   );
 
+  const realNeedsActionGlobalCount = queueController?.data?.globalPending ?? localGlobalCount;
   useEffect(() => {
     onPendingTotalChange?.(realNeedsActionGlobalCount);
   }, [realNeedsActionGlobalCount, onPendingTotalChange]);
 
   // Class + Track scoped items (before Demo & Student filters)
   const classAndTrackScopedItems = useMemo(() => {
-    return inboxItems.filter((item) => {
+    return localItems.filter((item) => {
       if (classMemberStudentIds && !classMemberStudentIds.has(item.studentId)) {
         return false;
       }
       return matchesTrackFilter(item.track);
     });
-  }, [inboxItems, classMemberStudentIds, selectedTrack]);
+  }, [localItems, classMemberStudentIds, selectedTrack]);
 
-  const hiddenDemoCount = useMemo(
+  const localDemoCount = useMemo(
     () => classAndTrackScopedItems.filter((i) => i.isDemoStudent).length,
     [classAndTrackScopedItems]
   );
@@ -394,12 +421,12 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
   );
 
   // Items pending outside the currently filtered Class / Track
-  const otherScopePendingMeta = useMemo(() => {
+  const localOutside = useMemo(() => {
     if (selectedClassId === 'all' && selectedTrack === 'all') {
       return { count: 0, sampleNames: [] as string[] };
     }
     const inCurrentIds = new Set(visibleScopeItems.map((i) => i.id));
-    const hidden = inboxItems.filter(
+    const hidden = localItems.filter(
       (item) =>
         (showDemoItems || !item.isDemoStudent) &&
         isNeedsTeacherAction(item.reviewState) &&
@@ -408,12 +435,14 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
     const names = Array.from(new Set(hidden.map((i) => i.studentName))).slice(0, 3);
     return { count: hidden.length, sampleNames: names };
   }, [
-    inboxItems,
+    localItems,
     visibleScopeItems,
     selectedClassId,
     selectedTrack,
     showDemoItems,
   ]);
+  const hiddenDemoCount = server?.hiddenTests ?? localDemoCount;
+  const otherScopePendingMeta = server ? { count: server.outside, sampleNames: server.sampleNames } : localOutside;
   const otherScopeNeedsActionCount = otherScopePendingMeta.count;
 
   // Student-filtered items within class/track/demo scope
@@ -426,14 +455,15 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
   useEffect(() => {
     if (
       selectedStudentId &&
-      !visibleScopeItems.some((i) => i.studentId === selectedStudentId)
+      (setServerFilters ? server?.hasStudent === false : !visibleScopeItems.some((i) => i.studentId === selectedStudentId))
     ) {
       setSelectedStudentId(null);
     }
-  }, [selectedStudentId, visibleScopeItems]);
+  }, [selectedStudentId, visibleScopeItems, setServerFilters, server]);
 
   // Tier 2 Per-Skill Pending Badges (in current class/track/demo/student scope)
   const skillBadges = useMemo(() => {
+    if (server) return new Map(Object.entries(server.badges));
     const map = new Map<
       InboxSkillFilter,
       { pending: number; hasManual: boolean; total: number }
@@ -456,7 +486,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
       }
     }
     return map;
-  }, [studentScopedItems]);
+  }, [studentScopedItems, server]);
 
   const findReceiptForItem = useMemo(() => {
     return (item: UnifiedInboxItem): StudentFeedbackNotificationRecord | null => {
@@ -488,7 +518,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
     };
   }, [feedbackReceipts]);
 
-  const unseenFeedbackCountInScope = useMemo(
+  const localUnseenCount = useMemo(
     () =>
       studentScopedItems.filter((item) => {
         const rec = findReceiptForItem(item);
@@ -515,7 +545,13 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
     [scopedItems]
   );
 
+  const unseenFeedbackCountInScope = server?.unseenCount ?? localUnseenCount;
   const digestStudents = useMemo(() => {
+    if (server) return server.digest.map(entry => ({
+      ...entry,
+      summaryText: Object.entries(entry.skills)
+        .map(([sk, cnt]) => `${cnt} ${SKILL_BADGE_META[sk as InboxSkillType].label}`).join(', '),
+    }));
     const byStudent = new Map<
       string,
       {
@@ -546,10 +582,11 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
           .map(([sk, cnt]) => `${cnt} ${SKILL_BADGE_META[sk].label}`)
           .join(', '),
       }));
-  }, [contextNeedsActionItems]);
+  }, [contextNeedsActionItems, server]);
 
   // Tier 1 Status Counts (respecting Class, Track, Demo & Student filters)
   const tier1Counts = useMemo(() => {
+    if (server) return server.counts;
     let manual = 0;
     let homework = 0;
     let redo = 0;
@@ -568,14 +605,15 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
       reviewed_completed: done,
       all: scopedItems.length,
     };
-  }, [scopedItems]);
+  }, [scopedItems, server]);
 
-  const filteredInboxItems = useMemo(() => {
+  const localFilteredItems = useMemo(() => {
     if (statusTab === 'all') return scopedItems;
     if (statusTab !== 'needs_action') return scopedItems.filter(i => i.reviewState === statusTab);
     return [...contextNeedsActionItems].sort((a, b) =>
       Number(b.reviewState === 'needs_manual_grading') - Number(a.reviewState === 'needs_manual_grading'));
   }, [scopedItems, statusTab, contextNeedsActionItems]);
+  const advanceCandidates = server?.next ?? localFilteredItems;
 
   const openedAt = React.useRef(0);
   const [examTimes, setExamTimes] = useState<number[]>([]);
@@ -587,7 +625,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
   const middle = Math.floor(sortedTimes.length / 2);
   const medianSeconds = sortedTimes.length % 2 ? sortedTimes[middle]
     : Math.round((sortedTimes[middle - 1] + sortedTimes[middle]) / 2);
-  const nextReading = filteredInboxItems.find(item =>
+  const nextReading = advanceCandidates.find(item =>
     item.reviewState === 'needs_manual_grading' && item.readingSubmission && item.readingSection &&
     item.readingSubmission.id !== activeReadingGradeItem?.readingSubmission?.id &&
     studentMap.has(item.studentId));
@@ -828,7 +866,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
   }
 
   const allMatrixColumns = useMemo<MatrixTaskColumn[]>(() => {
-    if (!matrixClass) return [];
+    if (!matrixClass || viewMode !== 'matrix') return [];
     const cols: MatrixTaskColumn[] = [];
     const nowMs = Date.now();
 
@@ -859,7 +897,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
           if (!scope.assignedToWholeClass && !scope.assignedStudentIds.has(studentId)) {
             return { status: 'not_assigned', label: '', overdue: false };
           }
-          const latest = workspace.submissions
+          const latest = (matrixExams ?? [])
             .filter((s) => s.assignment_id === a.id && s.student_id === studentId)
             .sort((x, y) => y.submitted_at.localeCompare(x.submitted_at))[0];
           const status: ClassroomProgressStatus = !latest
@@ -1093,7 +1131,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
           if (!scope.assignedToWholeClass && !scope.assignedStudentIds.has(studentId)) {
             return { status: 'not_assigned', label: '', overdue: false };
           }
-          const sub = (workspace.readingSubmissions ?? []).find(
+          const sub = (matrixReading ?? []).find(
             (s) => s.section_id === sec.id && s.student_id === studentId
           );
           const status: ClassroomProgressStatus = !sub
@@ -1155,15 +1193,16 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
       return tb - ta;
     });
   }, [
+    viewMode,
     matrixClass,
     matrixStudents,
     includeIndividualTasks,
     workspace.assignments,
-    workspace.submissions,
+    matrixExams,
     workspace.readingBooks,
     workspace.readingSections,
     workspace.readingActivities,
-    workspace.readingSubmissions,
+    matrixReading,
     writingTasks,
     writingSubs,
     speakingTasks,
@@ -1232,16 +1271,16 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
   const INBOX_PAGE_SIZE = 15;
   const totalInboxPages = Math.max(
     1,
-    Math.ceil(filteredInboxItems.length / INBOX_PAGE_SIZE)
+    Math.ceil(tier1Counts[statusTab] / INBOX_PAGE_SIZE)
   );
   const safeInboxPage = Math.min(inboxPage, totalInboxPages);
   const pagedInboxItems = useMemo(
     () =>
-      filteredInboxItems.slice(
+      server?.page ?? localFilteredItems.slice(
         (safeInboxPage - 1) * INBOX_PAGE_SIZE,
         safeInboxPage * INBOX_PAGE_SIZE
       ),
-    [filteredInboxItems, safeInboxPage]
+    [server, localFilteredItems, safeInboxPage]
   );
 
   const splitNeedsActionBlocks = {
@@ -1251,7 +1290,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
 
   useEffect(() => {
     setInboxPage(1);
-  }, [statusTab, skillFilter, selectedStudentId, showDemoItems, selectedClassId, selectedTrack]);
+  }, [statusTab, skillFilter, selectedStudentId, showDemoItems, selectedClassId, selectedTrack, onlyUnseenFeedback]);
 
   const MATRIX_PAGE_SIZE = 8;
   const totalMatrixPages = Math.max(
@@ -1307,16 +1346,18 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
   };
 
   // Inline Exam Report View if opened
+  const [lastReviewedExam, setLastReviewedExam] = useState<string | null>(null);
+  const details = useGradingDetails(selectedExamSubmissionId ?? undefined, activeReadingGradeItem?.readingSection?.id);
+  const examHistory = queueController ? details.data?.submissions ?? [] : workspace.submissions;
   const selectedExamSub = selectedExamSubmissionId
-    ? workspace.submissions.find((s) => s.id === selectedExamSubmissionId) ?? null
+    ? examHistory.find((s) => s.id === selectedExamSubmissionId) ?? null
     : null;
   const selectedExamInboxItem = selectedExamSub
     ? inboxItems.find((i) => i.examSubmissionId === selectedExamSub.id) ?? null
     : null;
 
-  const nextExam = filteredInboxItems.find(item => item.skill === 'exam' && item.examSubmissionId &&
+  const nextExam = advanceCandidates.find(item => item.skill === 'exam' && item.examSubmissionId &&
     item.examSubmissionId !== selectedExamSubmissionId && isNeedsTeacherAction(item.reviewState));
-  const details = useGradingDetails(selectedExamSub?.id, activeReadingGradeItem?.readingSection?.id);
   if (details.required && !details.data) {
     return <div role="status" className="rounded-2xl bg-white p-6 text-sm">
       {details.failed ? <>Không tải được chi tiết. <button type="button" className="font-bold underline"
@@ -1337,7 +1378,8 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
     );
     if (assignment && student) {
       const isAlreadyReviewed =
-        selectedExamInboxItem?.reviewState === 'reviewed_completed';
+        selectedExamInboxItem?.reviewState === 'reviewed_completed' || lastReviewedExam === selectedExamSub.id ||
+        selectedExamSub.status === 'reviewed' || Boolean(selectedExamSub.teacher_reviewed_at);
       const studentClassNames = (workspace.classMembers ?? [])
         .filter((m) => m.student_id === student.id)
         .map(
@@ -1345,7 +1387,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
             (workspace.classes ?? []).find((c) => c.id === m.class_id)?.name ?? ''
         )
         .filter(Boolean);
-      const studentAllSubmissions = workspace.submissions.filter(
+      const studentAllSubmissions = examHistory.filter(
         (s) => s.student_id === student.id
       );
 
@@ -1378,6 +1420,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
             onMarkReviewed={async advance => {
               try {
                 await onMarkReviewed(selectedExamSub.id);
+                setLastReviewedExam(selectedExamSub.id);
               } catch {
                 onNotify('Chưa thể lưu kết quả. Vui lòng thử lại.', 'error');
                 return;
@@ -1492,7 +1535,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
         <div className="space-y-4">
           {/* 1. Cross-Class Smart Alert when filtered class has 0 pending items */}
           {(selectedClassId !== 'all' || selectedTrack !== 'all') &&
-          contextNeedsActionItems.length === 0 &&
+          tier1Counts.needs_action === 0 &&
           otherScopeNeedsActionCount > 0 ? (
             <div className="rounded-2xl bg-amber-50 border border-amber-300/80 p-4 flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-start gap-2.5 text-xs sm:text-sm text-amber-950">
@@ -1526,7 +1569,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
           ) : null}
 
           {/* 2. Actionable Digest Banner */}
-          {contextNeedsActionItems.length > 0 || selectedStudentId ? (
+          {tier1Counts.needs_action > 0 || selectedStudentId ? (
             <div className="rounded-2xl bg-[#FFFDF7] border border-amber-200/90 p-4 shadow-2xs flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
               <div className="space-y-2 min-w-0">
                 <div className="flex items-center gap-2 text-xs sm:text-sm font-extrabold text-[#16151B]">
@@ -1734,7 +1777,11 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
           ) : null}
 
           {/* 5. Submission Cards List */}
-          {pagedInboxItems.length === 0 ? (
+          {queueController && !server ? (
+            <div role="status" className="rounded-xl bg-white p-6 text-center text-sm">
+              {queueController.failed ? 'Không tải được hộp thư. Vui lòng thử lại.' : 'Đang tải hộp thư…'}
+            </div>
+          ) : pagedInboxItems.length === 0 ? (
             <div className="bg-white border border-[var(--ux-line)] rounded-2xl p-10 text-center space-y-3 shadow-2xs">
               <div className="w-12 h-12 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center mx-auto">
                 {statusTab === 'needs_action' || statusTab === 'needs_manual_grading' ? (

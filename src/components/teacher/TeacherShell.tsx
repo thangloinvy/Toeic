@@ -263,7 +263,10 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
   const [seedingCloud, setSeedingCloud] = useState(false);
   const importInputRef = useRef<HTMLInputElement | null>(null);
 
-  const inboxOnly = activeTab === 'submissions' && dataService.isLiveSupabase();
+  const [legacyQueue, setLegacyQueue] = useState(false);
+  const onMissingQueue = useCallback(() => setLegacyQueue(true), []);
+  const serverQueue = dataService.isLiveSupabase() && !legacyQueue;
+  const inboxOnly = activeTab === 'submissions' && serverQueue;
   const cache = useMemo(() => new WorkspaceCache(), [teacher.id, inboxOnly]);
   const [loadedCache, setLoadedCache] = useState<WorkspaceCache | null>(null);
   const workspaceRequest = useRef(0);
@@ -295,6 +298,7 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
   }, [cache, inboxOnly]);
 
   const {
+    queueController,
     moduleData: inboxModuleData,
     loadingModules: loadingInboxModules,
     failedModules,
@@ -312,6 +316,11 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
     markItemReviewed,
     batchMarkReviewed,
   } = useTeacherInboxData({
+    serverQueue,
+    inboxActive: inboxOnly,
+    errorBank: activeTab === 'error-bank',
+    readingTab: activeTab === 'reading',
+    onMissingQueue,
     teacherId: teacher.id,
     workspace,
     onReloadWorkspace: loadWorkspace,
@@ -532,7 +541,8 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
     await dataService.markSubmissionReviewed(subId, teacherFeedback);
     const cleanFb = teacherFeedback?.trim();
     const nowIso = new Date().toISOString();
-    const matchedSub = workspace?.submissions.find((s) => s.id === subId);
+    const matchedSub = workspace?.submissions.find((s) => s.id === subId)
+      ?? allInboxItems.find(item => item.examSubmissionId === subId)?.examSummary;
     const matchedAsg = matchedSub
       ? workspace?.assignments.find((a) => a.id === matchedSub.assignment_id)
       : null;
@@ -1086,6 +1096,7 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
                   workspace={workspace}
                   moduleData={inboxModuleData}
                   inboxItems={allInboxItems}
+                  queueController={queueController}
                   loadingModules={loadingInboxModules}
                   selectedClassId={selectedClassId}
                   selectedTrack={selectedTrack}

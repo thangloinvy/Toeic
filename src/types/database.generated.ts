@@ -1215,6 +1215,9 @@ isOneToOne: false
 "teacher_grade_reading_submission":
 { Args: { "p_grading_status"?: string,"p_manual_evaluations"?: Json,"p_redo_required"?: boolean,"p_submission_id": string,"p_teacher_feedback"?: string,"p_teacher_item_notes"?: Json }; Returns: Json
                            },
+"teacher_grading_queue":
+{ Args: { "p_filters": Json }; Returns: Json
+                           },
 "unlock_error_review_early":
 { Args: { "p_error_bank_id": string }; Returns: Json
                            },

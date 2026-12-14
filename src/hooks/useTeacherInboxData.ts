@@ -1,3 +1,7 @@
+import {
+  assignmentConflicts, fetchTeacherGradingQueue, fetchMatrixExams, fetchMatrixReading,
+  type QueueFilters, type TeacherQueueResult,
+} from '../services/modules/teacherGradingQueue';
 import type { QueueSpeakingSub, QueueSpeakingTask, QueueWritingSub, QueueWritingTask } from '../services/modules/teacherQueue';
 import { recordFailure } from '../utils/diagnostics';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -34,6 +38,8 @@ import {
 import { auditPendingGradingSummary } from '../utils/pendingGradingAuditor';
 
 export interface TeacherInboxModuleData {
+  matrixExams?: Awaited<ReturnType<typeof fetchMatrixExams>>;
+  matrixReading?: Awaited<ReturnType<typeof fetchMatrixReading>>;
   writingTasks: QueueWritingTask[];
   writingSubs: QueueWritingSub[];
   speakingTasks: QueueSpeakingTask[];
@@ -62,6 +68,7 @@ const EMPTY_MODULE_DATA: TeacherInboxModuleData = {
 };
 
 const TABLE_SKILL_LABELS: Record<string, string> = {
+  queue: 'Hộp thư chấm bài',
   submissions: 'Đề thi',
   reading_submissions: 'Đọc mở rộng',
   writing_submissions: 'Writing',
@@ -73,12 +80,25 @@ const TABLE_SKILL_LABELS: Record<string, string> = {
 };
 
 export function useTeacherInboxData(params: {
+  serverQueue: boolean;
+  readingTab: boolean;
+  inboxActive: boolean;
+  errorBank: boolean;
+  onMissingQueue: () => void;
   teacherId: string;
   workspace: WorkspaceSnapshot | null;
   onReloadWorkspace: (tables?: readonly string[]) => Promise<void>;
   onNotify: (msg: string, type?: 'success' | 'info' | 'error') => void;
 }) {
-  const { teacherId, workspace, onReloadWorkspace, onNotify } = params;
+  const { teacherId, workspace, onReloadWorkspace, onNotify, serverQueue, errorBank, readingTab, inboxActive, onMissingQueue } = params;
+  const [matrix, setMatrix] = useState(false);
+  const [filters, setFilters] = useState<QueueFilters | null>(null);
+  const [result, setResult] = useState<{ teacher: string; filters: QueueFilters | null; data: TeacherQueueResult }>();
+  const [queueFailed, setQueueFailed] = useState(false);
+  const [queueLoading, setQueueLoading] = useState(false);
+  const queue = serverQueue && result?.teacher === teacherId ? result.data : undefined;
+  const conflicts = useMemo(() => assignmentConflicts(serverQueue ? workspace?.questions ?? [] : []),
+    [serverQueue, workspace?.questions]);
   const [moduleData, setModuleData] =
     useState<TeacherInboxModuleData>(EMPTY_MODULE_DATA);
   const [openIssueReports, setOpenIssueReports] = useState<QuestionIssueReportRecord[]>([]);
@@ -116,6 +136,8 @@ export function useTeacherInboxData(params: {
     const loaders: Record<string, () => Promise<Partial<TeacherInboxModuleData> & {
       reports?: QuestionIssueReportRecord[];
     }>> = {
+      submissions: async () => ({ matrixExams: await fetchMatrixExams() }),
+      reading_submissions: async () => ({ matrixReading: await fetchMatrixReading() }),
       writing_submissions: async () => {
         const { tasks, submissions } = await fetchWritingQueue(teacherId);
         return { writingTasks: tasks, writingSubs: submissions };
@@ -138,6 +160,10 @@ export function useTeacherInboxData(params: {
     setLoadingModules(true);
     await Promise.all((tables ?? Object.keys(loaders)).map(async table => {
       if (!loaders[table]) return;
+      if (!serverQueue && (table === 'reading_submissions' || table === 'submissions')) return;
+      if (serverQueue && table === 'receipts' && !readingTab) return;
+      if (serverQueue && !matrix && !['issues', 'receipts'].includes(table) &&
+          !(errorBank && ['listening_redo_submissions', 'error_redo_tasks', 'structure_clinic_submissions'].includes(table))) return;
       const token = Symbol();
       requests.current.set(table, token);
       try {
@@ -157,7 +183,29 @@ export function useTeacherInboxData(params: {
     }));
     syncLocalMap();
     setLoadingModules(requests.current.size > 0);
-  }, [teacherId, syncLocalMap]);
+  }, [teacherId, syncLocalMap, serverQueue, matrix, errorBank, readingTab]);
+
+  useEffect(() => {
+    if (!serverQueue || !workspace || (inboxActive && !filters)) return;
+    const controller = new AbortController();
+    setQueueLoading(true);
+    setQueueFailed(false);
+    void fetchTeacherGradingQueue(filters, workspace, conflicts, localReviewedMap, controller.signal)
+      .then(data => {
+        if (data && !controller.signal.aborted) setResult({ teacher: teacherId, filters, data });
+      })
+      .catch(error => {
+        if (controller.signal.aborted) return;
+        // The web build can arrive before the Supabase migration during a rollout.
+        if (error?.code === 'PGRST202') onMissingQueue();
+        else {
+          recordFailure('inbox', error);
+          setQueueFailed(true);
+        }
+      })
+      .finally(() => { if (!controller.signal.aborted) setQueueLoading(false); });
+    return () => controller.abort();
+  }, [serverQueue, teacherId, filters, workspace, conflicts, localReviewedMap, onMissingQueue, inboxActive]);
 
   useEffect(() => {
     void refreshModuleData();
@@ -170,9 +218,11 @@ export function useTeacherInboxData(params: {
         void onReloadWorkspace();
         void refreshModuleData();
       } else if (ev.table === 'submissions') {
+        if (matrix) void refreshModuleData(['submissions']);
         void onReloadWorkspace(['submissions', 'submission_answers', 'error_bank', 'student_tag_attempts', 'student_tag_mastery']);
       } else if (ev.table === 'reading_submissions') {
         void onReloadWorkspace(['reading_submissions']);
+        if (matrix) void refreshModuleData(['reading_submissions']);
       } else {
         void refreshModuleData([ev.table]);
       }
@@ -250,9 +300,10 @@ export function useTeacherInboxData(params: {
       unsubReceipts();
       window.removeEventListener('focus', onFocus);
     };
-  }, [onReloadWorkspace, refreshModuleData, onNotify]);
+  }, [onReloadWorkspace, refreshModuleData, onNotify, matrix]);
 
   const allInboxItems = useMemo<UnifiedInboxItem[]>(() => {
+    if (serverQueue) return queue?.items ?? [];
     if (!workspace) return [];
     return buildUnifiedInboxItems({
       workspace,
@@ -268,19 +319,16 @@ export function useTeacherInboxData(params: {
       errorRedos: moduleData.errorRedos,
       localReviewedMap,
     });
-  }, [workspace, moduleData, localReviewedMap]);
-
-  const realNeedsActionItems = useMemo(
-    () =>
-      allInboxItems.filter(
-        (item) => !item.isDemoStudent && isNeedsTeacherAction(item.reviewState)
-      ),
-    [allInboxItems]
-  );
+  }, [workspace, moduleData, localReviewedMap, serverQueue, queue]);
 
   const pendingAuditSummary = useMemo(
     () =>
-      auditPendingGradingSummary({
+      serverQueue ? {
+        totalPendingCount: queue?.globalTotal ?? 0,
+        pendingReadingCount: queue?.globalReading ?? 0,
+        pendingCountByStudentId: queue?.pendingCountByStudentId ?? new Map<string, number>(),
+        groupsByStudent: queue?.groupsByStudent ?? [],
+      } : auditPendingGradingSummary({
         items: allInboxItems.map((i) => ({
           ...i,
           isPendingAction: isNeedsTeacherAction(i.reviewState),
@@ -290,7 +338,7 @@ export function useTeacherInboxData(params: {
         classes: workspace?.classes,
         classMembers: workspace?.classMembers,
       }),
-    [allInboxItems, openIssueReports, workspace?.students, workspace?.classes, workspace?.classMembers]
+    [serverQueue, queue, allInboxItems, openIssueReports, workspace?.students, workspace?.classes, workspace?.classMembers]
   );
 
   const globalNeedsActionCount = pendingAuditSummary.totalPendingCount;
@@ -396,6 +444,7 @@ export function useTeacherInboxData(params: {
       notificationId
     );
     if (updated) {
+      syncLocalMap();
       setModuleData((prev) => ({
         ...prev,
         feedbackReceipts: prev.feedbackReceipts.map((r) =>
@@ -403,7 +452,7 @@ export function useTeacherInboxData(params: {
         ),
       }));
     }
-  }, []);
+  }, [syncLocalMap]);
 
   const unseenFollowupQuestions = useMemo(
     () =>
@@ -416,17 +465,19 @@ export function useTeacherInboxData(params: {
 
   return {
     moduleData,
-    loadingModules,
-    failedModules: failedModules.map(key => ({
+    loadingModules: loadingModules || (serverQueue && queueLoading),
+    queueController: serverQueue ? {
+      data: queue, filters: result?.filters, setFilters, setMatrix, failed: queueFailed,
+    } : undefined,
+    failedModules: (serverQueue && queueFailed ? [...failedModules, 'queue'] : failedModules).map(key => ({
       key,
       label: TABLE_SKILL_LABELS[key] ?? (key === 'issues' ? 'Báo lỗi' : key === 'receipts' ? 'Phản hồi' : 'Bài đọc nhanh'),
     })),
     allInboxItems,
-    realNeedsActionItems,
     openIssueReports,
     openIssuesCount: openIssueReports.length,
     feedbackReceipts: moduleData.feedbackReceipts,
-    unseenFollowupQuestions,
+    unseenFollowupQuestions: serverQueue ? queue?.followups ?? [] : unseenFollowupQuestions,
     markFollowupSeen,
     globalNeedsActionCount,
     pendingReadingActionCount,

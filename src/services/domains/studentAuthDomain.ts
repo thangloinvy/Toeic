@@ -134,6 +134,7 @@ export const studentAuthDomain = {
       const { loadDemoSnapshot } = await loadDemoStore();
       const snapshot = loadDemoSnapshot();
       return {
+        submissions: snapshot.submissions,
         answers: snapshot.submissionAnswers.filter(row => row.submission_id === id),
         activities: (snapshot.readingActivities ?? []).filter(row => row.section_id === id),
         section: snapshot.readingSections?.find(row => row.id === id),
@@ -141,10 +142,19 @@ export const studentAuthDomain = {
     }
     const sb = getSupabaseClient()!;
     if (kind === 'exam') {
-      const result = await readAllPages(sb.from('submission_answers').select('*', { count: 'exact' })
-        .eq('submission_id', id).order('id'));
-      if (result.error) throw new Error(result.error.message);
-      return { answers: result.data as WorkspaceSnapshot['submissionAnswers'], activities: [], section: null };
+      const target = await sb.from('submissions').select('student_id').eq('id', id).single();
+      if (target.error) throw target.error;
+      const [answers, history] = await Promise.all([
+        readAllPages(sb.from('submission_answers').select('*', { count: 'exact' }).eq('submission_id', id).order('id')),
+        readAllPages(sb.from('submissions').select('*', { count: 'exact' })
+          .eq('student_id', target.data.student_id).order('submitted_at', { ascending: false }).order('id')),
+      ]);
+      if (answers.error) throw answers.error;
+      if (history.error) throw history.error;
+      return {
+        answers: answers.data as WorkspaceSnapshot['submissionAnswers'],
+        submissions: history.data as SubmissionRecord[], activities: [], section: null,
+      };
     }
     const [activities, section] = await Promise.all([
       readAllPages(sb.from('reading_activities').select('*', { count: 'exact' })
@@ -154,7 +164,7 @@ export const studentAuthDomain = {
     if (activities.error) throw new Error(activities.error.message);
     if (section.error) throw new Error(section.error.message);
     return {
-      answers: [],
+      answers: [], submissions: [] as SubmissionRecord[],
       activities: activities.data as ReadingActivityRecord[],
       section: section.data as ReadingSectionRecord | null,
     };
@@ -216,14 +226,11 @@ export const studentAuthDomain = {
         : readAllPages(sb.from('assignment_folders').select('*', { count: 'exact' }).order('sort_order', { ascending: true }).order('id'))),
       cache.read('assignments', () => readAllPages(sb.from('assignments').select('*', { count: 'exact' }).order('created_at', { ascending: false }).order('id'))),
       cache.read('questions', () => readAllPages(sb.from('questions').select('*', { count: 'exact' }).order('order_index', { ascending: true }).order('id'))),
-      cache.read('submissions', () => readAllPages(sb.from('submissions').select('*', { count: 'exact' }).order('submitted_at', { ascending: false }).order('id'))),
+      cache.read('submissions', () => inboxOnly
+        ? Promise.resolve({ data: [], error: null, count: 0 })
+        : readAllPages(sb.from('submissions').select('*', { count: 'exact' }).order('submitted_at', { ascending: false }).order('id'))),
       cache.read('submission_answers', () => inboxOnly
-        // The inbox checks open responses and suspicious Part 2 answer keys.
-        // Other answers and their timing data are fetched when the report opens.
-        ? readAllPages(sb.from('submission_answers')
-            .select('id,submission_id,question_id,text_answer,selected_option,questions!inner(id)', { count: 'exact' })
-            .or('part.eq.2,question_format.eq.short_answer', { referencedTable: 'questions' })
-            .order('id'))
+        ? Promise.resolve({ data: [], error: null, count: 0 })
         : readAllPages(sb.from('submission_answers').select('*', { count: 'exact' }).order('id'))),
       cache.read('error_bank', () => readAllPages(sb.from('error_bank').select('*', { count: 'exact' }).order('created_at', { ascending: false }).order('id'))),
       cache.read('student_tag_attempts', () => inboxOnly
@@ -246,7 +253,9 @@ export const studentAuthDomain = {
         ? readAllPages(sb.from('reading_activities').select('id,section_id,sort_order,title,activity_type,grading_mode', { count: 'exact' })
             .order('sort_order').order('id'))
         : readAllPages(sb.from('reading_activities').select('*', { count: 'exact' }).order('sort_order', { ascending: true }).order('id'))),
-      cache.read('reading_submissions', () => readAllPages(sb.from('reading_submissions').select('*', { count: 'exact' }).order('updated_at', { ascending: false }).order('id'))),
+      cache.read('reading_submissions', () => inboxOnly
+        ? Promise.resolve({ data: [], error: null, count: 0 })
+        : readAllPages(sb.from('reading_submissions').select('*', { count: 'exact' }).order('updated_at', { ascending: false }).order('id'))),
       cache.read('classes', () => classTrackService.fetchClassesAndMembers()),
     ]);
 

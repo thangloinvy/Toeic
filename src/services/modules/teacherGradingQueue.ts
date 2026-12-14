@@ -1,0 +1,168 @@
+import type { ReadingSubmissionRecord, StudentFeedbackNotificationRecord, SubmissionRecord, TeacherTab, WorkspaceSnapshot } from '../../types';
+import type { Json } from '../../types/supabaseDatabase';
+import {
+  computeWaitHours, countKeyConflicts, formatExamCard, formatReadingCard,
+  type InboxReviewState, type InboxSkillType, type UnifiedInboxItem,
+} from '../../utils/inboxClassifier';
+import { auditReadingSubmissionPendingParts, type PendingStudentGroup } from '../../utils/pendingGradingAuditor';
+import { summarizeListeningRedoStats } from './listeningRedoService';
+import { getSupabaseClient, isLiveSupabaseMode } from '../supabaseClient';
+import { readAllPages } from '../pagedQuery';
+
+export type QueueFilters = {
+  classId: string;
+  track: string;
+  studentId: string | null;
+  showTests: boolean;
+  skill: InboxSkillType | 'all';
+  status: InboxReviewState | 'all' | 'needs_action';
+  unseen: boolean;
+  page: number;
+};
+
+type QueueCard = Omit<UnifiedInboxItem, 'waitHours' | 'targetTab' | 'scoreLabel'> & {
+  scoreLabel?: string;
+  sectionId?: string;
+  partial?: boolean;
+  words?: number;
+  risk?: string;
+  band?: number;
+  sentence?: string;
+  paste?: number;
+  match?: number;
+  feedback?: string;
+};
+
+type QueueResponse = {
+  items: QueueCard[];
+  receipts: StudentFeedbackNotificationRecord[];
+  followups: StudentFeedbackNotificationRecord[];
+  pageIds: string[];
+  nextIds: string[];
+  globalPending: number;
+  globalTotal: number;
+  globalReading: number;
+  byStudent: Record<string, number>;
+  groups: (Omit<PendingStudentGroup<UnifiedInboxItem>, 'items'> & { ids: string[] })[];
+  hiddenTests: number;
+  outside: number;
+  sampleNames: string[];
+  hasStudent: boolean;
+  badges: Record<string, { pending: number; total: number; hasManual: boolean }>;
+  unseenCount: number;
+  digest: { studentId: string; studentName: string; isTestStudent: boolean; skills: Record<string, number> }[];
+  counts: Record<QueueFilters['status'], number>;
+};
+
+const tabs: Record<InboxSkillType, TeacherTab> = {
+  exam: 'submissions', reading: 'reading', writing: 'writing', structure_clinic: 'writing',
+  speaking: 'speaking', listening_redo: 'submissions', error_redo: 'submissions', speed_reading: 'speed-reading',
+};
+
+export function assignmentConflicts(questions: WorkspaceSnapshot['questions']) {
+  const counts = new Map<string, number>();
+  for (const question of questions) {
+    if (countKeyConflicts([question])) {
+      const id = question.assignment_id;
+      counts.set(id, (counts.get(id) ?? 0) + 1);
+    }
+  }
+  return counts;
+}
+
+export function decodeTeacherQueue(
+  value: Json, workspace: WorkspaceSnapshot, conflicts: Map<string, number>, reviewed: Record<string, string>
+) {
+  const data = value as unknown as QueueResponse;
+  if (!Array.isArray(data?.receipts) || !Array.isArray(data.followups) || !Array.isArray(data.items) || !Array.isArray(data.pageIds) ||
+      !Array.isArray(data.groups) || !Number.isInteger(data.counts?.all)) {
+    throw new Error('Dữ liệu hộp thư không hợp lệ.');
+  }
+  const assignments = new Map(workspace.assignments.map(x => [x.id, x]));
+  const sections = new Map(workspace.readingSections?.map(x => [x.id, x]));
+  const items = new Map<string, UnifiedInboxItem>();
+  for (const row of data.items) {
+    const item: UnifiedInboxItem = {
+      ...row, targetTab: tabs[row.skill], waitHours: computeWaitHours(row.submittedAt),
+      scoreLabel: row.scoreLabel ?? '',
+    };
+    if (row.skill === 'exam') {
+      const sub = row.examSummary;
+      if (sub) Object.assign(item, formatExamCard(sub, assignments.get(sub.assignment_id),
+        sub.teacher_reviewed_at || reviewed['exam:' + sub.id] ? 0 : conflicts.get(sub.assignment_id) ?? 0));
+    } else if (row.skill === 'reading' && row.sectionId) {
+      item.readingSection = sections.get(row.sectionId);
+      // Only page and advance candidates carry answers. The bell uses the SQL summary.
+      if (row.readingSubmission) {
+        const acts = workspace.readingActivities?.filter(a => a.section_id === row.sectionId) ?? [];
+        const audit = auditReadingSubmissionPendingParts(row.readingSubmission, acts, reviewed['reading:' + row.rawSubmissionId]);
+        item.readingAudit = audit;
+        item.firstUngradedActivityId = audit.ungradedActivityIds[0] ?? row.firstUngradedActivityId;
+        Object.assign(item, formatReadingCard(row.readingSubmission, audit, row.reviewState, acts));
+      } else if (row.partial) {
+        item.warningLabel = 'Chấm dở · Còn phần tự luận';
+      }
+    } else if (row.skill === 'writing') {
+      item.scoreLabel = (typeof row.band === 'number' ? 'Band ' + row.band.toFixed(1) + ' · ' : '') + (row.words ?? 0) + ' từ';
+      item.warningLabel = row.risk === 'high' ? 'Cảnh báo AI Đỏ' : row.risk === 'medium' ? 'Nghi vấn AI Vàng' : null;
+    } else if (row.skill === 'speaking') {
+      item.scoreLabel = typeof row.band === 'number' ? 'Band ' + row.band.toFixed(1)
+        : typeof row.match === 'number' ? row.match + '% Shadowing' : 'Đã nộp bản thu';
+      if (row.feedback) item.previewSnippet = 'Nhận xét: ' + row.feedback;
+    } else if (row.skill === 'structure_clinic') {
+      if (row.sentence) item.previewSnippet = 'Câu viết: "' + row.sentence + '"';
+      if (row.paste) item.warningLabel = 'Chặn Paste ' + row.paste + 'x';
+    } else if (row.listeningRedoRecord) {
+      const stats = summarizeListeningRedoStats(row.listeningRedoRecord);
+      item.scoreLabel += ` · Nghe TB ${stats.avgAudioReplays}x · Đúng lần 1 B2: ${stats.firstTryCorrectCount}/${stats.totalCount}`;
+      if (stats.cleanRetryItemCount) item.warningLabel = stats.cleanRetryItemCount + ' câu chép lại tự lực';
+    } else if (row.errorRedoRecord) {
+      item.previewSnippet = row.errorRedoRecord.teacher_note;
+    }
+    if (item.reviewState === 'waiting_student_redo') item.reviewModule = undefined;
+    items.set(item.id, item);
+  }
+  const lookup = (id: string) => {
+    const item = items.get(id);
+    if (!item) throw new Error('Thiếu bài nộp trong hộp thư.');
+    return item;
+  };
+  return {
+    ...data, items: Array.from(items.values()), page: data.pageIds.map(lookup), next: data.nextIds.map(lookup),
+    pendingCountByStudentId: new Map(Object.entries(data.byStudent)),
+    groupsByStudent: data.groups.map(group => ({ ...group, items: group.ids.map(lookup) })),
+  };
+}
+
+export type TeacherQueueResult = ReturnType<typeof decodeTeacherQueue>;
+
+export async function fetchTeacherGradingQueue(
+  filters: QueueFilters | null, workspace: WorkspaceSnapshot, conflicts: Map<string, number>,
+  reviewed: Record<string, string>, signal: AbortSignal
+) {
+  // Local workspaces use the existing in-memory classifier in useTeacherInboxData.
+  if (!isLiveSupabaseMode()) return undefined;
+  const { data, error } = await getSupabaseClient()!.rpc('teacher_grading_queue', {
+    p_filters: { ...filters, conflicts: [...conflicts.keys()], reviewed: Object.keys(reviewed).filter(key => reviewed[key]) },
+  }).abortSignal(signal);
+  if (error) throw error;
+  return decodeTeacherQueue(data, workspace, conflicts, reviewed);
+}
+
+// The matrix is independent of queue filters. Fetch only the fields used by its cells.
+export async function fetchMatrixExams() {
+  if (!isLiveSupabaseMode()) return [];
+  const rows = await readAllPages(getSupabaseClient()!.from('submissions')
+    .select('assignment_id,student_id,submitted_at,status,score_correct,score_total', { count: 'exact' }).order('id'));
+  if (rows.error) throw rows.error;
+  return (rows.data ?? []) as Pick<SubmissionRecord, 'assignment_id' | 'student_id' | 'submitted_at' |
+    'status' | 'score_correct' | 'score_total'>[];
+}
+
+export async function fetchMatrixReading() {
+  if (!isLiveSupabaseMode()) return [];
+  const rows = await readAllPages(getSupabaseClient()!.from('reading_submissions')
+    .select('section_id,student_id,status,auto_score,auto_total', { count: 'exact' }).order('id'));
+  if (rows.error) throw rows.error;
+  return (rows.data ?? []) as Pick<ReadingSubmissionRecord, 'section_id' | 'student_id' | 'status' | 'auto_score' | 'auto_total'>[];
+}

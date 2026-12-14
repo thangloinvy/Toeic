@@ -50,6 +50,10 @@ export type InboxReviewState =
   | 'waiting_student_redo'
   | 'reviewed_completed';
 
+export type ExamQueueSummary = Pick<WorkspaceSnapshot['submissions'][number],
+  'id' | 'assignment_id' | 'student_id' | 'status' | 'score_scale_type' | 'scaled_score' |
+  'score_correct' | 'score_total' | 'tab_switch_count' | 'teacher_reviewed_at' | 'teacher_feedback' | 'redo_note'>;
+
 export interface UnifiedInboxItem {
   id: string;
   rawSubmissionId: string;
@@ -72,6 +76,7 @@ export interface UnifiedInboxItem {
   warningLabel?: string | null;
   examSubmissionId?: string;
   examRawStatus?: string;
+  examSummary?: ExamQueueSummary;
   readingSubmission?: ReadingSubmissionRecord;
   readingBookId?: string;
   readingBookTitle?: string;
@@ -144,7 +149,7 @@ function truncateSnippet(raw: string | null | undefined, maxLen = 120): string |
   return `${clean.slice(0, maxLen - 1)}…`;
 }
 
-function computeWaitHours(isoDate: string): number {
+export function computeWaitHours(isoDate: string): number {
   const ms = new Date(isoDate).getTime();
   if (Number.isNaN(ms)) return 0;
   return Math.max(0, (Date.now() - ms) / 3_600_000);
@@ -226,6 +231,135 @@ function extractOpenEndedAnswerSnippet(
     }
   }
   return null;
+}
+
+// Selecting an option only changes the order of suspicious candidates,
+// never whether a conflict exists. No student answers are required here.
+export function countKeyConflicts(questions: WorkspaceSnapshot['questions']): number {
+  let criticalKeyConflictCount = 0;
+  for (const q of questions) {
+    const rawScript = (q.audio_script ?? '').trim();
+    const curKey = String(q.correct_option ?? '').trim().toUpperCase();
+    const explicitKey = rawScript ? extractExplicitAnswerKeyFromScript(rawScript) : null;
+    if (explicitKey && explicitKey !== curKey && !(q.part === 2 && explicitKey === 'D')) {
+      criticalKeyConflictCount += 1;
+      continue;
+    }
+    if (q.part === 2) {
+      const parsed = parsePart2Script(rawScript);
+      const prompt =
+        parsed.promptText ||
+        (!isPlaceholderListeningQuestionText(q.question_text)
+          ? splitPipeTeacherNote(q.question_text).englishText
+          : '');
+      const responses: Partial<Record<'A' | 'B' | 'C' | 'D', string>> = {
+        A:
+          parsed.responses.A ||
+          (!isPlaceholderOptionText(q.options.A)
+            ? splitPipeTeacherNote(String(q.options.A ?? '')).englishText
+            : ''),
+        B:
+          parsed.responses.B ||
+          (!isPlaceholderOptionText(q.options.B)
+            ? splitPipeTeacherNote(String(q.options.B ?? '')).englishText
+            : ''),
+        C:
+          parsed.responses.C ||
+          (!isPlaceholderOptionText(q.options.C)
+            ? splitPipeTeacherNote(String(q.options.C ?? '')).englishText
+            : ''),
+      };
+      const conflict = detectSuspiciousKeyConflict({
+        part: 2,
+        promptText: prompt,
+        promptType: parsed.promptType,
+        responses,
+        currentKey: curKey,
+      });
+      if (conflict) {
+        criticalKeyConflictCount += 1;
+      }
+    }
+  }
+  return criticalKeyConflictCount;
+}
+
+export function formatExamCard(
+  s: ExamQueueSummary,
+  a: WorkspaceSnapshot['assignments'][number] | undefined,
+  criticalKeyConflictCount: number
+) {
+  const cleanFeedback = formatHomeworkFeedbackForDisplay(s.teacher_feedback);
+  const scaledText = formatScaledScoreLabel({
+    track: a?.track,
+    score_scale_type: s.score_scale_type,
+    scaled_score: s.scaled_score,
+    score_correct: s.score_correct,
+    score_total: s.score_total,
+  });
+
+  const warnings: string[] = [];
+  if (s.tab_switch_count > 0) warnings.push(`Rời tab ${s.tab_switch_count}x`);
+  if (criticalKeyConflictCount > 0) {
+    warnings.push(`Nghi sai đáp án đề (${criticalKeyConflictCount} câu)`);
+  }
+
+  return {
+    scoreLabel: `${s.score_correct}/${s.score_total} câu${
+      scaledText ? ` · ${scaledText}` : ''
+    }`,
+    previewSnippet: cleanFeedback
+      ? `Nhận xét: ${truncateSnippet(cleanFeedback, 100)}`
+      : s.redo_note
+        ? `Yêu cầu làm lại: ${truncateSnippet(s.redo_note, 100)}`
+        : null,
+    warningLabel: warnings.length > 0 ? warnings.join(' · ') : null,
+  };
+}
+
+export function formatReadingCard(
+  rsub: ReadingSubmissionRecord, audit: ReadingPendingAuditResult,
+  reviewState: InboxReviewState, sectionActs: ReadingActivityRecord[]
+) {
+  const openEndedActs = sectionActs.filter(
+    (a) =>
+      isManualReadingGradingMode(a.grading_mode) ||
+      a.activity_type === 'short_answer' ||
+      a.activity_type === 'writing_project'
+  );
+  const openSnippet = extractOpenEndedAnswerSnippet(rsub.answers, openEndedActs);
+
+  const missingLabel =
+    reviewState === 'needs_manual_grading' && audit.state !== 'partially_graded'
+      ? audit.ungradedPartTitles.length > 0
+        ? `Chờ chấm tự luận: ${audit.ungradedPartTitles.join(', ')}`
+        : 'Chờ chấm tự luận'
+      : audit.ungradedPartTitles.length > 0
+        ? audit.state === 'partially_graded'
+          ? `Chấm dở · Còn ${audit.ungradedOpenCount} phần: ${audit.ungradedPartTitles.join(', ')}`
+          : `Chờ chấm: ${audit.ungradedPartTitles.join(', ')}`
+        : audit.state === 'unreviewed_section'
+          ? 'Mục mới làm · Chờ GV kiểm tra'
+          : null;
+
+  return {
+    scoreLabel:
+      (rsub.auto_total ?? 0) > 0
+        ? `${rsub.auto_score ?? 0}/${rsub.auto_total} trắc nghiệm${
+            audit.answeredOpenCount > 0
+              ? ` · ${audit.gradedOpenCount}/${audit.answeredOpenCount} phần tự luận đã chấm`
+              : ''
+          }`
+        : audit.answeredOpenCount > 0
+          ? `${audit.gradedOpenCount}/${audit.answeredOpenCount} phần tự luận đã chấm`
+          : 'Đã hoàn thành phần đọc',
+    previewSnippet: openSnippet
+      ? `Trả lời HS: "${openSnippet}"`
+      : rsub.teacher_feedback
+        ? `Nhận xét: ${truncateSnippet(rsub.teacher_feedback, 100)}`
+        : null,
+    warningLabel: missingLabel,
+  };
 }
 
 export function buildUnifiedInboxItems(
@@ -314,55 +448,7 @@ export function buildUnifiedInboxItems(
     const localRev = localReviewedMap[getReviewStorageKey('exam', s.id)];
     const reviewedStamp = s.teacher_reviewed_at || localRev || null;
 
-    let criticalKeyConflictCount = 0;
-    if (!reviewedStamp) {
-      for (const q of assignQuestions) {
-        const rawScript = (q.audio_script ?? '').trim();
-        const curKey = String(q.correct_option ?? '').trim().toUpperCase();
-        const explicitKey = rawScript ? extractExplicitAnswerKeyFromScript(rawScript) : null;
-        if (explicitKey && explicitKey !== curKey && !(q.part === 2 && explicitKey === 'D')) {
-          criticalKeyConflictCount += 1;
-          continue;
-        }
-        if (q.part === 2) {
-          const parsed = parsePart2Script(rawScript);
-          const prompt =
-            parsed.promptText ||
-            (!isPlaceholderListeningQuestionText(q.question_text)
-              ? splitPipeTeacherNote(q.question_text).englishText
-              : '');
-          const responses: Partial<Record<'A' | 'B' | 'C' | 'D', string>> = {
-            A:
-              parsed.responses.A ||
-              (!isPlaceholderOptionText(q.options.A)
-                ? splitPipeTeacherNote(String(q.options.A ?? '')).englishText
-                : ''),
-            B:
-              parsed.responses.B ||
-              (!isPlaceholderOptionText(q.options.B)
-                ? splitPipeTeacherNote(String(q.options.B ?? '')).englishText
-                : ''),
-            C:
-              parsed.responses.C ||
-              (!isPlaceholderOptionText(q.options.C)
-                ? splitPipeTeacherNote(String(q.options.C ?? '')).englishText
-                : ''),
-          };
-          const ans = answerByQId.get(q.id);
-          const conflict = detectSuspiciousKeyConflict({
-            part: 2,
-            promptText: prompt,
-            promptType: parsed.promptType,
-            responses,
-            currentKey: curKey,
-            selectedOption: ans?.selected_option ?? null,
-          });
-          if (conflict) {
-            criticalKeyConflictCount += 1;
-          }
-        }
-      }
-    }
+    const criticalKeyConflictCount = reviewedStamp ? 0 : countKeyConflicts(assignQuestions);
 
     const cleanFeedback = formatHomeworkFeedbackForDisplay(s.teacher_feedback);
     const hwReviewed = isHomeworkSubmissionReviewed({
@@ -386,20 +472,6 @@ export function buildUnifiedInboxItems(
       reviewState = 'reviewed_completed';
     }
 
-    const scaledText = formatScaledScoreLabel({
-      track: a?.track,
-      score_scale_type: s.score_scale_type,
-      scaled_score: s.scaled_score,
-      score_correct: s.score_correct,
-      score_total: s.score_total,
-    });
-
-    const warnings: string[] = [];
-    if (s.tab_switch_count > 0) warnings.push(`Rời tab ${s.tab_switch_count}x`);
-    if (criticalKeyConflictCount > 0 && !reviewedStamp) {
-      warnings.push(`Nghi sai đáp án đề (${criticalKeyConflictCount} câu)`);
-    }
-
     out.push({
       id: `exam-${s.id}`,
       rawSubmissionId: s.id,
@@ -417,15 +489,7 @@ export function buildUnifiedInboxItems(
       title: a?.title ?? 'Bài kiểm tra',
       submittedAt: s.submitted_at,
       waitHours: computeWaitHours(s.submitted_at),
-      scoreLabel: `${s.score_correct}/${s.score_total} câu${
-        scaledText ? ` · ${scaledText}` : ''
-      }`,
-      previewSnippet: cleanFeedback
-        ? `Nhận xét: ${truncateSnippet(cleanFeedback, 100)}`
-        : s.redo_note
-          ? `Yêu cầu làm lại: ${truncateSnippet(s.redo_note, 100)}`
-          : null,
-      warningLabel: warnings.length > 0 ? warnings.join(' · ') : null,
+      ...formatExamCard(s, a, criticalKeyConflictCount),
       examSubmissionId: s.id,
       examRawStatus: s.status,
     });
@@ -451,14 +515,6 @@ export function buildUnifiedInboxItems(
       continue;
     }
 
-    const openEndedActs = sectionActs.filter(
-      (a) =>
-        isManualReadingGradingMode(a.grading_mode) ||
-        a.activity_type === 'short_answer' ||
-        a.activity_type === 'writing_project'
-    );
-    const openSnippet = extractOpenEndedAnswerSnippet(rsub.answers, openEndedActs);
-
     let reviewState: InboxReviewState;
     if (audit.state === 'waiting_student_redo') {
       reviewState = 'waiting_student_redo';
@@ -473,19 +529,6 @@ export function buildUnifiedInboxItems(
     } else {
       reviewState = 'reviewed_completed';
     }
-
-    const missingLabel =
-      reviewState === 'needs_manual_grading' && audit.state !== 'partially_graded'
-        ? audit.ungradedPartTitles.length > 0
-          ? `Chờ chấm tự luận: ${audit.ungradedPartTitles.join(', ')}`
-          : 'Chờ chấm tự luận'
-        : audit.ungradedPartTitles.length > 0
-          ? audit.state === 'partially_graded'
-            ? `Chấm dở · Còn ${audit.ungradedOpenCount} phần: ${audit.ungradedPartTitles.join(', ')}`
-            : `Chờ chấm: ${audit.ungradedPartTitles.join(', ')}`
-          : audit.state === 'unreviewed_section'
-            ? 'Mục mới làm · Chờ GV kiểm tra'
-            : null;
 
     const fallbackSection: ReadingSectionRecord = sec ?? {
       id: rsub.section_id,
@@ -514,22 +557,7 @@ export function buildUnifiedInboxItems(
       title: `${book?.title ?? 'Đọc mở rộng'} · ${fallbackSection.title}`,
       submittedAt,
       waitHours: computeWaitHours(submittedAt),
-      scoreLabel:
-        (rsub.auto_total ?? 0) > 0
-          ? `${rsub.auto_score ?? 0}/${rsub.auto_total} trắc nghiệm${
-              audit.answeredOpenCount > 0
-                ? ` · ${audit.gradedOpenCount}/${audit.answeredOpenCount} phần tự luận đã chấm`
-                : ''
-            }`
-          : audit.answeredOpenCount > 0
-            ? `${audit.gradedOpenCount}/${audit.answeredOpenCount} phần tự luận đã chấm`
-            : 'Đã hoàn thành phần đọc',
-      previewSnippet: openSnippet
-        ? `Trả lời HS: "${openSnippet}"`
-        : rsub.teacher_feedback
-          ? `Nhận xét: ${truncateSnippet(rsub.teacher_feedback, 100)}`
-          : null,
-      warningLabel: missingLabel,
+      ...formatReadingCard(rsub, audit, reviewState, sectionActs),
       readingSubmission: rsub,
       readingBookId: book?.id ?? rsub.book_id,
       readingBookTitle: book?.title ?? 'Đọc mở rộng',
