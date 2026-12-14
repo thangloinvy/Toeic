@@ -364,13 +364,14 @@ function parseTrueFalseAnswerLine(
 ): { number: string; value: boolean; explanation?: string } | null {
   const norm = normalizeQuotes(stripMarkdownBoldItalic(line)).trim();
   const m = norm.match(
-    /^(\d+)\s*[.):\-]?\s+(true|false|t|f|đúng|sai)(?:\s*[.)|]?\s*(.*))?$/i
+    /^\(?\[?(\d+)\]?\)?\s*[.):\-]?\s+(true|false|t|f|correct|incorrect|right|wrong|đúng|sai)(?:\s*[:.)|\-—]?\s*(.*))?$/i
   );
   if (!m) return null;
   const num = m[1];
   const rawTf = m[2].toLowerCase();
-  const boolVal = rawTf === 'true' || rawTf === 't' || rawTf === 'đúng';
-  let tail = (m[3] ?? '').replace(/^\|\s*/, '').trim();
+  const boolVal =
+    rawTf === 'true' || rawTf === 't' || rawTf === 'correct' || rawTf === 'right' || rawTf === 'đúng';
+  let tail = (m[3] ?? '').replace(/^[|:\-—]\s*/, '').trim();
   if (tail.startsWith('(') && tail.endsWith(')')) {
     tail = tail.slice(1, -1).trim();
   }
@@ -383,7 +384,7 @@ function parseTrueFalseAnswerLine(
 
 function parseNumberedLine(line: string): { number: string; value: string } | null {
   const norm = stripMarkdownBoldItalic(line).trim();
-  const m = norm.match(/^(\d+)\s*[.):\-=>]?\s+(.+)$/);
+  const m = norm.match(/^\(?\[?(\d{1,2})\]?\)?\s*[.):\-=>]?\s+(.+)$/);
   if (!m) return null;
   return {
     number: m[1],
@@ -392,18 +393,80 @@ function parseNumberedLine(line: string): { number: string; value: string } | nu
 }
 
 /**
- * Tách các dòng liệt kê đáp án ngắn trên cùng 1 hàng (VD: "1. B, 2. C, 3. A" hoặc "1 T; 2 F; 3 T")
+ * Làm sạch nhiễu copy từ PDF/Web dạng lặp từ quanh dấu `(1)` hoặc lặp cụm ở cuối câu:
+ * VD: `No one (1) No one liked King John. King John.`
+ *  -> `{ cleaned: '(1) No one liked King John.', echoHints: ['No one', 'King John'] }`
+ */
+function cleanCopiedAnswerNoise(rawLine: string): {
+  cleaned: string;
+  echoHints: string[];
+} {
+  let text = normalizeQuotes(rawLine).trim();
+  const echoHints: string[] = [];
+
+  // 1. Khử đoạn lặp ngay trước `(1)` / `[1]` khi nội dung sau `(1)` đã chứa sẵn cụm từ đó
+  const inlinePreEcho = text.match(/^(.+?)\s+(\(\d{1,2}\)|\[\d{1,2}\])\s+(.+)$/);
+  if (inlinePreEcho) {
+    const pre = inlinePreEcho[1].trim();
+    const marker = inlinePreEcho[2];
+    const post = inlinePreEcho[3].trim();
+    const preNorm = normalizeMatchToken(pre);
+    const postNorm = normalizeMatchToken(post);
+    if (
+      preNorm.length >= 2 &&
+      pre.length <= 50 &&
+      !/[.!?]$/.test(pre) &&
+      (postNorm.startsWith(preNorm) || postNorm.includes(preNorm))
+    ) {
+      echoHints.push(pre);
+      text = `${marker} ${post}`;
+    }
+  }
+
+  // 2. Khử cụm từ/tên lặp thừa ở cuối câu sau dấu chấm (VD: `... liked King John. King John.`)
+  const trailingDup = text.match(/^(.+?[.!?])\s+([^.!?]{2,50}[.!?]?)$/);
+  if (trailingDup) {
+    const head = trailingDup[1].trim();
+    const tail = trailingDup[2].trim();
+    const headNorm = normalizeMatchToken(head);
+    const tailNorm = normalizeMatchToken(tail);
+    if (tailNorm.length >= 3 && headNorm.endsWith(tailNorm)) {
+      echoHints.push(tail.replace(/[.!?]+$/, '').trim());
+      text = head;
+    }
+  }
+
+  return { cleaned: text, echoHints };
+}
+
+/**
+ * Tách các dòng liệt kê đáp án ngắn trên cùng 1 hàng (VD: "1. B, 2. C, 3. A" hoặc "(1) ... (2) ...")
  * thành từng dòng riêng, đồng thời lọc bỏ nhãn đầu dòng "Answers:" / "Key:".
  */
 function expandCompactAnswerLines(rawLines: string[]): string[] {
   const out: string[] = [];
   for (const rawLine of rawLines) {
-    let line = normalizeQuotes(rawLine).trim();
+    let { cleaned: line } = cleanCopiedAnswerNoise(rawLine);
     if (!line || /^#{1,6}\s+/.test(line)) continue;
     if (/^(?:answers?|answer\s+key|key|correct\s+order|order|đáp\s+án)\s*:/i.test(stripMarkdownBoldItalic(line))) {
       line = line.replace(/^[^:]+:\s*/, '').trim();
       if (!line) continue;
     }
+
+    // Tách theo marker `(1) ... (2) ...` hoặc `[1] ... [2] ...` nằm cùng 1 dòng
+    if (/\(\d{1,2}\)\s+\S|^\[\d{1,2}\]\s+\S/.test(line)) {
+      const markerSplit = line
+        .split(/(?:^|\s+)(?=(?:\(\d{1,2}\)|\[\d{1,2}\])\s+)/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      if (markerSplit.length > 1) {
+        for (const chunk of markerSplit) {
+          out.push(cleanCopiedAnswerNoise(chunk).cleaned);
+        }
+        continue;
+      }
+    }
+
     const clean = stripMarkdownBoldItalic(line).trim();
     if (/^\d{1,2}\s*(?:[.):\-=>]\s*|\s+)[^\n]+(?:[,;|]\s*\d{1,2}\s*(?:[.):\-=>]\s*|\s+))/.test(clean)) {
       const chunks = clean
@@ -1004,23 +1067,18 @@ export function remapParsedAnswerKeyForActivity(
     return { mappedAnswerKey: mappedIds, itemExplanations: {} };
   }
 
-  // 3. Ordering: map letters 'e', 'c'... to db items[i].id matching label/id
+  // 3. Ordering: map letters 'e', 'c' OR full sentence order to db items[i].id
   if (tType === 'ordering' && Array.isArray(baseKey)) {
     const p = targetActivity.payload as OrderingPayload;
     const items = p?.items ?? [];
-    const mappedOrder = baseKey.map((tok) => {
-      const low = String(tok).trim().toLowerCase();
-      const dbItem = items.find(
-        (it) =>
-          it.id.toLowerCase() === low ||
-          (it.label ?? '').trim().toLowerCase() === low
-      );
-      return dbItem?.id ?? String(tok);
-    });
+    const mappedOrder = matchOrderingTargets(
+      baseKey.map((x) => String(x)),
+      items
+    );
     return { mappedAnswerKey: mappedOrder, itemExplanations: {} };
   }
 
-  // 4. Matching: map left 1 -> db left_items[idx].id, right 'c' -> db right_items matching id/text
+  // 4. Matching: map left 1 -> db left_items[idx].id, right 'c'/text -> db right_items matching id/text/overlap
   if (
     tType === 'matching' &&
     typeof baseKey === 'object' &&
@@ -1035,16 +1093,13 @@ export function remapParsedAnswerKeyForActivity(
       const dbLeft =
         lefts.find((it) => it.id === lKey) ??
         (Number.isInteger(idx) && idx >= 0 && idx < lefts.length ? lefts[idx] : undefined);
-      const rLow = String(rVal).trim().toLowerCase();
-      const dbRight = rights.find(
-        (it) => it.id.toLowerCase() === rLow || it.text.trim().toLowerCase() === rLow
-      );
-      mapped[dbLeft?.id ?? lKey] = dbRight?.id ?? String(rVal);
+      const matchedRight = resolveMatchingRightValue(String(rVal), dbLeft?.text, rights);
+      mapped[dbLeft?.id ?? lKey] = matchedRight ?? String(rVal);
     }
     return { mappedAnswerKey: mapped, itemExplanations: {} };
   }
 
-  // 4b. Multiple Choice: map question IDs to lowercase option IDs ('a'|'b'|'c'|'d')
+  // 4b. Multiple Choice: map question IDs to lowercase option IDs ('a'|'b'|'c'|'d') including full-text overlap
   if (tType === 'multiple_choice' && typeof baseKey === 'object') {
     const p = targetActivity.payload as MultipleChoicePayload;
     const items = p?.items ?? [];
@@ -1057,18 +1112,13 @@ export function remapParsedAnswerKeyForActivity(
       const dbItem =
         items.find((it) => it.id === qKey) ??
         (Number.isInteger(idx) && idx >= 0 && idx < items.length ? items[idx] : undefined);
-      const valLow = String(optVal).trim().toLowerCase();
-      const matchedOpt = dbItem?.options.find(
-        (o) =>
-          o.id.toLowerCase() === valLow ||
-          o.text.trim().toLowerCase() === valLow
-      );
-      mapped[dbItem?.id ?? qKey] = matchedOpt?.id ?? valLow;
+      const resolved = resolveMultipleChoiceOptionFromText(dbItem, String(optVal));
+      mapped[dbItem?.id ?? qKey] = resolved ?? String(optVal).trim().toLowerCase();
     }
     return { mappedAnswerKey: mapped, itemExplanations: {} };
   }
 
-  // 5. Inline Choice: map phrase "first-class" to exact option casing in db item.options
+  // 5. Inline Choice: map phrase OR full sentence to exact option casing in db item.options
   if (
     tType === 'inline_choice' &&
     typeof baseKey === 'object' &&
@@ -1083,14 +1133,14 @@ export function remapParsedAnswerKeyForActivity(
         items.find((it) => it.id === numKey) ??
         (Number.isInteger(idx) && idx >= 0 && idx < items.length ? items[idx] : undefined);
       const matchedOpt = dbItem
-        ? resolveCaseInsensitiveChoice(String(rawVal), dbItem.options)
+        ? resolveInlineChoiceFromInput(dbItem, String(rawVal))
         : null;
       mapped[dbItem?.id ?? numKey] = matchedOpt ?? String(rawVal).trim();
     }
     return { mappedAnswerKey: mapped, itemExplanations: {} };
   }
 
-  // 6. Fill Word Bank (or generic options): map phrase to exact word_bank / item ID casing
+  // 6. Fill Word Bank (or full-sentence extraction): map phrase or completed sentence to exact word_bank casing
   if (
     tType === 'fill_word_bank' &&
     typeof baseKey === 'object' &&
@@ -1110,8 +1160,8 @@ export function remapParsedAnswerKeyForActivity(
         (Number.isInteger(idx) && idx >= 0 && idx < blankIds.length
           ? blankIds[idx]
           : numKey);
-      const matchedWord = resolveCaseInsensitiveChoice(String(rawVal), bank);
-      mapped[dbId] = matchedWord ?? String(rawVal).trim();
+      const extracted = extractAnswerValueForFillWordBankItem(p, dbId, String(rawVal), bank);
+      mapped[dbId] = extracted;
     }
     return { mappedAnswerKey: mapped, itemExplanations: {} };
   }
@@ -1495,6 +1545,393 @@ function splitValueAndExplanation(rawVal: string): { value: string; explanation?
   return { value: s };
 }
 
+function tokenizeWordsForSimilarity(text: string): string[] {
+  return normalizeMatchToken(text).split(' ').filter(Boolean);
+}
+
+function escapeRegExpForParser(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function buildFlexiblePhraseRegex(words: string[]): RegExp | null {
+  if (words.length === 0) return null;
+  const pattern = words.map((w) => escapeRegExpForParser(w)).join('\\W+');
+  return new RegExp(`(?:^|\\W)(${pattern})(?=$|\\W)`, 'i');
+}
+
+function scoreSentenceTokenOverlap(a: string, b: string): number {
+  const tokA = tokenizeWordsForSimilarity(a);
+  const tokB = tokenizeWordsForSimilarity(b);
+  if (tokA.length === 0 || tokB.length === 0) return 0;
+  const setA = new Set(tokA);
+  const setB = new Set(tokB);
+  let shared = 0;
+  for (const w of setB) {
+    if (setA.has(w)) shared += 1;
+  }
+  return shared / Math.max(setB.size, Math.min(setA.size, setB.size));
+}
+
+function cleanExtractedGapToken(raw: string): string {
+  return raw
+    .replace(/^[\s,.;:!?'"“”‘’(\[]+/, '')
+    .replace(/[\s,.;:!?'"“”‘’)\]]+$/, '')
+    .trim();
+}
+
+/**
+ * So sánh một câu trả lời đầy đủ (VD: "No one liked King John.") với mẫu câu có chỗ trống
+ * (VD: "_________ liked King John." hoặc "People <u>hated</u> King John.") để rút ra ĐÚNG cụm từ điền vào chỗ trống.
+ */
+function extractGapAnswerFromTemplate(
+  templateText: string,
+  rawAnswerOrSentence: string,
+  wordBank: string[] = []
+): string {
+  const candidate = normalizeQuotes(stripMarkdownBoldItalic(rawAnswerOrSentence)).trim();
+  if (!candidate) return candidate;
+
+  // 1. Nếu bản thân đầu vào đã là 1 từ/cụm khớp chính xác với Word Bank -> trả về ngay
+  const directBankMatch = resolveCaseInsensitiveChoice(
+    cleanExtractedGapToken(candidate),
+    wordBank
+  );
+  if (directBankMatch) return directBankMatch;
+
+  // 2. Xác định mẫu có blank (`___`, `{{1}}`, `....`) hay `<u>...</u>`
+  const blankMatch = templateText.match(
+    /(<u>.*?<\/u>|\{\{\d+\}\}|_{2,}|\.{3,})/i
+  );
+  const candWords = tokenizeWordsForSimilarity(candidate);
+  const templateCleanWords = tokenizeWordsForSimilarity(
+    templateText.replace(/<u>.*?<\/u>|\{\{\d+\}\}|_{2,}|\.{3,}/gi, ' ')
+  );
+
+  // Đầu vào ngắn (1-3 từ) và không chứa phần khung tĩnh của câu mẫu -> xem như đáp án trực tiếp
+  if (
+    candWords.length <= 3 &&
+    (templateCleanWords.length === 0 ||
+      candWords.every((w) => !templateCleanWords.includes(w)))
+  ) {
+    return cleanExtractedGapToken(candidate);
+  }
+
+  // 3. Đối chiếu prefix & suffix quanh chỗ trống của câu mẫu
+  if (blankMatch && blankMatch.index !== undefined) {
+    const rawPrefix = templateText.slice(0, blankMatch.index);
+    const rawSuffix = templateText.slice(blankMatch.index + blankMatch[0].length);
+    const prefixWords = tokenizeWordsForSimilarity(rawPrefix);
+    const suffixWords = tokenizeWordsForSimilarity(rawSuffix);
+
+    let sliceStart = 0;
+    let sliceEnd = candidate.length;
+
+    if (prefixWords.length > 0) {
+      const anchorPrefix = prefixWords.slice(-Math.min(5, prefixWords.length));
+      const preRe = buildFlexiblePhraseRegex(anchorPrefix);
+      const pm = preRe ? candidate.match(preRe) : null;
+      if (pm && pm.index !== undefined) {
+        const innerOffset = pm[0].toLowerCase().indexOf(pm[1].toLowerCase());
+        sliceStart = pm.index + (innerOffset >= 0 ? innerOffset : 0) + pm[1].length;
+      }
+    }
+
+    if (suffixWords.length > 0) {
+      const anchorSuffix = suffixWords.slice(0, Math.min(5, suffixWords.length));
+      const sufRe = buildFlexiblePhraseRegex(anchorSuffix);
+      const tailSlice = candidate.slice(sliceStart);
+      const sm = sufRe ? tailSlice.match(sufRe) : null;
+      if (sm && sm.index !== undefined) {
+        const innerOffset = sm[0].toLowerCase().indexOf(sm[1].toLowerCase());
+        sliceEnd = sliceStart + sm.index + (innerOffset >= 0 ? innerOffset : 0);
+      }
+    }
+
+    if (sliceStart < sliceEnd) {
+      const mid = cleanExtractedGapToken(candidate.slice(sliceStart, sliceEnd));
+      if (mid && mid.length < candidate.length) {
+        return resolveCaseInsensitiveChoice(mid, wordBank) ?? mid;
+      }
+    }
+  }
+
+  // 4. Fallback Word Bank: tìm cụm trong Word Bank xuất hiện trong câu hoàn chỉnh nhưng KHÔNG nằm trong phần tĩnh của mẫu
+  if (wordBank.length > 0) {
+    const templatePlainNorm = ` ${normalizeMatchToken(
+      templateText.replace(/<u>.*?<\/u>|\{\{\d+\}\}|_{2,}|\.{3,}/gi, ' ')
+    )} `;
+    const candPlainNorm = ` ${normalizeMatchToken(candidate)} `;
+    const candidatesInSentence = wordBank.filter((w) => {
+      const wn = normalizeMatchToken(w);
+      return wn.length > 0 && candPlainNorm.includes(` ${wn} `) && !templatePlainNorm.includes(` ${wn} `);
+    });
+    if (candidatesInSentence.length === 1) {
+      return candidatesInSentence[0];
+    }
+    if (candidatesInSentence.length > 1) {
+      // Chọn từ dài nhất (ưu tiên cụm nhiều từ)
+      return candidatesInSentence.toSorted((a, b) => b.length - a.length)[0];
+    }
+  }
+
+  return cleanExtractedGapToken(candidate);
+}
+
+/**
+ * Tách phần văn bản hoàn chỉnh thành đáp án cho từng chỗ trống `{{1}}`, `{{2}}`... trong `cloze_passage`
+ * hoặc từng câu `items[]` của `fill_word_bank`.
+ */
+function extractAnswerValueForFillWordBankItem(
+  payload: FillWordBankPayload,
+  blankId: string,
+  rawVal: string,
+  wordBank: string[]
+): string {
+  if (payload.variant === 'cloze_passage' && payload.passage) {
+    const tokenRe = new RegExp(`\\{\\{${escapeRegExpForParser(blankId)}\\}\\}`);
+    const m = payload.passage.match(tokenRe);
+    if (m && m.index !== undefined) {
+      // Lấy câu chứa `{{blankId}}` hoặc ngữ cảnh ±120 ký tự để làm mẫu đối chiếu
+      const rawLeft = payload.passage.slice(0, m.index).replace(/\{\{\d+\}\}/g, ' ');
+      const rawRight = payload.passage
+        .slice(m.index + m[0].length)
+        .replace(/\{\{\d+\}\}/g, ' ');
+      const leftSent = rawLeft.split(/[.!?\n]+/).pop() ?? '';
+      const rightSent = rawRight.split(/[.!?\n]+/)[0] ?? '';
+      const localTemplate = `${leftSent} {{${blankId}}} ${rightSent}`.trim();
+      return extractGapAnswerFromTemplate(localTemplate, rawVal, wordBank);
+    }
+    return resolveCaseInsensitiveChoice(rawVal.trim(), wordBank) ?? rawVal.trim();
+  }
+
+  const targetItem = (payload.items ?? []).find((it) => it.id === blankId);
+  if (targetItem?.text) {
+    return extractGapAnswerFromTemplate(targetItem.text, rawVal, wordBank);
+  }
+  return resolveCaseInsensitiveChoice(rawVal.trim(), wordBank) ?? rawVal.trim();
+}
+
+/**
+ * Khi giáo viên dán cả ĐOẠN VĂN hoàn chỉnh cho bài `cloze_passage` (không đánh số hoặc gộp 1 đoạn),
+ * đối chiếu lần lượt các mỏ neo tĩnh giữa `{{1}}`, `{{2}}`... để rút đáp án cho mọi ô trống.
+ */
+function extractClozeAnswersFromContinuousPassage(
+  passage: string,
+  blankIds: string[],
+  continuousText: string,
+  wordBank: string[]
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  const parts = passage.split(/(\{\{\d+\}\})/g);
+  const full = normalizeQuotes(stripMarkdownBoldItalic(continuousText)).trim();
+  if (!full) return out;
+
+  let cursor = 0;
+  for (let i = 0; i < parts.length; i += 1) {
+    const m = parts[i].match(/^\{\{(\d+)\}\}$/);
+    if (!m) continue;
+    const blankId = m[1];
+    if (blankIds.length > 0 && !blankIds.includes(blankId)) continue;
+
+    const leftStatic = parts[i - 1] ?? '';
+    const rightStatic = parts[i + 1] ?? '';
+    const leftWords = tokenizeWordsForSimilarity(leftStatic);
+    const rightWords = tokenizeWordsForSimilarity(rightStatic);
+
+    if (leftWords.length > 0) {
+      const leftAnchor = leftWords.slice(-Math.min(4, leftWords.length));
+      const lRe = buildFlexiblePhraseRegex(leftAnchor);
+      const lm = lRe ? full.slice(cursor).match(lRe) : null;
+      if (lm && lm.index !== undefined) {
+        const innerOffset = lm[0].toLowerCase().indexOf(lm[1].toLowerCase());
+        cursor = cursor + lm.index + (innerOffset >= 0 ? innerOffset : 0) + lm[1].length;
+      }
+    }
+
+    let endPos = full.length;
+    if (rightWords.length > 0) {
+      const rightAnchor = rightWords.slice(0, Math.min(4, rightWords.length));
+      const rRe = buildFlexiblePhraseRegex(rightAnchor);
+      const rm = rRe ? full.slice(cursor).match(rRe) : null;
+      if (rm && rm.index !== undefined) {
+        const innerOffset = rm[0].toLowerCase().indexOf(rm[1].toLowerCase());
+        endPos = cursor + rm.index + (innerOffset >= 0 ? innerOffset : 0);
+      }
+    }
+
+    if (endPos > cursor) {
+      const extracted = cleanExtractedGapToken(full.slice(cursor, endPos));
+      if (extracted) {
+        out[blankId] = resolveCaseInsensitiveChoice(extracted, wordBank) ?? extracted;
+        cursor = endPos;
+      }
+    }
+  }
+  return out;
+}
+
+function resolveInlineChoiceFromInput(
+  item: InlineChoicePayload['items'][number],
+  rawVal: string
+): string | null {
+  const cleanVal = cleanExtractedGapToken(normalizeQuotes(stripMarkdownBoldItalic(rawVal)));
+  if (!cleanVal) return null;
+
+  const direct = resolveCaseInsensitiveChoice(cleanVal, item.options);
+  if (direct) return direct;
+
+  const vLow = cleanVal.toLowerCase();
+  if (vLow === 'a' || vLow === '1') return item.options[0];
+  if (vLow === 'b' || vLow === '2') return item.options[1];
+
+  // Thử tách cụm trong {{opt1|opt2}} từ câu hoàn chỉnh
+  const gapCandidate = extractGapAnswerFromTemplate(
+    item.template.replace(/\{\{[^}]+\}\}/, '_____'),
+    cleanVal,
+    item.options
+  );
+  const matchedGap = resolveCaseInsensitiveChoice(gapCandidate, item.options);
+  if (matchedGap) return matchedGap;
+
+  // Kiểm tra lựa chọn nào xuất hiện trong câu hoàn chỉnh (tránh khớp nhầm nếu cả 2 cùng xuất hiện)
+  const sentNorm = ` ${normalizeMatchToken(cleanVal)} `;
+  const matchingOpts = item.options.filter((opt) => {
+    const optNorm = normalizeMatchToken(opt);
+    return optNorm.length > 0 && sentNorm.includes(` ${optNorm} `);
+  });
+  if (matchingOpts.length === 1) return matchingOpts[0];
+
+  return null;
+}
+
+function resolveMultipleChoiceOptionFromText(
+  item: MultipleChoicePayload['items'][number] | undefined,
+  rawVal: string
+): string | null {
+  const valNorm = cleanExtractedGapToken(normalizeQuotes(stripMarkdownBoldItalic(rawVal)));
+  if (!valNorm) return null;
+  const valLow = valNorm.toLowerCase();
+
+  if (item) {
+    const exact = item.options.find(
+      (o) =>
+        o.id.toLowerCase() === valLow ||
+        o.text.trim().toLowerCase() === valLow ||
+        cleanExtractedGapToken(o.text).toLowerCase() === valLow
+    );
+    if (exact) return exact.id;
+  }
+
+  if (/^[a-f]$/i.test(valLow)) {
+    return valLow;
+  }
+
+  if (item && item.options.length > 0) {
+    const scored = item.options
+      .map((o) => ({
+        id: o.id,
+        score: scoreSentenceTokenOverlap(valNorm, o.text),
+      }))
+      .toSorted((a, b) => b.score - a.score);
+    const best = scored[0];
+    const second = scored[1];
+    if (best && best.score >= 0.5 && (!second || best.score - second.score >= 0.15)) {
+      return best.id;
+    }
+  }
+
+  return null;
+}
+
+function resolveMatchingRightValue(
+  rawRight: string,
+  leftText: string | undefined,
+  rights: MatchingPayload['right_items']
+): string | null {
+  let clean = cleanExtractedGapToken(normalizeQuotes(stripMarkdownBoldItalic(rawRight)));
+  if (!clean) return null;
+
+  // Nếu dán cả vế trái + nối (VD: "earl - a nobleman in medieval England"), cắt vế trái ở đầu
+  if (leftText) {
+    const leftPrefixRe = new RegExp(
+      `^${escapeRegExpForParser(leftText.trim())}\\s*(?:[-–—:=→]|means?|is)?\\s*`,
+      'i'
+    );
+    const stripped = clean.replace(leftPrefixRe, '').trim();
+    if (stripped) clean = stripped;
+  }
+
+  const low = clean.toLowerCase();
+  const exact = rights.find(
+    (r) =>
+      r.id.toLowerCase() === low ||
+      r.text.trim().toLowerCase() === low ||
+      cleanExtractedGapToken(r.text).toLowerCase() === low
+  );
+  if (exact) return exact.id;
+
+  if (/^[a-z]$/i.test(low)) return low;
+
+  if (rights.length > 0) {
+    const scored = rights
+      .map((r) => ({
+        id: r.id,
+        score: scoreSentenceTokenOverlap(clean, r.text),
+      }))
+      .toSorted((a, b) => b.score - a.score);
+    const best = scored[0];
+    const second = scored[1];
+    if (best && best.score >= 0.5 && (!second || best.score - second.score >= 0.15)) {
+      return best.id;
+    }
+  }
+
+  return clean;
+}
+
+function matchOrderingTargets(
+  inputs: string[],
+  items: OrderingPayload['items']
+): string[] {
+  const used = new Set<string>();
+  const out: string[] = [];
+
+  for (const rawTok of inputs) {
+    const tokClean = cleanExtractedGapToken(normalizeQuotes(stripMarkdownBoldItalic(rawTok)));
+    const low = tokClean.toLowerCase();
+    if (!low) continue;
+
+    const direct = items.find(
+      (it) =>
+        !used.has(it.id) &&
+        (it.id.toLowerCase() === low ||
+          (it.label ?? '').trim().toLowerCase() === low ||
+          cleanExtractedGapToken(it.text).toLowerCase() === low)
+    );
+    if (direct) {
+      used.add(direct.id);
+      out.push(direct.id);
+      continue;
+    }
+
+    const best = items
+      .filter((it) => !used.has(it.id))
+      .map((it) => ({
+        id: it.id,
+        score: scoreSentenceTokenOverlap(tokClean, it.text),
+      }))
+      .toSorted((a, b) => b.score - a.score)[0];
+
+    if (best && best.score >= 0.45) {
+      used.add(best.id);
+      out.push(best.id);
+    } else if (/^[a-z0-9]{1,3}$/i.test(low)) {
+      out.push(low);
+    }
+  }
+  return out;
+}
+
 function resolveTargetIdByNumberOrIndex<T extends { id: string }>(
   items: T[],
   numOrKey: string | undefined,
@@ -1592,17 +2029,9 @@ export function parseActivityBulkAnswerKey(params: {
 
         const targetItem = resolveTargetIdByNumberOrIndex(items, parsedNum?.number, idx);
         const targetId = targetItem?.id ?? parsedNum?.number ?? String(idx + 1);
-        const valLow = valNorm.toLowerCase();
-        const matchedOpt = targetItem?.options.find(
-          (o) =>
-            o.id.toLowerCase() === valLow ||
-            o.text.trim().toLowerCase() === valLow
-        );
-        if (matchedOpt) {
-          baseKey[targetId] = matchedOpt.id;
-          matchedCount += 1;
-        } else if (/^[a-f]$/i.test(valLow)) {
-          baseKey[targetId] = valLow;
+        const resolvedOpt = resolveMultipleChoiceOptionFromText(targetItem, valNorm);
+        if (resolvedOpt) {
+          baseKey[targetId] = resolvedOpt;
           matchedCount += 1;
         } else if (items.length === 0) {
           return;
@@ -1741,7 +2170,7 @@ export function parseActivityBulkAnswerKey(params: {
     };
   }
 
-  // 4. FILL WORD BANK (sentence_list | replace_underlined | cloze_passage)
+  // 4. FILL WORD BANK (sentence_list | replace_underlined | cloze_passage — hỗ trợ dán cả câu / cả đoạn)
   if (activityType === 'fill_word_bank') {
     const p = (payload as FillWordBankPayload) ?? { variant: 'sentence_list', reusable: false, word_bank: [] };
     const blankIds =
@@ -1755,17 +2184,49 @@ export function parseActivityBulkAnswerKey(params: {
         : {};
     let matchedCount = 0;
 
+    // Nếu là cloze_passage và giáo viên dán đoạn văn hoàn chỉnh không đánh số -> đối chiếu neo tĩnh
+    const isNumberedList = lines.some((l) => Boolean(parseNumberedLine(l)));
+    if (
+      p.variant === 'cloze_passage' &&
+      p.passage &&
+      !isNumberedList &&
+      (lines.length > 1 || (lines.length === 1 && !/[,;|]/.test(lines[0])))
+    ) {
+      const continuousExtracted = extractClozeAnswersFromContinuousPassage(
+        p.passage,
+        blankIds,
+        lines.join(' '),
+        bank
+      );
+      for (const [k, v] of Object.entries(continuousExtracted)) {
+        baseKey[k] = v;
+        matchedCount += 1;
+      }
+      if (matchedCount > 0) {
+        return {
+          answerKey: baseKey,
+          matchedCount,
+          totalTargetCount: blankIds.length || matchedCount,
+          summaryLabel: `${matchedCount} đáp án điền từ`,
+        };
+      }
+    }
+
     // Single comma-separated unnumbered list when lines.length === 1 and no numbering
     const cleanOne = lines.length === 1 ? stripMarkdownBoldItalic(lines[0]).trim() : '';
-    const isNumberedList = lines.some((l) => Boolean(parseNumberedLine(l)));
     if (!isNumberedList && lines.length === 1 && /[,;|]/.test(cleanOne)) {
       cleanOne
         .split(/\s*[,;|]\s*/)
         .map((w) => w.trim())
         .filter(Boolean)
-        .forEach((word, idx) => {
+        .forEach((rawToken, idx) => {
           const targetId = blankIds[idx] ?? String(idx + 1);
-          baseKey[targetId] = resolveCaseInsensitiveChoice(word, bank) ?? word;
+          baseKey[targetId] = extractAnswerValueForFillWordBankItem(
+            p,
+            targetId,
+            rawToken,
+            bank
+          );
           matchedCount += 1;
         });
     } else {
@@ -1774,9 +2235,10 @@ export function parseActivityBulkAnswerKey(params: {
         const { value: rawWord } = splitValueAndExplanation(
           parsedNum ? parsedNum.value : stripMarkdownBoldItalic(line)
         );
-        const word = rawWord.trim();
-        if (!word) return;
-        let targetId: string;
+        const rawCandidate = rawWord.trim();
+        if (!rawCandidate) return;
+
+        let targetId: string | undefined;
         if (parsedNum) {
           const exactIdx = blankIds.indexOf(parsedNum.number);
           const oneBasedIdx = Number(parsedNum.number) - 1;
@@ -1786,10 +2248,33 @@ export function parseActivityBulkAnswerKey(params: {
               : Number.isInteger(oneBasedIdx) && oneBasedIdx >= 0 && oneBasedIdx < blankIds.length
                 ? blankIds[oneBasedIdx]
                 : parsedNum.number;
+        } else if (p.variant !== 'cloze_passage' && (p.items?.length ?? 0) > 0) {
+          // Nếu dán câu không đánh số -> tìm câu có khung giống nhất (hoặc theo thứ tự idx)
+          const candItems = p.items ?? [];
+          const bestItem = candItems
+            .map((it) => ({
+              id: it.id,
+              score: scoreSentenceTokenOverlap(
+                rawCandidate,
+                it.text.replace(/<u>.*?<\/u>|\{\{\d+\}\}|_{2,}|\.{3,}/gi, ' ')
+              ),
+            }))
+            .toSorted((a, b) => b.score - a.score)[0];
+          targetId =
+            bestItem && bestItem.score >= 0.45
+              ? bestItem.id
+              : blankIds[idx] ?? String(idx + 1);
         } else {
           targetId = blankIds[idx] ?? String(idx + 1);
         }
-        baseKey[targetId] = resolveCaseInsensitiveChoice(word, bank) ?? word;
+
+        const resolvedTargetId = targetId ?? String(idx + 1);
+        baseKey[resolvedTargetId] = extractAnswerValueForFillWordBankItem(
+          p,
+          resolvedTargetId,
+          rawCandidate,
+          bank
+        );
         matchedCount += 1;
       });
     }
@@ -1843,11 +2328,8 @@ export function parseActivityBulkAnswerKey(params: {
         if (!cleanRight) return;
         const dbLeft = resolveTargetIdByNumberOrIndex(lefts, parsedNum?.number, idx);
         const targetLeftId = dbLeft?.id ?? parsedNum?.number ?? String(idx + 1);
-        const rLow = cleanRight.toLowerCase();
-        const dbRight = rights.find(
-          (r) => r.id.toLowerCase() === rLow || r.text.trim().toLowerCase() === rLow
-        );
-        baseKey[targetLeftId] = dbRight?.id ?? (/^[a-z]$/i.test(rLow) ? rLow : cleanRight);
+        const matchedRight = resolveMatchingRightValue(cleanRight, dbLeft?.text, rights);
+        baseKey[targetLeftId] = matchedRight ?? cleanRight;
         matchedCount += 1;
       });
     }
@@ -1874,23 +2356,24 @@ export function parseActivityBulkAnswerKey(params: {
     if (numberedPairs.length >= 2 && numberedPairs.length === lines.length) {
       rawOrderTokens = numberedPairs
         .toSorted((a, b) => Number(a.number) - Number(b.number))
-        .map((x) => splitValueAndExplanation(x.value).value.toLowerCase());
-    } else {
+        .map((x) => splitValueAndExplanation(x.value).value);
+    } else if (
+      lines.every((l) => tokenizeWordsForSimilarity(l).length <= 3) &&
+      lines.some((l) => /[,;→>-]/.test(l) || /^[a-z0-9\s]+$/i.test(stripMarkdownBoldItalic(l)))
+    ) {
       rawOrderTokens = lines
         .flatMap((l) => stripMarkdownBoldItalic(l).split(/[\s,;→>-]+/))
         .map((t) => t.trim().toLowerCase())
         .filter((t) => /^[a-z0-9]+$/i.test(t));
+    } else {
+      rawOrderTokens = lines.map((l) => {
+        const parsed = parseNumberedLine(l);
+        return (parsed ? parsed.value : stripMarkdownBoldItalic(l)).trim();
+      });
     }
 
     if (rawOrderTokens.length === 0) return null;
-    const mappedOrder = rawOrderTokens.map((tok) => {
-      const dbItem = items.find(
-        (it) =>
-          it.id.toLowerCase() === tok ||
-          (it.label ?? '').trim().toLowerCase() === tok
-      );
-      return dbItem?.id ?? tok;
-    });
+    const mappedOrder = matchOrderingTargets(rawOrderTokens, items);
     const dedupedOrder = Array.from(new Set(mappedOrder));
     if (dedupedOrder.length === 0) return null;
     return {
@@ -1931,12 +2414,7 @@ export function parseActivityBulkAnswerKey(params: {
       if (!entry.val) return;
       const item = resolveTargetIdByNumberOrIndex(items, entry.num, idx);
       const targetId = item?.id ?? entry.num ?? String(idx + 1);
-      let resolved = item ? resolveCaseInsensitiveChoice(entry.val, item.options) : null;
-      if (!resolved && item) {
-        const vLow = entry.val.toLowerCase();
-        if (vLow === 'a' || vLow === '1') resolved = item.options[0];
-        else if (vLow === 'b' || vLow === '2') resolved = item.options[1];
-      }
+      const resolved = item ? resolveInlineChoiceFromInput(item, entry.val) : null;
       baseKey[targetId] = resolved ?? entry.val;
       matchedCount += 1;
     });

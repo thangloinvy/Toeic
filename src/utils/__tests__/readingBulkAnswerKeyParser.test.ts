@@ -585,6 +585,150 @@ function testSingleActivityBulkAnswerKeysAllTypes(): void {
   assert.deepEqual(bookCompact.blocks[0].answerKey, { '1': 'b', '2': 'c', '3': 'a' });
 }
 
+function testFullSentenceAndEchoExtraction(): void {
+  // User's exact example: "No one (1) No one liked King John. King John."
+  const robinSentenceRes = parseActivityBulkAnswerKey({
+    activityType: 'fill_word_bank',
+    rawText: 'No one (1) No one liked King John. King John.\n(2) Robin lived in Sherwood Forest.',
+    payload: {
+      variant: 'sentence_list',
+      reusable: false,
+      word_bank: ['No one', 'Sherwood Forest'],
+      items: [
+        { id: '1', text: '_________ liked King John.' },
+        { id: '2', text: 'Robin lived in _________.' },
+      ],
+    },
+  });
+  assert.ok(robinSentenceRes);
+  assert.deepEqual(robinSentenceRes.answerKey, {
+    '1': 'No one',
+    '2': 'Sherwood Forest',
+  });
+
+  // Same exact example mapped into a Cloze Passage with {{1}}
+  const robinClozeSingle = parseActivityBulkAnswerKey({
+    activityType: 'fill_word_bank',
+    rawText: 'No one (1) No one liked King John. King John.',
+    payload: {
+      variant: 'cloze_passage',
+      reusable: false,
+      word_bank: [],
+      passage: '{{1}} liked King John.',
+      blank_ids: ['1'],
+    },
+  });
+  assert.ok(robinClozeSingle);
+  assert.deepEqual(robinClozeSingle.answerKey, { '1': 'No one' });
+
+  // Continuous paragraph Cloze extraction (no numbers at all)
+  const clozeContinuous = parseActivityBulkAnswerKey({
+    activityType: 'fill_word_bank',
+    rawText: 'No one liked King John. He invented a new tax every day.',
+    payload: {
+      variant: 'cloze_passage',
+      reusable: false,
+      word_bank: ['No one', 'new tax'],
+      passage: '{{1}} liked King John. He invented a {{2}} every day.',
+      blank_ids: ['1', '2'],
+    },
+  });
+  assert.ok(clozeContinuous);
+  assert.deepEqual(clozeContinuous.answerKey, { '1': 'No one', '2': 'new tax' });
+
+  // Full sentences for inline_choice
+  const icFull = parseActivityBulkAnswerKey({
+    activityType: 'inline_choice',
+    rawText: '1. Robin Hood lived in Sherwood Forest.\n2. The Sheriff hated Robin Hood.',
+    payload: {
+      items: [
+        { id: '1', template: 'Robin Hood lived in {{Sherwood|Nottingham}} Forest.', options: ['Sherwood', 'Nottingham'] },
+        { id: '2', template: 'The Sheriff {{loved|hated}} Robin Hood.', options: ['loved', 'hated'] },
+      ],
+    },
+  });
+  assert.ok(icFull);
+  assert.deepEqual(icFull.answerKey, { '1': 'Sherwood', '2': 'hated' });
+
+  // Full sentences in order for ordering
+  const ordFull = parseActivityBulkAnswerKey({
+    activityType: 'ordering',
+    rawText: `1. King Richard leaves England.
+2. Robin becomes an outlaw.
+3. Robin meets Little John on the bridge.`,
+    payload: {
+      items: [
+        { id: 'a', label: 'a', text: 'Robin meets Little John on the bridge.' },
+        { id: 'b', label: 'b', text: 'King Richard leaves England.' },
+        { id: 'c', label: 'c', text: 'Robin becomes an outlaw.' },
+      ],
+    },
+  });
+  assert.ok(ordFull);
+  assert.deepEqual(ordFull.answerKey, ['b', 'c', 'a']);
+
+  // Full option phrasing for multiple_choice + left-to-right text for matching
+  const mcFull = parseActivityBulkAnswerKey({
+    activityType: 'multiple_choice',
+    rawText: '1. He hid there to escape from the Sheriff.',
+    payload: {
+      items: [
+        {
+          id: '1',
+          prompt: 'Why did Robin hide?',
+          options: [
+            { id: 'a', text: 'To meet King Henry' },
+            { id: 'b', text: 'To escape from the Sheriff' },
+            { id: 'c', text: 'To sell horses' },
+          ],
+        },
+      ],
+    },
+  });
+  assert.ok(mcFull);
+  assert.deepEqual(mcFull.answerKey, { '1': 'b' });
+
+  const matchFull = parseActivityBulkAnswerKey({
+    activityType: 'matching',
+    rawText: '1. earl - a nobleman in medieval England',
+    payload: {
+      left_items: [{ id: '1', text: 'earl' }],
+      right_items: [
+        { id: 'a', text: 'a hole in a hill' },
+        { id: 'b', text: 'a nobleman in medieval England' },
+      ],
+    },
+  });
+  assert.ok(matchFull);
+  assert.deepEqual(matchFull.answerKey, { '1': 'b' });
+
+  // Book-wide Answer Key parser + remap onto fill_word_bank with full sentence + echo
+  const bookParsed = parseReadingBulkAnswerKey(
+    `## Chapter Check
+**CHAPTER 1 Complete the sentences**
+No one (1) No one liked King John. King John.`
+  );
+  assert.equal(bookParsed.blocks.length, 1);
+  const targetAct: ReadingActivityRecord = {
+    id: 'act-rh-ch1',
+    section_id: 'sec-1',
+    sort_order: 1,
+    title: 'Chapter 1 Check',
+    instruction: 'Complete the sentences',
+    activity_type: 'fill_word_bank',
+    grading_mode: 'auto',
+    payload: {
+      variant: 'sentence_list',
+      reusable: false,
+      word_bank: ['No one', 'taxes'],
+      items: [{ id: '1', text: '_________ liked King John.' }],
+    },
+    answer_key: null,
+  };
+  const remapped = remapParsedAnswerKeyForActivity(bookParsed.blocks[0], targetAct, 'auto');
+  assert.deepEqual(remapped.mappedAnswerKey, { '1': 'No one' });
+}
+
 function runAll(): void {
   testParseSampleReadingAnswerKey();
   testCurlyStraightQuotesAndOptionalDots();
@@ -592,6 +736,7 @@ function runAll(): void {
   testManualEvaluationAndInboxIntegration();
   testTrueFalseItemReviewComparison();
   testSingleActivityBulkAnswerKeysAllTypes();
+  testFullSentenceAndEchoExtraction();
   console.log('✓ readingBulkAnswerKeyParser.test.ts passed all assertions');
 }
 

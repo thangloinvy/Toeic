@@ -2162,20 +2162,20 @@ export const ReadingActivityEditorModal: React.FC<
                 example: '1, 3, 5',
               },
               fill_word_bank: {
-                hint: 'Hỗ trợ 1. từ1, 2. từ2 hoặc viết gọn từ1, từ2, từ3 theo thứ tự chỗ trống (tự bỏ qua Câu 0)',
-                example: '1. archer\n2. taxes\n3. forest\n\nHoặc: 1 archer, 2 taxes, 3 forest',
+                hint: 'Hỗ trợ từ rời (1. archer) HOẶC dán cả câu hoàn chỉnh / cả đoạn văn đã điền (VD: 1. No one liked King John.) — hệ thống tự đối chiếu để rút đúng từ điền vào chỗ trống.',
+                example: '1. No one liked King John.\n2. King Henry invented a new tax.\n\nHoặc chỉ dán từ:\n1. archer, 2. taxes',
               },
               matching: {
-                hint: 'Hỗ trợ 1 e, 2 a, 3 c hoặc 1. e, 2. a, 3. c hoặc nội dung cột phải (tự bỏ qua Câu 0)',
+                hint: 'Hỗ trợ 1 e, 2 a, 3 c hoặc 1. earl - a nobleman (tự khớp cột phải, bỏ qua Câu 0)',
                 example: '1. e\n2. a\n3. c\n\nHoặc: 1 e, 2 a, 3 c',
               },
               ordering: {
-                hint: 'Nhập thứ tự đúng: b, c, a, d hoặc đánh số 1 e, 2 c, 3 f, 4 b',
-                example: 'c, a, b\n\nHoặc:\n1. c\n2. a\n3. b',
+                hint: 'Nhập thứ tự b, c, a, d hoặc 1 e, 2 c HOẶC dán nguyên các câu theo đúng thứ tự',
+                example: 'c, a, b\n\nHoặc dán cả câu:\n1. King Richard leaves England.\n2. Robin becomes an outlaw.',
               },
               inline_choice: {
-                hint: 'Hỗ trợ 1. Sherwood, 2. hated hoặc 1 a, 2 b (khớp theo đáp án của từng câu)',
-                example: '1. Sherwood\n2. hated',
+                hint: 'Hỗ trợ 1. Sherwood, 2. hated, 1 a, 2 b HOẶC dán cả câu hoàn chỉnh (1. Robin lived in Sherwood Forest.)',
+                example: '1. Sherwood\n2. hated\n\nHoặc dán cả câu:\n1. Robin Hood lived in Sherwood Forest.',
               },
               short_answer: {
                 hint: 'Dán hàng loạt gợi ý đáp án mẫu (Sample answer) theo số câu 1..N cho học sinh tham khảo',
