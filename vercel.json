@@ -42,7 +42,7 @@
   ],
   "rewrites": [
     {
-      "source": "/((?!assets/|icons/|sw\\.js$|manifest\\.webmanifest$).*)",
+      "source": "/((?!api/diagnostics$|assets/|icons/|sw\\.js$|manifest\\.webmanifest$).*)",
       "destination": "/index.html"
     }
   ]

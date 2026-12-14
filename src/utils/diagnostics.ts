@@ -2,8 +2,9 @@ import { parseCurrentRoute } from './routing';
 
 const storageKey = 'toeic:diagnostics:v1';
 const allowed = ['Error', 'TypeError', 'RangeError', 'ReferenceError', 'SyntaxError', 'ChunkLoadError'];
-type Failure = 'render' | 'runtime' | 'rejection' | 'workspace' | 'inbox' | 'draft';
-let lastSent = 0;
+type Failure = 'render' | 'runtime' | 'rejection' | 'workspace' | 'inbox' | 'draft' | 'submission';
+// A prior draft/runtime event should not suppress a failed submission.
+const lastSent = { general: 0, submission: 0 };
 
 // Only predefined fields. No URLs, error messages, stack traces, user IDs or answers.
 export function recordFailure(kind: Failure, error?: unknown) {
@@ -18,11 +19,21 @@ export function recordFailure(kind: Failure, error?: unknown) {
     localStorage.setItem(storageKey, JSON.stringify([...list, event]));
   } catch { /* Storage can be unavailable during a failure. */ }
   const endpoint = import.meta.env.VITE_DIAGNOSTICS_PATH;
-  if (!endpoint || !import.meta.env.PROD || event.at - lastSent < 10000) return;
+  const channel = kind === 'submission' ? 'submission' : 'general';
+  if (!endpoint || !import.meta.env.PROD || event.at - lastSent[channel] < 10000) return;
   try {
     const url = new URL(endpoint, window.location.origin);
-    if (url.origin !== window.location.origin) return;
-    lastSent = event.at;
+    if (url.origin !== window.location.origin || url.username || url.password) return;
+    lastSent[channel] = event.at;
+    if (url.pathname === '/api/diagnostics') {
+      // Only the category goes to the bundled receiver. Never send the URL,
+      // exception text, request body, PIN, answer, token or user identifiers.
+      void fetch('/api/diagnostics', {
+        method: 'POST', credentials: 'omit', referrerPolicy: 'no-referrer',
+        keepalive: true, redirect: 'error', headers: { 'X-Toeic-Signal': kind },
+      }).catch(() => {});
+      return;
+    }
     void fetch(url, { method: 'POST', credentials: 'omit', referrerPolicy: 'no-referrer',
       keepalive: true, redirect: 'error', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(event) }).catch(() => {});

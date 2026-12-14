@@ -1,4 +1,5 @@
 import { recordFailure } from '../../utils/diagnostics';
+import { isLiveSupabaseMode } from '../../services/supabaseClient';
 import { ExamDebrief } from './StudyCoach';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -1143,7 +1144,11 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
             reject(new Error('Network request timeout'));
           }, SUBMIT_TIMEOUT_MS);
         }),
-      ]).finally(() => {
+      ]).catch((err: unknown) => {
+        // Report only the RPC/timeout failure, not rendering or draft cleanup.
+        if (isLiveSupabaseMode()) recordFailure('submission', err);
+        throw err;
+      }).finally(() => {
         if (timeoutHandle !== null) {
           window.clearTimeout(timeoutHandle);
         }

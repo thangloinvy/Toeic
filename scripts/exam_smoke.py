@@ -8,6 +8,7 @@ import argparse
 import gzip
 import json
 import re
+import subprocess
 from pathlib import Path
 from urllib.parse import urlparse
 from playwright.sync_api import expect, sync_playwright
@@ -138,7 +139,7 @@ def check_budget(page, root, configured=False):
     assert 0 < size < 250000, size
 
 
-def check_submit_retry(page):
+def check_submit_retry(page, *, check_alert=False):
     # A local PostgREST double exercises the configured frontend. The SQL
     # suite independently verifies scoring and replay in real PostgreSQL.
     assignment = dict(id='39000000-0000-0000-0000-000000000003', code='EXAM39',
@@ -150,6 +151,29 @@ def check_submit_retry(page):
                     question_format='mcq_single', source_label='Test', question_text='Fixture',
                     options={'A': 'First', 'B': 'Second'})
     attempts = []
+    signals = []
+
+    def capture_signal(route):
+        # Browser never reaches an external monitor. Relay only a fixed category,
+        # not the exam request or any browser credentials, into the real handler.
+        request = route.request
+        headers = request.all_headers()
+        assert request.method == 'POST' and request.url == ORIGIN + '/api/diagnostics'
+        assert request.post_data_buffer in (None, b'')
+        assert not {'cookie', 'authorization', 'apikey', 'x-student-token', 'referer'} & headers.keys()
+        assert headers['origin'] == ORIGIN
+        kind = headers.get('x-toeic-signal')
+        if kind == 'submission':
+            signals.append(kind)
+            subprocess.run(['node', 'scripts/check_submission_alert.mjs'],
+                           input=json.dumps({'host': urlparse(request.url).netloc,
+                                             'origin': headers['origin'],
+                                             'x-toeic-signal': kind}),
+                           text=True, check=True, timeout=10)
+        route.fulfill(status=204)
+
+    if check_alert:
+        page.route(ORIGIN + '/api/diagnostics', capture_signal)
 
     def rpc(route):
         name = urlparse(route.request.url).path.split('/')[-1]
@@ -184,7 +208,14 @@ def check_submit_retry(page):
         page.get_by_role('button', name='Nộp bài', exact=True).first.click()
         page.get_by_role('button', name='Nộp bài ngay', exact=True).last.click()
 
-    submit()
+    if check_alert:
+        assert not signals
+        with page.expect_response(lambda r: r.url == ORIGIN + '/api/diagnostics' and
+                                  r.request.headers.get('x-toeic-signal') == 'submission') as signal:
+            submit()
+        assert signal.value.status == 204 and signals == ['submission']
+    else:
+        submit()
     expect(page.get_by_text('Không thể nộp bài', exact=False).first).to_be_visible()
     assert len(attempts) == 1, 'Schema error must not trigger a second submission without an attempt ID'
     submit()
@@ -192,13 +223,25 @@ def check_submit_retry(page):
     assert len(attempts) == 3 and attempts[0].get('p_client_attempt_id')
     assert all(a.get('p_client_attempt_id') == attempts[0]['p_client_attempt_id'] and
                a['p_answers'][0]['selected_option'] == 'A' for a in attempts)
+    if check_alert:
+        failures = page.evaluate("""JSON.parse(localStorage.getItem('toeic:diagnostics:v1') || '[]')
+            .filter(event => event.kind === 'submission')""")
+        assert len(failures) == 2, 'One terminal error, one transient failure, no error on success'
+        assert all(set(event) == {'at', 'kind', 'name', 'portal', 'build', 'version'} for event in failures)
+        if failures[1]['at'] - failures[0]['at'] < 10000:
+            assert signals == ['submission'], 'Retry sent a duplicate within the throttle window'
+        print('PASS  failed RPC → category-only local alert; no duplicate during throttle, no alert on success')
     print('PASS  configured exam keeps answer and attempt ID on manual and automatic retries')
 
 
 def run():
     parser = argparse.ArgumentParser()
     parser.add_argument('--configured-build', type=Path, help='Additional build with local Supabase settings')
+    parser.add_argument('--check-submission-alert', action='store_true',
+                        help='Configured build includes VITE_DIAGNOSTICS_PATH=/api/diagnostics')
     args = parser.parse_args()
+    if args.check_submission_alert and not args.configured_build:
+        parser.error('--check-submission-alert requires --configured-build')
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel="chrome", headless=True)
         context = browser.new_context(
@@ -214,7 +257,7 @@ def run():
                 configured = browser.new_page(service_workers='block', locale='vi-VN')
                 configured.set_default_timeout(15000)
                 check_budget(configured, args.configured_build, configured=True)
-                check_submit_retry(configured)
+                check_submit_retry(configured, check_alert=args.check_submission_alert)
                 configured.close()
             enter_demo(page)
             storage_page = context.new_page()

@@ -42,6 +42,7 @@
 
 ## Công việc đề xuất tiếp theo
 
-- [ ] Đo độ trễ và kích thước phản hồi hộp thư ở nhiều quy mô lớp. Kiểm tra riêng phần tóm tắt các bài chờ chấm trong chuông thông báo.
-- [ ] Xác minh nơi tiếp nhận sự kiện lỗi và kiểm tra cảnh báo khi nộp bài thất bại.
-- [ ] Kiểm thử khôi phục dữ liệu trên một bản sao độc lập.
+- [x] Đo hộp thư chấm bài và chuông thông báo với 25, 150 và 500 học viên giả lập trên PostgreSQL riêng. Xem [số liệu và cách chạy lại](docs/teacher-queue-benchmark.md). Chưa đo trên production.
+- [x] Kiểm thử từ lỗi nộp bài trên trình duyệt đến tín hiệu trong log của bộ nhận cục bộ. Xem [quy trình xác minh](docs/submission-alerts.md). Tính năng gửi vẫn tắt nếu không được cấu hình.
+- [ ] Bật và xác minh bộ nhận trên môi trường thử, rồi cấu hình và xác nhận kênh cảnh báo trực vận hành khi được phê duyệt. Chưa xác minh việc nhận cảnh báo trên production.
+- [x] Khôi phục bản sao dữ liệu giả lập sang phiên PostgreSQL độc lập và đối chiếu dữ liệu cùng luồng nộp bài/hộp thư. Xem [tường trình diễn tập](docs/restore-drill.md). Chưa thử khôi phục bản sao lưu Supabase production.
