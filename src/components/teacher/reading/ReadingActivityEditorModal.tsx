@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   Code2,
   Headphones,
+  Key,
   Loader2,
   Plus,
   Save,
@@ -24,6 +25,7 @@ import {
   mergeBulkTypedActivityContent,
   parseBulkTypedActivityContent,
 } from '../../../utils/readingBulkParser';
+import { parseActivityBulkAnswerKey } from '../../../utils/readingBulkAnswerKeyParser';
 import {
   FillWordBankPayload,
   FillWordBankVariant,
@@ -231,6 +233,8 @@ export const ReadingActivityEditorModal: React.FC<
   const [wordSearchWordsDraft, setWordSearchWordsDraft] = useState('');
   const [bulkImportOpen, setBulkImportOpen] = useState(false);
   const [bulkImportDraft, setBulkImportDraft] = useState('');
+  const [bulkKeyOpen, setBulkKeyOpen] = useState(false);
+  const [bulkKeyDraft, setBulkKeyDraft] = useState('');
 
   useEffect(() => {
     if (!open) return;
@@ -277,6 +281,8 @@ export const ReadingActivityEditorModal: React.FC<
     setSaving(false);
     setBulkImportDraft('');
     setBulkImportOpen(!activity);
+    setBulkKeyDraft('');
+    setBulkKeyOpen(false);
   }, [open, activity, defaultSortOrder]);
 
   const handleChangeActivityType = (nextType: ReadingActivityType) => {
@@ -339,6 +345,8 @@ export const ReadingActivityEditorModal: React.FC<
     } else {
       setBulkImportOpen(false);
     }
+    setBulkKeyDraft('');
+    setBulkKeyOpen(false);
   };
 
   const handleApplyRawJson = () => {
@@ -2123,6 +2131,168 @@ export const ReadingActivityEditorModal: React.FC<
                           <span>Thay thế bằng nội dung vừa dán</span>
                         </button>
                       </div>
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+            );
+          })() : null}
+
+          {activityType !== 'writing_project' ? (() => {
+            const parsedBulkKey = bulkKeyDraft.trim()
+              ? parseActivityBulkAnswerKey({
+                  activityType,
+                  rawText: bulkKeyDraft,
+                  payload,
+                  currentAnswerKey: answerKey,
+                  currentExplanations: itemExplanations,
+                })
+              : null;
+            const KEY_GUIDE: Partial<Record<ReadingActivityType, { hint: string; example: string }>> = {
+              multiple_choice: {
+                hint: 'Hỗ trợ 1. B, 2. C, 3. A hoặc B C A D hoặc kèm giải thích sau dấu | / ngoặc ()',
+                example: '1. B\n2. C (Robin hid in Sherwood Forest)\n3. A\n\nHoặc viết gọn: 1 B, 2 C, 3 A',
+              },
+              true_false: {
+                hint: 'Hỗ trợ 1 true / 1 false (giải thích), 1. T, 2. F hoặc viết gọn T F T T (tự bỏ qua Câu 0)',
+                example: '1. true\n2. false (Rosalia did not know where it was.)\n3. T | Đoạn 2 trang 12',
+              },
+              multi_select: {
+                hint: 'Nhập số thứ tự các câu đúng (1, 3, 5) hoặc câu chữ "The true sentences are 1, 3 and 5"',
+                example: '1, 3, 5',
+              },
+              fill_word_bank: {
+                hint: 'Hỗ trợ 1. từ1, 2. từ2 hoặc viết gọn từ1, từ2, từ3 theo thứ tự chỗ trống (tự bỏ qua Câu 0)',
+                example: '1. archer\n2. taxes\n3. forest\n\nHoặc: 1 archer, 2 taxes, 3 forest',
+              },
+              matching: {
+                hint: 'Hỗ trợ 1 e, 2 a, 3 c hoặc 1. e, 2. a, 3. c hoặc nội dung cột phải (tự bỏ qua Câu 0)',
+                example: '1. e\n2. a\n3. c\n\nHoặc: 1 e, 2 a, 3 c',
+              },
+              ordering: {
+                hint: 'Nhập thứ tự đúng: b, c, a, d hoặc đánh số 1 e, 2 c, 3 f, 4 b',
+                example: 'c, a, b\n\nHoặc:\n1. c\n2. a\n3. b',
+              },
+              inline_choice: {
+                hint: 'Hỗ trợ 1. Sherwood, 2. hated hoặc 1 a, 2 b (khớp theo đáp án của từng câu)',
+                example: '1. Sherwood\n2. hated',
+              },
+              short_answer: {
+                hint: 'Dán hàng loạt gợi ý đáp án mẫu (Sample answer) theo số câu 1..N cho học sinh tham khảo',
+                example: '1. It is in Upper New York Bay, near Manhattan.\n2. People moved there looking for better lives.',
+              },
+              text_highlight: {
+                hint:
+                  (payload as TextHighlightPayload)?.variant === 'word_search'
+                    ? 'Dán danh sách từ cần tìm (cách nhau dấu phẩy hoặc từng dòng, kèm | nghĩa nếu có) để dựng lưới tự động'
+                    : 'Dán danh sách từ cần tô sáng DECODE (VD: her, his, him) — tự tìm toàn bộ vị trí trong đoạn',
+                example:
+                  (payload as TextHighlightPayload)?.variant === 'word_search'
+                    ? '1. outlaw | criminal\n2. archer\n3. forest'
+                    : 'her, his, him',
+              },
+            };
+            const keyGuide = KEY_GUIDE[activityType];
+
+            const applyBulkKeys = () => {
+              if (!parsedBulkKey) {
+                onNotify('Chưa nhận diện được định dạng đáp án phù hợp cho dạng bài này.', 'error');
+                return;
+              }
+              if (parsedBulkKey.updatedPayload) {
+                updatePayload(parsedBulkKey.updatedPayload);
+                const thUpd = parsedBulkKey.updatedPayload as TextHighlightPayload;
+                if (activityType === 'text_highlight' && thUpd?.word_search?.words) {
+                  setWordSearchWordsDraft(
+                    thUpd.word_search.words
+                      .map((w) => (w.hint ? `${w.word} | ${w.hint}` : w.word))
+                      .join('\n')
+                  );
+                }
+              }
+              if (parsedBulkKey.answerKey !== undefined) {
+                setAnswerKey(parsedBulkKey.answerKey);
+                if (activityType !== 'short_answer') {
+                  setGradingMode('auto');
+                }
+              }
+              if (parsedBulkKey.itemExplanations) {
+                setItemExplanations((prev) => ({
+                  ...prev,
+                  ...parsedBulkKey.itemExplanations,
+                }));
+              }
+              if (parsedBulkKey.teacherReference) {
+                setTeacherReference(parsedBulkKey.teacherReference);
+              }
+              setBulkKeyDraft('');
+              setBulkKeyOpen(false);
+              onNotify(`Đã nạp hàng loạt ${parsedBulkKey.summaryLabel}!`, 'success');
+            };
+
+            return (
+              <div className="rounded-xl border border-emerald-200/90 bg-emerald-50/40 overflow-hidden">
+                <div className="px-3 py-2 flex flex-wrap items-center justify-between gap-2 bg-white/80 border-b border-emerald-100">
+                  <div className="flex items-center gap-1.5 text-xs font-extrabold text-emerald-950">
+                    <Key className="w-3.5 h-3.5 text-emerald-600" />
+                    <span>Cung cấp đáp án hàng loạt — {READING_ACTIVITY_TYPE_LABELS[activityType]}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setBulkKeyOpen((v) => !v)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors ${
+                      bulkKeyOpen
+                        ? 'bg-emerald-600 border-emerald-600 text-white'
+                        : 'bg-emerald-50 border-emerald-200 text-emerald-800 hover:bg-emerald-100'
+                    }`}
+                  >
+                    {bulkKeyOpen ? 'Thu gọn khung đáp án' : 'Mở khung dán đáp án'}
+                  </button>
+                </div>
+
+                {bulkKeyOpen ? (
+                  <div className="p-3 space-y-2">
+                    {keyGuide ? (
+                      <div className="text-[11px] font-semibold text-emerald-900">
+                        {keyGuide.hint}
+                      </div>
+                    ) : null}
+                    <textarea
+                      rows={4}
+                      value={bulkKeyDraft}
+                      onChange={(e) => setBulkKeyDraft(e.target.value)}
+                      placeholder={keyGuide?.example ?? 'Dán đáp án hàng loạt tại đây...'}
+                      className="w-full min-h-[100px] resize-y px-3 py-2 text-xs font-mono leading-relaxed bg-white border border-emerald-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-400"
+                    />
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="text-[11px] font-semibold">
+                        {!bulkKeyDraft.trim() ? (
+                          <span className="text-slate-500">
+                            Dán nhanh đáp án cho các câu hỏi hiện có trong bài tập này.
+                          </span>
+                        ) : parsedBulkKey ? (
+                          <span className="text-emerald-700 font-bold">
+                            ✓ Nhận diện được {parsedBulkKey.summaryLabel}
+                            {parsedBulkKey.itemExplanations &&
+                            Object.keys(parsedBulkKey.itemExplanations).length > 0
+                              ? ` + ${Object.keys(parsedBulkKey.itemExplanations).length} giải thích`
+                              : ''}
+                          </span>
+                        ) : (
+                          <span className="text-amber-700 font-bold">
+                            Chưa nhận diện được đáp án hợp lệ — hãy kiểm tra định dạng gợi ý.
+                          </span>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        disabled={!parsedBulkKey}
+                        onClick={applyBulkKeys}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-xs font-bold text-white shadow-2xs disabled:opacity-40"
+                      >
+                        <Key className="w-3.5 h-3.5" />
+                        <span>Áp dụng đáp án hàng loạt</span>
+                      </button>
                     </div>
                   </div>
                 ) : null}

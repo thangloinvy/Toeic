@@ -6,6 +6,7 @@ import { auditReadingSubmissionPendingParts } from '../pendingGradingAuditor';
 import {
   SAMPLE_READING_ANSWER_KEY,
   matchParsedAnswerKeysToBook,
+  parseActivityBulkAnswerKey,
   parseReadingBulkAnswerKey,
   remapParsedAnswerKeyForActivity,
 } from '../readingBulkAnswerKeyParser';
@@ -437,12 +438,160 @@ function testTrueFalseItemReviewComparison(): void {
   assert.equal(unconfigured.correctLabel, null);
 }
 
+function testSingleActivityBulkAnswerKeysAllTypes(): void {
+  // 1. Multiple Choice (compact inline + explanations)
+  const mcRes = parseActivityBulkAnswerKey({
+    activityType: 'multiple_choice',
+    rawText: '1. B (Robin hid in Sherwood), 2. C, 3. A',
+    payload: {
+      items: [
+        { id: 'q1', prompt: 'Q1', options: [{ id: 'a', text: 'A' }, { id: 'b', text: 'B' }, { id: 'c', text: 'C' }] },
+        { id: 'q2', prompt: 'Q2', options: [{ id: 'a', text: 'A' }, { id: 'b', text: 'B' }, { id: 'c', text: 'C' }] },
+        { id: 'q3', prompt: 'Q3', options: [{ id: 'a', text: 'A' }, { id: 'b', text: 'B' }, { id: 'c', text: 'C' }] },
+      ],
+    },
+  });
+  assert.ok(mcRes);
+  assert.deepEqual(mcRes.answerKey, { q1: 'b', q2: 'c', q3: 'a' });
+  assert.equal(mcRes.itemExplanations?.q1, 'Robin hid in Sherwood');
+
+  // 2. True/False (skip Câu 0 + extract explanation)
+  const tfRes = parseActivityBulkAnswerKey({
+    activityType: 'true_false',
+    rawText: '0. true\n1. false (He moved to Sherwood)\n2. T | đúng rồi',
+    payload: {
+      items: [
+        { id: 'tf_1', text: 'S1' },
+        { id: 'tf_2', text: 'S2' },
+      ],
+    },
+  });
+  assert.ok(tfRes);
+  assert.deepEqual(tfRes.answerKey, { tf_1: false, tf_2: true });
+  assert.equal(tfRes.itemExplanations?.tf_1, 'He moved to Sherwood');
+  assert.equal(tfRes.itemExplanations?.tf_2, 'đúng rồi');
+
+  // 3. Multi-Select (comma list & prose)
+  const msRes = parseActivityBulkAnswerKey({
+    activityType: 'multi_select',
+    rawText: '1, 3',
+    payload: {
+      items: [
+        { id: 'm1', text: 'Opt 1' },
+        { id: 'm2', text: 'Opt 2' },
+        { id: 'm3', text: 'Opt 3' },
+      ],
+    },
+  });
+  assert.ok(msRes);
+  assert.deepEqual(msRes.answerKey, ['m1', 'm3']);
+
+  // 4. Fill Word Bank (case-insensitive word_bank resolution + skip Câu 0)
+  const fbRes = parseActivityBulkAnswerKey({
+    activityType: 'fill_word_bank',
+    rawText: '0. Outlaw\n1. taxes, 2. forest',
+    payload: {
+      variant: 'sentence_list',
+      reusable: false,
+      word_bank: ['Outlaw', 'Taxes', 'Forest'],
+      items: [
+        { id: '1', text: 'He collected ___.' },
+        { id: '2', text: 'They hid in the ___.' },
+      ],
+    },
+  });
+  assert.ok(fbRes);
+  assert.deepEqual(fbRes.answerKey, { '1': 'Taxes', '2': 'Forest' });
+
+  // 5. Matching (letter OR right text + skip Câu 0)
+  const matchRes = parseActivityBulkAnswerKey({
+    activityType: 'matching',
+    rawText: '0. e\n1. b, 2. a',
+    payload: {
+      left_items: [
+        { id: '1', text: 'earl' },
+        { id: '2', text: 'cave' },
+      ],
+      right_items: [
+        { id: 'a', text: 'hole in a hill' },
+        { id: 'b', text: 'nobleman' },
+      ],
+    },
+  });
+  assert.ok(matchRes);
+  assert.deepEqual(matchRes.answerKey, { '1': 'b', '2': 'a' });
+
+  // 6. Ordering (letter list)
+  const ordRes = parseActivityBulkAnswerKey({
+    activityType: 'ordering',
+    rawText: 'Order: c, a, b',
+    payload: {
+      items: [
+        { id: 'a', label: 'a', text: 'First' },
+        { id: 'b', label: 'b', text: 'Second' },
+        { id: 'c', label: 'c', text: 'Third' },
+      ],
+    },
+  });
+  assert.ok(ordRes);
+  assert.deepEqual(ordRes.answerKey, ['c', 'a', 'b']);
+
+  // 7. Inline Choice (case-insensitive option matching)
+  const icRes = parseActivityBulkAnswerKey({
+    activityType: 'inline_choice',
+    rawText: '1. sherwood\n2. hated',
+    payload: {
+      items: [
+        { id: '1', template: '{{Sherwood|Nottingham}}', options: ['Sherwood', 'Nottingham'] },
+        { id: '2', template: '{{loved|hated}}', options: ['loved', 'hated'] },
+      ],
+    },
+  });
+  assert.ok(icRes);
+  assert.deepEqual(icRes.answerKey, { '1': 'Sherwood', '2': 'hated' });
+
+  // 8. Short Answer (sample_answer mapping)
+  const saRes = parseActivityBulkAnswerKey({
+    activityType: 'short_answer',
+    rawText: 'Possible answers:\n1. In Nottingham.\n2. To help the poor.',
+    payload: {
+      questions: [
+        { id: 'q1', prompt: 'Where?' },
+        { id: 'q2', prompt: 'Why?' },
+      ],
+    },
+  });
+  assert.ok(saRes && saRes.updatedPayload);
+  const updatedSa = saRes.updatedPayload as { questions: Array<{ sample_answer?: string }> };
+  assert.equal(updatedSa.questions[0].sample_answer, 'In Nottingham.');
+  assert.equal(updatedSa.questions[1].sample_answer, 'To help the poor.');
+
+  // 9. Text Highlight DECODE + book-wide compact lines check
+  const thRes = parseActivityBulkAnswerKey({
+    activityType: 'text_highlight',
+    rawText: 'her, his',
+    payload: {
+      variant: 'decode',
+      text: 'She gave her book to his brother.',
+    },
+  });
+  assert.ok(thRes);
+  assert.deepEqual(thRes.answerKey, ['2', '5']);
+
+  const bookCompact = parseReadingBulkAnswerKey(
+    '## Chapter Check\n**CHAPTER 1 Check**\n1. B, 2. C, 3. A'
+  );
+  assert.equal(bookCompact.blocks.length, 1);
+  assert.deepEqual(bookCompact.blocks[0].answerKey, { '1': 'b', '2': 'c', '3': 'a' });
+}
+
 function runAll(): void {
   testParseSampleReadingAnswerKey();
   testCurlyStraightQuotesAndOptionalDots();
   testFuzzyMatchAndRemapAgainstEllisIsland();
   testManualEvaluationAndInboxIntegration();
   testTrueFalseItemReviewComparison();
+  testSingleActivityBulkAnswerKeysAllTypes();
   console.log('✓ readingBulkAnswerKeyParser.test.ts passed all assertions');
 }
 

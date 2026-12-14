@@ -14,8 +14,11 @@ import type {
   ReadingSectionCategory,
   ReadingSectionRecord,
   ShortAnswerPayload,
+  TextHighlightPayload,
   TrueFalsePayload,
 } from '../types/reading';
+import { tokenizeHighlightPassage } from './readingEngine';
+import { buildReadingWordSearchPayload } from './readingWordSearchHelper';
 
 export type ParsedAnswerKeyPattern =
   | 'manual_open'
@@ -361,13 +364,13 @@ function parseTrueFalseAnswerLine(
 ): { number: string; value: boolean; explanation?: string } | null {
   const norm = normalizeQuotes(stripMarkdownBoldItalic(line)).trim();
   const m = norm.match(
-    /^(\d+)\s*[.):\-]?\s+(true|false|t|f)(?:\s*[.)]?\s*(.*))?$/i
+    /^(\d+)\s*[.):\-]?\s+(true|false|t|f|đúng|sai)(?:\s*[.)|]?\s*(.*))?$/i
   );
   if (!m) return null;
   const num = m[1];
   const rawTf = m[2].toLowerCase();
-  const boolVal = rawTf === 'true' || rawTf === 't';
-  let tail = (m[3] ?? '').trim();
+  const boolVal = rawTf === 'true' || rawTf === 't' || rawTf === 'đúng';
+  let tail = (m[3] ?? '').replace(/^\|\s*/, '').trim();
   if (tail.startsWith('(') && tail.endsWith(')')) {
     tail = tail.slice(1, -1).trim();
   }
@@ -380,12 +383,40 @@ function parseTrueFalseAnswerLine(
 
 function parseNumberedLine(line: string): { number: string; value: string } | null {
   const norm = stripMarkdownBoldItalic(line).trim();
-  const m = norm.match(/^(\d+)\s*[.):\-]?\s+(.+)$/);
+  const m = norm.match(/^(\d+)\s*[.):\-=>]?\s+(.+)$/);
   if (!m) return null;
   return {
     number: m[1],
-    value: m[2].trim(),
+    value: m[2].replace(/^(?:->|→|=)\s*/, '').trim(),
   };
+}
+
+/**
+ * Tách các dòng liệt kê đáp án ngắn trên cùng 1 hàng (VD: "1. B, 2. C, 3. A" hoặc "1 T; 2 F; 3 T")
+ * thành từng dòng riêng, đồng thời lọc bỏ nhãn đầu dòng "Answers:" / "Key:".
+ */
+function expandCompactAnswerLines(rawLines: string[]): string[] {
+  const out: string[] = [];
+  for (const rawLine of rawLines) {
+    let line = normalizeQuotes(rawLine).trim();
+    if (!line || /^#{1,6}\s+/.test(line)) continue;
+    if (/^(?:answers?|answer\s+key|key|correct\s+order|order|đáp\s+án)\s*:/i.test(stripMarkdownBoldItalic(line))) {
+      line = line.replace(/^[^:]+:\s*/, '').trim();
+      if (!line) continue;
+    }
+    const clean = stripMarkdownBoldItalic(line).trim();
+    if (/^\d{1,2}\s*(?:[.):\-=>]\s*|\s+)[^\n]+(?:[,;|]\s*\d{1,2}\s*(?:[.):\-=>]\s*|\s+))/.test(clean)) {
+      const chunks = clean
+        .split(/[;|]+/)
+        .flatMap((part) => part.split(/,(?=\s*\d{1,2}(?:\s*[.):\-=>]|\s+))/))
+        .map((s) => s.trim())
+        .filter(Boolean);
+      out.push(...chunks);
+    } else {
+      out.push(line);
+    }
+  }
+  return out;
 }
 
 function detectOrderedOrMatchingPattern(
@@ -411,6 +442,10 @@ function detectOrderedOrMatchingPattern(
   if (/\bmatch\b/.test(lower)) {
     return 'matching';
   }
+  // Nếu dùng chữ IN HOA A-D (VD: 1. B, 2. C, 3. A) thì chắc chắn là Trắc nghiệm / Matching, không phải Ordering a-f
+  if (numberedItems.every((it) => /^[A-D]$/.test(it.value.trim()))) {
+    return 'matching';
+  }
   // Nếu chữ cái lặp lại (VD: 1 B, 2 B) thì chắc chắn không phải Ordering mà là Matching/MCQ
   const uniqueLetters = new Set(numberedItems.map((it) => it.value.trim().toLowerCase()));
   if (uniqueLetters.size < numberedItems.length) {
@@ -432,9 +467,16 @@ function buildBlockFromBody(params: {
   bodyLines: string[];
   rawLines: string[];
 }): ParsedAnswerKeyBlock | null {
-  const cleanBody = params.bodyLines
-    .map((l) => l.trim())
-    .filter((l) => l.length > 0);
+  const expandedBody = expandCompactAnswerLines(params.bodyLines);
+  const hasPositiveNumber = expandedBody.some((l) => {
+    const parsed = parseNumberedLine(l);
+    return Boolean(parsed && parsed.number !== '0');
+  });
+  const cleanBody = expandedBody.filter((l) => {
+    if (!hasPositiveNumber) return true;
+    const parsed = parseNumberedLine(l);
+    return !(parsed && parsed.number === '0');
+  });
   if (cleanBody.length === 0) return null;
 
   const warnings: string[] = [];
@@ -652,11 +694,15 @@ function buildBlockFromBody(params: {
       const allLettersMcqRange = numbered.every((n) =>
         /^[a-d]$/i.test(n.parsed.value.trim())
       );
+      const allUppercaseMcq = numbered.every((n) =>
+        /^[A-D]$/.test(n.parsed.value.trim())
+      );
       const looksLikeMcqKey =
         allLettersMcqRange &&
-        /(?:comprehension|multiple\s*choice|choose\s+(?:the\s+(?:best|correct)|a,\s*b)|trắc\s+nghiệm)/i.test(
-          lowerHeadingInstr
-        ) &&
+        (allUppercaseMcq ||
+          /(?:comprehension|multiple\s*choice|choose\s+(?:the\s+(?:best|correct)|a,\s*b)|trắc\s+nghiệm)/i.test(
+            lowerHeadingInstr
+          )) &&
         !/\bmatch\b/i.test(lowerHeadingInstr);
 
       return {
@@ -699,7 +745,7 @@ function buildBlockFromBody(params: {
       sectionCategory,
       title: params.title,
       instruction: params.instruction,
-      activityType: looksLikeInlineChoose ? 'fill_word_bank' : 'fill_word_bank',
+      activityType: looksLikeInlineChoose ? 'inline_choice' : 'fill_word_bank',
       detectedPattern: 'fill_or_choice',
       gradingMode: 'auto',
       items: numbered.map((it) => ({
@@ -999,15 +1045,14 @@ export function remapParsedAnswerKeyForActivity(
   }
 
   // 4b. Multiple Choice: map question IDs to lowercase option IDs ('a'|'b'|'c'|'d')
-  if (
-    tType === 'multiple_choice' &&
-    typeof baseKey === 'object' &&
-    !Array.isArray(baseKey)
-  ) {
+  if (tType === 'multiple_choice' && typeof baseKey === 'object') {
     const p = targetActivity.payload as MultipleChoicePayload;
     const items = p?.items ?? [];
     const mapped: Record<string, string> = {};
-    for (const [qKey, optVal] of Object.entries(baseKey as Record<string, string>)) {
+    const entries: Array<[string, string]> = Array.isArray(baseKey)
+      ? baseKey.map((val, idx) => [String(idx + 1), String(val)])
+      : Object.entries(baseKey as Record<string, string>).map(([k, v]) => [k, String(v)]);
+    for (const [qKey, optVal] of entries) {
       const idx = Number(qKey) - 1;
       const dbItem =
         items.find((it) => it.id === qKey) ??
@@ -1415,4 +1460,611 @@ export function matchParsedAnswerKeysToBook(
       scaffoldActivityType: scaffold.activityType,
     };
   });
+}
+
+// ============================================================================
+// SINGLE-ACTIVITY BULK ANSWER KEY PARSER (TRÌNH SỬA TỪNG BÀI TẬP)
+// ============================================================================
+
+export interface ParsedSingleActivityBulkAnswerKeyResult {
+  answerKey?: ReadingAnswerKey;
+  itemExplanations?: Record<string, string>;
+  updatedPayload?: ReadingActivityPayload;
+  teacherReference?: string;
+  matchedCount: number;
+  totalTargetCount: number;
+  summaryLabel: string;
+}
+
+function splitValueAndExplanation(rawVal: string): { value: string; explanation?: string } {
+  const s = rawVal.trim();
+  const pipeIdx = s.indexOf('|');
+  if (pipeIdx > 0) {
+    return {
+      value: s.slice(0, pipeIdx).trim(),
+      explanation: s.slice(pipeIdx + 1).trim() || undefined,
+    };
+  }
+  const parenM = s.match(/^([^(]+?)\s*\(([^)]{3,})\)\s*$/);
+  if (parenM) {
+    return {
+      value: parenM[1].trim(),
+      explanation: parenM[2].trim() || undefined,
+    };
+  }
+  return { value: s };
+}
+
+function resolveTargetIdByNumberOrIndex<T extends { id: string }>(
+  items: T[],
+  numOrKey: string | undefined,
+  sequentialIdx: number
+): T | undefined {
+  if (numOrKey) {
+    const exact = items.find((it) => it.id === numOrKey);
+    if (exact) return exact;
+    const oneBasedIdx = Number(numOrKey) - 1;
+    if (Number.isInteger(oneBasedIdx) && oneBasedIdx >= 0 && oneBasedIdx < items.length) {
+      return items[oneBasedIdx];
+    }
+  }
+  return items[sequentialIdx];
+}
+
+/**
+ * Phân tích danh sách đáp án dán hàng loạt cho MỘT bài tập cụ thể trong ReadingActivityEditorModal.
+ * Hỗ trợ tất cả các dạng bài: `multiple_choice`, `true_false`, `multi_select`, `fill_word_bank`,
+ * `matching`, `ordering`, `inline_choice`, `short_answer`, `text_highlight` (DECODE & Word Search).
+ */
+export function parseActivityBulkAnswerKey(params: {
+  activityType: ReadingActivityType;
+  rawText: string;
+  payload: ReadingActivityPayload;
+  currentAnswerKey?: ReadingAnswerKey;
+  currentExplanations?: Record<string, string>;
+}): ParsedSingleActivityBulkAnswerKeyResult | null {
+  const { activityType, rawText, payload, currentAnswerKey, currentExplanations } = params;
+  const raw = normalizeQuotes(String(rawText ?? '')).replace(/\r\n?/g, '\n').trim();
+  if (!raw) return null;
+
+  const rawLines = raw.split('\n').map((l) => l.trim()).filter(Boolean);
+  const expanded = expandCompactAnswerLines(rawLines).filter(
+    (l) => !/^(?:possible|suggested|sample|example)\s+answers?\s*:?$/i.test(stripMarkdownBoldItalic(l)) &&
+      !/^example\s*[:\-]/i.test(stripMarkdownBoldItalic(l))
+  );
+  if (expanded.length === 0) return null;
+
+  // Bỏ Câu 0 nếu có ít nhất 1 câu khác 0
+  const hasNonZero = expanded.some((l) => {
+    const p = parseNumberedLine(l);
+    return !p || p.number !== '0';
+  });
+  const lines = hasNonZero
+    ? expanded.filter((l) => {
+        const p = parseNumberedLine(l);
+        return !(p && p.number === '0');
+      })
+    : expanded;
+  if (lines.length === 0) return null;
+
+  // 1. MULTIPLE CHOICE
+  if (activityType === 'multiple_choice') {
+    const items = ((payload as MultipleChoicePayload)?.items ?? []);
+    const baseKey =
+      currentAnswerKey && !Array.isArray(currentAnswerKey)
+        ? { ...(currentAnswerKey as Record<string, string>) }
+        : {};
+    const nextExpl = { ...(currentExplanations ?? {}) };
+    let matchedCount = 0;
+
+    // Compact sequence like "A B C D" or "A, B, C, D" or "ABCD"
+    const cleanOne = lines.length === 1 ? stripMarkdownBoldItalic(lines[0]).trim() : '';
+    const tokensOnly = cleanOne
+      ? /^[a-z]{2,20}$/i.test(cleanOne)
+        ? cleanOne.split('')
+        : cleanOne
+            .split(/[\s,;]+/)
+            .map((t) => t.trim())
+            .filter(Boolean)
+      : [];
+
+    if (
+      lines.length === 1 &&
+      tokensOnly.length >= 2 &&
+      tokensOnly.every((t) => /^[a-f]$/i.test(t))
+    ) {
+      tokensOnly.forEach((tok, idx) => {
+        const item = items[idx];
+        const targetId = item?.id ?? String(idx + 1);
+        const low = tok.toLowerCase();
+        const opt = item?.options.find((o) => o.id.toLowerCase() === low);
+        baseKey[targetId] = opt?.id ?? low;
+        matchedCount += 1;
+      });
+    } else {
+      lines.forEach((line, idx) => {
+        const parsedNum = parseNumberedLine(line);
+        const { value: rawVal, explanation } = splitValueAndExplanation(
+          parsedNum ? parsedNum.value : stripMarkdownBoldItalic(line)
+        );
+        const valNorm = rawVal.replace(/^[([*]+|[)\].:*]+$/g, '').trim();
+        if (!valNorm) return;
+
+        const targetItem = resolveTargetIdByNumberOrIndex(items, parsedNum?.number, idx);
+        const targetId = targetItem?.id ?? parsedNum?.number ?? String(idx + 1);
+        const valLow = valNorm.toLowerCase();
+        const matchedOpt = targetItem?.options.find(
+          (o) =>
+            o.id.toLowerCase() === valLow ||
+            o.text.trim().toLowerCase() === valLow
+        );
+        if (matchedOpt) {
+          baseKey[targetId] = matchedOpt.id;
+          matchedCount += 1;
+        } else if (/^[a-f]$/i.test(valLow)) {
+          baseKey[targetId] = valLow;
+          matchedCount += 1;
+        } else if (items.length === 0) {
+          return;
+        }
+        if (explanation) {
+          nextExpl[targetId] = explanation;
+        }
+      });
+    }
+
+    if (matchedCount === 0) return null;
+    return {
+      answerKey: baseKey,
+      itemExplanations: nextExpl,
+      matchedCount,
+      totalTargetCount: items.length || matchedCount,
+      summaryLabel: `${matchedCount} đáp án Trắc nghiệm`,
+    };
+  }
+
+  // 2. TRUE / FALSE
+  if (activityType === 'true_false') {
+    const items = ((payload as TrueFalsePayload)?.items ?? []);
+    const baseKey: Record<string, boolean> =
+      currentAnswerKey && !Array.isArray(currentAnswerKey)
+        ? Object.fromEntries(
+            Object.entries(currentAnswerKey as Record<string, unknown>).map(([k, v]) => [
+              k,
+              Boolean(v),
+            ])
+          )
+        : {};
+    const nextExpl = { ...(currentExplanations ?? {}) };
+    let matchedCount = 0;
+
+    // Compact sequence: "T F T T" or "true, false, true"
+    const cleanOne = lines.length === 1 ? stripMarkdownBoldItalic(lines[0]).trim() : '';
+    const tfToks = cleanOne
+      ? /^[tf]{2,30}$/i.test(cleanOne)
+        ? cleanOne.split('')
+        : cleanOne
+            .split(/[\s,;]+/)
+            .map((t) => t.trim())
+            .filter(Boolean)
+      : [];
+
+    if (
+      lines.length === 1 &&
+      tfToks.length >= 2 &&
+      tfToks.every((t) => /^(?:t|f|true|false|đúng|sai)$/i.test(t))
+    ) {
+      tfToks.forEach((tok, idx) => {
+        const item = items[idx];
+        const targetId = item?.id ?? String(idx + 1);
+        baseKey[targetId] = /^(?:t|true|đúng)$/i.test(tok);
+        matchedCount += 1;
+      });
+    } else {
+      lines.forEach((line, idx) => {
+        const tf = parseTrueFalseAnswerLine(line);
+        if (tf) {
+          const item = resolveTargetIdByNumberOrIndex(items, tf.number, idx);
+          const targetId = item?.id ?? tf.number;
+          baseKey[targetId] = tf.value;
+          if (tf.explanation) nextExpl[targetId] = tf.explanation;
+          matchedCount += 1;
+          return;
+        }
+        const { value: rawVal, explanation } = splitValueAndExplanation(
+          stripMarkdownBoldItalic(line)
+        );
+        if (/^(?:t|true|đúng|f|false|sai)$/i.test(rawVal)) {
+          const item = items[idx];
+          const targetId = item?.id ?? String(idx + 1);
+          baseKey[targetId] = /^(?:t|true|đúng)$/i.test(rawVal);
+          if (explanation) nextExpl[targetId] = explanation;
+          matchedCount += 1;
+        }
+      });
+    }
+
+    if (matchedCount === 0) return null;
+    return {
+      answerKey: baseKey,
+      itemExplanations: nextExpl,
+      matchedCount,
+      totalTargetCount: items.length || matchedCount,
+      summaryLabel: `${matchedCount} đáp án True/False`,
+    };
+  }
+
+  // 3. MULTI SELECT
+  if (activityType === 'multi_select') {
+    const items = ((payload as MultiSelectPayload)?.items ?? []);
+    const selectedIds: string[] = [];
+
+    for (const line of lines) {
+      const prose = parseProseSelectedNumbers(line);
+      if (prose) {
+        prose.forEach((n) => {
+          const target = resolveTargetIdByNumberOrIndex(items, String(n), n - 1);
+          selectedIds.push(target?.id ?? String(n));
+        });
+        continue;
+      }
+
+      const clean = stripMarkdownBoldItalic(line).trim();
+      const checkM = clean.match(
+        /^(\d{1,2})\s*[.):\-]?\s*(?:\[\s*(x|✓|✔)\s*\]|\(?\s*(true|t|✓|đúng)\s*\)?)$/i
+      );
+      if (checkM) {
+        const n = Number(checkM[1]);
+        const target = resolveTargetIdByNumberOrIndex(items, checkM[1], n - 1);
+        selectedIds.push(target?.id ?? checkM[1]);
+        continue;
+      }
+      if (/^\d{1,2}(?:[\s,;]+\d{1,2})+$/.test(clean) || (lines.length === 1 && /^\d{1,2}$/.test(clean))) {
+        clean
+          .split(/[\s,;]+/)
+          .map((t) => Number(t.trim()))
+          .filter((n) => Number.isInteger(n) && n > 0)
+          .forEach((n) => {
+            const target = resolveTargetIdByNumberOrIndex(items, String(n), n - 1);
+            selectedIds.push(target?.id ?? String(n));
+          });
+      }
+    }
+
+    const uniqueIds = Array.from(new Set(selectedIds));
+    if (uniqueIds.length === 0) return null;
+    return {
+      answerKey: uniqueIds,
+      matchedCount: uniqueIds.length,
+      totalTargetCount: items.length || uniqueIds.length,
+      summaryLabel: `${uniqueIds.length} lựa chọn đúng`,
+    };
+  }
+
+  // 4. FILL WORD BANK (sentence_list | replace_underlined | cloze_passage)
+  if (activityType === 'fill_word_bank') {
+    const p = (payload as FillWordBankPayload) ?? { variant: 'sentence_list', reusable: false, word_bank: [] };
+    const blankIds =
+      p.variant === 'cloze_passage'
+        ? (p.blank_ids ?? [])
+        : (p.items ?? []).map((it) => it.id);
+    const bank = p.word_bank ?? [];
+    const baseKey =
+      currentAnswerKey && !Array.isArray(currentAnswerKey)
+        ? { ...(currentAnswerKey as Record<string, string>) }
+        : {};
+    let matchedCount = 0;
+
+    // Single comma-separated unnumbered list when lines.length === 1 and no numbering
+    const cleanOne = lines.length === 1 ? stripMarkdownBoldItalic(lines[0]).trim() : '';
+    const isNumberedList = lines.some((l) => Boolean(parseNumberedLine(l)));
+    if (!isNumberedList && lines.length === 1 && /[,;|]/.test(cleanOne)) {
+      cleanOne
+        .split(/\s*[,;|]\s*/)
+        .map((w) => w.trim())
+        .filter(Boolean)
+        .forEach((word, idx) => {
+          const targetId = blankIds[idx] ?? String(idx + 1);
+          baseKey[targetId] = resolveCaseInsensitiveChoice(word, bank) ?? word;
+          matchedCount += 1;
+        });
+    } else {
+      lines.forEach((line, idx) => {
+        const parsedNum = parseNumberedLine(line);
+        const { value: rawWord } = splitValueAndExplanation(
+          parsedNum ? parsedNum.value : stripMarkdownBoldItalic(line)
+        );
+        const word = rawWord.trim();
+        if (!word) return;
+        let targetId: string;
+        if (parsedNum) {
+          const exactIdx = blankIds.indexOf(parsedNum.number);
+          const oneBasedIdx = Number(parsedNum.number) - 1;
+          targetId =
+            exactIdx >= 0
+              ? blankIds[exactIdx]
+              : Number.isInteger(oneBasedIdx) && oneBasedIdx >= 0 && oneBasedIdx < blankIds.length
+                ? blankIds[oneBasedIdx]
+                : parsedNum.number;
+        } else {
+          targetId = blankIds[idx] ?? String(idx + 1);
+        }
+        baseKey[targetId] = resolveCaseInsensitiveChoice(word, bank) ?? word;
+        matchedCount += 1;
+      });
+    }
+
+    if (matchedCount === 0) return null;
+    return {
+      answerKey: baseKey,
+      matchedCount,
+      totalTargetCount: blankIds.length || matchedCount,
+      summaryLabel: `${matchedCount} đáp án điền từ`,
+    };
+  }
+
+  // 5. MATCHING
+  if (activityType === 'matching') {
+    const p = (payload as MatchingPayload) ?? { left_items: [], right_items: [] };
+    const lefts = p.left_items ?? [];
+    const rights = p.right_items ?? [];
+    const baseKey =
+      currentAnswerKey && !Array.isArray(currentAnswerKey)
+        ? { ...(currentAnswerKey as Record<string, string>) }
+        : {};
+    let matchedCount = 0;
+
+    const cleanOne = lines.length === 1 ? stripMarkdownBoldItalic(lines[0]).trim() : '';
+    const isNumberedList = lines.some((l) => Boolean(parseNumberedLine(l)));
+    const compactToks =
+      !isNumberedList && lines.length === 1 && /[\s,;]+/.test(cleanOne)
+        ? cleanOne
+            .split(/[\s,;]+/)
+            .map((t) => t.trim())
+            .filter(Boolean)
+        : [];
+
+    if (compactToks.length >= 2 && compactToks.every((t) => /^[a-z0-9]{1,3}$/i.test(t))) {
+      compactToks.forEach((tok, idx) => {
+        const dbLeft = lefts[idx];
+        const targetLeftId = dbLeft?.id ?? String(idx + 1);
+        const low = tok.toLowerCase();
+        const dbRight = rights.find((r) => r.id.toLowerCase() === low);
+        baseKey[targetLeftId] = dbRight?.id ?? low;
+        matchedCount += 1;
+      });
+    } else {
+      lines.forEach((line, idx) => {
+        const parsedNum = parseNumberedLine(line);
+        const { value: rawRight } = splitValueAndExplanation(
+          parsedNum ? parsedNum.value : stripMarkdownBoldItalic(line)
+        );
+        const cleanRight = rawRight.trim();
+        if (!cleanRight) return;
+        const dbLeft = resolveTargetIdByNumberOrIndex(lefts, parsedNum?.number, idx);
+        const targetLeftId = dbLeft?.id ?? parsedNum?.number ?? String(idx + 1);
+        const rLow = cleanRight.toLowerCase();
+        const dbRight = rights.find(
+          (r) => r.id.toLowerCase() === rLow || r.text.trim().toLowerCase() === rLow
+        );
+        baseKey[targetLeftId] = dbRight?.id ?? (/^[a-z]$/i.test(rLow) ? rLow : cleanRight);
+        matchedCount += 1;
+      });
+    }
+
+    if (matchedCount === 0) return null;
+    return {
+      answerKey: baseKey,
+      matchedCount,
+      totalTargetCount: lefts.length || matchedCount,
+      summaryLabel: `${matchedCount} cặp nối đúng`,
+    };
+  }
+
+  // 6. ORDERING
+  if (activityType === 'ordering') {
+    const p = (payload as OrderingPayload) ?? { items: [] };
+    const items = p.items ?? [];
+    let rawOrderTokens: string[] = [];
+
+    const numberedPairs = lines
+      .map((l) => parseNumberedLine(l))
+      .filter((x): x is { number: string; value: string } => Boolean(x));
+
+    if (numberedPairs.length >= 2 && numberedPairs.length === lines.length) {
+      rawOrderTokens = numberedPairs
+        .toSorted((a, b) => Number(a.number) - Number(b.number))
+        .map((x) => splitValueAndExplanation(x.value).value.toLowerCase());
+    } else {
+      rawOrderTokens = lines
+        .flatMap((l) => stripMarkdownBoldItalic(l).split(/[\s,;→>-]+/))
+        .map((t) => t.trim().toLowerCase())
+        .filter((t) => /^[a-z0-9]+$/i.test(t));
+    }
+
+    if (rawOrderTokens.length === 0) return null;
+    const mappedOrder = rawOrderTokens.map((tok) => {
+      const dbItem = items.find(
+        (it) =>
+          it.id.toLowerCase() === tok ||
+          (it.label ?? '').trim().toLowerCase() === tok
+      );
+      return dbItem?.id ?? tok;
+    });
+    const dedupedOrder = Array.from(new Set(mappedOrder));
+    if (dedupedOrder.length === 0) return null;
+    return {
+      answerKey: dedupedOrder,
+      matchedCount: dedupedOrder.length,
+      totalTargetCount: items.length || dedupedOrder.length,
+      summaryLabel: `Thứ tự ${dedupedOrder.length} mục`,
+    };
+  }
+
+  // 7. INLINE CHOICE
+  if (activityType === 'inline_choice') {
+    const p = (payload as InlineChoicePayload) ?? { items: [] };
+    const items = p.items ?? [];
+    const baseKey =
+      currentAnswerKey && !Array.isArray(currentAnswerKey)
+        ? { ...(currentAnswerKey as Record<string, string>) }
+        : {};
+    let matchedCount = 0;
+
+    const cleanOne = lines.length === 1 ? stripMarkdownBoldItalic(lines[0]).trim() : '';
+    const isNumberedList = lines.some((l) => Boolean(parseNumberedLine(l)));
+    const entries: Array<{ num?: string; val: string }> =
+      !isNumberedList && lines.length === 1 && /[,;|]/.test(cleanOne)
+        ? cleanOne
+            .split(/\s*[,;|]\s*/)
+            .map((v) => ({ val: v.trim() }))
+            .filter((x) => Boolean(x.val))
+        : lines.map((l) => {
+            const parsedNum = parseNumberedLine(l);
+            const { value } = splitValueAndExplanation(
+              parsedNum ? parsedNum.value : stripMarkdownBoldItalic(l)
+            );
+            return { num: parsedNum?.number, val: value.trim() };
+          });
+
+    entries.forEach((entry, idx) => {
+      if (!entry.val) return;
+      const item = resolveTargetIdByNumberOrIndex(items, entry.num, idx);
+      const targetId = item?.id ?? entry.num ?? String(idx + 1);
+      let resolved = item ? resolveCaseInsensitiveChoice(entry.val, item.options) : null;
+      if (!resolved && item) {
+        const vLow = entry.val.toLowerCase();
+        if (vLow === 'a' || vLow === '1') resolved = item.options[0];
+        else if (vLow === 'b' || vLow === '2') resolved = item.options[1];
+      }
+      baseKey[targetId] = resolved ?? entry.val;
+      matchedCount += 1;
+    });
+
+    if (matchedCount === 0) return null;
+    return {
+      answerKey: baseKey,
+      matchedCount,
+      totalTargetCount: items.length || matchedCount,
+      summaryLabel: `${matchedCount} đáp án chọn từ`,
+    };
+  }
+
+  // 8. SHORT ANSWER (Gợi ý đáp án mẫu cho từng câu hỏi mở)
+  if (activityType === 'short_answer') {
+    const sa = (payload as ShortAnswerPayload) ?? { questions: [] };
+    const questions = [...(sa.questions ?? [])];
+    if (questions.length === 0) {
+      return {
+        teacherReference: lines.map((l) => stripMarkdownBoldItalic(l)).join('\n'),
+        matchedCount: 1,
+        totalTargetCount: 1,
+        summaryLabel: 'Ghi chú tham khảo GV',
+      };
+    }
+
+    let updatedCount = 0;
+    const nextQuestions = questions.map((q) => ({ ...q }));
+    lines.forEach((line, idx) => {
+      const parsedNum = parseNumberedLine(line);
+      const cleanVal = (parsedNum ? parsedNum.value : stripMarkdownBoldItalic(line)).trim();
+      if (!cleanVal) return;
+      let targetIdx = idx;
+      if (parsedNum) {
+        const byId = nextQuestions.findIndex(
+          (q) => q.id === parsedNum.number || q.id === `q${parsedNum.number}`
+        );
+        if (byId >= 0) targetIdx = byId;
+        else if (Number(parsedNum.number) >= 1 && Number(parsedNum.number) <= nextQuestions.length) {
+          targetIdx = Number(parsedNum.number) - 1;
+        }
+      }
+      if (targetIdx >= 0 && targetIdx < nextQuestions.length) {
+        nextQuestions[targetIdx].sample_answer = cleanVal;
+        updatedCount += 1;
+      }
+    });
+
+    if (updatedCount === 0) return null;
+    return {
+      updatedPayload: { ...sa, questions: nextQuestions },
+      matchedCount: updatedCount,
+      totalTargetCount: nextQuestions.length,
+      summaryLabel: `${updatedCount} gợi ý đáp án câu mở`,
+    };
+  }
+
+  // 9. TEXT HIGHLIGHT (DECODE & Word Search)
+  if (activityType === 'text_highlight') {
+    const th = (payload as TextHighlightPayload) ?? { text: '' };
+    if (th.variant === 'word_search') {
+      const words = lines
+        .flatMap((l) => {
+          const parsed = parseNumberedLine(l);
+          const body = parsed ? parsed.value : stripMarkdownBoldItalic(l);
+          return body.includes('|') ? [body] : body.split(/\s*[,;]+\s*/);
+        })
+        .map((entry) => {
+          const [wPart, ...hintParts] = entry.split('|');
+          const word = (wPart ?? '').trim();
+          const hint = hintParts.join('|').trim();
+          return word ? { word, ...(hint ? { hint } : {}) } : null;
+        })
+        .filter((x): x is { word: string; hint?: string } => Boolean(x));
+
+      if (words.length === 0) return null;
+      const built = buildReadingWordSearchPayload(
+        words,
+        th.target_hint || 'Find the hidden vocabulary words.',
+        `${Date.now()}`
+      );
+      return {
+        updatedPayload: built.payload,
+        answerKey: built.answerKey,
+        matchedCount: words.length,
+        totalTargetCount: words.length,
+        summaryLabel: `${words.length} từ khóa Word Search`,
+      };
+    }
+
+    const passageTokens = tokenizeHighlightPassage(th.text ?? '');
+    if (passageTokens.length === 0) return null;
+    const rawTargets = lines
+      .flatMap((l) => {
+        const parsed = parseNumberedLine(l);
+        const body = parsed ? parsed.value : stripMarkdownBoldItalic(l);
+        return body.split(/\s*[,;|]+\s*/);
+      })
+      .map((t) => t.trim())
+      .filter(Boolean);
+
+    const matchedIndices = new Set<string>();
+    const allNumeric = rawTargets.length > 0 && rawTargets.every((t) => /^\d+$/.test(t));
+    if (allNumeric) {
+      for (const idxStr of rawTargets) {
+        const n = Number(idxStr);
+        if (n >= 0 && n < passageTokens.length) matchedIndices.add(String(n));
+      }
+    } else {
+      const targetWordSet = new Set(
+        rawTargets.map((w) => w.toLowerCase().replace(/^[."'(]+|[."'!?,)]+$/g, ''))
+      );
+      for (const tok of passageTokens) {
+        if (targetWordSet.has(tok.wordCore.toLowerCase())) {
+          matchedIndices.add(String(tok.index));
+        }
+      }
+    }
+
+    const arr = Array.from(matchedIndices).sort((a, b) => Number(a) - Number(b));
+    if (arr.length === 0) return null;
+    return {
+      answerKey: arr,
+      matchedCount: arr.length,
+      totalTargetCount: passageTokens.length,
+      summaryLabel: `${arr.length} vị trí tô sáng DECODE`,
+    };
+  }
+
+  return null;
 }
