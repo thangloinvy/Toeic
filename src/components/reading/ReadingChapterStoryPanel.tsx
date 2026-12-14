@@ -944,10 +944,10 @@ export const ReadingChapterStoryPanel: React.FC<
               </div>
             ) : (
               <div className="inline-flex flex-wrap items-center gap-1.5">
-                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-xs font-extrabold text-slate-800 tabular-nums">
+                <span className="inline-flex items-center justify-center gap-1 min-w-[74px] px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-xs font-extrabold text-slate-800 tabular-nums shrink-0">
                   <Clock
-                    className={`w-3.5 h-3.5 ${
-                      running ? 'text-indigo-600 animate-pulse' : 'text-slate-400'
+                    className={`w-3.5 h-3.5 shrink-0 ${
+                      running ? 'text-indigo-600' : 'text-slate-400'
                     }`}
                   />
                   <span>{formatStopwatchClock(elapsed)}</span>
@@ -992,11 +992,11 @@ export const ReadingChapterStoryPanel: React.FC<
         ) : null}
       </div>
 
-      {/* Teacher-provided MP3 Audio Player (Sticky Mini-Player + segment clamping) */}
+      {/* Teacher-provided MP3 Audio Player (Pinned Dock + segment clamping) */}
       {resolvedAudioUrl ? (
         <div
           data-testid="reading-chapter-audio-player"
-          className="sticky top-0 z-20 px-4 py-2.5 bg-indigo-50/95 backdrop-blur-xs border-b border-indigo-200 flex flex-wrap items-center gap-2.5 shadow-2xs"
+          className="px-4 py-2.5 bg-indigo-50/95 border-b border-indigo-200 flex flex-wrap items-center gap-2.5 shadow-2xs"
         >
           <audio
             ref={audioRef}
@@ -1037,7 +1037,10 @@ export const ReadingChapterStoryPanel: React.FC<
             }}
             onTimeUpdate={(e) => {
               const el = e.currentTarget;
-              setAudioCurrentSec(el.currentTime);
+              const cur = el.currentTime;
+              setAudioCurrentSec((prev) =>
+                Math.abs(cur - prev) >= 0.25 ? cur : prev
+              );
               const now = Date.now();
               if (now - lastAudioSaveMsRef.current >= 2000) {
                 lastAudioSaveMsRef.current = now;
@@ -1125,7 +1128,7 @@ export const ReadingChapterStoryPanel: React.FC<
             +5s
           </button>
 
-          <div className="flex items-center gap-2 flex-1 min-w-[140px]">
+          <div className="flex items-center gap-2 flex-1 basis-[200px] min-w-0">
             <input
               type="range"
               min={0}
@@ -1141,9 +1144,9 @@ export const ReadingChapterStoryPanel: React.FC<
                 setAudioCurrentSec(target);
               }}
               aria-label="Thanh tua audio chương truyện"
-              className="flex-1 accent-indigo-600 cursor-pointer"
+              className="w-full min-w-0 flex-1 accent-indigo-600 cursor-pointer"
             />
-            <span className="text-[11px] font-bold text-indigo-900 tabular-nums shrink-0">
+            <span className="text-[11px] font-bold text-indigo-900 tabular-nums whitespace-nowrap min-w-[84px] text-right shrink-0">
               {formatAudioTimestamp(chapterElapsedSec)}
               {segmentLength > 0 ? ` / ${formatAudioTimestamp(segmentLength)}` : ''}
             </span>
@@ -1241,9 +1244,9 @@ export const ReadingChapterStoryPanel: React.FC<
         <ReadingAssistant key={section.id} root={storyText} cards={vocabCards} />}
       {hasStoryContent && storyExpanded ? (
         <div ref={storyText}
-          className={`p-5 sm:p-7 space-y-4 select-text clean-scroll ${
+          className={`p-5 sm:p-7 space-y-4 select-text clean-scroll overscroll-y-contain ${
             layoutMode === 'split'
-              ? 'max-h-[65vh] lg:max-h-[calc(100vh-15.5rem)] overflow-y-auto'
+              ? 'max-h-[65vh] lg:max-h-[calc(100vh-16rem)] overflow-y-auto'
               : isCharacterIntro
                 ? 'overflow-y-visible'
                 : 'max-h-[75vh] overflow-y-auto'
@@ -1279,7 +1282,8 @@ export const ReadingChapterStoryPanel: React.FC<
                     <img
                       src={blk.url}
                       alt={blk.alt}
-                      loading="lazy"
+                      loading="eager"
+                      decoding="async"
                       referrerPolicy="no-referrer"
                       onClick={() => {
                         setZoomScale(1);

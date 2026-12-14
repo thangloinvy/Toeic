@@ -1503,10 +1503,20 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                 highlightedEvidence={highlightedEvidence}
                 liveTimerRef={liveStoryTimerRef}
                 onTimedReadingUpdate={(durationSeconds, wpm, isFinalized) => {
-                  setTimedReadingBySec((prev) => ({
-                    ...prev,
-                    [activeSection.id]: { durationSeconds, wpm },
-                  }));
+                  setTimedReadingBySec((prev) => {
+                    const existing = prev[activeSection.id];
+                    if (
+                      existing &&
+                      existing.durationSeconds === durationSeconds &&
+                      existing.wpm === wpm
+                    ) {
+                      return prev;
+                    }
+                    return {
+                      ...prev,
+                      [activeSection.id]: { durationSeconds, wpm },
+                    };
+                  });
                   if (isFinalized && activeBookId) {
                     void dataService
                       .saveStudentReadingSection({
@@ -1561,7 +1571,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                 }
                 completionMessage="Em đã xem trọn vẹn toàn bộ mục đọc này!"
                 maxHeightClass={
-                  isSplitLayout ? 'max-h-[65vh] lg:max-h-[calc(100vh-14.5rem)]' : 'max-h-[72vh]'
+                  isSplitLayout ? 'max-h-[65vh] lg:max-h-[calc(100vh-16rem)]' : 'max-h-[72vh]'
                 }
                 headerExtra={
                   evidenceSnippets.length > 0 ? (
@@ -2123,8 +2133,8 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                       <div
                         className={
                           splitLayoutChoice === 'story_wide'
-                            ? 'lg:col-span-7 xl:col-span-8 lg:sticky lg:top-20 min-w-0'
-                            : 'lg:col-span-6 lg:sticky lg:top-20 min-w-0'
+                            ? 'lg:col-span-7 xl:col-span-8 lg:sticky lg:top-[5.25rem] min-w-0'
+                            : 'lg:col-span-6 lg:sticky lg:top-[5.25rem] min-w-0'
                         }
                       >
                         {storyPanelNode}

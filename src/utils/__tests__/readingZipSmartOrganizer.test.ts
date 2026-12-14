@@ -20,7 +20,11 @@ import {
   parseReadingBulkInput,
 } from '../readingBulkParser';
 import { parseMinerUMarkdownToChapters } from '../readingMinerUImporter';
-import { evaluateReadingActivity } from '../readingEngine';
+import {
+  evaluateReadingActivity,
+  normalizeClozePassageTokens,
+  splitSentenceByBlanks,
+} from '../readingEngine';
 import {
   parseReadingBulkAnswerKey,
   remapParsedAnswerKeyForActivity,
@@ -494,5 +498,27 @@ const evalResult = evaluateReadingActivity(
 );
 assert.equal(evalResult.score, 1);
 assert.equal(evalResult.total, 2);
+
+// 10. OCR dot-blank normalization for fill_word_bank (Robin Hood Chapter 1 garbled cloze recovery)
+const garbledCloze =
+  'The outlaws enjoyed a good ...&α.. by the fire. Robin Hood was a ........ man. The .... people helped. John was King Richard ....Lehen. The old man walked ...Uy. home. The peasants were ...after work. The sheriff started to ...... them.';
+const normCloze = normalizeClozePassageTokens(garbledCloze);
+assert.equal(normCloze.blankIds.length, 7);
+assert.equal(normCloze.passage.includes('{{1}}'), true);
+assert.equal(normCloze.passage.includes('{{7}}'), true);
+assert.equal(splitSentenceByBlanks('Robin Hood was a ........ man.').length, 2);
+
+const parsedDotCloze = parseReadingBulkInput(
+  `# EXERCISE 3
+Use the odd words to complete the sentences.
+The outlaws enjoyed a good ........ by the fire. Robin Hood was a ...... man.`,
+  { fallbackTitle: 'Exercise 3' }
+);
+const dotAct = parsedDotCloze.sections[0].activities[0];
+assert.equal(dotAct.activity_type, 'fill_word_bank');
+assert.equal(
+  'blank_ids' in dotAct.payload ? dotAct.payload.blank_ids?.length : 0,
+  2
+);
 
 console.log('✓ readingZipSmartOrganizer.test.ts: All smart ZIP intent, author/publisher suppression, AI structure & cover detection tests passed!');

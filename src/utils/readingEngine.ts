@@ -492,3 +492,42 @@ export function joinUnscrambleTokens(tokens: string[]): string {
   }
   return out;
 }
+
+const OCR_DOT_BLANK_RE = /(?:_{2,}|[•…]{2,}|\.{3,}(?:[&α]\.{1,4})?)/g;
+
+/**
+ * Chuẩn hóa đoạn văn điền từ bị mất dấu `{{1}}` (do OCR biến ô trống thành `........` hoặc `...&α..`)
+ * thành các placeholder `{{1}}`, `{{2}}`... để học sinh luôn có ô điền tương tác.
+ */
+export function normalizeClozePassageTokens(passage: string): {
+  passage: string;
+  blankIds: string[];
+} {
+  const raw = String(passage ?? '');
+  if (!raw.trim()) return { passage: raw, blankIds: [] };
+
+  const existingMatches = Array.from(raw.matchAll(/\{\{(\d+)\}\}/g)).map(
+    (m) => m[1]
+  );
+  if (existingMatches.length > 0) {
+    return { passage: raw, blankIds: existingMatches };
+  }
+
+  let idx = 0;
+  const blankIds: string[] = [];
+  const normalized = raw.replace(OCR_DOT_BLANK_RE, () => {
+    idx += 1;
+    const id = String(idx);
+    blankIds.push(id);
+    return `{{${id}}}`;
+  });
+  return { passage: normalized, blankIds };
+}
+
+/**
+ * Tách 1 câu có ô trống dạng `___` hoặc dấu chấm OCR `........` thành các đoạn chữ quanh ô trống.
+ */
+export function splitSentenceByBlanks(text: string): string[] {
+  const raw = String(text ?? '');
+  return raw.split(/(?:_{2,}|[•…]{2,}|\.{3,}(?:[&α]\.{1,4})?)/);
+}

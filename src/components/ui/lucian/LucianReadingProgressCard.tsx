@@ -36,8 +36,13 @@ export const LucianReadingProgressCard: React.FC<LucianReadingProgressCardProps>
 }) => {
   const scrollBoxRef = useRef<HTMLDivElement | null>(null);
   const sectionRefs = useRef<Map<string, HTMLElement>>(new Map());
+  const sectionsRef = useRef(sections);
+  sectionsRef.current = sections;
+  const rafRef = useRef<number | null>(null);
   const [progressPct, setProgressPct] = useState(0);
   const [activeSecId, setActiveSecId] = useState<string>(sections[0]?.id ?? '');
+
+  const sectionIdsKey = sections.map((s) => `${s.id}:${s.label}`).join('|');
 
   useEffect(() => {
     if (sections.length > 0 && !sections.some((s) => s.id === activeSecId)) {
@@ -45,9 +50,10 @@ export const LucianReadingProgressCard: React.FC<LucianReadingProgressCardProps>
     }
   }, [sections, activeSecId]);
 
-  const recalcProgress = useCallback(() => {
+  const recalcProgressNow = useCallback(() => {
     const box = scrollBoxRef.current;
-    if (!box || sections.length === 0) return;
+    const currentSections = sectionsRef.current;
+    if (!box || currentSections.length === 0) return;
     if (box.clientHeight === 0 && box.clientWidth === 0) return;
     const maxScroll = box.scrollHeight - box.clientHeight;
     if (maxScroll <= 16) {
@@ -59,8 +65,8 @@ export const LucianReadingProgressCard: React.FC<LucianReadingProgressCardProps>
 
     // Active section highlight based on relative position inside scroll viewport
     const boxTop = box.getBoundingClientRect().top;
-    let current = sections[0]?.id ?? '';
-    for (const sec of sections) {
+    let current = currentSections[0]?.id ?? '';
+    for (const sec of currentSections) {
       const el = sectionRefs.current.get(sec.id);
       if (!el) continue;
       const offsetTop = el.getBoundingClientRect().top - boxTop;
@@ -71,19 +77,36 @@ export const LucianReadingProgressCard: React.FC<LucianReadingProgressCardProps>
     if (current) {
       setActiveSecId((prev) => (prev === current ? prev : current));
     }
-  }, [sections]);
+  }, []);
+
+  const scheduleRecalcProgress = useCallback(() => {
+    if (rafRef.current !== null) return;
+    rafRef.current = window.requestAnimationFrame(() => {
+      rafRef.current = null;
+      recalcProgressNow();
+    });
+  }, [recalcProgressNow]);
 
   useEffect(() => {
-    recalcProgress();
+    recalcProgressNow();
+  }, [sectionIdsKey, recalcProgressNow]);
+
+  useEffect(() => {
     const box = scrollBoxRef.current;
     if (!box) return;
     const ro =
       typeof ResizeObserver !== 'undefined'
-        ? new ResizeObserver(() => recalcProgress())
+        ? new ResizeObserver(() => scheduleRecalcProgress())
         : null;
     ro?.observe(box);
-    return () => ro?.disconnect();
-  }, [recalcProgress]);
+    return () => {
+      ro?.disconnect();
+      if (rafRef.current !== null) {
+        window.cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+    };
+  }, [scheduleRecalcProgress]);
 
   const handleSelectSection = (id: string) => {
     setActiveSecId(id);
@@ -197,8 +220,8 @@ export const LucianReadingProgressCard: React.FC<LucianReadingProgressCardProps>
       {/* Scrollable Reading Body */}
       <div
         ref={scrollBoxRef}
-        onScroll={recalcProgress}
-        className={`${maxHeightClass} overflow-y-auto px-5 sm:px-7 py-6 space-y-7 text-[16.5px] sm:text-[17.5px] leading-[1.75] text-[var(--ux-ink)] clean-scroll`}
+        onScroll={scheduleRecalcProgress}
+        className={`${maxHeightClass} overflow-y-auto overscroll-y-contain px-5 sm:px-7 py-6 space-y-7 text-[16.5px] sm:text-[17.5px] leading-[1.75] text-[var(--ux-ink)] clean-scroll`}
       >
         {sections.map((sec) => (
           <section
@@ -212,14 +235,14 @@ export const LucianReadingProgressCard: React.FC<LucianReadingProgressCardProps>
             {sec.content}
           </section>
         ))}
-
-        {isCompleted ? (
-          <div className="rounded-2xl bg-emerald-50 border border-emerald-300 px-5 py-4 flex items-center gap-3 text-emerald-950">
-            <CheckCircle2 className="w-5 h-5 text-[var(--ux-mint)] shrink-0" />
-            <span className="text-[15px] font-bold">{completionMessage}</span>
-          </div>
-        ) : null}
       </div>
+
+      {isCompleted ? (
+        <div className="border-t border-emerald-200 bg-emerald-50/90 px-5 sm:px-7 py-3 flex items-center gap-2.5 text-emerald-950">
+          <CheckCircle2 className="w-4 h-4 text-[var(--ux-mint)] shrink-0" />
+          <span className="text-[13.5px] font-bold">{completionMessage}</span>
+        </div>
+      ) : null}
     </div>
   );
 };

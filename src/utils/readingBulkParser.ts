@@ -23,7 +23,7 @@ import {
   detectInputFormat,
   safeParseLooseJson,
 } from './bulkInputNormalizer';
-import { tokenizeHighlightPassage } from './readingEngine';
+import { normalizeClozePassageTokens, tokenizeHighlightPassage } from './readingEngine';
 import { extractMatchingPairsFromLines } from './matchingBoardHelper';
 import {
   buildReadingWordSearchPayload,
@@ -1406,9 +1406,9 @@ function parseSingleActivityBlock(
   // RULE 8: fill_word_bank (replace_underlined | cloze_passage | sentence_list)
   // --------------------------------------------------------------------------
   const hasUnderlined = nonEmptyLines.some((l) => /<u>.+?<\/u>/i.test(l));
-  const hasBlanks = nonEmptyLines.some((l) => /_{3,}|\{\{\d+\}\}/.test(l));
+  const hasBlanks = nonEmptyLines.some((l) => /_{2,}|\{\{\d+\}\}|\.{3,}/.test(l));
   const isFillInstruction =
-    /complete the (?:sentences?|text|passage|dialogue|story)|replace the underlined|fill in/i.test(
+    /complete the (?:sentences?|text|passage|dialogue|story)|replace the underlined|fill in|odd words/i.test(
       instrLower
     );
 
@@ -1473,17 +1473,11 @@ function parseSingleActivityBlock(
       };
     }
 
-    // Variant B: cloze_passage (continuous text with {{1}}..{{N}} or multiple ___ and not a numbered list)
+    // Variant B: cloze_passage (continuous text with {{1}}..{{N}} or ___ or OCR dot-blanks .... and not a numbered list)
     if (contentNumbered.length === 0) {
-      let passage = contentLines.join('\n').trim();
-      let autoIdx = 0;
-      if (!/\{\{\d+\}\}/.test(passage) && /_{3,}/.test(passage)) {
-        passage = passage.replace(/_{3,}/g, () => {
-          autoIdx += 1;
-          return `{{${autoIdx}}}`;
-        });
-      }
-      const blankIds = Array.from(passage.matchAll(/\{\{(\d+)\}\}/g)).map((m) => m[1]);
+      const normalizedCloze = normalizeClozePassageTokens(contentLines.join('\n').trim());
+      const passage = normalizedCloze.passage;
+      const blankIds = normalizedCloze.blankIds;
       const reusable = wordBank.length > 0 && blankIds.length > wordBank.length;
       if (reusable) warnings.push('Tự nhận diện Word Bank dùng lại nhiều lần (reusable = true).');
       warnings.push('Chưa có đáp án điền đoạn văn (answer_key = null).');

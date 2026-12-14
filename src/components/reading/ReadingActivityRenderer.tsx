@@ -60,7 +60,9 @@ import {
   evaluateReadingActivity,
   extractUnscrambleTokensFromPrompt,
   joinUnscrambleTokens,
+  normalizeClozePassageTokens,
   resolveTrueFalseItemReview,
+  splitSentenceByBlanks,
   tokenizeHighlightPassage,
 } from '../../utils/readingEngine';
 import {
@@ -1149,9 +1151,19 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
         ? (activity.answer_key as Record<string, string>)
         : {};
 
+    const normalizedCloze =
+      p.variant === 'cloze_passage' && p.passage
+        ? normalizeClozePassageTokens(p.passage)
+        : { passage: p.passage ?? '', blankIds: [] as string[] };
+    const safeWordBank = Array.isArray(p.word_bank) ? p.word_bank : [];
+
     const allBlankIds =
       p.variant === 'cloze_passage'
-        ? p.blank_ids ?? ['1', '2', '3', '4', '5']
+        ? (p.blank_ids?.length ?? 0) > 0
+          ? p.blank_ids!
+          : normalizedCloze.blankIds.length > 0
+            ? normalizedCloze.blankIds
+            : ['1', '2', '3', '4', '5']
         : (p.items ?? []).map((i) => i.id);
 
     const usedWordsLower = new Set(
@@ -1216,7 +1228,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
               className={`px-2.5 py-1 rounded-lg border text-xs sm:text-sm font-bold focus:outline-none transition-all ${selectBorder}`}
             >
               <option value="">— Chọn từ —</option>
-              {p.word_bank.map((w) => {
+              {safeWordBank.map((w) => {
                 const usedElsewhere =
                   !p.reusable &&
                   w.toLowerCase() !== currentVal.toLowerCase() &&
@@ -1261,37 +1273,43 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
 
     return (
       <div className="space-y-4">
-        {/* Word Bank Box */}
-        <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-          <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wide text-slate-500">
-            <span>Word Bank (Bấm từ để điền nhanh hoặc chọn trong ô trống)</span>
-            {p.reusable ? (
-              <span className="text-indigo-600 normal-case">
-                • Các từ có thể dùng nhiều lần
-              </span>
-            ) : null}
+        {/* Word Bank Box (only show chips when word_bank is configured; otherwise guide typing) */}
+        {safeWordBank.length > 0 ? (
+          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+            <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wide text-slate-500">
+              <span>Word Bank (Bấm từ để điền nhanh hoặc chọn trong ô trống)</span>
+              {p.reusable ? (
+                <span className="text-indigo-600 normal-case">
+                  • Các từ có thể dùng nhiều lần
+                </span>
+              ) : null}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {safeWordBank.map((word) => {
+                const isUsed = !p.reusable && usedWordsLower.has(word.toLowerCase());
+                return (
+                  <button
+                    key={word}
+                    type="button"
+                    disabled={!interactive || isUsed}
+                    onClick={() => handleWordChipClick(word)}
+                    className={`px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold border transition-all ${
+                      isUsed
+                        ? 'bg-slate-100 text-slate-400 border-slate-200 line-through cursor-default'
+                        : 'bg-white text-indigo-800 border-indigo-200 hover:bg-indigo-50 hover:border-indigo-400 shadow-2xs'
+                    }`}
+                  >
+                    {word}
+                  </button>
+                );
+              })}
+            </div>
           </div>
-          <div className="flex flex-wrap gap-2">
-            {p.word_bank.map((word) => {
-              const isUsed = !p.reusable && usedWordsLower.has(word.toLowerCase());
-              return (
-                <button
-                  key={word}
-                  type="button"
-                  disabled={!interactive || isUsed}
-                  onClick={() => handleWordChipClick(word)}
-                  className={`px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold border transition-all ${
-                    isUsed
-                      ? 'bg-slate-100 text-slate-400 border-slate-200 line-through cursor-default'
-                      : 'bg-white text-indigo-800 border-indigo-200 hover:bg-indigo-50 hover:border-indigo-400 shadow-2xs'
-                  }`}
-                >
-                  {word}
-                </button>
-              );
-            })}
+        ) : (
+          <div className="px-3.5 py-2.5 rounded-xl bg-amber-50/80 border border-amber-200 text-xs font-semibold text-amber-900">
+            Điền trực tiếp từ/cụm từ còn thiếu vào các ô trống bên dưới.
           </div>
-        </div>
+        )}
 
         {/* Example sentence if provided (e.g. Focus on Language Ex 1) */}
         {p.example_text ? (
@@ -1305,9 +1323,9 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
         {p.variant === 'sentence_list' && p.items ? (
           <div className="space-y-2.5">
             {p.items.map((item, idx) => {
-              const segments = item.text.split(/_{3,}/);
+              const segments = splitSentenceByBlanks(item.text);
               const chipTokens =
-                (p.word_bank ?? []).length === 0
+                safeWordBank.length === 0
                   ? extractUnscrambleTokensFromPrompt(item.text)
                   : null;
               return (
@@ -1368,9 +1386,9 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
         ) : null}
 
         {/* Variant 3: cloze_passage */}
-        {p.variant === 'cloze_passage' && p.passage ? (
+        {p.variant === 'cloze_passage' && normalizedCloze.passage ? (
           <div className="p-4 sm:p-5 rounded-2xl bg-white border border-slate-200 text-sm sm:text-base text-slate-800 leading-[2.3] whitespace-pre-line break-words">
-            {p.passage.split(/(\{\{\d+\}\})/g).map((chunk, i) => {
+            {normalizedCloze.passage.split(/(\{\{\d+\}\})/g).map((chunk, i) => {
               const m = chunk.match(/^\{\{(\d+)\}\}$/);
               if (m) {
                 return (

@@ -29,6 +29,10 @@ export function LucianSlidingPillTabs<T extends string = string>({
     w: 0,
   });
 
+  const itemsSignature = items
+    .map((it) => `${it.id}::${it.label}::${it.badge ?? ''}`)
+    .join('||');
+
   const measure = useCallback(() => {
     const track = trackRef.current;
     const activeBtn = btnRefs.current.get(value);
@@ -43,7 +47,7 @@ export function LucianSlidingPillTabs<T extends string = string>({
 
   useLayoutEffect(() => {
     measure();
-  }, [measure, items]);
+  }, [measure, itemsSignature]);
 
   useEffect(() => {
     const track = trackRef.current;
@@ -54,7 +58,7 @@ export function LucianSlidingPillTabs<T extends string = string>({
       ro.observe(el);
     }
     return () => ro.disconnect();
-  }, [measure, items]);
+  }, [measure, itemsSignature]);
 
   return (
     <div
