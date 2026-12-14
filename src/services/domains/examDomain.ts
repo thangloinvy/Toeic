@@ -712,7 +712,9 @@ export const examDomain = {
       ...t,
       target_tags: t.tag_ids,
     }));
-    const baseRpcPayload = {
+    // Keep the attempt ID on every retry. A missing column or schema
+    // cache error must never cause a second, unkeyed submission.
+    const { data, error } = await sb.rpc('submit_student_exam', {
       p_code: params.code,
       p_pin: effectivePin || null,
       p_started_at: params.startedAt,
@@ -722,19 +724,8 @@ export const examDomain = {
       p_answers: params.answers,
       p_auto_analysis: params.autoAnalysis ?? [],
       p_tag_attempts: normalizedTagAttempts,
-    };
-    let { data, error } = await sb.rpc('submit_student_exam', {
-      ...baseRpcPayload,
-      p_client_attempt_id: params.clientAttemptId ?? null,
+      ...(params.clientAttemptId ? { p_client_attempt_id: params.clientAttemptId } : {}),
     });
-    if (
-      error &&
-      (isMissingRpcError(error.message) || error.message.includes('p_client_attempt_id'))
-    ) {
-      const legacyRes = await sb.rpc('submit_student_exam', baseRpcPayload);
-      data = legacyRes.data;
-      error = legacyRes.error;
-    }
     if (error) throw new Error(error.message);
     return data as unknown as StudentSubmissionResult;
   },

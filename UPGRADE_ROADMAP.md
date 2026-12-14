@@ -5,11 +5,11 @@
 > - Gỡ bỏ hoàn toàn `?mode=preview` và 7 Preview RPC cũ (`025_drop_teacher_preview_rpcs.sql`).
 > - Hoàn thiện luồng Tài khoản Học sinh Test `is_test_student` + Reset an toàn (`026_test_student_management_and_reset.sql`).
 > - Quy tắc Dual-Mode mới trong `.agents/rules/01-core-architecture.md`: **Thin Demo Adapter** (giữ đồng bộ chữ ký TypeScript & mock an toàn ở `demoStore.ts`, dồn 100% chất lượng và thuật toán chuyên sâu cho Live Supabase).
-> - **Mốc SQL Migration tiếp theo:** Bắt đầu từ **`027_*.sql`**.
+> - Các migration mới tiếp tục theo số thứ tự trong [supabase/migrations](supabase/migrations/).
 
 ---
 
-## Lộ trình 5 Sprint tuần tự
+## Các giai đoạn nâng cấp
 
 - [x] **Sprint 1 — Chống Brute-Force PIN & Đồng bộ cấu hình lên Supabase Cloud** *(Migration `027`)*
   - [x] Chống Brute-Force dò mã PIN trực tiếp trong PostgreSQL (`public.pin_auth_rate_limits` + `check_and_record_pin_attempt` trong 4 RPC xác thực PIN: 8 lần sai / 5 phút → tạm khóa 3 phút, reset khi đúng, bỏ qua request đã có `x-student-token` hợp lệ).
@@ -34,3 +34,14 @@
 - [x] **Sprint 5 — Trải nghiệm Học sinh Chống ngộp & Báo cáo Tuần 1-Chạm**
   - [x] Chế độ học sinh chống ngộp: **"Phiên học 15 phút Hôm nay"** dẫn dắt tự động theo độ ưu tiên (`dailySessionPlanner.ts` + `DailyGuidedSessionHeroCard.tsx` + `DailyGuidedSessionModal.tsx`: ≤ 10 thẻ SRS ưu tiên `VI -> EN`, ≤ 5 câu Error Bank qua khóa 24h, ≤ 2 câu Nghe 2 bước / 1 bài Clinic hoặc Đọc nhanh).
   - [x] **Thẻ Báo cáo Tuần** trực quan (Weekly Progress Card) chia sẻ 1 chạm cho Học viên / Phụ huynh (`weeklyShareCardBuilder.ts` + `weeklyShareCardCanvas.ts` Canvas 2D thuần không thư viện ngoài, copy ảnh Clipboard / tải `.PNG` / copy tin nhắn tóm tắt).
+
+- [x] **Sprint 6 — Tính toàn vẹn dữ liệu khi nộp bài** ([migration 039](supabase/migrations/039_exam_error_bank_integrity.sql))
+  - [x] Lưu đề, âm thanh và nhóm câu vào Kho Câu yếu. Mỗi câu sai, bỏ trống hoặc khoanh đại chỉ được ghi nhận một lần trong mỗi lượt thi.
+  - [x] Kiểm tra gửi lại cùng lượt thi, thi lại với mã mới, giữ nhãn giáo viên và ẩn đáp án khi đề chưa cho xem kết quả.
+  - [x] Chạy [kiểm thử SQL](supabase/tests/exam_submission.sql) trên Supabase cục bộ trong CI và trước khi triển khai cơ sở dữ liệu.
+
+## Công việc đề xuất tiếp theo
+
+- [ ] Đo độ trễ và kích thước phản hồi hộp thư ở nhiều quy mô lớp. Kiểm tra riêng phần tóm tắt các bài chờ chấm trong chuông thông báo.
+- [ ] Xác minh nơi tiếp nhận sự kiện lỗi và kiểm tra cảnh báo khi nộp bài thất bại.
+- [ ] Kiểm thử khôi phục dữ liệu trên một bản sao độc lập.

@@ -119,7 +119,7 @@ def check_budget(page, root, configured=False):
 
         def local_files(route):
             path = urlparse(route.request.url).path
-            file = (root / ('index.html' if path == '/student' else path.lstrip('/'))).resolve()
+            file = (root / ('index.html' if path in ('/student', '/exam/EXAM39') else path.lstrip('/'))).resolve()
             if route.request.url.startswith(ORIGIN + '/') and root in file.parents and file.is_file():
                 route.fulfill(path=file)
             else:
@@ -138,6 +138,63 @@ def check_budget(page, root, configured=False):
     assert 0 < size < 250000, size
 
 
+def check_submit_retry(page):
+    # A local PostgREST double exercises the configured frontend. The SQL
+    # suite independently verifies scoring and replay in real PostgreSQL.
+    assignment = dict(id='39000000-0000-0000-0000-000000000003', code='EXAM39',
+                      title='Exam integrity', type='mini_test', track='toeic',
+                      status='published', time_limit_minutes=15, show_result_immediately=False,
+                      question_count=1, student_name=None)
+    student = dict(id='39000000-0000-0000-0000-000000000002', name='Test exam', is_test_student=True)
+    question = dict(id='39000000-0000-0000-0000-000000000011', part=5, order_index=1,
+                    question_format='mcq_single', source_label='Test', question_text='Fixture',
+                    options={'A': 'First', 'B': 'Second'})
+    attempts = []
+
+    def rpc(route):
+        name = urlparse(route.request.url).path.split('/')[-1]
+        headers = {'access-control-allow-origin': ORIGIN, 'access-control-allow-headers': '*'}
+        if route.request.method == 'OPTIONS':
+            return route.fulfill(status=204, headers=headers)
+        if name == 'get_assignment_public_info':
+            return route.fulfill(json=assignment, headers=headers)
+        if name == 'start_student_exam':
+            return route.fulfill(json=dict(assignment=assignment, student=student, questions=[question]), headers=headers)
+        if name == 'submit_student_exam':
+            attempts.append(route.request.post_data_json)
+            if len(attempts) == 1:
+                return route.fulfill(status=400, headers=headers,
+                                     json={'code': '42703', 'message': 'column assignment_id does not exist'})
+            if len(attempts) == 2:
+                return route.abort('internetdisconnected')
+            return route.fulfill(headers=headers, json=dict(
+                submission_id='39000000-0000-0000-0000-000000000099', assignment_title=assignment['title'],
+                student_name=student['name'], score_correct=0, score_total=1, total_seconds=15,
+                show_result_immediately=False, idempotent_replay=True, review_items=[]))
+        return route.fulfill(json=[], headers=headers)
+
+    page.route('http://127.0.0.1:54321/rest/v1/rpc/**', rpc)
+    page.goto(ORIGIN + '/exam/EXAM39')
+    page.locator('#student-exam-pin').fill('390012')
+    page.get_by_role('button', name='Xác nhận Mã PIN →').click()
+    page.get_by_role('button', name='Bắt đầu làm bài', exact=True).click()
+    page.locator('[data-testid^="question-options-grid-"] button').first.click()
+
+    def submit():
+        page.get_by_role('button', name='Nộp bài', exact=True).first.click()
+        page.get_by_role('button', name='Nộp bài ngay', exact=True).last.click()
+
+    submit()
+    expect(page.get_by_text('Không thể nộp bài', exact=False).first).to_be_visible()
+    assert len(attempts) == 1, 'Schema error must not trigger a second submission without an attempt ID'
+    submit()
+    expect(page.get_by_text('Đã nộp bài thành công!', exact=True)).to_be_visible()
+    assert len(attempts) == 3 and attempts[0].get('p_client_attempt_id')
+    assert all(a.get('p_client_attempt_id') == attempts[0]['p_client_attempt_id'] and
+               a['p_answers'][0]['selected_option'] == 'A' for a in attempts)
+    print('PASS  configured exam keeps answer and attempt ID on manual and automatic retries')
+
+
 def run():
     parser = argparse.ArgumentParser()
     parser.add_argument('--configured-build', type=Path, help='Additional build with local Supabase settings')
@@ -154,8 +211,10 @@ def run():
         try:
             check_budget(page, Path("dist"))
             if args.configured_build:
-                configured = context.new_page()
+                configured = browser.new_page(service_workers='block', locale='vi-VN')
+                configured.set_default_timeout(15000)
                 check_budget(configured, args.configured_build, configured=True)
+                check_submit_retry(configured)
                 configured.close()
             enter_demo(page)
             storage_page = context.new_page()
