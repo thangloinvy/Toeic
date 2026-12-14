@@ -1281,13 +1281,17 @@ export const ReadingChapterStoryPanel: React.FC<
         </div>
       ) : null}
 
-      {hasStoryContent && storyExpanded && !highlightForEvidenceActive &&
-        <ReadingAssistant
-          key={section.id}
-          root={storyText}
-          cards={vocabCards}
-          allowListeningCloze={allowListeningCloze}
-        />}
+      {hasStoryContent &&
+        storyExpanded &&
+        !highlightForEvidenceActive &&
+        allowListeningCloze && (
+          <ReadingAssistant
+            key={section.id}
+            root={storyText}
+            cards={vocabCards}
+            allowListeningCloze={allowListeningCloze}
+          />
+        )}
       {hasStoryContent && storyExpanded ? (
         <div ref={storyText}
           className={`p-5 sm:p-7 space-y-4 select-text clean-scroll overscroll-y-contain ${
