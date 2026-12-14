@@ -521,4 +521,23 @@ assert.equal(
   2
 );
 
+// 11. Bulk MCQ paste formats: starred options (*B.), un-numbered consecutive stems & trailing Answers block
+const unNumberedStarredMcq = `Where did Robin live?
+A. In London
+*B. In Sherwood Forest
+C. In York
+
+Who helped the poor villagers?
+A. The Sheriff
+B. Robin Hood
+C. Prince John
+
+Answers:
+2 B`;
+const parsedBulkStarred = extractMultipleChoiceQuestions(unNumberedStarredMcq.split('\n'));
+assert.ok(parsedBulkStarred);
+assert.equal(parsedBulkStarred.items.length, 2);
+assert.equal(parsedBulkStarred.items[1].prompt, 'Who helped the poor villagers?');
+assert.deepEqual(parsedBulkStarred.answerKey, { '1': 'b', '2': 'b' });
+
 console.log('✓ readingZipSmartOrganizer.test.ts: All smart ZIP intent, author/publisher suppression, AI structure & cover detection tests passed!');

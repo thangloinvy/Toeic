@@ -287,6 +287,9 @@ function stripCheckboxAndBulletPrefix(raw: string): {
   } else if (/^\$\\square\$\s*/i.test(s)) {
     hasCheckboxMarker = true;
     s = s.replace(/^\$\\square\$\s*/i, '').trim();
+  } else if (/^\*[A-Ea-e][.)\]]\s+/.test(s) && !s.endsWith('*')) {
+    isChecked = true;
+    s = s.slice(1).trim();
   } else if (/^[-•*]\s+\(?[A-Ea-e][.)\]]/.test(s)) {
     s = s.replace(/^[-•*]\s+/, '').trim();
   }
@@ -455,6 +458,7 @@ export function extractMultipleChoiceQuestions(
 
   const questions: WorkingMcq[] = [];
   let cur: WorkingMcq | null = null;
+  let trailingAnswersMap: Record<string, string> = {};
 
   const flushCur = () => {
     if (!cur) return;
@@ -481,7 +485,16 @@ export function extractMultipleChoiceQuestions(
       cur.markedCorrectId = singleAnsM[1].toLowerCase();
       continue;
     }
-    if (/^(?:answer|answers|key|đáp án)\s*:/i.test(line)) break;
+    if (/^(?:answer|answers|answer\s+key|key|đáp án)\s*:/i.test(line)) {
+      trailingAnswersMap = parseExplicitAnswerMap(cleanLines.slice(i));
+      for (const ansLine of cleanLines.slice(i + 1)) {
+        const spacePair = ansLine.trim().match(/^(\d{1,2})\s+([a-e])\b/i);
+        if (spacePair) {
+          trailingAnswersMap[spacePair[1]] = spacePair[2].toLowerCase();
+        }
+      }
+      break;
+    }
 
     const numMatch = line.match(/^(?:\*\*|__)?\(?(?:Q(?:uestion)?\s*)?(\d{1,2})\)?(?:\*\*|__)?[.):\-]?\s+(.+)$/i);
     if (numMatch && !/^[A-Ea-e][.)\]]/.test(line)) {
@@ -499,6 +512,23 @@ export function extractMultipleChoiceQuestions(
       cur = {
         id: qNum,
         promptLines: [stemText],
+        options: [],
+      };
+      continue;
+    }
+
+    // Recover un-numbered stem when the next line starts sequential Option A -> B
+    if (
+      cur &&
+      cur.options.length >= 2 &&
+      !parseExplicitOptionCandidate(line) &&
+      i + 1 < cleanLines.length &&
+      isNextSequentialOptionAhead(i + 1, 'a')
+    ) {
+      flushCur();
+      cur = {
+        id: String(questions.length + 1),
+        promptLines: [line],
         options: [],
       };
       continue;
@@ -568,13 +598,19 @@ export function extractMultipleChoiceQuestions(
     };
   });
 
+  const mergedExplicitAnswers: Record<string, string> = {
+    ...trailingAnswersMap,
+    ...explicitAnswers,
+  };
   const answerKey: Record<string, string> = {};
   questions.forEach((q, idx) => {
     const qId = items[idx].id;
     if (q.markedCorrectId) {
       answerKey[qId] = q.markedCorrectId;
-    } else if (explicitAnswers[qId] || explicitAnswers[q.id]) {
-      const rawAns = (explicitAnswers[qId] || explicitAnswers[q.id] || '').trim().toLowerCase();
+    } else if (mergedExplicitAnswers[qId] || mergedExplicitAnswers[q.id]) {
+      const rawAns = (mergedExplicitAnswers[qId] || mergedExplicitAnswers[q.id] || '')
+        .trim()
+        .toLowerCase();
       const letterMatch = rawAns.match(/^([a-e])\b/);
       if (letterMatch && items[idx].options.some((o) => o.id === letterMatch[1])) {
         answerKey[qId] = letterMatch[1];
