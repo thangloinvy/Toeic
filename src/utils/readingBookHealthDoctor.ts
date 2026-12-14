@@ -1,12 +1,17 @@
 import type {
+  FillWordBankPayload,
+  InlineChoicePayload,
   MatchingPayload,
+  MultiSelectPayload,
   MultipleChoicePayload,
+  OrderingPayload,
   ReadingActivityRecord,
   ReadingBookRecord,
   ReadingSectionRecord,
   ReadingSubmissionRecord,
   ShortAnswerPayload,
   TextHighlightPayload,
+  TrueFalsePayload,
 } from '../types/reading';
 import { detectMatchingUpgradeFromActivity } from './matchingBoardHelper';
 import {
@@ -422,9 +427,67 @@ function isDossierTitle(title: string): boolean {
 }
 
 /**
+ * Kiểm tra bài tập có cấu trúc câu hỏi / yêu cầu làm bài thật sự hay không
+ * để KHÔNG bao giờ xóa nhầm các bài tự luận / đọc hiểu mở (`answer_key = null`)
+ * trên các mục Dossier (VD: "Medieval Times in England") hoặc Chương truyện.
+ */
+function looksLikeGenuineQuestionContent(act: ReadingActivityRecord): boolean {
+  if (act.answer_key !== null) return true;
+  if (act.payload?.audio_url?.trim()) return true;
+
+  switch (act.activity_type) {
+    case 'multiple_choice':
+      return ((act.payload as MultipleChoicePayload)?.items?.length ?? 0) >= 1;
+    case 'true_false':
+      return ((act.payload as TrueFalsePayload)?.items?.length ?? 0) >= 2;
+    case 'multi_select':
+      return ((act.payload as MultiSelectPayload)?.items?.length ?? 0) >= 2;
+    case 'matching': {
+      const mp = act.payload as MatchingPayload;
+      return (mp?.left_items?.length ?? 0) >= 2 && (mp?.right_items?.length ?? 0) >= 2;
+    }
+    case 'fill_word_bank': {
+      const fb = act.payload as FillWordBankPayload;
+      return (
+        (fb?.items?.length ?? 0) >= 2 ||
+        (fb?.blank_ids?.length ?? 0) >= 2 ||
+        Boolean(fb?.passage && /(?:\{\{\d+\}\}|_{2,}|\.{3,})/.test(fb.passage))
+      );
+    }
+    case 'inline_choice':
+      return ((act.payload as InlineChoicePayload)?.items?.length ?? 0) >= 2;
+    case 'ordering':
+      return ((act.payload as OrderingPayload)?.items?.length ?? 0) >= 2;
+    case 'short_answer': {
+      const sp = act.payload as ShortAnswerPayload;
+      const qs = (sp?.questions ?? []).filter(
+        (q) =>
+          Boolean(q?.prompt?.trim()) &&
+          !/^\s*!\[[^\]]*\]\([^)]+\)\s*$/.test(q.prompt)
+      );
+      if (qs.length >= 2) return true;
+      if (qs.length === 1) {
+        const combined = `${act.instruction ?? ''} ${qs[0].prompt ?? ''}`;
+        if (
+          combined.includes('?') ||
+          /\b(?:answer|complete|write|discuss|explain|describe|choose|match|tick|listen|fill|look\s+at|reading\s+pictures|what|why|how|who|when|where)\b/i.test(
+            combined
+          )
+        ) {
+          return true;
+        }
+      }
+      return Boolean(sp?.reading_box?.text?.trim());
+    }
+    default:
+      return false;
+  }
+}
+
+/**
  * Phát hiện bài tập tự sinh / bài tập giả không hợp lệ trên từng mục để giáo viên dọn trong 1 chạm.
  * (Ví dụ: bài tập dính vào mục Chỉ đọc như The Characters / Introduction / Book brief,
- * bài tập bị parser cũ bóc nhầm từ thẻ ảnh minh họa hoặc ghép chữ "... Check" trên chương truyện mà không có đáp án).
+ * bài tập bị parser cũ bóc nhầm từ thẻ ảnh minh họa hoặc mảnh văn xuôi tự sinh "... Check" không có câu hỏi thật).
  */
 function detectBogusActivityReason(
   act: ReadingActivityRecord,
@@ -443,7 +506,7 @@ function detectBogusActivityReason(
     .replace(/[^a-zA-Z0-9\u00C0-\u024F\u1E00-\u1EFF]/g, '')
     .trim();
 
-  if (strippedInstruction.length < 8 && act.answer_key === null) {
+  if (strippedInstruction.length < 8 && act.answer_key === null && !looksLikeGenuineQuestionContent(act)) {
     return 'Bài tập lỗi tự sinh từ ảnh minh họa / thiếu câu hỏi';
   }
 
@@ -452,12 +515,13 @@ function detectBogusActivityReason(
     resolvedIntent === 'story_chapter' &&
     act.answer_key === null &&
     /\bCheck$/i.test(titleTrimmed) &&
+    !looksLikeGenuineQuestionContent(act) &&
     (act.activity_type === 'short_answer' ||
       act.activity_type === 'writing_project' ||
       act.activity_type === 'ordering' ||
       act.activity_type === 'text_highlight')
   ) {
-    return 'Bài tập tự sinh nhầm trên chương truyện / Dossier (chưa có đáp án)';
+    return 'Bài tập tự sinh nhầm trên chương truyện / Dossier (chưa có câu hỏi hợp lệ)';
   }
 
   return null;
@@ -586,9 +650,20 @@ export function auditReadingBookHealth(params: {
       content_markdown: sec.content_markdown,
       activities: [],
     });
+    const hasGenuineActivities = secActs.some((a) =>
+      looksLikeGenuineQuestionContent(a)
+    );
+    const isExplicitRefTitle =
+      isFrontIntroReferenceTitle(sec.title) || isGlossaryTitle(sec.title);
+    const aiSuggestsReadOnlyOnRealExerciseSection =
+      aiPick?.intent === 'read_only_reference' &&
+      hasGenuineActivities &&
+      !isExplicitRefTitle;
     const resolvedIntent: SectionPedagogicalIntent =
-      aiPick?.intent ??
-      (probeIntent === 'metadata_skip' || probeIntent === 'read_only_reference'
+      (!aiSuggestsReadOnlyOnRealExerciseSection ? aiPick?.intent : undefined) ??
+      (probeIntent === 'metadata_skip' ||
+      (probeIntent === 'read_only_reference' &&
+        (!hasGenuineActivities || isExplicitRefTitle))
         ? probeIntent
         : classifySectionPedagogicalIntent({
             title: sec.title,

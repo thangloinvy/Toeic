@@ -549,4 +549,59 @@ assert.equal(
   'Health doctor must pair extracted Comprehension Check into Chapter One Left/Right Split-Screen'
 );
 
+// Safeguard: genuine open-ended "... Check" exercises on Dossier ("Medieval Times in England") & chapters
+// MUST NEVER be flagged for deletion even with answer_key=null or an accidental AI read_only_reference guess.
+const medievalDossierSec: ReadingSectionRecord = {
+  id: 'rh-medieval',
+  book_id: 'book-rh-dossier-guard',
+  title: 'Medieval Times in England',
+  category: 'pre_reading',
+  sort_order: 4,
+  word_count: 283,
+  is_unlocked: true,
+  audio_url: null,
+  content_markdown:
+    'After the Battle of Hastings in 1066, the Normans conquered and controlled England.',
+};
+const medievalRealCheckAct: ReadingActivityRecord = {
+  id: 'rh-medieval-real-check',
+  section_id: 'rh-medieval',
+  sort_order: 1,
+  title: 'Medieval Times in England Check',
+  instruction: 'Answer the following questions about Medieval Times in England.',
+  activity_type: 'short_answer',
+  grading_mode: 'teacher_review',
+  payload: {
+    questions: [
+      { id: '1', prompt: 'When did the Battle of Hastings take place?' },
+      { id: '2', prompt: 'Who ruled Nottingham when the king was away?' },
+    ],
+  },
+  answer_key: null,
+};
+const dossierGuardReport = auditReadingBookHealth({
+  book: { ...book, id: 'book-rh-dossier-guard', cover_url: 'https://cdn.example.com/rh.webp' },
+  sections: [medievalDossierSec],
+  activities: [medievalRealCheckAct],
+  submissions: [],
+  students,
+  aiOverrides: new Map([
+    [
+      'rh-medieval',
+      {
+        intent: 'read_only_reference',
+        reason: 'Misclassified dossier',
+        source: 'ai',
+      },
+    ],
+  ]),
+});
+assert.equal(
+  dossierGuardReport.bogusActivitiesToDelete.some(
+    (b) => b.activity.id === 'rh-medieval-real-check'
+  ),
+  false,
+  'Real open-ended Check exercise on Medieval Times in England must NEVER be flagged for deletion'
+);
+
 console.log('✓ readingBookHealthDoctor.test.ts: All safe book upgrade diagnostics & real-student protection tests passed!');

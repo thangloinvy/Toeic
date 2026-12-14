@@ -694,8 +694,8 @@ function buildClassifyReadingStructurePrompts(payload: Record<string, unknown>):
 Nhiệm vụ: Kiểm tra danh sách các mục (section) trích xuất từ file Markdown/ZIP của sách "${bookTitle}" và phân loại từng mục vào ĐÚNG 1 trong 4 vai trò sư phạm sau:
 
 1. "metadata_skip": Trang bìa, bản quyền (Copyright, ISBN, All rights reserved, Printed in), thông tin nhà xuất bản (Oxford University Press, Penguin, Pearson...), Mục lục (Contents), Credits, Series list, Audio tracks, VÀ tiểu sử / thông tin về tác giả (About the author, The Author, Biography, Về tác giả). Những mục này KHÔNG chứa bài tập và KHÔNG cần nhập cho học sinh.
-2. "read_only_reference": Phần đọc tham khảo đầu/cuối sách không có bài tập cho học sinh: Book brief / Tóm tắt truyện, People in the story / Characters, Bản đồ (Map), Dòng thời gian (Timeline), Ngữ pháp tóm tắt, Glossary / Word list thuần giải nghĩa từ vựng.
-3. "story_chapter": Các chương truyện chính để đọc hiểu (Chapter 1..N, Prologue, Epilogue, Part 1..N, Dossier đọc hiểu văn hóa).
+2. "read_only_reference": Phần đọc tham khảo đầu/cuối sách không có bài tập cho học sinh: Book brief / Tóm tắt truyện, People in the story / Characters, Introduction, Bản đồ (Map), Dòng thời gian (Timeline), Ngữ pháp tóm tắt, Glossary / Word list thuần giải nghĩa từ vựng.
+3. "story_chapter": Các chương truyện chính để đọc hiểu (Chapter 1..N, Prologue, Epilogue, Part 1..N) VÀ các bài đọc kiến thức nền / lịch sử / văn hóa (Dossier / Background như "Medieval Times in England", "Feudalism in England", "Robin Hood Country", "Focus on ...") — tuyệt đối KHÔNG xếp các mục Dossier/lịch sử/văn hóa này vào "read_only_reference".
 4. "exercise_block": Khối bài tập thực sự dành cho học sinh làm bài (Before Reading, Think Ahead, Beyond the Story, Chapter Check, While Reading, After Reading, Activities, Exercises, Focus on Vocabulary/Language, Test Yourself, Projects).
 
 LƯU Ý ĐẶC BIỆT: Tuyệt đối KHÔNG phân loại nhầm mục lục, tiểu sử tác giả, năm sinh tác giả, danh sách ISBN hoặc thông tin nhà xuất bản thành "exercise_block" dù trong văn bản có đánh số thứ tự (1., 2., năm xuất bản).
