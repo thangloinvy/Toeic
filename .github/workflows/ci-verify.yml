@@ -47,9 +47,13 @@ jobs:
 
       - name: Start local Docker Supabase (apply 000..latest migrations)
         run: |
-          supabase start --exclude gotrue,realtime,storage-api,imgproxy,kong,mailpit,postgrest,studio,edge-runtime,logflare,vector,supavisor
-          docker exec -i supabase_db_toeic-1on1-coach psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/teacher_queue.sql
-          docker exec -i supabase_db_toeic-1on1-coach psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/exam_submission.sql
+          bash scripts/check_local_postgres.sh supabase start --exclude gotrue,realtime,storage-api,imgproxy,kong,mailpit,postgrest,studio,edge-runtime,logflare,vector,supavisor
+
+      - name: Test teacher queue on local Postgres
+        run: bash scripts/check_local_postgres.sh supabase/tests/teacher_queue.sql
+
+      - name: Test exam submission and retries on local Postgres
+        run: bash scripts/check_local_postgres.sh supabase/tests/exam_submission.sql
 
       - name: Generate TypeScript database types from local Postgres
         run: npm run db:types

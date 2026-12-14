@@ -231,7 +231,7 @@ language plpgsql
 volatile
 security definer
 set search_path = public, extensions
-set toeic.exam_outcomes = 'inline'
+set "toeic.exam_outcomes" = 'inline'
 as $$
 declare
   v_assign record;
