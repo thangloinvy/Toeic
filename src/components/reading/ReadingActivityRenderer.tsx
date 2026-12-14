@@ -1311,11 +1311,13 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
           </div>
         )}
 
-        {/* Example sentence if provided (e.g. Focus on Language Ex 1) */}
-        {p.example_text ? (
+        {/* Example sentence if provided (e.g. Câu 0 / Focus on Language Ex 1) */}
+        {p.example_text?.trim() ? (
           <div className="px-3.5 py-2.5 rounded-xl bg-indigo-50/50 border border-indigo-100 text-xs sm:text-sm italic text-slate-700">
-            <span className="not-italic font-bold text-indigo-700 mr-1.5">Example:</span>
-            {renderFormattedExampleText(p.example_text)}
+            <span className="not-italic font-bold text-indigo-700 mr-1.5">Example (Câu 0):</span>
+            {renderFormattedExampleText(
+              p.example_text.trim().replace(/^(?:example\s*[:\-]\s*|\(?0\)?[.):\-]\s+)/i, '')
+            )}
           </div>
         ) : null}
 
@@ -2214,6 +2216,17 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
           />
         );
       })() : null}
+
+      {activity.activity_type !== 'fill_word_bank' && activity.payload?.example_text?.trim() ? (
+        <div className="px-3.5 py-2.5 rounded-xl bg-indigo-50/50 border border-indigo-100 text-xs sm:text-sm italic text-slate-700">
+          <span className="not-italic font-bold text-indigo-700 mr-1.5">Example (Câu 0):</span>
+          {renderFormattedExampleText(
+            activity.payload.example_text
+              .trim()
+              .replace(/^(?:example\s*[:\-]\s*|\(?0\)?[.):\-]\s+)/i, '')
+          )}
+        </div>
+      ) : null}
 
       {activity.activity_type === 'multi_select' ? renderMultiSelect() : null}
       {activity.activity_type === 'multiple_choice' ? renderMultipleChoice() : null}

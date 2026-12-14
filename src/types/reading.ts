@@ -220,6 +220,8 @@ export interface WritingProjectPayload {
 export interface ReadingActivityAudioAttachment {
   audio_url?: string | null;
   audio_label?: string | null;
+  /** Câu ví dụ mẫu (Câu 0 / Example) hiển thị cho học sinh, không chấm điểm */
+  example_text?: string | null;
 }
 
 export type ReadingActivityPayload = (

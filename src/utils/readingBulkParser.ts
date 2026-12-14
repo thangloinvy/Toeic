@@ -833,7 +833,11 @@ function extractWordBankFromInstruction(instruction: string): string[] {
   // e.g., "Complete the sentences with looked, sounded, or felt." or "*looked*, *sounded*, or *felt*"
   const m = instruction.match(/\bwith\s+(.+?)\.?$/i);
   if (!m) return [];
-  const tail = m[1].trim();
+  let tail = m[1].trim();
+  const colonIdx = tail.indexOf(':');
+  if (colonIdx > 0 && colonIdx < tail.length - 1) {
+    tail = tail.slice(colonIdx + 1).trim();
+  }
   // Avoid generic phrases like "the correct words" / "the words below"
   if (/^(?:the\s+)?(?:correct\s+)?words?\b/i.test(tail)) return [];
   const parts = tail
@@ -918,14 +922,20 @@ function parseSingleActivityBlock(
 } {
   const { bodyLines, answerLines } = extractExplicitAnswerBlock(block.bodyLines);
   const explicitAnswers = parseExplicitAnswerMap(answerLines);
-  const nonEmptyLines = bodyLines.map((l) => l.trim()).filter(Boolean);
+  const rawNonEmptyLines = bodyLines.map((l) => l.trim()).filter(Boolean);
+  const blockExampleExtracted = extractLeadingExampleSentence(rawNonEmptyLines);
+  const blockExampleText = blockExampleExtracted.exampleText;
+  const nonEmptyLines = blockExampleText
+    ? blockExampleExtracted.remainingLines
+    : rawNonEmptyLines;
   const instrLower = block.instruction.toLowerCase();
   const warnings: string[] = [];
 
   const numberedItems = nonEmptyLines
     .map((l) => {
       const m = l.match(/^(\d+)[.)]\s+(.+)$/);
-      return m ? { id: m[1], text: m[2].trim(), raw: l } : null;
+      if (!m || m[1] === '0') return null;
+      return { id: m[1], text: m[2].trim(), raw: l };
     })
     .filter((x): x is { id: string; text: string; raw: string } => Boolean(x));
 
@@ -1172,7 +1182,9 @@ function parseSingleActivityBlock(
   // --------------------------------------------------------------------------
   const hasCheckboxes = nonEmptyLines.some((l) => /\[[\sx✓]?\]/i.test(l));
   if (
-    (/check\s*\(?[✓x]?\)?|tick|select.*(?:correct|true)\s+sentences?/i.test(instrLower) ||
+    (/check\s*(?:\([✓x]\)|[✓x]|(?:the|all)\s+(?:true|correct|right)\b)|tick|select.*(?:correct|true)\s+sentences?/i.test(
+      instrLower
+    ) ||
       hasCheckboxes) &&
     numberedItems.length >= 2
   ) {
@@ -1454,6 +1466,14 @@ function parseSingleActivityBlock(
     let contentLines = [...nonEmptyLines];
 
     if (wordBank.length === 0 && contentLines.length > 0) {
+      const firstLineBank = extractWordBankFromInstruction(contentLines[0]);
+      if (firstLineBank.length >= 2) {
+        wordBank = firstLineBank;
+        contentLines = contentLines.slice(1);
+      }
+    }
+
+    if (wordBank.length === 0 && contentLines.length > 0) {
       const topBank = parseWordBankLine(contentLines[0]);
       if (topBank && topBank.length >= 2) {
         wordBank = topBank;
@@ -1461,18 +1481,18 @@ function parseSingleActivityBlock(
       }
     }
 
-    // Extract optional example_text between word bank and question 1
-    let exampleText: string | undefined;
-    const firstNumIdx = contentLines.findIndex((l) => /^1[.)]\s+/.test(l));
-    if (firstNumIdx > 0 && !/\{\{\d+\}\}|_{3,}/.test(contentLines[0])) {
-      exampleText = contentLines.slice(0, firstNumIdx).join(' ').trim();
-      contentLines = contentLines.slice(firstNumIdx);
-    }
+    // Extract optional example_text (Câu 0 / Example: ...) between word bank and question 1
+    const exampleExtracted = extractLeadingExampleSentence(contentLines, {
+      allowImplicitBeforeQuestionOne: !blockExampleText,
+    });
+    const exampleText = blockExampleText ?? exampleExtracted.exampleText;
+    contentLines = exampleExtracted.remainingLines;
 
     const contentNumbered = contentLines
       .map((l) => {
         const m = l.match(/^(\d+)[.)]\s+(.+)$/);
-        return m ? { id: m[1], text: m[2].trim() } : null;
+        if (!m || m[1] === '0') return null;
+        return { id: m[1], text: m[2].trim() };
       })
       .filter((x): x is { id: string; text: string } => Boolean(x));
 
@@ -2244,6 +2264,98 @@ export interface ParsedBulkTypedActivityResult {
   answerKey: ReadingAnswerKey;
   gradingMode?: ReadingGradingMode;
   summaryLabel: string;
+  exampleText?: string;
+}
+
+const LEADING_EXAMPLE_LINE_RE =
+  /^(?:[-•*]\s+)?(?:\*{1,2}|_{1,2})?(?:(?:\(?0\)?[.):\-])|(?:e\.g\.|example(?:\s+sentence)?|ví\s+dụ(?:\s+mẫu)?)\s*[:\-])\s*(?:\*{1,2}|_{1,2})?\s*(.+)$/i;
+
+function formatExampleCandidateText(raw: string): string {
+  let body = raw.trim();
+  const pipeIdx = body.indexOf('|');
+  if (pipeIdx > 0) {
+    const lhs = body.slice(0, pipeIdx).trim();
+    const rhs = body.slice(pipeIdx + 1).trim();
+    if (rhs) {
+      if (/\{\{\d+\}\}|_{2,}|\.{4,}/.test(lhs)) {
+        body = lhs.replace(/\{\{\d+\}\}|_{2,}|\.{4,}/, `*${rhs}*`);
+      } else if (/^(?:true|false|t|f|đúng|sai)$/i.test(rhs)) {
+        const tfLabel = /^(?:true|t|đúng)$/i.test(rhs) ? 'True' : 'False';
+        body = `${lhs} (*${tfLabel}*)`;
+      } else {
+        body = `${lhs} → *${rhs}*`;
+      }
+    }
+  } else {
+    body = body
+      .replace(/\s*(?:\(\s*(?:t|true|đúng)\s*\)|\[\s*(?:t|true|✓)\s*\])\s*$/i, ' (*True*)')
+      .replace(/\s*(?:\(\s*(?:f|false|sai)\s*\)|\[\s*(?:f|false)\s*\])\s*$/i, ' (*False*)');
+  }
+  return body
+    .replace(/\*\*(.+?)\*\*/g, '*$1*')
+    .replace(/__([^_]+?)__/g, '*$1*')
+    .replace(/<u>(.*?)<\/u>/gi, '*$1*')
+    .replace(/`([^`]+)`/g, '$1')
+    .trim();
+}
+
+/**
+ * Tách câu ví dụ mẫu (`0. ...`, `0) ...`, `(0) ...`, `Example: ...`, `Ví dụ: ...`)
+ * ra khỏi danh sách câu chấm điểm để Câu 0 không bị biến thành câu hỏi #1.
+ */
+function extractLeadingExampleSentence(
+  lines: string[],
+  options?: { allowImplicitBeforeQuestionOne?: boolean }
+): { exampleText?: string; remainingLines: string[] } {
+  if (lines.length === 0) return { remainingLines: lines };
+
+  const collectedExamples: string[] = [];
+  const remainingLines: string[] = [];
+  let passedFirstQuestion = false;
+
+  for (let i = 0; i < lines.length; i++) {
+    const trimmed = lines[i].trim();
+    if (!trimmed) continue;
+
+    if (!passedFirstQuestion) {
+      const m = trimmed.match(LEADING_EXAMPLE_LINE_RE);
+      if (m) {
+        const formatted = formatExampleCandidateText(m[1]);
+        if (formatted) collectedExamples.push(formatted);
+        continue;
+      }
+    }
+
+    if (/^(?:[-•*]\s+)?(?:\[\s*[x✓✔\s]?\s*\]|[□☐☑✅])?\s*\(?1\)?[.):\-]\s+/i.test(trimmed)) {
+      passedFirstQuestion = true;
+    }
+    remainingLines.push(lines[i]);
+  }
+
+  if (collectedExamples.length > 0) {
+    return {
+      exampleText: collectedExamples.join(' ').trim(),
+      remainingLines,
+    };
+  }
+
+  if (options?.allowImplicitBeforeQuestionOne) {
+    const firstNumIdx = lines.findIndex((l) => /^1[.)]\s+/.test(l.trim()));
+    if (
+      firstNumIdx > 0 &&
+      !/\{\{\d+\}\}|_{3,}/.test(lines[0]) &&
+      !/^(?:complete|choose|fill|match|read|answer|put|circle|underline|replace|write|check|use|look)\b/i.test(
+        lines[0].trim()
+      )
+    ) {
+      return {
+        exampleText: formatExampleCandidateText(lines.slice(0, firstNumIdx).join(' ')),
+        remainingLines: lines.slice(firstNumIdx),
+      };
+    }
+  }
+
+  return { remainingLines: lines };
 }
 
 function splitLeadingHeadingAndTrailingAnswers(rawText: string): {
@@ -2314,35 +2426,57 @@ export function parseBulkTypedActivityContent(
   const raw = String(rawText ?? '').trim();
   if (!raw) return null;
 
+  const preExample = extractLeadingExampleSentence(
+    raw
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean)
+  );
+  const attachExample = <T extends ReadingActivityPayload>(p: T): T =>
+    preExample.exampleText ? { ...p, example_text: preExample.exampleText } : p;
+
   if (activityType === 'multiple_choice') {
-    const parsed = extractMultipleChoiceQuestions(raw.split(/\r?\n/));
+    const mcLines = preExample.exampleText ? preExample.remainingLines : raw.split(/\r?\n/);
+    const parsed = extractMultipleChoiceQuestions(mcLines);
     if (!parsed || parsed.items.length === 0) return null;
     const keyObj = parsed.answerKey;
     return {
       itemCount: parsed.items.length,
       keyedCount: Object.keys(keyObj).length,
-      payload: { items: parsed.items } satisfies MultipleChoicePayload,
+      payload: attachExample({ items: parsed.items } satisfies MultipleChoicePayload),
       answerKey: Object.keys(keyObj).length > 0 ? keyObj : {},
       gradingMode: 'auto',
+      ...(preExample.exampleText ? { exampleText: preExample.exampleText } : {}),
       summaryLabel: `${parsed.items.length} câu Trắc nghiệm`,
     };
   }
 
   if (activityType === 'short_answer') {
-    const parsedQs = parseBulkShortAnswerQuestions(raw);
+    const saInput = preExample.exampleText
+      ? preExample.remainingLines.join('\n')
+      : raw;
+    const parsedQs = parseBulkShortAnswerQuestions(saInput);
     if (parsedQs.length === 0) return null;
     return {
       itemCount: parsedQs.length,
       keyedCount: parsedQs.filter((q) => Boolean(q.sample_answer)).length,
-      payload: { questions: parsedQs } satisfies ShortAnswerPayload,
+      payload: attachExample({ questions: parsedQs } satisfies ShortAnswerPayload),
       answerKey: null,
+      ...(preExample.exampleText ? { exampleText: preExample.exampleText } : {}),
       summaryLabel: `${parsedQs.length} câu hỏi mở`,
     };
   }
 
-  const { bodyLines, trailingMap, trailingList } =
+  const { bodyLines: rawBodyLines, trailingMap, trailingList } =
     splitLeadingHeadingAndTrailingAnswers(raw);
+  const bodyExtracted = extractLeadingExampleSentence(rawBodyLines);
+  const bodyLines = bodyExtracted.remainingLines;
+  const leadingExample = bodyExtracted.exampleText ?? preExample.exampleText;
   if (bodyLines.length === 0) return null;
+  const attachBodyExample = <T extends ReadingActivityPayload>(p: T): T =>
+    leadingExample && !(p as ReadingActivityPayload).example_text
+      ? { ...p, example_text: leadingExample }
+      : p;
 
   if (activityType === 'true_false') {
     const items: Array<{ id: string; text: string }> = [];
@@ -2391,9 +2525,10 @@ export function parseBulkTypedActivityContent(
     return {
       itemCount: items.length,
       keyedCount: Object.keys(ansMap).length,
-      payload: { items } satisfies TrueFalsePayload,
+      payload: attachBodyExample({ items } satisfies TrueFalsePayload),
       answerKey: ansMap,
       gradingMode: 'auto',
+      ...(leadingExample ? { exampleText: leadingExample } : {}),
       summaryLabel: `${items.length} câu True / False`,
     };
   }
@@ -2442,13 +2577,14 @@ export function parseBulkTypedActivityContent(
     return {
       itemCount: items.length,
       keyedCount: correctIds.length,
-      payload: {
+      payload: attachBodyExample({
         max_select: correctIds.length > 0 ? correctIds.length : Math.min(2, items.length),
         require_missed_evidence: true,
         items,
-      } satisfies MultiSelectPayload,
+      } satisfies MultiSelectPayload),
       answerKey: correctIds,
       gradingMode: 'auto',
+      ...(leadingExample ? { exampleText: leadingExample } : {}),
       summaryLabel: `${items.length} lựa chọn`,
     };
   }
@@ -2483,9 +2619,10 @@ export function parseBulkTypedActivityContent(
       return {
         itemCount: left_items.length,
         keyedCount: left_items.length,
-        payload: { left_items, right_items } satisfies MatchingPayload,
+        payload: attachBodyExample({ left_items, right_items } satisfies MatchingPayload),
         answerKey: ansObj,
         gradingMode: 'auto',
+        ...(leadingExample ? { exampleText: leadingExample } : {}),
         summaryLabel: `${left_items.length} cặp nối`,
       };
     }
@@ -2515,9 +2652,10 @@ export function parseBulkTypedActivityContent(
       return {
         itemCount: left_items.length,
         keyedCount: Object.keys(ansObj).length,
-        payload: { left_items, right_items } satisfies MatchingPayload,
+        payload: attachBodyExample({ left_items, right_items } satisfies MatchingPayload),
         answerKey: ansObj,
         gradingMode: 'auto',
+        ...(leadingExample ? { exampleText: leadingExample } : {}),
         summaryLabel: `${left_items.length} trái / ${right_items.length} phải`,
       };
     }
@@ -2563,9 +2701,10 @@ export function parseBulkTypedActivityContent(
     return {
       itemCount: items.length,
       keyedCount: orderArr.length,
-      payload: { items } satisfies OrderingPayload,
+      payload: attachBodyExample({ items } satisfies OrderingPayload),
       answerKey: orderArr,
       gradingMode: 'auto',
+      ...(leadingExample ? { exampleText: leadingExample } : {}),
       summaryLabel: `${items.length} mục sắp xếp`,
     };
   }
@@ -2617,59 +2756,88 @@ export function parseBulkTypedActivityContent(
     return {
       itemCount: items.length,
       keyedCount: Object.keys(ansObj).length,
-      payload: { items } satisfies InlineChoicePayload,
+      payload: attachBodyExample({ items } satisfies InlineChoicePayload),
       answerKey: ansObj,
       gradingMode: 'auto',
+      ...(leadingExample ? { exampleText: leadingExample } : {}),
       summaryLabel: `${items.length} câu chọn từ trong câu`,
     };
   }
 
   if (activityType === 'fill_word_bank') {
     const header = instructionHint.trim() || 'Complete the sentences with the words.';
+    const inputForBook = bodyLines.join('\n');
     const parsedBook = parseReadingBulkInput(
-      `## Check\n${header}\n${raw}`,
+      `## Check\n${header}\n${inputForBook}`,
       { fallbackTitle: 'Check' }
     );
     const firstAct = parsedBook.sections[0]?.activities[0];
     if (!firstAct || firstAct.activity_type !== 'fill_word_bank') {
       // Fallback line-by-line sentence list
+      let fallbackBank: string[] = [];
+      let sentenceLines = [...bodyLines];
+      if (sentenceLines.length > 1) {
+        const topBank = parseWordBankLine(sentenceLines[0]);
+        if (topBank && topBank.length >= 2) {
+          fallbackBank = topBank;
+          sentenceLines = sentenceLines.slice(1);
+        }
+      }
       const ansObj: Record<string, string> = {};
-      const items = bodyLines
-        .map((line, idx) => {
-          const clean = stripMarkdownFormatting(line).trim();
-          const numM = clean.match(/^(\d{1,2})[.):]\s+(.+)$/);
-          const numKey = numM ? numM[1] : String(idx + 1);
-          const body = (numM ? numM[2] : clean).trim();
-          const [textPart, keyPart] = body.split('|').map((x) => x.trim());
-          const id = String(idx + 1);
-          const ans = keyPart || trailingMap[numKey];
-          if (ans) ansObj[id] = ans;
-          return textPart ? { id, text: textPart } : null;
-        })
-        .filter((x): x is { id: string; text: string } => Boolean(x));
+      const items: Array<{ id: string; text: string }> = [];
+      for (const line of sentenceLines) {
+        const clean = stripMarkdownFormatting(line).trim();
+        const numM = clean.match(/^(\d{1,2})[.):]\s+(.+)$/);
+        if (numM && numM[1] === '0') continue;
+        const numKey = numM ? numM[1] : String(items.length + 1);
+        const body = (numM ? numM[2] : clean).trim();
+        const [textPart, keyPart] = body.split('|').map((x) => x.trim());
+        if (!textPart) continue;
+        const id = String(items.length + 1);
+        const ans = keyPart || trailingMap[numKey];
+        if (ans) ansObj[id] = ans;
+        items.push({ id, text: textPart });
+      }
       if (items.length === 0) return null;
       return {
         itemCount: items.length,
         keyedCount: Object.keys(ansObj).length,
-        payload: {
+        payload: attachBodyExample({
           variant: 'sentence_list',
-          reusable: false,
-          word_bank: [],
+          reusable: fallbackBank.length > 0 && items.length > fallbackBank.length,
+          word_bank: fallbackBank,
           items,
-        } satisfies FillWordBankPayload,
+        } satisfies FillWordBankPayload),
         answerKey: ansObj,
         gradingMode: 'auto',
+        ...(leadingExample ? { exampleText: leadingExample } : {}),
         summaryLabel: `${items.length} câu điền từ`,
       };
     }
 
-    const fb = firstAct.payload as FillWordBankPayload;
+    const fbRaw = firstAct.payload as FillWordBankPayload;
     const ansObj: Record<string, string> =
       firstAct.answer_key && !Array.isArray(firstAct.answer_key)
         ? { ...(firstAct.answer_key as Record<string, string>) }
         : {};
+    const cleanedItems =
+      fbRaw.variant !== 'cloze_passage' && Array.isArray(fbRaw.items)
+        ? fbRaw.items.map((item) => {
+            const pipeIdx = item.text.indexOf('|');
+            if (pipeIdx <= 0) return item;
+            const textPart = item.text.slice(0, pipeIdx).trim();
+            const keyPart = item.text.slice(pipeIdx + 1).trim();
+            if (keyPart && !ansObj[item.id]) ansObj[item.id] = keyPart;
+            return { ...item, text: textPart };
+          })
+        : fbRaw.items;
+    const fb = attachBodyExample({
+      ...fbRaw,
+      ...(cleanedItems ? { items: cleanedItems } : {}),
+    });
+    const finalExample = fb.example_text ?? leadingExample;
     for (const [k, v] of Object.entries(trailingMap)) {
-      if (v) ansObj[k] = v;
+      if (k !== '0' && v) ansObj[k] = v;
     }
     const itemCount =
       fb.variant === 'cloze_passage'
@@ -2682,6 +2850,7 @@ export function parseBulkTypedActivityContent(
       payload: fb,
       answerKey: ansObj,
       gradingMode: 'auto',
+      ...(finalExample ? { exampleText: finalExample } : {}),
       summaryLabel:
         fb.variant === 'cloze_passage'
           ? `Đoạn văn ${itemCount} chỗ trống`
@@ -2711,6 +2880,18 @@ export function mergeBulkTypedActivityContent(params: {
     ...(currentPayload?.audio_url ? { audio_url: currentPayload.audio_url } : {}),
     ...(currentPayload?.audio_label ? { audio_label: currentPayload.audio_label } : {}),
   };
+  const nextExample = (parsed.payload?.example_text ?? parsed.exampleText ?? '').trim();
+  const curExample = (currentPayload?.example_text ?? '').trim();
+  const replaceExampleFields = nextExample
+    ? { example_text: nextExample }
+    : curExample
+      ? { example_text: curExample }
+      : {};
+  const appendExampleFields = curExample
+    ? { example_text: curExample }
+    : nextExample
+      ? { example_text: nextExample }
+      : {};
 
   if (mode === 'replace') {
     if (activityType === 'short_answer') {
@@ -2720,6 +2901,7 @@ export function mergeBulkTypedActivityContent(params: {
         payload: {
           ...curSa,
           ...audioFields,
+          ...replaceExampleFields,
           questions: nextSa.questions,
         },
         answerKey: null,
@@ -2732,6 +2914,7 @@ export function mergeBulkTypedActivityContent(params: {
         payload: {
           ...nextMs,
           ...audioFields,
+          ...replaceExampleFields,
           ...(curMs.passage?.trim() ? { passage: curMs.passage } : {}),
         },
         answerKey: parsed.answerKey,
@@ -2741,6 +2924,7 @@ export function mergeBulkTypedActivityContent(params: {
       payload: {
         ...parsed.payload,
         ...audioFields,
+        ...replaceExampleFields,
       } as ReadingActivityPayload,
       answerKey: parsed.answerKey,
     };
@@ -2763,7 +2947,7 @@ export function mergeBulkTypedActivityContent(params: {
       return { ...it, id };
     });
     return {
-      payload: { ...currentPayload, items: [...curItems, ...appended] },
+      payload: { ...currentPayload, ...appendExampleFields, items: [...curItems, ...appended] },
       answerKey: curKey,
     };
   }
@@ -2777,7 +2961,7 @@ export function mergeBulkTypedActivityContent(params: {
       id: `q${curQs.length + idx + 1}`,
     }));
     return {
-      payload: { ...curSa, ...audioFields, questions: [...curQs, ...appended] },
+      payload: { ...curSa, ...audioFields, ...appendExampleFields, questions: [...curQs, ...appended] },
       answerKey: null,
     };
   }
@@ -2798,7 +2982,7 @@ export function mergeBulkTypedActivityContent(params: {
       return { ...it, id };
     });
     return {
-      payload: { ...audioFields, items: [...curItems, ...appended] },
+      payload: { ...audioFields, ...appendExampleFields, items: [...curItems, ...appended] },
       answerKey: curKey,
     };
   }
@@ -2819,7 +3003,7 @@ export function mergeBulkTypedActivityContent(params: {
       return { ...it, id };
     });
     return {
-      payload: { ...curMs, ...audioFields, items: [...curItems, ...appended] },
+      payload: { ...curMs, ...audioFields, ...appendExampleFields, items: [...curItems, ...appended] },
       answerKey: Array.from(new Set(curArr)),
     };
   }
@@ -2840,7 +3024,7 @@ export function mergeBulkTypedActivityContent(params: {
       return { ...it, id: nextId, label: nextId };
     });
     return {
-      payload: { ...currentPayload, items: [...curItems, ...appended] },
+      payload: { ...currentPayload, ...appendExampleFields, items: [...curItems, ...appended] },
       answerKey: curOrder,
     };
   }
@@ -2861,7 +3045,7 @@ export function mergeBulkTypedActivityContent(params: {
       return { ...it, id };
     });
     return {
-      payload: { ...audioFields, items: [...curItems, ...appended] },
+      payload: { ...audioFields, ...appendExampleFields, items: [...curItems, ...appended] },
       answerKey: curKey,
     };
   }
@@ -2894,6 +3078,7 @@ export function mergeBulkTypedActivityContent(params: {
         payload: {
           ...curFb,
           ...audioFields,
+          ...appendExampleFields,
           word_bank: mergedBank,
           items: [...curItems, ...appended],
         },
@@ -2904,7 +3089,7 @@ export function mergeBulkTypedActivityContent(params: {
 
   // Fallback for replace-only variants (matching/cloze_passage)
   return {
-    payload: { ...parsed.payload, ...audioFields } as ReadingActivityPayload,
+    payload: { ...parsed.payload, ...audioFields, ...replaceExampleFields } as ReadingActivityPayload,
     answerKey: parsed.answerKey,
   };
 }

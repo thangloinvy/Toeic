@@ -948,6 +948,27 @@ export const ReadingActivityEditorModal: React.FC<
           />
         </div>
 
+        <div>
+          <label className="block text-xs font-bold text-slate-700 mb-1">
+            Câu ví dụ mẫu — Câu 0 (không chấm điểm, dùng *từ* để tô đậm gạch chân)
+          </label>
+          <input
+            type="text"
+            value={p.example_text ?? ''}
+            onChange={(e) =>
+              updatePayload({
+                ...p,
+                example_text: e.target.value.trim() ? e.target.value : undefined,
+              })
+            }
+            placeholder="VD: Robin Hood was an *outlaw* who lived in Sherwood Forest."
+            className="w-full px-3 py-1.5 text-xs sm:text-sm border border-indigo-200 bg-indigo-50/30 rounded-lg"
+          />
+          <p className="mt-1 text-[11px] text-slate-500">
+            Mẹo: Khi dán từ sách (có dòng <code>0. ...</code> hoặc <code>Example: ...</code>), hệ thống tự tách Câu 0 vào đây và chỉ chấm điểm từ Câu 1 trở đi.
+          </p>
+        </div>
+
         {p.variant === 'cloze_passage' ? (
           <div className="space-y-2">
             <label className="block text-xs font-bold text-slate-700">
@@ -1960,9 +1981,9 @@ export const ReadingActivityEditorModal: React.FC<
               );
             const BULK_PLACEHOLDERS: Partial<Record<ReadingActivityType, { hint: string; example: string }>> = {
               true_false: {
-                hint: 'Hỗ trợ (T)/(F), [T]/[F], | true / | false hoặc khối Answers: 1 T, 2 F ở cuối',
+                hint: 'Hỗ trợ (T)/(F), [T]/[F], | true / | false, dòng Câu 0 mẫu (0. ...) hoặc khối Answers: 1 T ở cuối',
                 example:
-                  '1. Robin Hood lived in Sherwood Forest. (T)\n2. Prince John helped poor peasants. (F)\n3. King Richard went on a Crusade.',
+                  '0. Robin Hood lived in Sherwood Forest. (T)\n1. Prince John helped poor peasants. (F)\n2. King Richard went on a Crusade.',
               },
               multiple_choice: {
                 hint: 'Hỗ trợ A./B./C./D., A)/B), □ A, ngang hàng & *B. / [x] / Answer: B / Answers: 1.B',
@@ -1980,9 +2001,9 @@ export const ReadingActivityEditorModal: React.FC<
                   '1. Robin Hood stole from rich nobles. [x]\n2. King John lived peacefully in Nottingham.\n3. Little John was Robin’s loyal friend. [✓]',
               },
               fill_word_bank: {
-                hint: 'Dòng đầu có thể ghi Word Bank (từ1, từ2...), dưới là câu ____ hoặc đoạn văn',
+                hint: 'Dòng đầu có thể ghi Word Bank (từ1, từ2...), hỗ trợ 0. ... làm Câu ví dụ (không chấm), dưới là 1..N ____ hoặc đoạn văn',
                 example:
-                  'archer, taxes, forest\n1. Robin Hood lived in the _________.\n2. King Henry invented heavy new _________.',
+                  'outlaw, archer, taxes, forest\n0. Robin Hood was an *outlaw* in Nottingham.\n1. He was a skilled _________. | archer\n2. King Henry invented heavy new _________. | taxes',
               },
               matching: {
                 hint: 'Nhập mỗi dòng 1 cặp "trái | phải" hoặc tách 2 khối 1..N và a..f + Answers: 1 a',
@@ -2070,6 +2091,9 @@ export const ReadingActivityEditorModal: React.FC<
                             {parsedBulk.keyedCount > 0
                               ? ` (${parsedBulk.keyedCount} mục có sẵn đáp án)`
                               : ''}
+                            {parsedBulk.exampleText
+                              ? ' + 1 Câu ví dụ mẫu (Câu 0)'
+                              : ''}
                           </span>
                         ) : (
                           <span className="text-amber-700 font-bold">
@@ -2105,6 +2129,38 @@ export const ReadingActivityEditorModal: React.FC<
               </div>
             );
           })() : null}
+
+          {activityType !== 'fill_word_bank' &&
+          activityType !== 'text_highlight' &&
+          activityType !== 'writing_project' &&
+          payload?.example_text !== undefined ? (
+            <div className="p-2.5 rounded-xl bg-indigo-50/50 border border-indigo-200 space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <label className="text-xs font-bold text-indigo-900">
+                  Câu ví dụ mẫu — Câu 0 (không chấm điểm)
+                </label>
+                <button
+                  type="button"
+                  onClick={() => updatePayload({ ...payload, example_text: undefined })}
+                  className="text-[11px] font-bold text-rose-600 hover:underline"
+                >
+                  Xoá câu mẫu
+                </button>
+              </div>
+              <input
+                type="text"
+                value={payload.example_text ?? ''}
+                onChange={(e) =>
+                  updatePayload({
+                    ...payload,
+                    example_text: e.target.value,
+                  })
+                }
+                placeholder="VD: Robin Hood was an *outlaw*."
+                className="w-full px-3 py-1.5 text-xs sm:text-sm border border-indigo-200 bg-white rounded-lg"
+              />
+            </div>
+          ) : null}
 
           {activityType === 'multi_select'
             ? renderMultiSelectEditor()

@@ -668,4 +668,87 @@ assert.ok(fillBulk);
 assert.equal(fillBulk.itemCount, 2);
 assert.deepEqual(fillBulk.answerKey, { '1': 'archer', '2': 'taxes' });
 
-console.log('✓ readingZipSmartOrganizer.test.ts: All smart ZIP intent, author/publisher suppression, AI structure & cover detection tests passed!');
+// ----------------------------------------------------------------------------
+// 15. Worked Example Sentence ("Câu 0" / Example:) across fill_word_bank & others
+// ----------------------------------------------------------------------------
+const ch2RobinFill = parseBulkTypedActivityContent(
+  'fill_word_bank',
+  `outlaw, archer, taxes, forest
+0. Robin Hood was an *outlaw* in Nottingham.
+1. He was a skilled _________. | archer
+2. King Henry invented heavy new _________. | taxes
+3. His men hid in Sherwood _________. | forest`
+);
+assert.ok(ch2RobinFill);
+assert.equal(ch2RobinFill.itemCount, 3, 'Câu 0 MUST NOT count as gradable question #1');
+assert.equal(
+  (ch2RobinFill.payload as { example_text?: string }).example_text,
+  'Robin Hood was an *outlaw* in Nottingham.'
+);
+assert.deepEqual(
+  (ch2RobinFill.payload as { items?: Array<{ id: string; text: string }> }).items?.map((i) => i.id),
+  ['1', '2', '3']
+);
+assert.deepEqual(ch2RobinFill.answerKey, { '1': 'archer', '2': 'taxes', '3': 'forest' });
+
+// Rule 8 book-level parser with Câu 0 having blanks + pipe answer & cloze passage
+const ch2Book = parseReadingBulkInput(
+  `# Robin Hood
+## CHAPTER 2 Comprehension Check
+Complete the sentences with the words below: outlaw, deer, arrow.
+0. Robin Hood was called an ______. | outlaw
+1. A young man was about to shoot a ______.
+2. He held a bow and ______.`
+);
+const ch2Act = ch2Book.sections[0]?.activities[0];
+assert.ok(ch2Act && ch2Act.activity_type === 'fill_word_bank');
+assert.equal(
+  (ch2Act.payload as { example_text?: string }).example_text,
+  'Robin Hood was called an *outlaw*.'
+);
+assert.deepEqual(
+  (ch2Act.payload as { items?: Array<{ id: string }> }).items?.map((i) => i.id),
+  ['1', '2']
+);
+
+// True/False with Sentence 0 & append preservation
+const tfZero = parseBulkTypedActivityContent(
+  'true_false',
+  `0. Robin Hood lived in Sherwood Forest. (T)
+1. Prince John helped the poor. (F)
+2. Little John carried a big staff. (T)`
+);
+assert.ok(tfZero);
+assert.equal(tfZero.itemCount, 2);
+assert.equal(
+  (tfZero.payload as { example_text?: string }).example_text,
+  'Robin Hood lived in Sherwood Forest. (*True*)'
+);
+assert.deepEqual(tfZero.answerKey, { '1': false, '2': true });
+
+const tfZeroAppended = mergeBulkTypedActivityContent({
+  activityType: 'true_false',
+  currentPayload: tfZero.payload,
+  currentAnswerKey: tfZero.answerKey,
+  parsed: parseBulkTypedActivityContent('true_false', '1. King Richard returned safely. (T)')!,
+  mode: 'append',
+});
+assert.equal(
+  tfZeroAppended.payload.example_text,
+  'Robin Hood lived in Sherwood Forest. (*True*)'
+);
+assert.deepEqual(tfZeroAppended.answerKey, { '1': false, '2': true, '3': true });
+
+// Matching with 0. example line
+const matchZero = parseBulkTypedActivityContent(
+  'matching',
+  `0. outlaw | criminal
+1. earl | nobleman
+2. cave | hole in a hill`
+);
+assert.ok(matchZero);
+assert.equal(matchZero.itemCount, 2);
+assert.equal(matchZero.payload.example_text, 'outlaw → *criminal*');
+assert.deepEqual(matchZero.answerKey, { '1': 'a', '2': 'b' });
+
+console.log('✓ readingZipSmartOrganizer.test.ts: All smart ZIP intent, author/publisher suppression, AI structure, cover & Câu 0 example tests passed!');
