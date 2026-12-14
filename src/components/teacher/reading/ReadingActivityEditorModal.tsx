@@ -21,7 +21,8 @@ import {
 } from '../../../utils/readingWordSearchHelper';
 import {
   extractMultipleChoiceQuestions,
-  parseBulkShortAnswerQuestions,
+  mergeBulkTypedActivityContent,
+  parseBulkTypedActivityContent,
 } from '../../../utils/readingBulkParser';
 import {
   FillWordBankPayload,
@@ -228,10 +229,8 @@ export const ReadingActivityEditorModal: React.FC<
   const [rawJsonText, setRawJsonText] = useState('');
   const [saving, setSaving] = useState(false);
   const [wordSearchWordsDraft, setWordSearchWordsDraft] = useState('');
-  const [mcqBulkOpen, setMcqBulkOpen] = useState(false);
-  const [mcqBulkDraft, setMcqBulkDraft] = useState('');
-  const [shortAnswerBulkOpen, setShortAnswerBulkOpen] = useState(false);
-  const [shortAnswerBulkDraft, setShortAnswerBulkDraft] = useState('');
+  const [bulkImportOpen, setBulkImportOpen] = useState(false);
+  const [bulkImportDraft, setBulkImportDraft] = useState('');
 
   useEffect(() => {
     if (!open) return;
@@ -276,22 +275,8 @@ export const ReadingActivityEditorModal: React.FC<
     }
     setShowRawJson(false);
     setSaving(false);
-    setMcqBulkDraft('');
-    setShortAnswerBulkDraft('');
-    if (activity?.activity_type === 'multiple_choice') {
-      const mcItems = ((activity.payload as MultipleChoicePayload)?.items ?? []);
-      setMcqBulkOpen(mcItems.length === 0 || mcItems.every((x) => !x.prompt.trim()));
-      setShortAnswerBulkOpen(false);
-    } else if (!activity || activity.activity_type === 'short_answer') {
-      const saQs = ((activity?.payload as ShortAnswerPayload)?.questions ?? []);
-      setMcqBulkOpen(false);
-      setShortAnswerBulkOpen(
-        !activity || saQs.length === 0 || saQs.every((x) => !x.prompt.trim())
-      );
-    } else {
-      setMcqBulkOpen(false);
-      setShortAnswerBulkOpen(false);
-    }
+    setBulkImportDraft('');
+    setBulkImportOpen(!activity);
   }, [open, activity, defaultSortOrder]);
 
   const handleChangeActivityType = (nextType: ReadingActivityType) => {
@@ -349,17 +334,10 @@ export const ReadingActivityEditorModal: React.FC<
     setAnswerKey(nextKey);
     setItemExplanations({});
     setRawJsonText(JSON.stringify(nextPayload, null, 2));
-    if (nextType === 'multiple_choice') {
-      const mcItems = (nextPayload as MultipleChoicePayload)?.items ?? [];
-      setMcqBulkOpen(mcItems.length === 0 || mcItems.every((x) => !x.prompt.trim()));
-      setShortAnswerBulkOpen(false);
-    } else if (nextType === 'short_answer') {
-      const saQs = (nextPayload as ShortAnswerPayload)?.questions ?? [];
-      setMcqBulkOpen(false);
-      setShortAnswerBulkOpen(saQs.length === 0 || saQs.every((x) => !x.prompt.trim()));
+    if (nextType !== 'text_highlight' && nextType !== 'writing_project') {
+      setBulkImportOpen(!activity);
     } else {
-      setMcqBulkOpen(false);
-      setShortAnswerBulkOpen(false);
+      setBulkImportOpen(false);
     }
   };
 
@@ -754,62 +732,6 @@ export const ReadingActivityEditorModal: React.FC<
       answerKey && !Array.isArray(answerKey) && typeof answerKey === 'object'
         ? (answerKey as Record<string, string>)
         : {};
-    const hasExistingPrompts = items.some((x) => Boolean(x.prompt.trim()));
-    const parsedBulkMcq = mcqBulkDraft.trim()
-      ? extractMultipleChoiceQuestions(mcqBulkDraft.split(/\r?\n/))
-      : null;
-
-    const handleApplyBulkMcq = (mode: 'replace' | 'append') => {
-      if (!parsedBulkMcq || parsedBulkMcq.items.length === 0) {
-        onNotify(
-          'Chưa nhận diện được câu hỏi trắc nghiệm nào. Mỗi câu cần tiêu đề và ít nhất 2 lựa chọn (A., B., C., D...).',
-          'error'
-        );
-        return;
-      }
-      if (mode === 'replace' || !hasExistingPrompts) {
-        updatePayload({ ...p, items: parsedBulkMcq.items });
-        setAnswerKey(
-          Object.keys(parsedBulkMcq.answerKey).length > 0
-            ? { ...parsedBulkMcq.answerKey }
-            : {}
-        );
-        setGradingMode('auto');
-        setMcqBulkOpen(false);
-        onNotify(
-          `Đã nhập hàng loạt ${parsedBulkMcq.items.length} câu hỏi Trắc nghiệm!`,
-          'success'
-        );
-        return;
-      }
-
-      // Append mode: re-index IDs cleanly after existing items
-      const cleanExisting = items.filter(
-        (x) => x.prompt.trim() || x.options.some((o) => o.text.trim())
-      );
-      const nextKeyMap: Record<string, string> = { ...keyObj };
-      const appendedItems = parsedBulkMcq.items.map((it, idx) => {
-        const nextId = String(cleanExisting.length + idx + 1);
-        if (parsedBulkMcq.answerKey[it.id]) {
-          nextKeyMap[nextId] = parsedBulkMcq.answerKey[it.id];
-        }
-        return {
-          ...it,
-          id: nextId,
-        };
-      });
-      updatePayload({ ...p, items: [...cleanExisting, ...appendedItems] });
-      setAnswerKey(nextKeyMap);
-      setGradingMode('auto');
-      setMcqBulkDraft('');
-      setMcqBulkOpen(false);
-      onNotify(
-        `Đã nối thêm ${appendedItems.length} câu hỏi Trắc nghiệm (tổng ${
-          cleanExisting.length + appendedItems.length
-        } câu)!`,
-        'success'
-      );
-    };
 
     return (
       <div className="space-y-3">
@@ -817,110 +739,30 @@ export const ReadingActivityEditorModal: React.FC<
           <label className="text-xs font-extrabold text-slate-800">
             Câu hỏi Trắc nghiệm ({items.length} câu)
           </label>
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setMcqBulkOpen((prev) => !prev)}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-bold transition-colors ${
-                mcqBulkOpen
-                  ? 'bg-indigo-600 border-indigo-600 text-white'
-                  : 'bg-white border-indigo-200 text-indigo-700 hover:bg-indigo-50'
-              }`}
-            >
-              <Code2 className="w-3.5 h-3.5" />
-              <span>Nhập hàng loạt (Markdown / Text)</span>
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                updatePayload({
-                  ...p,
-                  items: [
-                    ...items,
-                    {
-                      id: String(items.length + 1),
-                      prompt: '',
-                      options: [
-                        { id: 'a', text: '' },
-                        { id: 'b', text: '' },
-                        { id: 'c', text: '' },
-                      ],
-                    },
-                  ],
-                })
-              }
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-bold hover:bg-indigo-100"
-            >
-              <Plus className="w-3.5 h-3.5" /> Thêm từng câu
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() =>
+              updatePayload({
+                ...p,
+                items: [
+                  ...items,
+                  {
+                    id: String(items.length + 1),
+                    prompt: '',
+                    options: [
+                      { id: 'a', text: '' },
+                      { id: 'b', text: '' },
+                      { id: 'c', text: '' },
+                    ],
+                  },
+                ],
+              })
+            }
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-bold hover:bg-indigo-100"
+          >
+            <Plus className="w-3.5 h-3.5" /> Thêm từng câu
+          </button>
         </div>
-
-        {mcqBulkOpen ? (
-          <div className="p-3 rounded-xl border border-indigo-200 bg-indigo-50/50 space-y-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="text-xs font-extrabold text-indigo-950">
-                Dán hàng loạt câu hỏi Trắc nghiệm (Markdown / Text / MinerU / Answer Key)
-              </div>
-              <span className="text-[11px] font-semibold text-indigo-700">
-                Hỗ trợ A./B./C./D., A)/B), □ A, ngang hàng &amp; Answer: B hoặc Answers: 1.B 2.C
-              </span>
-            </div>
-            <textarea
-              rows={7}
-              value={mcqBulkDraft}
-              onChange={(e) => setMcqBulkDraft(e.target.value)}
-              placeholder={`1. Why did Robin hide in Sherwood Forest?\nA. To meet King Henry\n*B. To escape from the Sheriff of Nottingham\nC. To sell horses\n\n2. Who was King Henry's son?\nA. Little John   B. Prince John   C. Friar Tuck\n\nAnswers:\n1. B\n2. B`}
-              className="w-full min-h-[150px] resize-y px-3 py-2 text-xs font-mono leading-relaxed bg-white border border-indigo-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-400"
-            />
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="text-[11px] font-semibold">
-                {!mcqBulkDraft.trim() ? (
-                  <span className="text-slate-500">
-                    Mẹo: Đánh dấu <code>*B.</code> hoặc <code>[x]</code> hoặc thêm mục <code>Answers:</code> ở cuối để tự điền luôn đáp án đúng.
-                  </span>
-                ) : parsedBulkMcq && parsedBulkMcq.items.length > 0 ? (
-                  <span className="text-emerald-700 font-bold">
-                    ✓ Nhận diện được {parsedBulkMcq.items.length} câu trắc nghiệm
-                    {Object.keys(parsedBulkMcq.answerKey).length > 0
-                      ? ` (${Object.keys(parsedBulkMcq.answerKey).length} câu có sẵn đáp án)`
-                      : ' (sẽ chọn đáp án sau khi nạp)'}
-                  </span>
-                ) : (
-                  <span className="text-amber-700 font-bold">
-                    Chưa nhận diện được câu hỏi hợp lệ — hãy kiểm tra mỗi câu có ít nhất 2 phương án A, B...
-                  </span>
-                )}
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                {hasExistingPrompts ? (
-                  <button
-                    type="button"
-                    disabled={!parsedBulkMcq || parsedBulkMcq.items.length === 0}
-                    onClick={() => handleApplyBulkMcq('append')}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white border border-indigo-300 hover:bg-indigo-50 text-xs font-bold text-indigo-800 disabled:opacity-40"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>Nối thêm</span>
-                  </button>
-                ) : null}
-                <button
-                  type="button"
-                  disabled={!parsedBulkMcq || parsedBulkMcq.items.length === 0}
-                  onClick={() => handleApplyBulkMcq('replace')}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-xs font-bold text-white shadow-2xs disabled:opacity-40"
-                >
-                  <Upload className="w-3.5 h-3.5" />
-                  <span>
-                    {hasExistingPrompts
-                      ? 'Thay thế toàn bộ câu hỏi'
-                      : `Nạp ${parsedBulkMcq?.items.length ?? 0} câu vào bài tập`}
-                  </span>
-                </button>
-              </div>
-            </div>
-          </div>
-        ) : null}
 
         {items.map((it, qIdx) => {
           const pickedKey = String(keyObj[it.id] ?? '').trim().toLowerCase();
@@ -1263,50 +1105,6 @@ export const ReadingActivityEditorModal: React.FC<
   const renderShortAnswerEditor = () => {
     const p = (payload as ShortAnswerPayload) ?? { questions: [] };
     const questions = p.questions ?? [];
-    const hasExistingPrompts = questions.some((q) => Boolean(q.prompt.trim()));
-    const parsedBulkShort = shortAnswerBulkDraft.trim()
-      ? parseBulkShortAnswerQuestions(shortAnswerBulkDraft)
-      : [];
-
-    const handleApplyBulkShort = (mode: 'replace' | 'append') => {
-      if (parsedBulkShort.length === 0) {
-        onNotify(
-          'Chưa nhận diện được câu hỏi mở nào — mỗi câu đặt trên 1 dòng.',
-          'error'
-        );
-        return;
-      }
-      if (mode === 'replace' || !hasExistingPrompts) {
-        updatePayload({
-          ...p,
-          questions: parsedBulkShort,
-        });
-        setShortAnswerBulkOpen(false);
-        onNotify(
-          `Đã nhập hàng loạt ${parsedBulkShort.length} câu hỏi mở / Discussion!`,
-          'success'
-        );
-        return;
-      }
-
-      const cleanExisting = questions.filter((q) => Boolean(q.prompt.trim()));
-      const appended = parsedBulkShort.map((q, idx) => ({
-        ...q,
-        id: `q${cleanExisting.length + idx + 1}`,
-      }));
-      updatePayload({
-        ...p,
-        questions: [...cleanExisting, ...appended],
-      });
-      setShortAnswerBulkDraft('');
-      setShortAnswerBulkOpen(false);
-      onNotify(
-        `Đã nối thêm ${appended.length} câu hỏi mở (tổng ${
-          cleanExisting.length + appended.length
-        } câu)!`,
-        'success'
-      );
-    };
 
     return (
       <div className="space-y-3">
@@ -1417,111 +1215,31 @@ export const ReadingActivityEditorModal: React.FC<
         </div>
 
         <div className="space-y-2">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center justify-between">
             <label className="text-xs font-extrabold text-slate-800">
               Danh sách câu hỏi mở ({questions.length})
             </label>
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setShortAnswerBulkOpen((prev) => !prev)}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-bold transition-colors ${
-                  shortAnswerBulkOpen
-                    ? 'bg-indigo-600 border-indigo-600 text-white'
-                    : 'bg-white border-indigo-200 text-indigo-700 hover:bg-indigo-50'
-                }`}
-              >
-                <Code2 className="w-3.5 h-3.5" />
-                <span>Nhập hàng loạt (Markdown / Text)</span>
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  updatePayload({
-                    ...p,
-                    questions: [
-                      ...questions,
-                      {
-                        id: `q${questions.length + 1}`,
-                        prompt: '',
-                        sample_answer: '',
-                      },
-                    ],
-                  })
-                }
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-bold"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Thêm câu hỏi</span>
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() =>
+                updatePayload({
+                  ...p,
+                  questions: [
+                    ...questions,
+                    {
+                      id: `q${questions.length + 1}`,
+                      prompt: '',
+                      sample_answer: '',
+                    },
+                  ],
+                })
+              }
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-bold"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Thêm câu hỏi</span>
+            </button>
           </div>
-
-          {shortAnswerBulkOpen ? (
-            <div className="p-3 rounded-xl border border-indigo-200 bg-indigo-50/50 space-y-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="text-xs font-extrabold text-indigo-950">
-                  Dán hàng loạt câu hỏi Mở / Tự luận / Discussion (Markdown / Text)
-                </div>
-                <span className="text-[11px] font-semibold text-indigo-700">
-                  Mỗi dòng 1 câu; thêm gợi ý bằng <code>|</code> hoặc <code>Sample:</code> / <code>Possible answers:</code>
-                </span>
-              </div>
-              <textarea
-                rows={6}
-                value={shortAnswerBulkDraft}
-                onChange={(e) => setShortAnswerBulkDraft(e.target.value)}
-                placeholder={`1. When did the Normans conquer England?\n2. Why did the peasants dislike the Sheriff? | Because he was cruel and dishonest.\n3. Would you like to live in Medieval England? Why or why not?\n\nPossible answers:\n1. After the Battle of Hastings in 1066.`}
-                className="w-full min-h-[130px] resize-y px-3 py-2 text-xs font-mono leading-relaxed bg-white border border-indigo-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-400"
-              />
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="text-[11px] font-semibold">
-                  {!shortAnswerBulkDraft.trim() ? (
-                    <span className="text-slate-500">
-                      Hỗ trợ đánh số <code>1.</code>, gạch đầu dòng <code>-</code> hoặc từng dòng câu hỏi tự do.
-                    </span>
-                  ) : parsedBulkShort.length > 0 ? (
-                    <span className="text-emerald-700 font-bold">
-                      ✓ Nhận diện được {parsedBulkShort.length} câu hỏi mở
-                      {parsedBulkShort.some((x) => Boolean(x.sample_answer))
-                        ? ` (${parsedBulkShort.filter((x) => Boolean(x.sample_answer)).length} câu có gợi ý đáp án)`
-                        : ''}
-                    </span>
-                  ) : (
-                    <span className="text-amber-700 font-bold">
-                      Chưa nhận diện được câu hỏi nào — hãy dán mỗi câu hỏi trên một dòng riêng.
-                    </span>
-                  )}
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  {hasExistingPrompts ? (
-                    <button
-                      type="button"
-                      disabled={parsedBulkShort.length === 0}
-                      onClick={() => handleApplyBulkShort('append')}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white border border-indigo-300 hover:bg-indigo-50 text-xs font-bold text-indigo-800 disabled:opacity-40"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>Nối thêm</span>
-                    </button>
-                  ) : null}
-                  <button
-                    type="button"
-                    disabled={parsedBulkShort.length === 0}
-                    onClick={() => handleApplyBulkShort('replace')}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-xs font-bold text-white shadow-2xs disabled:opacity-40"
-                  >
-                    <Upload className="w-3.5 h-3.5" />
-                    <span>
-                      {hasExistingPrompts
-                        ? 'Thay thế toàn bộ câu hỏi'
-                        : `Nạp ${parsedBulkShort.length} câu vào bài tập`}
-                    </span>
-                  </button>
-                </div>
-              </div>
-            </div>
-          ) : null}
 
           {questions.map((q, idx) => (
             <div
@@ -2229,6 +1947,165 @@ export const ReadingActivityEditorModal: React.FC<
         </div>
 
         <div className="p-3.5 rounded-2xl bg-slate-50/70 border border-slate-200 space-y-3 max-h-[58vh] overflow-y-auto">
+          {activityType !== 'text_highlight' && activityType !== 'writing_project' ? (() => {
+            const parsedBulk = bulkImportDraft.trim()
+              ? parseBulkTypedActivityContent(activityType, bulkImportDraft, instruction)
+              : null;
+            const supportsAppend =
+              activityType !== 'matching' &&
+              !(
+                activityType === 'fill_word_bank' &&
+                ((payload as FillWordBankPayload)?.variant === 'cloze_passage' ||
+                  (parsedBulk?.payload as FillWordBankPayload)?.variant === 'cloze_passage')
+              );
+            const BULK_PLACEHOLDERS: Partial<Record<ReadingActivityType, { hint: string; example: string }>> = {
+              true_false: {
+                hint: 'Hỗ trợ (T)/(F), [T]/[F], | true / | false hoặc khối Answers: 1 T, 2 F ở cuối',
+                example:
+                  '1. Robin Hood lived in Sherwood Forest. (T)\n2. Prince John helped poor peasants. (F)\n3. King Richard went on a Crusade.',
+              },
+              multiple_choice: {
+                hint: 'Hỗ trợ A./B./C./D., A)/B), □ A, ngang hàng & *B. / [x] / Answer: B / Answers: 1.B',
+                example:
+                  '1. Why did Robin hide in Sherwood Forest?\nA. To meet King Henry\n*B. To escape from the Sheriff\nC. To sell horses',
+              },
+              short_answer: {
+                hint: 'Mỗi dòng 1 câu; kèm gợi ý bằng | hoặc Sample: / Possible answers:',
+                example:
+                  '1. When did the Normans conquer England?\n2. Why did the peasants hate the Sheriff? | He invented heavy taxes.',
+              },
+              multi_select: {
+                hint: 'Đánh dấu câu đúng bằng [x] / [✓] ở đầu hoặc cuối dòng, hoặc Answers: 1, 3',
+                example:
+                  '1. Robin Hood stole from rich nobles. [x]\n2. King John lived peacefully in Nottingham.\n3. Little John was Robin’s loyal friend. [✓]',
+              },
+              fill_word_bank: {
+                hint: 'Dòng đầu có thể ghi Word Bank (từ1, từ2...), dưới là câu ____ hoặc đoạn văn',
+                example:
+                  'archer, taxes, forest\n1. Robin Hood lived in the _________.\n2. King Henry invented heavy new _________.',
+              },
+              matching: {
+                hint: 'Nhập mỗi dòng 1 cặp "trái | phải" hoặc tách 2 khối 1..N và a..f + Answers: 1 a',
+                example:
+                  '1. outlaw | a person outside the protection of the law\n2. earl | a nobleman in medieval England\n3. merchant | someone who buys and sells goods',
+              },
+              ordering: {
+                hint: 'Dán các câu a., b., c. hoặc 1., 2., 3. kèm dòng Order: c, a, b ở cuối (nếu cần)',
+                example:
+                  'a. Robin meets Little John on the bridge.\nb. King Richard returns to England.\nc. Robin becomes an outlaw.\n\nOrder: c, a, b',
+              },
+              inline_choice: {
+                hint: 'Dùng dấu / hoặc {{opt1|opt2}} trong câu, kèm | đáp án đúng nếu có',
+                example:
+                  '1. Robin Hood lived in Sherwood / Nottingham Forest. | Sherwood\n2. The Sheriff {{hated|loved}} Robin Hood. | hated',
+              },
+            };
+            const guide = BULK_PLACEHOLDERS[activityType];
+            const applyBulk = (mode: 'replace' | 'append') => {
+              if (!parsedBulk) {
+                onNotify('Chưa nhận diện được dữ liệu hợp lệ từ nội dung vừa dán.', 'error');
+                return;
+              }
+              const merged = mergeBulkTypedActivityContent({
+                activityType,
+                currentPayload: payload,
+                currentAnswerKey: answerKey,
+                parsed: parsedBulk,
+                mode,
+              });
+              updatePayload(merged.payload);
+              setAnswerKey(merged.answerKey);
+              if (parsedBulk.gradingMode) setGradingMode(parsedBulk.gradingMode);
+              setBulkImportDraft('');
+              setBulkImportOpen(false);
+              onNotify(
+                `${mode === 'append' ? 'Đã nối thêm' : 'Đã nhập hàng loạt'} ${parsedBulk.summaryLabel}!`,
+                'success'
+              );
+            };
+
+            return (
+              <div className="rounded-xl border border-indigo-200/90 bg-indigo-50/40 overflow-hidden">
+                <div className="px-3 py-2 flex flex-wrap items-center justify-between gap-2 bg-white/80 border-b border-indigo-100">
+                  <div className="flex items-center gap-1.5 text-xs font-extrabold text-indigo-950">
+                    <Code2 className="w-3.5 h-3.5 text-indigo-600" />
+                    <span>Nhập hàng loạt câu hỏi (Markdown / Text) — {READING_ACTIVITY_TYPE_LABELS[activityType]}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setBulkImportOpen((v) => !v)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors ${
+                      bulkImportOpen
+                        ? 'bg-indigo-600 border-indigo-600 text-white'
+                        : 'bg-indigo-50 border-indigo-200 text-indigo-800 hover:bg-indigo-100'
+                    }`}
+                  >
+                    {bulkImportOpen ? 'Thu gọn khung dán' : 'Mở khung dán hàng loạt'}
+                  </button>
+                </div>
+
+                {bulkImportOpen ? (
+                  <div className="p-3 space-y-2">
+                    {guide ? (
+                      <div className="text-[11px] font-semibold text-indigo-800">
+                        {guide.hint}
+                      </div>
+                    ) : null}
+                    <textarea
+                      rows={5}
+                      value={bulkImportDraft}
+                      onChange={(e) => setBulkImportDraft(e.target.value)}
+                      placeholder={guide?.example ?? 'Dán danh sách câu hỏi tại đây...'}
+                      className="w-full min-h-[120px] resize-y px-3 py-2 text-xs font-mono leading-relaxed bg-white border border-indigo-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-400"
+                    />
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="text-[11px] font-semibold">
+                        {!bulkImportDraft.trim() ? (
+                          <span className="text-slate-500">
+                            Dán nhiều dòng câu hỏi để tạo hoặc nối thêm trong 1 lần bấm.
+                          </span>
+                        ) : parsedBulk ? (
+                          <span className="text-emerald-700 font-bold">
+                            ✓ Nhận diện được {parsedBulk.summaryLabel}
+                            {parsedBulk.keyedCount > 0
+                              ? ` (${parsedBulk.keyedCount} mục có sẵn đáp án)`
+                              : ''}
+                          </span>
+                        ) : (
+                          <span className="text-amber-700 font-bold">
+                            Chưa nhận diện được định dạng phù hợp cho dạng bài này — hãy kiểm tra ví dụ gợi ý.
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {supportsAppend ? (
+                          <button
+                            type="button"
+                            disabled={!parsedBulk}
+                            onClick={() => applyBulk('append')}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-indigo-300 hover:bg-indigo-50 text-xs font-bold text-indigo-800 disabled:opacity-40"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                            <span>Nối thêm</span>
+                          </button>
+                        ) : null}
+                        <button
+                          type="button"
+                          disabled={!parsedBulk}
+                          onClick={() => applyBulk('replace')}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-xs font-bold text-white shadow-2xs disabled:opacity-40"
+                        >
+                          <Upload className="w-3.5 h-3.5" />
+                          <span>Thay thế bằng nội dung vừa dán</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+            );
+          })() : null}
+
           {activityType === 'multi_select'
             ? renderMultiSelectEditor()
             : activityType === 'multiple_choice'

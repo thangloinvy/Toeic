@@ -2237,6 +2237,678 @@ export function parseBulkShortAnswerQuestions(rawText: string): Array<{
   });
 }
 
+export interface ParsedBulkTypedActivityResult {
+  itemCount: number;
+  keyedCount: number;
+  payload: ReadingActivityPayload;
+  answerKey: ReadingAnswerKey;
+  gradingMode?: ReadingGradingMode;
+  summaryLabel: string;
+}
+
+function splitLeadingHeadingAndTrailingAnswers(rawText: string): {
+  bodyLines: string[];
+  trailingMap: Record<string, string>;
+  trailingList: string[];
+} {
+  const rawLines = String(rawText ?? '')
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((l) => l.trim())
+    .filter((l) => l.length > 0 && !/^#{1,6}\s+/.test(l));
+
+  const ansIdx = rawLines.findIndex((l) =>
+    /^(?:answers?|answer\s+key|possible\s+answers?|suggested\s+answers?|correct\s+order|order|key|đáp\s+án(?:\s+tham\s+khảo)?)\s*:/i.test(
+      stripMarkdownFormatting(l)
+    )
+  );
+  const bodyLines = ansIdx >= 0 ? rawLines.slice(0, ansIdx) : rawLines;
+  const trailingRaw = ansIdx >= 0 ? rawLines.slice(ansIdx) : [];
+
+  const trailingMap: Record<string, string> = {};
+  const trailingList: string[] = [];
+
+  if (trailingRaw.length > 0) {
+    const afterColon = trailingRaw[0].replace(/^[^:]+:\s*/, '').trim();
+    const allAnsChunks = [
+      ...(afterColon ? [afterColon] : []),
+      ...trailingRaw.slice(1),
+    ];
+    for (const chunk of allAnsChunks) {
+      const cleanChunk = stripMarkdownFormatting(chunk).trim();
+      if (!cleanChunk) continue;
+      // Pairs like "1 T, 2 F" or "1. True" or "1 b; 2 a" or "1: castle"
+      let matchedPair = false;
+      const pairRe = /(\d{1,2})\s*[.):\-=\s]\s*([^,;|]+?)(?=(?:\s*[,;|]\s*\d{1,2}\b|$))/gi;
+      const commaParts = cleanChunk.split(/[;|]+/).flatMap((p) => p.split(/,(?=\s*\d{1,2}\b)/));
+      for (const part of commaParts) {
+        const pm = part.trim().match(/^(\d{1,2})\s*(?:[.):\-=]\s*|\s+)([A-Za-z0-9'’"\-\s]+)$/);
+        if (pm) {
+          trailingMap[pm[1]] = pm[2].trim();
+          matchedPair = true;
+        }
+      }
+      void pairRe;
+      if (!matchedPair) {
+        cleanChunk
+          .split(/[,;\s]+/)
+          .map((t) => t.trim())
+          .filter(Boolean)
+          .forEach((tok) => trailingList.push(tok));
+      }
+    }
+  }
+
+  return { bodyLines, trailingMap, trailingList };
+}
+
+/**
+ * Bộ phân tích hàng loạt thống nhất từ Markdown / Text thuần cho MỌI dạng bài Đọc mở rộng:
+ * `multiple_choice`, `short_answer`, `true_false`, `multi_select`, `fill_word_bank`, `matching`, `ordering`, `inline_choice`.
+ */
+export function parseBulkTypedActivityContent(
+  activityType: ReadingActivityType,
+  rawText: string,
+  instructionHint = ''
+): ParsedBulkTypedActivityResult | null {
+  const raw = String(rawText ?? '').trim();
+  if (!raw) return null;
+
+  if (activityType === 'multiple_choice') {
+    const parsed = extractMultipleChoiceQuestions(raw.split(/\r?\n/));
+    if (!parsed || parsed.items.length === 0) return null;
+    const keyObj = parsed.answerKey;
+    return {
+      itemCount: parsed.items.length,
+      keyedCount: Object.keys(keyObj).length,
+      payload: { items: parsed.items } satisfies MultipleChoicePayload,
+      answerKey: Object.keys(keyObj).length > 0 ? keyObj : {},
+      gradingMode: 'auto',
+      summaryLabel: `${parsed.items.length} câu Trắc nghiệm`,
+    };
+  }
+
+  if (activityType === 'short_answer') {
+    const parsedQs = parseBulkShortAnswerQuestions(raw);
+    if (parsedQs.length === 0) return null;
+    return {
+      itemCount: parsedQs.length,
+      keyedCount: parsedQs.filter((q) => Boolean(q.sample_answer)).length,
+      payload: { questions: parsedQs } satisfies ShortAnswerPayload,
+      answerKey: null,
+      summaryLabel: `${parsedQs.length} câu hỏi mở`,
+    };
+  }
+
+  const { bodyLines, trailingMap, trailingList } =
+    splitLeadingHeadingAndTrailingAnswers(raw);
+  if (bodyLines.length === 0) return null;
+
+  if (activityType === 'true_false') {
+    const items: Array<{ id: string; text: string }> = [];
+    const ansMap: Record<string, boolean> = {};
+
+    bodyLines.forEach((line, idx) => {
+      let clean = stripMarkdownFormatting(line).trim();
+      const numM = clean.match(/^(?:[-•*]\s+)?\(?(\d{1,2})\)?[.):\-]\s+(.+)$/);
+      const numKey = numM ? numM[1] : String(idx + 1);
+      clean = (numM ? numM[2] : clean.replace(/^[-•*]\s+/, '')).trim();
+      if (!clean) return;
+
+      let tfVal: boolean | undefined;
+      const inlinePipeM = clean.match(/^(.+?)\s*\|\s*(true|false|t|f|đúng|sai)\s*$/i);
+      if (inlinePipeM) {
+        clean = inlinePipeM[1].trim();
+        tfVal = /^(?:true|t|đúng)$/i.test(inlinePipeM[2]);
+      } else {
+        const inlineTagM = clean.match(
+          /^(.+?)\s*(?:\(\s*(true|false|t|f)\s*\)|\[\s*(true|false|t|f|✓|x)\s*\]|\s+-\s*(true|false|t|f))\s*$/i
+        );
+        if (inlineTagM) {
+          clean = inlineTagM[1].trim();
+          const tok = (
+            inlineTagM[2] ??
+            inlineTagM[3] ??
+            inlineTagM[4] ??
+            ''
+          ).toLowerCase();
+          tfVal = tok === 'true' || tok === 't' || tok === '✓' || tok === 'x';
+        }
+      }
+
+      if (tfVal === undefined && trailingMap[numKey]) {
+        const t = trailingMap[numKey].toLowerCase();
+        if (/^(?:true|t|đúng)$/.test(t)) tfVal = true;
+        else if (/^(?:false|f|sai)$/.test(t)) tfVal = false;
+      }
+
+      const id = String(items.length + 1);
+      items.push({ id, text: clean });
+      if (tfVal !== undefined) ansMap[id] = tfVal;
+    });
+
+    if (items.length === 0) return null;
+    return {
+      itemCount: items.length,
+      keyedCount: Object.keys(ansMap).length,
+      payload: { items } satisfies TrueFalsePayload,
+      answerKey: ansMap,
+      gradingMode: 'auto',
+      summaryLabel: `${items.length} câu True / False`,
+    };
+  }
+
+  if (activityType === 'multi_select') {
+    const items: Array<{ id: string; text: string; correction?: string; evidence?: string }> = [];
+    const correctIds: string[] = [];
+    const trailingSet = new Set(trailingList.map((t) => t.replace(/[^\d]/g, '')).filter(Boolean));
+
+    bodyLines.forEach((line, idx) => {
+      let s = line.trim();
+      let isChecked = false;
+      if (/^\[\s*(?:x|✓|✔)\s*\]/i.test(s) || /^[☑✅]/.test(s)) {
+        isChecked = true;
+      }
+      s = s
+        .replace(/^(?:[-•*]\s+)?(?:\[\s*[x✓✔\s]?\s*\]|[□☐☑✅])\s*/iu, '')
+        .trim();
+      if (/\[\s*(?:x|✓|✔)\s*\]|\(\s*(?:✓|✔|true|đúng)\s*\)$/i.test(s)) {
+        isChecked = true;
+        s = s.replace(/\s*(?:\[\s*(?:x|✓|✔)\s*\]|\(\s*(?:✓|✔|true|đúng)\s*\))$/i, '').trim();
+      }
+      const clean = stripMarkdownFormatting(s).trim();
+      if (!clean) return;
+
+      const numM = clean.match(/^(?:[-•*]\s+)?\(?(\d{1,2})\)?[.):\-]\s+(.+)$/);
+      const numKey = numM ? numM[1] : String(idx + 1);
+      const body = (numM ? numM[2] : clean.replace(/^[-•*]\s+/, '')).trim();
+      const parts = body.split('|').map((p) => p.trim());
+      const text = parts[0];
+      if (!text) return;
+
+      const id = String(items.length + 1);
+      items.push({
+        id,
+        text,
+        ...(parts[1] ? { correction: parts[1] } : {}),
+        ...(parts[2] ? { evidence: parts[2] } : {}),
+      });
+      if (isChecked || trailingSet.has(numKey) || trailingMap[numKey]) {
+        correctIds.push(id);
+      }
+    });
+
+    if (items.length === 0) return null;
+    return {
+      itemCount: items.length,
+      keyedCount: correctIds.length,
+      payload: {
+        max_select: correctIds.length > 0 ? correctIds.length : Math.min(2, items.length),
+        require_missed_evidence: true,
+        items,
+      } satisfies MultiSelectPayload,
+      answerKey: correctIds,
+      gradingMode: 'auto',
+      summaryLabel: `${items.length} lựa chọn`,
+    };
+  }
+
+  if (activityType === 'matching') {
+    // Support both "1. outlaw | a criminal" AND two separate columns (1..N + a..f)
+    const pipePairs: Array<{ left: string; right: string }> = [];
+    for (const line of bodyLines) {
+      const clean = stripMarkdownFormatting(line).trim();
+      const m = clean.match(/^(?:\d{1,2}[.)]\s+)?(.+?)\s*(?:\||=|\s+-\s+|→)\s*(.+)$/);
+      if (m) {
+        pipePairs.push({
+          left: m[1].replace(/^\d{1,2}[.)]\s*/, '').trim(),
+          right: m[2].replace(/^[a-zA-Z][.)]\s*/, '').trim(),
+        });
+      }
+    }
+
+    if (pipePairs.length >= 1 && pipePairs.length >= Math.floor(bodyLines.length / 2)) {
+      const left_items = pipePairs.map((p, idx) => ({
+        id: String(idx + 1),
+        text: p.left,
+      }));
+      const right_items = pipePairs.map((p, idx) => ({
+        id: idx < 26 ? String.fromCharCode(97 + idx) : `r${idx + 1}`,
+        text: p.right,
+      }));
+      const ansObj: Record<string, string> = {};
+      left_items.forEach((l, idx) => {
+        ansObj[l.id] = right_items[idx].id;
+      });
+      return {
+        itemCount: left_items.length,
+        keyedCount: left_items.length,
+        payload: { left_items, right_items } satisfies MatchingPayload,
+        answerKey: ansObj,
+        gradingMode: 'auto',
+        summaryLabel: `${left_items.length} cặp nối`,
+      };
+    }
+
+    const left_items: Array<{ id: string; text: string }> = [];
+    const right_items: Array<{ id: string; text: string }> = [];
+    for (const line of bodyLines) {
+      const clean = stripMarkdownFormatting(line).trim();
+      const numM = clean.match(/^(\d{1,2})[.):]?\s+(.+)$/);
+      if (numM) {
+        left_items.push({ id: numM[1], text: numM[2].trim() });
+        continue;
+      }
+      const letM = clean.match(/^([a-zA-Z])[.):]?\s+(.+)$/);
+      if (letM) {
+        right_items.push({ id: letM[1].toLowerCase(), text: letM[2].trim() });
+      }
+    }
+    if (left_items.length > 0 && right_items.length > 0) {
+      const ansObj: Record<string, string> = {};
+      for (const l of left_items) {
+        const mapped = trailingMap[l.id]?.toLowerCase();
+        if (mapped && right_items.some((r) => r.id === mapped)) {
+          ansObj[l.id] = mapped;
+        }
+      }
+      return {
+        itemCount: left_items.length,
+        keyedCount: Object.keys(ansObj).length,
+        payload: { left_items, right_items } satisfies MatchingPayload,
+        answerKey: ansObj,
+        gradingMode: 'auto',
+        summaryLabel: `${left_items.length} trái / ${right_items.length} phải`,
+      };
+    }
+    return null;
+  }
+
+  if (activityType === 'ordering') {
+    const items: Array<{ id: string; label?: string; text: string }> = [];
+    bodyLines.forEach((line, idx) => {
+      const clean = stripMarkdownFormatting(line).trim();
+      const letM = clean.match(/^([a-zA-Z])[.)]\s+(.+)$/);
+      const numM = clean.match(/^(\d{1,2})[.)]\s+(.+)$/);
+      const fallbackId = idx < 26 ? String.fromCharCode(97 + idx) : String(idx + 1);
+      if (letM) {
+        const id = letM[1].toLowerCase();
+        items.push({ id, label: id, text: letM[2].trim() });
+      } else if (numM) {
+        items.push({ id: fallbackId, label: fallbackId, text: numM[2].trim() });
+      } else if (clean.replace(/^[-•*]\s+/, '').trim()) {
+        items.push({
+          id: fallbackId,
+          label: fallbackId,
+          text: clean.replace(/^[-•*]\s+/, '').trim(),
+        });
+      }
+    });
+    if (items.length === 0) return null;
+
+    let orderArr: string[] = items.map((i) => i.id);
+    if (trailingList.length >= 2) {
+      const mapped = trailingList
+        .map((tok) => tok.toLowerCase())
+        .filter((tok) => items.some((i) => i.id === tok));
+      if (mapped.length > 0) orderArr = mapped;
+    } else if (Object.keys(trailingMap).length >= 2) {
+      const sorted = Object.entries(trailingMap)
+        .sort((a, b) => Number(a[0]) - Number(b[0]))
+        .map(([, v]) => v.trim().toLowerCase())
+        .filter((tok) => items.some((i) => i.id === tok));
+      if (sorted.length > 0) orderArr = sorted;
+    }
+
+    return {
+      itemCount: items.length,
+      keyedCount: orderArr.length,
+      payload: { items } satisfies OrderingPayload,
+      answerKey: orderArr,
+      gradingMode: 'auto',
+      summaryLabel: `${items.length} mục sắp xếp`,
+    };
+  }
+
+  if (activityType === 'inline_choice') {
+    const items: Array<{ id: string; template: string; options: [string, string] }> = [];
+    const ansObj: Record<string, string> = {};
+
+    bodyLines.forEach((line, idx) => {
+      let clean = stripMarkdownFormatting(line).trim();
+      const numM = clean.match(/^(?:[-•*]\s+)?(\d{1,2})[.):]\s+(.+)$/);
+      const numKey = numM ? numM[1] : String(idx + 1);
+      clean = (numM ? numM[2] : clean.replace(/^[-•*]\s+/, '')).trim();
+      if (!clean) return;
+
+      let explicitAns = trailingMap[numKey]?.trim();
+      const trailingPipeAnsM = clean.match(
+        /^(.+\}\}.*?)\s+\|\s+([^|]+)$|^([^{}]+?)\s+\|\s+([^|]+)$/
+      );
+      if (trailingPipeAnsM) {
+        clean = (trailingPipeAnsM[1] ?? trailingPipeAnsM[3] ?? '').trim();
+        const rhs = (trailingPipeAnsM[2] ?? trailingPipeAnsM[4] ?? '').trim();
+        if (rhs) explicitAns = rhs;
+      }
+
+      let template = clean;
+      let options: [string, string] | null = null;
+      const braceM = clean.match(/\{\{([^|{}]+)\|([^|{}]+)\}\}/);
+      if (braceM) {
+        options = [braceM[1].trim(), braceM[2].trim()];
+      } else {
+        const slashM = clean.match(/\b([a-zA-Z0-9'-]+(?:\s+[a-zA-Z0-9'-]+)?)\s*\/\s*([a-zA-Z0-9'-]+(?:\s+[a-zA-Z0-9'-]+)?)/);
+        if (slashM) {
+          options = [slashM[1].trim(), slashM[2].trim()];
+          template = clean.replace(slashM[0], `{{${options[0]}|${options[1]}}}`);
+        }
+      }
+      if (!options) return;
+
+      const id = String(items.length + 1);
+      items.push({ id, template, options });
+      if (explicitAns) {
+        const matched = options.find((o) => o.toLowerCase() === explicitAns!.toLowerCase());
+        ansObj[id] = matched ?? explicitAns;
+      }
+    });
+
+    if (items.length === 0) return null;
+    return {
+      itemCount: items.length,
+      keyedCount: Object.keys(ansObj).length,
+      payload: { items } satisfies InlineChoicePayload,
+      answerKey: ansObj,
+      gradingMode: 'auto',
+      summaryLabel: `${items.length} câu chọn từ trong câu`,
+    };
+  }
+
+  if (activityType === 'fill_word_bank') {
+    const header = instructionHint.trim() || 'Complete the sentences with the words.';
+    const parsedBook = parseReadingBulkInput(
+      `## Check\n${header}\n${raw}`,
+      { fallbackTitle: 'Check' }
+    );
+    const firstAct = parsedBook.sections[0]?.activities[0];
+    if (!firstAct || firstAct.activity_type !== 'fill_word_bank') {
+      // Fallback line-by-line sentence list
+      const ansObj: Record<string, string> = {};
+      const items = bodyLines
+        .map((line, idx) => {
+          const clean = stripMarkdownFormatting(line).trim();
+          const numM = clean.match(/^(\d{1,2})[.):]\s+(.+)$/);
+          const numKey = numM ? numM[1] : String(idx + 1);
+          const body = (numM ? numM[2] : clean).trim();
+          const [textPart, keyPart] = body.split('|').map((x) => x.trim());
+          const id = String(idx + 1);
+          const ans = keyPart || trailingMap[numKey];
+          if (ans) ansObj[id] = ans;
+          return textPart ? { id, text: textPart } : null;
+        })
+        .filter((x): x is { id: string; text: string } => Boolean(x));
+      if (items.length === 0) return null;
+      return {
+        itemCount: items.length,
+        keyedCount: Object.keys(ansObj).length,
+        payload: {
+          variant: 'sentence_list',
+          reusable: false,
+          word_bank: [],
+          items,
+        } satisfies FillWordBankPayload,
+        answerKey: ansObj,
+        gradingMode: 'auto',
+        summaryLabel: `${items.length} câu điền từ`,
+      };
+    }
+
+    const fb = firstAct.payload as FillWordBankPayload;
+    const ansObj: Record<string, string> =
+      firstAct.answer_key && !Array.isArray(firstAct.answer_key)
+        ? { ...(firstAct.answer_key as Record<string, string>) }
+        : {};
+    for (const [k, v] of Object.entries(trailingMap)) {
+      if (v) ansObj[k] = v;
+    }
+    const itemCount =
+      fb.variant === 'cloze_passage'
+        ? fb.blank_ids?.length ?? 0
+        : fb.items?.length ?? 0;
+
+    return {
+      itemCount,
+      keyedCount: Object.keys(ansObj).length,
+      payload: fb,
+      answerKey: ansObj,
+      gradingMode: 'auto',
+      summaryLabel:
+        fb.variant === 'cloze_passage'
+          ? `Đoạn văn ${itemCount} chỗ trống`
+          : `${itemCount} câu điền từ`,
+    };
+  }
+
+  return null;
+}
+
+/**
+ * Hợp nhất dữ liệu vừa nhập hàng loạt vào payload/answerKey hiện tại (`replace` hoặc `append`),
+ * giữ lại thông tin phụ trợ như `reading_box`, `audio_url`, `passage`.
+ */
+export function mergeBulkTypedActivityContent(params: {
+  activityType: ReadingActivityType;
+  currentPayload: ReadingActivityPayload;
+  currentAnswerKey: ReadingAnswerKey;
+  parsed: ParsedBulkTypedActivityResult;
+  mode: 'replace' | 'append';
+}): {
+  payload: ReadingActivityPayload;
+  answerKey: ReadingAnswerKey;
+} {
+  const { activityType, currentPayload, currentAnswerKey, parsed, mode } = params;
+  const audioFields = {
+    ...(currentPayload?.audio_url ? { audio_url: currentPayload.audio_url } : {}),
+    ...(currentPayload?.audio_label ? { audio_label: currentPayload.audio_label } : {}),
+  };
+
+  if (mode === 'replace') {
+    if (activityType === 'short_answer') {
+      const curSa = (currentPayload as ShortAnswerPayload) ?? {};
+      const nextSa = parsed.payload as ShortAnswerPayload;
+      return {
+        payload: {
+          ...curSa,
+          ...audioFields,
+          questions: nextSa.questions,
+        },
+        answerKey: null,
+      };
+    }
+    if (activityType === 'multi_select') {
+      const curMs = (currentPayload as MultiSelectPayload) ?? {};
+      const nextMs = parsed.payload as MultiSelectPayload;
+      return {
+        payload: {
+          ...nextMs,
+          ...audioFields,
+          ...(curMs.passage?.trim() ? { passage: curMs.passage } : {}),
+        },
+        answerKey: parsed.answerKey,
+      };
+    }
+    return {
+      payload: {
+        ...parsed.payload,
+        ...audioFields,
+      } as ReadingActivityPayload,
+      answerKey: parsed.answerKey,
+    };
+  }
+
+  // Append mode
+  if (activityType === 'multiple_choice') {
+    const curItems = ((currentPayload as MultipleChoicePayload)?.items ?? []).filter(
+      (x) => x.prompt.trim() || x.options.some((o) => o.text.trim())
+    );
+    const nextItems = (parsed.payload as MultipleChoicePayload).items ?? [];
+    const curKey =
+      currentAnswerKey && !Array.isArray(currentAnswerKey)
+        ? { ...(currentAnswerKey as Record<string, string>) }
+        : {};
+    const parsedKey = (parsed.answerKey as Record<string, string>) ?? {};
+    const appended = nextItems.map((it, idx) => {
+      const id = String(curItems.length + idx + 1);
+      if (parsedKey[it.id]) curKey[id] = parsedKey[it.id];
+      return { ...it, id };
+    });
+    return {
+      payload: { ...currentPayload, items: [...curItems, ...appended] },
+      answerKey: curKey,
+    };
+  }
+
+  if (activityType === 'short_answer') {
+    const curSa = (currentPayload as ShortAnswerPayload) ?? {};
+    const curQs = (curSa.questions ?? []).filter((q) => q.prompt.trim());
+    const nextQs = (parsed.payload as ShortAnswerPayload).questions ?? [];
+    const appended = nextQs.map((q, idx) => ({
+      ...q,
+      id: `q${curQs.length + idx + 1}`,
+    }));
+    return {
+      payload: { ...curSa, ...audioFields, questions: [...curQs, ...appended] },
+      answerKey: null,
+    };
+  }
+
+  if (activityType === 'true_false') {
+    const curItems = ((currentPayload as TrueFalsePayload)?.items ?? []).filter((x) =>
+      x.text.trim()
+    );
+    const nextItems = (parsed.payload as TrueFalsePayload).items ?? [];
+    const curKey =
+      currentAnswerKey && !Array.isArray(currentAnswerKey)
+        ? { ...(currentAnswerKey as Record<string, boolean>) }
+        : {};
+    const parsedKey = (parsed.answerKey as Record<string, boolean>) ?? {};
+    const appended = nextItems.map((it, idx) => {
+      const id = String(curItems.length + idx + 1);
+      if (parsedKey[it.id] !== undefined) curKey[id] = parsedKey[it.id];
+      return { ...it, id };
+    });
+    return {
+      payload: { ...audioFields, items: [...curItems, ...appended] },
+      answerKey: curKey,
+    };
+  }
+
+  if (activityType === 'multi_select') {
+    const curMs = (currentPayload as MultiSelectPayload) ?? {};
+    const curItems = (curMs.items ?? []).filter((x) => x.text.trim());
+    const nextItems = (parsed.payload as MultiSelectPayload).items ?? [];
+    const curArr = Array.isArray(currentAnswerKey)
+      ? currentAnswerKey.map((x) => String(x))
+      : [];
+    const nextArr = Array.isArray(parsed.answerKey)
+      ? parsed.answerKey.map((x) => String(x))
+      : [];
+    const appended = nextItems.map((it, idx) => {
+      const id = String(curItems.length + idx + 1);
+      if (nextArr.includes(it.id)) curArr.push(id);
+      return { ...it, id };
+    });
+    return {
+      payload: { ...curMs, ...audioFields, items: [...curItems, ...appended] },
+      answerKey: Array.from(new Set(curArr)),
+    };
+  }
+
+  if (activityType === 'ordering') {
+    const curItems = ((currentPayload as OrderingPayload)?.items ?? []).filter((x) =>
+      x.text.trim()
+    );
+    const nextItems = (parsed.payload as OrderingPayload).items ?? [];
+    const curOrder = Array.isArray(currentAnswerKey)
+      ? currentAnswerKey.map((x) => String(x))
+      : curItems.map((i) => i.id);
+    const appended = nextItems.map((it, idx) => {
+      const nextIndex = curItems.length + idx;
+      const nextId =
+        nextIndex < 26 ? String.fromCharCode(97 + nextIndex) : String(nextIndex + 1);
+      curOrder.push(nextId);
+      return { ...it, id: nextId, label: nextId };
+    });
+    return {
+      payload: { ...currentPayload, items: [...curItems, ...appended] },
+      answerKey: curOrder,
+    };
+  }
+
+  if (activityType === 'inline_choice') {
+    const curItems = ((currentPayload as InlineChoicePayload)?.items ?? []).filter(
+      (x) => x.template.trim()
+    );
+    const nextItems = (parsed.payload as InlineChoicePayload).items ?? [];
+    const curKey =
+      currentAnswerKey && !Array.isArray(currentAnswerKey)
+        ? { ...(currentAnswerKey as Record<string, string>) }
+        : {};
+    const parsedKey = (parsed.answerKey as Record<string, string>) ?? {};
+    const appended = nextItems.map((it, idx) => {
+      const id = String(curItems.length + idx + 1);
+      if (parsedKey[it.id]) curKey[id] = parsedKey[it.id];
+      return { ...it, id };
+    });
+    return {
+      payload: { ...audioFields, items: [...curItems, ...appended] },
+      answerKey: curKey,
+    };
+  }
+
+  if (activityType === 'fill_word_bank') {
+    const curFb = (currentPayload as FillWordBankPayload) ?? {
+      variant: 'sentence_list',
+      reusable: false,
+      word_bank: [],
+      items: [],
+    };
+    const nextFb = parsed.payload as FillWordBankPayload;
+    if (curFb.variant !== 'cloze_passage' && nextFb.variant !== 'cloze_passage') {
+      const curItems = (curFb.items ?? []).filter((x) => x.text.trim());
+      const nextItems = nextFb.items ?? [];
+      const curKey =
+        currentAnswerKey && !Array.isArray(currentAnswerKey)
+          ? { ...(currentAnswerKey as Record<string, string>) }
+          : {};
+      const parsedKey = (parsed.answerKey as Record<string, string>) ?? {};
+      const appended = nextItems.map((it, idx) => {
+        const id = String(curItems.length + idx + 1);
+        if (parsedKey[it.id]) curKey[id] = parsedKey[it.id];
+        return { ...it, id };
+      });
+      const mergedBank = Array.from(
+        new Set([...(curFb.word_bank ?? []), ...(nextFb.word_bank ?? [])])
+      );
+      return {
+        payload: {
+          ...curFb,
+          ...audioFields,
+          word_bank: mergedBank,
+          items: [...curItems, ...appended],
+        },
+        answerKey: curKey,
+      };
+    }
+  }
+
+  // Fallback for replace-only variants (matching/cloze_passage)
+  return {
+    payload: { ...parsed.payload, ...audioFields } as ReadingActivityPayload,
+    answerKey: parsed.answerKey,
+  };
+}
+
 export const SAMPLE_READING_MARKDOWN = `# Ellis Island
 
 ## Think Ahead

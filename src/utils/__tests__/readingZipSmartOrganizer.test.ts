@@ -17,7 +17,9 @@ import {
 import {
   convertReadingActivityType,
   extractMultipleChoiceQuestions,
+  mergeBulkTypedActivityContent,
   parseBulkShortAnswerQuestions,
+  parseBulkTypedActivityContent,
   parseReadingBulkInput,
 } from '../readingBulkParser';
 import { parseMinerUMarkdownToChapters } from '../readingMinerUImporter';
@@ -593,5 +595,77 @@ assert.equal(
   parsedShortList[2].prompt,
   'Would you like to live in Sherwood Forest? Why or why not?'
 );
+
+// 14. Unified bulk Markdown/Text parser across True/False, Multi-Select, Matching, Ordering, Inline Choice & Fill Word Bank
+const tfBulk = parseBulkTypedActivityContent(
+  'true_false',
+  `1. Robin lived in Sherwood Forest. (T)
+2. King John helped the poor. [F]
+3. Richard was the rightful king.
+Answers:
+3 True`
+);
+assert.ok(tfBulk);
+assert.equal(tfBulk.itemCount, 3);
+assert.deepEqual(tfBulk.answerKey, { '1': true, '2': false, '3': true });
+
+const tfAppended = mergeBulkTypedActivityContent({
+  activityType: 'true_false',
+  currentPayload: tfBulk.payload,
+  currentAnswerKey: tfBulk.answerKey,
+  parsed: parseBulkTypedActivityContent('true_false', '1. Little John fought Robin. (T)')!,
+  mode: 'append',
+});
+assert.deepEqual(tfAppended.answerKey, { '1': true, '2': false, '3': true, '4': true });
+
+const msBulk = parseBulkTypedActivityContent(
+  'multi_select',
+  `1. Robin shared gold with villagers. [x]
+2. The Sheriff lived peacefully with outlaws.
+3. Little John carried a wooden staff. [✓]`
+);
+assert.ok(msBulk);
+assert.deepEqual(msBulk.answerKey, ['1', '3']);
+
+const matchBulk = parseBulkTypedActivityContent(
+  'matching',
+  `1. outlaw | criminal
+2. earl | nobleman
+3. cave | a hole in a hill`
+);
+assert.ok(matchBulk);
+assert.equal(matchBulk.itemCount, 3);
+assert.deepEqual(matchBulk.answerKey, { '1': 'a', '2': 'b', '3': 'c' });
+
+const orderBulk = parseBulkTypedActivityContent(
+  'ordering',
+  `a. Robin meets Little John.
+b. King Richard leaves England.
+c. Robin hides in Sherwood.
+Order: b, c, a`
+);
+assert.ok(orderBulk);
+assert.deepEqual(orderBulk.answerKey, ['b', 'c', 'a']);
+
+const inlineBulk = parseBulkTypedActivityContent(
+  'inline_choice',
+  `1. Robin lived in Sherwood / Nottingham Forest. | Sherwood
+2. The Sheriff {{hated|loved}} Robin Hood. | hated`
+);
+assert.ok(inlineBulk);
+assert.deepEqual(inlineBulk.answerKey, { '1': 'Sherwood', '2': 'hated' });
+
+const fillBulk = parseBulkTypedActivityContent(
+  'fill_word_bank',
+  `archer, taxes
+1. Robin Hood was a skilled _________.
+2. King Henry invented new _________.
+Answers:
+1. archer
+2. taxes`
+);
+assert.ok(fillBulk);
+assert.equal(fillBulk.itemCount, 2);
+assert.deepEqual(fillBulk.answerKey, { '1': 'archer', '2': 'taxes' });
 
 console.log('✓ readingZipSmartOrganizer.test.ts: All smart ZIP intent, author/publisher suppression, AI structure & cover detection tests passed!');
