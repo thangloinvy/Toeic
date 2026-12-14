@@ -34,33 +34,33 @@ export function ExamSubmitDialog({
       aria-describedby={descriptionId}
       onCancel={(event) => { event.preventDefault(); onClose(); }}
       onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}
-      className="m-auto w-[calc(100%-2rem)] max-w-md max-h-[90dvh] overflow-y-auto overscroll-contain rounded-2xl bg-white p-0 text-slate-900 shadow-xl backdrop:bg-slate-900/50"
+      className="atelier-dialog m-auto w-[calc(100%-2rem)] max-w-md max-h-[90dvh] overflow-y-auto overscroll-contain p-0"
     >
       <div className="p-5 sm:p-6">
         <div className="flex items-center justify-between gap-2">
-          <h2 id={titleId} className="text-lg font-bold">Xác nhận nộp bài?</h2>
+          <h2 id={titleId} className="atelier-heading">Xác nhận nộp bài?</h2>
           <button type="button" aria-label="Đóng" onClick={onClose}
-            className="grid min-h-[44px] min-w-[44px] place-items-center rounded-xl text-slate-600 hover:bg-slate-100">
+            data-variant="ghost" className="atelier-button grid min-w-[44px] place-items-center">
             <X aria-hidden="true" className="h-5 w-5" />
           </button>
         </div>
-        <p id={descriptionId} className="mt-2 text-sm leading-relaxed text-slate-700">
+        <div id={descriptionId} className="mt-2 space-y-2 text-sm leading-relaxed text-[var(--atelier-muted)]">
           {remaining > 0 ? (
             <>
-              <strong className="block text-base text-amber-800">Còn {remaining} câu chưa làm.</strong>
+              <strong className="atelier-dialog-question block">Còn {remaining} câu chưa làm.</strong>
               Em đã làm {answered}/{total} câu. Em có thể quay lại kiểm tra hoặc nộp bài ngay.
             </>
           ) : (
             <>Em đã hoàn thành đủ {total} câu. Bấm xác nhận để gửi kết quả về giáo viên.</>
           )}
-        </p>
-        <div className="mt-6 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-end">
+        </div>
+        <div className="mt-5 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-end">
           <button ref={safeAction} type="button" onClick={remaining > 0 ? onReview : onClose}
-            className="min-h-[44px] rounded-xl border border-blue-700 bg-blue-50 px-3 py-2 text-sm font-bold text-blue-900 hover:bg-blue-100">
+            className="atelier-button px-3 py-2 text-sm">
             {remaining > 0 ? 'Quay lại câu chưa làm' : 'Quay lại kiểm tra'}
           </button>
           <button type="button" onClick={onSubmit}
-            className="min-h-[44px] rounded-xl bg-emerald-700 px-4 py-2 text-sm font-bold text-white hover:bg-emerald-800">
+            data-variant="success" className="atelier-button px-4 py-2 text-sm">
             Nộp bài ngay
           </button>
         </div>

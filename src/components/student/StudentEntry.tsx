@@ -1,3 +1,4 @@
+import { ScoreSignal } from '../ui/ScoreSignal';
 import { useState } from 'react';
 import { ArrowRight, GraduationCap, KeyRound } from 'lucide-react';
 import { isLiveSupabaseMode, clearForceDemoMode, isForceDemoEnabled, isSupabaseConfigured } from '../../services/supabaseClient';
@@ -31,19 +32,19 @@ interface SignInProps {
 export function StudentSignIn({ onGoToTeacherPortal, handleLoginSubmit, pinInput, setPinInput,
   savedSession, loginError, restoreError, loading, handleLogout, loginWithPin }: SignInProps) {
     return (
-      <div className="min-h-screen bg-[var(--ux-page)] flex flex-col justify-between p-4 sm:p-6">
-        <div className="max-w-md w-full mx-auto mt-10 sm:mt-16 space-y-5">
-          <div className="flex items-center justify-between">
+      <div className="atelier-entry flex flex-col justify-between pb-5">
+        <div className="atelier-entry-grid w-full">
+          <div className="atelier-entry-brand">
             <div className="flex items-center gap-2.5">
-              <div className="w-10 h-10 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shadow-xs">
+              <div className="atelier-monogram">
                 <GraduationCap className="w-5 h-5" />
               </div>
               <div>
-                <div className="text-base font-extrabold text-slate-900">
+                <div className="text-base font-bold text-[var(--atelier-ink)]">
                   Cổng Tự Học Học Sinh
                 </div>
-                <div className="text-xs text-slate-500">
-                  Làm bài tập • Flashcard SRS • Trò chơi Từ vựng
+                <div className="atelier-kicker">
+                  TOEIC Coach
                 </div>
               </div>
             </div>
@@ -51,7 +52,7 @@ export function StudentSignIn({ onGoToTeacherPortal, handleLoginSubmit, pinInput
             <button
               type="button"
               onClick={onGoToTeacherPortal}
-              className="text-xs font-semibold text-slate-500 hover:text-slate-900"
+              className="atelier-link inline-flex items-center text-xs font-semibold"
             >
               Cổng Giáo viên →
             </button>
@@ -59,7 +60,7 @@ export function StudentSignIn({ onGoToTeacherPortal, handleLoginSubmit, pinInput
 
           <form
             onSubmit={handleLoginSubmit}
-            className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs space-y-4"
+            className="atelier-panel p-4 sm:p-6 lg:p-7 space-y-4 min-w-0"
           >
             {savedSession?.pin && restoreError ? (
               <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 space-y-3">
@@ -87,16 +88,17 @@ export function StudentSignIn({ onGoToTeacherPortal, handleLoginSubmit, pinInput
             ) : (
               <>
                 <div>
-                  <h1 className="text-lg font-bold text-slate-900">
+                  <p className="atelier-kicker mb-2">Cổng Học sinh</p>
+                  <h1 className="atelier-display">
                     Đăng nhập bằng Mã PIN
                   </h1>
-                  <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+                  <p className="text-sm text-[var(--atelier-muted)] mt-2 leading-relaxed">
                     Nhập mã PIN do giáo viên cấp. Đăng xuất sau khi học nếu em dùng máy chung.
                   </p>
                 </div>
 
                 {loginError ? (
-                  <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-800 space-y-1.5">
+                  <div role="alert" className="atelier-dialog-question !border-[var(--atelier-danger)] !bg-[var(--atelier-danger-soft)] !text-[var(--atelier-danger)] text-sm">
                     <div>{loginError}</div>
                   </div>
                 ) : null}
@@ -121,9 +123,10 @@ export function StudentSignIn({ onGoToTeacherPortal, handleLoginSubmit, pinInput
                       value={pinInput}
                       onChange={(e) => setPinInput(e.target.value)}
                       placeholder="••••"
+                      aria-invalid={Boolean(loginError)}
                       autoFocus
                       required
-                      className="w-full pl-10 pr-4 py-3 text-lg tracking-[0.35em] font-extrabold border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      className="atelier-field w-full pl-10 pr-4 py-2 text-lg tabular-nums tracking-[0.28em]"
                     />
                   </div>
 
@@ -166,7 +169,9 @@ export function StudentSignIn({ onGoToTeacherPortal, handleLoginSubmit, pinInput
                 <button
                   type="submit"
                   disabled={loading || !pinInput.trim()}
-                  className="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-sm font-bold text-white inline-flex items-center justify-center gap-1.5 transition-colors"
+                  aria-busy={loading}
+                  data-variant="primary"
+                  className="atelier-button w-full py-2 text-sm inline-flex items-center justify-center gap-2"
                 >
                   <span>{loading ? 'Đang đăng nhập...' : 'Vào Cổng Học sinh'}</span>
                   <ArrowRight className="w-4 h-4" />
@@ -174,9 +179,17 @@ export function StudentSignIn({ onGoToTeacherPortal, handleLoginSubmit, pinInput
               </>
             )}
           </form>
+          <aside className="atelier-masthead hidden md:flex flex-col justify-center gap-4 sm:p-6 lg:p-8">
+            <div>
+              <span className="atelier-entry-index">TOEIC Signal</span>
+              <h2 className="atelier-display mt-2">Từng bài, từng bước.</h2>
+              <p className="mt-3 max-w-xs text-sm leading-relaxed">Khi vào lớp, mục Hôm nay sẽ chỉ cho em việc nên làm trước.</p>
+            </div>
+            <div className="atelier-signal--entry"><ScoreSignal /></div>
+          </aside>
         </div>
 
-        <div className="text-center text-xs text-slate-400 py-4">
+        <div className="text-center text-xs text-[var(--atelier-muted)] pt-5">
           TOEIC 1-1 CBT Coach • Không gian tự học cá nhân hóa
         </div>
       </div>

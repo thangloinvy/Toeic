@@ -98,18 +98,15 @@ export const TeacherPendingGradingBell: React.FC<TeacherPendingGradingBellProps>
         data-testid="topbar-pending-bell"
         aria-label={`Chuông hộp thư: ${effectiveBadgeCount} mục chưa chấm hoặc cần xem`}
         aria-expanded={open}
-        className={`inline-flex min-h-11 min-w-11 items-center justify-center gap-0.5 md:gap-1.5 h-8 px-1 md:min-h-0 md:min-w-0 md:px-3 rounded-full border text-xs font-extrabold whitespace-nowrap transition-all ${
-          effectiveBadgeCount > 0
-            ? 'bg-rose-500 hover:bg-rose-600 text-white border-rose-500 shadow-xs'
-            : 'bg-[var(--ux-page)] hover:bg-[var(--ux-hover)] text-[var(--ux-muted)] border-[var(--ux-border)]'
-        }`}
+        data-variant={effectiveBadgeCount > 0 ? 'primary' : undefined}
+        className="atelier-button inline-flex min-w-11 items-center justify-center gap-0.5 md:gap-1.5 px-1 md:min-w-0 md:px-3 text-xs whitespace-nowrap"
         title={
           effectiveBadgeCount > 0
             ? `${effectiveBadgeCount} mục chưa chấm / câu hỏi phản hồi từ học sinh`
             : 'Tuyệt vời! Hiện không còn mục nào chưa chấm'
         }
       >
-        <Bell className={`w-3.5 h-3.5 shrink-0 ${effectiveBadgeCount > 0 ? 'animate-pulse' : ''}`} />
+        <Bell aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
         <span className="tabular-nums">
           <span className="md:hidden">{effectiveBadgeCount > 99 ? '99+' : effectiveBadgeCount}</span>
           <span className="hidden md:inline">
@@ -121,10 +118,10 @@ export const TeacherPendingGradingBell: React.FC<TeacherPendingGradingBellProps>
       {open ? (
         <div
           data-testid="topbar-pending-bell-popover"
-          className="fixed inset-x-2 top-14 max-[359px]:top-24 md:inset-x-auto md:top-auto md:absolute md:right-0 md:mt-2 md:w-[440px] max-h-[75vh] sm:max-h-[78vh] flex flex-col rounded-2xl bg-white border border-[var(--ux-line-2,#E2E8F0)] shadow-2xl overflow-hidden z-50"
+          className="atelier-popover atelier-in fixed inset-x-2 top-14 max-[359px]:top-24 md:inset-x-auto md:top-auto md:absolute md:right-0 md:mt-2 md:w-[440px] max-h-[75vh] sm:max-h-[78vh] flex flex-col overflow-hidden z-50"
         >
           {/* Header */}
-          <div className="px-4 py-3 bg-[#FFFDF9] border-b border-slate-200 flex items-center justify-between gap-2">
+          <div className="atelier-shellbar px-4 py-3 flex items-center justify-between gap-2">
             <div className="min-w-0">
               <div className="text-xs sm:text-sm font-extrabold text-slate-900 flex items-center gap-1.5">
                 <Bell className="w-4 h-4 text-rose-600 shrink-0" />

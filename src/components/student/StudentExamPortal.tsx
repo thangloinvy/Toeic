@@ -1426,11 +1426,11 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
   // --------------------------------------------------------------------------
   if (phase === 'pin') {
     return (
-      <div className="student-portal-root min-h-screen bg-slate-50 flex flex-col justify-between p-4 sm:p-6">
+      <div className="atelier-entry atelier-exam student-portal-root flex flex-col justify-between p-4 sm:p-6">
         <div className="max-w-lg w-full mx-auto mt-8 sm:mt-14 space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
-              <div className="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center font-bold text-base">
+              <div className="atelier-monogram">
                 T1
               </div>
               <div>
@@ -1469,7 +1469,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
             </div>
           </div>
 
-          <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs space-y-5">
+          <div className="atelier-panel p-4 sm:p-6 space-y-5">
             {!activeCode ? (
               <div className="space-y-4">
                 <div>
@@ -1660,7 +1660,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                       placeholder="••••"
                       autoFocus
                       required
-                      className="w-full pl-10 pr-4 py-2.5 text-base tracking-[0.3em] font-bold border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      className="atelier-field w-full pl-10 pr-4 py-2 text-base tabular-nums tracking-[0.28em]"
                     />
                   </div>
                   {!dataService.isLiveSupabase() ? (
@@ -1682,7 +1682,9 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                 <button
                   type="submit"
                   disabled={starting || !pin.trim()}
-                  className="w-full py-3 text-sm font-semibold text-white bg-blue-600 rounded-xl hover:bg-blue-700 disabled:opacity-50 transition-colors"
+                  aria-busy={starting}
+                  data-variant="primary"
+                  className="atelier-button w-full py-2 text-sm"
                 >
                   {starting ? 'Đang mở đề thi...' : 'Xác nhận Mã PIN →'}
                 </button>
@@ -1718,7 +1720,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
       : limitSecondsTotal;
 
     return (
-      <div className="min-h-screen bg-slate-50 flex flex-col justify-between p-4 sm:p-6">
+      <div className="atelier-entry atelier-exam flex flex-col justify-between p-4 sm:p-6">
         <div className="max-w-xl w-full mx-auto mt-6 sm:mt-12 space-y-5">
           <div className="flex items-center justify-between gap-2">
             {onGoToStudentHub ? (
@@ -1752,7 +1754,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
             </span>
           </div>
 
-          <div className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-7 shadow-xs space-y-6">
+          <div className="atelier-panel p-4 sm:p-7 space-y-6">
             <div className="space-y-2 text-center pb-4 border-b border-slate-100">
               <div className="inline-flex items-center gap-2">
                 <span className="px-3 py-0.5 text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-full">
@@ -1922,7 +1924,8 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
               <button
                 type="button"
                 onClick={() => void handleBeginTakingExam(false)}
-                className="w-full py-3.5 px-5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm sm:text-base font-extrabold inline-flex items-center justify-center gap-2 shadow-xs transition-colors"
+                data-variant="primary"
+                className="atelier-button w-full py-3 px-5 text-sm sm:text-base inline-flex items-center justify-center gap-2"
               >
                 <PlayCircle className="w-5 h-5" />
                 <span>Bắt đầu làm bài</span>
@@ -2535,13 +2538,13 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
   const renderExamNavigation = () => (
     <nav
       aria-label="Điều hướng bài thi"
-      className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-2 border-t border-slate-200 bg-white px-3 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] shadow-[0_-4px_16px_rgba(15,23,42,0.06)] sm:static sm:border-0 sm:bg-transparent sm:px-0 sm:pt-1 sm:pb-0 sm:shadow-none"
+      className="atelier-exam-nav fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-2 border-t px-3 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] sm:static sm:border-0 sm:px-0 sm:pt-1 sm:pb-0"
     >
       <button
         type="button"
         disabled={!prevUnit || isClockPaused}
         onClick={() => { if (prevUnit) changeUnit(prevUnit.indices[0]); }}
-        className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+        className="atelier-button inline-flex shrink-0 items-center justify-center gap-1 px-3 py-2 text-sm"
       >
         <ChevronLeft className="h-4 w-4" aria-hidden="true" />
         {isAudioGroup ? 'Đoạn trước' : 'Câu trước'}
@@ -2551,7 +2554,8 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
           type="button"
           disabled={isClockPaused}
           onClick={() => changeUnit(nextUnit.indices[0])}
-          className="inline-flex min-h-[44px] min-w-0 flex-1 items-center justify-center gap-1 rounded-xl bg-slate-900 px-3 py-2 text-sm font-semibold text-white hover:bg-slate-800 sm:flex-none"
+          data-variant="primary"
+          className="atelier-button inline-flex min-w-0 flex-1 items-center justify-center gap-1 px-3 py-2 text-sm sm:flex-none"
         >
           <span>
             {nextUnit.kind === 'group' ? (
@@ -2566,7 +2570,8 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
           type="button"
           disabled={isClockPaused}
           onClick={() => setConfirmSubmitOpen(true)}
-          className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800 sm:flex-none"
+          data-variant="success"
+          className="atelier-button inline-flex flex-1 items-center justify-center gap-1.5 px-4 py-2 text-sm sm:flex-none"
         >
           <Send className="h-4 w-4" aria-hidden="true" />
           Nộp bài
@@ -2587,18 +2592,18 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
         : `câu ${activeUnit.startNumber} đến câu ${activeUnit.endNumber}`;
 
     return (
-      <div className="bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-xl px-4 py-3 shadow-xs">
+      <div className="atelier-priority px-4 py-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-xs font-bold uppercase tracking-wider bg-white/20 px-2.5 py-0.5 rounded-full">
+          <span className="atelier-badge uppercase tracking-wide">
             PART {activeUnit.part} · {rangeLabel}
           </span>
-          <span className="text-[11px] font-medium text-blue-100">
+          <span className="text-[11px] font-medium text-[var(--atelier-muted)]">
             {isReadingGroup
               ? `Hiển thị cùng lúc ${groupQuestions.length} câu theo đoạn văn`
               : `Hiển thị cùng lúc ${groupQuestions.length} câu trong đoạn nghe`}
           </span>
         </div>
-        <p className="text-xs sm:text-sm text-blue-50 mt-1.5 font-medium">
+        <p className="text-xs sm:text-sm mt-1.5 font-medium">
           {isReadingGroup
             ? `Đọc văn bản bên trái và trả lời ${groupQuestions.length} câu hỏi từ ${qRangePhrase}.`
             : activeUnit.part === 3
@@ -2792,7 +2797,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
               </span>
             )}
             {q.source_label ? (
-              <span className="text-[11px] text-slate-400">{q.source_label}</span>
+              <span className="text-[11px] text-[var(--atelier-muted)]">{q.source_label}</span>
             ) : null}
             {picked ? (
               <span className="px-2 py-0.5 text-[10px] font-bold bg-emerald-100 text-emerald-800 rounded-full">
@@ -3112,7 +3117,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                     }}
                     className={`w-full text-left min-h-[48px] px-4 ${
                       options?.groupTotal ? 'py-3' : 'py-3.5'
-                    } rounded-xl border-2 text-base transition-all flex items-center justify-between gap-2.5 ${
+                    } rounded-xl border-2 text-base flex items-center justify-between gap-2.5 ${
                       active
                         ? 'bg-blue-50 border-blue-500 text-blue-950 font-medium'
                         : 'bg-white border-slate-200 text-slate-900 hover:border-blue-300 hover:bg-slate-50'
@@ -3143,13 +3148,13 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col">
+    <div className="atelier-exam min-h-screen flex flex-col">
       {/* Sticky CBT Header */}
-      <header ref={examHeader} className="sticky top-0 z-30 border-b border-slate-200 bg-white px-3 py-1.5 sm:px-6 sm:py-3">
+      <header ref={examHeader} className="atelier-shellbar sticky top-0 z-30 px-3 py-1.5 sm:px-6 sm:py-3">
         <div className="mx-auto flex max-w-[1360px] flex-wrap items-center justify-between gap-x-1 sm:gap-3">
           <div className="contents sm:block sm:min-w-0">
             <div className="flex w-full min-w-0 items-center gap-2">
-              <span className="text-xs font-bold px-2 py-0.5 bg-blue-600 text-white rounded">
+              <span className="atelier-badge">
                 CBT
               </span>
               <h1 className="text-sm font-bold text-slate-900 truncate">
@@ -3162,7 +3167,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                 v{__APP_VERSION__}
               </span>
               <button type="button" aria-expanded={toolsOpen} aria-controls="exam-tools"
-                className="ml-auto inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-lg px-1 text-xs font-semibold text-blue-800 sm:hidden"
+                className="atelier-button ml-auto inline-flex shrink-0 items-center gap-1 px-2 text-xs sm:hidden"
                 onClick={() => setToolsOpen((open) => !open)}>
                 Tùy chọn
                 {toolsOpen ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
@@ -3202,15 +3207,10 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
 
             </div>
             <div
-              className={`inline-flex items-center gap-1 rounded-xl border px-2 py-2 text-xs font-bold tabular-nums sm:min-h-[42px] sm:gap-1.5 sm:px-3.5 sm:text-sm ${
-                isOverTime
-                  ? 'bg-rose-50 border-rose-300 text-rose-800'
-                  : remainingSec <= 120
-                    ? 'bg-amber-50 border-amber-300 text-amber-800'
-                    : 'bg-slate-50 border-slate-200 text-slate-800'
-              }`}
+              data-tone={isOverTime ? 'danger' : remainingSec <= 120 ? 'caution' : 'neutral'}
+              className="atelier-badge gap-1 rounded-lg px-2 py-2 text-xs tabular-nums sm:min-h-[42px] sm:gap-1.5 sm:px-3.5 sm:text-sm"
             >
-              <Clock className="w-4 h-4 text-blue-600" />
+              <Clock aria-hidden="true" className="w-4 h-4" />
               <span>
                 <span className="sr-only sm:not-sr-only">{isOverTime ? 'Quá giờ ' : 'Còn lại '}</span>
                 {isOverTime ? `+${formatClock(elapsedTotal - limitSec)}` : formatClock(remainingSec)}
@@ -3221,7 +3221,9 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
               type="button"
               disabled={isClockPaused}
               onClick={() => setConfirmSubmitOpen(true)}
-              className="min-h-[44px] inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 text-sm sm:text-base font-bold text-white bg-emerald-700 rounded-xl hover:bg-emerald-800 disabled:opacity-50"
+              aria-busy={submitting}
+              data-variant="success"
+              className="atelier-button inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 text-sm sm:text-base"
             >
               <Send className="w-3.5 h-3.5" />
               <span>{submitting ? 'Đang nộp...' : 'Nộp bài'}</span>
@@ -3230,14 +3232,10 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
         </div>
 
         {/* Progress Bar */}
-        <div className="max-w-[1360px] mx-auto mt-1 sm:mt-2.5 h-1.5 bg-slate-100 rounded-full overflow-hidden">
+        <div aria-hidden="true" className="atelier-progress-track max-w-[1360px] mx-auto mt-1 sm:mt-2.5 h-1">
           <div
-            className="h-full bg-blue-600 transition-all"
-            style={{
-              width: `${Math.round(
-                (answeredCount / Math.max(1, examPayload.questions.length)) * 100
-              )}%`,
-            }}
+            className="atelier-progress-fill h-full"
+            style={{ transform: `scaleX(${answeredCount / Math.max(1, examPayload.questions.length)})` }}
           />
         </div>
       </header>
@@ -3481,7 +3479,8 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
               <button
                 type="button"
                 onClick={() => setConfirmSubmitOpen(true)}
-                className="inline-flex items-center gap-1.5 px-6 py-2.5 text-sm font-semibold text-white bg-emerald-600 rounded-xl hover:bg-emerald-700"
+                data-variant="success"
+                className="atelier-button inline-flex items-center gap-1.5 px-4 py-2 text-sm"
               >
                 <Send className="w-4 h-4" />
                 <span>Nộp bài ngay</span>

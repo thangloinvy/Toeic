@@ -868,7 +868,7 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-[var(--ux-page)] text-[var(--ux-ink)] flex">
+    <div className="atelier-shell min-h-screen bg-[var(--ux-page)] text-[var(--ux-ink)] flex">
       {/* Hidden Demo JSON Import Input */}
       {!dataService.isLiveSupabase() ? (
         <input

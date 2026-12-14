@@ -1,3 +1,4 @@
+import { ScoreSignal } from '../ui/ScoreSignal';
 import React, { useState } from 'react';
 import { ArrowRight, Database, GraduationCap, Lock, Mail, Sparkles, UserCheck } from 'lucide-react';
 import { DEMO_TEACHER_ACCOUNT } from '../../data/demoSeed';
@@ -62,16 +63,16 @@ export const TeacherLogin: React.FC<TeacherLoginProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col justify-between p-4 sm:p-6">
-      <div className="max-w-md w-full mx-auto mt-10 sm:mt-16 space-y-5">
-        <div className="flex items-center justify-between">
+    <div className="atelier-entry flex flex-col justify-between pb-4">
+      <div className="atelier-entry-grid w-full">
+        <div className="atelier-entry-brand">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center font-bold text-sm">
+            <div className="atelier-monogram">
               T1
             </div>
             <div>
-              <div className="text-base font-bold text-slate-900">TOEIC 1-1 CBT Coach</div>
-              <div className="text-xs text-slate-500">Cổng Giáo viên & Quản lý Luyện thi</div>
+              <div className="text-base font-bold text-[var(--atelier-ink)]">TOEIC Coach</div>
+              <div className="atelier-kicker">Không gian học và dạy</div>
             </div>
           </div>
 
@@ -89,12 +90,13 @@ export const TeacherLogin: React.FC<TeacherLoginProps> = ({
           </button>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs space-y-5">
+        <div className="atelier-panel p-4 sm:p-6 lg:p-7 space-y-5 min-w-0">
           <div>
-            <h1 className="text-lg font-bold text-slate-900">
+            <p className="atelier-kicker mb-2">Cổng Giáo viên</p>
+            <h1 className="atelier-display">
               {mode === 'login' ? 'Đăng nhập Giáo viên' : 'Tạo tài khoản Giáo viên'}
             </h1>
-            <p className="text-xs text-slate-500 mt-1">
+            <p className="mt-2 text-sm text-[var(--atelier-muted)]">
               {isLive
                 ? 'Xác thực qua Supabase Auth để truy cập dữ liệu lớp 1-1 của bạn.'
                 : 'Dùng tài khoản Demo có sẵn bên dưới để kiểm thử ngay Dashboard, Báo cáo & Link học sinh.'}
@@ -102,7 +104,7 @@ export const TeacherLogin: React.FC<TeacherLoginProps> = ({
           </div>
 
           {error ? (
-            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-800">
+            <div role="alert" className="atelier-dialog-question !border-[var(--atelier-danger)] !bg-[var(--atelier-danger-soft)] !text-[var(--atelier-danger)] text-sm font-medium">
               {error}
             </div>
           ) : null}
@@ -125,7 +127,7 @@ export const TeacherLogin: React.FC<TeacherLoginProps> = ({
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
                   placeholder="Cô Lan Anh"
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="atelier-field w-full px-3 py-2 text-base"
                 />
               </div>
             ) : null}
@@ -148,7 +150,7 @@ export const TeacherLogin: React.FC<TeacherLoginProps> = ({
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="w-full pl-9 pr-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="atelier-field w-full pl-9 pr-3 py-2 text-base"
                 />
               </div>
             </div>
@@ -170,7 +172,7 @@ export const TeacherLogin: React.FC<TeacherLoginProps> = ({
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full pl-9 pr-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="atelier-field w-full pl-9 pr-3 py-2 text-base"
                 />
               </div>
             </div>
@@ -178,7 +180,9 @@ export const TeacherLogin: React.FC<TeacherLoginProps> = ({
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-2.5 text-sm font-semibold text-white bg-blue-600 rounded-xl hover:bg-blue-700 disabled:opacity-50 inline-flex items-center justify-center gap-1.5"
+              aria-busy={loading}
+              data-variant="primary"
+              className="atelier-button w-full py-2.5 text-sm inline-flex items-center justify-center gap-1.5"
             >
               <UserCheck className="w-4 h-4" />
               <span>
@@ -192,13 +196,13 @@ export const TeacherLogin: React.FC<TeacherLoginProps> = ({
           </form>
 
           {!isLive ? (
-            <div className="p-3.5 rounded-xl bg-blue-50/70 border border-blue-200 space-y-2">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-semibold text-blue-900 inline-flex items-center gap-1">
+            <div className="p-3 rounded-xl bg-[var(--atelier-action-soft)] space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-x-2 text-xs">
+                <span className="font-semibold text-[var(--atelier-action)] inline-flex items-center gap-1">
                   <Sparkles className="w-3.5 h-3.5 text-blue-600" />
                   Tài khoản Demo Giáo viên
                 </span>
-                <span className="text-[11px] font-mono text-blue-700">
+                <span className="text-[11px] font-mono text-[var(--atelier-action)] break-all">
                   {DEMO_TEACHER_ACCOUNT.email}
                 </span>
               </div>
@@ -206,7 +210,7 @@ export const TeacherLogin: React.FC<TeacherLoginProps> = ({
                 type="button"
                 onClick={handleQuickDemoLogin}
                 disabled={loading}
-                className="w-full py-2 text-xs font-semibold text-blue-700 bg-white border border-blue-300 rounded-lg hover:bg-blue-100 transition-colors"
+                className="atelier-button w-full py-2 text-sm"
               >
                 Vào ngay Cổng Giáo viên (Demo)
               </button>
@@ -216,7 +220,7 @@ export const TeacherLogin: React.FC<TeacherLoginProps> = ({
               <button
                 type="button"
                 onClick={() => setMode((m) => (m === 'login' ? 'signup' : 'login'))}
-                className="text-xs font-medium text-blue-600 hover:underline"
+                className="atelier-link inline-flex items-center text-sm font-medium"
               >
                 {mode === 'login' ? 'Chưa có tài khoản? Đăng ký mới' : 'Đã có tài khoản? Đăng nhập'}
               </button>
@@ -224,48 +228,29 @@ export const TeacherLogin: React.FC<TeacherLoginProps> = ({
           )}
         </div>
 
-        {/* Prominent Student Hub Entry Card */}
-        <div className="bg-indigo-600 text-white rounded-2xl p-4 sm:p-5 shadow-xs space-y-3">
-          <div className="flex items-start justify-between gap-3">
-            <div className="flex items-start gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
-                <GraduationCap className="w-5 h-5 text-white" />
-              </div>
-              <div>
-                <div className="text-sm font-extrabold">Dành cho Học sinh tự học</div>
-                <div className="text-xs text-indigo-100 mt-0.5 leading-relaxed">
-                  Nhập mã PIN 4 số để xem toàn bộ bài tập, ôn Flashcard SRS &amp; chơi 3 game từ vựng.
-                </div>
-              </div>
-            </div>
+        <aside className="atelier-masthead flex flex-col justify-center gap-4 sm:p-6 lg:p-8" aria-label="Cổng Học sinh">
+          <div>
+            <p className="atelier-kicker">TOEIC Signal</p>
+            <h2 className="atelier-display mt-2">Học có lộ trình.</h2>
+            <p className="mt-3 max-w-sm text-sm leading-relaxed">Mở bài được giao, ôn từ đến hạn và xem phản hồi của giáo viên trong một nơi.</p>
           </div>
-
+          <div className="atelier-signal--entry"><ScoreSignal /></div>
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={onOpenStudentHub}
-              className="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-xs sm:text-sm font-extrabold text-indigo-950 bg-white hover:bg-indigo-50 rounded-xl transition-colors"
-            >
-              <span>Vào Cổng Học sinh</span>
-              <ArrowRight className="w-4 h-4" />
+            <button type="button" onClick={onOpenStudentHub} data-variant="accent"
+              className="atelier-button inline-flex items-center justify-center gap-2 px-4 text-sm">
+              <GraduationCap aria-hidden="true" className="size-4" />
+              Vào Cổng Học sinh
+              <ArrowRight aria-hidden="true" className="size-4" />
             </button>
-
             {!isLive ? (
-              <button
-                type="button"
-                onClick={() => onOpenStudentDemo('DRILL-P5')}
-                className="px-3 py-2.5 text-xs font-semibold text-indigo-100 bg-white/10 hover:bg-white/20 rounded-xl transition-colors"
-              >
-                Thi thử nhanh (DRILL-P5)
-              </button>
+              <button type="button" onClick={() => onOpenStudentDemo('DRILL-P5')} data-variant="inverse"
+                className="atelier-button px-3 text-xs">Thi thử nhanh (DRILL-P5)</button>
             ) : null}
           </div>
-        </div>
+        </aside>
       </div>
 
-      <div className="text-center text-xs text-slate-400 py-4">
-        Hỗ trợ đồng bộ Supabase PostgreSQL + Realtime & Sandbox cục bộ.
-      </div>
+      <p className="mt-5 text-center text-xs text-[var(--atelier-muted)]">TOEIC Coach · Không gian luyện thi 1-1</p>
 
       <SupabaseSettingsModal
         open={supabaseModalOpen}

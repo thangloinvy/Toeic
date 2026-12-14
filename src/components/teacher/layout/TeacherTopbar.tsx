@@ -281,10 +281,10 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
 
   return (
     <header className="no-print sticky top-0 z-30 h-14 shrink-0 max-[359px]:h-auto">
-      {/* Separated blur surface so fixed/absolute children are never trapped by backdrop-filter */}
+      {/* Solid surface preserves fixed popovers and a legible sticky header. */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-[var(--ux-surface)]/95 backdrop-blur-md border-b border-[var(--ux-border)]"
+        className="atelier-shellbar atelier-brandbar atelier-brandbar--teacher pointer-events-none absolute inset-0"
       />
 
       <div className="relative z-10 h-full max-w-[1440px] mx-auto px-2 md:px-6 flex items-center justify-between gap-1 md:gap-2 max-[359px]:h-auto max-[359px]:flex-wrap max-[359px]:py-1">
@@ -308,10 +308,13 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
           {/* Class Context Rich Dropdown (#413) */}
           <LucianRichDropdown
             align="left"
-            label={`Lớp: ${classLabel}`}
+            label={<>
+              <span className="sr-only md:not-sr-only md:block md:truncate">{`Lớp: ${classLabel}`}</span>
+              <span aria-hidden="true" className="md:hidden">Lớp</span>
+            </>}
             icon={Users}
             className="min-w-0 max-md:flex-1 max-md:shrink"
-            triggerClassName="min-w-0 max-md:min-h-11 max-md:px-2 md:max-w-[185px]"
+            triggerClassName="min-w-0 max-md:min-h-11 max-md:px-2 max-md:[&_.lucian-rich-chevron]:hidden md:max-w-[185px]"
             items={[
               {
                 id: 'cls-all',

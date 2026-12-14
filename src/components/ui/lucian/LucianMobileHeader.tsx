@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 
 export interface LucianMobileHeaderItem {
@@ -40,11 +40,16 @@ export const LucianMobileHeader: React.FC<LucianMobileHeaderProps> = ({
   className = '',
 }) => {
   const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const drawerId = useId();
 
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
+      if (e.key === 'Escape') {
+        setOpen(false);
+        trigger.current?.focus();
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -79,8 +84,10 @@ export const LucianMobileHeader: React.FC<LucianMobileHeaderProps> = ({
         <div className="flex items-center gap-1.5 shrink-0">
           {headerActionsSlot}
           <button
+            ref={trigger}
             type="button"
             data-open={open ? 'true' : 'false'}
+            aria-controls={drawerId}
             aria-expanded={open}
             aria-label={open ? 'Đóng bảng tùy chọn' : 'Mở bảng tùy chọn'}
             onClick={() => setOpen((v) => !v)}
@@ -96,6 +103,9 @@ export const LucianMobileHeader: React.FC<LucianMobileHeaderProps> = ({
 
       {/* Collapsible Accordion Panel */}
       <div
+        id={drawerId}
+        inert={!open}
+        aria-hidden={!open}
         data-open={open ? 'true' : 'false'}
         className="lucian-mhdr-drawer border-t border-[var(--ux-line)] bg-[var(--ux-surface)]"
       >
@@ -104,7 +114,7 @@ export const LucianMobileHeader: React.FC<LucianMobileHeaderProps> = ({
             {topSlot ? <div>{topSlot}</div> : null}
 
             <div className="space-y-1.5">
-              {items.map((item, idx) => {
+              {items.map((item) => {
                 const Icon = item.icon;
                 return (
                   <button
@@ -114,11 +124,6 @@ export const LucianMobileHeader: React.FC<LucianMobileHeaderProps> = ({
                       setOpen(false);
                       item.onClick();
                     }}
-                    style={
-                      open
-                        ? { animationDelay: `${Math.min(90 + idx * 55, 380)}ms` }
-                        : undefined
-                    }
                     className={`lucian-mhdr-item w-full min-h-[46px] px-3.5 py-2.5 rounded-xl flex items-center justify-between gap-3 text-left border transition-colors ${
                       item.tone === 'danger'
                         ? 'bg-rose-50/70 border-rose-200 text-[var(--ux-danger)] hover:bg-rose-50'

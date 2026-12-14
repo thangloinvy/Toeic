@@ -172,29 +172,6 @@
   pointer-events: none;
 }
 
-/* #041 LucianNotchedTabBar (Mobile Bottom Bar < 768px) */
-.lucian-notched-bar {
-  height: calc(78px + env(safe-area-inset-bottom, 0px));
-  padding-bottom: env(safe-area-inset-bottom, 0px);
-  background: var(--ux-surface);
-  box-shadow: 0 -10px 30px -14px var(--ux-shadow-strong);
-  -webkit-mask: radial-gradient(circle 40px at var(--x, 50%) -4px, transparent 96%, #000 100%);
-  mask: radial-gradient(circle 40px at var(--x, 50%) -4px, transparent 96%, #000 100%);
-}
-
-.lucian-notched-orb {
-  position: absolute;
-  top: -28px;
-  left: 0;
-  width: 58px;
-  height: 58px;
-  border-radius: 999px;
-  background: var(--ux-grad);
-  box-shadow: 0 14px 26px -12px rgba(91, 72, 255, 0.7);
-  transform: translate3d(calc(var(--x, 0px) - 29px), 0, 0);
-  pointer-events: none;
-}
-
 /* #040 LucianExpandingRail (Teacher Desktop Sidebar) */
 .lucian-rail {
   background: var(--ux-ink);

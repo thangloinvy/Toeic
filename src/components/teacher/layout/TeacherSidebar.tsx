@@ -248,15 +248,14 @@ export const TeacherSidebar: React.FC<TeacherSidebarProps> = ({
 
   const railHeaderSlot = (
     <div
-      className={`h-14 px-3 border-b flex items-center shrink-0 ${
+      className={`atelier-sidebar-head h-14 px-3 border-b flex items-center shrink-0 ${
         isLightRail ? 'border-[var(--ux-line)]' : 'border-white/10'
       } ${collapsed ? 'justify-center' : 'justify-between gap-2'}`}
     >
       {!collapsed ? (
         <div className="flex items-center gap-2.5 min-w-0 flex-1">
           <div
-            style={{ background: 'var(--ux-grad)' }}
-            className="w-7 h-7 rounded-lg text-white flex items-center justify-center shrink-0 shadow-xs"
+            className="atelier-sidebar-mark w-7 h-7 rounded-lg flex items-center justify-center shrink-0"
           >
             <span className="text-[11px] font-bold tracking-tight">EC</span>
           </div>
@@ -292,24 +291,17 @@ export const TeacherSidebar: React.FC<TeacherSidebarProps> = ({
               }}
               title="Nhấp đúp hoặc bấm biểu tượng bút để đổi tên thương hiệu"
             >
-              <span
-                className={`text-[13.5px] font-bold truncate tracking-tight ${
-                  isLightRail ? 'text-[var(--ux-ink)]' : 'text-white'
-                }`}
-              >
-                {brandName}
-              </span>
+              <div className="min-w-0 flex-1">
+                <span className="block truncate text-[13.5px] font-bold tracking-tight">{brandName}</span>
+                <span aria-hidden="true" className="atelier-sidebar-secondary block">TOEIC Signal</span>
+              </div>
               <button
                 type="button"
                 onClick={() => {
                   setBrandDraft(brandName);
                   setEditingBrand(true);
                 }}
-                className={`opacity-0 group-hover:opacity-100 p-0.5 transition-opacity ${
-                  isLightRail
-                    ? 'text-[var(--ux-ink-3)] hover:text-[var(--ux-ink)]'
-                    : 'text-white/50 hover:text-white'
-                }`}
+                className="atelier-sidebar-edit opacity-0 group-hover:opacity-100 focus-visible:opacity-100 p-0.5 transition-opacity"
                 aria-label="Đổi tên Studio"
               >
                 <Pencil className="w-3 h-3" />
@@ -322,8 +314,7 @@ export const TeacherSidebar: React.FC<TeacherSidebarProps> = ({
           type="button"
           onClick={onToggleCollapse}
           title={`${brandName} — Mở rộng Sidebar (⌘B)`}
-          style={{ background: 'var(--ux-grad)' }}
-          className="w-8 h-8 rounded-lg text-white flex items-center justify-center shadow-xs hover:opacity-90 transition-opacity"
+          className="atelier-sidebar-mark w-8 h-8 rounded-lg flex items-center justify-center hover:opacity-90 transition-opacity"
         >
           <span className="text-[11px] font-bold tracking-tight">EC</span>
         </button>
@@ -575,7 +566,7 @@ export const TeacherSidebar: React.FC<TeacherSidebarProps> = ({
           onToggleCollapse={onToggleCollapse}
           headerSlot={railHeaderSlot}
           footerSlot={railFooterSlot}
-          className="no-print z-40"
+          className="atelier-sidebar-light no-print z-40"
         />
       ) : (
         <LucianExpandingRail

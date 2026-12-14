@@ -1,3 +1,4 @@
+import { ScoreSignal } from '../ui/ScoreSignal';
 import { ArrowRight, Layers, RotateCcw } from 'lucide-react';
 import type { recommendTask, StudyBudget } from '../../utils/coaching';
 import type { DailyGuidedSessionPlan } from '../../utils/dailySessionPlanner';
@@ -41,34 +42,37 @@ export function DailyGuidedSessionHeroCard({ plan, recommendation, fallbackPract
 
   return (
     <section data-testid="daily-guided-session-hero" className="space-y-3">
-      <div className="rounded-[22px] bg-gradient-to-br from-[#201d43] to-[#393083] px-5 py-5 sm:px-7 text-white shadow-sm">
-        <h2 className="text-xs font-semibold text-violet-100">Việc tiếp theo</h2>
+      <div className="atelier-masthead atelier-masthead--today">
+        <div className="atelier-masthead-content">
+        <h2 className="atelier-kicker">Việc tiếp theo</h2>
         {primary ? (
-          <div className="mt-2 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <div className="mt-2 flex flex-col gap-3">
             <div className="min-w-0">
-              <p className="text-xl font-bold tracking-tight break-words">{primary.title}</p>
-              {'detail' in primary && <p className="mt-1 text-sm text-violet-100 line-clamp-2 break-words">{primary.detail}</p>}
+              <p className="atelier-display atelier-title">{primary.title}</p>
+              {'detail' in primary && <p className="mt-1 text-sm text-[var(--atelier-on-dark-muted)] line-clamp-2 break-words">{primary.detail}</p>}
             </div>
             <button type="button" data-testid="recommended-task" onClick={primary.onOpen}
-              className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-amber-300 px-5 text-sm font-bold text-slate-950 hover:bg-amber-200 sm:shrink-0">
+              data-variant="accent" className="atelier-button inline-flex items-center justify-center gap-2 px-4 py-2 text-sm sm:self-start">
               {primary.label}<ArrowRight className="size-4" aria-hidden="true" />
             </button>
           </div>
         ) : (
-          <p className="mt-2 text-sm text-violet-100">{loading ? 'Đang tìm bài phù hợp…'
+          <p className="mt-2 text-sm text-[var(--atelier-on-dark-muted)]">{loading ? 'Đang tìm bài phù hợp…'
             : !ready ? 'Chưa đủ dữ liệu để gợi ý bài tiếp theo.'
               : 'Hôm nay em chưa có bài được giao hay mục đến hạn để ôn.'}</p>
         )}
+        </div>
+        <ScoreSignal compact />
       </div>
 
       {displayReview && (
-        <div className="space-y-2 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-slate-900">
+        <div className="atelier-panel space-y-2 px-3 py-2.5 sm:px-4 sm:py-3">
           {!plan.persisted.selection && (task || canReview) &&
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-medium">
               <span>Thời gian em có</span>
               <div className="flex gap-1">{([5, 10, 15] as const).map(min =>
                 <button key={min} type="button" aria-pressed={plan.budget === min} onClick={() => onBudget(min)}
-                  className="min-h-11 rounded-xl bg-slate-50 px-3 font-bold aria-pressed:bg-violet-100 aria-pressed:text-violet-800">
+                  className="atelier-chip px-2.5 text-xs tabular-nums sm:px-3">
                   {min} phút
                 </button>)}</div>
             </div>}
@@ -80,10 +84,10 @@ export function DailyGuidedSessionHeroCard({ plan, recommendation, fallbackPract
                   <div className="flex items-center gap-2 text-sm font-semibold">
                     <Layers className="size-4" aria-hidden="true" /> Tiến độ ôn tập · {done}/{total} mục
                   </div>
-                  <progress className="h-1.5 w-full accent-violet-500" aria-label="Tiến độ ôn tập" max={Math.max(1, total)} value={done} />
+                  <progress className="atelier-progress h-1.5 w-full" aria-label="Tiến độ ôn tập" max={Math.max(1, total)} value={done} />
                 </div>
                 {task && <button type="button" data-testid="start-daily-guided-session-btn" onClick={onStartSession}
-                  className="min-h-11 rounded-xl border border-violet-200 px-4 text-sm font-semibold text-violet-800 hover:bg-violet-50">
+                  className="atelier-button px-3 py-1.5 text-sm">
                   {reviewLabel} · Khoảng {plan.estimatedTotalMinutes} phút
                 </button>}
               </div>

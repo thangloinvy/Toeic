@@ -2146,9 +2146,10 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   );
 
   return (
-    <div className="student-portal-root min-h-screen bg-[var(--ux-page)] text-[var(--ux-ink)] flex flex-col">
+    <div className="atelier-shell student-portal-root min-h-screen bg-[var(--ux-page)] text-[var(--ux-ink)] flex flex-col">
       {/* Mobile Header (< md, #412 LucianMobileHeader) */}
       <LucianMobileHeader
+        className="atelier-shellbar atelier-brandbar"
         title={hubData.student.name}
         subtitle={activeTab === 'assignments' ? 'Cổng học sinh' : `Ôn ${dueVocabCount} từ · Cần làm ${todoTasksCount} bài`}
         headerActionsSlot={
@@ -2182,11 +2183,11 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         }))}
       />
 
-      {/* Single-Row 64px Glass Desktop Student Topbar (>= md) */}
+      {/* Desktop Student Topbar (>= md) */}
       <header className="hidden md:block sticky top-0 z-30 h-16">
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-[var(--ux-surface)]/90 backdrop-blur-md border-b border-[var(--ux-line)]"
+          className="atelier-shellbar atelier-brandbar pointer-events-none absolute inset-0"
         />
         <div
           className={`relative z-10 mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-4 ${
@@ -2203,7 +2204,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
             onClick={() => setActiveTab('assignments')}
             className="flex items-center gap-2.5 shrink-0 text-left focus:outline-none group"
           >
-            <div className="w-9 h-9 rounded-xl bg-[#16151B] text-white flex items-center justify-center shadow-2xs group-hover:scale-105 transition-transform">
+            <div className="atelier-monogram">
               <GraduationCap className="w-4 h-4" aria-hidden="true" />
             </div>
             <div className="hidden lg:block leading-tight">
@@ -2784,8 +2785,9 @@ export const StudentHub: React.FC<StudentHubProps> = ({
             <div className="space-y-4">
               {/* Compact Warm Greeting Header (Single Merged Class/Track Pill) */}
               <div className="space-y-1">
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <h1 className="text-2xl sm:text-[26px] font-extrabold tracking-tight text-[#16151B]">
+                <span className="atelier-entry-index">Hôm nay</span>
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                  <h1 className="atelier-display">
                     {getTimeOfDayGreeting(new Date().getHours())},{' '}
                     {getStudentFirstName(hubData.student.name)}
                   </h1>
@@ -2855,13 +2857,13 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                 {/* Left Column (8/12): Focused Task Feed + 2 Daily Reflex Cards */}
                 <div className="lg:col-span-8 space-y-5 min-w-0">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h2 className="text-base font-bold text-slate-900">
+                    <h2 className="atelier-heading">
                       {showAllTasks ? 'Bài tập của em' : 'Các bài khác'}
                     </h2>
                     <button type="button" data-testid="show-all-today-tasks"
                       aria-expanded={showAllTasks} aria-controls="student-today-task-list"
                       onClick={() => setShowAllTasks(open => !open)}
-                      className="min-h-11 rounded-lg px-3 text-sm font-semibold text-violet-800 hover:bg-violet-50">
+                      className="atelier-button px-3 text-sm">
                       {showAllTasks ? 'Thu gọn danh sách' : 'Xem tất cả bài tập'}
                     </button>
                   </div>
@@ -2884,7 +2886,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                     </div>}
 
                     {visibleTasks.length === 0 ? (
-                      <p className="rounded-xl bg-white border border-slate-200 p-4 text-sm text-slate-700">
+                      <p className="atelier-panel p-4 text-sm">
                         {assignFilter === 'completed' && showAllTasks
                           ? 'Chưa có bài đã nộp hoặc hoàn thành.'
                           : extrasState === 'loading' ? 'Đang cập nhật danh sách bài tập…'
@@ -2933,17 +2935,14 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                                 !n.seen_at &&
                                 n.container_id === rp.bookId
                             );
-                            const bookCardTone = isBookRedo
-                              ? 'bg-gradient-to-br from-rose-50/60 via-white to-white ring-2 ring-rose-300 hover:ring-rose-400'
-                              : isBookDone
-                                ? 'bg-gradient-to-br from-emerald-50/50 via-white to-white ring-1 ring-emerald-200 hover:ring-emerald-300'
-                                : 'bg-gradient-to-br from-indigo-50/55 via-white to-white ring-1 ring-[var(--ux-line)] hover:ring-indigo-300';
+                            const bookCardTone = isBookRedo ? 'danger' : isBookDone ? 'success' : undefined;
 
                             return (
                               <div
                                 key={task.id}
                                 data-testid={`student-task-card-${idx}`}
-                                className={`group rounded-[22px] p-4 sm:p-5 shadow-[0_2px_12px_-3px_rgba(22,21,27,0.08)] transition-all duration-200 hover:-translate-y-0.5 space-y-3.5 ${bookCardTone}`}
+                                data-tone={bookCardTone}
+                                className="atelier-card group p-4 sm:p-5 space-y-3.5"
                               >
                                 <div className="flex items-start gap-3.5 sm:gap-5">
                                   {/* Left: Tactile 2:3 Book Cover */}
@@ -2976,7 +2975,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                                       ) : null}
 
                                       {hasUnreadBookFeedback ? (
-                                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-violet-600 text-white text-[11px] font-extrabold shadow-2xs animate-pulse">
+                                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-violet-600 text-white text-[11px] font-extrabold shadow-2xs">
                                           💬 Nhận xét mới
                                         </span>
                                       ) : null}
@@ -3096,11 +3095,8 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                             <div
                               key={task.id}
                               data-testid={`student-task-card-${idx}`}
-                              className={`bg-white rounded-[22px] p-5 sm:p-6 shadow-[0_2px_10px_-3px_rgba(22,21,27,0.06)] transition-all duration-200 hover:-translate-y-0.5 space-y-4 ${
-                                task.status === 'needs_redo'
-                                  ? 'ring-2 ring-rose-300 hover:ring-rose-400'
-                                  : 'ring-1 ring-[var(--ux-line)] hover:ring-[var(--ux-accent)]/40'
-                              }`}
+                              data-tone={task.status === 'needs_redo' ? 'danger' : undefined}
+                              className="atelier-card p-4 sm:p-5 space-y-4"
                             >
                               {/* Row 1: Priority + Kind Pill + Status Pill | Smart Due Badge */}
                               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -3440,7 +3436,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         )}
       </main>
 
-      {/* Mobile Bottom Cutout Dock (< md, hidden inside focused drills) */}
+      {/* Mobile study dock (< md, hidden inside focused drills) */}
       {!isFocusedRoom && (
         <div className="md:hidden fixed bottom-0 inset-x-0 z-30">
           <LucianNotchedTabBar
