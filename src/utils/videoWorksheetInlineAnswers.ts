@@ -1,0 +1,199 @@
+import { parseVideoWorksheetMarkdown, type VideoMarkdownBlock } from './videoWorksheetMarkdown';
+
+export const VIDEO_WORKSHEET_ANSWER_MARKER = '[[answer]]';
+const MAX_QUESTIONS = 60;
+const MAX_LABEL_LENGTH = 2_000;
+const MARKER_END = /(?:^|[ \t]+)\[\[answer\]\]$/;
+const BLANK = /_{3,}/g;
+
+export type InlineAnswerPlacement = 'after' | 'blank';
+export type InlineAnswerAnchor = string;
+export interface InlineAnswerSlot {
+  index: number;
+  placement: InlineAnswerPlacement;
+  label: string;
+}
+export interface InlineAnswerLayout {
+  slots: ReadonlyMap<InlineAnswerAnchor, readonly InlineAnswerSlot[]>;
+  count: number;
+  removeMarkers: boolean;
+}
+type Position = { anchor: InlineAnswerAnchor; placement?: InlineAnswerPlacement };
+type Location = {
+  anchor: InlineAnswerAnchor;
+  text: string;
+  kind: 'line' | 'figure' | 'cell';
+  context?: string;
+};
+
+export const worksheetAnchor = {
+  heading: (b: number) => 'h:' + b,
+  line: (b: number, l: number) => 'p:' + b + ':' + l,
+  item: (b: number, i: number) => 'l:' + b + ':' + i,
+  cell: (b: number, r: number, c: number) => 't:' + b + ':' + r + ':' + c,
+  image: (b: number) => 'f:' + b,
+};
+
+export function stripWorksheetAnswerMarker(text: string): string {
+  return text.replace(MARKER_END, '');
+}
+export function splitWorksheetBlanks(text: string): string[] {
+  return text.split(BLANK);
+}
+function labelText(text: string): string {
+  return stripWorksheetAnswerMarker(text)
+    .replace(/\[([^\]\n]+)\]\([^\n)]+\)/g, '$1')
+    .replace(/\*\*([^*\n]+)\*\*|(?<!\*)\*([^*\n]+)\*|\x60([^\x60\n]+)\x60/g,
+      (_all, strong?: string, emphasis?: string, code?: string) => strong ?? emphasis ?? code ?? '')
+    .normalize('NFC').trim().replace(/\s+/g, ' ');
+}
+function locations(blocks: readonly VideoMarkdownBlock[]): Location[] {
+  const out: Location[] = [];
+  blocks.forEach((block, b) => {
+    if (block.kind === 'heading') out.push({ anchor: worksheetAnchor.heading(b), text: block.text, kind: 'line' });
+    if (block.kind === 'paragraph') block.text.split('\n').forEach((text, i) =>
+      out.push({ anchor: worksheetAnchor.line(b, i), text, kind: 'line' }));
+    if (block.kind === 'list') block.items.forEach((item, i) =>
+      out.push({ anchor: worksheetAnchor.item(b, i), text: item.text, kind: 'line' }));
+    if (block.kind === 'image') out.push({ anchor: worksheetAnchor.image(b), text: block.alt, kind: 'figure' });
+    if (block.kind === 'table') {
+      const columns = block.columns.map(labelText);
+      block.rows.forEach((row, r) => {
+        const rowLabels: { label: string; index: number }[] = [];
+        for (const [index, cell] of row.entries()) {
+          if (MARKER_END.test(cell)) continue;
+          const label = labelText(cell);
+          if (label) rowLabels.push({ label, index });
+          if (rowLabels.length === 2) break;
+        }
+        row.forEach((text, c) => {
+          const rowLabel = rowLabels.find(item => item.index !== c)?.label;
+          const context = [columns[c] || 'Cột ' + (c + 1), rowLabel || 'Dòng ' + (r + 1)].join(' · ');
+          out.push({ anchor: worksheetAnchor.cell(b, r, c), text, kind: 'cell', context });
+        });
+      });
+    }
+  });
+  return out;
+}
+function assemble(positions: readonly Position[], found: readonly Location[], removeMarkers: boolean): InlineAnswerLayout | null {
+  if (!positions.length || positions.length > MAX_QUESTIONS) return null;
+  const lookup = new Map(found.map(location => [location.anchor, location]));
+  const slots = new Map<InlineAnswerAnchor, InlineAnswerSlot[]>();
+  for (const [index, info] of positions.entries()) {
+    const location = lookup.get(info.anchor);
+    if (!location) return null;
+    const entries = slots.get(info.anchor) ?? [];
+    const placement = info.placement ?? 'after';
+    const label = location.context || labelText(location.text).replace(/_{3,}/g, '…');
+    entries.push({ index, placement, label: label + (placement === 'blank' && location.kind === 'cell' ? ' · ô trống ' + (entries.length + 1) : '') });
+    slots.set(info.anchor, entries);
+  }
+  for (const [anchor, entries] of slots) {
+    const source = lookup.get(anchor)!;
+    if (entries[0].placement === 'blank') {
+      if (entries.some(slot => slot.placement !== 'blank') ||
+          splitWorksheetBlanks(source.text).length - 1 !== entries.length) return null;
+    } else if (entries.length !== 1) return null;
+  }
+  return { slots, count: positions.length, removeMarkers };
+}
+
+export type WorksheetAuthorLayout =
+  | { kind: 'manual' }
+  | { kind: 'invalid'; error: string }
+  | { kind: 'inline'; questions: string[]; layout: InlineAnswerLayout };
+
+/** A teacher marks the actual prompt/cell once; generated labels and indexes follow reading order. */
+export function buildWorksheetAuthorLayout(source: string): WorksheetAuthorLayout {
+  if (!source.includes(VIDEO_WORKSHEET_ANSWER_MARKER)) return { kind: 'manual' };
+  const allMarkers = source.split(VIDEO_WORKSHEET_ANSWER_MARKER, MAX_QUESTIONS + 2).length - 1;
+  if (allMarkers > MAX_QUESTIONS) return { kind: 'invalid', error: 'Phiếu hỗ trợ tối đa 60 ô trả lời.' };
+  const found = locations(parseVideoWorksheetMarkdown(source));
+  const marked = found.filter(location => location.kind !== 'figure' && MARKER_END.test(location.text));
+  if (marked.length !== allMarkers || marked.some(({ text }) =>
+    // Reserve the marker for document text; a marker in a code/link/image construct is invalid.
+    ((stripWorksheetAnswerMarker(text).match(/\x60/g) ?? []).length % 2) !== 0)) {
+    return { kind: 'invalid', error: 'Mỗi dòng câu hỏi hoặc ô bảng chỉ có một [[answer]] ở cuối. Đừng đặt dấu trong mã, liên kết hay ảnh.' };
+  }
+  if (marked.some(location => location.kind !== 'cell' && !labelText(location.text))) {
+    return { kind: 'invalid', error: 'Đặt [[answer]] sau câu hỏi gốc hoặc trong ô bảng, không đặt riêng trên dòng trống.' };
+  }
+  const generated = marked.map((location, index) => {
+    const label = labelText(location.text);
+    return location.context ? location.context + (label ? ': ' + label : '') : label || 'Mục trả lời ' + (index + 1);
+  });
+  if (generated.some(question => question.length > MAX_LABEL_LENGTH)) {
+    return { kind: 'invalid', error: 'Dòng có ô trả lời quá dài. Giữ mỗi câu trong 2.000 ký tự.' };
+  }
+  const layout = assemble(marked.map(({ anchor }) => ({ anchor })), found, true);
+  return layout ? { kind: 'inline', questions: generated, layout } : { kind: 'invalid', error: 'Không xác định được các ô trả lời.' };
+}
+
+// Single legacy layout for a previously assigned worksheet. These are only
+// fingerprints and positions, not worksheet text, media, teacher, or class data.
+// Both digests must match; never infer the legacy arrangement from size/title.
+const LEGACY_SOURCE_SHA = '330d79f65563b61a22e7b767f1795ae086c60c0750e3e39e30596e80bcf6ff54';
+const LEGACY_QUESTIONS_SHA = 'cd3a7a1e28bb0cea700d966767457ee4da3b9c2bace55d3e4bcb4de45c9dabaa';
+async function digest(text: string): Promise<string | null> {
+  if (!globalThis.crypto?.subtle) return null;
+  try {
+    const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+    return Array.from(new Uint8Array(bytes), x => x.toString(16).padStart(2, '0')).join('');
+  } catch { return null; }
+}
+
+function legacyPositions(): Position[] {
+  const list = (b: number, n: number, placement?: InlineAnswerPlacement): Position[] =>
+    Array.from({ length: n }, (_, i) => ({ anchor: worksheetAnchor.item(b, i), placement }));
+  return [
+    ...list(3, 3),
+    ...[5, 6, 7, 8, 9].map(b => ({ anchor: worksheetAnchor.image(b) })),
+    ...list(11, 6),
+    { anchor: worksheetAnchor.line(14, 0) },
+    ...Array.from({ length: 5 }, (_, r) => ({ anchor: worksheetAnchor.cell(17, r, 1) })),
+    ...[2, 1, 2, 2, 1].flatMap((n, r) =>
+      Array.from({ length: n }, (): Position => ({ anchor: worksheetAnchor.cell(17, r, 2), placement: 'blank' }))),
+    ...list(20, 5, 'blank'),
+    ...list(23, 4),
+    { anchor: worksheetAnchor.line(24, 0) },
+  ];
+}
+
+/** All stored indexes must match a published layout; missing or ambiguous layouts keep the safe legacy form. */
+export async function resolveWorksheetInlineAnswers(source: string, questions: readonly string[]): Promise<InlineAnswerLayout | null> {
+  const authored = buildWorksheetAuthorLayout(source);
+  if (authored.kind !== 'manual') {
+    return authored.kind === 'inline' && authored.questions.length === questions.length &&
+      authored.questions.every((question, index) => question === questions[index]) ? authored.layout : null;
+  }
+  if (!questions.length || questions.length > MAX_QUESTIONS) return null;
+  if (questions.length === 38 && await digest(JSON.stringify(questions)) === LEGACY_QUESTIONS_SHA &&
+      await digest(source) === LEGACY_SOURCE_SHA) {
+    const found = locations(parseVideoWorksheetMarkdown(source));
+    const positions = legacyPositions();
+    return positions.length === questions.length ? assemble(positions, found, false) : null;
+  }
+
+  // Generic legacy authoring sometimes repeats the exact document prompts in
+  // the old question field. Only a complete unique one-to-one match is safe.
+  const found = locations(parseVideoWorksheetMarkdown(source));
+  const byLabel = new Map<string, Location[]>();
+  for (const location of found) {
+    if (location.kind === 'figure') continue;
+    const label = labelText(location.text);
+    if (!label) continue;
+    const matches = byLabel.get(label);
+    if (!matches) byLabel.set(label, [location]);
+    else if (matches.length === 1) matches.push(location);
+  }
+  const used = new Set<string>();
+  const positions: Position[] = [];
+  for (const question of questions) {
+    const matches = byLabel.get(labelText(question));
+    if (matches?.length !== 1 || used.has(matches[0].anchor)) return null;
+    used.add(matches[0].anchor);
+    positions.push({ anchor: matches[0].anchor });
+  }
+  return assemble(positions, found, false);
+}

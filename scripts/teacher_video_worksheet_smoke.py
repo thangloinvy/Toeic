@@ -116,6 +116,7 @@ def check(build):
         expect(preview.get_by_role('table')).to_contain_text('Helps a neighbour')
         form.get_by_role('button', name='Ẩn bản xem trước').click()
 
+        form.get_by_text('Câu hỏi bổ sung ngoài phiếu', exact=True).click()
         form.get_by_text('Dán nhiều câu hỏi', exact=True).click()
         form.get_by_label('Mỗi dòng một câu hỏi').fill('What did the neighbour do?\nWhy does this matter?')
         form.get_by_role('button', name='Thêm các dòng vào danh sách').click()
@@ -237,6 +238,37 @@ def check(build):
         expect(editing).not_to_be_visible()
         print('PASS teacher dialog at 360px: no horizontal overflow, controls at least 44px')
         assert not errors, errors
+
+        page.set_viewport_size({'width': 1440, 'height': 900})
+        start.click()
+        expect(form).to_be_visible()
+        form.get_by_label('Tên bài tập').fill('Synthetic inline placement')
+        form.get_by_label('Lớp nhận bài').select_option(CLASS_ID)
+        text = form.get_by_label('Nội dung Markdown')
+        form.get_by_text('Câu hỏi bổ sung ngoài phiếu', exact=True).click()
+        form.get_by_label('Câu hỏi 1', exact=True).fill('Manual draft must not be removed without confirmation')
+        raw = 'What happened to the toolbox?\n\n| Group | Action |\n| --- | --- |\n| Example | [[answer]] |'
+        text.fill(raw)
+        text.evaluate("""el => { const i = el.value.indexOf('\\n'); el.setSelectionRange(i, i); }""")
+        form.get_by_role('button', name='Chèn ô trả lời').click()
+        expect(text).to_be_focused()
+        expect(text).to_have_value(raw.replace('toolbox?', 'toolbox? [[answer]]'))
+        expect(form.get_by_text('2 ô trả lời ngay trong phiếu.', exact=False)).to_be_visible()
+        expect(form.get_by_text('Câu hỏi bổ sung ngoài phiếu', exact=True)).to_have_count(0)
+        form.get_by_role('button', name='Xem trước', exact=True).click()
+        expect(form.get_by_test_id('teacher-inline-answer-preview')).to_have_count(2)
+        expect(form.get_by_role('table').get_by_text('Ô trả lời 2', exact=True)).to_be_visible()
+        form.get_by_role('button', name='Giao cho lớp').click()
+        expect(form.get_by_role('alert')).to_contain_text('Xác nhận')
+        replace = form.get_by_role('checkbox', name='Dùng ô trong phiếu thay cho câu hỏi bổ sung đang soạn.', exact=False)
+        expect(replace).to_be_focused()
+        replace.check()
+        form.get_by_role('button', name='Giao cho lớp').click()
+        expect(form).not_to_be_visible()
+        saved_inline = page.evaluate("k => JSON.parse(localStorage.getItem(k)).worksheets.find(v => v.title === 'Synthetic inline placement')", DEMO_KEY)
+        assert saved_inline['questions'] == ['What happened to the toolbox?', 'Action · Example']
+        assert saved_inline['class_id'] == CLASS_ID and saved_inline['video_url'] is None
+        print('PASS author places fields in original Markdown and table; preview and publish without a second question list')
         browser.close()
 
 

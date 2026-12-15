@@ -1,5 +1,9 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { Fragment, memo, useMemo, useState, type ReactNode } from 'react';
 import { parseVideoWorksheetMarkdown, safeWorksheetLink } from '../../../utils/videoWorksheetMarkdown';
+import {
+  splitWorksheetBlanks, stripWorksheetAnswerMarker, worksheetAnchor,
+  type InlineAnswerLayout, type InlineAnswerSlot,
+} from '../../../utils/videoWorksheetInlineAnswers';
 
 function inline(text: string): ReactNode[] {
   const parts: ReactNode[] = [];
@@ -22,6 +26,10 @@ function inline(text: string): ReactNode[] {
   return parts;
 }
 
+const InlineText = memo(function InlineText({ text }: { text: string }) {
+  return <>{inline(text)}</>;
+});
+
 function Figure({ src, alt }: { src: string | null; alt: string }) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   return src && failedSrc !== src ? (
@@ -37,33 +45,80 @@ function Figure({ src, alt }: { src: string | null; alt: string }) {
   );
 }
 
-export function VideoWorksheetMarkdown({ source }: { source: string }) {
+interface VideoWorksheetMarkdownProps {
+  source: string;
+  answers?: InlineAnswerLayout | null;
+  renderAnswer?: (slot: InlineAnswerSlot) => ReactNode;
+}
+
+export function VideoWorksheetMarkdown({ source, answers, renderAnswer }: VideoWorksheetMarkdownProps) {
   const blocks = useMemo(() => parseVideoWorksheetMarkdown(source), [source]);
   if (blocks.length === 0) return (
     <p className="text-sm text-[var(--atelier-muted)]">
       {source.trim() ? 'Phiếu này vượt kích thước hiển thị.' : 'Chưa có phiếu bài tập.'}
     </p>
   );
+  const at = (anchor: string) => renderAnswer ? answers?.slots.get(anchor) : undefined;
+  const after = (anchor: string) => {
+    const slots = at(anchor);
+    if (!slots || slots[0]?.placement !== 'after') return null;
+    return slots.map(slot => <Fragment key={slot.index}>{renderAnswer?.(slot)}</Fragment>);
+  };
+  const textAt = (text: string, anchor: string) => {
+    const slots = at(anchor);
+    const shown = slots && answers?.removeMarkers ? stripWorksheetAnswerMarker(text) : text;
+    if (!slots || slots[0]?.placement !== 'blank') return <InlineText text={shown} />;
+    const fragments = splitWorksheetBlanks(shown);
+    return fragments.map((part, i) => (
+      <Fragment key={i}>
+        <InlineText text={part} />
+        {slots[i] && renderAnswer?.(slots[i])}
+      </Fragment>
+    ));
+  };
+
   return (
     <div data-testid="video-worksheet-markdown" className="space-y-3 leading-relaxed [overflow-wrap:anywhere]">
       {blocks.map((block, i) => {
         switch (block.kind) {
           case 'heading': {
-            if (block.level === 1) return <h2 key={i} className="atelier-heading text-xl">{inline(block.text)}</h2>;
-            return <h3 key={i} className="pt-2 text-base font-bold text-[var(--atelier-ink)]">{inline(block.text)}</h3>;
+            const anchor = worksheetAnchor.heading(i);
+            const heading = block.level === 1
+              ? <h2 key={i} className="atelier-heading text-xl">{textAt(block.text, anchor)}</h2>
+              : <h3 key={i} className="pt-2 text-base font-bold text-[var(--atelier-ink)]">{textAt(block.text, anchor)}</h3>;
+            return at(anchor) ? <div key={i}>{heading}{after(anchor)}</div> : heading;
           }
-          case 'paragraph':
-            return <p key={i} className="whitespace-pre-wrap">{inline(block.text)}</p>;
-          case 'image':
-            return <Figure key={i} src={block.src} alt={block.alt} />;
+          case 'paragraph': {
+            const lines = block.text.split('\n');
+            if (!lines.some((_line, j) => at(worksheetAnchor.line(i, j)))) {
+              return <p key={i} className="whitespace-pre-wrap"><InlineText text={block.text} /></p>;
+            }
+            return (
+              <div key={i}>
+                {lines.map((line, j) => {
+                  const anchor = worksheetAnchor.line(i, j);
+                  return <div key={j}><p className="whitespace-pre-wrap">{textAt(line, anchor)}</p>{after(anchor)}</div>;
+                })}
+              </div>
+            );
+          }
+          case 'image': {
+            const anchor = worksheetAnchor.image(i);
+            return at(anchor)
+              ? <div key={i}><Figure src={block.src} alt={block.alt} />{after(anchor)}</div>
+              : <Figure key={i} src={block.src} alt={block.alt} />;
+          }
           case 'rule':
             return <hr key={i} className="border-[var(--atelier-rule)]" />;
           case 'list': {
             const Tag = block.ordered ? 'ol' : 'ul';
             return (
               <Tag key={i} start={block.ordered ? block.items[0]?.number : undefined}
-                className={`${block.ordered ? 'list-decimal' : 'list-disc'} space-y-1 ps-6`}>
-                {block.items.map((item, j) => <li key={j} value={item.number}>{inline(item.text)}</li>)}
+                className={(block.ordered ? 'list-decimal' : 'list-disc') + ' space-y-1 ps-6'}>
+                {block.items.map((item, j) => {
+                  const anchor = worksheetAnchor.item(i, j);
+                  return <li key={j} value={item.number}>{textAt(item.text, anchor)}{after(anchor)}</li>;
+                })}
               </Tag>
             );
           }
@@ -74,11 +129,14 @@ export function VideoWorksheetMarkdown({ source }: { source: string }) {
                 <table className="w-full min-w-[26rem] border-collapse text-sm">
                   <thead className="bg-[var(--atelier-paper)] text-start">
                     <tr>{block.columns.map((header, j) =>
-                      <th className="p-3 text-start font-semibold" key={j} scope="col">{inline(header)}</th>)}</tr>
+                      <th className="p-3 text-start font-semibold" key={j} scope="col"><InlineText text={header} /></th>)}</tr>
                   </thead>
                   <tbody>
                     {block.rows.map((row, j) => <tr className="border-t border-[var(--atelier-rule)]" key={j}>
-                      {row.map((cell, k) => <td className="p-3 align-top" key={k}>{inline(cell)}</td>)}
+                      {row.map((cell, k) => {
+                        const anchor = worksheetAnchor.cell(i, j, k);
+                        return <td className="p-3 align-top" key={k}>{textAt(cell, anchor)}{after(anchor)}</td>;
+                      })}
                     </tr>)}
                   </tbody>
                 </table>

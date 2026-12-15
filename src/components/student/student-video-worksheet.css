@@ -168,3 +168,18 @@
   object-fit: contain;
   background: var(--atelier-ink);
 }
+
+.video-worksheet-inline-blank {
+  display: inline-block;
+  box-sizing: border-box;
+  width: min(10rem, 100%);
+  max-width: 100%;
+  min-height: 44px;
+  vertical-align: middle;
+  margin: 0.2rem 0.3rem;
+  resize: vertical;
+}
+
+.video-worksheet-media__native[hidden] {
+  display: none;
+}

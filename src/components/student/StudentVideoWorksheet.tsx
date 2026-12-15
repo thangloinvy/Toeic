@@ -8,6 +8,9 @@ import {
 import { clearVideoWorksheetDrafts, readVideoWorksheetDraft, storeVideoWorksheetDraft } from '../../utils/studentVideoWorksheetDraft';
 import { VideoWorksheetMarkdown } from '../shared/video-worksheet/VideoWorksheetMarkdown';
 
+import {
+  resolveWorksheetInlineAnswers, type InlineAnswerLayout, type InlineAnswerSlot,
+} from '../../utils/videoWorksheetInlineAnswers';
 import { resolveVideoWorksheetMedia } from '../../utils/videoWorksheetMedia';
 import { StudentVideoPlayer } from './StudentVideoPlayer';
 import './student-video-worksheet.css';
@@ -21,6 +24,7 @@ interface StudentVideoWorksheetProps {
 
 export function StudentVideoWorksheet({ studentId, assignmentId, onExit, onSubmitted }: StudentVideoWorksheetProps) {
   const [item, setItem] = useState<StudentVideoWorksheetItem | null>(null);
+  const [inlineAnswers, setInlineAnswers] = useState<InlineAnswerLayout | null>(null);
   const [answers, setAnswers] = useState<string[]>([]);
   const [attempt, setAttempt] = useState(0);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -47,8 +51,11 @@ export function StudentVideoWorksheet({ studentId, assignmentId, onExit, onSubmi
   useEffect(() => {
     let current = true;
     videoWorksheetService.getStudent(studentId, assignmentId)
-      .then((record) => {
+      .then(async (record) => {
         if (!current) return;
+        const layout = await resolveWorksheetInlineAnswers(record.assignment.instructions, record.assignment.questions);
+        if (!current) return;
+        setInlineAnswers(layout);
         setItem(record);
         if (record.submission) clearVideoWorksheetDrafts(studentId, assignmentId);
         const draft = record.submission ? null : readVideoWorksheetDraft(studentId, assignmentId, record.assignment.questions);
@@ -123,6 +130,28 @@ export function StudentVideoWorksheet({ studentId, assignmentId, onExit, onSubmi
     }
   };
 
+  function answerField(i: number, slot?: InlineAnswerSlot) {
+    const placement = slot?.placement;
+    if (!item) return null;
+    return (
+      <textarea id={'worksheet-answer-' + i} rows={placement === 'blank' ? 1 : 3}
+        aria-label={slot ? 'Câu trả lời ' + (i + 1) + (slot.label ? ': ' + slot.label : '') : undefined}
+        maxLength={VIDEO_WORKSHEET_LIMITS.answer} required
+        value={item.submission ? (item.submission.answers[i] ?? '') : (answers[i] ?? '')}
+        readOnly={Boolean(item.submission)} disabled={sending}
+        placeholder={placement && !item.submission ? 'Nhập câu trả lời' : undefined}
+        className={placement === 'blank'
+          ? 'atelier-field video-worksheet-inline-blank px-2 py-1 text-base'
+          : 'atelier-field block w-full min-w-0 resize-y px-3 py-2 text-base' + (placement ? ' mt-2' : '')}
+        onChange={(event) => {
+          const value = event.target.value;
+          const next = answers.map((answer, idx) => idx === i ? value : answer);
+          setAnswers(next);
+          setDraftInTab(storeVideoWorksheetDraft(studentId, assignmentId, item.assignment.questions, next));
+        }} />
+    );
+  }
+
   const media = resolveVideoWorksheetMedia(item?.assignment.video_url);
 
   return (
@@ -170,7 +199,7 @@ export function StudentVideoWorksheet({ studentId, assignmentId, onExit, onSubmi
               onJumpToAnswers={() => (item.submission ? receipt.current : answersHeading.current)?.focus()} />
           )}
           <div className="min-w-0 space-y-4" data-testid="video-worksheet-work">
-            {media ? (
+            {!inlineAnswers && (media ? (
               <details className="atelier-panel video-worksheet-instructions min-w-0 px-4 sm:px-6">
                 <summary className="video-worksheet-instructions__summary">Tài liệu và hướng dẫn</summary>
                 <div className="pb-4 sm:pb-6">
@@ -181,7 +210,7 @@ export function StudentVideoWorksheet({ studentId, assignmentId, onExit, onSubmi
               <div className="atelier-panel min-w-0 p-4 sm:p-6">
                 <VideoWorksheetMarkdown source={item.assignment.instructions} />
               </div>
-            )}
+            ))}
             <form className="atelier-panel min-w-0 space-y-4 p-4 sm:p-6" onSubmit={(event) => { void submit(event); }}>
               {item.submission ? (
                 <div className="space-y-2">
@@ -198,25 +227,21 @@ export function StudentVideoWorksheet({ studentId, assignmentId, onExit, onSubmi
                   </p>
                 </div>
               ) : <h2 ref={answersHeading} tabIndex={-1} className="atelier-heading video-worksheet-answer-heading">Câu trả lời của em</h2>}
-              <ol className="space-y-4">
-                {item.assignment.questions.map((question, i) => (
-                  <li key={i} className="space-y-1.5">
-                    <label htmlFor={`worksheet-answer-${i}`} className="block whitespace-pre-wrap font-semibold [overflow-wrap:anywhere]">
-                      {i + 1}. {question}
-                    </label>
-                    <textarea id={`worksheet-answer-${i}`} rows={3} maxLength={VIDEO_WORKSHEET_LIMITS.answer} required
-                      value={item.submission ? (item.submission.answers[i] ?? '') : (answers[i] ?? '')}
-                      readOnly={Boolean(item.submission)} disabled={sending}
-                      className="atelier-field block w-full min-w-0 resize-y px-3 py-2 text-base"
-                      onChange={(event) => {
-                        const value = event.target.value;
-                        const next = answers.map((answer, idx) => idx === i ? value : answer);
-                        setAnswers(next);
-                        setDraftInTab(storeVideoWorksheetDraft(studentId, assignmentId, item.assignment.questions, next));
-                      }} />
-                  </li>
-                ))}
-              </ol>
+              {inlineAnswers ? (
+                <VideoWorksheetMarkdown source={item.assignment.instructions} answers={inlineAnswers}
+                  renderAnswer={slot => answerField(slot.index, slot)} />
+              ) : (
+                <ol className="space-y-4" data-testid="video-worksheet-standalone-answers">
+                  {item.assignment.questions.map((question, i) => (
+                    <li key={i} className="space-y-1.5">
+                      <label htmlFor={'worksheet-answer-' + i} className="block whitespace-pre-wrap font-semibold [overflow-wrap:anywhere]">
+                        {i + 1}. {question}
+                      </label>
+                      {answerField(i)}
+                    </li>
+                  ))}
+                </ol>
+              )}
               {!item.submission && (
                 <div className="space-y-3">
                   {submitFailed && !sending && (

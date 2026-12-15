@@ -1,8 +1,11 @@
-import { useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { Eye, FileUp, Plus, Trash2 } from 'lucide-react';
 import type { ClassRecord } from '../../../types';
 import type { VideoWorksheet, VideoWorksheetInput } from '../../../types/videoWorksheet';
 import { normalizeVideoWorksheetUrl, validateVideoWorksheetInstructions, VIDEO_WORKSHEET_LIMITS } from '../../../types/videoWorksheet';
+import {
+  buildWorksheetAuthorLayout, resolveWorksheetInlineAnswers, VIDEO_WORKSHEET_ANSWER_MARKER, type InlineAnswerLayout,
+} from '../../../utils/videoWorksheetInlineAnswers';
 import { generateClientAttemptId } from '../../../utils/examDraftStore';
 import { VideoWorksheetMarkdown } from '../../shared/video-worksheet/VideoWorksheetMarkdown';
 import { TeacherVideoDialog, videoTeacherButton, videoTeacherInput, videoTeacherPrimary } from './TeacherVideoDialog';
@@ -24,11 +27,14 @@ export function TeacherVideoAssignmentEditor({ assignment, classes, onDismiss, o
   const [questions, setQuestions] = useState(() => (assignment?.questions ?? ['']).map((text, key) => ({ key, text })));
   const nextQuestionKey = useRef(questions.length);
   const [preview, setPreview] = useState(false);
+  const [publishedLayout, setPublishedLayout] = useState<InlineAnswerLayout | null | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const operation = useRef(false);
   const [readingFile, setReadingFile] = useState(false);
   const [discard, setDiscard] = useState(false);
   const [error, setError] = useState('');
+  const [confirmedMarkerReplacement, setConfirmedMarkerReplacement] = useState<string | null>(null);
+  const markerReplacementRef = useRef<HTMLInputElement>(null);
   const [fileName, setFileName] = useState('');
   const [bulkPrompts, setBulkPrompts] = useState('');
   const [bulkStatus, setBulkStatus] = useState('');
@@ -42,10 +48,26 @@ export function TeacherVideoAssignmentEditor({ assignment, classes, onDismiss, o
   const questionRefs = useRef(new Map<number, HTMLTextAreaElement>());
   const published = assignment?.status === 'published';
   const selectedClass = classes.find(item => item.id === classId);
-  const promptTexts = questions.map(question => question.text.trim());
+  const authoredLayout = useMemo(() => buildWorksheetAuthorLayout(instructions), [instructions]);
+  const previewLayout = published ? publishedLayout : authoredLayout.kind === 'inline' ? authoredLayout.layout : null;
+  const manualPrompts = questions.map(question => question.text.trim());
+  const promptTexts = published ? assignment.questions : authoredLayout.kind === 'inline'
+    ? authoredLayout.questions : manualPrompts;
+  const markerReplacement = !published && authoredLayout.kind === 'inline' &&
+    (Boolean(bulkPrompts.trim()) || (manualPrompts.some(Boolean) && JSON.stringify(manualPrompts) !== JSON.stringify(promptTexts)))
+    ? JSON.stringify([manualPrompts, bulkPrompts, promptTexts]) : null;
   const dirty = Boolean(bulkPrompts.trim() || pendingImport) || title !== (assignment?.title ?? '') || classId !== (assignment?.class_id ?? '') ||
     video !== (assignment?.video_url ?? '') || instructions !== (assignment?.instructions ?? '') ||
     JSON.stringify(questions.map(question => question.text)) !== JSON.stringify(assignment?.questions ?? ['']);
+
+  useEffect(() => {
+    if (assignment?.status !== 'published') return;
+    let current = true;
+    void resolveWorksheetInlineAnswers(assignment.instructions, assignment.questions).then(result => {
+      if (current) setPublishedLayout(result);
+    });
+    return () => { current = false; };
+  }, [assignment]);
 
   useEffect(() => { titleRef.current?.focus(); }, []);
   useEffect(() => { if (discard) keepRef.current?.focus(); }, [discard]);
@@ -96,6 +118,26 @@ export function TeacherVideoAssignmentEditor({ assignment, classes, onDismiss, o
     }
   }
 
+  function addInlineMarker() {
+    const field = instructionsRef.current;
+    if (!field || published || operation.current) return;
+    const at = field.selectionStart;
+    const before = instructions.slice(0, at);
+    const tail = instructions.slice(at);
+    const marker = (before && !/\s$/.test(before) ? ' ' : '') + VIDEO_WORKSHEET_ANSWER_MARKER;
+    const padding = tail && !/^[\s|]/.test(tail) ? ' ' : '';
+    if (instructions.length + marker.length + padding.length > VIDEO_WORKSHEET_LIMITS.instructions) {
+      setError('Không thể chèn thêm: phiếu đã đạt giới hạn kích thước.');
+      return;
+    }
+    setInstructions(before + marker + padding + tail);
+    setError('');
+    requestAnimationFrame(() => {
+      field.focus();
+      field.setSelectionRange(at + marker.length, at + marker.length);
+    });
+  }
+
   function appendPrompts() {
     const incoming = bulkPrompts.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
     const existing = questions.length === 1 && !questions[0].text ? [] : questions;
@@ -137,10 +179,23 @@ export function TeacherVideoAssignmentEditor({ assignment, classes, onDismiss, o
       instructionsRef.current?.focus();
       return;
     }
+    if (!published && authoredLayout.kind === 'invalid') {
+      setError(authoredLayout.error);
+      instructionsRef.current?.focus();
+      return;
+    }
+    if (markerReplacement && confirmedMarkerReplacement !== markerReplacement) {
+      setError('Xác nhận có dùng ô trong phiếu thay cho câu hỏi bổ sung đang soạn.');
+      markerReplacementRef.current?.focus();
+      return;
+    }
     const firstBlank = promptTexts.findIndex(question => !question);
     if (firstBlank !== -1) {
       setError('Điền nội dung từng câu hỏi hoặc xóa ô không dùng.');
-      questionRefs.current.get(questions[firstBlank].key)?.focus();
+      const target = questionRefs.current.get(questions[firstBlank].key);
+      const section = target?.closest('details');
+      if (section) section.open = true;
+      target?.focus();
       return;
     }
 
@@ -166,7 +221,7 @@ export function TeacherVideoAssignmentEditor({ assignment, classes, onDismiss, o
 
   return (
     <TeacherVideoDialog title={assignment ? 'Chỉnh sửa bài tập Video' : 'Tạo bài tập Video'}
-      description="Soạn một phiếu học tập gồm nội dung hướng dẫn và câu hỏi trả lời mở."
+      description="Soạn phiếu và đặt ô trả lời ngay trong nội dung học sinh sẽ đọc."
       onDismiss={closeEditor} busy={busy || readingFile}>
       <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-6">
@@ -211,6 +266,11 @@ export function TeacherVideoAssignmentEditor({ assignment, classes, onDismiss, o
                     <input type="file" accept=".md,.markdown,text/markdown" onChange={event => { void importMarkdown(event); }}
                       className="absolute inset-0 box-border w-full cursor-pointer opacity-0" />
                   </label>}
+                  {!published && (
+                    <button type="button" onClick={addInlineMarker} className={videoTeacherButton}>
+                      <Plus className="size-4" aria-hidden="true" /> Chèn ô trả lời
+                    </button>
+                  )}
                   <button type="button" className={videoTeacherButton} onClick={() => setPreview(open => !open)}
                     aria-expanded={preview} aria-controls={`${prefix}-preview`}>
                     <Eye className="size-4" aria-hidden="true" />{preview ? 'Ẩn bản xem trước' : 'Xem trước'}
@@ -225,6 +285,10 @@ export function TeacherVideoAssignmentEditor({ assignment, classes, onDismiss, o
                 {published ? 'Không đổi nội dung đã giao, để giữ nguyên ngữ cảnh trả lời.'
                   : 'Nội dung được giữ nguyên khi lưu. Hỗ trợ tiêu đề, bảng và tối đa 5 ảnh PNG, JPEG hoặc WebP nhúng trong Markdown.'}
               </p>
+              {!published && <p className="text-xs text-[var(--atelier-muted)]">
+                Đặt con trỏ ở cuối câu hoặc cuối ô bảng (trước dấu |), rồi bấm <strong>Chèn ô trả lời</strong>.
+                Dấu <code>[[answer]]</code> tạo một ô ngay tại đó, theo thứ tự đọc của phiếu.
+              </p>}
               {pendingImport && (
                 <div className="space-y-2 rounded-lg border border-[var(--atelier-rule)] p-2">
                   <p role="status" className="text-sm">Thay nội dung đang soạn bằng tệp <strong className="break-all">{pendingImport.name}</strong>?</p>
@@ -238,11 +302,38 @@ export function TeacherVideoAssignmentEditor({ assignment, classes, onDismiss, o
               {fileName && <p role="status" className="break-all text-xs text-[var(--atelier-success)]">Đã nạp: {fileName}</p>}
               {readingFile && <p role="status" className="text-xs text-[var(--atelier-muted)]">Đang đọc tệp Markdown…</p>}
               <div id={`${prefix}-preview`} hidden={!preview} className="min-w-0 rounded-lg border border-[var(--atelier-rule)] bg-[var(--atelier-paper)] p-3">
-                {preview && (instructions.trim() ? <VideoWorksheetMarkdown source={instructions} /> : <p className="text-sm">Chưa có nội dung để xem trước.</p>)}
+                {preview && (instructions.trim() ? <VideoWorksheetMarkdown source={instructions} answers={previewLayout}
+                  renderAnswer={slot => (
+                    <span className="mx-1 my-1 inline-flex min-h-9 items-center rounded-lg border border-[var(--atelier-rule)] px-2 text-sm"
+                      data-testid="teacher-inline-answer-preview">Ô trả lời {slot.index + 1}</span>
+                  )} /> : <p className="text-sm">Chưa có nội dung để xem trước.</p>)}
               </div>
             </div>
 
-            <div className="space-y-2" role="group" aria-labelledby={`${prefix}-questions`}>
+            {previewLayout || (!published && authoredLayout.kind === 'inline') ? (
+              <div className="space-y-2">
+                <p role="status" className="text-sm font-semibold text-[var(--atelier-ink)]">
+                  {promptTexts.length} ô trả lời ngay trong phiếu. Không cần nhập lại câu hỏi.
+                </p>
+                {markerReplacement && (
+                  <label className="flex min-h-11 items-start gap-2 rounded-lg border border-[var(--atelier-rule)] p-2 text-sm">
+                    <input type="checkbox" ref={markerReplacementRef}
+                      checked={confirmedMarkerReplacement === markerReplacement}
+                      onChange={event => setConfirmedMarkerReplacement(event.target.checked ? markerReplacement : null)} />
+                    <span>Dùng ô trong phiếu thay cho câu hỏi bổ sung đang soạn. Các câu hỏi bổ sung sẽ không được lưu.</span>
+                  </label>
+                )}
+              </div>
+            ) : !published && authoredLayout.kind === 'invalid' ? (
+              <p className="text-sm text-[var(--atelier-danger)]">{authoredLayout.error}</p>
+            ) : published && publishedLayout === undefined ? (
+              <p role="status" className="text-sm text-[var(--atelier-muted)]">Đang đối chiếu vị trí ô trả lời…</p>
+            ) : (
+            <details className="rounded-lg border border-[var(--atelier-rule)] px-3">
+              <summary className="min-h-11 cursor-pointer content-center text-sm font-semibold focus-visible:outline-2">
+                Câu hỏi bổ sung ngoài phiếu
+              </summary>
+            <div className="space-y-2 pb-3" role="group" aria-labelledby={`${prefix}-questions`}>
               <h3 id={`${prefix}-questions`} className="text-sm font-bold">Câu hỏi trả lời mở</h3>
               <p className="text-xs text-[var(--atelier-muted)]">
                 {published ? 'Không đổi câu hỏi đã giao, để giữ nguyên bài nộp của học viên.' : 'Mỗi câu hỏi có một ô trả lời riêng. Học viên không bị giới hạn thời gian.'}
@@ -267,7 +358,7 @@ export function TeacherVideoAssignmentEditor({ assignment, classes, onDismiss, o
                 <div key={question.key} className="space-y-1">
                   <label htmlFor={`${prefix}-q-${question.key}`} className="text-xs font-bold">Câu hỏi {index + 1}</label>
                   <div className="flex items-start gap-2">
-                    <textarea id={`${prefix}-q-${question.key}`} rows={2} required readOnly={published}
+                    <textarea id={`${prefix}-q-${question.key}`} rows={2} readOnly={published}
                       ref={element => { if (element) questionRefs.current.set(question.key, element); else questionRefs.current.delete(question.key); }}
                       maxLength={VIDEO_WORKSHEET_LIMITS.question} className={`${videoTeacherInput} min-w-0 resize-y`} value={question.text}
                       onChange={event => setQuestions(list => list.map(item => item.key === question.key ? { ...item, text: event.target.value } : item))} />
@@ -294,6 +385,8 @@ export function TeacherVideoAssignmentEditor({ assignment, classes, onDismiss, o
                 </button>
               )}
             </div>
+            </details>
+            )}
           </fieldset>
         </div>
         <footer className="shrink-0 space-y-2 border-t border-[var(--atelier-rule)] bg-[var(--atelier-paper)] px-4 py-3 sm:px-6">

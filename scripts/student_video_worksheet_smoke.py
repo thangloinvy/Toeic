@@ -205,7 +205,7 @@ def run(build: Path, screenshots: Path | None = None):
                 *[f'How did the neighbourhood change? Add detail {i}.' for i in range(4, 22)],
             ],
         })
-        safe_embed = 'https://www.youtube-nocookie.com/embed/abCDef123_4?autoplay=0'
+        safe_embed = 'https://www.youtube-nocookie.com/embed/abCDef123_4?autoplay=1'
 
         def synthetic_player(route):
             requested = route.request.url
@@ -229,7 +229,7 @@ def run(build: Path, screenshots: Path | None = None):
         pane = worksheet.get_by_test_id('video-worksheet-media')
         work = worksheet.get_by_test_id('video-worksheet-work')
         frame = pane.locator('iframe')
-        toggle = pane.get_by_role('button', name='Tải video trong trang')
+        toggle = pane.get_by_role('button', name='Phát video')
         link = pane.get_by_role('link', name='Mở video (tab mới)')
         expect(worksheet).to_have_attribute('data-layout', 'media')
         expect(frame).to_have_count(0)
@@ -269,7 +269,7 @@ def run(build: Path, screenshots: Path | None = None):
         expect(frame).to_have_attribute('src', safe_embed)
         expect(frame).to_have_attribute('referrerpolicy', 'strict-origin-when-cross-origin')
         expect(frame).to_have_attribute('sandbox', 'allow-scripts allow-same-origin allow-presentation')
-        expect(frame).to_have_attribute('allow', 'fullscreen; encrypted-media; picture-in-picture')
+        expect(frame).to_have_attribute('allow', 'autoplay; fullscreen; encrypted-media; picture-in-picture')
         expect(pane.frame_locator('iframe').get_by_role('button', name='Điều khiển video mô phỏng')).to_be_visible()
         assert requests == [safe_embed], requests
         expect(link).to_be_visible()
@@ -342,42 +342,46 @@ def run(build: Path, screenshots: Path | None = None):
         open_prepared_room()
         expect(worksheet).to_have_attribute('data-layout', 'media')
         native = pane.locator('video')
-        file_link = pane.get_by_role('link', name='Mở hoặc tải MP4 (tab mới)')
-        expect(file_link).to_have_attribute('href', mp4_url)
-        expect(native).to_have_count(0)
+        expect(pane.get_by_role('link')).to_have_count(0)
+        expect(native).to_be_hidden()
+        expect(native.locator('source')).not_to_have_attribute('src', re.compile('.+'))
         expect(frame).to_have_count(0)
         assert not requests, requests
 
         first_answer = work.get_by_role('textbox').first
         first_answer.fill('The MP4 might fail, but this answer must survive.')
         toggle.press('Enter')
-        expect(pane.get_by_role('status')).to_contain_text('Không phát được MP4 trong trang')
-        expect(file_link).to_be_visible()
+        expect(pane.get_by_role('status')).to_contain_text('Không phát được video trong trang')
         expect(first_answer).to_have_value('The MP4 might fail, but this answer must survive.')
-        collapse.press('Enter')
-        expect(native).to_have_count(0)
+        retry = pane.get_by_role('button', name='Phát lại', exact=True)
+        expect(retry).to_be_focused()
 
         serve_mp4 = True
         requests.clear()
-        toggle.press('Enter')
+        native.evaluate('''el => {
+          el.__played = false;
+          el.__pausedByUi = false;
+          el.addEventListener('playing', () => { el.__played = true; });
+          const pause = el.pause.bind(el);
+          el.pause = () => { el.__pausedByUi = true; return pause(); };
+        }''')
+        retry.press('Enter')
         expect(native).to_have_attribute('controls', '')
         expect(native).to_have_attribute('playsinline', '')
         expect(native).to_have_attribute('preload', 'metadata')
         expect(native.locator('source')).to_have_attribute('type', 'video/mp4')
         expect(frame).to_have_count(0)
         assert native.get_attribute('autoplay') is None and native.get_attribute('crossorigin') is None
-        page.wait_for_function("el => el.readyState >= 1 && el.paused && el.currentTime === 0",
-                               arg=native.element_handle())
+        page.wait_for_function("el => el.__played && el.currentTime > 0.05", arg=native.element_handle())
         assert native.evaluate('el => el.videoWidth') == 64
         assert set(requests) == {mp4_url}, requests
-        native.evaluate('el => el.play()')
-        page.wait_for_function("el => !el.paused && el.currentTime > 0.05", arg=native.element_handle())
-        native.evaluate('el => el.pause()')
         expect(first_answer).to_have_value('The MP4 might fail, but this answer must survive.')
         collapse.press('Enter')
-        expect(native).to_have_count(0)
-        expect(file_link).to_be_visible()
-        print('PASS GitHub native MP4: no pre-click request, 503/retry with intact answer, binary Range playback and persistent fallback')
+        expect(native).to_be_hidden()
+        assert native.evaluate('el => el.paused && el.__pausedByUi')
+        expect(native.locator('source')).not_to_have_attribute('src', re.compile('.+'))
+        expect(pane.get_by_role('link')).to_have_count(0)
+        print('PASS GitHub native MP4: one trusted Play after 503, no early request/download, hide pauses, draft intact')
 
         requests.clear()
         assignment['video_url'] = 'https://invalid.example/never-request'
@@ -388,6 +392,36 @@ def run(build: Path, screenshots: Path | None = None):
         expect(work.get_by_text('While you watch', exact=True)).to_be_visible()
         assert not requests, requests
         print('PASS external-only fallback and invalid link single-column, neither requests external media')
+
+        saved = None
+        assignment.update({
+            'title': 'Synthetic questions in the worksheet',
+            'video_url': 'https://www.youtube.com/watch?v=abCDef123_4',
+            'instructions': '# Plant a garden\n\n1. Which seeds are useful? [[answer]]\n\n| Group | Plan |\n| --- | --- |\n| Helpers | [[answer]] |\n\nWhat happened later? [[answer]]',
+            'questions': ['Which seeds are useful?', 'Plan · Helpers', 'What happened later?'],
+        })
+        open_prepared_room()
+        form = worksheet.locator('form')
+        document_view = form.get_by_test_id('video-worksheet-markdown')
+        expect(form.locator('textarea')).to_have_count(3)
+        expect(form.get_by_test_id('video-worksheet-standalone-answers')).to_have_count(0)
+        expect(form.get_by_text('Which seeds are useful?', exact=True)).to_have_count(1)
+        expect(form.get_by_text('What happened later?', exact=True)).to_have_count(1)
+        expect(document_view.get_by_role('cell').filter(has=page.locator('#worksheet-answer-1'))).to_have_count(1)
+        expect(document_view.get_by_text('[[answer]]', exact=False)).to_have_count(0)
+        expect(document_view).to_be_visible()
+        pane.get_by_role('button', name='Đến phần trả lời').press('Enter')
+        expect(form.get_by_role('heading', name='Câu trả lời của em')).to_be_focused()
+        for i in range(3):
+            form.locator(f'#worksheet-answer-{i}').fill(f'Inline answer {i+1}')
+        form.get_by_role('button', name='Nộp bài cho giáo viên').click()
+        expect(form.get_by_role('alert')).to_contain_text('Chưa xác nhận được bài đã nộp')
+        form.get_by_role('button', name='Thử nộp lại').click()
+        expect(form.get_by_role('heading', name='Đã nộp cho giáo viên')).to_be_focused()
+        assert attempts[-1] == ['Inline answer 1', 'Inline answer 2', 'Inline answer 3']
+        expect(form.locator('#worksheet-answer-1')).to_have_attribute('readonly', '')
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        print('PASS inline original prompts/table, no duplicate list, preserved ordered payload and acknowledged receipt')
         browser.close()
 
 

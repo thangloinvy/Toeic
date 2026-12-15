@@ -24,8 +24,8 @@ are allowed, and each response/feedback is limited to 5,000 characters. The
 video link is restricted to HTTPS YouTube, Vimeo, Google Drive or a direct MP4
 download link from the existing public GitHub Release media repository
 (`thangloinvy/toeic-vocabulary-gif`). This last link uses the browser's native
-controls; the file is not fetched until requested and never autoplays. Its
-new-tab fallback may download the file. Release pages, unrelated repositories,
+controls; the file is not fetched until the learner clicks Phát video. That
+click starts playback in the page; learners do not have to download first. Release pages, unrelated repositories,
 and links with query strings or fragments are not direct MP4 links. Media
 opens only after the learner chooses it.
 
@@ -43,7 +43,16 @@ replace an existing submitted answer.
 When a valid video link is configured, students see the player beside their
 answers on desktop and above them on mobile. The full worksheet instructions
 can be expanded. Nothing loads from the video provider until a student chooses
-**Tải video trong trang** or **Mở video (tab mới)**. Embedded playback has no
-autoplay, and the new-tab link remains available if playback is blocked.
+**Phát video** or, for supported providers, **Mở video (tab mới)**. There is no
+unsolicited playback on page load. If the native player is unavailable, the
+learner can retry in the page; embedded providers keep a new-tab alternative.
 Unrecognized video shapes offer the external link only; a worksheet with no
 valid video link stays single-column.
+
+To put an answer box in the worksheet itself, add `[[answer]]` once at the
+end of the question line or inside its table cell, before the closing pipe.
+The teacher preview shows the boxes; authoring does not need a second list.
+The saved answer indexes follow the existing worksheet order; already
+published worksheets and submissions aren't rewritten. Older worksheets
+without a complete, unambiguous mapping keep their existing response list
+instead of guessing which original question an answer belongs to.
