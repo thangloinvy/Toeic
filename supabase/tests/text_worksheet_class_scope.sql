@@ -29,7 +29,8 @@ insert into public.reading_sections(id,book_id,category,title,sort_order) values
  ('48000000-0000-4000-8000-000000000045','48000000-0000-4000-8000-000000000031','project','E',5),
  ('48000000-0000-4000-8000-000000000046','48000000-0000-4000-8000-000000000032','vocabulary','Reading control',1);
 insert into public.reading_activities(id,section_id,instruction,activity_type,grading_mode,payload,answer_key) values
- ('48000000-0000-4000-8000-000000000061','48000000-0000-4000-8000-000000000041','Write to explain.','short_answer','teacher_review','{"items":[]}','{"private_synthetic":true}');
+ ('48000000-0000-4000-8000-000000000061','48000000-0000-4000-8000-000000000041','Write to explain.','short_answer','teacher_review','{"questions":[{"id":"q1","prompt":"Fixture first prompt","sample_answer":"Fixture answer A1"},{"id":"q2","prompt":"Fixture second prompt","sample_answer":"Fixture answer A2"}]}','{"private_synthetic":true}'),
+ ('48000000-0000-4000-8000-000000000062','48000000-0000-4000-8000-000000000042','Write a second explanation.','short_answer','teacher_review','{"questions":[{"id":"q3","prompt":"Fixture prompt B","sample_answer":"Fixture answer B"}]}',null);
 insert into public.reading_submissions(id,book_id,section_id,student_id,status,answers,teacher_feedback)
  values ('48000000-0000-4000-8000-000000000051','48000000-0000-4000-8000-000000000031','48000000-0000-4000-8000-000000000041','48000000-0000-4000-8000-000000000011','reviewed','{"fixture":"retain this response"}','Retain feedback'),
         ('48000000-0000-4000-8000-000000000052','48000000-0000-4000-8000-000000000031','48000000-0000-4000-8000-000000000041','48000000-0000-4000-8000-000000000013','submitted','{"fixture":"former roster response"}',null);
@@ -120,8 +121,18 @@ begin
       or detail#>>'{submissions,0,teacher_feedback}' is distinct from 'Retain feedback') then
       raise exception 'Conversion lost assigned learner history.';
     end if;
+    if detail#>>'{activities,0,payload,questions,0,id}' is distinct from 'q1'
+      or detail#>>'{activities,0,payload,questions,1,prompt}' is distinct from 'Fixture second prompt'
+      or (n='11' and detail#>>'{activities,0,payload,questions,0,sample_answer}' is distinct from 'Fixture answer A1')
+      or (n='12' and (detail#>'{activities,0,payload,questions,0,sample_answer}' is not null or detail#>'{activities,0,payload,questions,1,sample_answer}' is not null)) then
+      raise exception 'Short answer samples or learner prompts are not correctly scoped to own released review.';
+    end if;
     if n='12' then
       perform public.save_student_reading_section(null,'48000000-0000-4000-8000-000000000031','48000000-0000-4000-8000-000000000042','{"fixture":"regular Demo"}','submitted');
+      detail := public.get_reading_book_detail(null,'48000000-0000-4000-8000-000000000031');
+      if detail#>'{activities,1,payload,questions,0,sample_answer}' is not null then
+        raise exception 'Pending manual submission exposed sample before review.';
+      end if;
     end if;
   end loop;
 

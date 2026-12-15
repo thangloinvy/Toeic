@@ -290,6 +290,28 @@ begin
       'activity_type', a.activity_type,
       'grading_mode', a.grading_mode,
       'payload', case
+        when v_book.worksheet_class_id is not null
+          and a.activity_type = 'short_answer'
+          and jsonb_typeof(a.payload -> 'questions') = 'array'
+          and not (
+            coalesce(v_book.show_answers_after_submit, true)
+            and exists (
+              select 1 from public.reading_submissions rsub
+              where rsub.student_id = v_student.id
+                and rsub.section_id = a.section_id
+                and (
+                  rsub.status = 'reviewed' or
+                  (rsub.status = 'submitted' and rsub.grading_status = 'teacher_graded')
+                )
+            )
+          )
+        then jsonb_set(a.payload, '{questions}', (
+          select coalesce(jsonb_agg(
+            case when jsonb_typeof(q.item) = 'object' then q.item - 'sample_answer' else q.item end
+            order by q.ord
+          ), '[]'::jsonb)
+          from jsonb_array_elements(a.payload -> 'questions') with ordinality as q(item, ord)
+        ))
         when a.activity_type = 'multi_select'
           and jsonb_typeof(a.payload -> 'items') = 'array'
           and not (
