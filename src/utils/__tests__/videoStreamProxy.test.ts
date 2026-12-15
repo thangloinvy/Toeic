@@ -3,9 +3,8 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 interface VideoStreamModule {
-  MAX_RANGE_CHUNK_BYTES: number;
   normalizeApprovedVideoReleaseUrl: (rawUrl: string) => string | null;
-  capRangeHeader: (rangeHeader: string | null, maxBytes?: number) => string | null;
+  sanitizeRangeHeader: (rangeHeader: string | null) => string | null;
   GET: (request: Request) => Promise<Response>;
   HEAD: (request: Request) => Promise<Response>;
 }
@@ -36,18 +35,14 @@ for (const bad of [
   assert.equal(mod.normalizeApprovedVideoReleaseUrl(bad), null, bad);
 }
 
-// 2. Range header capping (2 MB chunks while preserving Safari 2-byte probes & small seeks)
-assert.equal(mod.MAX_RANGE_CHUNK_BYTES, 2 * 1024 * 1024);
-assert.equal(mod.capRangeHeader(null), null);
-assert.equal(mod.capRangeHeader(''), null);
-assert.equal(mod.capRangeHeader('bytes=0-1'), 'bytes=0-1');
-assert.equal(mod.capRangeHeader('bytes=0-65535'), 'bytes=0-65535');
-assert.equal(mod.capRangeHeader('bytes=0-2097151'), 'bytes=0-2097151');
-assert.equal(mod.capRangeHeader('bytes=0-'), 'bytes=0-2097151');
-assert.equal(mod.capRangeHeader('bytes=0-56860947'), 'bytes=0-2097151');
-assert.equal(mod.capRangeHeader('bytes=2097152-56860947'), 'bytes=2097152-4194303');
-assert.equal(mod.capRangeHeader('bytes=2097152-'), 'bytes=2097152-4194303');
-assert.equal(mod.capRangeHeader('bytes=-65536'), 'bytes=-65536');
+// 2. Verbatim Range header forwarding (must never truncate explicit Safari ranges)
+assert.equal(mod.sanitizeRangeHeader(null), null);
+assert.equal(mod.sanitizeRangeHeader(''), null);
+assert.equal(mod.sanitizeRangeHeader('   '), null);
+assert.equal(mod.sanitizeRangeHeader('bytes=0-1'), 'bytes=0-1');
+assert.equal(mod.sanitizeRangeHeader(' bytes=0-56860947 '), 'bytes=0-56860947');
+assert.equal(mod.sanitizeRangeHeader('bytes=0-'), 'bytes=0-');
+assert.equal(mod.sanitizeRangeHeader('bytes=-65536'), 'bytes=-65536');
 
 // 3. Reject missing/unapproved URLs synchronously with HTTP 400
 const missingRes = await mod.GET(new Request('https://fluencycoach.vercel.app/api/video-stream'));
@@ -64,4 +59,4 @@ const badHead = await mod.HEAD(
 assert.equal(badHead.status, 400);
 assert.equal(await badHead.text(), '');
 
-console.log('PASS videoStreamProxy: URL allowlist, 2MB chunk capping & 400 guard');
+console.log('PASS videoStreamProxy: URL allowlist, verbatim Safari Range forwarding & 400 guard');

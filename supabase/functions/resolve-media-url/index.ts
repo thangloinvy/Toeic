@@ -564,31 +564,9 @@ function normalizeApprovedVideoReleaseUrl(rawUrl: string): string {
   return `${VIDEO_RELEASE_BASE}${encodeURIComponent(tag)}/${encodeURIComponent(file)}`;
 }
 
-const VIDEO_RANGE_CHUNK_BYTES = 2 * 1024 * 1024;
 const VIDEO_SIGNED_URL_TTL_MS = 10 * 60 * 1000;
 const VIDEO_SIGNED_URL_CACHE_MAX = 64;
 const signedVideoUrlCache = new Map<string, { url: string; expiresAt: number }>();
-
-function capVideoRangeHeader(
-  rangeHeader: string | null,
-  maxBytes = VIDEO_RANGE_CHUNK_BYTES
-): string | null {
-  if (!rangeHeader) return null;
-  const trimmed = rangeHeader.trim();
-  if (!trimmed) return null;
-  const match = trimmed.match(/^bytes=(\d+)-(\d*)$/i);
-  if (!match) return trimmed;
-
-  const start = Number(match[1]);
-  if (!Number.isSafeInteger(start) || start < 0) return trimmed;
-
-  if (match[2] !== '') {
-    const end = Number(match[2]);
-    if (!Number.isSafeInteger(end) || end < start) return trimmed;
-    if (end - start + 1 <= maxBytes) return `bytes=${start}-${end}`;
-  }
-  return `bytes=${start}-${start + maxBytes - 1}`;
-}
 
 function cacheSignedVideoUrl(canonicalUrl: string, finalUrl: string): void {
   if (!finalUrl || finalUrl === canonicalUrl) return;
@@ -712,7 +690,7 @@ async function fetchSafeVideoWithRedirects(
 async function handleVideoStreamProxy(req: Request, rawTargetUrl: string): Promise<Response> {
   const canonicalUrl = normalizeApprovedVideoReleaseUrl(rawTargetUrl);
   const method: 'GET' | 'HEAD' = req.method === 'HEAD' ? 'HEAD' : 'GET';
-  const rangeHeader = capVideoRangeHeader(req.headers.get('range'));
+  const rangeHeader = req.headers.get('range')?.trim() || null;
   const ifRangeHeader = req.headers.get('if-range');
 
   const res = await fetchSafeVideoWithRedirects(

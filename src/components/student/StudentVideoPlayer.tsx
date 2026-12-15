@@ -46,6 +46,7 @@ export function StudentVideoPlayer({ media, onJumpToAnswers }: StudentVideoPlaye
   const playbackRateRef = useRef<VideoPlaybackRate>(1);
   playbackRateRef.current = playbackRate;
   const nativeActive = useRef(false);
+  const wantPlayRef = useRef(false);
   const candidateIndexRef = useRef(0);
   const attemptedSrcRef = useRef<string | null>(null);
   const lastTimeRef = useRef(0);
@@ -100,6 +101,7 @@ export function StudentVideoPlayer({ media, onJumpToAnswers }: StudentVideoPlaye
 
     return () => {
       nativeActive.current = false;
+      wantPlayRef.current = false;
       playbackAttempt.current++;
       attemptedSrcRef.current = null;
       clearWatchdogOnUnmount();
@@ -135,6 +137,7 @@ export function StudentVideoPlayer({ media, onJumpToAnswers }: StudentVideoPlaye
 
   const reportNativeProblem = (problem: NativeProblem) => {
     if (!nativeActive.current) return;
+    wantPlayRef.current = false;
     clearLoadWatchdog();
     const focused = document.activeElement;
     // Move focus to Retry only if the learner is still at the player.
@@ -177,6 +180,7 @@ export function StudentVideoPlayer({ media, onJumpToAnswers }: StudentVideoPlaye
     const nextIndex = candidateIndexRef.current + 1;
     if (video && source && nextIndex < candidates.length) {
       const nextSrc = candidates[nextIndex];
+      wantPlayRef.current = true;
       candidateIndexRef.current = nextIndex;
       attemptedSrcRef.current = nextSrc;
       pendingSeekRef.current = lastTimeRef.current;
@@ -224,6 +228,7 @@ export function StudentVideoPlayer({ media, onJumpToAnswers }: StudentVideoPlaye
     // our Retry button. Actual playback is stronger evidence than play()
     // resolution or loaded metadata; ignore any older pending rejection.
     playbackAttempt.current++;
+    wantPlayRef.current = false;
     clearLoadWatchdog();
     setLoading(false);
     applyPlaybackRateToElement(video);
@@ -257,6 +262,7 @@ export function StudentVideoPlayer({ media, onJumpToAnswers }: StudentVideoPlaye
     const attempt = ++playbackAttempt.current;
     const reattach = !source.hasAttribute('src') || nativeProblem === 'unavailable';
     nativeActive.current = true;
+    wantPlayRef.current = true;
     // Unhide synchronously inside the click gesture so Safari/WebKit never treats play() as hidden/blocked.
     video.hidden = false;
     video.controls = true;
@@ -289,6 +295,7 @@ export function StudentVideoPlayer({ media, onJumpToAnswers }: StudentVideoPlaye
 
   const hide = () => {
     nativeActive.current = false;
+    wantPlayRef.current = false;
     playbackAttempt.current++;
     clearLoadWatchdog();
     attemptedSrcRef.current = null;
@@ -378,9 +385,20 @@ export function StudentVideoPlayer({ media, onJumpToAnswers }: StudentVideoPlaye
                 }}
                 onLoadedMetadata={event => handleLoadedMetadata(event.currentTarget)}
                 onLoadedData={() => { clearLoadWatchdog(); setLoading(false); }}
-                onCanPlay={() => { clearLoadWatchdog(); setLoading(false); }}
+                onCanPlay={event => {
+                  clearLoadWatchdog();
+                  setLoading(false);
+                  const video = event.currentTarget;
+                  if (nativeActive.current && wantPlayRef.current && video.paused && !video.ended) {
+                    void video.play().catch((reason: unknown) => handlePlayRejection(reason, playbackAttempt.current));
+                  }
+                }}
                 onCanPlayThrough={() => { clearLoadWatchdog(); setLoading(false); }}
-                onPause={() => { clearLoadWatchdog(); setLoading(false); }}
+                onPause={event => {
+                  clearLoadWatchdog();
+                  setLoading(false);
+                  if (event.currentTarget.currentTime > 0) wantPlayRef.current = false;
+                }}
                 onTimeUpdate={event => {
                   const t = event.currentTarget.currentTime;
                   if (Number.isFinite(t) && t > 0) lastTimeRef.current = t;

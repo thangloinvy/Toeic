@@ -8,7 +8,6 @@ const ALLOWED_VIDEO_RELEASE_HOSTS = [
   'githubusercontent.com',
 ];
 
-export const MAX_RANGE_CHUNK_BYTES = 2 * 1024 * 1024;
 const SIGNED_URL_TTL_MS = 10 * 60 * 1000;
 const SIGNED_URL_CACHE_MAX = 64;
 const HEADER_TIMEOUT_MS = 15_000;
@@ -66,22 +65,10 @@ export function normalizeApprovedVideoReleaseUrl(rawUrl) {
   return `${VIDEO_RELEASE_BASE}${encodeURIComponent(tag)}/${encodeURIComponent(file)}`;
 }
 
-export function capRangeHeader(rangeHeader, maxBytes = MAX_RANGE_CHUNK_BYTES) {
+export function sanitizeRangeHeader(rangeHeader) {
   if (!rangeHeader || typeof rangeHeader !== 'string') return null;
   const trimmed = rangeHeader.trim();
-  if (!trimmed) return null;
-  const match = trimmed.match(/^bytes=(\d+)-(\d*)$/i);
-  if (!match) return trimmed;
-
-  const start = Number(match[1]);
-  if (!Number.isSafeInteger(start) || start < 0) return trimmed;
-
-  if (match[2] !== '') {
-    const end = Number(match[2]);
-    if (!Number.isSafeInteger(end) || end < start) return trimmed;
-    if (end - start + 1 <= maxBytes) return `bytes=${start}-${end}`;
-  }
-  return `bytes=${start}-${start + maxBytes - 1}`;
+  return trimmed ? trimmed : null;
 }
 
 function isBlockedIpOrLocalHost(hostname) {
@@ -259,13 +246,13 @@ async function handleStream(request, method) {
       throw new HttpStatusError(400, 'Chỉ hỗ trợ phát MP4 từ kho tài nguyên học liệu đã phê duyệt.');
     }
 
-    const cappedRange = capRangeHeader(request.headers.get('range'));
+    const rangeHeader = sanitizeRangeHeader(request.headers.get('range'));
     const ifRangeHeader = request.headers.get('if-range');
 
     const res = await fetchSafeVideoWithRedirects(
       canonicalUrl,
       method,
-      cappedRange,
+      rangeHeader,
       ifRangeHeader,
       request.signal
     );
