@@ -13,6 +13,8 @@ export interface VideoWorksheet {
   revision?: number;
   numbered_revision?: boolean;
   teacher_guidance?: string;
+  /** Zero-based storage indexes; absence means a pre-visibility server. */
+  hidden_answer_indexes?: number[];
   class_id: string;
   title: string;
   instructions: string;
@@ -38,10 +40,13 @@ export interface VideoWorksheetRevisionDetail {
   revision: number;
   editable_source: string | null;
   teacher_guidance: string;
+  hidden_answer_indexes?: number[];
 }
 
 export interface VideoWorksheetSubmission {
   revision?: number | null;
+  display_revision?: number | null;
+  hidden_answer_indexes?: number[];
   id: string;
   assignment_id: string;
   student_id: string;
@@ -64,6 +69,7 @@ export interface CurrentVideoWorksheetMarkdown {
     instructions: string;
     numbered_revision: boolean;
     teacher_guidance: string;
+    hidden_answer_indexes?: number[];
   } | null;
 }
 
@@ -75,6 +81,12 @@ export interface StudentVideoWorksheetItem {
 export interface StudentVideoWorksheetSummary {
   assignment: VideoWorksheetSummary;
   submission: Omit<VideoWorksheetSubmission, 'answers' | 'feedback'> | null;
+}
+
+/** Reject malformed server/caller data; never guess which answer may be skipped. */
+export function isWorksheetHiddenAnswerSet(value: unknown, total: number): value is number[] {
+  return Array.isArray(value) && value.length < total && value.every((index, i) =>
+    Number.isSafeInteger(index) && index >= 0 && index < total && (i === 0 || index > value[i - 1]));
 }
 
 const VIDEO_HOSTS = new Set([

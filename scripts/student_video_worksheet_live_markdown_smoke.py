@@ -24,7 +24,8 @@ RECEIPTS = {'84402': {
 }}
 
 
-def check(build: Path):
+def check(build: Path, hide=False, keep_draft=True):
+    receipts = dict(RECEIPTS)
     base = {
         'id': ASSIGNMENT, 'class_id': CLASS, 'title': 'Worksheet for live Markdown', 'instructions': SOURCE,
         'questions': ['First original prompt', 'Second original prompt'],
@@ -32,6 +33,7 @@ def check(build: Path):
         'created_at': '2026-11-01T01:00:00Z', 'updated_at': '2026-11-01T01:00:00Z',
     }
     latest_revision = 1
+    hidden = []
     reads = {pin: [] for pin in LEARNERS}
     opens = {pin: [] for pin in LEARNERS}
     submissions = []
@@ -50,6 +52,7 @@ def check(build: Path):
         return route.fulfill(path=file) if build in file.parents and file.is_file() else route.abort()
 
     def mock(pin, route):
+        nonlocal latest_revision
         user_id = LEARNERS[pin]
         token = pin[-1] * 64
         request = route.request
@@ -69,7 +72,7 @@ def check(build: Path):
             })
         if name.startswith('video_worksheet_student_'):
             assert request.headers.get('x-student-token') == token and args['p_expected_student_id'] == user_id
-        receipt = RECEIPTS.get(pin)
+        receipt = receipts.get(pin)
         if name == 'video_worksheet_student_list':
             listing = {k: v for k, v in base.items() if k not in ('instructions', 'questions')}
             listing['question_count'] = len(base['questions'])
@@ -86,17 +89,26 @@ def check(build: Path):
                 'assignment_id': ASSIGNMENT, 'class_id': CLASS, 'revision': latest_revision,
                 'content': None if args['p_seen_revision'] == latest_revision else {
                     'instructions': UPDATED, 'numbered_revision': True, 'teacher_guidance': 'A new note',
+                    **({'hidden_answer_indexes': hidden} if hide else {}),
                 },
             })
-        if name == 'video_worksheet_student_submit_revision':
+        if name == ('video_worksheet_student_submit_display_revision' if hide else 'video_worksheet_student_submit_revision'):
             assert pin == '84401' and args['p_revision'] == 1
-            assert args['p_answers'] == ['work in progress', 'second answer']
+            assert args['p_answers'] == ['work in progress' if not hide and keep_draft else '', 'second answer']
+            if hide and keep_draft and latest_revision == 5:
+                assert args['p_display_revision'] == 5
+                latest_revision = 6
+                return route.fulfill(status=409, headers=headers, json={'code': '40001', 'message': 'Display changed'})
+            if hide:
+                assert args['p_display_revision'] == latest_revision
             submissions.append(args)
-            RECEIPTS[pin] = {'id': '84400000-0000-0000-0000-000000000011', 'assignment_id': ASSIGNMENT,
+            receipts[pin] = {'id': '84400000-0000-0000-0000-000000000011', 'assignment_id': ASSIGNMENT,
                             'student_id': user_id, 'answers': args['p_answers'],
                             'feedback': None, 'reviewed_at': None, 'submitted_at': '2026-11-02T01:02:03Z',
                             'revision': 1}
-            return route.fulfill(headers=headers, json=RECEIPTS[pin])
+            if hide:
+                receipts[pin].update(display_revision=latest_revision, hidden_answer_indexes=[0])
+            return route.fulfill(headers=headers, json=receipts[pin])
         if name == 'get_student_weakness_profile':
             return route.fulfill(headers=headers, json={
                 'student': student, 'error_items': [], 'part_stats': [], 'recent_time_logs': [],
@@ -135,16 +147,16 @@ def check(build: Path):
         active.evaluate("window.__originalWorksheetVideo = document.querySelector('video')")
         original_reads = media_reads
         field = active.locator('#worksheet-answer-0')
-        field.fill('work in progress')
+        field.fill('work in progress' if keep_draft else '')
         field.evaluate("node => node.setSelectionRange(2, 6)")
         assert reads['84401'][0]['p_seen_revision'] == 1
         assert len(opens['84401']) == 1
         latest_revision = 2  # The next read sees the commit made by Save; SQL tests execute the actual save.
         expect(active.get_by_role('heading', name='Revised worksheet')).to_be_visible(timeout=16_000)
         expect(active.get_by_test_id('video-worksheet-display-version')).to_contain_text('phiên bản 2')
-        expect(field).to_have_value('work in progress')
+        expect(field).to_have_value('work in progress' if keep_draft else '')
         expect(field).to_be_focused()
-        assert field.evaluate("n => [n.selectionStart, n.selectionEnd]") == [2, 6]
+        assert field.evaluate("n => [n.selectionStart, n.selectionEnd]") == ([2, 6] if keep_draft else [0, 0])
         assert active.evaluate("window.__originalWorksheetVideo === document.querySelector('video')")
         assert media_reads == original_reads, 'display refresh restarted the same video'
         assert len(opens['84401']) == 1 and not submissions, 'display refresh opened or submitted a new attempt'
@@ -161,17 +173,47 @@ def check(build: Path):
         active.reload()
         active.get_by_test_id('recommended-task').click()
         expect(active.get_by_role('heading', name='Revised worksheet')).to_be_visible()
-        expect(active.locator('#worksheet-answer-0')).to_have_value('work in progress')
+        expect(active.locator('#worksheet-answer-0')).to_have_value('work in progress' if keep_draft else '')
         assert len(opens['84401']) == expected_opens + 1
-        assert opens['84401'][-1]['p_preferred_revision'] == 1
+        if keep_draft:
+            assert opens['84401'][-1]['p_preferred_revision'] == 1
+        if hide:
+            field.focus()
+            hidden = [0]
+            latest_revision = 3
+            expect(field).to_have_count(0, timeout=16_000)
+            expect(active.get_by_text('First corrected prompt', exact=True)).to_have_count(0)
+            expect(active.get_by_role('heading', name='Câu trả lời của em')).to_be_focused()
+            expect(active.get_by_text('0/1 câu đã điền.', exact=False)).to_be_visible()
+            expect(active.get_by_text('Câu đã ẩn không được gửi trong lượt này.', exact=False)).to_be_visible()
+            hidden = []
+            latest_revision = 4
+            expect(field).to_have_value('work in progress' if keep_draft else '', timeout=16_000)
+            hidden = [0]
+            latest_revision = 5
+            expect(field).to_have_count(0, timeout=16_000)
         active.locator('#worksheet-answer-1').fill('second answer')
         active.get_by_role('button', name='Nộp bài cho giáo viên').click()
+        if hide and keep_draft:
+            expect(active.get_by_role('alert')).to_contain_text('Phiếu vừa thay đổi')
+            expect(active.get_by_test_id('video-worksheet-display-version')).to_contain_text('phiên bản 6')
+            expect(active.locator('#worksheet-answer-1')).to_have_value('second answer')
+            active.get_by_role('button', name='Thử nộp lại').click()
         expect(active.get_by_role('heading', name='Đã nộp cho giáo viên')).to_be_visible()
         expect(active.get_by_text('Bản gắn với bài nộp: phiên bản 1', exact=False)).to_be_visible()
         assert len(submissions) == 1
+        if hide:
+            expect(active.get_by_text('Câu này được ẩn khi nộp, không có câu trả lời.')).to_be_visible()
+            prior.bring_to_front()
+            prior.evaluate("window.dispatchEvent(new Event('focus'))")
+            expect(prior.get_by_test_id('video-worksheet-display-version')).to_contain_text(f'phiên bản {latest_revision}')
+            current = prior.get_by_test_id('video-worksheet-current-copy')
+            expect(current.get_by_text('First corrected prompt', exact=True)).to_have_count(0)
+            expect(prior.locator('#worksheet-answer-0')).to_have_value('historical first')
         browser.close()
     print('PASS current Markdown in two learners; existing receipt, draft, selected text, playback and bound slots intact')
 
 
 if __name__ == '__main__':
-    check(Path(sys.argv[1]).resolve())
+    for hide, draft in [(False, True), (True, True), (True, False)]:
+        check(Path(sys.argv[1]).resolve(), hide, draft)

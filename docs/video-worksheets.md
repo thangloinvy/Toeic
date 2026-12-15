@@ -79,6 +79,21 @@ source cannot be mapped with certainty, the editor allows only the separate
 Markdown guidance, not an unsafe conversion. Guidance is optional and visible
 on its own before the worksheet. The original worksheet always remains v1.
 
+To remove an unwanted response from the current worksheet without deleting
+history, select **Chỉnh sửa → Nội dung bài → Ẩn hoặc hiện câu hỏi**. Pick
+**Ẩn câu khỏi đề** on the exact prompt, preview **Xem đề học viên**, then
+**Lưu nội dung bài**. Use **Hiện lại** and save to restore it. Keep at least one
+question visible. An independent question line disappears; a hidden response in
+a table, a picture, or a shared sentence does not remove neighboring cells or
+text. The Markdown and original answer indexes do not change.
+
+A new submission fills only the currently visible answers. If a question is
+hidden while a learner works, its typed answer remains available in that draft
+if the question returns before submission; it is not sent in a new submission
+while hidden. Existing submitted answers, feedback and pinned version stay
+unchanged. New receipts record which displayed revision and omitted slots were
+in effect. Students on an older cached app can reload to see the reduced set.
+
 Saving publishes the latest Markdown and any added guidance immediately for
 every eligible student, whether they have an open draft or have already turned
 it in. The updated app checks when the worksheet opens or the tab becomes

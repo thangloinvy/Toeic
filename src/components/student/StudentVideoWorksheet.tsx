@@ -1,7 +1,7 @@
 import { ArrowLeft, CheckCircle2, PlayCircle } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import {
-  videoWorksheetService, VideoWorksheetAccessDenied, VIDEO_WORKSHEET_DEMO_STORAGE_KEY,
+  videoWorksheetService, VideoWorksheetAccessDenied, VideoWorksheetDisplayChanged, VIDEO_WORKSHEET_DEMO_STORAGE_KEY,
 } from '../../services/modules/videoWorksheetService';
 import {
   VIDEO_WORKSHEET_LIMITS,
@@ -40,7 +40,17 @@ type WorksheetPublication = {
   instructions: string;
   guidance: string;
   layout: InlineAnswerLayout | null;
+  hidden?: number[];
 };
+
+function checkedHidden(hidden: unknown, count: number): number[] | undefined {
+  if (hidden === undefined) return undefined;
+  if (!Array.isArray(hidden) || hidden.length >= count || new Set(hidden).size !== hidden.length ||
+      hidden.some(index => !Number.isInteger(index) || index < 0 || index >= count)) {
+    throw new Error('Invalid worksheet visibility');
+  }
+  return hidden;
+}
 
 async function readPublication(
   studentId: string, assignment: StudentVideoWorksheetItem['assignment'], seen: number, controller: AbortController,
@@ -58,7 +68,8 @@ async function readPublication(
     }
     const layout = await resolveAssignmentLayout({ ...assignment, ...update.content, revision: update.revision });
     return { revision: update.revision, instructions: update.content.instructions,
-      guidance: update.content.teacher_guidance, layout };
+      guidance: update.content.teacher_guidance, layout,
+      hidden: checkedHidden(update.content.hidden_answer_indexes, assignment.questions.length) };
   } finally {
     window.clearTimeout(timeout);
   }
@@ -83,6 +94,7 @@ export function StudentVideoWorksheet({ studentId, assignmentId, onExit, onSubmi
   const [loadFailed, setLoadFailed] = useState(false);
   const [sending, setSending] = useState(false);
   const [submitFailed, setSubmitFailed] = useState(false);
+  const [displayChanged, setDisplayChanged] = useState(false);
   const [exitPrompt, setExitPrompt] = useState(false);
   const [draftInTab, setDraftInTab] = useState(false);
   const [recoveredEarlier, setRecoveredEarlier] = useState(false);
@@ -93,7 +105,13 @@ export function StudentVideoWorksheet({ studentId, assignmentId, onExit, onSubmi
   const receipt = useRef<HTMLHeadingElement>(null);
   const answersHeading = useRef<HTMLHeadingElement>(null);
   const inFlight = useRef(false);
-  const answeredCount = answers.filter((answer) => answer.trim()).length;
+  const pinnedRevision = item?.assignment.revision ?? 1;
+  const latest = publication && publication.revision > pinnedRevision ? publication : null;
+  const displayRevision = latest?.revision ?? pinnedRevision;
+  const displayHidden = latest ? latest.hidden : item?.assignment.hidden_answer_indexes;
+  const hiddenIndexes = new Set(displayHidden ?? []);
+  const visibleCount = (item?.assignment.questions.length ?? 0) - hiddenIndexes.size;
+  const answeredCount = answers.filter((answer, index) => !hiddenIndexes.has(index) && answer.trim()).length;
   const dirty = !item?.submission && answers.some((answer) => answer.length > 0);
 
   useEffect(() => {
@@ -113,6 +131,7 @@ export function StudentVideoWorksheet({ studentId, assignmentId, onExit, onSubmi
         if (record.assignment.id !== assignmentId || (record.submission &&
             (record.submission.assignment_id !== assignmentId || record.submission.student_id !== studentId ||
              (record.submission.revision ?? 1) !== revision))) throw new Error('Unexpected worksheet receipt');
+        checkedHidden(record.assignment.hidden_answer_indexes, record.assignment.questions.length);
         const layout = await resolveAssignmentLayout(record.assignment);
         if (!current) return;
         try {
@@ -222,7 +241,10 @@ export function StudentVideoWorksheet({ studentId, assignmentId, onExit, onSubmi
     focusSnapshot.current = null;
     if (!snapshot || snapshot.original.isConnected || document.activeElement !== document.body) return;
     const field = document.getElementById(snapshot.original.id);
-    if (!(field instanceof HTMLTextAreaElement) || !formRef.current?.contains(field)) return;
+    if (!(field instanceof HTMLTextAreaElement) || !formRef.current?.contains(field)) {
+      answersHeading.current?.focus();
+      return;
+    }
     field.focus({ preventScroll: true });
     field.setSelectionRange(snapshot.start, snapshot.end, snapshot.direction);
   }, [publication]);
@@ -258,18 +280,28 @@ export function StudentVideoWorksheet({ studentId, assignmentId, onExit, onSubmi
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (!item || item.submission || accessDenied || inFlight.current || answeredCount !== item.assignment.questions.length) return;
+    if (!item || item.submission || accessDenied || inFlight.current || answeredCount !== visibleCount) return;
     const revision = item.assignment.revision ?? 1;
+    // Keep the underlying full draft editable/restorable until confirmation;
+    // only the outgoing copy omits answers to questions hidden in this revision.
+    const outgoing = answers.map((answer, i) => hiddenIndexes.has(i) ? '' : answer);
     inFlight.current = true;
     setSending(true);
     setSubmitFailed(false);
+    setDisplayChanged(false);
     setExitPrompt(false);
     try {
-      const submission = await videoWorksheetService.submitStudent(studentId, assignmentId, answers, revision);
+      const submission = await videoWorksheetService.submitStudent(studentId, assignmentId, outgoing, revision, displayHidden === undefined ? undefined : displayRevision);
       if ((submission.revision ?? 1) !== revision) throw new Error('Unexpected receipt revision');
       if (mounted.current) confirmReceipt(submission);
-    } catch {
+    } catch (error) {
       if (!mounted.current) return;
+      if (error instanceof VideoWorksheetDisplayChanged) {
+        setDisplayChanged(true);
+        setSubmitFailed(true);
+        refreshPublication.current(true);
+        return;
+      }
       try {
         // The write may have committed before a connection loss; the recovery fetch resolves the already pinned revision/receipt.
         const record = await videoWorksheetService.getStudent(studentId, assignmentId, revision);
@@ -283,15 +315,18 @@ export function StudentVideoWorksheet({ studentId, assignmentId, onExit, onSubmi
           const layout = await resolveAssignmentLayout(record.assignment);
           if (!mounted.current) return;
           setInlineAnswers(layout);
-          const earlier = receivedRevision !== revision || answers.length !== record.submission.answers.length ||
-            answers.some((answer, i) => answer.trim() !== record.submission?.answers[i]?.trim());
+          const earlier = receivedRevision !== revision || outgoing.length !== record.submission.answers.length ||
+            outgoing.some((answer, i) => answer.trim() !== record.submission?.answers[i]?.trim());
           confirmReceipt(record.submission, earlier, record);
           return;
         }
       } catch {
         // The connection may still be unavailable. Keep the local answer buffer.
       }
-      if (mounted.current) setSubmitFailed(true);
+      if (mounted.current) {
+        setSubmitFailed(true);
+        refreshPublication.current(true);
+      }
     } finally {
       inFlight.current = false;
       if (mounted.current) setSending(false);
@@ -301,10 +336,14 @@ export function StudentVideoWorksheet({ studentId, assignmentId, onExit, onSubmi
   function answerField(i: number, slot?: InlineAnswerSlot) {
     const placement = slot?.placement;
     if (!item) return null;
+    if (item.submission && !item.submission.answers[i]?.trim() && item.submission.hidden_answer_indexes?.includes(i)) {
+      return <p className="text-sm text-[var(--atelier-muted)]">Câu này được ẩn khi nộp, không có câu trả lời.</p>;
+    }
+    if (!item.submission && hiddenIndexes.has(i)) return null;
     return (
       <textarea id={'worksheet-answer-' + i} rows={placement === 'blank' ? 1 : 3}
         aria-label={slot ? 'Câu trả lời ' + (i + 1) + (slot.label ? ': ' + slot.label : '') : undefined}
-        maxLength={VIDEO_WORKSHEET_LIMITS.answer} required
+        maxLength={VIDEO_WORKSHEET_LIMITS.answer} required={!item.submission}
         value={item.submission ? (item.submission.answers[i] ?? '') : (answers[i] ?? '')}
         readOnly={Boolean(item.submission)} disabled={sending}
         placeholder={placement && !item.submission ? 'Nhập câu trả lời' : undefined}
@@ -321,13 +360,10 @@ export function StudentVideoWorksheet({ studentId, assignmentId, onExit, onSubmi
   }
 
   const media = resolveVideoWorksheetMedia(item?.assignment.video_url);
-  const pinnedRevision = item?.assignment.revision ?? 1;
-  const latest = publication && publication.revision > pinnedRevision ? publication : null;
-  const displayRevision = latest?.revision ?? pinnedRevision;
   const displaySource = latest?.instructions ?? item?.assignment.instructions ?? '';
   const displayGuidance = latest?.guidance ?? item?.assignment.teacher_guidance ?? '';
   const displayLayout = latest ? latest.layout : inlineAnswers;
-  const separateReceipt = Boolean(item?.submission && latest);
+  const separateReceipt = Boolean(item?.submission && (latest || hiddenIndexes.size));
   const historicalLabels = new Map(Array.from(inlineAnswers?.slots.values() ?? []).flat()
     .map((slot) => [slot.index, slot.label] as const));
 
@@ -399,7 +435,7 @@ export function StudentVideoWorksheet({ studentId, assignmentId, onExit, onSubmi
             {separateReceipt && (
               <section data-testid="video-worksheet-current-copy" className="atelier-panel min-w-0 space-y-3 p-4 sm:p-6">
                 <h2 className="atelier-heading">Phiếu hiện tại · phiên bản {displayRevision}</h2>
-                <VideoWorksheetMarkdown source={displaySource} answers={displayLayout}
+                <VideoWorksheetMarkdown source={displaySource} answers={displayLayout} hiddenAnswerIndexes={displayHidden}
                   renderAnswer={slot => <span className="inline-block rounded border border-[var(--atelier-rule)] px-2 text-xs">Ô {slot.index + 1}</span>} />
               </section>
             )}
@@ -424,6 +460,8 @@ export function StudentVideoWorksheet({ studentId, assignmentId, onExit, onSubmi
                   {separateReceipt && <p className="text-sm text-[var(--atelier-muted)]">
                     Bản gắn với bài nộp: phiên bản {pinnedRevision}. Câu trả lời dưới đây là bản đã gửi, không đổi theo phiếu hiện tại.
                   </p>}
+                  {item.submission.display_revision != null && item.submission.display_revision !== pinnedRevision &&
+                    <p className="text-sm text-[var(--atelier-muted)]">Phiên bản hiển thị lúc gửi: {item.submission.display_revision}.</p>}
                   {recoveredEarlier && (
                     <p role="status">Máy chủ đã nhận bản trước đó. Các chỉnh sửa sau đó chưa được gửi.</p>
                   )}
@@ -435,11 +473,11 @@ export function StudentVideoWorksheet({ studentId, assignmentId, onExit, onSubmi
                 </div>
               ) : <h2 ref={answersHeading} tabIndex={-1} className="atelier-heading video-worksheet-answer-heading">Câu trả lời của em</h2>}
               {!separateReceipt && displayLayout ? (
-                <VideoWorksheetMarkdown source={displaySource} answers={displayLayout}
+                <VideoWorksheetMarkdown source={displaySource} answers={displayLayout} hiddenAnswerIndexes={item.submission ? undefined : displayHidden}
                   renderAnswer={slot => answerField(slot.index, slot)} />
               ) : (
                 <ol className="space-y-4" data-testid="video-worksheet-standalone-answers">
-                  {item.assignment.questions.map((question, i) => (
+                  {item.assignment.questions.map((question, i) => !item.submission && hiddenIndexes.has(i) ? null : (
                     <li key={i} className="space-y-1.5">
                       <label htmlFor={'worksheet-answer-' + i} className="block whitespace-pre-wrap font-semibold [overflow-wrap:anywhere]">
                         {i + 1}. {separateReceipt ? historicalLabels.get(i) || question : question}
@@ -453,17 +491,20 @@ export function StudentVideoWorksheet({ studentId, assignmentId, onExit, onSubmi
                 <div className="space-y-3">
                   {submitFailed && !sending && (
                     <p role="alert" className="text-[var(--atelier-danger)]">
-                      Chưa xác nhận được bài đã nộp. Câu trả lời vẫn ở đây; em có thể thử nộp lại.
+                      {displayChanged
+                        ? 'Phiếu vừa thay đổi nên bài chưa được gửi. Xem bản mới rồi nộp lại.'
+                        : 'Chưa xác nhận được bài đã nộp. Câu trả lời vẫn ở đây. Hãy kiểm tra phiếu mới rồi thử nộp lại.'}
                     </p>
                   )}
                   <p className="text-sm text-[var(--atelier-muted)]">
-                    {answeredCount}/{item.assignment.questions.length} câu đã điền.{' '}
+                    {answeredCount}/{visibleCount} câu đã điền.{' '}
+                    {hiddenIndexes.size > 0 && 'Câu đã ẩn không được gửi trong lượt này. ' }
                     {dirty && draftInTab ? 'Đã giữ bản nháp trong tab này, chưa nộp.'
                       : 'Bài chỉ được gửi cho giáo viên khi em bấm Nộp bài.'}
                     {dirty && !draftInTab ? ' Đừng đóng trang khi chưa nộp: thiết bị không giữ được bản nháp.' : ''}
                   </p>
                   {sending && <p role="status" className="text-sm">Đang chờ xác nhận nộp bài…</p>}
-                  <button type="submit" data-variant="primary" disabled={sending || answeredCount !== item.assignment.questions.length}
+                  <button type="submit" data-variant="primary" disabled={sending || answeredCount !== visibleCount}
                     className="atelier-button inline-flex min-h-[44px] px-4">
                     {sending ? 'Đang nộp…' : submitFailed ? 'Thử nộp lại' : 'Nộp bài cho giáo viên'}
                   </button>

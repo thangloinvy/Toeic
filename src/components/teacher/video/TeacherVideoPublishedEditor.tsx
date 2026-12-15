@@ -1,9 +1,9 @@
 import { useDeferredValue, useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { VideoWorksheetSaveUnconfirmed, videoWorksheetService } from '../../../services/modules/videoWorksheetService';
 import {
-  normalizeVideoWorksheetUrl, VIDEO_WORKSHEET_LIMITS, type VideoWorksheet, type VideoWorksheetRevisionDetail,
+  isWorksheetHiddenAnswerSet, normalizeVideoWorksheetUrl, VIDEO_WORKSHEET_LIMITS, type VideoWorksheet, type VideoWorksheetRevisionDetail,
 } from '../../../types/videoWorksheet';
-import { buildWorksheetAuthorLayout, normalizeWorksheetRevisionMarkdown, validateWorksheetRevisionEdit } from '../../../utils/videoWorksheetInlineAnswers';
+import { buildWorksheetAuthorLayout, normalizeWorksheetRevisionMarkdown, validateWorksheetRevisionEdit, type InlineAnswerSlot } from '../../../utils/videoWorksheetInlineAnswers';
 import { VideoWorksheetMarkdown } from '../../shared/video-worksheet/VideoWorksheetMarkdown';
 import { TeacherVideoDialog, videoTeacherButton, videoTeacherInput, videoTeacherPrimary } from './TeacherVideoDialog';
 import { startTeacherVideoRequest, TeacherVideoRequestStopped } from './teacherVideoRequest';
@@ -12,14 +12,22 @@ const sections = ['metadata', 'content'] as const;
 const sectionLabels = { metadata: 'Thông tin & video', content: 'Nội dung bài' };
 type Section = typeof sections[number];
 type Notice = { kind: 'error' | 'saved'; text: string };
-type ContentDraft = { detail: VideoWorksheetRevisionDetail; instructions: string; guidance: string };
+type ContentDraft = { detail: VideoWorksheetRevisionDetail; instructions: string; guidance: string; hiddenIndexes: number[] };
 const sectionStyle = 'min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6';
 const fieldsetStyle = 'min-w-0 space-y-4';
 const uncertainMessage = 'Chưa xác nhận được lần lưu. Máy chủ có thể đã lưu. Để kiểm tra, thử lại đúng bản vừa gửi; thay đổi vẫn được giữ.';
 const publisherPreview = 'Khi lưu, bản mới có hiệu lực ngay cho cả lớp. Học viên đang mở phiếu sẽ thấy cập nhật sau vài giây khi có mạng. Bản nháp, bài đã nộp và thứ tự ô trả lời không thay đổi.';
 
+const equalHidden = (left: readonly number[] | undefined, right: readonly number[] | undefined) =>
+  (left?.length ?? 0) === (right?.length ?? 0) && (left ?? []).every((index, i) => right?.[i] === index);
+
 function fromRevision(detail: VideoWorksheetRevisionDetail): ContentDraft {
-  return { detail, instructions: detail.editable_source ?? detail.assignment.instructions, guidance: detail.teacher_guidance };
+  const hiddenIndexes = detail.hidden_answer_indexes;
+  if (hiddenIndexes !== undefined && !isWorksheetHiddenAnswerSet(hiddenIndexes, detail.assignment.questions.length)) {
+    throw new Error('Không xác nhận được những câu đang ẩn.');
+  }
+  return { detail, instructions: detail.editable_source ?? detail.assignment.instructions,
+    guidance: detail.teacher_guidance, hiddenIndexes: hiddenIndexes ?? [] };
 }
 
 export function TeacherVideoPublishedEditor({ assignment, groupName, editable, onDismiss, onMetadataSaved }: {
@@ -39,6 +47,7 @@ export function TeacherVideoPublishedEditor({ assignment, groupName, editable, o
   const [contentLoading, setContentLoading] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [preview, setPreview] = useState(false);
+  const [studentPreview, setStudentPreview] = useState(false);
   const [busy, setBusy] = useState<Section | null>(null);
   const [discard, setDiscard] = useState(false);
   const [unconfirmed, setUnconfirmed] = useState<Partial<Record<Section, boolean>>>({});
@@ -46,6 +55,7 @@ export function TeacherVideoPublishedEditor({ assignment, groupName, editable, o
   const tabs = useRef<Partial<Record<Section, HTMLButtonElement | null>>>({});
   const titleRef = useRef<HTMLInputElement>(null);
   const urlRef = useRef<HTMLInputElement>(null);
+  const previewRef = useRef<HTMLElement>(null);
   const keepRef = useRef<HTMLButtonElement>(null);
   const restoreRef = useRef<HTMLElement | null>(null);
   const active = useRef(false);
@@ -53,12 +63,13 @@ export function TeacherVideoPublishedEditor({ assignment, groupName, editable, o
   const lock = useRef(false);
   const stopSave = useRef<(() => void) | null>(null);
   const stopLoad = useRef<(() => void) | null>(null);
-  const lastRequest = useRef<{ revision: number; instructions: string; guidance: string; id: string } | null>(null);
+  const lastRequest = useRef<{ revision: number; instructions: string; guidance: string; hiddenIndexes?: number[]; id: string } | null>(null);
 
   const metadataDirty = title !== savedMetadata.title || video !== (savedMetadata.video_url ?? '');
   const contentDirty = content !== null && (
     content.instructions !== (content.detail.editable_source ?? content.detail.assignment.instructions) ||
-    content.guidance !== content.detail.teacher_guidance
+    content.guidance !== content.detail.teacher_guidance ||
+    !equalHidden(content.hiddenIndexes, content.detail.hidden_answer_indexes)
   );
   const previewDraft = useDeferredValue(preview ? content : null);
   const layout = useMemo(() => {
@@ -200,6 +211,36 @@ export function TeacherVideoPublishedEditor({ assignment, groupName, editable, o
     }
   }
 
+  function toggleQuestion(index: number) {
+    if (!content || content.detail.hidden_answer_indexes === undefined || !editable || lock.current || unconfirmed.content) return;
+    const hidden = content.hiddenIndexes.includes(index);
+    if (!hidden && content.hiddenIndexes.length >= assignment.questions.length - 1) return;
+    const hiddenIndexes = hidden ? content.hiddenIndexes.filter(i => i !== index)
+      : [...content.hiddenIndexes, index].sort((a, b) => a - b);
+    setContent({ ...content, hiddenIndexes });
+    announce('content');
+  }
+
+  function visibilityControl(index: number, label: string) {
+    if (!content || content.detail.hidden_answer_indexes === undefined || studentPreview) return null;
+    const hidden = content.hiddenIndexes.includes(index);
+    const last = !hidden && content.hiddenIndexes.length >= assignment.questions.length - 1;
+    return <span className="inline-flex max-w-full flex-wrap items-center gap-2 p-1" data-testid={`worksheet-slot-visibility-${index}`}>
+      {hidden && <span className="rounded bg-[var(--atelier-paper)] px-2 text-xs font-semibold">Đã ẩn trong đề</span>}
+      <button type="button" className={videoTeacherButton} disabled={Boolean(busy) || discard || !editable || Boolean(unconfirmed.content) || last}
+        aria-label={`${hidden ? 'Hiện lại' : 'Ẩn câu khỏi đề'} · Ô ${index + 1}: ${label.slice(0, 160)}`}
+        onClick={() => toggleQuestion(index)}>{hidden ? 'Hiện lại' : 'Ẩn câu khỏi đề'}</button>
+      {last && <span className="text-xs text-[var(--atelier-muted)]">Giữ ít nhất một câu.</span>}
+    </span>;
+  }
+
+  function previewSlot(slot: InlineAnswerSlot) {
+    return <span className="inline-flex max-w-full flex-wrap items-center gap-1 rounded border border-[var(--atelier-rule)] p-1 text-xs">
+      <span>Ô trả lời {slot.index + 1}</span>
+      {visibilityControl(slot.index, slot.label || assignment.questions[slot.index])}
+    </span>;
+  }
+
   async function saveContent(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (section !== 'content' || !content || !contentDirty || !editable || lock.current || discard) return;
@@ -209,6 +250,8 @@ export function TeacherVideoPublishedEditor({ assignment, groupName, editable, o
     const retry = unconfirmed.content ? lastRequest.current : null;
     const { instructions: typedInstructions, guidance } = retry ?? content;
     let instructions = typedInstructions;
+    const hiddenIndexes = retry ? retry.hiddenIndexes
+      : equalHidden(content.hiddenIndexes, detail.hidden_answer_indexes) ? undefined : content.hiddenIndexes;
     announce('content');
     // Guidance-only edits do not rewrite or revalidate immutable older
     // Markdown. The RPC compares this exact body to the current revision.
@@ -227,19 +270,23 @@ export function TeacherVideoPublishedEditor({ assignment, groupName, editable, o
     setBusy('content');
     const previous = lastRequest.current;
     try {
-      const requestId = previous?.revision === detail.revision && previous.instructions === instructions && previous.guidance === guidance
+      const requestId = previous?.revision === detail.revision && previous.instructions === instructions && previous.guidance === guidance &&
+          (previous.hiddenIndexes === undefined) === (hiddenIndexes === undefined) && equalHidden(previous.hiddenIndexes, hiddenIndexes)
         ? previous.id : crypto.randomUUID();
-      lastRequest.current = { revision: detail.revision, instructions, guidance, id: requestId };
-      const result = await waitForSave(signal => videoWorksheetService.saveTeacherRevision(assignment.id, detail.revision, requestId, instructions, guidance, signal));
+      lastRequest.current = { revision: detail.revision, instructions, guidance, hiddenIndexes, id: requestId };
+      const result = await waitForSave(signal => videoWorksheetService.saveTeacherRevision(assignment.id, detail.revision, requestId, instructions, guidance, signal, hiddenIndexes));
       if (result.assignment.id !== assignment.id || result.assignment.class_id !== assignment.class_id ||
-          result.revision !== detail.revision + 1 || result.assignment.instructions !== instructions || result.teacher_guidance !== guidance) {
+          result.revision !== detail.revision + 1 || result.assignment.instructions !== instructions || result.teacher_guidance !== guidance ||
+          (hiddenIndexes !== undefined && (result.hidden_answer_indexes === undefined || !equalHidden(result.hidden_answer_indexes, hiddenIndexes)))) {
         throw new VideoWorksheetSaveUnconfirmed();
       }
       if (!active.current) return;
       setUnconfirmed(previous => ({ ...previous, content: false }));
       setContent(fromRevision(result));
       lastRequest.current = null;
-      announce('content', { kind: 'saved', text: 'Đã lưu nội dung bài cho cả lớp. Thông tin & video không thay đổi.' });
+      announce('content', { kind: 'saved', text: hiddenIndexes === undefined
+        ? 'Đã lưu nội dung bài cho cả lớp. Thông tin & video không thay đổi.'
+        : 'Đã lưu nội dung bài cho cả lớp. Câu trả lời đã có và bài đã nộp vẫn được giữ.' });
     } catch (reason) {
       if (active.current) handleSaveError('content', reason, 'Chưa lưu được nội dung. Các chỉnh sửa đang soạn vẫn được giữ.');
     } finally {
@@ -312,9 +359,18 @@ export function TeacherVideoPublishedEditor({ assignment, groupName, editable, o
         </div>}
         {content && (
           <form id={`${id}-content-form`} onSubmit={saveContent} className="min-w-0 space-y-4">
-            <p className="rounded-lg bg-[var(--atelier-paper)] p-3 text-sm">
-              Phiên bản {content.detail.revision}. {publisherPreview}
-            </p>
+            <div className="space-y-2 rounded-lg bg-[var(--atelier-paper)] p-3 text-sm">
+              <p>Phiên bản {content.detail.revision}. {publisherPreview}</p>
+              {content.detail.hidden_answer_indexes !== undefined && (
+                <button type="button" className={videoTeacherButton} aria-controls={`${id}-preview`}
+                  disabled={Boolean(busy) || discard || !editable || Boolean(unconfirmed.content)}
+                  onClick={() => {
+                    setPreview(true);
+                    setStudentPreview(false);
+                    requestAnimationFrame(() => previewRef.current?.focus());
+                  }}>Ẩn hoặc hiện câu hỏi</button>
+              )}
+            </div>
             <fieldset disabled={Boolean(busy) || discard} className={fieldsetStyle}>
               {content.detail.editable_source === null
                 ? <div className="space-y-2">
@@ -342,17 +398,36 @@ export function TeacherVideoPublishedEditor({ assignment, groupName, editable, o
                   readOnly={!editable || Boolean(unconfirmed.content)} maxLength={4000} value={content.guidance}
                   onChange={event => { setContent({ ...content, guidance: event.target.value }); announce('content'); }} />
               </label>
-              <button type="button" className={videoTeacherButton} aria-expanded={preview} aria-controls={`${id}-preview`}
-                onClick={() => setPreview(value => !value)}>{preview ? 'Ẩn xem trước' : 'Xem trước Markdown'}</button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button type="button" className={videoTeacherButton} aria-expanded={preview} aria-controls={`${id}-preview`}
+                  onClick={() => { setPreview(value => !value); if (preview) setStudentPreview(false); }}>{preview ? 'Ẩn xem trước' : 'Xem trước Markdown'}</button>
+              </div>
             </fieldset>
-            <section id={`${id}-preview`} hidden={!preview} className="min-w-0 space-y-4 rounded-xl border border-[var(--atelier-rule)] p-3"
+            <section id={`${id}-preview`} ref={previewRef} tabIndex={-1} hidden={!preview} className="min-w-0 space-y-4 rounded-xl border border-[var(--atelier-rule)] p-3"
               aria-label="Xem trước phiên bản">
               {preview && previewDraft && <>
                 {previewDraft.guidance.trim() && <VideoWorksheetMarkdown source={previewDraft.guidance} />}
                 {previewDraft.detail.editable_source !== null && !layout && <p className="text-sm">Xem trước phần văn bản; vị trí ô trả lời sẽ được kiểm tra khi lưu.</p>}
-                <VideoWorksheetMarkdown source={previewDraft.instructions} answers={layout} renderAnswer={slot => (
-                  <span className="inline-block rounded border border-[var(--atelier-rule)] px-2 text-xs">Ô trả lời {slot.index + 1}</span>
-                )} />
+                {content.detail.hidden_answer_indexes !== undefined && (
+                  <div className="space-y-2 rounded-lg bg-[var(--atelier-paper)] p-3 text-sm">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p aria-live="polite"><strong>{content.hiddenIndexes.length} câu ẩn.</strong> Thay đổi chỉ áp dụng sau khi lưu.</p>
+                      <button type="button" className={videoTeacherButton} aria-pressed={studentPreview} disabled={discard}
+                        onClick={() => setStudentPreview(value => !value)}>{studentPreview ? 'Quay lại chỉnh câu hỏi' : 'Xem đề học viên'}</button>
+                    </div>
+                    <p>Chọn ngay ô muốn ẩn. Với bảng, ảnh hoặc câu có nhiều chỗ trống, lời dẫn chung vẫn hiện; học viên không cần điền ô đã ẩn.</p>
+                    <p className="text-xs text-[var(--atelier-muted)]">Học viên đang mở bản web cũ cần tải lại trang để thấy câu đã ẩn.</p>
+                  </div>
+                )}
+                <VideoWorksheetMarkdown source={previewDraft.instructions} answers={layout}
+                  hiddenAnswerIndexes={studentPreview ? content.hiddenIndexes : undefined} renderAnswer={previewSlot} />
+                {!layout && previewDraft.detail.editable_source === null && content.detail.hidden_answer_indexes !== undefined &&
+                  <ol className="space-y-2" aria-label="Các câu hỏi tách khỏi Markdown">
+                    {assignment.questions.map((question, index) => (!studentPreview || !content.hiddenIndexes.includes(index)) &&
+                      <li key={index} className="rounded-lg border border-[var(--atelier-rule)] p-2 text-sm [overflow-wrap:anywhere]">
+                        <p>{index + 1}. {question}</p>{visibilityControl(index, question)}
+                      </li>)}
+                  </ol>}
               </>}
             </section>
           </form>

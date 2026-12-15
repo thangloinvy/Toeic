@@ -6,6 +6,11 @@ import { TeacherVideoDialog, videoTeacherButton, videoTeacherInput, videoTeacher
 import { buildWorksheetAuthorLayout, resolveWorksheetInlineAnswers, type InlineAnswerLayout } from '../../../utils/videoWorksheetInlineAnswers';
 import { VideoWorksheetMarkdown } from '../../shared/video-worksheet/VideoWorksheetMarkdown';
 
+function submittedAnswer(submission: TeacherVideoWorksheetSubmission, index: number) {
+  return submission.answers[index] || (submission.hidden_answer_indexes?.includes(index)
+    ? 'Không cần trả lời vì câu đã ẩn khi nộp.' : 'Không có câu trả lời');
+}
+
 function SubmittedVersion({ submission }: { submission: TeacherVideoWorksheetSubmission }) {
   const [detail, setDetail] = useState<{ record: VideoWorksheetRevisionDetail; layout: InlineAnswerLayout | null } | null>(null);
   const [open, setOpen] = useState(false);
@@ -44,7 +49,7 @@ function SubmittedVersion({ submission }: { submission: TeacherVideoWorksheetSub
         {detail.record.teacher_guidance && <VideoWorksheetMarkdown source={detail.record.teacher_guidance} />}
         <VideoWorksheetMarkdown source={detail.record.assignment.instructions} answers={detail.layout}
           renderAnswer={slot => <span className="inline-block max-w-full whitespace-pre-wrap rounded border border-[var(--atelier-rule)] px-2 text-sm [overflow-wrap:anywhere]">
-            <strong>Ô trả lời {slot.index + 1}: </strong>{submission.answers[slot.index] || 'Không có câu trả lời'}
+            <strong>Ô trả lời {slot.index + 1}: </strong>{submittedAnswer(submission, slot.index)}
           </span>} />
       </section>)}
   </div>;
@@ -89,15 +94,18 @@ function VideoFeedbackForm({ submission, questions, busy, savingThis, onSave, on
         <p className="text-xs text-[var(--atelier-muted)]">
           Nộp lúc {new Date(submission.submitted_at).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}
         </p>
+        {submission.display_revision != null && <p className="text-xs text-[var(--atelier-muted)]">
+          Đề hiển thị khi nộp: phiên bản {submission.display_revision}.
+        </p>}
         <SubmittedVersion submission={submission} />
         {(submission.revision ?? 1) > 1 && <p className="text-xs text-[var(--atelier-muted)]">
-          Danh sách bên dưới giữ nhãn câu gốc. Mở phiếu để xem đúng lời văn học viên đã nhận.
+          Danh sách bên dưới giữ nhãn câu gốc. Mở phiếu để xem phiên bản gắn với lượt làm.
         </p>}
         <ol className="space-y-2">
           {questions.map((question, index) => (
             <li key={index} className="break-words rounded-lg bg-[var(--atelier-paper)] p-3 text-sm">
               <p className="font-semibold">{index + 1}. {question}</p>
-              <p className="mt-1 whitespace-pre-wrap [overflow-wrap:anywhere]">{submission.answers[index] || 'Không có câu trả lời'}</p>
+              <p className="mt-1 whitespace-pre-wrap [overflow-wrap:anywhere]">{submittedAnswer(submission, index)}</p>
             </li>
           ))}
         </ol>

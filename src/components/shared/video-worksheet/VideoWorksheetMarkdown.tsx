@@ -48,21 +48,27 @@ function Figure({ src, alt }: { src: string | null; alt: string }) {
 interface VideoWorksheetMarkdownProps {
   source: string;
   answers?: InlineAnswerLayout | null;
+  hiddenAnswerIndexes?: readonly number[];
   renderAnswer?: (slot: InlineAnswerSlot) => ReactNode;
 }
 
-export function VideoWorksheetMarkdown({ source, answers, renderAnswer }: VideoWorksheetMarkdownProps) {
+export function VideoWorksheetMarkdown({ source, answers, hiddenAnswerIndexes, renderAnswer }: VideoWorksheetMarkdownProps) {
   const blocks = useMemo(() => parseVideoWorksheetMarkdown(source), [source]);
   if (blocks.length === 0) return (
     <p className="text-sm text-[var(--atelier-muted)]">
       {source.trim() ? 'Phiếu này vượt kích thước hiển thị.' : 'Chưa có phiếu bài tập.'}
     </p>
   );
+  const hidden = new Set(hiddenAnswerIndexes);
   const at = (anchor: string) => renderAnswer ? answers?.slots.get(anchor) : undefined;
+  const omitIndependentPrompt = (anchor: string) => {
+    const slots = at(anchor);
+    return slots?.length === 1 && slots[0].placement === 'after' && hidden.has(slots[0].index);
+  };
   const after = (anchor: string) => {
     const slots = at(anchor);
     if (!slots || slots[0]?.placement !== 'after') return null;
-    return slots.map(slot => <Fragment key={slot.index}>{renderAnswer?.(slot)}</Fragment>);
+    return slots.filter(slot => !hidden.has(slot.index)).map(slot => <Fragment key={slot.index}>{renderAnswer?.(slot)}</Fragment>);
   };
   const textAt = (text: string, anchor: string) => {
     const slots = at(anchor);
@@ -72,7 +78,7 @@ export function VideoWorksheetMarkdown({ source, answers, renderAnswer }: VideoW
     return fragments.map((part, i) => (
       <Fragment key={i}>
         <InlineText text={part} />
-        {slots[i] && renderAnswer?.(slots[i])}
+        {slots[i] && !hidden.has(slots[i].index) && renderAnswer?.(slots[i])}
       </Fragment>
     ));
   };
@@ -101,6 +107,7 @@ export function VideoWorksheetMarkdown({ source, answers, renderAnswer }: VideoW
                 {lines.map((line, j) => {
                   if (startsWithImageDirective && j === 0) return null;
                   const anchor = worksheetAnchor.line(i, j);
+                  if (omitIndependentPrompt(anchor)) return null;
                   return <div key={j}><p className="whitespace-pre-wrap">{textAt(line, anchor)}</p>{after(anchor)}</div>;
                 })}
               </div>
@@ -121,6 +128,7 @@ export function VideoWorksheetMarkdown({ source, answers, renderAnswer }: VideoW
                 className={(block.ordered ? 'list-decimal' : 'list-disc') + ' space-y-1 ps-6'}>
                 {block.items.map((item, j) => {
                   const anchor = worksheetAnchor.item(i, j);
+                  if (omitIndependentPrompt(anchor)) return null;
                   return <li key={j} value={item.number}>{textAt(item.text, anchor)}{after(anchor)}</li>;
                 })}
               </Tag>
@@ -139,7 +147,9 @@ export function VideoWorksheetMarkdown({ source, answers, renderAnswer }: VideoW
                     {block.rows.map((row, j) => <tr className="border-t border-[var(--atelier-rule)]" key={j}>
                       {row.map((cell, k) => {
                         const anchor = worksheetAnchor.cell(i, j, k);
-                        return <td className="p-3 align-top" key={k}>{textAt(cell, anchor)}{after(anchor)}</td>;
+                        return <td className="p-3 align-top" key={k}>
+                          {!omitIndependentPrompt(anchor) && <>{textAt(cell, anchor)}{after(anchor)}</>}
+                        </td>;
                       })}
                     </tr>)}
                   </tbody>

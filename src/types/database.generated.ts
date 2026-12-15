@@ -734,14 +734,14 @@ isOneToOne: false
                   ]
                 },"video_response_submissions": {
                   Row: {
-                    "answers": (string)[],"assignment_id": string,"feedback": string | null,"id": string,"reviewed_at": string | null,"revision": number | null,"student_id": string,"submitted_at": string
+                    "answers": (string)[],"assignment_id": string,"display_revision": number | null,"feedback": string | null,"hidden_answer_indexes": (number)[],"id": string,"reviewed_at": string | null,"revision": number | null,"student_id": string,"submitted_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "answers": (string)[],"assignment_id": string,"feedback"?: string | null,"id"?: string,"reviewed_at"?: string | null,"revision"?: number | null,"student_id": string,"submitted_at"?: string
+                    "answers": (string)[],"assignment_id": string,"display_revision"?: number | null,"feedback"?: string | null,"hidden_answer_indexes"?: (number)[],"id"?: string,"reviewed_at"?: string | null,"revision"?: number | null,"student_id": string,"submitted_at"?: string
                   }
                   Update: {
-                    "answers"?: (string)[],"assignment_id"?: string,"feedback"?: string | null,"id"?: string,"reviewed_at"?: string | null,"revision"?: number | null,"student_id"?: string,"submitted_at"?: string
+                    "answers"?: (string)[],"assignment_id"?: string,"display_revision"?: number | null,"feedback"?: string | null,"hidden_answer_indexes"?: (number)[],"id"?: string,"reviewed_at"?: string | null,"revision"?: number | null,"student_id"?: string,"submitted_at"?: string
                   }
                   Relationships: [
                     {
@@ -1330,6 +1330,9 @@ isOneToOne: false
 "video_worksheet_student_submit":
 { Args: { "p_answers": (string)[],"p_assignment_id": string,"p_expected_student_id": string }; Returns: Json
                            },
+"video_worksheet_student_submit_display_revision":
+{ Args: { "p_answers": (string)[],"p_assignment_id": string,"p_display_revision": number,"p_expected_student_id": string,"p_revision": number }; Returns: Json
+                           },
 "video_worksheet_student_submit_revision":
 { Args: { "p_answers": (string)[],"p_assignment_id": string,"p_expected_student_id": string,"p_revision": number }; Returns: Json
                            },
@@ -1350,6 +1353,9 @@ isOneToOne: false
                            },
 "video_worksheet_teacher_save_revision":
 { Args: { "p_assignment_id": string,"p_expected_revision": number,"p_instructions": string,"p_request_id": string,"p_teacher_guidance": string }; Returns: Json
+                           },
+"video_worksheet_teacher_save_revision_with_visibility":
+{ Args: { "p_assignment_id": string,"p_expected_revision": number,"p_hidden_answer_indexes": (number)[],"p_instructions": string,"p_request_id": string,"p_teacher_guidance": string }; Returns: Json
                            },
 "video_worksheet_teacher_submission_revision":
 { Args: { "p_assignment_id": string,"p_submission_id": string }; Returns: Json

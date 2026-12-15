@@ -2,7 +2,7 @@ import { loadDemoSnapshot } from '../demoStore';
 import { getSupabaseClient, isLiveSupabaseMode } from '../supabaseClient';
 import type { PublicRpcArgs, PublicRpcName } from '../../types/supabaseDatabase';
 import {
-  normalizeVideoWorksheetUrl, validateVideoWorksheetInstructions, VIDEO_WORKSHEET_LIMITS,
+  isWorksheetHiddenAnswerSet, normalizeVideoWorksheetUrl, validateVideoWorksheetInstructions, VIDEO_WORKSHEET_LIMITS,
   type StudentVideoWorksheetItem, type StudentVideoWorksheetSummary,
   type TeacherVideoWorksheetSubmission, type VideoWorksheet, type VideoWorksheetInput,
   type VideoWorksheetSubmission, type VideoWorksheetSummary, type VideoWorksheetRevisionDetail,
@@ -13,7 +13,7 @@ import { buildWorksheetAuthorLayout, validateWorksheetRevisionEdit } from '../..
 
 const DEMO_KEY = 'toeic_cbt_video_worksheet_demo_v1';
 export const VIDEO_WORKSHEET_DEMO_STORAGE_KEY = DEMO_KEY;
-type DemoRevision = { instructions: string; guidance: string; requestId: string };
+type DemoRevision = { instructions: string; guidance: string; requestId: string; hiddenIndexes?: number[] };
 type DemoState = {
   worksheets: VideoWorksheet[]; submissions: VideoWorksheetSubmission[];
   revisions?: Record<string, DemoRevision[]>; pins?: Record<string, number>;
@@ -33,6 +33,7 @@ function writeDemo(state: DemoState): void {
 class VideoWorksheetRpcNotReady extends Error {}
 export class VideoWorksheetAccessDenied extends Error {}
 export class VideoWorksheetSaveUnconfirmed extends Error {}
+export class VideoWorksheetDisplayChanged extends Error {}
 async function rpc<Fn extends PublicRpcName>(name: Fn, args: PublicRpcArgs<Fn>, signal?: AbortSignal) {
   const db = getSupabaseClient();
   if (!db) throw new Error('Không có kết nối máy chủ.');
@@ -46,7 +47,11 @@ async function rpc<Fn extends PublicRpcName>(name: Fn, args: PublicRpcArgs<Fn>, 
       throw new VideoWorksheetAccessDenied('Phiên học sinh đã hết hạn. Vui lòng đăng nhập lại.');
     }
     if (result.error.code === '42501') throw new VideoWorksheetAccessDenied(result.error.message);
-    if (signal && (name === 'video_worksheet_teacher_save_revision' || name === 'video_worksheet_teacher_save') &&
+    if (result.error.code === '40001' && name === 'video_worksheet_student_submit_display_revision') {
+      throw new VideoWorksheetDisplayChanged(result.error.message);
+    }
+    if (signal && (name === 'video_worksheet_teacher_save_revision' || name === 'video_worksheet_teacher_save_revision_with_visibility' ||
+        name === 'video_worksheet_teacher_save') &&
         (result.status === 0 || result.status >= 500)) throw new VideoWorksheetSaveUnconfirmed();
     throw new Error(result.error.message);
   }
@@ -118,8 +123,8 @@ function demoRevision(state: DemoState, assignment: VideoWorksheet, revision?: n
     ? assignment.instructions.replaceAll('[[answer]]', () => '[[answer:' + (++n) + ']]') : null;
   return {
     assignment: { ...assignment, instructions: row?.instructions ?? assignment.instructions,
-      revision: version, numbered_revision: Boolean(row && marked), teacher_guidance: row?.guidance ?? '' },
-    revision: version, teacher_guidance: row?.guidance ?? '', editable_source: marked ? row?.instructions ?? marked : null,
+      revision: version, numbered_revision: Boolean(row && marked), teacher_guidance: row?.guidance ?? '', hidden_answer_indexes: row?.hiddenIndexes ?? [] },
+    hidden_answer_indexes: row?.hiddenIndexes ?? [], revision: version, teacher_guidance: row?.guidance ?? '', editable_source: marked ? row?.instructions ?? marked : null,
   };
 }
 
@@ -163,7 +168,7 @@ export const videoWorksheetService = {
     return demoRevision(state, assignment, submission.revision ?? 1);
   },
 
-  async saveTeacherRevision(assignmentId: string, expected: number, requestId: string, instructions: string, guidance: string, signal?: AbortSignal): Promise<VideoWorksheetRevisionDetail> {
+  async saveTeacherRevision(assignmentId: string, expected: number, requestId: string, instructions: string, guidance: string, signal?: AbortSignal, hiddenIndexes?: number[]): Promise<VideoWorksheetRevisionDetail> {
     if (guidance.length > 4_000 || guidance.includes('[[answer') || guidance.includes('![') ||
         (guidance.trim() && validateVideoWorksheetInstructions(guidance))) {
       throw new Error('Ghi chú tối đa 4.000 ký tự; không dùng HTML, ảnh hoặc dấu ô trả lời.');
@@ -171,10 +176,12 @@ export const videoWorksheetService = {
     const issue = validateVideoWorksheetInstructions(instructions);
     if (issue) throw new Error(issue);
     if (isLiveSupabaseMode()) {
-      return requireRecord(await rpc('video_worksheet_teacher_save_revision', {
-        p_assignment_id: assignmentId, p_expected_revision: expected, p_request_id: requestId,
-        p_instructions: instructions, p_teacher_guidance: guidance,
-      }, signal), 'Máy chủ không xác nhận phiên bản.');
+      const args = { p_assignment_id: assignmentId, p_expected_revision: expected, p_request_id: requestId,
+        p_instructions: instructions, p_teacher_guidance: guidance };
+      return requireRecord(hiddenIndexes === undefined
+        ? await rpc('video_worksheet_teacher_save_revision', args, signal)
+        : await rpc('video_worksheet_teacher_save_revision_with_visibility', { ...args, p_hidden_answer_indexes: hiddenIndexes }, signal),
+      'Máy chủ không xác nhận phiên bản.');
     }
     const state = readDemo();
     const assignment = requireRecord<VideoWorksheet>(state.worksheets.find(row => row.id === assignmentId && row.status === 'published'));
@@ -184,7 +191,10 @@ export const videoWorksheetService = {
     const existing = rows.findIndex(row => row.requestId === requestId);
     if (existing !== -1) {
       const row = rows[existing];
-      if (existing + 1 !== expected || row.instructions !== instructions || row.guidance !== guidance) throw new Error('Mã lưu đã dùng với nội dung khác.');
+      if (existing + 1 !== expected || row.instructions !== instructions || row.guidance !== guidance ||
+          (hiddenIndexes !== undefined && String(row.hiddenIndexes ?? []) !== String(hiddenIndexes))) {
+        throw new Error('Mã lưu đã dùng với nội dung khác.');
+      }
       return demoRevision(state, assignment, existing + 2);
     }
     if (expected !== rows.length + 1) throw new Error('Bài đã có phiên bản mới. Sao chép chỉnh sửa của bạn trước khi mở lại.');
@@ -195,7 +205,9 @@ export const videoWorksheetService = {
         : validateWorksheetRevisionEdit(baseline, instructions, assignment.questions.length);
       if (bindingIssue) throw new Error(bindingIssue);
     }
-    rows.push({ instructions, guidance, requestId });
+    const nextHidden = hiddenIndexes ?? current.hidden_answer_indexes ?? [];
+    if (!isWorksheetHiddenAnswerSet(nextHidden, assignment.questions.length)) throw new Error('Giữ ít nhất một câu hiển thị.');
+    rows.push({ instructions, guidance, requestId, hiddenIndexes: nextHidden });
     writeDemo(state);
     return demoRevision(state, assignment);
   },
@@ -317,6 +329,7 @@ export const videoWorksheetService = {
         instructions: latest.instructions,
         numbered_revision: Boolean(latest.numbered_revision),
         teacher_guidance: latest.teacher_guidance ?? '',
+        hidden_answer_indexes: latest.hidden_answer_indexes,
       },
     };
   },
@@ -352,14 +365,19 @@ export const videoWorksheetService = {
     return { ...item, assignment: demoRevision(state, item.assignment, pinned).assignment };
   },
 
-  async submitStudent(studentId: string, assignmentId: string, drafts: string[], revision: number): Promise<VideoWorksheetSubmission> {
+  async submitStudent(studentId: string, assignmentId: string, drafts: string[], revision: number, displayRevision?: number): Promise<VideoWorksheetSubmission> {
     const answers = drafts.map(value => value.trim());
     if (!answers.length || answers.length > VIDEO_WORKSHEET_LIMITS.questions ||
-        answers.some(answer => !answer || answer.length > VIDEO_WORKSHEET_LIMITS.answer)) {
+        answers.some(answer => (displayRevision === undefined && !answer) || answer.length > VIDEO_WORKSHEET_LIMITS.answer)) {
       throw new Error('Trả lời đủ các câu, mỗi câu tối đa 5.000 ký tự.');
     }
     if (isLiveSupabaseMode()) {
       const args = { p_assignment_id: assignmentId, p_expected_student_id: studentId, p_answers: answers };
+      if (displayRevision !== undefined) {
+        return requireRecord<VideoWorksheetSubmission>(await rpc('video_worksheet_student_submit_display_revision', {
+          ...args, p_revision: revision, p_display_revision: displayRevision,
+        }), 'Máy chủ không xác nhận bài nộp.');
+      }
       try {
         return requireRecord<VideoWorksheetSubmission>(await rpc('video_worksheet_student_submit_revision', {
           ...args, p_revision: revision,
@@ -376,12 +394,23 @@ export const videoWorksheetService = {
     const { assignment, submission } = demoStudentItem(state, studentId, assignmentId);
     if (answers.length !== assignment.questions.length) throw new Error('Trả lời đủ các câu hỏi.');
     if (submission) {
-      if ((submission.revision ?? 1) === revision && matchQuestions(submission.answers, answers)) return submission;
+      if ((submission.revision ?? 1) === revision && matchQuestions(submission.answers, answers) &&
+          (displayRevision === undefined || submission.display_revision == null || submission.display_revision === displayRevision)) return submission;
       throw new Error(ALREADY_SUBMITTED);
     }
     if (state.pins?.[assignmentId + ':' + studentId] !== revision) throw new Error('Phiên bản không khớp. Mở lại bài.');
+    let hidden: number[] = [];
+    if (displayRevision !== undefined) {
+      const current = demoRevision(state, assignment);
+      if (current.revision !== displayRevision) throw new VideoWorksheetDisplayChanged('Phiếu vừa thay đổi. Kiểm tra bản mới rồi nộp lại.');
+      hidden = current.hidden_answer_indexes ?? [];
+      if (answers.some((value, index) => hidden.includes(index) ? Boolean(value) : !value)) {
+        throw new Error('Trả lời đủ các câu đang hiển thị và bỏ qua các câu đã ẩn.');
+      }
+    }
     const row: VideoWorksheetSubmission = {
-      revision, id: crypto.randomUUID(), assignment_id: assignmentId, student_id: studentId, answers,
+      revision, display_revision: displayRevision ?? null, hidden_answer_indexes: hidden,
+      id: crypto.randomUUID(), assignment_id: assignmentId, student_id: studentId, answers,
       submitted_at: new Date().toISOString(), feedback: null, reviewed_at: null,
     };
     state.submissions.push(row);

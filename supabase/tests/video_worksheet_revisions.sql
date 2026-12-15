@@ -285,5 +285,100 @@ begin
 end;
 $test$;
 reset role;
+set local role authenticated;
+do $visibility$
+declare
+  id uuid:=current_setting('vwrev.id')::uuid;
+  body text:=public.video_worksheet_teacher_get_revision(id)->>'editable_source';
+  key uuid:=gen_random_uuid();
+  saved jsonb;
+  mask integer[];
+begin
+  foreach mask slice 1 in array array[array[0,0],array[0,1],array[-1,0],array[4,1],array[null,0]] loop
+    begin
+      perform public.video_worksheet_teacher_save_revision_with_visibility(id,3,gen_random_uuid(),body,'',mask);
+      raise exception 'bad visibility mask accepted';
+    exception when invalid_parameter_value then null; end;
+  end loop;
+  saved:=public.video_worksheet_teacher_save_revision_with_visibility(id,3,key,body,'',array[0]);
+  if saved->'hidden_answer_indexes' is distinct from '[0]'::jsonb or saved->'assignment'->'hidden_answer_indexes' is distinct from '[0]'::jsonb then
+    raise exception 'teacher save did not expose hidden overlay'; end if;
+  perform public.video_worksheet_teacher_save_revision(id,4,gen_random_uuid(),body,'Older UI retained mask');
+  if public.video_worksheet_teacher_get_revision(id)->'hidden_answer_indexes' is distinct from '[0]'::jsonb or
+     saved is distinct from public.video_worksheet_teacher_save_revision_with_visibility(id,3,key,body,'',array[0])
+  then raise exception 'older teacher save erased mask or latest revision broke retry'; end if;
+  begin
+    perform public.video_worksheet_teacher_save_revision_with_visibility(id,3,key,body,'',array[1]);
+    raise exception 'conflicting teacher key accepted';
+  exception when unique_violation then null; end;
+end;
+$visibility$;
+reset role;
+set local role anon;
+do $visibility$
+declare
+  id uuid:=current_setting('vwrev.id')::uuid;
+  learner uuid:='43000000-0000-0000-0000-000000000011';
+  fresh uuid:='43000000-0000-0000-0000-000000000014';
+  receipt jsonb;
+begin
+  perform set_config('request.headers',jsonb_build_object('x-student-token',current_setting('vwrev.token1'))::text,true);
+  if public.video_worksheet_student_current_markdown(id,learner,3)->'content'->'hidden_answer_indexes' is distinct from '[0]'::jsonb
+    or public.video_worksheet_student_open_revision(id,learner)->'assignment'->'hidden_answer_indexes' is distinct from '[]'::jsonb
+  then raise exception 'mask display vs pinned state incorrect'; end if;
+  begin
+    perform public.video_worksheet_student_submit_display_revision(id,array['','Visible'],learner,1,4);
+    raise exception 'stale student display accepted';
+  exception when serialization_failure then null; end;
+  begin
+    perform public.video_worksheet_student_submit_display_revision(id,array['Draft',''],learner,1,5);
+    raise exception 'visible blank accepted';
+  exception when invalid_parameter_value then null; end;
+  begin
+    perform public.video_worksheet_student_submit_revision(id,array['','Visible'],learner,1);
+    raise exception 'cached legacy endpoint permitted blank';
+  exception when invalid_parameter_value then null; end;
+  receipt:=public.video_worksheet_student_submit_display_revision(id,array['','Visible'],learner,1,5);
+  if receipt->>'revision' is distinct from '1' or receipt->>'display_revision' is distinct from '5'
+    or receipt->'hidden_answer_indexes' is distinct from '[0]'::jsonb or receipt->'answers' is distinct from '["","Visible"]'::jsonb
+  then raise exception 'modern receipt failed mask or immutable slot snapshot'; end if;
+  perform set_config('vwrev.mask_receipt',receipt::text,true);
+  perform set_config('request.headers',jsonb_build_object('x-student-token',current_setting('vwrev.token4'))::text,true);
+  receipt:=public.video_worksheet_student_open_revision(id,fresh);
+  begin
+    perform public.video_worksheet_student_submit_display_revision(id,array['Do not transmit local draft','Visible'],fresh,
+      (receipt->'assignment'->>'revision')::integer,5);
+    raise exception 'explicit hidden nonempty response accepted';
+  exception when invalid_parameter_value then null; end;
+  receipt:=public.video_worksheet_student_submit_display_revision(id,array['','Visible'],fresh,(receipt->'assignment'->>'revision')::integer,5);
+  if receipt->'answers' is distinct from '["","Visible"]'::jsonb
+  then raise exception 'hidden draft bytes reached server receipt'; end if;
+end;
+$visibility$;
+reset role;
+set local role authenticated;
+do $visibility$
+declare id uuid:=current_setting('vwrev.id')::uuid;
+begin
+  perform public.video_worksheet_teacher_save_revision_with_visibility(id,5,gen_random_uuid(),
+    public.video_worksheet_teacher_get_revision(id)->>'editable_source','',array[]::integer[]);
+  if not exists(select 1 from jsonb_array_elements(public.video_worksheet_teacher_submissions(id)) row
+    where row->>'display_revision'='5' and row->'hidden_answer_indexes'='[0]'::jsonb)
+  then raise exception 'teacher grading does not retain historical receipt mask'; end if;
+end;
+$visibility$;
+reset role;
+set local role anon;
+do $visibility$
+declare id uuid:=current_setting('vwrev.id')::uuid;
+  learner uuid:='43000000-0000-0000-0000-000000000011';
+begin
+  perform set_config('request.headers',jsonb_build_object('x-student-token',current_setting('vwrev.token1'))::text,true);
+  if public.video_worksheet_student_submit_display_revision(id,array['','Visible'],learner,1,5)
+     is distinct from current_setting('vwrev.mask_receipt')::jsonb
+  then raise exception 'unhide broke exact retry for old masked receipt'; end if;
+end;
+$visibility$;
+reset role;
 select 'PASS | immutable v1, current display across pins and receipts, stable slots, scoped reads and exact review' as result;
 rollback;
