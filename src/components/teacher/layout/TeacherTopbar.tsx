@@ -348,8 +348,8 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
             ]}
           />
 
-          {/* Compact Track Dropdown on md–xl (<1536px) so Topbar Announcement Pill never collides */}
-          <div className="hidden md:inline-flex 2xl:hidden shrink-0">
+          {/* Compact Track Dropdown on md–wide (<1740px) so Topbar Announcement Pill never collides */}
+          <div className="hidden md:inline-flex min-[1740px]:hidden shrink-0">
             <LucianRichDropdown
               align="left"
               label={`Hệ: ${TOPBAR_TRACKS.find((t) => t.id === activeTrackValue)?.label ?? 'Tất cả'}`}
@@ -365,8 +365,8 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
             />
           </div>
 
-          {/* Full Track Elastic Switcher (#416) on 2xl+ (>= 1536px) */}
-          <div className="hidden 2xl:inline-flex shrink-0">
+          {/* Full Track Elastic Switcher (#416) at wide desktop (>= 1740px) */}
+          <div className="hidden min-[1740px]:inline-flex shrink-0">
             <LucianElasticTabs
               size="sm"
               items={TOPBAR_TRACKS}

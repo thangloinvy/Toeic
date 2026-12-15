@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
   CheckCircle2,
@@ -77,10 +77,13 @@ interface StoredGradeDraft {
   feedbackDraft: string;
   itemNotesDraft: ReadingTeacherItemNotesMap;
   savedAt: string;
+  manualEvaluationsDraft?: Record<string, ReadingManualEvaluationEntry>;
 }
 
 interface TeacherReadingGradingModalProps {
   open: boolean;
+  embedded?: boolean;
+  shortcutsPaused?: boolean;
   bookTitle: string;
   section: ReadingSectionRecord;
   student: StudentRecord;
@@ -128,6 +131,8 @@ interface TeacherReadingGradingModalProps {
 
 export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProps> = ({
   open,
+  embedded = false,
+  shortcutsPaused = false,
   bookTitle,
   section,
   student,
@@ -179,6 +184,15 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
   }, [submission?.id, submission?.manual_evaluations]);
 
   const effectiveManualEvals = manualEvaluationsDraft ?? internalManualEvals;
+  const activeAiSession = useRef(0);
+  const currentDraft = useRef({ feedbackDraft, itemNotesDraft, effectiveManualEvals, savingReview });
+  useLayoutEffect(() => {
+    currentDraft.current = { feedbackDraft, itemNotesDraft, effectiveManualEvals, savingReview };
+  }, [feedbackDraft, itemNotesDraft, effectiveManualEvals, savingReview]);
+  useLayoutEffect(() => {
+    setAiGradingLoading(false);
+    return () => { activeAiSession.current += 1; };
+  }, [open, submission?.id]);
 
   const updateManualEval = (
     actId: string,
@@ -233,9 +247,14 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
           const sameNotes =
             JSON.stringify(parsed.itemNotesDraft) ===
             JSON.stringify(submission.teacher_item_notes ?? {});
-          if (!sameFeedback || !sameNotes) {
+          const sameEvaluations = !parsed.manualEvaluationsDraft ||
+            JSON.stringify(parsed.manualEvaluationsDraft) === JSON.stringify(submission.manual_evaluations ?? {});
+          if (!sameFeedback || !sameNotes || !sameEvaluations) {
             onChangeFeedbackDraft(parsed.feedbackDraft);
             onChangeItemNotesDraft(parsed.itemNotesDraft);
+            if (parsed.manualEvaluationsDraft && onChangeManualEvaluationsDraft) {
+              onChangeManualEvaluationsDraft(parsed.manualEvaluationsDraft);
+            }
             setAutoSaveStatus('restored');
             return;
           }
@@ -245,7 +264,7 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
       // ignore malformed local draft
     }
     setAutoSaveStatus('idle');
-  }, [open, submission, onChangeFeedbackDraft, onChangeItemNotesDraft]);
+  }, [open, submission, onChangeFeedbackDraft, onChangeItemNotesDraft, onChangeManualEvaluationsDraft]);
 
   // Debounced auto-save to localStorage
   useEffect(() => {
@@ -253,7 +272,8 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
     const isInitialEqual =
       feedbackDraft === (submission.teacher_feedback ?? '') &&
       JSON.stringify(itemNotesDraft) ===
-        JSON.stringify(submission.teacher_item_notes ?? {});
+        JSON.stringify(submission.teacher_item_notes ?? {}) &&
+      JSON.stringify(manualEvaluationsDraft ?? {}) === JSON.stringify(submission.manual_evaluations ?? {});
     if (isInitialEqual) return;
 
     const timer = window.setTimeout(() => {
@@ -261,6 +281,7 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
         const payload: StoredGradeDraft = {
           feedbackDraft,
           itemNotesDraft,
+          manualEvaluationsDraft,
           savedAt: new Date().toISOString(),
         };
         window.localStorage.setItem(
@@ -274,7 +295,7 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
     }, 250);
 
     return () => window.clearTimeout(timer);
-  }, [open, submission, feedbackDraft, itemNotesDraft]);
+  }, [open, submission, feedbackDraft, itemNotesDraft, manualEvaluationsDraft]);
 
   // Close overflow menu on outside click
   useEffect(() => {
@@ -310,7 +331,7 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
     window.requestAnimationFrame(() => {
       const el = document.getElementById(`reading-activity-${activityId}`);
       if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        el.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
       }
     });
   };
@@ -340,6 +361,8 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
       return;
     }
 
+    const session = ++activeAiSession.current;
+    const initialDraft = currentDraft.current;
     setAiGradingLoading(true);
     try {
       const validIds = new Set(orderedActivities.map((a) => a.id));
@@ -348,6 +371,12 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
         validIds
       );
 
+      // Another submission can be opened through the rail while an old AI request is in flight.
+      if (activeAiSession.current !== session) return;
+      if (currentDraft.current !== initialDraft || currentDraft.current.savingReview) {
+        onNotify('Bản nháp đã thay đổi trong lúc AI xử lý; nhận xét đang gõ được giữ nguyên.', 'info');
+        return;
+      }
       const merged = applyAiReadingDraftToGradingState({
         aiDraft,
         activities: orderedActivities,
@@ -390,12 +419,11 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
         'success'
       );
     } catch (err) {
-      onNotify(
-        err instanceof Error ? err.message : 'Không thể gọi AI chấm nháp.',
-        'error'
-      );
+      if (activeAiSession.current === session) {
+        onNotify(err instanceof Error ? err.message : 'Không thể gọi AI chấm nháp.', 'error');
+      }
     } finally {
-      setAiGradingLoading(false);
+      if (activeAiSession.current === session) setAiGradingLoading(false);
     }
   };
 
@@ -412,8 +440,9 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
 
   // Global Cmd+Enter / Ctrl+Enter quick submit inside modal
   useEffect(() => {
-    if (!open || !submission) return;
+    if (!open || !submission || shortcutsPaused) return;
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return;
       if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
         e.preventDefault();
         if (!savingReview) {
@@ -425,7 +454,7 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, submission, savingReview, overflowMenuOpen, liveAudit]);
+  }, [open, submission, savingReview, overflowMenuOpen, liveAudit, shortcutsPaused]);
 
   if (!open) return null;
 
@@ -442,6 +471,7 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
     }
     onChangeFeedbackDraft(submission.teacher_feedback ?? '');
     onChangeItemNotesDraft(submission.teacher_item_notes ?? {});
+    onChangeManualEvaluationsDraft?.({ ...(submission.manual_evaluations ?? {}) });
     setAutoSaveStatus('idle');
     onNotify('Đã khôi phục về bản đã lưu gần nhất trên hệ thống.', 'info');
   };
@@ -774,20 +804,12 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
   };
 
   return (
-    <div
-      className={`fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-[2px] flex items-center justify-center ${
-        fullscreen ? 'p-0' : 'p-2 sm:p-5'
-      }`}
-    >
-      <div
-        className={`bg-[var(--ux-page,#F4F2EE)] flex flex-col shadow-2xl border border-[var(--ux-line-2)] overflow-hidden transition-all ${
-          fullscreen
-            ? 'w-full h-full max-w-none rounded-none'
-            : 'w-full max-w-5xl h-[94vh] rounded-3xl'
-        }`}
-      >
+    <div className={embedded ? 'h-full min-h-0' : `fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-[2px] flex items-center justify-center ${fullscreen ? 'p-0' : 'p-2 sm:p-5'}`}>
+      <div className={embedded
+        ? 'flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-white'
+        : `bg-[var(--ux-page,#F4F2EE)] flex flex-col shadow-2xl border border-[var(--ux-line-2)] overflow-hidden transition-all ${fullscreen ? 'w-full h-full max-w-none rounded-none' : 'w-full max-w-5xl h-[94vh] rounded-3xl'}`}>
         {/* Top Studio Header + Speed-Grading Bar */}
-        <div className="bg-white border-b border-[var(--ux-line)] px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3 shrink-0">
+        <div className={`bg-white border-b border-[var(--ux-line)] px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-2 shrink-0 ${embedded ? 'lg:px-8' : ''}`}>
           <div className="min-w-0 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1 text-xs font-extrabold uppercase tracking-wider text-[var(--ux-accent)]">
@@ -803,6 +825,8 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                   <span className="px-2.5 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-amber-900 text-[11px] font-extrabold">
                     Đang chờ HS sửa lại
                   </span>
+                ) : embedded && liveAudit && liveAudit.ungradedOpenCount > 0 ? (
+                  <span className="atelier-badge" data-tone="caution">Còn {liveAudit.ungradedOpenCount} phần cần chấm</span>
                 ) : submission.status === 'reviewed' ? (
                   <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 border border-emerald-300 text-emerald-900 text-[11px] font-extrabold">
                     Đã chấm &amp; gửi nhận xét
@@ -833,9 +857,10 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5 min-w-0">
-              <h2 className="text-base sm:text-lg font-extrabold text-[#16151B] truncate">
-                {student.name} · {section.title}
+              <h2 className={embedded ? 'atelier-display !text-[clamp(1.375rem,3vw,2.25rem)]' : 'text-base sm:text-lg font-extrabold text-[#16151B] truncate'}>
+                {embedded ? `${bookTitle} · ${section.title}` : `${student.name} · ${section.title}`}
               </h2>
+              {embedded ? <span className="text-sm text-[var(--atelier-muted)]">Bài của {student.name}</span> : null}
               {submission?.reading_wpm && submission.reading_wpm > 0 ? (
                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-indigo-100 border border-indigo-300 text-indigo-900 text-xs font-extrabold tabular-nums shrink-0">
                   <Gauge className="w-3.5 h-3.5" />
@@ -856,7 +881,7 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                 type="button"
                 disabled={aiGradingLoading || savingReview}
                 onClick={() => void handleRunAiDraftGrade()}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 disabled:opacity-55 text-white text-xs font-extrabold shadow-xs transition-all"
+                className={embedded ? 'atelier-button inline-flex items-center gap-1.5 px-3 text-xs' : 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 disabled:opacity-55 text-white text-xs font-extrabold shadow-xs transition-all'}
                 title="Dùng AI tạo nhận xét & điểm gợi ý cho các câu tự luận và bài sửa lỗi (chưa lưu)"
               >
                 {aiGradingLoading ? (
@@ -868,6 +893,7 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
               </button>
             ) : null}
 
+            {!embedded ? (<>
             {/* Speed-Grading Navigation */}
             <div className="inline-flex items-center rounded-xl border border-[var(--ux-line-2)] bg-[var(--ux-surface-2)] p-0.5">
               <button
@@ -942,11 +968,13 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
               </div>
             ) : null}
 
+            </>) : null}
+
             {/* Close Button */}
             <button
               type="button"
               onClick={onClose}
-              className="w-9 h-9 inline-flex items-center justify-center rounded-xl border border-[var(--ux-line-2)] bg-white text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors"
+              className={embedded ? 'atelier-button inline-flex min-w-11 items-center justify-center' : 'w-9 h-9 inline-flex items-center justify-center rounded-xl border border-[var(--ux-line-2)] bg-white text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors'}
               title="Đóng bàn chấm"
               aria-label="Đóng bàn chấm"
             >
@@ -956,7 +984,7 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
         </div>
 
         {/* Modal Body */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5 clean-scroll">
+        <div className={`flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-5 clean-scroll ${embedded ? 'lg:px-8' : ''}`}>
           {!submission ? (
             <div className="bg-white border border-[var(--ux-line)] rounded-2xl p-10 text-center space-y-2">
               <div className="text-base font-bold text-[#16151B]">
@@ -1630,7 +1658,21 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
 
         {/* Modal Footer (3 Clear Actions) */}
         {submission ? (
-          <div className="bg-white border-t border-[var(--ux-line)] px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3 shrink-0">
+          <div className={`bg-white border-t border-[var(--ux-line)] px-3 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2 shrink-0 ${embedded ? 'lg:px-8' : ''}`}>
+            {embedded ? (
+              <details className="relative min-w-0">
+                <summary className="atelier-button flex min-w-0 cursor-pointer list-none items-center gap-2 px-2.5 text-xs">
+                  <MoreHorizontal aria-hidden="true" className="h-4 w-4" /> <span className="hidden sm:inline">Tùy chọn phản hồi</span><span className="sm:hidden">Tùy chọn</span>
+                </summary>
+                <div className="atelier-popover absolute bottom-full left-0 z-20 mb-2 w-64 max-w-[calc(100vw-1.5rem)] space-y-1 p-2">
+                  <button type="button" className="atelier-button w-full px-2 text-left text-xs" onClick={handleCopyStructuredZalo}>Copy phiếu nhận xét gửi Zalo</button>
+                  <button type="button" className="atelier-button w-full px-2 text-left text-xs" disabled={savingReview}
+                    onClick={() => void onSaveReview({ redoRequired: true, manualEvaluations: effectiveManualEvals })}>Yêu cầu HS sửa lại câu sai</button>
+                  {allowSaveNext ? <button type="button" className="atelier-button w-full px-2 text-left text-xs sm:hidden"
+                    disabled={savingReview} onClick={handleTriggerCompleteSave}>Hoàn tất chấm &amp; Gửi phản hồi</button> : null}
+                </div>
+              </details>
+            ) : (
             <button
               type="button"
               onClick={handleCopyStructuredZalo}
@@ -1639,9 +1681,10 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
               <Copy className="w-4 h-4 text-[var(--ux-accent)]" aria-hidden="true" />
               <span>Copy phiếu nhận xét gửi Zalo</span>
             </button>
+            )}
 
-            <div className="flex flex-wrap items-center gap-2.5">
-              <button
+            <div className="flex flex-wrap items-center gap-2">
+              {!embedded ? <button
                 type="button"
                 disabled={savingReview}
                 onClick={() =>
@@ -1654,11 +1697,12 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
               >
                 <RotateCcw className="w-4 h-4" aria-hidden="true" />
                 <span>Yêu cầu HS sửa lại câu sai</span>
-              </button>
+              </button> : null}
 
               {allowSaveNext && (
                 <button type="button" disabled={savingReview || !liveAudit || liveAudit.ungradedOpenCount > 0}
-                  className="rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50"
+                  data-variant={embedded ? 'accent' : undefined}
+                  className={embedded ? 'atelier-button px-3 text-sm' : 'rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50'}
                   onClick={() => void onSaveReview({ advance: true, manualEvaluations: effectiveManualEvals })}>
                   Lưu & chấm bài đọc tiếp theo
                 </button>
@@ -1667,7 +1711,8 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                 type="button"
                 disabled={savingReview}
                 onClick={handleTriggerCompleteSave}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#119C72] hover:brightness-110 text-xs sm:text-sm font-extrabold text-white shadow-sm disabled:opacity-50 transition-all"
+                data-variant={embedded ? (allowSaveNext ? undefined : 'accent') : undefined}
+                className={embedded ? `atelier-button ${allowSaveNext ? 'hidden sm:inline-flex' : 'inline-flex'} items-center gap-2 px-3 text-xs sm:text-sm` : 'inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#119C72] hover:brightness-110 text-xs sm:text-sm font-extrabold text-white shadow-sm disabled:opacity-50 transition-all'}
               >
                 <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
                 <span>

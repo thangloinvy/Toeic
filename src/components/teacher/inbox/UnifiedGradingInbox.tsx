@@ -3,20 +3,22 @@ import { useGradingDetails } from '../../../hooks/useGradingDetails';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowLeft,
   ArrowRight,
   BookOpen,
   Check,
+  Circle,
+  CircleDot,
   ChevronDown,
   ClipboardCheck,
-  Clock,
   Copy,
-  Eye,
   FileCheck2,
   Flag,
   Headphones,
   Inbox,
   LayoutGrid,
   Mic,
+  MoreHorizontal,
   PenTool,
   RefreshCw,
   RotateCcw,
@@ -55,7 +57,6 @@ import {
 } from '../../../services/modules/feedbackReceiptService';
 import { summarizeListeningRedoStats } from '../../../services/modules/listeningRedoService';
 import {
-  INBOX_REVIEW_STATE_META,
   formatWaitDurationVi,
   isNeedsTeacherAction,
   type InboxReviewState,
@@ -81,6 +82,7 @@ import {
   TeacherReadingGradingModal,
   getReadingGradeDraftKey,
 } from '../reading/TeacherReadingGradingModal';
+import { TeacherGradingDesk } from './TeacherGradingDesk';
 import { TeacherIssueReportsPanel } from './TeacherIssueReportsPanel';
 import { FeedbackReceiptBadge } from '../FeedbackReceiptBadge';
 import {
@@ -274,6 +276,12 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
       .catch(() => undefined);
   }, [onOpenIssuesCountChange]);
 
+  const [inboxSurface, setInboxSurface] = useState<'priority' | 'queue'>('priority');
+  const [queueSearch, setQueueSearch] = useState('');
+  const [expandedQueueItem, setExpandedQueueItem] = useState<string | null>(null);
+  const [focusRow, setFocusRow] = useState<string | null>(null);
+  const [savingExamReview, setSavingExamReview] = useState(false);
+  const deskOrigin = React.useRef<HTMLElement | null>(null);
   const [statusTab, setStatusTab] = useState<InboxStatusTab>('needs_action');
   const [skillFilter, setSkillFilter] = useState<InboxSkillFilter>('all');
   const [onlyUnseenFeedback, setOnlyUnseenFeedback] = useState<boolean>(false);
@@ -331,6 +339,11 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
     Record<string, ReadingManualEvaluationEntry>
   >({});
   const [savingReadingReview, setSavingReadingReview] = useState(false);
+  const readingDrafts = React.useRef(new Map<string, {
+    feedbackDraft: string;
+    itemNotesDraft: Record<string, unknown>;
+    manualEvaluationsDraft: Record<string, ReadingManualEvaluationEntry>;
+  }>());
   const [quickVocabDraft, setQuickVocabDraft] =
     useState<QuickAddVocabDraft | null>(null);
 
@@ -643,6 +656,25 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
     item.readingSubmission.id !== activeReadingGradeItem?.readingSubmission?.id &&
     studentMap.has(item.studentId));
 
+  // Flush before moving between submissions; the grader's debounced cache may not have fired.
+  const flushReadingDraft = () => {
+    const current = activeReadingGradeItem?.readingSubmission;
+    if (!current) return;
+    if (readingFeedbackDraft === (current.teacher_feedback ?? '') &&
+      JSON.stringify(readingItemNotesDraft) === JSON.stringify(current.teacher_item_notes ?? {}) &&
+      JSON.stringify(readingManualEvalsDraft) === JSON.stringify(current.manual_evaluations ?? {})) {
+      readingDrafts.current.delete(current.id);
+      try { window.localStorage.removeItem(getReadingGradeDraftKey(current.id)); } catch { /* optional storage */ }
+      return;
+    }
+    const draft = { feedbackDraft: readingFeedbackDraft, itemNotesDraft: readingItemNotesDraft,
+      manualEvaluationsDraft: readingManualEvalsDraft };
+    readingDrafts.current.set(current.id, draft);
+    try {
+      window.localStorage.setItem(getReadingGradeDraftKey(current.id), JSON.stringify({ ...draft, savedAt: new Date().toISOString() }));
+    } catch { /* keep the draft in this tab */ }
+  };
+
   const handleOpenReadingGrading = (item: UnifiedInboxItem) => {
     const sub = item.readingSubmission;
     if (!sub) {
@@ -651,18 +683,24 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
     }
     let nextFeedback = sub.teacher_feedback ?? '';
     let nextNotes: Record<string, unknown> = { ...(sub.teacher_item_notes ?? {}) };
+    let nextEvaluations = { ...(sub.manual_evaluations ?? {}) };
     try {
-      const raw = window.localStorage.getItem(getReadingGradeDraftKey(sub.id));
-      if (raw) {
-        const parsed = JSON.parse(raw) as {
-          feedbackDraft?: string;
-          itemNotesDraft?: Record<string, unknown>;
-        };
+      const draft = readingDrafts.current.get(sub.id);
+      const raw = draft ? null : window.localStorage.getItem(getReadingGradeDraftKey(sub.id));
+      const parsed = draft ?? (raw ? JSON.parse(raw) as {
+        feedbackDraft?: string;
+        itemNotesDraft?: Record<string, unknown>;
+        manualEvaluationsDraft?: Record<string, ReadingManualEvaluationEntry>;
+      } : null);
+      if (parsed) {
         if (typeof parsed.feedbackDraft === 'string') {
           nextFeedback = parsed.feedbackDraft;
         }
         if (parsed.itemNotesDraft && typeof parsed.itemNotesDraft === 'object') {
           nextNotes = parsed.itemNotesDraft;
+        }
+        if (parsed.manualEvaluationsDraft && typeof parsed.manualEvaluationsDraft === 'object') {
+          nextEvaluations = parsed.manualEvaluationsDraft;
         }
       }
     } catch {
@@ -670,7 +708,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
     }
     setReadingFeedbackDraft(nextFeedback);
     setReadingItemNotesDraft(nextNotes);
-    setReadingManualEvalsDraft({ ...(sub.manual_evaluations ?? {}) });
+    setReadingManualEvalsDraft(nextEvaluations);
     openedAt.current = performance.now();
     setActiveReadingGradeItem(item);
   };
@@ -742,6 +780,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
           requiresRedo: redoRequired,
         })
         .catch(() => {});
+      readingDrafts.current.delete(sub.id);
       try {
         window.localStorage.removeItem(getReadingGradeDraftKey(sub.id));
       } catch {
@@ -802,6 +841,10 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
   };
 
   const handleOpenInboxItem = (item: UnifiedInboxItem) => {
+    if (!selectedExamSubmissionId && !activeReadingGradeItem &&
+      (item.examSubmissionId || (item.readingSubmission && item.readingSection))) {
+      deskOrigin.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    }
     if (item.skill === 'reading' && item.readingSubmission) {
       handleOpenReadingGrading(item);
       return;
@@ -1296,6 +1339,45 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
     [server, localFilteredItems, safeInboxPage]
   );
 
+  const queueItems = useMemo(() => {
+    const normalize = (value: string) => value.normalize('NFD').replace(/\p{Diacritic}/gu, '')
+      .toLocaleLowerCase('vi').replaceAll('đ', 'd');
+    const query = normalize(queueSearch.trim());
+    return query ? pagedInboxItems.filter(item => normalize(`${item.studentName} ${item.title}`).includes(query)) : pagedInboxItems;
+  }, [pagedInboxItems, queueSearch]);
+  useEffect(() => {
+    if (inboxSurface !== 'queue' || !focusRow) return;
+    const card = document.getElementById(`inbox-item-${focusRow}`);
+    card?.querySelector<HTMLButtonElement>('[data-inbox-primary-action]')?.focus();
+    setFocusRow(null);
+  }, [focusRow, inboxSurface]);
+  const backToQueue = () => {
+    if (savingReadingReview || savingExamReview) return;
+    if (activeReadingGradeItem) flushReadingDraft();
+    setSelectedExamSubmissionId(null);
+    setActiveReadingGradeItem(null);
+    const origin = deskOrigin.current;
+    deskOrigin.current = null;
+    window.requestAnimationFrame(() => {
+      const target = origin?.isConnected ? origin : document.querySelector<HTMLElement>('[data-testid="inbox-next-priority"], [data-testid="inbox-surface-heading"]');
+      target?.focus({ preventScroll: true });
+    });
+  };
+  const pickDeskItem = (item: UnifiedInboxItem) => {
+    if (savingReadingReview || savingExamReview) return;
+    if (activeReadingGradeItem) flushReadingDraft();
+    setActiveReadingGradeItem(null);
+    setSelectedExamSubmissionId(null);
+    handleOpenInboxItem(item);
+  };
+  const queueStatus = (item: UnifiedInboxItem) => ({
+    needs_manual_grading: 'Cần chấm tay',
+    needs_homework_review: 'Cần kiểm tra',
+    waiting_student_redo: 'Chờ làm lại',
+    reviewed_completed: 'Đã chấm',
+  })[item.reviewState];
+  const queueSkill = (item: UnifiedInboxItem) => SKILL_BADGE_META[item.skill].label;
+
   // Use the actual page, not the unfiltered bell data or the SQL candidates
   // (which only cover exam and reading). Never offer a stale or hidden row.
   const nextPriorityItem = !loadingModules ? (
@@ -1319,6 +1401,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
     setSelectedStudentId(null);
     setOnlyUnseenFeedback(false);
     setShowDemoItems(false);
+    setQueueSearch('');
   };
   const openPriorityItem = (item: UnifiedInboxItem) => {
     // If the normal row action can open this submission, reuse it.
@@ -1334,15 +1417,10 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
       handleOpenInboxItem(item);
       return;
     }
-    // E.g. speed reading: focus the exact row, where the existing review action lives.
-    const card = document.getElementById(`inbox-item-${item.id}`);
-    card?.scrollIntoView({ block: 'center' });
-    card?.querySelector<HTMLButtonElement>('[data-inbox-primary-action]')?.focus({ preventScroll: true });
-  };
-
-  const splitNeedsActionBlocks = {
-    manualItems: pagedInboxItems.filter(i => i.reviewState === 'needs_manual_grading'),
-    homeworkItems: pagedInboxItems.filter(i => i.reviewState === 'needs_homework_review'),
+    // Modules without a specific deep-link still get their real row review control.
+    setQueueSearch('');
+    setInboxSurface('queue');
+    setFocusRow(item.id);
   };
 
   useEffect(() => {
@@ -1415,15 +1493,24 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
 
   const nextExam = advanceCandidates.find(item => item.skill === 'exam' && item.examSubmissionId &&
     item.examSubmissionId !== selectedExamSubmissionId && isNeedsTeacherAction(item.reviewState));
-  if (details.required && !details.data) {
-    return <div role="status" className="rounded-2xl bg-white p-6 text-sm">
-      {details.failed ? <>Không tải được chi tiết. <button type="button" className="font-bold underline"
-        onClick={details.retry}>Thử lại</button></> : 'Đang mở bài nộp…'}
-      <button type="button" className="ml-4 font-bold" onClick={() => {
-        setSelectedExamSubmissionId(null);
-        setActiveReadingGradeItem(null);
-      }}>Quay lại hộp thư</button>
-    </div>;
+  const deskCurrentId = activeReadingGradeItem?.id ?? selectedExamInboxItem?.id
+    ?? queueItems.find(item => item.examSubmissionId === selectedExamSubmissionId)?.id ?? String(selectedExamSubmissionId);
+  const deskQueue = countsReady ? queueItems
+    : activeReadingGradeItem ? [activeReadingGradeItem] : selectedExamInboxItem ? [selectedExamInboxItem] : [];
+  const deskProps = {
+    scopeLabel, returnLabel: inboxSurface === 'queue' ? 'Hàng đợi' : 'Bài ưu tiên', currentKey: deskCurrentId, queue: deskQueue,
+    queueLabel: countsReady ? `${manualCount} cần chấm tay · ${reviewCount} cần kiểm tra` : 'Đang cập nhật hàng đợi',
+    resolveSkill: queueSkill, resolveStatus: queueStatus, onPick: pickDeskItem,
+    onBack: backToQueue, busy: savingReadingReview || savingExamReview,
+  };
+  if (selectedExamSubmissionId && details.required && !details.data) {
+    return (
+      <TeacherGradingDesk {...deskProps}>
+        <div role="status" className="p-6 text-sm">
+          {details.failed ? <>Không tải được chi tiết. <button type="button" className="atelier-button px-3" onClick={details.retry}>Thử lại</button></> : 'Đang mở bài nộp…'}
+        </div>
+      </TeacherGradingDesk>
+    );
   }
 
   if (selectedExamSub) {
@@ -1449,16 +1536,17 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
       );
 
       return (
-        <div className="space-y-4">
+        <TeacherGradingDesk {...deskProps}>
+        <div className="space-y-4 px-3 py-4 sm:px-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <LucianBreadcrumb
               homeLabel="Hộp thư Chấm bài"
-              onHomeClick={() => setSelectedExamSubmissionId(null)}
+              onHomeClick={backToQueue}
               items={[
                 {
                   id: 'inbox',
                   label: 'Hộp thư Chấm bài',
-                  onClick: () => setSelectedExamSubmissionId(null),
+                  onClick: backToQueue,
                 },
                 { id: `asg-${assignment.id}`, label: assignment.title },
                 { id: `stu-${student.id}`, label: student.name, current: true },
@@ -1475,12 +1563,15 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
             isReviewed={isAlreadyReviewed}
             allowReviewNext={Boolean(nextExam)}
             onMarkReviewed={async advance => {
+              setSavingExamReview(true);
               try {
                 await onMarkReviewed(selectedExamSub.id);
                 setLastReviewedExam(selectedExamSub.id);
               } catch {
                 onNotify('Chưa thể lưu kết quả. Vui lòng thử lại.', 'error');
                 return;
+              } finally {
+                setSavingExamReview(false);
               }
               const seconds = Math.round((performance.now() - openedAt.current) / 1000);
               setExamTimes(prev => [...prev.slice(-49), seconds]);
@@ -1499,7 +1590,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
             students={workspace.students}
             vocabCards={workspace.vocabCards}
             checkpoints={workspace.checkpoints as ScoreCheckpointRecord[]}
-            onBack={() => setSelectedExamSubmissionId(null)}
+            onBack={backToQueue}
             onUpdateErrorItem={onUpdateErrorItem}
             onCreateErrorItemFromRow={(row, tag) =>
               onCreateErrorItemFromRow(student.id, row, tag)
@@ -1518,6 +1609,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
             onNotify={(m) => onNotify(m)}
           />
         </div>
+        </TeacherGradingDesk>
       );
     }
   }
@@ -1525,18 +1617,17 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
   return (
     <div className="min-w-0 space-y-3 sm:space-y-5">
       {/* Header + Mode Switcher */}
-      <div className="atelier-panel atelier-inbox-heading min-w-0 p-3 sm:p-5 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
-        <div className="flex min-w-0 items-center gap-3">
+      <div className={`min-w-0 flex flex-wrap items-center gap-2 ${viewMode === 'inbox'
+        ? 'justify-end' : 'atelier-panel atelier-inbox-heading justify-between p-3 sm:p-5'}`}>
+        {viewMode !== 'inbox' ? <div className="flex min-w-0 items-center gap-3">
           <div aria-hidden="true" className="atelier-monogram">
             <Inbox className="h-5 w-5" />
           </div>
           <div className="min-w-0">
             <p className="atelier-kicker mb-0.5">Bàn làm việc giáo viên</p>
-            {viewMode === 'inbox'
-              ? <p className="atelier-heading">Hộp thư chấm bài</p>
-              : <h1 className="atelier-heading">{viewMode === 'matrix' ? 'Ma trận tiến độ lớp' : 'Báo lỗi & góp ý đề'}</h1>}
+            <h1 className="atelier-heading">{viewMode === 'matrix' ? 'Ma trận tiến độ lớp' : 'Báo lỗi & góp ý đề'}</h1>
           </div>
-        </div>
+        </div> : null}
 
         <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto">
           <select
@@ -1591,81 +1682,139 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
       {/* ===================== VIEW 1: 2-TIER UNIFIED GRADING INBOX ===================== */}
       {viewMode === 'inbox' ? (
         <div className="min-w-0 space-y-3 sm:space-y-4">
-          <section aria-label="Ưu tiên chấm bài" data-testid="teacher-work-center"
-            className="atelier-priority min-w-0 overflow-hidden p-3.5 sm:p-5 lg:p-6">
-            <div className="grid min-w-0 gap-3 sm:gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(17rem,23rem)] xl:grid-rows-[auto_1fr] xl:items-stretch">
+          <section aria-label="Ưu tiên chấm bài" data-testid="teacher-work-center" className="min-w-0">
+            <div className="flex flex-wrap items-end justify-between gap-2 px-1 py-1 sm:pt-3">
               <div className="min-w-0">
-                <p className="atelier-kicker !text-[var(--atelier-ink)]">Bàn xử lý</p>
-                <h1 className="atelier-display mt-1">Việc cần xử lý</h1>
-                <p className="mt-1.5 break-words text-sm leading-snug text-[var(--atelier-ink)]" data-testid="teacher-inbox-scope">
-                  {scopeLabel}
-                </p>
+                <p className="atelier-kicker">{inboxSurface === 'priority' ? 'Bàn làm việc hôm nay' : 'Sổ chấm bài'}</p>
+                <h1 tabIndex={-1} data-testid="inbox-surface-heading" className="atelier-display mt-1 !text-[clamp(1.75rem,4vw,3.25rem)]">
+                  {inboxSurface === 'priority' ? 'Hôm nay cần chấm gì?' : 'Hộp thư chấm bài'}
+                </h1>
+                <p className="mt-1 break-words text-sm text-[var(--atelier-muted)]" data-testid="teacher-inbox-scope">{scopeLabel}</p>
               </div>
-              <div className="flex min-w-0 flex-col justify-between gap-3 rounded-xl border border-[var(--atelier-dark-hover)] bg-[var(--atelier-ink)] p-3 text-white sm:p-4 xl:col-start-2 xl:row-span-2 xl:row-start-1">
-                {nextPriorityItem && countsReady ? (
-                  <>
-                    <div className="min-w-0">
-                      <p className="atelier-kicker !text-[var(--atelier-on-dark-muted)]">Bài tiếp theo · {SKILL_BADGE_META[nextPriorityItem.skill].label}</p>
-                      <p className="mt-1 break-words text-base font-semibold leading-snug">{nextPriorityItem.title}</p>
-                      <p className="mt-1 break-words text-xs text-[var(--atelier-on-dark-muted)]">
-                        {nextPriorityItem.studentName}{nextPriorityItem.isTestStudent || nextPriorityItem.isDemoStudent ? ' (Test)' : ''}
-                        {nextPriorityItem.submittedAt ? ` · ${formatWaitDurationVi(nextPriorityItem.submittedAt).label}` : ''}
-                      </p>
-                    </div>
-                    <button type="button" data-testid="inbox-next-priority" data-variant="accent"
-                      className="atelier-button inline-flex w-full items-center justify-between gap-2 px-3 text-sm focus-visible:outline-white"
-                      onClick={() => openPriorityItem(nextPriorityItem)}>
-                      {nextPriorityItem.reviewState === 'needs_manual_grading' ? 'Chấm bài tiếp theo' : 'Kiểm tra bài tiếp theo'}
-                      <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0" />
-                    </button>
-                  </>
-                ) : (
-                  <div role={!countsReady ? 'status' : undefined}>
-                    <p className="atelier-kicker !text-[var(--atelier-on-dark-muted)]">Trạng thái hộp thư</p>
-                    <p className="mt-1 text-sm font-semibold">
-                      {queueFailed ? 'Chưa tải được hộp thư.'
-                        : !countsReady ? 'Đang cập nhật bài nộp…'
-                        : pendingCount > 0 ? 'Trang này không có bài cần xử lý.'
-                        : 'Không có bài cần xử lý trong phạm vi này.'}
-                    </p>
-                    {countsReady && pendingCount > 0 ? (
-                      <button type="button" data-variant="inverse" className="atelier-button mt-2 px-3 text-sm"
-                        onClick={() => { setStatusTab('needs_action'); setInboxPage(1); }}>Xem bài đang chờ</button>
-                    ) : null}
-                  </div>
-                )}
-              </div>
-              {countsReady ? (
-                <div className="min-w-0 xl:col-start-1 xl:row-start-2">
-                  <p aria-live="polite" className="text-sm font-semibold tabular-nums">
-                    {manualCount} bài cần chấm tay · {reviewCount} bài cần kiểm tra
-                  </p>
-                  {pendingCount > 0 ? (
-                    <div className="mt-1.5 flex flex-wrap gap-1.5" role="group" aria-label="Lối tắt lọc bài">
-                      <button type="button" className="atelier-chip px-2.5 text-xs"
-                        data-testid="teacher-manual-filter"
-                        aria-pressed={statusTab === 'needs_manual_grading'}
-                        disabled={manualCount === 0}
-                        onClick={() => setStatusTab(statusTab === 'needs_manual_grading' ? 'needs_action' : 'needs_manual_grading')}>
-                        Cần chấm tay
-                      </button>
-                      <button type="button" className="atelier-chip px-2.5 text-xs"
-                        data-testid="teacher-review-filter"
-                        aria-pressed={statusTab === 'needs_homework_review'}
-                        disabled={reviewCount === 0}
-                        onClick={() => setStatusTab(statusTab === 'needs_homework_review' ? 'needs_action' : 'needs_homework_review')}>
-                        Cần kiểm tra
-                      </button>
-                    </div>
-                  ) : null}
-                  {sortedTimes.length > 0 ? (
-                    <p className="mt-2 text-xs text-[var(--atelier-ink)]">
-                      Phiên này: trung vị {medianSeconds} giây/bài, từ {sortedTimes.length} bài thi và bài đọc đã chấm.
-                    </p>
-                  ) : null}
-                </div>
+              {inboxSurface === 'queue' ? (
+                <button type="button" className="atelier-button inline-flex shrink-0 items-center gap-2 px-3 text-xs"
+                  onClick={() => {
+                    setInboxSurface('priority');
+                    setQueueSearch('');
+                    window.requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-testid="inbox-surface-heading"]')?.focus());
+                  }}>
+                  <ArrowLeft aria-hidden="true" className="h-4 w-4" /> Bài ưu tiên
+                </button>
               ) : null}
             </div>
+            {inboxSurface === 'priority' ? (
+              <div data-testid="teacher-priority-hero"
+                className="mt-3 grid min-w-0 items-center gap-4 rounded-2xl bg-[var(--atelier-ink)] px-4 py-4 text-white sm:px-7 sm:py-6 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] xl:gap-7">
+                <div className="min-w-0">
+                  <p className="atelier-kicker !text-[var(--atelier-on-dark-muted)]">Bài ưu tiên</p>
+                  {countsReady && nextPriorityItem ? (
+                    <>
+                      <h2 className="atelier-display mt-1 !text-white !text-[clamp(1.375rem,3vw,2.5rem)]">{nextPriorityItem.title}</h2>
+                      <p className="mt-1 break-words text-sm text-[var(--atelier-on-dark-muted)]">
+                        Học viên: {nextPriorityItem.studentName}{nextPriorityItem.isTestStudent || nextPriorityItem.isDemoStudent ? ' (Test)' : ''}
+                        {' · '}{queueSkill(nextPriorityItem)}
+                        {nextPriorityItem.readingAudit?.ungradedOpenCount ? ` · ${nextPriorityItem.readingAudit.ungradedOpenCount} phần tự luận còn lại` : ''}
+                      </p>
+                      <button type="button" data-testid="inbox-next-priority" data-variant="accent"
+                        className="atelier-button mt-3 inline-flex w-full items-center justify-between gap-2 px-4 text-sm focus-visible:outline-white sm:w-auto"
+                        onClick={() => openPriorityItem(nextPriorityItem)}>
+                        {nextPriorityItem.reviewState === 'needs_manual_grading' ? 'Chấm bài tiếp theo' : 'Kiểm tra bài tiếp theo'}
+                        <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0" />
+                      </button>
+                    </>
+                  ) : (
+                    <div className="mt-1" role={!countsReady ? 'status' : undefined}>
+                      <p className="text-sm font-semibold">
+                        {queueFailed ? 'Chưa tải được hộp thư.' : !countsReady ? 'Đang cập nhật bài nộp…'
+                          : pendingCount > 0 ? 'Trang này không có bài cần xử lý.' : 'Không có bài cần xử lý trong phạm vi này.'}
+                      </p>
+                      {countsReady && pendingCount > 0 ? (
+                        <button type="button" data-variant="inverse" className="atelier-button mt-2 px-3 text-sm"
+                          onClick={() => { setStatusTab('needs_action'); setInboxPage(1); }}>Xem bài đang chờ</button>
+                      ) : null}
+                    </div>
+                  )}
+                </div>
+                {countsReady && nextPriorityItem ? (
+                  <ol aria-label="Tiến trình chấm bài"
+                    className="hidden grid-cols-3 gap-2 border-white/25 py-4 text-center text-xs text-[var(--atelier-on-dark-muted)] sm:grid xl:border-l xl:pl-6">
+                    <li className="relative flex min-w-0 flex-col items-center gap-2">
+                      <span className="absolute left-1/2 top-4 h-px w-[calc(100%+0.5rem)] bg-[var(--atelier-sky)]" aria-hidden="true" />
+                      <span className="atelier-marker z-10 h-8 w-8 !rounded-full !bg-[var(--atelier-sky)]"><Check aria-hidden="true" className="h-4 w-4" /></span>
+                      <span>Đã nộp</span>
+                    </li>
+                    <li aria-current="step" className="relative flex min-w-0 flex-col items-center gap-2 font-bold text-white">
+                      <span className="absolute left-1/2 top-4 h-px w-[calc(100%+0.5rem)] bg-white/40" aria-hidden="true" />
+                      <CircleDot aria-hidden="true" className="z-10 h-8 w-8 rounded-full bg-[var(--atelier-ink)] text-[var(--atelier-sky)]" />
+                      <span>{nextPriorityItem.reviewState === 'needs_manual_grading' ? 'Chấm tay' : 'Kiểm tra'}</span>
+                    </li>
+                    <li className="flex min-w-0 flex-col items-center gap-2">
+                      <Circle aria-hidden="true" className="h-8 w-8 rounded-full bg-[var(--atelier-ink)]" />
+                      <span>{nextPriorityItem.skill === 'reading' ? 'Gửi phản hồi' : 'Hoàn tất'}</span>
+                    </li>
+                  </ol>
+                ) : null}
+              </div>
+            ) : null}
+
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--atelier-rule)] px-1 pb-2.5">
+              {countsReady ? (
+                <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+                  {inboxSurface === 'priority' ? <h2 className="atelier-heading">Còn lại trong hàng đợi</h2> : null}
+                  <p aria-live="polite" className="text-sm font-semibold tabular-nums">{manualCount} bài cần chấm tay · {reviewCount} bài cần kiểm tra</p>
+                </div>
+              ) : null}
+              {countsReady && pendingCount > 0 ? (
+                <div className="flex flex-wrap gap-1.5" role="group" aria-label="Lối tắt lọc bài">
+                  <button type="button" className="atelier-chip px-2.5 text-xs" data-testid="teacher-manual-filter"
+                    aria-pressed={statusTab === 'needs_manual_grading'} disabled={manualCount === 0}
+                    onClick={() => setStatusTab(statusTab === 'needs_manual_grading' ? 'needs_action' : 'needs_manual_grading')}>Cần chấm tay</button>
+                  <button type="button" className="atelier-chip px-2.5 text-xs" data-testid="teacher-review-filter"
+                    aria-pressed={statusTab === 'needs_homework_review'} disabled={reviewCount === 0}
+                    onClick={() => setStatusTab(statusTab === 'needs_homework_review' ? 'needs_action' : 'needs_homework_review')}>Cần kiểm tra</button>
+                </div>
+              ) : null}
+              {inboxSurface === 'queue' ? (
+              <label className="relative block w-full shrink-0 sm:w-64 lg:w-72">
+                <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2" />
+                <input type="search" className="atelier-field w-full py-2 pl-9 pr-3 text-sm" value={queueSearch}
+                  onChange={event => setQueueSearch(event.target.value)}
+                  aria-label="Tìm học viên, bài làm trên trang này" placeholder="Tìm học viên, bài làm trên trang này…" />
+              </label>
+              ) : null}
+            </div>
+            {inboxSurface === 'priority' ? (
+              <>
+                {countsReady ? (
+                  <ol className="divide-y divide-[var(--atelier-rule)] px-1" data-testid="teacher-queue-preview">
+                    {pagedInboxItems.filter(item => item.id !== nextPriorityItem?.id && isNeedsTeacherAction(item.reviewState)).slice(0, 3).map((item, index) => (
+                      <li key={item.id}>
+                        <button type="button" onClick={() => openPriorityItem(item)}
+                          className="flex min-h-11 w-full min-w-0 items-center gap-2 px-1 py-2 text-left text-sm hover:bg-[var(--atelier-action-soft)] sm:gap-3">
+                          <span aria-hidden="true" className="w-6 shrink-0 tabular-nums text-[var(--atelier-muted)]">{String(index + 1).padStart(2, '0')}</span>
+                          <span className="min-w-0 flex-1">
+                            <strong>{item.studentName}{item.isDemoStudent || item.isTestStudent ? ' (Test)' : ''}</strong>
+                            <span className="block break-words text-[var(--atelier-muted)] sm:inline"> <span className="hidden sm:inline">· </span>{item.title} · {queueStatus(item)}</span>
+                          </span>
+                          <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0" />
+                        </button>
+                      </li>
+                    ))}
+                  </ol>
+                ) : null}
+                <button type="button" data-testid="teacher-open-queue"
+                  className="atelier-link inline-flex items-center gap-2 px-1 text-sm font-bold"
+                  onClick={() => {
+                    setInboxSurface('queue');
+                    window.requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-testid="inbox-surface-heading"]')?.focus());
+                  }}>
+                  Xem toàn bộ <ArrowRight aria-hidden="true" className="h-4 w-4" />
+                </button>
+              </>
+            ) : null}
+            {inboxSurface === 'queue' && countsReady && sortedTimes.length > 0 ? (
+              <p className="px-1 text-xs text-[var(--atelier-muted)]">Phiên này: trung vị {medianSeconds} giây/bài · {sortedTimes.length} bài đã chấm.</p>
+            ) : null}
           </section>
 
           {countsReady && (selectedClassId !== 'all' || selectedTrack !== 'all') &&
@@ -1740,290 +1889,111 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
             </div>
           </details>
 
-          {statusTab === 'needs_homework_review' && pagedInboxItems.length > 0 ? (
-            <p className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0 px-1 text-xs text-[var(--atelier-muted)]">
-              Kiểm tra bài đã chấm tự động, rồi chọn “Đánh dấu Đã chấm”.
-              <button type="button" className="atelier-link inline-flex items-center gap-1" onClick={() => onNavigateTab('error-bank')}>
-                Mở Kho Câu yếu <ArrowRight aria-hidden="true" className="h-3.5 w-3.5" />
-              </button>
-            </p>
+          {inboxSurface === 'queue' ? (
+            <section aria-label="Danh sách bài nộp" data-testid="teacher-flat-queue" className="min-w-0">
+              {!queueReady ? (
+                <p role="status" className="px-1 py-3 text-sm text-[var(--atelier-muted)]">
+                  {queueFailed ? 'Không tải được hộp thư. Vui lòng thử lại.' : 'Đang tải bài nộp…'}
+                </p>
+              ) : queueItems.length ? (
+                <>
+                  <div aria-hidden="true"
+                    className="atelier-kicker hidden grid-cols-[minmax(6rem,1fr)_minmax(9rem,2.2fr)_minmax(7rem,1fr)_minmax(4rem,.65fr)_11rem] gap-2 border-b border-[var(--atelier-control)] px-2.5 pb-2 lg:grid xl:gap-4">
+                    <span>Học viên</span><span>Bài làm</span><span>Trạng thái</span><span>Chờ</span><span />
+                  </div>
+                  <ol className="divide-y divide-[var(--atelier-rule)] border-b border-[var(--atelier-rule)]">
+                    {queueItems.map(item => {
+                      const waiting = formatWaitDurationVi(item.submittedAt);
+                      const isManual = item.reviewState === 'needs_manual_grading';
+                      const isHomework = item.reviewState === 'needs_homework_review';
+                      const priority = countsReady && item.id === nextPriorityItem?.id;
+                      const receipt = findReceiptForItem(item);
+                      const isExpanded = expandedQueueItem === item.id;
+                      const rowExtras = isHomework || Boolean(item.previewSnippet) || receipt ||
+                        (item.skill === 'exam' && item.examSubmissionId && onDeleteSubmission);
+                      return (
+                        <li key={item.id} id={`inbox-item-${item.id}`}
+                          className={`min-w-0 px-2.5 py-2.5 ${priority ? 'rounded-lg bg-[var(--atelier-action-soft)]' : 'hover:bg-[var(--atelier-sky-soft)]'}`}>
+                          <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 lg:grid-cols-[minmax(6rem,1fr)_minmax(9rem,2.2fr)_minmax(7rem,1fr)_minmax(4rem,.65fr)_11rem] xl:gap-x-4">
+                            <p className="min-w-0 break-words text-sm font-bold">{item.studentName}
+                              {item.isDemoStudent || item.isTestStudent ? <span className="ml-1 atelier-badge">Test</span> : null}
+                            </p>
+                            <div className="col-span-2 row-start-2 min-w-0 lg:col-span-1 lg:row-start-auto">
+                              <p className="break-words text-sm font-bold">{item.title}</p>
+                              <p className="break-words text-xs text-[var(--atelier-muted)]">
+                                {queueSkill(item)}{item.scoreLabel ? ` · ${item.scoreLabel}` : ''}
+                              </p>
+                              {item.warningLabel ? <p title={item.warningLabel} className="line-clamp-2 text-xs font-semibold text-[var(--atelier-caution)] lg:line-clamp-1">{item.warningLabel}</p> : null}
+                            </div>
+                            <p className="col-start-2 row-start-1 text-right text-xs font-semibold lg:col-start-auto lg:row-start-auto lg:text-left">
+                              <span className={`mr-1.5 inline-block h-2 w-2 rounded-full ${isManual ? 'bg-[var(--atelier-citrus)] ring-1 ring-[var(--atelier-caution)]' : isHomework ? 'bg-[var(--atelier-sky-edge)]' : 'bg-[var(--atelier-muted)]'}`} aria-hidden="true" />
+                              {queueStatus(item)}
+                            </p>
+                            <p className="text-xs tabular-nums text-[var(--atelier-muted)]" title={formatDateVi(item.submittedAt)}>{waiting.label}</p>
+                            <div className="flex min-w-0 items-center justify-end gap-1">
+                              <button type="button" data-inbox-primary-action data-variant={priority ? 'accent' : 'ghost'}
+                                className="atelier-button inline-flex min-w-0 items-center justify-center gap-1 px-2 text-center text-xs"
+                                onClick={() => handleOpenInboxItem(item)}>
+                                {isManual ? 'Mở bài chấm' : 'Mở bài làm'} <ArrowRight aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+                              </button>
+                              {rowExtras ? (
+                                <button type="button" data-variant="ghost" className="atelier-button inline-flex min-w-11 shrink-0 items-center justify-center"
+                                  aria-label={`Chi tiết bài nộp của ${item.studentName}`} aria-expanded={isExpanded}
+                                  aria-controls={`inbox-extra-${item.id}`} onClick={() => setExpandedQueueItem(isExpanded ? null : item.id)}>
+                                  <MoreHorizontal aria-hidden="true" className="h-4 w-4" />
+                                </button>
+                              ) : null}
+                            </div>
+                          </div>
+                          {rowExtras ? (
+                            <div id={`inbox-extra-${item.id}`} hidden={!isExpanded}
+                              className="mt-2 min-w-0 space-y-2 border-t border-[var(--atelier-rule)] px-1 py-2">
+                                {item.classNames.length ? <p className="text-xs text-[var(--atelier-muted)]">{item.classNames.join(', ')}</p> : null}
+                                {item.previewSnippet ? <p className="break-words text-xs text-[var(--atelier-muted)]">{item.previewSnippet}</p> : null}
+                                {receipt ? <FeedbackReceiptBadge receipt={receipt} studentName={item.studentName} mode="compact" /> : null}
+                                {isHomework ? (
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <input type="text" aria-label="Lời dặn cho học sinh (không bắt buộc)" placeholder="Ghi lời dặn (không bắt buộc)…"
+                                      className="atelier-field min-w-0 flex-[1_1_14rem] px-3 text-sm"
+                                      value={homeworkQuickNotes[item.id] ?? ''}
+                                      onChange={e => setHomeworkQuickNotes(prev => ({ ...prev, [item.id]: e.target.value }))} />
+                                    <button type="button" data-variant="primary" className="atelier-button px-3 text-xs"
+                                      onClick={() => void handleQuickApproveHomework(item)} disabled={approvingItemId === item.id}>
+                                      {approvingItemId === item.id ? 'Đang lưu…' : 'Đánh dấu Đã chấm'}
+                                    </button>
+                                    {onOpenErrorBankForStudent && item.skill === 'exam' ? (
+                                      <button type="button" className="atelier-link px-2 text-xs" onClick={() => onOpenErrorBankForStudent(item.studentId)}>
+                                        Kho Câu yếu
+                                      </button>
+                                    ) : null}
+                                  </div>
+                                ) : null}
+                                {item.skill === 'exam' && item.examSubmissionId && onDeleteSubmission ? (
+                                  <button type="button" className="atelier-button inline-flex items-center gap-2 px-2.5 text-xs"
+                                    onClick={() => setDeleteExamSubTarget(item.examSubmissionId!)}>
+                                    <Trash2 aria-hidden="true" className="h-4 w-4" /> Xóa lượt nộp
+                                  </button>
+                                ) : null}
+                            </div>
+                          ) : null}
+                        </li>
+                      );
+                    })}
+                  </ol>
+                </>
+              ) : (
+                <p className="px-1 py-5 text-sm text-[var(--atelier-muted)]">
+                  {queueSearch.trim() ? 'Không tìm thấy học viên hoặc bài làm khớp trên trang này.' : 'Không có bài nộp khớp bộ lọc này.'}
+                </p>
+              )}
+              {queueReady && totalInboxPages > 1 ? (
+                <div className="flex justify-center py-3">
+                  <LucianPagination currentPage={safeInboxPage} totalPages={totalInboxPages} onPageChange={setInboxPage} />
+                </div>
+              ) : null}
+            </section>
           ) : null}
 
-          {/* Keep the current rows visible during a refresh; the command panel never suggests stale work. */}
-          {!queueReady ? null : pagedInboxItems.length === 0 ? (
-            statusTab !== 'needs_action' || hasInboxFilters ? (
-              <p className="atelier-panel px-4 py-3 text-sm text-[var(--atelier-muted)]">Không có bài nộp khớp bộ lọc này.</p>
-            ) : null
-          ) : (() => {
-            const renderCard = (item: UnifiedInboxItem) => {
-              const skillMeta = SKILL_BADGE_META[item.skill];
-              const SkillIcon = skillMeta.icon;
-              const stateMeta = INBOX_REVIEW_STATE_META[item.reviewState];
-              const waitMeta = formatWaitDurationVi(item.submittedAt);
-              const isPending = isNeedsTeacherAction(item.reviewState);
-              const isHomework = item.reviewState === 'needs_homework_review';
-              const isReadingPartial =
-                item.skill === 'reading' &&
-                item.readingAudit?.state === 'partially_graded';
-              const itemReceipt = findReceiptForItem(item);
-
-              return (
-                <div
-                  key={item.id}
-                  id={`inbox-item-${item.id}`}
-                  data-tone={item.reviewState === 'needs_manual_grading'
-                    ? (isReadingPartial ? 'caution' : 'danger') : isHomework ? 'caution' : undefined}
-                  className="atelier-card min-w-0 p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4"
-                >
-                  <div className="space-y-2 min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-[11px] font-bold ${
-                          isReadingPartial
-                            ? 'bg-orange-50 border-orange-200 text-orange-800'
-                            : stateMeta.badgeClass
-                        }`}
-                      >
-                        <span
-                          className={`w-1.5 h-1.5 rounded-full ${
-                            isReadingPartial ? 'bg-orange-500' : stateMeta.dotClass
-                          }`}
-                        />
-                        {isReadingPartial ? 'Chấm dở · Còn phần' : stateMeta.label}
-                      </span>
-
-                      <span className="text-sm font-extrabold text-[#16151B]">
-                        {item.studentName}
-                      </span>
-
-                      {item.isTestStudent || item.isDemoStudent ? (
-                        <span className="px-1.5 py-0.5 rounded bg-violet-100 text-violet-800 border border-violet-300 text-[10px] font-extrabold tracking-wide">
-                          TEST
-                        </span>
-                      ) : null}
-
-                      {item.classNames.map((cn) => (
-                        <span
-                          key={`${item.id}-cls-${cn}`}
-                          className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[11px] font-semibold"
-                        >
-                          {cn}
-                        </span>
-                      ))}
-
-                      <span
-                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold ${skillMeta.cls}`}
-                      >
-                        <SkillIcon className="w-3 h-3" />
-                        <span>
-                          {item.skill === 'reading' &&
-                          item.reviewState === 'needs_manual_grading'
-                            ? 'Đọc mở rộng • Chờ chấm tự luận'
-                            : skillMeta.label}
-                        </span>
-                      </span>
-
-                      {itemReceipt ? (
-                        <FeedbackReceiptBadge
-                          receipt={itemReceipt}
-                          studentName={item.studentName}
-                          mode="compact"
-                        />
-                      ) : null}
-
-                      <span
-                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold tabular-nums ${
-                          isPending && waitMeta.isUrgent
-                            ? 'bg-rose-50 text-rose-700 border border-rose-200 font-bold'
-                            : 'text-slate-500'
-                        }`}
-                        title={formatDateVi(item.submittedAt)}
-                      >
-                        <Clock className="w-3 h-3" />
-                        <span>
-                          {isPending && waitMeta.isUrgent
-                            ? `Chờ chấm · ${waitMeta.label}`
-                            : `${waitMeta.label} (${formatDateVi(item.submittedAt)})`}
-                        </span>
-                      </span>
-                    </div>
-
-                    <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                      <h3 className="text-sm sm:text-[15px] font-bold text-slate-900">
-                        {item.title}
-                      </h3>
-                      <span className="text-xs font-semibold text-slate-600 tabular-nums">
-                        {item.scoreLabel}
-                      </span>
-                      {item.warningLabel ? (
-                        <span
-                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-bold ${
-                            isReadingPartial
-                              ? 'bg-orange-50 border-orange-200 text-orange-800'
-                              : 'bg-amber-50 border-amber-200 text-amber-800'
-                          }`}
-                        >
-                          <AlertTriangle className="w-3 h-3" />
-                          <span>{item.warningLabel}</span>
-                        </span>
-                      ) : null}
-                    </div>
-
-                    {item.previewSnippet ? (
-                      <div className="px-3 py-2 rounded-xl bg-slate-50/90 border border-slate-200/70 text-xs text-slate-700 leading-relaxed line-clamp-2">
-                        {item.previewSnippet}
-                      </div>
-                    ) : null}
-
-                    {isHomework ? (
-                      <div className="pt-1 flex flex-wrap items-center gap-2">
-                        <input
-                          type="text"
-                          value={homeworkQuickNotes[item.id] ?? ''}
-                          onChange={(e) =>
-                            setHomeworkQuickNotes((prev) => ({
-                              ...prev,
-                              [item.id]: e.target.value,
-                            }))
-                          }
-                          placeholder="Gõ nhanh 1 dòng lời dặn cho HS (tùy chọn)..."
-                          aria-label="Lời dặn cho học sinh (không bắt buộc)"
-                          className="atelier-field min-w-0 w-full flex-auto sm:w-auto sm:min-w-[220px] sm:flex-1 px-3 py-1.5 text-sm"
-                        />
-                        {onOpenErrorBankForStudent && item.skill === 'exam' ? (
-                          <button
-                            type="button"
-                            onClick={() => onOpenErrorBankForStudent(item.studentId)}
-                            className="inline-flex min-h-11 sm:min-h-0 items-center gap-1 text-xs font-bold text-indigo-700 hover:underline px-1.5"
-                          >
-                            <span>Kho Câu yếu</span>
-                            <ArrowRight className="w-3 h-3" />
-                          </button>
-                        ) : null}
-                      </div>
-                    ) : null}
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    {item.reviewState === 'needs_manual_grading' ? (
-                      <button
-                        type="button"
-                        onClick={() => handleOpenInboxItem(item)}
-                        data-inbox-primary-action
-                        className="atelier-button inline-flex items-center gap-1.5 px-3 py-1.5 text-xs"
-                      >
-                        <span>
-                          {item.skill === 'reading' && item.firstUngradedActivityId
-                            ? '✍️ Mở chấm phần còn lại'
-                            : 'Chấm & Nhận xét ngay'}
-                        </span>
-                        <ArrowRight className="w-3.5 h-3.5" />
-                      </button>
-                    ) : isHomework ? (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => handleOpenInboxItem(item)}
-                          className="inline-flex min-h-11 sm:min-h-0 items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition-colors"
-                        >
-                          <Eye className="w-3.5 h-3.5" />
-                          <span>🔍 Xem chi tiết</span>
-                        </button>
-                        <button
-                          type="button"
-                          data-inbox-primary-action
-                          disabled={approvingItemId === item.id}
-                          onClick={() => void handleQuickApproveHomework(item)}
-                          className="inline-flex min-h-11 sm:min-h-0 items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold shadow-2xs transition-colors"
-                        >
-                          <Check className="w-3.5 h-3.5" />
-                          <span>
-                            {approvingItemId === item.id
-                              ? 'Đang lưu...'
-                              : '✓ Đánh dấu Đã chấm'}
-                          </span>
-                        </button>
-                      </>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => handleOpenInboxItem(item)}
-                        className="inline-flex min-h-11 sm:min-h-0 items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-bold transition-colors"
-                      >
-                        <Eye className="w-3.5 h-3.5" />
-                        <span>Xem bài</span>
-                      </button>
-                    )}
-
-                    {item.skill === 'exam' &&
-                    item.examSubmissionId &&
-                    onDeleteSubmission ? (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setDeleteExamSubTarget(item.examSubmissionId!)
-                        }
-                        className="inline-flex min-h-11 min-w-11 items-center justify-center p-2 sm:min-h-0 sm:min-w-0 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
-                        title="Xóa lượt nộp này"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    ) : null}
-                  </div>
-                </div>
-              );
-            };
-
-            if (statusTab === 'needs_action') {
-              return (
-                <div className="space-y-5">
-                  {splitNeedsActionBlocks.manualItems.length > 0 ? (
-                    <div className="space-y-2.5">
-                      <div className="flex items-center justify-between px-1">
-                        <h3 className="text-sm font-bold text-[var(--atelier-ink)]">
-                          Bài cần chấm tay <span className="ml-1 atelier-badge" data-tone="neutral">{splitNeedsActionBlocks.manualItems.length} trên trang này</span>
-                        </h3>
-                      </div>
-                      <div className="space-y-2.5">
-                        {splitNeedsActionBlocks.manualItems.map(renderCard)}
-                      </div>
-                    </div>
-                  ) : null}
-
-                  {splitNeedsActionBlocks.homeworkItems.length > 0 ? (
-                    <div className="space-y-2.5">
-                      <div className="flex items-center justify-between px-1">
-                        <h3 className="text-sm font-bold text-[var(--atelier-ink)]">
-                          Bài cần kiểm tra <span className="ml-1 atelier-badge" data-tone="neutral">{splitNeedsActionBlocks.homeworkItems.length} trên trang này</span>
-                        </h3>
-                      </div>
-                      <div className="space-y-2.5">
-                        {splitNeedsActionBlocks.homeworkItems.map(renderCard)}
-                      </div>
-                    </div>
-                  ) : null}
-                  {totalInboxPages > 1 && <LucianPagination currentPage={safeInboxPage}
-                    totalPages={totalInboxPages} onPageChange={setInboxPage} />}
-                </div>
-              );
-            }
-
-            return (
-              <div className="space-y-3">
-                {pagedInboxItems.map(renderCard)}
-
-                {totalInboxPages > 1 ? (
-                  <div className="flex justify-center pt-1">
-                    <LucianPagination
-                      currentPage={safeInboxPage}
-                      totalPages={totalInboxPages}
-                      onPageChange={setInboxPage}
-                    />
-                  </div>
-                ) : null}
-              </div>
-            );
-          })()}
         </div>
       ) : null}
 
@@ -2539,7 +2509,15 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
       activeReadingGradeItem.readingSubmission &&
       activeReadingGradeItem.readingSection &&
       studentMap.get(activeReadingGradeItem.studentId) ? (
+        <TeacherGradingDesk {...deskProps} suspended={Boolean(quickVocabDraft)}>
+          {details.required && !details.data ? (
+            <div role="status" className="p-6 text-sm">
+              {details.failed ? <>Không tải được chi tiết. <button type="button" className="atelier-button px-3" onClick={details.retry}>Thử lại</button></> : 'Đang mở bài nộp…'}
+            </div>
+          ) : (
         <TeacherReadingGradingModal
+          embedded
+          shortcutsPaused={Boolean(quickVocabDraft)}
           key={activeReadingGradeItem.readingSubmission.id}
           allowSaveNext={Boolean(nextReading)}
           open
@@ -2566,8 +2544,10 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
           onRequestReset={() => undefined}
           onRequestQuickVocab={(draft) => setQuickVocabDraft(draft)}
           onNotify={onNotify}
-          onClose={() => setActiveReadingGradeItem(null)}
+          onClose={backToQueue}
         />
+          )}
+        </TeacherGradingDesk>
       ) : null}
 
       <QuickAddVocabModal

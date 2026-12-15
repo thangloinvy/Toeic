@@ -18,8 +18,6 @@ interface StudentCockpitSidebarProps {
   unreadFeedbackCount?: number;
 }
 
-const GHOST_BAR_HEIGHTS = [34, 48, 42, 62, 74];
-
 export const StudentCockpitSidebar: React.FC<StudentCockpitSidebarProps> = ({
   recentBars,
   speedBars = [],
@@ -85,42 +83,34 @@ export const StudentCockpitSidebar: React.FC<StudentCockpitSidebarProps> = ({
   })();
 
   return (
-    <aside className="lg:col-span-4 lg:sticky lg:top-24 space-y-5 min-w-0">
+    <aside className="today-side" aria-label="Nhận xét và tiến độ">
       {/* Card 1 (Top Priority): Concise Teacher Feedback Box with Real Quote */}
       <div
         data-testid="student-sidebar-feedback-box"
-        className="bg-white rounded-[22px] p-5 shadow-[0_2px_10px_-3px_rgba(22,21,27,0.06)] ring-1 ring-[var(--ux-line)] space-y-3.5"
+        className="today-side-block space-y-2.5"
       >
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-[var(--ux-ink)]">
-            <MessageSquareText className="w-4 h-4 text-violet-600 shrink-0" aria-hidden="true" />
-            <span>Lời nhắn &amp; Nhận xét từ Thầy/Cô</span>
+          <div className="today-side-title flex items-center gap-2">
+            <MessageSquareText className="w-4 h-4 text-[var(--atelier-muted)] shrink-0" aria-hidden="true" />
+            <h2>Nhận xét từ thầy/cô</h2>
           </div>
           {unreadFeedbackCount > 0 ? (
-            <span className="px-2 py-0.5 rounded-full bg-violet-600 text-[11px] font-extrabold text-white tabular-nums shrink-0">
+            <span className="text-xs font-semibold text-[var(--atelier-danger)] tabular-nums shrink-0">
               {unreadFeedbackCount} mới
-            </span>
-          ) : feedbackItems.length > 0 ? (
-            <span className="px-2 py-0.5 rounded-full bg-[var(--ux-surface-2)] text-[11px] font-bold text-[var(--ux-ink-2)] tabular-nums shrink-0">
-              {feedbackItems.length}
             </span>
           ) : null}
         </div>
 
         {visibleFeedback.length === 0 && collapsedAutoGradedItems.length === 0 ? (
           <p className="text-xs text-[var(--ux-ink-2)] leading-relaxed">
-            Chưa có nhận xét mới từ thầy/cô — kết quả chấm và góp ý sửa bài sẽ hiện gọn tại đây.
+            Chưa có nhận xét mới.
           </p>
         ) : (
           <div className="space-y-2.5">
             {visibleFeedback.map((item) => (
               <div
                 key={item.id}
-                className={`p-3.5 rounded-xl border space-y-1.5 ${
-                  item.isNew
-                    ? 'bg-violet-50/70 border-violet-300'
-                    : 'bg-[var(--ux-surface-2)]/70 border-[var(--ux-line)]'
-                }`}
+                className="py-2.5 border-t border-[var(--atelier-rule)] space-y-1.5"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
@@ -133,16 +123,14 @@ export const StudentCockpitSidebar: React.FC<StudentCockpitSidebarProps> = ({
                   </div>
                   {item.badge ? (
                     <span
-                      className={`px-2 py-0.5 rounded-full border text-[10px] font-bold shrink-0 ${
-                        item.badgeClass ?? 'bg-white border-slate-200 text-slate-700'
-                      }`}
+                      className="text-[11px] font-semibold text-[var(--atelier-muted)] text-right"
                     >
                       {item.badge}
                     </span>
                   ) : null}
                 </div>
                 {item.note ? (
-                  <p className="text-xs text-[var(--ux-ink)] line-clamp-3 leading-relaxed font-medium bg-white/80 rounded-lg px-2.5 py-2 border border-slate-200/70">
+                  <p className="text-xs text-[var(--ux-ink)] line-clamp-3 leading-relaxed font-medium border-s-2 border-[var(--atelier-sky)] ps-2">
                     “{item.note}”
                   </p>
                 ) : null}
@@ -150,7 +138,7 @@ export const StudentCockpitSidebar: React.FC<StudentCockpitSidebarProps> = ({
                   <button
                     type="button"
                     onClick={item.onAction}
-                    className="inline-flex items-center gap-1 text-[11px] font-extrabold text-[var(--ux-accent)] hover:underline pt-0.5"
+                    className="today-text-action"
                   >
                     <span>{item.actionLabel}</span>
                     <ArrowRight className="w-3 h-3" aria-hidden="true" />
@@ -163,7 +151,7 @@ export const StudentCockpitSidebar: React.FC<StudentCockpitSidebarProps> = ({
               <button
                 type="button"
                 onClick={() => setShowAllFeedback((v) => !v)}
-                className="text-xs font-bold text-[var(--ux-ink-2)] hover:text-[var(--ux-accent)] transition-colors"
+                className="today-text-action" aria-expanded={showAllFeedback}
               >
                 {showAllFeedback
                   ? 'Thu gọn bớt'
@@ -177,7 +165,7 @@ export const StudentCockpitSidebar: React.FC<StudentCockpitSidebarProps> = ({
                   type="button"
                   data-testid="collapsed-autograded-toggle"
                   onClick={() => setShowCollapsedAuto((v) => !v)}
-                  className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-600 hover:text-[var(--ux-accent)] transition-colors"
+                  className="today-text-action" aria-expanded={showCollapsedAuto}
                 >
                   {showCollapsedAuto ? (
                     <ChevronDown className="w-3.5 h-3.5" />
@@ -194,7 +182,7 @@ export const StudentCockpitSidebar: React.FC<StudentCockpitSidebarProps> = ({
                     {collapsedAutoGradedItems.map((item) => (
                       <div
                         key={item.id}
-                        className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2 text-xs"
+                        className="py-2 border-t border-[var(--atelier-rule)] flex items-center justify-between gap-2 text-xs"
                       >
                         <div className="min-w-0">
                           <div className="font-bold text-slate-800 truncate">
@@ -208,7 +196,7 @@ export const StudentCockpitSidebar: React.FC<StudentCockpitSidebarProps> = ({
                           <button
                             type="button"
                             onClick={item.onAction}
-                            className="text-[11px] font-bold text-indigo-700 hover:underline shrink-0"
+                            className="today-text-action"
                           >
                             Xem lại
                           </button>
@@ -226,12 +214,12 @@ export const StudentCockpitSidebar: React.FC<StudentCockpitSidebarProps> = ({
       {/* Card 2: Recent Exercise Performance Mini Chart */}
       <div
         data-testid="student-performance-chart"
-        className="bg-white rounded-[22px] p-5 shadow-[0_2px_10px_-3px_rgba(22,21,27,0.06)] ring-1 ring-[var(--ux-line)] space-y-3.5"
+        className="today-side-block space-y-2.5"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-[var(--ux-ink)]">
+          <div className="today-side-title flex items-center gap-2">
             <BarChart3 className="w-4 h-4 text-[var(--ux-accent)]" aria-hidden="true" />
-            <span>PHONG ĐỘ LÀM BÀI GẦN ĐÂY</span>
+            <h2>Kết quả gần đây</h2>
           </div>
           {activeBars.length > 0 ? (
             <span className="text-[11px] font-semibold text-[var(--ux-ink-2)] tabular-nums">
@@ -293,25 +281,16 @@ export const StudentCockpitSidebar: React.FC<StudentCockpitSidebarProps> = ({
         ) : null}
 
         {activeBars.length > 0 ? (
-          <div className="grid grid-cols-5 sm:grid-cols-6 gap-2 items-end h-36 pt-2">
+          <div className="grid gap-1.5 items-end h-32 pt-2" style={{ gridTemplateColumns: `repeat(${Math.min(6, activeBars.length)}, minmax(0, 2.6rem))` }}>
             {activeBars.slice(-6).map((bar, idx, arr) => {
               const isLatest = bar.isLatest ?? idx === arr.length - 1;
               const ratio =
                 bar.max > 0
-                  ? Math.max(14, Math.min(100, Math.round((bar.value / bar.max) * 100)))
-                  : 20;
+                  ? Math.max(0, Math.min(100, Math.round((bar.value / bar.max) * 100)))
+                  : 0;
               const tooltipText = bar.tooltip || `${bar.label}: ${bar.display}`;
 
-              const barFill =
-                chartMode === 'wpm'
-                  ? isLatest
-                    ? 'linear-gradient(180deg, #6A57F2, #4F46E5)'
-                    : 'rgba(106,87,242,0.45)'
-                  : bar.value >= 80
-                    ? 'linear-gradient(180deg, #119C72, #34D399)'
-                    : bar.value >= 55
-                      ? 'linear-gradient(180deg, #6A57F2, #818CF8)'
-                      : 'linear-gradient(180deg, #F59E0B, #FBBF24)';
+              const barFill = isLatest ? 'var(--atelier-ink)' : 'var(--atelier-sky)';
 
               return (
                 <div
@@ -320,12 +299,12 @@ export const StudentCockpitSidebar: React.FC<StudentCockpitSidebarProps> = ({
                   tabIndex={0}
                   className="group relative flex flex-col items-center justify-end h-full gap-1 cursor-pointer focus:outline-none"
                 >
-                  <div className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus:opacity-100 transition-opacity absolute -top-9 left-1/2 -translate-x-1/2 z-20 whitespace-nowrap px-2.5 py-1 rounded-lg bg-[#16151B] text-[#F4F0E8] text-[10px] font-semibold shadow-md">
+                  <div className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus:opacity-100 transition-opacity absolute bottom-full inset-x-0 z-20 break-words px-1.5 py-1 rounded bg-[var(--atelier-ink)] text-white text-[10px] font-semibold">
                     {tooltipText}
                   </div>
                   <span
                     className={`text-[11px] font-extrabold tabular-nums ${
-                      isLatest ? 'text-violet-700' : 'text-[var(--ux-ink)]'
+                      isLatest ? 'text-[var(--atelier-ink)]' : 'text-[var(--ux-ink)]'
                     }`}
                   >
                     {bar.display}
@@ -333,7 +312,7 @@ export const StudentCockpitSidebar: React.FC<StudentCockpitSidebarProps> = ({
                   <div
                     className={`w-full flex-1 flex items-end rounded-lg overflow-hidden p-0.5 ${
                       isLatest
-                        ? 'bg-violet-50 ring-2 ring-violet-400/70'
+                        ? 'bg-[var(--atelier-inset)]'
                         : 'bg-[var(--ux-surface-2)]'
                     }`}
                   >
@@ -359,7 +338,7 @@ export const StudentCockpitSidebar: React.FC<StudentCockpitSidebarProps> = ({
                       <span
                         className={`text-[9.5px] tabular-nums whitespace-nowrap ${
                           isLatest && bar.subLabel === 'Mới'
-                            ? 'font-extrabold text-violet-700'
+                            ? 'font-extrabold text-[var(--atelier-ink)]'
                             : 'font-medium text-slate-400'
                         }`}
                       >
@@ -372,28 +351,9 @@ export const StudentCockpitSidebar: React.FC<StudentCockpitSidebarProps> = ({
             })}
           </div>
         ) : (
-          <div className="space-y-3">
-            <div className="relative h-24 px-2 pt-4 pb-1 flex items-end justify-between gap-2.5 rounded-xl bg-[var(--ux-surface-2)]/70 border border-dashed border-[var(--ux-line)]">
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-x-3 top-6 border-t border-dashed border-[var(--ux-accent)]/40 flex justify-end"
-              >
-                <span className="text-[10px] font-bold text-[var(--ux-accent)] -mt-3.5 bg-[#F8F6F2] px-1.5 rounded">
-                  Mục tiêu
-                </span>
-              </div>
-              {GHOST_BAR_HEIGHTS.map((h, i) => (
-                <div
-                  key={i}
-                  className="flex-1 rounded-t-md bg-slate-300/45"
-                  style={{ height: `${h}%` }}
-                />
-              ))}
-            </div>
-            <p className="text-xs text-[var(--ux-ink-2)] leading-relaxed">
-              Hoàn thành bài tập đầu tiên để mở khóa biểu đồ phong độ làm bài của em.
-            </p>
-          </div>
+          <p className="text-xs text-[var(--ux-ink-2)] leading-relaxed">
+            Điểm số sẽ hiện ở đây sau khi em hoàn thành bài tập.
+          </p>
         )}
       </div>
     </aside>

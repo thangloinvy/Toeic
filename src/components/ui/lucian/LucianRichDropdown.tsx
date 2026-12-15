@@ -137,21 +137,29 @@ export const LucianRichDropdown: React.FC<LucianRichDropdownProps> = ({
 
   useEffect(() => {
     if (!open) return;
-
     const activeIdx = items.findIndex((it) => it.active && !it.disabled);
-    setFocusIdx(activeIdx >= 0 ? activeIdx : 0);
+    setFocusIdx(activeIdx >= 0 ? activeIdx : items.findIndex((it) => !it.disabled));
+  }, [open, items]);
 
-    const onDown = (e: MouseEvent) => {
-      const target = e.target as Node;
-      if (wrapRef.current?.contains(target)) return;
-      if (panelRef.current?.contains(target)) return;
+  useEffect(() => {
+    if (!open) return;
+    const withinMenu = (target: EventTarget | null) => target instanceof Node &&
+      (wrapRef.current?.contains(target) || panelRef.current?.contains(target));
+    const onDown = (e: MouseEvent | FocusEvent) => {
+      if (withinMenu(e.target)) return;
+      clearTimers();
       setOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        e.preventDefault();
+        if (withinMenu(e.target)) e.preventDefault();
+        clearTimers();
         setOpen(false);
-      } else if (e.key === 'ArrowDown') {
+        return;
+      }
+      // A hover-open dropdown must not consume Enter or arrows elsewhere on the page.
+      if (!withinMenu(e.target)) return;
+      if (e.key === 'ArrowDown') {
         e.preventDefault();
         setFocusIdx((prev) => {
           const total = items.length;
@@ -180,6 +188,7 @@ export const LucianRichDropdown: React.FC<LucianRichDropdownProps> = ({
         !items[focusIdx].disabled
       ) {
         e.preventDefault();
+        clearTimers();
         items[focusIdx].onSelect();
         setOpen(false);
       }
@@ -187,16 +196,18 @@ export const LucianRichDropdown: React.FC<LucianRichDropdownProps> = ({
     const onReflow = () => updatePosition();
 
     document.addEventListener('mousedown', onDown);
+    document.addEventListener('focusin', onDown);
     document.addEventListener('keydown', onKey);
     window.addEventListener('resize', onReflow);
     window.addEventListener('scroll', onReflow, true);
     return () => {
       document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('focusin', onDown);
       document.removeEventListener('keydown', onKey);
       window.removeEventListener('resize', onReflow);
       window.removeEventListener('scroll', onReflow, true);
     };
-  }, [open, items, focusIdx, updatePosition]);
+  }, [open, items, focusIdx, updatePosition, clearTimers]);
 
   const measureHighlight = useCallback(() => {
     const idx = focusIdx >= 0 ? focusIdx : items.findIndex((it) => it.active);
@@ -299,6 +310,7 @@ export const LucianRichDropdown: React.FC<LucianRichDropdownProps> = ({
                       onMouseEnter={() => setFocusIdx(idx)}
                       onClick={() => {
                         if (item.disabled) return;
+                        clearTimers();
                         item.onSelect();
                         setOpen(false);
                       }}
