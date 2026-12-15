@@ -1,13 +1,13 @@
 import type {
   FillWordBankPayload,
-  InlineChoicePayload,
   MatchingPayload,
-  MultiSelectPayload,
+  InlineChoicePayload,
   MultipleChoicePayload,
+  MultiSelectPayload,
   OrderingPayload,
+  TrueFalsePayload,
   ReadingActivityRecord,
   ShortAnswerPayload,
-  TrueFalsePayload,
 } from '../types/reading';
 
 export interface LabeledEvidenceMark {
@@ -51,67 +51,69 @@ const QUESTION_PALETTE: readonly EvidenceColorStyle[] = [
   },
 ];
 
+function getEvidenceQuestionIds(act: ReadingActivityRecord): Array<string | undefined> {
+  switch (act.activity_type) {
+    case 'multiple_choice':
+    case 'true_false':
+    case 'multi_select':
+    case 'ordering':
+    case 'inline_choice':
+      return (act.payload as MultipleChoicePayload | TrueFalsePayload | MultiSelectPayload | OrderingPayload | InlineChoicePayload)?.items?.map(item => item?.id) ?? [];
+    case 'matching':
+      return (act.payload as MatchingPayload)?.left_items?.map(item => item?.id) ?? [];
+    case 'fill_word_bank': {
+      const fb = act.payload as FillWordBankPayload;
+      return fb?.variant === 'cloze_passage'
+        ? fb?.blank_ids ?? []
+        : fb?.items?.map(item => item?.id) ?? [];
+    }
+    case 'short_answer':
+      return (act.payload as ShortAnswerPayload)?.questions?.map(item => item?.id) ?? [];
+    default:
+      return [];
+  }
+}
+
 /**
- * Lấy danh sách nhãn câu hỏi (`Câu 1`, `Câu 2`...) từ các hoạt động của 1 mục đọc hiểu
- * để học sinh gắn đúng nhãn câu hỏi khi tô sáng bằng chứng.
+ * Worksheet titles can explicitly name an exercise (B, B. Read…, B — Read…).
+ * For untitled/ambiguous groups keep legacy labels rather than guess a letter.
  */
+function worksheetLabels(
+  title: string | null | undefined,
+  ids: readonly (string | undefined)[]
+): string[] | undefined {
+  // Plain spaces are only accepted before a capitalized instruction, not "A life of habits".
+  const match = title?.trim().match(/^([A-Z])([1-9]\d*)?(?:$|\s*[.:)·•–—-]|\s+(?=[A-Z]))/);
+  if (!match || !ids.length) return undefined;
+  const [, letter, explicitNumber] = match;
+  if (explicitNumber) return ids.length === 1 ? [letter + explicitNumber] : undefined;
+
+  const numberPattern = new RegExp('^(?:' + letter + '\\s*)?([1-9]\\d*)$', 'i');
+  const numbers = ids.map(id => String(id ?? '').trim().match(numberPattern)?.[1]);
+  const useOriginalNumbers = numbers.every(Boolean) && new Set(numbers).size === ids.length;
+  return ids.map((_, pos) => letter + (useOriginalNumbers ? numbers[pos] : pos + 1));
+}
+
 export function extractQuestionLabelsFromActivities(
-  activities: readonly ReadingActivityRecord[]
+  activities: readonly ReadingActivityRecord[],
+  isWorksheet = false
 ): string[] {
   const multiActivity = activities.length > 1;
-  const labels: string[] = [];
+  const idsByAct = activities.map(getEvidenceQuestionIds);
+  const candidates = isWorksheet ? activities.map((act, idx) => worksheetLabels(act.title, idsByAct[idx])) : [];
+  const frequency = new Map<string, number>();
+  for (const group of candidates) {
+    for (const label of group ?? []) frequency.set(label, (frequency.get(label) ?? 0) + 1);
+  }
 
-  activities.forEach((act, actIdx) => {
-    const prefix = multiActivity ? `HĐ${actIdx + 1} · ` : '';
-    let count = 0;
-
-    switch (act.activity_type) {
-      case 'multiple_choice':
-        count = (act.payload as MultipleChoicePayload)?.items?.length ?? 0;
-        break;
-      case 'true_false':
-        count = (act.payload as TrueFalsePayload)?.items?.length ?? 0;
-        break;
-      case 'multi_select':
-        count = (act.payload as MultiSelectPayload)?.items?.length ?? 0;
-        break;
-      case 'matching':
-        count = (act.payload as MatchingPayload)?.left_items?.length ?? 0;
-        break;
-      case 'ordering':
-        count = (act.payload as OrderingPayload)?.items?.length ?? 0;
-        break;
-      case 'inline_choice':
-        count = (act.payload as InlineChoicePayload)?.items?.length ?? 0;
-        break;
-      case 'fill_word_bank': {
-        const fb = act.payload as FillWordBankPayload;
-        count =
-          fb?.variant === 'cloze_passage'
-            ? fb?.blank_ids?.length ?? 0
-            : fb?.items?.length ?? 0;
-        break;
-      }
-      case 'short_answer':
-        count = (act.payload as ShortAnswerPayload)?.questions?.length ?? 0;
-        break;
-      default:
-        count = 0;
-    }
-
-    if (count === 0) {
-      if (multiActivity) {
-        labels.push(`HĐ${actIdx + 1}`);
-      }
-      return;
-    }
-
-    for (let i = 1; i <= count; i += 1) {
-      labels.push(`${prefix}Câu ${i}`);
-    }
+  return activities.flatMap((_, idx) => {
+    const labels = candidates[idx];
+    if (labels?.every(label => frequency.get(label) === 1)) return labels;
+    const prefix = multiActivity ? 'HĐ' + (idx + 1) + ' · ' : '';
+    const ids = idsByAct[idx];
+    if (!ids.length) return multiActivity ? ['HĐ' + (idx + 1)] : [];
+    return ids.map((_, pos) => prefix + 'Câu ' + (pos + 1));
   });
-
-  return labels;
 }
 
 /**

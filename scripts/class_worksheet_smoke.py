@@ -6,6 +6,7 @@ from playwright.sync_api import expect, sync_playwright
 
 ORIGIN = 'http://127.0.0.1:' + os.getenv('WORKSHEET_PORT', '4726')
 TITLE = "Synthetic mixed worksheet"
+ARTICLE = 'Synthetic article with literal <b>markup</b> and ![alt](placeholder.png).'
 WORDS = ['red', 'blue', 'white', 'grey', 'pink', 'lime', 'green', 'black']
 
 
@@ -17,7 +18,7 @@ def activity(title, kind, payload, key=None):
 def choice(title, n):
     items = [dict(id=str(i), prompt=f'{title} item {i}', options=[
         dict(id='a', text=f'{title} first {i}'), dict(id='b', text=f'{title} second {i}')]) for i in range(1, n+1)]
-    return activity(title, 'multiple_choice', dict(items=items, passage='Synthetic article' if title == 'B' else ''),
+    return activity(title, 'multiple_choice', dict(items=items, passage=ARTICLE if title == 'B' else ''),
                     {q['id']: 'a' for q in items})
 
 
@@ -33,6 +34,28 @@ def fixture():
                       ['1', '3', '4']),
              activity('D', 'short_answer', dict(questions=[dict(id=str(i), prompt=f'Write {i} _____.') for i in range(1, 11)])),
              choice('E', 5)])])
+
+
+def highlight(article, page, quote, label):
+    article.scroll_into_view_if_needed()
+    article.evaluate("""(element, quote) => {
+        const texts = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+        let text;
+        while ((text = texts.nextNode())) {
+            const start = text.textContent.indexOf(quote);
+            if (start < 0) continue;
+            const range = document.createRange();
+            range.setStart(text, start);
+            range.setEnd(text, start + quote.length);
+            window.getSelection().removeAllRanges();
+            window.getSelection().addRange(range);
+            element.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+            return;
+        }
+        throw new Error('Quote not found: ' + quote);
+    }""", quote)
+    page.get_by_role('button', name=f'Tô sáng ({label})', exact=True).click()
+    page.evaluate('window.getSelection().removeAllRanges()')
 
 
 def check(page):
@@ -87,7 +110,7 @@ def check(page):
     page.get_by_text('Reading quiz', exact=True).first.click()
     page.get_by_text('Xem như Học sinh', exact=True).first.click()
     article = page.get_by_test_id('worksheet-reading-passage')
-    expect(article).to_have_text('Synthetic article')
+    expect(article).to_have_text(ARTICLE)
     page.keyboard.press('Escape')
     expect(article).to_have_count(0)
     page.get_by_text('← Giao bài & Kho đề', exact=True).click()
@@ -119,15 +142,46 @@ def check(page):
     page.get_by_text('Nộp mục này',exact=True).click()
     expect(page.get_by_text('Điểm tự động: 8/8').first).to_be_visible()
     page.get_by_role('button', name=re.compile('Reading quiz')).first.click()
-    expect(page.get_by_text('Synthetic article',exact=True)).to_be_visible()
+    expect(page.get_by_text(ARTICLE,exact=True)).to_be_visible()
     expect(split).to_be_visible()
-    expect(article).to_have_text('Synthetic article')
+    expect(article).to_have_text(ARTICLE)
     mcq = split.get_by_test_id('reading-multiple-choice')
     expect(mcq).to_have_count(2)
     expect(mcq.first).not_to_contain_text('Synthetic article')
     assert article.bounding_box()['y'] + article.bounding_box()['height'] <= mcq.first.bounding_box()['y']
     article.focus()
     expect(article).to_be_focused()
+    expect(article.locator('b, img')).to_have_count(0)
+    picker = page.get_by_label('Câu hỏi để tô sáng')
+    expected_labels = [f'{letter}{i}' for letter, total in [('B', 2), ('C', 7), ('D', 10), ('E', 5)]
+                       for i in range(1, total + 1)]
+    expect(picker.locator('option')).to_have_text(expected_labels)
+    expect(picker).to_have_value('B1')
+    highlight(article, page, 'Synthetic article', 'B1')
+    first_mark = article.locator('mark[title="Bằng chứng cho B1"]')
+    expect(first_mark).to_have_text('Synthetic article')
+    badge = first_mark.locator('[data-evidence-label="B1"]')
+    assert badge.evaluate("(badge) => getComputedStyle(badge, '::before').content") == '"B1"'
+    expect(page.get_by_text('Đã tô sáng bằng chứng cho B1!', exact=True)).to_be_visible()
+    # Selecting the full marked quote cannot copy the visual badge into evidence.
+    assert first_mark.evaluate("""mark => {
+        const range = document.createRange();
+        range.selectNodeContents(mark);
+        window.getSelection().addRange(range);
+        const quote = window.getSelection().toString();
+        window.getSelection().removeAllRanges();
+        return quote;
+    }""") == 'Synthetic article'
+    reassign = page.get_by_label('Đổi câu hỏi của bằng chứng')
+    expect(reassign).to_have_value('B1')
+    reassign.select_option('D10')
+    expect(first_mark).to_have_count(0)
+    expect(article.locator('mark[title="Bằng chứng cho D10"]')).to_have_text('Synthetic article')
+    picker.select_option('E5')
+    highlight(article, page, '<b>markup</b>', 'E5')
+    expect(article.locator('mark[title="Bằng chứng cho E5"]')).to_have_text('<b>markup</b>')
+    expect(article.locator('b, img')).to_have_count(0)
+    print('PASS B1 through E5 highlight picker, toolbar, toast, reassignment, literal visible markers and exact copied text')
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
     for title, n in [('B',2),('E',5)]:
         for i in range(1, n+1):
@@ -144,7 +198,7 @@ def check(page):
     page.get_by_text('Nộp mục này',exact=True).click()
     expect(page.get_by_text('⏳ Chờ giáo viên chấm tự luận', exact=True).first).to_be_visible()
     expect(split).to_be_visible()
-    expect(article).to_have_text('Synthetic article')
+    expect(article.locator('mark[title="Bằng chứng cho E5"]')).to_be_visible()
     print('PASS teacher preview, cloze single column, reading stacked at 390px, split at 1440px, preserved draft and review')
     assert page.evaluate("""async id => {
         const {loadDemoSnapshot}=await import('/src/services/demoStore.ts');

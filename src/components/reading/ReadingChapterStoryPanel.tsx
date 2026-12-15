@@ -84,6 +84,7 @@ interface ReadingChapterStoryPanelProps {
   onChangeSplitLayoutChoice?: (next: SplitLayoutChoice) => void;
   highlightForEvidenceActive?: boolean;
   highlightedEvidence?: { query: string; nonce: number } | null;
+  nonCopyableEvidenceLabels?: boolean;
   evidenceMarks?: readonly LabeledEvidenceMark[];
   allowListeningCloze?: boolean;
   liveTimerRef?: React.MutableRefObject<LiveTimedReadingSnapshot>;
@@ -123,6 +124,7 @@ export const ReadingChapterStoryPanel: React.FC<
 > = ({
   section,
   plainPassage,
+  nonCopyableEvidenceLabels = false,
   vocabCards = [],
   bookAudioUrl = null,
   allBookSections,
@@ -627,6 +629,44 @@ export const ReadingChapterStoryPanel: React.FC<
         ? 'text-white'
         : 'text-slate-900';
 
+  const renderEvidenceText = (text: string): React.ReactNode => {
+    if (evidenceMarks.length > 0 && text.trim().length > 0) {
+      const splitPieces = splitTextWithLabeledMarks(text, evidenceMarks);
+      if (splitPieces.some((p) => Boolean(p.mark))) {
+        return (
+          <>
+            {splitPieces.map((piece, pIdx) => {
+              if (!piece.mark) {
+                return <React.Fragment key={pIdx}>{piece.text}</React.Fragment>;
+              }
+              const style = getEvidenceColorClasses(
+                piece.mark.questionLabel,
+                piece.mark.color
+              );
+              return (
+                <mark
+                  key={pIdx}
+                  className={style.markClass}
+                  title={`Bằng chứng cho ${piece.mark.questionLabel}`}
+                >
+                  <span
+                    data-evidence-label={nonCopyableEvidenceLabels ? piece.mark.questionLabel : undefined}
+                    aria-hidden={nonCopyableEvidenceLabels || undefined}
+                    className={`inline-flex items-center px-1.5 py-0 mr-1 rounded text-[10px] font-extrabold leading-tight align-baseline select-none ${nonCopyableEvidenceLabels ? 'before:content-[attr(data-evidence-label)]' : ''} ${style.badgeClass}`}
+                  >
+                    {nonCopyableEvidenceLabels ? null : piece.mark.questionLabel}
+                  </span>
+                  {piece.text}
+                </mark>
+              );
+            })}
+          </>
+        );
+      }
+    }
+    return text;
+  };
+
   const renderRichTokens = (
     rawText: string,
     blockKey: string,
@@ -791,39 +831,7 @@ export const ReadingChapterStoryPanel: React.FC<
       if (seg.kind === 'br') {
         return <br key={idx} />;
       }
-      if (evidenceMarks.length > 0 && seg.text.trim().length > 0) {
-        const splitPieces = splitTextWithLabeledMarks(seg.text, evidenceMarks);
-        if (splitPieces.some((p) => Boolean(p.mark))) {
-          return (
-            <React.Fragment key={idx}>
-              {splitPieces.map((piece, pIdx) => {
-                if (!piece.mark) {
-                  return <React.Fragment key={pIdx}>{piece.text}</React.Fragment>;
-                }
-                const style = getEvidenceColorClasses(
-                  piece.mark.questionLabel,
-                  piece.mark.color
-                );
-                return (
-                  <mark
-                    key={pIdx}
-                    className={style.markClass}
-                    title={`Bằng chứng cho ${piece.mark.questionLabel}`}
-                  >
-                    <span
-                      className={`inline-flex items-center px-1.5 py-0 mr-1 rounded text-[10px] font-extrabold leading-tight align-baseline select-none ${style.badgeClass}`}
-                    >
-                      {piece.mark.questionLabel}
-                    </span>
-                    {piece.text}
-                  </mark>
-                );
-              })}
-            </React.Fragment>
-          );
-        }
-      }
-      return <React.Fragment key={idx}>{seg.text}</React.Fragment>;
+      return <React.Fragment key={idx}>{renderEvidenceText(seg.text)}</React.Fragment>;
     });
   };
 
@@ -1546,7 +1554,7 @@ export const ReadingChapterStoryPanel: React.FC<
                     <span>Bằng chứng</span>
                   </span>
                 ) : null}
-                {plainPassage ? <span className="whitespace-pre-line">{blk.text}</span>
+                {plainPassage ? <span className="whitespace-pre-line">{renderEvidenceText(blk.text)}</span>
                   : renderRichTokens(blk.text, `p-${idx}`, footnoteMap)}
               </p>
             );

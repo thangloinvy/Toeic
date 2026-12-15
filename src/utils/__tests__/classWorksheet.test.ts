@@ -1,3 +1,5 @@
+import type { ReadingActivityRecord } from '../../types/reading';
+import { extractQuestionLabelsFromActivities } from '../evidenceHighlightHelper';
 import assert from 'node:assert/strict';
 import { INITIAL_DEMO_SNAPSHOT } from '../../data/demoSeed';
 import { getWorksheetRoster, canAccessDemoWorksheet, canConvertToWorksheet, resolveWorksheetPassage } from '../classWorksheet';
@@ -54,3 +56,34 @@ assert.equal(resolveWorksheetPassage(null, [mc('Different'), box]), undefined);
 assert.equal(resolveWorksheetPassage('', [{ ...box, payload: {
   ...box.payload, reading_box: { text: '![illustration](test.png)' },
 } }]), undefined);
+
+// Match the worksheet's printed labels, not the activity's position in a section.
+function labelActivity(title: string, activity_type: ReadingActivityRecord['activity_type'], payload: ReadingActivityRecord['payload']): ReadingActivityRecord {
+  return { id: 'opaque-' + title, title, section_id: 'sec', sort_order: 1, instruction: '',
+    activity_type, grading_mode: 'auto', payload, answer_key: null };
+}
+const labels = (letter: string, count: number) => Array.from({ length: count }, (_, index) => letter + (index + 1));
+const mkItems = (count: number) => Array.from({ length: count }, (_, index) => ({ id: String(index + 1), text: 'Statement' }));
+const structured = [
+  labelActivity('B · Read the article', 'multiple_choice', { items: labels('B', 2).map(id => ({ id, prompt: 'Choose', options: [] })) }),
+  labelActivity('C Choose the things', 'multi_select', { items: mkItems(7) }),
+  labelActivity('D — Complete the sentences', 'short_answer', { questions: mkItems(10).map(x => ({ id: x.id, prompt: 'Write' })) }),
+  labelActivity('E', 'true_false', { items: mkItems(5) }),
+];
+const beforeEvidenceLabels = structuredClone(structured);
+assert.deepEqual(extractQuestionLabelsFromActivities(structured, true), [
+  ...labels('B', 2), ...labels('C', 7), ...labels('D', 10), ...labels('E', 5),
+]);
+assert.deepEqual(structured, beforeEvidenceLabels);
+assert.deepEqual(extractQuestionLabelsFromActivities(structured).slice(0, 3), ['HĐ1 · Câu 1', 'HĐ1 · Câu 2', 'HĐ2 · Câu 1']);
+assert.deepEqual(extractQuestionLabelsFromActivities([labelActivity('A life of habits', 'true_false', { items: mkItems(2) })], true), ['Câu 1', 'Câu 2']);
+assert.deepEqual(extractQuestionLabelsFromActivities([labelActivity('B1', 'true_false', { items: mkItems(1) }), labelActivity('B2. Complete', 'true_false', { items: mkItems(1) })], true), ['B1', 'B2']);
+assert.deepEqual(extractQuestionLabelsFromActivities([labelActivity('B1', 'true_false', { items: mkItems(2) })], true), ['Câu 1', 'Câu 2']);
+assert.deepEqual(extractQuestionLabelsFromActivities([structured[0], structured[0]], true),
+  ['HĐ1 · Câu 1', 'HĐ1 · Câu 2', 'HĐ2 · Câu 1', 'HĐ2 · Câu 2']);
+assert.deepEqual(extractQuestionLabelsFromActivities([labelActivity('E', 'true_false', {
+  items: [{ id: '2', text: 'two' }, { id: '7', text: 'seven' }],
+})], true), ['E2', 'E7']);
+assert.deepEqual(extractQuestionLabelsFromActivities([labelActivity('B', 'true_false', {
+  items: [{ id: 'opaque', text: 'first' }, { id: '1', text: 'second' }],
+})], true), ['B1', 'B2']);

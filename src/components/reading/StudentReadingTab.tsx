@@ -486,6 +486,16 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
     [bookDetail?.activities, activeSectionId]
   );
 
+  const isWorksheet = Boolean(bookDetail?.book.worksheet_class_id);
+  const evidenceQuestionLabels = useMemo(
+    () => extractQuestionLabelsFromActivities(activeActivities, isWorksheet),
+    [activeActivities, isWorksheet]
+  );
+  const activeEvidenceQuestion = (activeSectionId && activeEvidenceQuestionBySec[activeSectionId]) || '';
+  const evidenceQuestionLabel = isWorksheet && !evidenceQuestionLabels.includes(activeEvidenceQuestion)
+    ? evidenceQuestionLabels[0] || 'Ghi chú chung'
+    : activeEvidenceQuestion || evidenceQuestionLabels[0] || 'Ghi chú chung';
+
   const activeSub = activeSectionId ? submissionBySecId.get(activeSectionId) : undefined;
   const isActiveRedoPending = isSubmissionRedoPendingForStudent(activeSub);
   const isActiveRedoResubmitted = isSubmissionRedoResubmitted(activeSub);
@@ -1017,7 +1027,6 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
     );
   }
 
-  const isWorksheet = Boolean(bookDetail.book.worksheet_class_id);
   const goBack = () => isWorksheet && onWorksheetExit ? onWorksheetExit() : setActiveBookId(null);
   const completedCount = Array.from(submissionBySecId.values()).filter(
     (s) => s.status === 'submitted' || s.status === 'reviewed'
@@ -1494,6 +1503,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                 vocabCards={vocabCards}
                 section={activeSection}
                 plainPassage={worksheetPassage}
+                nonCopyableEvidenceLabels={isWorksheet}
                 bookAudioUrl={bookDetail.book.audio_url}
                 allBookSections={bookDetail.sections}
                 characterSections={characterSections}
@@ -1613,46 +1623,54 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                 }
                 headerExtra={(() => {
                   const secKey = activeSection.id;
-                  const qLabels = extractQuestionLabelsFromActivities(activeActivities);
-                  const activeQLabel =
-                    activeEvidenceQuestionBySec[secKey] ||
-                    qLabels[0] ||
-                    'Ghi chú chung';
+                  const qLabels = evidenceQuestionLabels;
+                  const activeQLabel = evidenceQuestionLabel;
+                  const chooseEvidenceQuestion = (label: string) =>
+                    setActiveEvidenceQuestionBySec(prev => ({ ...prev, [secKey]: label }));
                   const curMarks = evidenceMarksBySec[secKey] ?? [];
                   if (qLabels.length === 0 && curMarks.length === 0) return null;
 
                   return (
                     <div className="w-full space-y-2 pt-1">
                       {hasStoryPanel && qLabels.length > 0 ? (
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="text-[11px] font-bold text-slate-600 shrink-0">
+                        isWorksheet ? (
+                          <label className="inline-flex flex-wrap items-center gap-2 text-xs font-bold text-slate-600">
                             Tô sáng cho:
-                          </span>
-                          {qLabels.slice(0, 12).map((lbl) => {
-                            const selected = activeQLabel === lbl;
-                            const st = getEvidenceColorClasses(lbl);
-                            return (
-                              <button
-                                key={lbl}
-                                type="button"
-                                onClick={() =>
-                                  setActiveEvidenceQuestionBySec((prev) => ({
-                                    ...prev,
-                                    [secKey]: lbl,
-                                  }))
-                                }
-                                className={`px-2 py-0.5 rounded-full text-[11px] font-bold border transition-all ${
-                                  selected
-                                    ? `${st.badgeClass} border-transparent shadow-2xs ring-2 ring-offset-1 ring-indigo-300`
-                                    : `${st.chipClass} opacity-80 hover:opacity-100`
-                                }`}
-                                title={`Bôi đen văn bản bên trái sẽ tự gắn nhãn ${lbl}`}
-                              >
-                                {lbl}
-                              </button>
-                            );
-                          })}
-                        </div>
+                            <select
+                              aria-label="Câu hỏi để tô sáng"
+                              className="min-h-11 max-w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm font-bold text-slate-900"
+                              value={activeQLabel}
+                              onChange={(e) => chooseEvidenceQuestion(e.target.value)}
+                            >
+                              {qLabels.map(label => <option key={label} value={label}>{label}</option>)}
+                            </select>
+                          </label>
+                        ) : (
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-[11px] font-bold text-slate-600 shrink-0">
+                              Tô sáng cho:
+                            </span>
+                            {qLabels.slice(0, 12).map((lbl) => {
+                              const selected = activeQLabel === lbl;
+                              const st = getEvidenceColorClasses(lbl);
+                              return (
+                                <button
+                                  key={lbl}
+                                  type="button"
+                                  onClick={() => chooseEvidenceQuestion(lbl)}
+                                  className={`px-2 py-0.5 rounded-full text-[11px] font-bold border transition-all ${
+                                    selected
+                                      ? `${st.badgeClass} border-transparent shadow-2xs ring-2 ring-offset-1 ring-indigo-300`
+                                      : `${st.chipClass} opacity-80 hover:opacity-100`
+                                  }`}
+                                  title={`Bôi đen văn bản bên trái sẽ tự gắn nhãn ${lbl}`}
+                                >
+                                  {lbl}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )
                       ) : null}
 
                       {curMarks.length > 0 ? (
@@ -2202,28 +2220,14 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                       },
                       {
                         id: 'highlight',
-                        label: (() => {
-                          const qLabels =
-                            extractQuestionLabelsFromActivities(activeActivities);
-                          const chosen =
-                            (activeSectionId &&
-                              activeEvidenceQuestionBySec[activeSectionId]) ||
-                            qLabels[0] ||
-                            'Ghi chú chung';
-                          return qLabels.length > 0
-                            ? `Tô sáng (${chosen})`
-                            : 'Tô sáng bằng chứng';
-                        })(),
+                        label: evidenceQuestionLabels.length > 0
+                            ? `Tô sáng (${evidenceQuestionLabel})`
+                            : 'Tô sáng bằng chứng',
                         icon: Highlighter,
                         accentHex: '#D6731E',
                         onSelect: (ctx) => {
                           if (!activeSectionId) return;
-                          const qLabels =
-                            extractQuestionLabelsFromActivities(activeActivities);
-                          const chosenLabel =
-                            activeEvidenceQuestionBySec[activeSectionId] ||
-                            qLabels[0] ||
-                            'Ghi chú chung';
+                          const chosenLabel = evidenceQuestionLabel;
                           const cleanQuote = ctx.selectedText.trim();
                           if (!cleanQuote) return;
                           setEvidenceMarksBySec((prev) => {
