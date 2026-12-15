@@ -55,6 +55,12 @@
   border: 0;
 }
 
+/* Keep the embedded player's explicit keyboard stop visible inside the stage. */
+iframe.video-worksheet-media__embed:focus-visible {
+  outline: 2px solid var(--atelier-citrus);
+  outline-offset: -2px;
+}
+
 .video-worksheet-media__cover {
   display: grid;
   align-content: center;

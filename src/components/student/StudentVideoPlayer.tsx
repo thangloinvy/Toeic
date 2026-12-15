@@ -129,7 +129,7 @@ export function StudentVideoPlayer({ media, onJumpToAnswers }: StudentVideoPlaye
             {enabled && embed && (
               <iframe className="video-worksheet-media__embed"
                 title={'Trình phát video bài học · ' + media.provider}
-                src={embed}
+                tabIndex={0} src={embed}
                 allow={providerAutoplay ? 'autoplay; fullscreen; encrypted-media; picture-in-picture' : 'fullscreen; encrypted-media; picture-in-picture'}
                 allowFullScreen referrerPolicy="strict-origin-when-cross-origin"
                 sandbox="allow-scripts allow-same-origin allow-presentation" />

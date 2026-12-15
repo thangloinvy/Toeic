@@ -213,7 +213,9 @@ def run(build: Path, screenshots: Path | None = None):
             assert requested == safe_embed
             route.fulfill(content_type='text/html', body=
                 '<!doctype html><html lang="vi"><meta charset="utf-8"><title>Trình phát mô phỏng</title>'
-                '<body><button type="button">Điều khiển video mô phỏng</button></body></html>')
+                '<body><button type="button" aria-pressed="false" '
+                'onclick="this.setAttribute(&quot;aria-pressed&quot;,&quot;true&quot;)">'
+                'Điều khiển video mô phỏng</button></body></html>')
 
         page.route('https://www.youtube-nocookie.com/embed/**', synthetic_player)
 
@@ -270,12 +272,28 @@ def run(build: Path, screenshots: Path | None = None):
         expect(frame).to_have_attribute('referrerpolicy', 'strict-origin-when-cross-origin')
         expect(frame).to_have_attribute('sandbox', 'allow-scripts allow-same-origin allow-presentation')
         expect(frame).to_have_attribute('allow', 'autoplay; fullscreen; encrypted-media; picture-in-picture')
-        expect(pane.frame_locator('iframe').get_by_role('button', name='Điều khiển video mô phỏng')).to_be_visible()
+        player_document = frame.element_handle().content_frame()
+        assert player_document is not None
+        player_document.wait_for_load_state('load')
+        player_button = pane.frame_locator('iframe').get_by_role('button', name='Điều khiển video mô phỏng')
+        expect(player_button).to_be_visible()
+        expect(player_button).to_be_enabled()
         assert requests == [safe_embed], requests
         expect(link).to_be_visible()
+        expect(frame).to_have_attribute('tabindex', '0')
         link.focus()
+        expect(link).to_be_focused()
         page.keyboard.press('Tab')
-        assert page.evaluate("document.activeElement?.tagName === 'IFRAME'")
+        expect(frame).to_be_focused()
+        # Chromium can stop on the iframe or enter its first control in one move.
+        # In both cases the learner must be able to activate the control by keyboard.
+        try:
+            expect(player_button).to_be_focused(timeout=1200)
+        except AssertionError:
+            page.keyboard.press('Tab')
+            expect(player_button).to_be_focused()
+        page.keyboard.press('Enter')
+        expect(player_button).to_have_attribute('aria-pressed', 'true')
         work.get_by_role('textbox').first.fill('Our test learner is typing while the video is loaded.')
         expect(frame).to_have_attribute('src', safe_embed)
         assert requests == [safe_embed], requests
