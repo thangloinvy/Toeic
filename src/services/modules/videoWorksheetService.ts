@@ -32,6 +32,7 @@ function writeDemo(state: DemoState): void {
 }
 class VideoWorksheetRpcNotReady extends Error {}
 export class VideoWorksheetAccessDenied extends Error {}
+export class VideoWorksheetSaveUnconfirmed extends Error {}
 async function rpc<Fn extends PublicRpcName>(name: Fn, args: PublicRpcArgs<Fn>, signal?: AbortSignal) {
   const db = getSupabaseClient();
   if (!db) throw new Error('Không có kết nối máy chủ.');
@@ -45,6 +46,8 @@ async function rpc<Fn extends PublicRpcName>(name: Fn, args: PublicRpcArgs<Fn>, 
       throw new VideoWorksheetAccessDenied('Phiên học sinh đã hết hạn. Vui lòng đăng nhập lại.');
     }
     if (result.error.code === '42501') throw new VideoWorksheetAccessDenied(result.error.message);
+    if (signal && (name === 'video_worksheet_teacher_save_revision' || name === 'video_worksheet_teacher_save') &&
+        (result.status === 0 || result.status >= 500)) throw new VideoWorksheetSaveUnconfirmed();
     throw new Error(result.error.message);
   }
   return result.data;
@@ -132,16 +135,16 @@ export const videoWorksheetService = {
     return sortNew(readDemo().worksheets, row => row.updated_at).map(teacherSummary);
   },
 
-  async getTeacher(assignmentId: string): Promise<VideoWorksheet> {
+  async getTeacher(assignmentId: string, signal?: AbortSignal): Promise<VideoWorksheet> {
     if (isLiveSupabaseMode()) {
-      return requireRecord<VideoWorksheet>(await rpc('video_worksheet_teacher_get', { p_assignment_id: assignmentId }));
+      return requireRecord<VideoWorksheet>(await rpc('video_worksheet_teacher_get', { p_assignment_id: assignmentId }, signal));
     }
     return requireRecord<VideoWorksheet>(readDemo().worksheets.find(row => row.id === assignmentId));
   },
 
-  async getTeacherRevision(assignmentId: string): Promise<VideoWorksheetRevisionDetail> {
+  async getTeacherRevision(assignmentId: string, signal?: AbortSignal): Promise<VideoWorksheetRevisionDetail> {
     if (isLiveSupabaseMode()) {
-      return requireRecord(await rpc('video_worksheet_teacher_get_revision', { p_assignment_id: assignmentId }));
+      return requireRecord(await rpc('video_worksheet_teacher_get_revision', { p_assignment_id: assignmentId }, signal));
     }
     const state = readDemo();
     const assignment = requireRecord<VideoWorksheet>(state.worksheets.find(row => row.id === assignmentId && row.status === 'published'));
@@ -160,7 +163,7 @@ export const videoWorksheetService = {
     return demoRevision(state, assignment, submission.revision ?? 1);
   },
 
-  async saveTeacherRevision(assignmentId: string, expected: number, requestId: string, instructions: string, guidance: string): Promise<VideoWorksheetRevisionDetail> {
+  async saveTeacherRevision(assignmentId: string, expected: number, requestId: string, instructions: string, guidance: string, signal?: AbortSignal): Promise<VideoWorksheetRevisionDetail> {
     if (guidance.length > 4_000 || guidance.includes('[[answer') || guidance.includes('![') ||
         (guidance.trim() && validateVideoWorksheetInstructions(guidance))) {
       throw new Error('Ghi chú tối đa 4.000 ký tự; không dùng HTML, ảnh hoặc dấu ô trả lời.');
@@ -171,7 +174,7 @@ export const videoWorksheetService = {
       return requireRecord(await rpc('video_worksheet_teacher_save_revision', {
         p_assignment_id: assignmentId, p_expected_revision: expected, p_request_id: requestId,
         p_instructions: instructions, p_teacher_guidance: guidance,
-      }), 'Máy chủ không xác nhận phiên bản.');
+      }, signal), 'Máy chủ không xác nhận phiên bản.');
     }
     const state = readDemo();
     const assignment = requireRecord<VideoWorksheet>(state.worksheets.find(row => row.id === assignmentId && row.status === 'published'));
@@ -202,14 +205,14 @@ export const videoWorksheetService = {
     return demoRevision(state, assignment);
   },
 
-  async saveTeacher(input: VideoWorksheetInput): Promise<VideoWorksheet> {
+  async saveTeacher(input: VideoWorksheetInput, signal?: AbortSignal): Promise<VideoWorksheet> {
     const clean = normalizeInput(input);
     if (isLiveSupabaseMode()) {
       return requireRecord<VideoWorksheet>(await rpc('video_worksheet_teacher_save', {
         p_class_id: clean.class_id, p_title: clean.title, p_instructions: clean.instructions,
         p_video_url: clean.video_url ?? '', p_questions: clean.questions, p_status: clean.status,
         p_id: clean.id, p_create_key: clean.create_key,
-      }), 'Máy chủ không xác nhận lưu bài video.');
+      }, signal), 'Máy chủ không xác nhận lưu bài video.');
     }
     if (!loadDemoSnapshot().classes?.some(c => c.id === clean.class_id && !c.is_archived)) {
       throw new Error('Chọn một lớp học đang hoạt động.');

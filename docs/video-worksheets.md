@@ -6,8 +6,13 @@ Extensive Reading. It produces no score, timer, answer key or Error Bank rows.
 - Teacher: open **Giao bài & Kho đề → Bài tập Video**, pick exactly one
   active class, write or paste the Markdown worksheet, then add the open
   prompts. **Lưu nháp** is private; **Giao cho lớp** is a separate action.
-  The class and response slots lock after publication; versioned Markdown editing is separate. The title and
-  an optional HTTPS video link can still be added or changed.
+  The class and response slots lock after publication. Open **Chỉnh sửa** and
+  choose **Thông tin & video** for the title and optional HTTPS video link, or
+  **Nội dung bài** for the versioned Markdown and guidance. Each tab saves only
+  its own fields. Switching tabs retains edits; closing asks before discarding them.
+  A stalled save stops waiting after 12 seconds. This does not cancel a write
+  the server has already received: retry checks the same Markdown request and
+  revision key, without sending new edits or making a duplicate revision.
 - Student: open the card on **Hôm nay**, read the original worksheet and
   answer the prompts. The video is never loaded automatically. A missing link
   is shown plainly, and a teacher can still run the activity in class.
@@ -59,8 +64,9 @@ instead of guessing which original question an answer belongs to.
 
 ## Editing a worksheet after assignment
 
-From **Bài tập Video**, choose **Sửa Markdown** on the published worksheet.
-This saves a new revision on the same assignment; the class, video link,
+From **Bài tập Video**, choose **Chỉnh sửa** on the published worksheet, open
+**Nội dung bài**, then choose **Lưu nội dung bài**. This saves a new revision on
+the same assignment; the class, video link,
 response indexes and existing submissions are unchanged. For verified
 inline worksheets the textarea exposes numbered answer markers. Edit wording
 and supported formatting in place, but preserve the line structure, the

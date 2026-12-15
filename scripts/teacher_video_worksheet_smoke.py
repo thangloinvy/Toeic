@@ -174,12 +174,32 @@ def check(build):
         expect(editing).not_to_be_visible()
         expect(row).to_contain_text('Đã giao')
         expect(row).to_contain_text('Chưa có liên kết video')
+        expect(row.get_by_role('button', name='Chỉnh sửa', exact=True)).to_have_count(1)
+        expect(row.get_by_role('button', name='Sửa Markdown', exact=True)).to_have_count(0)
         edit.click()
         expect(editing.get_by_label('Lớp nhận bài')).to_be_disabled()
-        expect(editing.get_by_label('Nội dung Markdown')).to_have_attribute('readonly', '')
-        expect(editing.get_by_label('Câu hỏi 1', exact=True)).to_have_attribute('readonly', '')
+        meta_tab = editing.get_by_role('tab', name='Thông tin & video', exact=True)
+        body_tab = editing.get_by_role('tab', name='Nội dung bài', exact=True)
+        expect(meta_tab).to_be_focused()
+        expect(meta_tab).to_have_attribute('aria-selected', 'true')
+        # Manual tab activation: Arrow / Home / End move focus; Enter / Space activate.
+        page.keyboard.press('End')
+        expect(body_tab).to_be_focused()
+        expect(meta_tab).to_have_attribute('aria-selected', 'true')
+        page.keyboard.press('Home')
+        expect(meta_tab).to_be_focused()
+        page.keyboard.press('ArrowRight')
+        expect(body_tab).to_be_focused()
+        page.keyboard.press('Enter')
+        expect(body_tab).to_have_attribute('aria-selected', 'true')
+        body_panel = editing.get_by_role('tabpanel', name='Nội dung bài', exact=True)
+        expect(body_panel.get_by_text('Phiếu cũ dùng câu hỏi riêng.', exact=False)).to_be_visible()
+        body_panel.get_by_text('Câu hỏi đã giao', exact=True).click()
+        expect(body_panel.get_by_text('What did the neighbour do?', exact=True)).to_be_visible()
+        expect(body_panel.get_by_label('Nội dung Markdown', exact=True)).to_have_count(0)
         expect(editing.get_by_role('button', name='Giao cho lớp')).to_have_count(0)
-        editing.get_by_role('button', name='Đóng', exact=True).last.click()
+        # First Đóng is the visible top-right ×; verify pointer close restores the row action.
+        editing.get_by_role('button', name='Đóng', exact=True).first.click()
         expect(editing).not_to_be_visible()
         expect(edit).to_be_focused()
 
@@ -222,7 +242,11 @@ def check(build):
         # A real link can be added after publication, leaving exact questions and class untouched.
         edit.click()
         editing.get_by_label('Liên kết video (không bắt buộc)').fill('https://github.com/thangloinvy/toeic-vocabulary-gif/releases/download/%C4%90%E1%BB%81%2Fvideo/Fake-board.mp4')
-        editing.get_by_role('button', name='Lưu cập nhật').click()
+        editing.get_by_role('button', name='Lưu thông tin & video').click()
+        expect(editing.get_by_role('status')).to_contain_text('Đã lưu thông tin & video')
+        expect(editing).to_be_visible()
+        expect(editing.get_by_role('button', name='Lưu thông tin & video')).to_be_disabled()
+        editing.get_by_role('button', name='Đóng', exact=True).last.click()
         expect(editing).not_to_be_visible()
         expect(row).not_to_contain_text('Chưa có liên kết video')
         stored = page.evaluate("k => JSON.parse(localStorage.getItem(k)).worksheets[0]", DEMO_KEY)
@@ -231,16 +255,18 @@ def check(build):
         assert stored['video_url'] == 'https://github.com/thangloinvy/toeic-vocabulary-gif/releases/download/%C4%90%E1%BB%81%2Fvideo/Fake-board.mp4'
         print('PASS teacher explicit IELTS-class delivery, draft/other-class hidden, student submit, manual feedback and late video update')
 
-        page.set_viewport_size({'width': 360, 'height': 760})
+        page.set_viewport_size({'width': 320, 'height': 680})
         edit.click()
         expect(editing).to_be_visible()
         assert editing.evaluate('el => el.scrollWidth <= el.clientWidth')
-        for label in ['Lưu cập nhật', 'Đóng']:
+        for label in ['Lưu thông tin & video', 'Đóng']:
             button = editing.get_by_role('button', name=label, exact=True).last
             assert button.bounding_box()['height'] >= 44
+        for label in ['Thông tin & video', 'Nội dung bài']:
+            assert editing.get_by_role('tab', name=label, exact=True).bounding_box()['height'] >= 44
         editing.get_by_role('button', name='Đóng', exact=True).last.click()
         expect(editing).not_to_be_visible()
-        print('PASS teacher dialog at 360px: no horizontal overflow, controls at least 44px')
+        print('PASS teacher dialog at 320px: no horizontal overflow, controls at least 44px')
         assert not errors, errors
 
         page.set_viewport_size({'width': 1440, 'height': 900})
@@ -251,9 +277,15 @@ def check(build):
         text = form.get_by_label('Nội dung Markdown')
         form.get_by_text('Câu hỏi bổ sung ngoài phiếu', exact=True).click()
         form.get_by_label('Câu hỏi 1', exact=True).fill('Manual draft must not be removed without confirmation')
-        raw = 'What happened to the toolbox?\n\n| Group | Action |\n| --- | --- |\n| Example | [[answer]] |'
+        raw = INSTRUCTIONS.replace('Write why it matters.', 'What happened to the toolbox?') + (
+            '| Group | Action |\n| --- | --- |\n| Example | [[answer]] |'
+        )
         text.fill(raw)
-        text.evaluate("""el => { const i = el.value.indexOf('\\n'); el.setSelectionRange(i, i); }""")
+        text.evaluate("""el => {
+          const prompt = 'What happened to the toolbox?';
+          const i = el.value.indexOf(prompt) + prompt.length;
+          el.setSelectionRange(i, i);
+        }""")
         form.get_by_role('button', name='Chèn ô trả lời').click()
         expect(text).to_be_focused()
         expect(text).to_have_value(raw.replace('toolbox?', 'toolbox? [[answer]]'))
@@ -261,7 +293,7 @@ def check(build):
         expect(form.get_by_text('Câu hỏi bổ sung ngoài phiếu', exact=True)).to_have_count(0)
         form.get_by_role('button', name='Xem trước', exact=True).click()
         expect(form.get_by_test_id('teacher-inline-answer-preview')).to_have_count(2)
-        expect(form.get_by_role('table').get_by_text('Ô trả lời 2', exact=True)).to_be_visible()
+        expect(form.get_by_role('table').filter(has_text='Example').get_by_text('Ô trả lời 2', exact=True)).to_be_visible()
         form.get_by_role('button', name='Giao cho lớp').click()
         expect(form.get_by_role('alert')).to_contain_text('Xác nhận')
         replace = form.get_by_role('checkbox', name='Dùng ô trong phiếu thay cho câu hỏi bổ sung đang soạn.', exact=False)
@@ -281,14 +313,27 @@ def check(build):
         updated_worksheet = learner.get_by_test_id('student-video-worksheet')
         first_answer = updated_worksheet.locator('#worksheet-answer-0')
         first_answer.fill('Retain my offline draft.')
-        for width, guidance in [(1440, 'Read the **first** line carefully.'), (360, 'Compare your notes before you answer.')]:
-            page.set_viewport_size({'width': width, 'height': 900})
-            revise = inline_row.get_by_role('button', name='Sửa Markdown', exact=True)
+        url1 = 'https://youtu.be/QA_sample_1'
+        url2 = 'https://youtu.be/QA_sample_2'
+        revise = inline_row.get_by_role('button', name='Chỉnh sửa', exact=True)
+        for width, guidance, proposed_url, known_url in [
+            (1440, 'Read the **first** line carefully.', url1, None),
+            (320, 'Compare your notes before you answer.', url2, url1),
+        ]:
+            page.set_viewport_size({'width': width, 'height': 850 if width == 1440 else 640})
             revise.focus()
             page.keyboard.press('Enter')
-            revision = page.get_by_role('dialog', name='Sửa Markdown bài đã giao')
+            revision = page.get_by_role('dialog', name='Chỉnh sửa bài tập Video')
             expect(revision).to_be_visible()
-            content = revision.get_by_label('Nội dung Markdown', exact=True)
+            meta_tab = revision.get_by_role('tab', name='Thông tin & video', exact=True)
+            body_tab = revision.get_by_role('tab', name='Nội dung bài', exact=True)
+            meta_panel = revision.get_by_role('tabpanel', name='Thông tin & video', exact=True)
+            body_panel = revision.get_by_role('tabpanel', name='Nội dung bài', exact=True)
+            url = meta_panel.get_by_label('Liên kết video (không bắt buộc)')
+            expect(url).to_have_value(known_url or '')
+            url.fill(proposed_url)
+            body_tab.click()
+            content = body_panel.get_by_label('Nội dung Markdown', exact=True)
             source = content.input_value()
             change = ('What happened to the toolbox?', 'What happened to the toolbox, exactly?') if width == 1440 else (
                 'What happened to the toolbox, exactly?', 'What exactly happened to the toolbox?')
@@ -297,30 +342,166 @@ def check(build):
                 invalid = source.replace('[[answer:1]]', '', 1)
                 assert invalid != source
                 content.fill(invalid)
-                revision.get_by_role('button', name='Lưu phiên bản mới').click()
+                revision.get_by_role('button', name='Lưu nội dung bài', exact=True).click()
                 expect(revision.get_by_role('alert')).to_contain_text('Giữ nguyên vị trí và số ô trả lời')
                 expect(content).to_have_value(invalid)
             content.fill(source.replace(*change))
-            revision.get_by_label('Lời dặn bổ sung (Markdown)', exact=True).fill(guidance)
-            revision.get_by_role('button', name='Xem trước Markdown', exact=True).click()
-            expect(revision.get_by_role('region', name='Xem trước phiên bản')).to_contain_text(
-                guidance.replace('**', ''))
-            expect(revision.get_by_role('region', name='Xem trước phiên bản')).to_contain_text(change[1])
-            expect(revision.get_by_role('region', name='Xem trước phiên bản').get_by_text('Ô trả lời 2', exact=True)).to_be_visible()
+            body_panel.get_by_label('Lời dặn bổ sung (Markdown)', exact=True).fill(guidance)
+            body_panel.get_by_role('button', name='Xem trước Markdown', exact=True).click()
+            preview = body_panel.get_by_role('region', name='Xem trước phiên bản')
+            expect(preview).to_contain_text(guidance.replace('**', ''))
+            expect(preview).to_contain_text(change[1])
+            expect(preview.get_by_text('Ô trả lời 2', exact=True)).to_be_visible()
+            expect(preview.get_by_role('img')).to_have_count(5)
+            assert preview.get_by_role('table').count() == 2
             assert revision.evaluate('el => el.scrollWidth <= el.clientWidth + 1')
-            revision.get_by_role('button', name='Lưu phiên bản mới').click()
+
+            # Both drafts are dirty. Escape names them and safely defaults to continue.
+            if width == 1440:
+                content.focus()
+                page.keyboard.press('Escape')
+            else:
+                revision.get_by_role('button', name='Đóng', exact=True).first.click()
+            keep = revision.get_by_role('button', name='Tiếp tục sửa')
+            expect(keep).to_be_focused()
+            expect(revision.get_by_role('status')).to_contain_text('Thông tin & video, Nội dung bài')
+            expect(meta_tab).to_be_disabled()
+            keep.click()
+            expect(content if width == 1440 else revision.get_by_role('button', name='Đóng', exact=True).first).to_be_focused()
+            expect(content).to_have_value(source.replace(*change))
+
+            def snapshot():
+                return page.evaluate("k => JSON.parse(localStorage.getItem(k))", DEMO_KEY)
+
+            before = snapshot()
+            assignment_id = saved_inline['id']
+            if width == 1440:
+                meta_tab.click()
+                url.fill('javascript:alert(1)')
+                revision.get_by_role('button', name='Lưu thông tin & video', exact=True).click()
+                expect(revision.get_by_role('alert')).to_contain_text('HTTPS')
+                expect(url).to_be_focused()
+                assert snapshot() == before
+                body_tab.click()
+                expect(content).to_have_value(source.replace(*change))
+                meta_tab.click()
+                url.fill(proposed_url)
+
+            def save_url():
+                meta_tab.click()
+                expect(url).to_have_value(proposed_url)
+                expect(revision.get_by_role('button', name='Lưu nội dung bài', exact=True)).to_have_count(0)
+                revision.get_by_role('button', name='Lưu thông tin & video', exact=True).click()
+                expect(revision.get_by_role('status')).to_contain_text('Đã lưu thông tin & video')
+
+            def save_body():
+                body_tab.click()
+                expect(content).to_have_value(source.replace(*change))
+                expect(revision.get_by_role('button', name='Lưu thông tin & video', exact=True)).to_have_count(0)
+                revision.get_by_role('button', name='Lưu nội dung bài', exact=True).click()
+                expect(revision.get_by_role('status')).to_contain_text('Đã lưu nội dung bài cho cả lớp')
+
+            if width == 1440:
+                save_url()
+                url_only = snapshot()
+                assert url_only.get('revisions') == before.get('revisions')
+                assert next(v for v in url_only['worksheets'] if v['id'] == assignment_id)['video_url'] == proposed_url
+                save_body()
+            else:
+                save_body()
+                body_only = snapshot()
+                assert body_only['worksheets'] == before['worksheets']
+                assert body_only['revisions'][assignment_id][-1]['instructions'] == source.replace(*change)
+                save_url()
+
+            after = snapshot()
+            stored = next(v for v in after['worksheets'] if v['id'] == assignment_id)
+            assert stored['id'] == assignment_id and stored['video_url'] == proposed_url
+            assert stored['class_id'] == saved_inline['class_id'] and stored['questions'] == saved_inline['questions']
+            assert stored['title'] == saved_inline['title'] and stored['instructions'] == saved_inline['instructions']
+            assert after['revisions'][assignment_id][-1]['instructions'] == source.replace(*change)
+            assert after['revisions'][assignment_id][-1]['guidance'] == guidance
+            assert after['submissions'] == before['submissions']
+            assert after.get('pins') == before.get('pins')
+
+            # Discard is explicit and tests hidden dirty state from the other tab.
+            expect(revision).to_be_visible()
+            meta_tab.click()
+            url.fill('https://youtu.be/Not_saved_0')
+            body_tab.click()
+            expect(content).to_have_value(source.replace(*change))
+            revision.get_by_role('button', name='Đóng', exact=True).first.click()
+            expect(revision.get_by_role('status')).to_contain_text('Chưa lưu: Thông tin & video.')
+            revision.get_by_role('button', name='Bỏ thay đổi').click()
             expect(revision).not_to_be_visible()
             expect(revise).to_be_focused()
-            now = page.evaluate("k => JSON.parse(localStorage.getItem(k)).worksheets.filter(v => v.title === 'Synthetic inline placement')", DEMO_KEY)
-            assert len(now) == 1 and now[0]['id'] == saved_inline['id']
-            assert now[0]['class_id'] == saved_inline['class_id'] and now[0]['questions'] == saved_inline['questions']
+            assert snapshot() == after
+
             learner.bring_to_front()
             learner.evaluate("window.dispatchEvent(new Event('focus'))")
             expect(updated_worksheet).to_contain_text(change[1])
             expect(updated_worksheet).to_contain_text(guidance.replace('**', ''))
             expect(first_answer).to_have_value('Retain my offline draft.')
             page.bring_to_front()
-        print('PASS teacher Save updates an open learner; draft, slot structure, and assignment identity are preserved')
+        print('PASS unified teacher edit keeps both tab drafts, handles keyboard/focus and explicit discard, saves independently in both orders, preserves current learner and receipts')
+        # Simulate the store committing the real revision and its acknowledgement
+        # never arriving. Import the same built module used by the teacher screen;
+        # only this isolated browser's demo store is ever written.
+        svc_chunk, = (build / 'assets').glob('videoWorksheetService-*.js')
+        page.evaluate("""async asset => {
+          const svc = Object.values(await import(asset)).find(value => value && typeof value.saveTeacherRevision === 'function');
+          const save = svc.saveTeacherRevision.bind(svc);
+          const originalTimer = window.setTimeout;
+          const state = window.qaVideoSave = { attempts: [], hold: true, shortTimer: false, release: null };
+          window.setTimeout = (fn, ms, ...args) => originalTimer(fn, state.shortTimer && ms === 12000 ? 75 : ms, ...args);
+          svc.saveTeacherRevision = async (...args) => {
+            const attempt = { revision: args[1], request: args[2], instructions: args[3], guidance: args[4], aborted: false };
+            state.attempts.push(attempt);
+            args[5].addEventListener('abort', () => { attempt.aborted = true; });
+            const saved = await save(...args);
+            if (!state.hold) return saved;
+            state.hold = false;
+            return await new Promise(resolve => { state.release = () => resolve(saved); });
+          };
+        }""", '/assets/' + svc_chunk.name)
+        revise.click()
+        body_tab = revision.get_by_role('tab', name='Nội dung bài', exact=True)
+        body_tab.click()
+        guidance = revision.get_by_label('Lời dặn bổ sung (Markdown)', exact=True)
+        retry = revision.get_by_role('button', name='Thử lại lần lưu', exact=True)
+        for stop_by_pointer in [True, False]:
+            value = 'Synthetic: cancelled wait' if stop_by_pointer else 'Synthetic: deadline exceeded'
+            page.evaluate("(shortTimer) => Object.assign(window.qaVideoSave, {hold: true, shortTimer, release: null})", not stop_by_pointer)
+            guidance.fill(value)
+            revision.get_by_role('button', name='Lưu nội dung bài', exact=True).click()
+            page.wait_for_function('window.qaVideoSave.release !== null')
+            if stop_by_pointer:
+                expect(revision.get_by_role('status').filter(has_text='Đang lưu nội dung bài')).to_be_visible()
+                revision.get_by_role('button', name='Đóng', exact=True).first.click()
+                expect(revision.get_by_text('Đóng chỉ bỏ bản nháp trong cửa sổ này.', exact=False)).to_be_visible()
+                revision.get_by_role('button', name='Tiếp tục sửa').click()
+            expect(revision.get_by_role('alert')).to_contain_text('Máy chủ có thể đã lưu.')
+            expect(guidance).to_have_value(value)
+            expect(guidance).to_have_attribute('readonly', '')
+            expect(retry).to_be_enabled()
+            revision.get_by_role('button', name='Đóng', exact=True).first.click()
+            expect(revision.get_by_text('Đóng chỉ bỏ bản nháp trong cửa sổ này.', exact=False)).to_be_visible()
+            revision.get_by_role('button', name='Tiếp tục sửa').click()
+            page.evaluate("window.qaVideoSave.release()")
+            expect(retry).to_be_enabled()  # Late acknowledgement couldn't replace uncertain state.
+            retry.click()
+            expect(revision.get_by_role('status')).to_contain_text('Đã lưu nội dung bài cho cả lớp')
+            expect(guidance).not_to_have_attribute('readonly', '')
+            attempted = page.evaluate("window.qaVideoSave.attempts.slice(-2)")
+            assert attempted[0].pop('aborted') and not attempted[1].pop('aborted')
+            assert attempted[0] == attempted[1]
+            revisions = snapshot()['revisions'][assignment_id]
+            assert len([v for v in revisions if v['guidance'] == value]) == 1
+        revision.get_by_role('button', name='Đóng', exact=True).first.click()
+        expect(revision).not_to_be_visible()
+        expect(revise).to_be_focused()
+        print('PASS top-right close and deadline stop hung save; late ack is ignored, retry reuses exact write and creates no duplicate')
+        assert not errors, errors
         browser.close()
 
 
