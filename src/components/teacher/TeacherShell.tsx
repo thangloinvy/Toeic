@@ -767,6 +767,9 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
   const handleUpsertFolder = async (
     folder: Omit<AssignmentFolderRecord, 'id' | 'created_at'> & { id?: string }
   ) => {
+    const prevFolder = folder.id
+      ? workspace?.folders.find((f) => f.id === folder.id)
+      : undefined;
     const saved = await dataService.upsertAssignmentFolder(teacher.id, folder);
     setWorkspace((prev) => {
       if (!prev) return prev;
@@ -778,7 +781,19 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
           : [...prev.folders, saved],
       };
     });
-    onNotify(folder.id ? `Đã đổi tên thư mục "${saved.name}".` : `Đã tạo thư mục "${saved.name}".`);
+    if (!prevFolder) {
+      onNotify(`Đã tạo thư mục "${saved.name}".`);
+    } else if ((prevFolder.parent_id ?? null) !== (saved.parent_id ?? null)) {
+      onNotify(
+        saved.parent_id
+          ? `Đã chuyển thư mục "${saved.name}" vào thư mục cha.`
+          : `Đã đưa thư mục "${saved.name}" ra ngoài thư mục gốc.`
+      );
+    } else if (prevFolder.name !== saved.name) {
+      onNotify(`Đã đổi tên thư mục "${saved.name}".`);
+    } else {
+      onNotify(`Đã cập nhật vị trí thư mục "${saved.name}".`);
+    }
   };
 
   const handleDeleteFolder = async (folderId: string) => {

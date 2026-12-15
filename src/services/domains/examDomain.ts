@@ -14,6 +14,7 @@ import {
   isTestStudentAccount,
 } from '../../types';
 import { DraftQuestionInput, EditableQuestionDraft } from '../../utils/bulkParser';
+import { getFolderSubtreeIds } from '../../utils/assignmentFolderTree';
 import {
   clearStudentSessionSync,
   getSavedStudentSessionSync,
@@ -567,10 +568,7 @@ export const examDomain = {
     if (!useLiveSupabase()) {
       const { loadDemoSnapshot, saveDemoSnapshot } = await loadDemoStore();
       const snap = loadDemoSnapshot();
-      const childIds = new Set(
-        snap.folders.filter((f) => f.parent_id === folderId).map((f) => f.id)
-      );
-      childIds.add(folderId);
+      const childIds = getFolderSubtreeIds(snap.folders, folderId);
       snap.folders = snap.folders.filter((f) => !childIds.has(f.id));
       snap.assignments = snap.assignments.map((a) =>
         a.folder_id && childIds.has(a.folder_id) ? { ...a, folder_id: null } : a

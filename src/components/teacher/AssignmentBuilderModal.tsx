@@ -31,6 +31,7 @@ import {
   resolveAudioUrl,
   saveAudioBaseUrl,
 } from '../../services/audioUrlService';
+import { flattenFolderTree } from '../../utils/assignmentFolderTree';
 import {
   AnswerOption,
   AssignmentFolderRecord,
@@ -1443,21 +1444,11 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
               className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg"
             >
               <option value="">Chưa phân loại</option>
-              {folders
-                .filter((f) => !f.parent_id)
-                .map((parent) => {
-                  const children = folders.filter((c) => c.parent_id === parent.id);
-                  return (
-                    <React.Fragment key={parent.id}>
-                      <option value={parent.id}>{parent.name}</option>
-                      {children.map((child) => (
-                        <option key={child.id} value={child.id}>
-                          &nbsp;&nbsp;↳ {child.name}
-                        </option>
-                      ))}
-                    </React.Fragment>
-                  );
-                })}
+              {flattenFolderTree(folders).allNodes.map(({ folder, depth }) => (
+                <option key={folder.id} value={folder.id}>
+                  {`${'\u00A0\u00A0'.repeat(depth)}${depth > 0 ? '↳ ' : ''}${folder.name}`}
+                </option>
+              ))}
             </select>
           </div>
 

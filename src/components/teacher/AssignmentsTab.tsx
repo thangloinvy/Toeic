@@ -3,6 +3,8 @@ import {
   AlertTriangle,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   ClipboardCheck,
   Clock,
   Copy,
@@ -12,6 +14,7 @@ import {
   Folder,
   FolderOpen,
   FolderPlus,
+  GripVertical,
   KeyRound,
   LayoutGrid,
   Link2,
@@ -48,6 +51,14 @@ import {
   resolveTargetStudentsForAssignment,
 } from '../../services/modules/classTrackService';
 import { DraftQuestionInput, EditableQuestionDraft } from '../../utils/bulkParser';
+import {
+  FolderDropZone,
+  canMoveFolderToParent,
+  computeFolderMovePatch,
+  flattenFolderTree,
+  getFolderBreadcrumbTrail,
+  getFolderSubtreeIds,
+} from '../../utils/assignmentFolderTree';
 import { buildStudentExamLink } from '../../utils/routing';
 import { formatDateVi } from '../../utils/srs';
 import { Suspense } from 'react';
@@ -146,7 +157,15 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
   const [statusFilter, setStatusFilter] = useState<'all' | 'draft' | 'published'>('all');
   const [layoutMode, setLayoutMode] = useState<'list' | 'kanban'>('list');
   const [draggingAssignId, setDraggingAssignId] = useState<string | null>(null);
+  const [draggingFolderId, setDraggingFolderId] = useState<string | null>(null);
   const [dragOverFolderKey, setDragOverFolderKey] = useState<string | null>(null);
+  const [folderDropTarget, setFolderDropTarget] = useState<{
+    folderId: string | null;
+    zone: FolderDropZone;
+    valid: boolean;
+  } | null>(null);
+  const [collapsedFolderIds, setCollapsedFolderIds] = useState<Set<string>>(() => new Set());
+  const [movingFolderId, setMovingFolderId] = useState<string | null>(null);
 
   const [folderModal, setFolderModal] = useState<{
     open: boolean;
@@ -202,21 +221,14 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
   );
 
   const folders = workspace.folders ?? [];
-  const parentFolders = useMemo(
-    () =>
-      folders
-        .filter((f) => !f.parent_id)
-        .sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name)),
-    [folders]
+  const { visibleNodes: visibleFolderNodes, allNodes: allFolderNodes } = useMemo(
+    () => flattenFolderTree(folders, { collapsedIds: collapsedFolderIds }),
+    [folders, collapsedFolderIds]
   );
 
   const folderMatchingIds = useMemo(() => {
     if (selectedFolderKey === 'all' || selectedFolderKey === 'unassigned') return null;
-    const set = new Set<string>([selectedFolderKey]);
-    for (const f of folders) {
-      if (f.parent_id === selectedFolderKey) set.add(f.id);
-    }
-    return set;
+    return getFolderSubtreeIds(folders, selectedFolderKey);
   }, [folders, selectedFolderKey]);
 
   const selectedClassMemberIds = useMemo(() => {
@@ -274,11 +286,66 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
   ]);
 
   const countInFolder = (folderId: string) => {
-    const ids = new Set<string>([folderId]);
-    for (const f of folders) {
-      if (f.parent_id === folderId) ids.add(f.id);
-    }
+    const ids = getFolderSubtreeIds(folders, folderId);
     return workspace.assignments.filter((a) => a.folder_id && ids.has(a.folder_id)).length;
+  };
+
+  const toggleCollapseFolder = (folderId: string) => {
+    setCollapsedFolderIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(folderId)) next.delete(folderId);
+      else next.add(folderId);
+      return next;
+    });
+  };
+
+  const handleDropFolder = async (
+    sourceFolderId: string,
+    targetFolderId: string | null,
+    zone: FolderDropZone
+  ) => {
+    if (!onUpsertFolder || !sourceFolderId) return;
+    const plan = computeFolderMovePatch({
+      folders,
+      sourceFolderId,
+      targetFolderId,
+      zone,
+    });
+    if (!plan.ok) {
+      if (plan.reason === 'cycle_or_self') {
+        onNotify('Không thể kéo thư mục cha vào chính nó hoặc thư mục con của nó.', 'error');
+      }
+      return;
+    }
+    setMovingFolderId(sourceFolderId);
+    try {
+      for (const f of plan.updates) {
+        await onUpsertFolder({
+          id: f.id,
+          name: f.name,
+          parent_id: f.parent_id,
+          color: f.color,
+          sort_order: f.sort_order,
+        });
+      }
+      if (zone === 'inside' && targetFolderId) {
+        setCollapsedFolderIds((prev) => {
+          if (!prev.has(targetFolderId)) return prev;
+          const next = new Set(prev);
+          next.delete(targetFolderId);
+          return next;
+        });
+      }
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : 'Không thể di chuyển thư mục.',
+        'error'
+      );
+    } finally {
+      setMovingFolderId(null);
+      setDraggingFolderId(null);
+      setFolderDropTarget(null);
+    }
   };
 
   const unassignedCount = useMemo(
@@ -514,20 +581,15 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
         if (selectedFolderKey === 'unassigned') {
           bcItems.push({ id: 'unassigned', label: 'Chưa phân loại', current: true });
         } else if (selectedFolderKey !== 'all') {
-          const activeF = folders.find((f) => f.id === selectedFolderKey);
-          if (activeF) {
-            if (activeF.parent_id) {
-              const pF = folders.find((f) => f.id === activeF.parent_id);
-              if (pF) {
-                bcItems.push({
-                  id: pF.id,
-                  label: pF.name,
-                  onClick: () => setSelectedFolderKey(pF.id),
-                });
-              }
-            }
-            bcItems.push({ id: activeF.id, label: activeF.name, current: true });
-          }
+          const trail = getFolderBreadcrumbTrail(folders, selectedFolderKey);
+          trail.forEach((node, idx) => {
+            const isLast = idx === trail.length - 1;
+            bcItems.push(
+              isLast
+                ? { id: node.id, label: node.name, current: true }
+                : { id: node.id, label: node.name, onClick: () => setSelectedFolderKey(node.id) }
+            );
+          });
         }
         return (
           <LucianBreadcrumb
@@ -564,29 +626,105 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
             <button
               type="button"
               onClick={() => setSelectedFolderKey('all')}
+              onDragOver={(e) => {
+                const activeFolderId =
+                  draggingFolderId ||
+                  (e.dataTransfer.types.includes('application/x-assignment-folder')
+                    ? draggingFolderId
+                    : null);
+                if (!activeFolderId) return;
+                e.preventDefault();
+                const valid = canMoveFolderToParent(folders, activeFolderId, null);
+                e.dataTransfer.dropEffect = valid ? 'move' : 'none';
+                setFolderDropTarget({ folderId: null, zone: 'inside', valid });
+              }}
+              onDragLeave={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                  setFolderDropTarget((prev) =>
+                    prev?.folderId === null ? null : prev
+                  );
+                }
+              }}
+              onDrop={(e) => {
+                const activeFolderId =
+                  draggingFolderId ||
+                  e.dataTransfer.getData('application/x-assignment-folder');
+                if (!activeFolderId) return;
+                e.preventDefault();
+                setFolderDropTarget(null);
+                setDraggingFolderId(null);
+                void handleDropFolder(activeFolderId, null, 'inside');
+              }}
               className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg font-medium transition-colors ${
-                selectedFolderKey === 'all'
-                  ? 'bg-blue-50 text-blue-800 font-semibold'
-                  : 'text-slate-700 hover:bg-slate-50'
+                folderDropTarget?.folderId === null
+                  ? 'bg-indigo-100 ring-2 ring-indigo-500 text-indigo-900'
+                  : selectedFolderKey === 'all'
+                    ? 'bg-blue-50 text-blue-800 font-semibold'
+                    : 'text-slate-700 hover:bg-slate-50'
               }`}
             >
               <span className="inline-flex items-center gap-2 truncate">
                 <FolderOpen className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                <span>Tất cả bài tập</span>
+                <span className="truncate">
+                  {folderDropTarget?.folderId === null
+                    ? 'Thả để đưa ra thư mục gốc'
+                    : 'Tất cả bài tập'}
+                </span>
               </span>
               <span className="text-[11px] text-slate-400 tabular-nums">
                 {workspace.assignments.length}
               </span>
             </button>
 
+            {draggingFolderId &&
+            folders.find((f) => f.id === draggingFolderId)?.parent_id ? (
+              <div
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  e.dataTransfer.dropEffect = 'move';
+                  setFolderDropTarget({ folderId: null, zone: 'inside', valid: true });
+                }}
+                onDragLeave={(e) => {
+                  if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                    setFolderDropTarget((prev) =>
+                      prev?.folderId === null ? null : prev
+                    );
+                  }
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  const activeFolderId =
+                    draggingFolderId ||
+                    e.dataTransfer.getData('application/x-assignment-folder');
+                  setFolderDropTarget(null);
+                  setDraggingFolderId(null);
+                  if (activeFolderId) {
+                    void handleDropFolder(activeFolderId, null, 'inside');
+                  }
+                }}
+                className={`px-2.5 py-1.5 rounded-lg border border-dashed text-[11px] font-semibold text-center transition-colors ${
+                  folderDropTarget?.folderId === null
+                    ? 'border-indigo-500 bg-indigo-50 text-indigo-800'
+                    : 'border-slate-300 bg-slate-50 text-slate-600'
+                }`}
+              >
+                ↑ Thả vào đây để tách ra Thư mục gốc (Cấp 1)
+              </div>
+            ) : null}
+
             <button
               type="button"
               onClick={() => setSelectedFolderKey('unassigned')}
               onDragOver={(e) => {
+                if (draggingFolderId) return;
                 e.preventDefault();
                 setDragOverFolderKey('unassigned');
               }}
-              onDragLeave={() => setDragOverFolderKey(null)}
+              onDragLeave={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                  setDragOverFolderKey(null);
+                }
+              }}
               onDrop={(e) => {
                 e.preventDefault();
                 setDragOverFolderKey(null);
@@ -612,159 +750,233 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
               </span>
             </button>
 
-            {parentFolders.map((parent) => {
-              const children = folders
-                .filter((c) => c.parent_id === parent.id)
-                .sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name));
+            {onUpsertFolder && folders.length >= 2 ? (
+              <div className="px-1.5 pt-1 text-[10px] text-slate-400">
+                Mẹo: Kéo thư mục thả vào giữa thư mục khác để làm thư mục con, hoặc lên mép để đổi thứ tự.
+              </div>
+            ) : null}
+
+            {visibleFolderNodes.map(({ folder, depth, hasChildren }) => {
+              const isCollapsed = collapsedFolderIds.has(folder.id);
+              const isDraggingSelf = draggingFolderId === folder.id;
+              const isDropForThis =
+                folderDropTarget?.folderId === folder.id ? folderDropTarget : null;
+              const isInsideDrop = isDropForThis?.zone === 'inside';
+              const isBeforeDrop = isDropForThis?.zone === 'before';
+              const isAfterDrop = isDropForThis?.zone === 'after';
+
               return (
-                <div key={parent.id} className="space-y-0.5 pt-1">
+                <div key={folder.id} className="relative pt-0.5">
+                  {isBeforeDrop ? (
+                    <div
+                      className={`h-0.5 rounded-full mx-1 mb-0.5 ${
+                        isDropForThis?.valid ? 'bg-indigo-600' : 'bg-rose-500'
+                      }`}
+                    />
+                  ) : null}
                   <div
-                    onDragOver={(e) => {
-                      e.preventDefault();
-                      setDragOverFolderKey(parent.id);
+                    draggable={Boolean(onUpsertFolder) && !movingFolderId}
+                    onDragStart={(e) => {
+                      if (!onUpsertFolder) return;
+                      e.stopPropagation();
+                      e.dataTransfer.effectAllowed = 'move';
+                      e.dataTransfer.setData('application/x-assignment-folder', folder.id);
+                      setDraggingAssignId(null);
+                      setDraggingFolderId(folder.id);
                     }}
-                    onDragLeave={() => setDragOverFolderKey(null)}
+                    onDragEnd={() => {
+                      setDraggingFolderId(null);
+                      setFolderDropTarget(null);
+                      setDragOverFolderKey(null);
+                    }}
+                    onDragOver={(e) => {
+                      const isFolderDrag =
+                        Boolean(draggingFolderId) ||
+                        e.dataTransfer.types.includes('application/x-assignment-folder');
+                      if (isFolderDrag && draggingFolderId) {
+                        e.preventDefault();
+                        const rect = e.currentTarget.getBoundingClientRect();
+                        const ratio =
+                          rect.height > 0 ? (e.clientY - rect.top) / rect.height : 0.5;
+                        const zone: FolderDropZone =
+                          ratio < 0.24 ? 'before' : ratio > 0.76 ? 'after' : 'inside';
+                        const targetParent =
+                          zone === 'inside' ? folder.id : folder.parent_id ?? null;
+                        const valid =
+                          folder.id !== draggingFolderId &&
+                          canMoveFolderToParent(folders, draggingFolderId, targetParent);
+                        e.dataTransfer.dropEffect = valid ? 'move' : 'none';
+                        setFolderDropTarget({ folderId: folder.id, zone, valid });
+                        return;
+                      }
+                      if (draggingAssignId) {
+                        e.preventDefault();
+                        setDragOverFolderKey(folder.id);
+                      }
+                    }}
+                    onDragLeave={(e) => {
+                      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                        setDragOverFolderKey((prev) =>
+                          prev === folder.id ? null : prev
+                        );
+                        setFolderDropTarget((prev) =>
+                          prev?.folderId === folder.id ? null : prev
+                        );
+                      }
+                    }}
                     onDrop={(e) => {
                       e.preventDefault();
+                      const activeFolderId =
+                        draggingFolderId ||
+                        e.dataTransfer.getData('application/x-assignment-folder');
+                      if (activeFolderId) {
+                        const rect = e.currentTarget.getBoundingClientRect();
+                        const ratio =
+                          rect.height > 0 ? (e.clientY - rect.top) / rect.height : 0.5;
+                        const zone: FolderDropZone =
+                          ratio < 0.24 ? 'before' : ratio > 0.76 ? 'after' : 'inside';
+                        setFolderDropTarget(null);
+                        setDraggingFolderId(null);
+                        void handleDropFolder(activeFolderId, folder.id, zone);
+                        return;
+                      }
                       setDragOverFolderKey(null);
                       if (draggingAssignId && onMoveAssignmentToFolder) {
-                        void onMoveAssignmentToFolder(draggingAssignId, parent.id);
+                        void onMoveAssignmentToFolder(draggingAssignId, folder.id);
                       }
                       setDraggingAssignId(null);
                     }}
-                    className={`group flex items-center justify-between px-2 py-1.5 rounded-lg transition-colors ${
-                      dragOverFolderKey === parent.id
-                        ? 'bg-blue-100 ring-2 ring-blue-400'
-                        : selectedFolderKey === parent.id
-                          ? 'bg-blue-50 text-blue-800 font-semibold'
-                          : 'text-slate-700 hover:bg-slate-50'
+                    style={{ paddingLeft: `${8 + Math.min(depth, 5) * 14}px` }}
+                    className={`group flex items-center justify-between pr-2 py-1.5 rounded-lg transition-colors ${
+                      isDraggingSelf
+                        ? 'opacity-45 bg-slate-100 ring-1 ring-slate-300'
+                        : isInsideDrop
+                          ? isDropForThis?.valid
+                            ? 'bg-indigo-100 ring-2 ring-indigo-500 text-indigo-950'
+                            : 'bg-rose-50 ring-2 ring-rose-400 text-rose-800'
+                          : dragOverFolderKey === folder.id
+                            ? 'bg-blue-100 ring-2 ring-blue-400'
+                            : selectedFolderKey === folder.id
+                              ? 'bg-blue-50 text-blue-800 font-semibold'
+                              : depth > 0
+                                ? 'text-slate-600 hover:bg-slate-50'
+                                : 'text-slate-700 hover:bg-slate-50'
                     }`}
                   >
-                    <button
-                      type="button"
-                      onClick={() => setSelectedFolderKey(parent.id)}
-                      className="flex-1 flex items-center gap-1.5 text-left truncate"
-                    >
-                      <Folder className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                      <span className="truncate">{parent.name}</span>
-                    </button>
-                    <div className="flex items-center gap-0.5 shrink-0">
-                      <span className="text-[11px] text-slate-400 tabular-nums mr-1">
-                        {countInFolder(parent.id)}
-                      </span>
+                    <div className="flex-1 flex items-center gap-1 min-w-0">
                       {onUpsertFolder ? (
+                        <GripVertical
+                          className="w-3 h-3 text-slate-300 group-hover:text-slate-500 cursor-grab active:cursor-grabbing shrink-0"
+                          aria-hidden="true"
+                        />
+                      ) : null}
+                      {hasChildren ? (
                         <button
                           type="button"
-                          onClick={() =>
-                            setFolderModal({
-                              open: true,
-                              editing: null,
-                              parentId: parent.id,
-                              name: '',
-                            })
-                          }
-                          className="opacity-0 group-hover:opacity-100 p-0.5 text-slate-400 hover:text-blue-600"
-                          title="Thêm thư mục con"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleCollapseFolder(folder.id);
+                          }}
+                          className="p-0.5 text-slate-400 hover:text-slate-700 shrink-0"
+                          title={isCollapsed ? 'Mở rộng thư mục con' : 'Thu gọn thư mục con'}
                         >
-                          <Plus className="w-3 h-3" />
+                          {isCollapsed ? (
+                            <ChevronRight className="w-3 h-3" />
+                          ) : (
+                            <ChevronDown className="w-3 h-3" />
+                          )}
                         </button>
-                      ) : null}
-                      {onUpsertFolder ? (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setFolderModal({
-                              open: true,
-                              editing: parent,
-                              parentId: parent.parent_id,
-                              name: parent.name,
-                            })
-                          }
-                          className="opacity-0 group-hover:opacity-100 p-0.5 text-slate-400 hover:text-blue-600"
-                          title="Đổi tên"
-                        >
-                          <Pencil className="w-3 h-3" />
-                        </button>
-                      ) : null}
-                      {onDeleteFolder ? (
-                        <button
-                          type="button"
-                          onClick={() => setDeleteFolderTarget(parent)}
-                          className="opacity-0 group-hover:opacity-100 p-0.5 text-slate-400 hover:text-rose-600"
-                          title="Xóa thư mục"
-                        >
-                          <Trash2 className="w-3 h-3" />
-                        </button>
-                      ) : null}
-                    </div>
-                  </div>
-
-                  {children.map((child) => (
-                    <div
-                      key={child.id}
-                      onDragOver={(e) => {
-                        e.preventDefault();
-                        setDragOverFolderKey(child.id);
-                      }}
-                      onDragLeave={() => setDragOverFolderKey(null)}
-                      onDrop={(e) => {
-                        e.preventDefault();
-                        setDragOverFolderKey(null);
-                        if (draggingAssignId && onMoveAssignmentToFolder) {
-                          void onMoveAssignmentToFolder(draggingAssignId, child.id);
-                        }
-                        setDraggingAssignId(null);
-                      }}
-                      className={`group flex items-center justify-between pl-6 pr-2 py-1.5 rounded-lg transition-colors ${
-                        dragOverFolderKey === child.id
-                          ? 'bg-blue-100 ring-2 ring-blue-400'
-                          : selectedFolderKey === child.id
-                            ? 'bg-blue-50 text-blue-800 font-semibold'
-                            : 'text-slate-600 hover:bg-slate-50'
-                      }`}
-                    >
+                      ) : (
+                        <span className="w-3 shrink-0" />
+                      )}
                       <button
                         type="button"
-                        onClick={() => setSelectedFolderKey(child.id)}
+                        onClick={() => setSelectedFolderKey(folder.id)}
                         className="flex-1 flex items-center gap-1.5 text-left truncate"
                       >
-                        <Folder className="w-3 h-3 text-emerald-500 shrink-0" />
-                        <span className="truncate">{child.name}</span>
+                        <Folder
+                          className={`shrink-0 ${
+                            depth === 0
+                              ? 'w-3.5 h-3.5 text-amber-500'
+                              : depth === 1
+                                ? 'w-3 h-3 text-emerald-500'
+                                : 'w-3 h-3 text-sky-500'
+                          }`}
+                        />
+                        <span className="truncate">{folder.name}</span>
                       </button>
-                      <div className="flex items-center gap-0.5 shrink-0">
-                        <span className="text-[11px] text-slate-400 tabular-nums mr-1">
-                          {countInFolder(child.id)}
-                        </span>
-                        {onUpsertFolder ? (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setFolderModal({
-                                open: true,
-                                editing: child,
-                                parentId: child.parent_id,
-                                name: child.name,
-                              })
-                            }
-                            className="opacity-0 group-hover:opacity-100 p-0.5 text-slate-400 hover:text-blue-600"
-                            title="Đổi tên"
-                          >
-                            <Pencil className="w-3 h-3" />
-                          </button>
-                        ) : null}
-                        {onDeleteFolder ? (
-                          <button
-                            type="button"
-                            onClick={() => setDeleteFolderTarget(child)}
-                            className="opacity-0 group-hover:opacity-100 p-0.5 text-slate-400 hover:text-rose-600"
-                            title="Xóa thư mục"
-                          >
-                            <Trash2 className="w-3 h-3" />
-                          </button>
-                        ) : null}
-                      </div>
                     </div>
-                  ))}
+                    <div className="flex items-center gap-0.5 shrink-0">
+                      {isInsideDrop ? (
+                        <span
+                          className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                            isDropForThis?.valid
+                              ? 'bg-indigo-600 text-white'
+                              : 'bg-rose-600 text-white'
+                          }`}
+                        >
+                          {isDropForThis?.valid ? '↳ Làm con' : 'Không hợp lệ'}
+                        </span>
+                      ) : (
+                        <>
+                          <span className="text-[11px] text-slate-400 tabular-nums mr-1">
+                            {countInFolder(folder.id)}
+                          </span>
+                          {onUpsertFolder ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setFolderModal({
+                                  open: true,
+                                  editing: null,
+                                  parentId: folder.id,
+                                  name: '',
+                                })
+                              }
+                              className="opacity-0 group-hover:opacity-100 p-0.5 text-slate-400 hover:text-blue-600"
+                              title="Thêm thư mục con"
+                            >
+                              <Plus className="w-3 h-3" />
+                            </button>
+                          ) : null}
+                          {onUpsertFolder ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setFolderModal({
+                                  open: true,
+                                  editing: folder,
+                                  parentId: folder.parent_id,
+                                  name: folder.name,
+                                })
+                              }
+                              className="opacity-0 group-hover:opacity-100 p-0.5 text-slate-400 hover:text-blue-600"
+                              title="Đổi tên / Chuyển thư mục cha"
+                            >
+                              <Pencil className="w-3 h-3" />
+                            </button>
+                          ) : null}
+                          {onDeleteFolder ? (
+                            <button
+                              type="button"
+                              onClick={() => setDeleteFolderTarget(folder)}
+                              className="opacity-0 group-hover:opacity-100 p-0.5 text-slate-400 hover:text-rose-600"
+                              title="Xóa thư mục"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </button>
+                          ) : null}
+                        </>
+                      )}
+                    </div>
+                  </div>
+                  {isAfterDrop ? (
+                    <div
+                      className={`h-0.5 rounded-full mx-1 mt-0.5 ${
+                        isDropForThis?.valid ? 'bg-indigo-600' : 'bg-rose-500'
+                      }`}
+                    />
+                  ) : null}
                 </div>
               );
             })}
@@ -1154,19 +1366,11 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
                       className="px-2 py-1 text-[11px] border border-slate-200 rounded-md bg-slate-50 text-slate-700"
                     >
                       <option value="">Chưa phân loại</option>
-                      {parentFolders.map((parent) => {
-                        const ch = folders.filter((c) => c.parent_id === parent.id);
-                        return (
-                          <React.Fragment key={parent.id}>
-                            <option value={parent.id}>{parent.name}</option>
-                            {ch.map((c) => (
-                              <option key={c.id} value={c.id}>
-                                &nbsp;&nbsp;↳ {c.name}
-                              </option>
-                            ))}
-                          </React.Fragment>
-                        );
-                      })}
+                      {allFolderNodes.map(({ folder, depth }) => (
+                        <option key={folder.id} value={folder.id}>
+                          {`${'\u00A0\u00A0'.repeat(depth)}${depth > 0 ? '↳ ' : ''}${folder.name}`}
+                        </option>
+                      ))}
                     </select>
                   </div>
                 ) : null}
@@ -1350,7 +1554,7 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
         onClose={() => setFolderModal({ open: false, editing: null, parentId: null, name: '' })}
         title={
           folderModal.editing
-            ? 'Đổi tên thư mục'
+            ? 'Sửa / Di chuyển thư mục'
             : folderModal.parentId
               ? 'Tạo thư mục con'
               : 'Tạo thư mục mới'
@@ -1372,15 +1576,50 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
           }}
           className="space-y-4"
         >
-          <input
-            type="text"
-            autoFocus
-            required
-            value={folderModal.name}
-            onChange={(e) => setFolderModal((p) => ({ ...p, name: e.target.value }))}
-            placeholder="VD: Giai đoạn 1 (Tuần 1–4) hoặc Tuần 1 · Buổi 1"
-            className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-          />
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              Tên thư mục
+            </label>
+            <input
+              type="text"
+              autoFocus
+              required
+              value={folderModal.name}
+              onChange={(e) => setFolderModal((p) => ({ ...p, name: e.target.value }))}
+              placeholder="VD: Giai đoạn 1 (Tuần 1–4) hoặc Tuần 1 · Buổi 1"
+              className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+          </div>
+          {folders.length > 0 ? (
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Thư mục cha (tuỳ chọn)
+              </label>
+              <select
+                value={folderModal.parentId ?? ''}
+                onChange={(e) =>
+                  setFolderModal((p) => ({
+                    ...p,
+                    parentId: e.target.value ? e.target.value : null,
+                  }))
+                }
+                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+              >
+                <option value="">Thư mục gốc (Cấp 1)</option>
+                {allFolderNodes
+                  .filter(({ folder }) =>
+                    folderModal.editing
+                      ? canMoveFolderToParent(folders, folderModal.editing.id, folder.id)
+                      : true
+                  )
+                  .map(({ folder, depth }) => (
+                    <option key={folder.id} value={folder.id}>
+                      {`${'\u00A0\u00A0'.repeat(depth)}${depth > 0 ? '↳ ' : ''}${folder.name}`}
+                    </option>
+                  ))}
+              </select>
+            </div>
+          ) : null}
           <div className="flex justify-end gap-2">
             <button
               type="button"
@@ -1395,7 +1634,7 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
               type="submit"
               className="px-4 py-2 text-xs font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700"
             >
-              {folderModal.editing ? 'Lưu tên mới' : 'Tạo thư mục'}
+              {folderModal.editing ? 'Lưu thay đổi' : 'Tạo thư mục'}
             </button>
           </div>
         </form>
