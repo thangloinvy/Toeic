@@ -163,3 +163,8 @@
   outline-offset: 2px;
   border-radius: 0.25rem;
 }
+
+.video-worksheet-media__native {
+  object-fit: contain;
+  background: var(--atelier-ink);
+}

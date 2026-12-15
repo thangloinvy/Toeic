@@ -21,8 +21,13 @@ The Markdown subset covers headings, paragraphs, lists, tables and up to
 five inline WebP/PNG/JPEG images. It doesn't execute HTML or auto-fetch remote
 images. The complete source is limited to 700,000 characters. Up to 60 prompts
 are allowed, and each response/feedback is limited to 5,000 characters. The
-video link is restricted to HTTPS YouTube, Vimeo or Google Drive and only
-opens after the learner chooses it.
+video link is restricted to HTTPS YouTube, Vimeo, Google Drive or a direct MP4
+download link from the existing public GitHub Release media repository
+(`thangloinvy/toeic-vocabulary-gif`). This last link uses the browser's native
+controls; the file is not fetched until requested and never autoplays. Its
+new-tab fallback may download the file. Release pages, unrelated repositories,
+and links with query strings or fragments are not direct MP4 links. Media
+opens only after the learner chooses it.
 
 ## Verification
 

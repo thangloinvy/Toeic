@@ -229,6 +229,65 @@ end;
 $test$;
 reset role;
 
+
+-- Update only the published fixture's late-added link. These are all synthetic paths.
+set local role authenticated;
+do $setup$ begin perform set_config('request.jwt.claim.sub','41000000-0000-0000-0000-000000000001',true); end $setup$;
+do $test$
+declare
+  id uuid := current_setting('vw.assignment_id')::uuid;
+  c uuid := current_setting('vw.class_id')::uuid;
+  url text;
+  fixture text := 'https://github.com/thangloinvy/toeic-vocabulary-gif/releases/download/%C4%90%E1%BB%81%2Fvideo/Fake-board.mp4';
+  result jsonb;
+begin
+ foreach url in array array[
+   'http://github.com/thangloinvy/toeic-vocabulary-gif/releases/download/tag/clip.mp4',
+   'https://github.com.example.invalid/thangloinvy/toeic-vocabulary-gif/releases/download/tag/clip.mp4',
+   'https://user@github.com/thangloinvy/toeic-vocabulary-gif/releases/download/tag/clip.mp4',
+   'https://github.com:444/thangloinvy/toeic-vocabulary-gif/releases/download/tag/clip.mp4',
+   'https://github.com/another/toeic-vocabulary-gif/releases/download/tag/clip.mp4',
+   'https://github.com/thangloinvy/another-repo/releases/download/tag/clip.mp4',
+   'https://github.com/thangloinvy/toeic-vocabulary-gif/blob/main/clip.mp4',
+   'https://github.com/thangloinvy/toeic-vocabulary-gif/releases/download/folder/tag/clip.mp4',
+   'https://github.com/thangloinvy/toeic-vocabulary-gif/releases/download/../clip.mp4',
+   'https://github.com/thangloinvy/toeic-vocabulary-gif/releases/download/%2E%2E%2Ftag/clip.mp4',
+   'https://github.com/thangloinvy/toeic-vocabulary-gif/releases/download/tag/path%2Fclip.mp4',
+   'https://github.com/thangloinvy/toeic-vocabulary-gif/releases/download/tag/weird%00.mp4',
+   'https://github.com/thangloinvy/toeic-vocabulary-gif/releases/download/%ZZ/clip.mp4',
+   'https://github.com/thangloinvy/toeic-vocabulary-gif/releases/download/tag/clip.webm',
+   'https://github.com/thangloinvy/toeic-vocabulary-gif/releases/download/tag/clip.mp4?redirect=other',
+   'https://github.com/thangloinvy/toeic-vocabulary-gif/releases/download/tag/clip.mp4#anchor'
+ ] loop
+   begin
+     perform public.video_worksheet_teacher_save(c,'Updated title',current_setting('vw.source'),
+       url,array['First answer','Second answer'],'published',id,null);
+     raise exception 'unexpected MP4 link shape accepted';
+   exception when invalid_parameter_value then null;
+   end;
+ end loop;
+ result := public.video_worksheet_teacher_save(c,'Updated title',current_setting('vw.source'),
+   fixture,array['First answer','Second answer'],'published',id,null);
+ if result->>'video_url' is distinct from fixture
+    or result->>'instructions' is distinct from current_setting('vw.source')
+    or result->'questions' is distinct from '["First answer","Second answer"]'::jsonb
+ then raise exception 'valid MP4 URL was not preserved without changing worksheet content'; end if;
+end;
+$test$;
+reset role;
+
+set local role anon;
+do $test$
+declare item jsonb := public.video_worksheet_student_get(current_setting('vw.assignment_id')::uuid,current_setting('vw.expected_student_id')::uuid);
+begin
+ if item->'assignment'->>'video_url' is distinct from
+     'https://github.com/thangloinvy/toeic-vocabulary-gif/releases/download/%C4%90%E1%BB%81%2Fvideo/Fake-board.mp4'
+     or item->'submission'->>'feedback' is distinct from 'Read and reviewed.'
+ then raise exception 'late MP4 update did not propagate without touching feedback'; end if;
+end;
+$test$;
+reset role;
+
 delete from public.class_members where class_id=current_setting('vw.class_id')::uuid
  and student_id='41000000-0000-0000-0000-000000000011';
 set local role anon;

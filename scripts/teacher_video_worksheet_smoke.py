@@ -216,14 +216,14 @@ def check(build):
 
         # A real link can be added after publication, leaving exact questions and class untouched.
         edit.click()
-        editing.get_by_label('Liên kết video (không bắt buộc)').fill('https://youtu.be/VideoQA01')
+        editing.get_by_label('Liên kết video (không bắt buộc)').fill('https://github.com/thangloinvy/toeic-vocabulary-gif/releases/download/%C4%90%E1%BB%81%2Fvideo/Fake-board.mp4')
         editing.get_by_role('button', name='Lưu cập nhật').click()
         expect(editing).not_to_be_visible()
         expect(row).not_to_contain_text('Chưa có liên kết video')
         stored = page.evaluate("k => JSON.parse(localStorage.getItem(k)).worksheets[0]", DEMO_KEY)
         assert stored['class_id'] == CLASS_ID and stored['instructions'] == INSTRUCTIONS
         assert stored['questions'] == ['What did the neighbour do?', 'Why does this matter?']
-        assert stored['video_url'] == 'https://youtu.be/VideoQA01'
+        assert stored['video_url'] == 'https://github.com/thangloinvy/toeic-vocabulary-gif/releases/download/%C4%90%E1%BB%81%2Fvideo/Fake-board.mp4'
         print('PASS teacher explicit IELTS-class delivery, draft/other-class hidden, student submit, manual feedback and late video update')
 
         page.set_viewport_size({'width': 360, 'height': 760})

@@ -1,4 +1,5 @@
 import { parseEmbeddedWorksheetImage } from '../utils/videoWorksheetMarkdown';
+import { normalizeVideoWorksheetReleaseMp4 } from '../utils/videoWorksheetReleaseUrl';
 
 export const VIDEO_WORKSHEET_LIMITS = Object.freeze({
   title: 160, instructions: 700_000, inlineImages: 5, questions: 60,
@@ -62,12 +63,17 @@ const VIDEO_HOSTS = new Set([
 export function normalizeVideoWorksheetUrl(raw: string | null | undefined): string | null {
   const value = raw?.trim();
   if (!value) return null;
-  const invalid = 'Dùng liên kết video HTTPS từ YouTube, Vimeo hoặc Google Drive.';
+  const invalid = 'Dùng liên kết HTTPS từ YouTube, Vimeo, Google Drive hoặc file .mp4 trực tiếp trong GitHub Release của kho media.';
   if (value.length > VIDEO_WORKSHEET_LIMITS.videoUrl || /[\s\\\u0000-\u001f\u007f]/u.test(value)) {
     throw new Error(invalid);
   }
   let parsed: URL;
   try { parsed = new URL(value); } catch { throw new Error(invalid); }
+  if (parsed.hostname === 'github.com') {
+    const mp4 = normalizeVideoWorksheetReleaseMp4(value);
+    if (!mp4 || mp4.length > VIDEO_WORKSHEET_LIMITS.videoUrl) throw new Error(invalid);
+    return mp4;
+  }
   if (parsed.protocol !== 'https:' || parsed.username || parsed.password || parsed.port ||
       !VIDEO_HOSTS.has(parsed.hostname) || (parsed.pathname === '/' && !parsed.search && !parsed.hash)) {
     throw new Error(invalid);

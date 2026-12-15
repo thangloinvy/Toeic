@@ -34,3 +34,34 @@ assert.equal(media('https://drive.google.com/file/d/abcdeFGH123_-xyz/view?resour
 assert.equal(media('https://drive.google.com/file/d/abcdeFGH123_-xyz/view?resourcekey=0-fixture_ab&resourcekey=0-other')?.embedUrl, null);
 assert.equal(media('https://drive.google.com/open?id=abcdeFGH123_-xyz')?.embedUrl, null);
 console.log('PASS video worksheet only embeds recognized player paths, allows validated privacy keys, and preserves safe fallback');
+
+const githubRelease = 'https://github.com/thangloinvy/toeic-vocabulary-gif/releases/download/';
+const releaseFixture = githubRelease + '%C4%90%E1%BB%81%2Fvideo/Fake-board.mp4';
+assert.deepEqual(media(releaseFixture), {
+  provider: 'GitHub Release', externalUrl: releaseFixture, embedUrl: null, directVideoUrl: releaseFixture,
+});
+assert.equal(media(githubRelease + 'other-tag/Another%20lesson.MP4')?.directVideoUrl, githubRelease + 'other-tag/Another%20lesson.MP4');
+assert.equal(media(githubRelease + '%c4%90%e1%bb%81%2fvideo/Fake-board.mp4')?.directVideoUrl, releaseFixture);
+for (const raw of [
+  githubRelease + 'tag/example.mp4?redirect=elsewhere',
+  githubRelease + 'tag/example.mp4?',
+  githubRelease + 'tag/example.mp4#extra',
+  githubRelease + 'tag/example.mp4#',
+  githubRelease + 'tag/clip.webm',
+  githubRelease + 'tag/different%2Fclip.mp4',
+  githubRelease + 'tag/clip%00.mp4',
+  githubRelease + '%C0%AF/clip.mp4',
+  githubRelease + '%2E%2E%2Fnested/clip.mp4',
+  githubRelease + 'nested%252Ftag/clip.mp4',
+  githubRelease + 'nested/tag/clip.mp4',
+  githubRelease.replace('/releases/download/', '/elsewhere/../releases/download/') + 'tag/clip.mp4',
+  releaseFixture.replace('https://github.com/', 'https://user@github.com/'),
+  releaseFixture.replace('https://github.com/', 'https://github.com:443/'),
+  releaseFixture.replace('github.com/', 'github.com.example.invalid/'),
+  releaseFixture.replace('thangloinvy/', 'another/'),
+  releaseFixture.replace('toeic-vocabulary-gif/', 'another-repo/'),
+  releaseFixture.replace('/releases/download/', '/blob/main/'),
+]) {
+  assert.equal(media(raw), null, raw);
+}
+console.log('PASS only approved GitHub Release MP4 paths select the click-gated native player');

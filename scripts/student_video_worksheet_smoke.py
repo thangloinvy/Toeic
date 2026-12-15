@@ -1,6 +1,7 @@
 """Smoke the configured student Video Worksheet route with isolated synthetic RPCs."""
 import argparse
 import base64
+import re
 import struct
 import zlib
 from pathlib import Path
@@ -12,6 +13,30 @@ DB = 'http://127.0.0.1:54321'
 STUDENT = '00890000-0000-0000-0000-000000000001'
 ASSIGNMENT = '00890000-0000-0000-0000-000000000002'
 TOKEN = '0' * 64
+
+# Rendered as colored rectangles using a synthetic 64x40 canvas. No worksheet media.
+SYNTHETIC_MP4 = (
+    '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'
+)
 
 
 def image_data(index):
@@ -287,6 +312,74 @@ def run(build: Path, screenshots: Path | None = None):
         expect(frame).to_have_count(0)
         assert not requests, requests
 
+
+        # A generated two-color H.264 fixture; this does not contain or use any class media.
+        mp4 = base64.b64decode(SYNTHETIC_MP4)
+        mp4_url = 'https://github.com/thangloinvy/toeic-vocabulary-gif/releases/download/%C4%90%E1%BB%81%2Fvideo/Fake-board.mp4'
+        serve_mp4 = False
+
+        def synthetic_release(route):
+            # Fulfil on the intercepted mock URL. Never send a redirect onto the real network.
+            request = route.request
+            requests.append(request.url)
+            assert request.url == mp4_url
+            if not serve_mp4:
+                return route.fulfill(status=503)
+            headers = {'content-type': 'application/octet-stream', 'accept-ranges': 'bytes'}
+            found = re.fullmatch(r'bytes=(\d+)-(\d*)', request.headers.get('range', ''))
+            if found:
+                start = int(found.group(1))
+                if start >= len(mp4):
+                    return route.fulfill(status=416, headers={'content-range': f'bytes */{len(mp4)}'})
+                end = min(int(found.group(2)) if found.group(2) else len(mp4) - 1, len(mp4) - 1)
+                headers['content-range'] = f'bytes {start}-{end}/{len(mp4)}'
+                return route.fulfill(status=206, headers=headers, body=mp4[start:end+1])
+            return route.fulfill(status=200, headers=headers, body=mp4)
+
+        page.route(mp4_url, synthetic_release)
+        assignment['video_url'] = mp4_url
+        requests.clear()
+        open_prepared_room()
+        expect(worksheet).to_have_attribute('data-layout', 'media')
+        native = pane.locator('video')
+        file_link = pane.get_by_role('link', name='Mở hoặc tải MP4 (tab mới)')
+        expect(file_link).to_have_attribute('href', mp4_url)
+        expect(native).to_have_count(0)
+        expect(frame).to_have_count(0)
+        assert not requests, requests
+
+        first_answer = work.get_by_role('textbox').first
+        first_answer.fill('The MP4 might fail, but this answer must survive.')
+        toggle.press('Enter')
+        expect(pane.get_by_role('status')).to_contain_text('Không phát được MP4 trong trang')
+        expect(file_link).to_be_visible()
+        expect(first_answer).to_have_value('The MP4 might fail, but this answer must survive.')
+        collapse.press('Enter')
+        expect(native).to_have_count(0)
+
+        serve_mp4 = True
+        requests.clear()
+        toggle.press('Enter')
+        expect(native).to_have_attribute('controls', '')
+        expect(native).to_have_attribute('playsinline', '')
+        expect(native).to_have_attribute('preload', 'metadata')
+        expect(native.locator('source')).to_have_attribute('type', 'video/mp4')
+        expect(frame).to_have_count(0)
+        assert native.get_attribute('autoplay') is None and native.get_attribute('crossorigin') is None
+        page.wait_for_function("el => el.readyState >= 1 && el.paused && el.currentTime === 0",
+                               arg=native.element_handle())
+        assert native.evaluate('el => el.videoWidth') == 64
+        assert set(requests) == {mp4_url}, requests
+        native.evaluate('el => el.play()')
+        page.wait_for_function("el => !el.paused && el.currentTime > 0.05", arg=native.element_handle())
+        native.evaluate('el => el.pause()')
+        expect(first_answer).to_have_value('The MP4 might fail, but this answer must survive.')
+        collapse.press('Enter')
+        expect(native).to_have_count(0)
+        expect(file_link).to_be_visible()
+        print('PASS GitHub native MP4: no pre-click request, 503/retry with intact answer, binary Range playback and persistent fallback')
+
+        requests.clear()
         assignment['video_url'] = 'https://invalid.example/never-request'
         open_prepared_room()
         expect(worksheet).to_have_attribute('data-layout', 'single')

@@ -197,7 +197,7 @@ export function TeacherVideoAssignmentEditor({ assignment, classes, onDismiss, o
                 value={video} onChange={event => setVideo(event.target.value)} maxLength={VIDEO_WORKSHEET_LIMITS.videoUrl} placeholder="https://…"
                 aria-describedby={`${prefix}-url-help`} className={videoTeacherInput} />
               <p id={`${prefix}-url-help`} className="text-xs text-[var(--atelier-muted)]">
-                Có thể bổ sung sau. Dùng liên kết HTTPS của YouTube, Vimeo hoặc Google Drive.
+                Có thể bổ sung sau. Dùng liên kết HTTPS của YouTube, Vimeo, Google Drive hoặc link tải file .mp4 trực tiếp từ GitHub Release của kho thangloinvy/toeic-vocabulary-gif.
               </p>
             </div>
 

@@ -3,7 +3,8 @@ import { normalizeVideoWorksheetUrl } from '../types/videoWorksheet';
 export interface VideoWorksheetMedia {
   externalUrl: string;
   embedUrl: string | null;
-  provider: 'YouTube' | 'Vimeo' | 'Google Drive';
+  directVideoUrl?: string;
+  provider: 'YouTube' | 'Vimeo' | 'Google Drive' | 'GitHub Release';
 }
 
 const youtubeId = /^[A-Za-z0-9_-]{11}$/;
@@ -26,6 +27,11 @@ export function resolveVideoWorksheetMedia(raw: string | null | undefined): Vide
   const host = url.hostname;
   const path = url.pathname;
   let embedUrl: string | null = null;
+
+  if (host === 'github.com') {
+    // normalizeVideoWorksheetUrl already restricted and canonicalized the release MP4.
+    return { provider: 'GitHub Release', externalUrl, embedUrl: null, directVideoUrl: externalUrl };
+  }
 
   if (host === 'youtu.be' || host === 'youtube.com' || host === 'www.youtube.com' || host === 'm.youtube.com') {
     const id = host === 'youtu.be'
