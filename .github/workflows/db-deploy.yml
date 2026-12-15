@@ -56,6 +56,9 @@ jobs:
       - name: Test immutable video worksheet revisions and client compatibility
         run: bash scripts/check_local_postgres.sh supabase/tests/video_worksheet_revisions.sql
 
+      - name: Test text worksheet class scope and rollback
+        run: bash scripts/check_local_postgres.sh supabase/tests/text_worksheet_class_scope.sql
+
       - name: Stop local Supabase stack
         if: always()
         run: supabase stop --no-backup

@@ -310,17 +310,23 @@ isOneToOne: false
                   ]
                 },"reading_books": {
                   Row: {
-                    "assigned_student_ids": Json | null,"audio_url": string | null,"cover_url": string | null,"created_at": string | null,"description": string | null,"id": string,"level": string | null,"show_answers_after_submit": boolean,"status": string,"teacher_id": string | null,"title": string
+                    "assigned_student_ids": Json | null,"audio_url": string | null,"cover_url": string | null,"created_at": string | null,"description": string | null,"id": string,"level": string | null,"show_answers_after_submit": boolean,"status": string,"teacher_id": string | null,"title": string,"worksheet_class_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "assigned_student_ids"?: Json | null,"audio_url"?: string | null,"cover_url"?: string | null,"created_at"?: string | null,"description"?: string | null,"id"?: string,"level"?: string | null,"show_answers_after_submit"?: boolean,"status"?: string,"teacher_id"?: string | null,"title": string
+                    "assigned_student_ids"?: Json | null,"audio_url"?: string | null,"cover_url"?: string | null,"created_at"?: string | null,"description"?: string | null,"id"?: string,"level"?: string | null,"show_answers_after_submit"?: boolean,"status"?: string,"teacher_id"?: string | null,"title": string,"worksheet_class_id"?: string | null
                   }
                   Update: {
-                    "assigned_student_ids"?: Json | null,"audio_url"?: string | null,"cover_url"?: string | null,"created_at"?: string | null,"description"?: string | null,"id"?: string,"level"?: string | null,"show_answers_after_submit"?: boolean,"status"?: string,"teacher_id"?: string | null,"title"?: string
+                    "assigned_student_ids"?: Json | null,"audio_url"?: string | null,"cover_url"?: string | null,"created_at"?: string | null,"description"?: string | null,"id"?: string,"level"?: string | null,"show_answers_after_submit"?: boolean,"status"?: string,"teacher_id"?: string | null,"title"?: string,"worksheet_class_id"?: string | null
                   }
                   Relationships: [
-                    
+                    {
+      foreignKeyName: "reading_books_worksheet_class_id_fkey"
+      columns: ["worksheet_class_id"]
+isOneToOne: false
+      referencedRelation: "classes"
+      referencedColumns: ["id"]
+    }
                   ]
                 },"reading_sections": {
                   Row: {
