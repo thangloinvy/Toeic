@@ -591,9 +591,15 @@ def run(build: Path, screenshots: Path | None = None):
         expect(worksheet.get_by_role('heading', name=assignment['title'])).to_be_visible()
         for i in range(3):
             worksheet.locator(f'#worksheet-answer-{i}').fill(f'v1 answer {i+1}')
+        before_submit = len(seen_rpc)
         worksheet.get_by_role('button', name='Nộp bài cho giáo viên').click()
         expect(worksheet.get_by_role('heading', name='Đã nộp cho giáo viên')).to_be_focused()
-        assert seen_rpc[-2:] == ['video_worksheet_student_submit_revision', 'video_worksheet_student_submit']
+        # The grading read may finish before the receipt takes focus.
+        # Check every write since the click, including duplicate or out-of-order submits.
+        calls = seen_rpc[before_submit:]
+        writes = [name for name in calls if name.startswith('video_worksheet_student_submit')]
+        assert writes == ['video_worksheet_student_submit_revision', 'video_worksheet_student_submit'], calls
+        assert saved is not None and saved['answers'] == ['v1 answer 1', 'v1 answer 2', 'v1 answer 3']
         print('PASS app-first rollout: definitive absent RPC uses legacy v1; explicit v2 is never downgraded')
         browser.close()
 
