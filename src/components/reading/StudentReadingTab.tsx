@@ -1,3 +1,4 @@
+import { resolveWorksheetPassage } from '../../utils/classWorksheet';
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
@@ -492,12 +493,18 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
     Boolean(activeSub) &&
     (activeSub?.status === 'submitted' || activeSub?.status === 'reviewed') &&
     !(activeSectionId && retryingSections[activeSectionId]);
+  const worksheetPassage = useMemo(
+    () => bookDetail?.book.worksheet_class_id
+      ? resolveWorksheetPassage(activeSection?.content_markdown, activeActivities)
+      : undefined,
+    [bookDetail?.book.worksheet_class_id, activeSection?.content_markdown, activeActivities]
+  );
   const activeSectionPlainPassage = useMemo(
     () =>
       activeSection?.content_markdown?.trim()
         ? stripMarkdownForEvidenceMatching(activeSection.content_markdown)
-        : undefined,
-    [activeSection?.content_markdown]
+        : worksheetPassage,
+    [activeSection?.content_markdown, worksheetPassage]
   );
 
   const resolveTimedReadingPayload = (secId: string, secObj?: ReadingSectionRecord) => {
@@ -1343,7 +1350,8 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
           (() => {
             const hasStoryPanel =
               Boolean(activeSection.content_markdown?.trim()) ||
-              (activeSection.word_count ?? 0) > 0;
+              Boolean(worksheetPassage) ||
+              (!isWorksheet && (activeSection.word_count ?? 0) > 0);
             const hasActivities = activeActivities.length > 0;
             const sectionState = resolveReadingSectionState({
               hasStoryPanel,
@@ -1485,6 +1493,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
               <ReadingChapterStoryPanel
                 vocabCards={vocabCards}
                 section={activeSection}
+                plainPassage={worksheetPassage}
                 bookAudioUrl={bookDetail.book.audio_url}
                 allBookSections={bookDetail.sections}
                 characterSections={characterSections}
@@ -1595,7 +1604,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                   isSubmittedView
                     ? 'Bôi đen cụm từ tiếng Anh bất kỳ để tô sáng hoặc đề xuất thêm vào thẻ Flashcard SRS.'
                     : isSplitLayout
-                      ? 'Đọc văn bản bên trái và hoàn thành các bài tập bên dưới.'
+                      ? isWorksheet ? 'Đọc văn bản và hoàn thành các bài tập.' : 'Đọc văn bản bên trái và hoàn thành các bài tập bên dưới.'
                       : 'Cuộn đọc kỹ từng hoạt động và hoàn thành bài nộp ở phía dưới.'
                 }
                 completionMessage={isWorksheet ? 'Em đã xem hết phần này.' : 'Em đã xem trọn vẹn toàn bộ mục đọc này!'}
@@ -1791,6 +1800,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                                   hasStoryPanel ? handleJumpToEvidence : undefined
                                 }
                                 sectionPassage={activeSectionPlainPassage}
+                                passageInWorksheetPane={Boolean(worksheetPassage)}
                                 onQuickSaveVocabWord={(draft) =>
                                   setStudentProposeDraft({
                                     word: draft.word,
@@ -2153,7 +2163,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
 
                 {/* #058 Reading Progress Card + MinerU Story Reader + #220 Selection Highlighter Tooltip */}
                 <LucianSelectionTooltip
-                  enabled={isSubmittedView || Boolean(activeSection.content_markdown?.trim())}
+                  enabled={isSubmittedView || Boolean(worksheetPassage || activeSection.content_markdown?.trim())}
                   toastMessage={selToast}
                   actions={
                     [
@@ -2254,7 +2264,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                           const fallbackSentence =
                             ctx.contextSentence?.trim() ||
                             extractSentenceContextAroundSelection(
-                              activeSection.content_markdown ?? '',
+                              worksheetPassage ?? activeSection.content_markdown ?? '',
                               cleanTerm
                             );
                           const sourceLabel = `${bookDetail.book.title} • ${activeSection.title}`;

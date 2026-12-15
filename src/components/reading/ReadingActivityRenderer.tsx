@@ -102,6 +102,7 @@ interface ReadingActivityRendererProps {
   onActiveEvidenceTargetChange?: (itemId: string | null) => void;
   onJumpToEvidence?: (evidenceText: string) => void;
   sectionPassage?: string;
+  passageInWorksheetPane?: boolean;
   onQuickSaveVocabWord?: (draft: { word: string; meaning: string; exampleSentence?: string }) => void;
 }
 
@@ -499,6 +500,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
   onActiveEvidenceTargetChange,
   onJumpToEvidence,
   sectionPassage,
+  passageInWorksheetPane = false,
   onQuickSaveVocabWord,
 }) => {
   const interactive = mode === 'taking' || mode === 'preview' || mode === 'key_editor';
@@ -829,7 +831,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
 
     return (
       <div className="space-y-3.5" data-testid="reading-multiple-choice">
-        {p.passage?.trim() ? (
+        {!passageInWorksheetPane && p.passage?.trim() ? (
           <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-800 leading-relaxed whitespace-pre-line">
             {p.passage}
           </div>
@@ -1900,7 +1902,7 @@ export const ReadingActivityRenderer: React.FC<ReadingActivityRendererProps> = (
     return (
       <div className="space-y-4">
         {/* Reading Box (e.g. Charlie Chaplin profile) */}
-        {p.reading_box ? (
+        {!passageInWorksheetPane && p.reading_box ? (
           <div className="p-4 rounded-2xl bg-indigo-50/50 border border-indigo-200 space-y-1.5">
             {p.reading_box.title ? (
               <div className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-indigo-800">

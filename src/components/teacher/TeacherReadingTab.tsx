@@ -1,3 +1,4 @@
+import { resolveWorksheetPassage } from '../../utils/classWorksheet';
 import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
@@ -506,6 +507,13 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
   const activeEditorSection = useMemo(
     () => bookSections.find((s) => s.id === selectedEditorSecId) ?? null,
     [bookSections, selectedEditorSecId]
+  );
+
+  const previewPassage = useMemo(
+    () => worksheetId
+      ? resolveWorksheetPassage(activeEditorSection?.content_markdown, editorActivities)
+      : undefined,
+    [worksheetId, activeEditorSection?.content_markdown, editorActivities]
   );
 
   useEffect(() => {
@@ -3695,10 +3703,12 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
         bodyClassName="p-4 sm:p-5 overflow-y-auto"
       >
         {activeEditorSection && selectedBook ? (
-          editorActivities.length > 0 && activeEditorSection.content_markdown?.trim() ? (
+          editorActivities.length > 0 && (previewPassage || activeEditorSection.content_markdown?.trim()) ? (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
               <div className="lg:col-span-7 min-w-0">
                 <ReadingChapterStoryPanel
+                  plainPassage={previewPassage}
+                  layoutMode={worksheetId ? 'split' : undefined}
                   section={activeEditorSection}
                   bookAudioUrl={selectedBook.audio_url}
                   allBookSections={bookSections}
@@ -3719,7 +3729,8 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                       mode="preview"
                       value={undefined}
                       showAnswerPreview
-                      sectionPassage={activeEditorSection.content_markdown ?? ''}
+                      passageInWorksheetPane={Boolean(previewPassage)}
+                      sectionPassage={previewPassage ?? activeEditorSection.content_markdown ?? ''}
                     />
                   </div>
                 ))}

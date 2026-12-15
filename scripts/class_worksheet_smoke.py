@@ -1,9 +1,10 @@
 """Synthetic demo only: run against Vite --host 127.0.0.1 --port 4726. External requests blocked."""
 import json
+import os
 import re
 from playwright.sync_api import expect, sync_playwright
 
-ORIGIN = 'http://127.0.0.1:4726'
+ORIGIN = 'http://127.0.0.1:' + os.getenv('WORKSHEET_PORT', '4726')
 TITLE = "Synthetic mixed worksheet"
 WORDS = ['red', 'blue', 'white', 'grey', 'pink', 'lime', 'green', 'black']
 
@@ -83,6 +84,12 @@ def check(page):
     expect(page.get_by_role('heading', name=TITLE, exact=True)).to_be_visible()
     page.get_by_text('Chỉnh sửa phiếu & đáp án', exact=True).last.click()
     expect(page.get_by_text(re.compile('Người nhận:.*Demo'))).to_be_visible()
+    page.get_by_text('Reading quiz', exact=True).first.click()
+    page.get_by_text('Xem như Học sinh', exact=True).first.click()
+    article = page.get_by_test_id('worksheet-reading-passage')
+    expect(article).to_have_text('Synthetic article')
+    page.keyboard.press('Escape')
+    expect(article).to_have_count(0)
     page.get_by_text('← Giao bài & Kho đề', exact=True).click()
     panel.get_by_text('Tạo phiếu bài tập').click()
     recipient.select_option('cls-toeic-600')
@@ -104,6 +111,8 @@ def check(page):
     expect(page.get_by_text('Tiến độ phiếu', exact=True)).to_be_visible()
     expect(page.get_by_text('Tủ sách', exact=True)).to_have_count(0)
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    split = page.get_by_test_id('reading-split-workspace')
+    expect(split).to_have_count(0)
     expect(page.locator('select')).to_have_count(8)
     for i, word in enumerate(WORDS):
         page.locator('select').nth(i).select_option(label=word)
@@ -111,7 +120,15 @@ def check(page):
     expect(page.get_by_text('Điểm tự động: 8/8').first).to_be_visible()
     page.get_by_role('button', name=re.compile('Reading quiz')).first.click()
     expect(page.get_by_text('Synthetic article',exact=True)).to_be_visible()
-    expect(page.get_by_test_id('reading-multiple-choice')).to_have_count(2)
+    expect(split).to_be_visible()
+    expect(article).to_have_text('Synthetic article')
+    mcq = split.get_by_test_id('reading-multiple-choice')
+    expect(mcq).to_have_count(2)
+    expect(mcq.first).not_to_contain_text('Synthetic article')
+    assert article.bounding_box()['y'] + article.bounding_box()['height'] <= mcq.first.bounding_box()['y']
+    article.focus()
+    expect(article).to_be_focused()
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
     for title, n in [('B',2),('E',5)]:
         for i in range(1, n+1):
             page.get_by_text(f'{title} first {i}', exact=True).first.click()
@@ -121,8 +138,14 @@ def check(page):
     for i in range(10):
         page.locator('textarea').nth(i).fill(f'Answer {i}')
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    page.set_viewport_size({'width': 1440, 'height': 930})
+    assert article.bounding_box()['x'] + article.bounding_box()['width'] <= mcq.first.bounding_box()['x']
+    expect(page.locator('textarea').last).to_have_value('Answer 9')
     page.get_by_text('Nộp mục này',exact=True).click()
     expect(page.get_by_text('⏳ Chờ giáo viên chấm tự luận', exact=True).first).to_be_visible()
+    expect(split).to_be_visible()
+    expect(article).to_have_text('Synthetic article')
+    print('PASS teacher preview, cloze single column, reading stacked at 390px, split at 1440px, preserved draft and review')
     assert page.evaluate("""async id => {
         const {loadDemoSnapshot}=await import('/src/services/demoStore.ts');
         const s=loadDemoSnapshot(), own = s.readingSubmissions.filter(x => x.student_id==='stu-01' && x.book_id===id);

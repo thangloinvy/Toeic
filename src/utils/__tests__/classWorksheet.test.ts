@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { INITIAL_DEMO_SNAPSHOT } from '../../data/demoSeed';
-import { getWorksheetRoster, canAccessDemoWorksheet, canConvertToWorksheet } from '../classWorksheet';
+import { getWorksheetRoster, canAccessDemoWorksheet, canConvertToWorksheet, resolveWorksheetPassage } from '../classWorksheet';
 import { buildUnifiedStudentTasks } from '../studentUnifiedTasks';
 
 const snap = structuredClone(INITIAL_DEMO_SNAPSHOT);
@@ -35,3 +35,22 @@ assert.equal(worksheet?.actionLabel, 'Mở phiếu bài tập');
 assert.equal(worksheet?.track, 'communication');
 assert.equal(summary.tasks.filter(t => t.kind === 'reading').length, 1);
 assert.equal(summary.tasks.find(t => t.kind === 'reading')?.targetId, 'legacy');
+
+const mc = (passage: string) => ({ activity_type: 'multiple_choice' as const, payload: { passage, items: [] } });
+const text = 'Article\n\nExactly as typed.';
+const cloze = { activity_type: 'fill_word_bank' as const, payload: {
+  variant: 'cloze_passage' as const, reusable: false, passage: 'I {{1}} my hair.', word_bank: ['dry'],
+} };
+const box = { activity_type: 'short_answer' as const, payload: {
+  reading_box: { title: 'Article', text: 'Exactly as typed.' }, questions: [],
+} };
+assert.equal(resolveWorksheetPassage('', [cloze]), undefined);
+assert.equal(resolveWorksheetPassage('', [mc('Find {{1}}.')]), undefined);
+assert.equal(resolveWorksheetPassage('', [mc(text), mc(''), mc(text)]), text);
+assert.equal(resolveWorksheetPassage('', [mc(text), mc('Different')]), undefined);
+assert.equal(resolveWorksheetPassage('Native article', [mc(text)]), undefined);
+assert.equal(resolveWorksheetPassage(null, [box]), text);
+assert.equal(resolveWorksheetPassage(null, [mc('Different'), box]), undefined);
+assert.equal(resolveWorksheetPassage('', [{ ...box, payload: {
+  ...box.payload, reading_box: { text: '![illustration](test.png)' },
+} }]), undefined);

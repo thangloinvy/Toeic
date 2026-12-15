@@ -1,4 +1,4 @@
-import { isTestStudentAccount, type WorkspaceSnapshot, type ReadingBookRecord } from '../types';
+import { isTestStudentAccount, type WorkspaceSnapshot, type ReadingBookRecord, type ReadingActivityRecord } from '../types';
 
 export type WorksheetTarget = { classId: string; studentIds: string[] };
 
@@ -22,4 +22,32 @@ export function canAccessDemoWorksheet(workspace: WorkspaceSnapshot, book: Readi
   return Boolean(book.worksheet_class_id && book.status === 'published' &&
     book.assigned_student_ids.includes(studentId) &&
     getWorksheetRoster(workspace, book.worksheet_class_id).some(s => s.id === studentId));
+}
+
+/**
+ * Some worksheet imports attach the shared article to the first question group.
+ * Only lift an unambiguous, independent plain text; never detach interactive blanks,
+ * reparse it as Markdown, or change the records used for saving and grading.
+ */
+export function resolveWorksheetPassage(
+  sectionMarkdown: string | null | undefined,
+  activities: readonly Pick<ReadingActivityRecord, 'activity_type' | 'payload'>[],
+): string | undefined {
+  if (sectionMarkdown?.trim()) return undefined;
+  let passage: string | undefined;
+  for (const { activity_type, payload } of activities) {
+    let text: string | undefined;
+    if ((activity_type === 'multiple_choice' || activity_type === 'multi_select') && 'passage' in payload) {
+      text = payload.passage?.trim();
+    } else if (activity_type === 'short_answer' && 'reading_box' in payload && payload.reading_box) {
+      const { title, text: body } = payload.reading_box;
+      // Keep illustrated reading boxes with their own renderer.
+      if (!body?.trim() || body.includes('![')) return undefined;
+      text = [title?.trim(), body.trim()].filter(Boolean).join('\n\n');
+    }
+    if (!text) continue;
+    if (/\{\{[^}]+\}\}/.test(text) || (passage && passage !== text)) return undefined;
+    passage = text;
+  }
+  return passage;
 }

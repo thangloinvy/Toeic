@@ -68,6 +68,7 @@ export type SplitLayoutChoice = 'balanced' | 'story_wide' | 'story_full';
 
 interface ReadingChapterStoryPanelProps {
   section: ReadingSectionRecord;
+  plainPassage?: string;
   vocabCards?: VocabCardRecord[];
   bookAudioUrl?: string | null;
   allBookSections?: ReadonlyArray<
@@ -121,6 +122,7 @@ export const ReadingChapterStoryPanel: React.FC<
   ReadingChapterStoryPanelProps
 > = ({
   section,
+  plainPassage,
   vocabCards = [],
   bookAudioUrl = null,
   allBookSections,
@@ -143,7 +145,7 @@ export const ReadingChapterStoryPanel: React.FC<
   const storyText = useRef<HTMLDivElement>(null);
   const wordCount = Math.max(0, section.word_count ?? 0);
   const storyMarkdown = section.content_markdown?.trim() ?? '';
-  const hasStoryContent = Boolean(storyMarkdown);
+  const hasStoryContent = Boolean(storyMarkdown || plainPassage);
   const isCharacterIntro = isCharacterOrIntroSection(section);
 
   const [themeMode, setThemeMode] = useState<ReadingThemeMode>(() => {
@@ -424,8 +426,10 @@ export const ReadingChapterStoryPanel: React.FC<
   }, [activePopover]);
 
   const blocks = useMemo(
-    () => (hasStoryContent ? parseReadingStoryBlocks(storyMarkdown) : []),
-    [hasStoryContent, storyMarkdown]
+    () => plainPassage
+      ? plainPassage.split(/\n\s*\n/).map(text => ({ kind: 'paragraph' as const, text }))
+      : storyMarkdown ? parseReadingStoryBlocks(storyMarkdown) : [],
+    [plainPassage, storyMarkdown]
   );
 
   const storyPrefix = useId();
@@ -1305,6 +1309,10 @@ export const ReadingChapterStoryPanel: React.FC<
       )}
       {hasStoryContent && storyExpanded ? (
         <div ref={storyText}
+          data-testid={plainPassage ? 'worksheet-reading-passage' : undefined}
+          tabIndex={plainPassage ? 0 : undefined}
+          role={plainPassage ? 'region' : undefined}
+          aria-label={plainPassage ? 'Văn bản của phiếu bài tập' : undefined}
           className={`p-5 sm:p-7 space-y-4 select-text clean-scroll overscroll-y-contain ${
             layoutMode === 'split'
               ? 'max-h-[65vh] lg:max-h-[calc(100vh-16rem)] overflow-y-auto'
@@ -1538,7 +1546,8 @@ export const ReadingChapterStoryPanel: React.FC<
                     <span>Bằng chứng</span>
                   </span>
                 ) : null}
-                {renderRichTokens(blk.text, `p-${idx}`, footnoteMap)}
+                {plainPassage ? <span className="whitespace-pre-line">{blk.text}</span>
+                  : renderRichTokens(blk.text, `p-${idx}`, footnoteMap)}
               </p>
             );
           })}
