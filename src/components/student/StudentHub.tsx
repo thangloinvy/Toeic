@@ -233,6 +233,7 @@ const COCKPIT_KIND_META: Record<
     label: 'Đề thi',
     icon: FileText,
   },
+  worksheet: { label: 'Phiếu bài tập', icon: FileText },
   video_worksheet: {
     label: 'Xem video & trả lời',
     icon: PlayCircle,
@@ -462,6 +463,9 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   const [speedTasks, setSpeedTasks] = useState<SpeedReadingTaskRecord[]>([]);
   const [speedAttempts, setSpeedAttempts] = useState<SpeedReadingAttemptRecord[]>([]);
   const [readingBooks, setReadingBooks] = useState<StudentReadingBookSummary[]>([]);
+  const worksheetIds = useMemo(() => new Set(readingBooks
+    .filter(r => r.book.worksheet_class_id).map(r => r.book.id)), [readingBooks]);
+  const inWorksheet = activeTab === 'reading' && Boolean(readingFocusBookId && worksheetIds.has(readingFocusBookId));
   const [studentIssueReports, setStudentIssueReports] = useState<QuestionIssueReportRecord[]>([]);
   const [listeningRedos, setListeningRedos] = useState<ListeningRedoWithSubmission[]>([]);
   const [videoWorksheets, setVideoWorksheets] = useState<{ studentId: string; items: StudentVideoWorksheetSummary[] } | null>(null);
@@ -827,6 +831,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     setWeaknessProfile(null);
     setWritingTasks([]); setStructureClinics([]); setSpeakingTasks([]);
     setReadingBooks([]); setSpeedTasks([]); setSpeedAttempts([]);
+    setReadingFocusBookId(null); setReadingFocusSectionId(null); setActiveTab('assignments');
     setFeedbackNotifications([]); setStudentIssueReports([]);
     setListeningRedos([]); setErrorRedos([]);
     setOpenVideoWorksheet(null); setVideoWorksheets(null); setVideoWorksheetError(null);
@@ -910,6 +915,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     } else if (modType === 'speaking') {
       setActiveTab('speaking');
     } else if (modType === 'extensive_reading') {
+      setReadingFocusBookId(null);
       setReadingFocusSectionId(null);
       setActiveTab('reading');
     } else if (modType === 'speed_reading') {
@@ -1268,7 +1274,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         setActiveTab('speed-reading');
         return;
       }
-      if (task.kind === 'reading') {
+      if (task.kind === 'reading' || task.kind === 'worksheet') {
         const unreadNotifForBook = feedbackNotifications.find(
           (n) =>
             isReadingFeedbackModule(n.module_type) &&
@@ -1493,7 +1499,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         if (isReadingFeedbackModule(n.module_type)) {
           const resolved = extractRealReadingFeedbackQuote(n, [], readingBooks);
           cleanTitle = resolved.displayTitle;
-          moduleSubtitle = 'Đọc mở rộng';
+          moduleSubtitle = n.container_id && worksheetIds.has(n.container_id) ? 'Phiếu bài tập' : 'Đọc mở rộng';
           noteText = resolved.quote;
         } else if (n.module_type === 'writing') {
           moduleSubtitle = 'IELTS Writing';
@@ -1804,6 +1810,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
       speakingTasks,
       studentIssueReports,
       readingBooks,
+      worksheetIds,
       feedbackNotifications,
       handleOpenFeedbackNotification,
       navigateIssueModule,
@@ -1968,7 +1975,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   }
 
   const primaryNavTab: PrimaryNavTab =
-    activeTab === 'srs' || activeTab === 'arcade'
+    inWorksheet ? 'assignments' : activeTab === 'srs' || activeTab === 'arcade'
       ? 'vocab'
       : activeTab === 'writing' ||
           activeTab === 'speaking' ||
@@ -1983,6 +1990,11 @@ export const StudentHub: React.FC<StudentHubProps> = ({
 
   const handlePrimaryTabChange = (next: PrimaryNavTab) => {
     if (next === 'assignments') {
+      if (inWorksheet) {
+        setReadingFocusBookId(null);
+        setReadingFocusSectionId(null);
+        void loadUnifiedExtras(activePin, hubData.student.id);
+      }
       setActiveTab('assignments');
       return;
     }
@@ -1993,6 +2005,11 @@ export const StudentHub: React.FC<StudentHubProps> = ({
       return;
     }
     if (next === 'skills') {
+      if (inWorksheet) {
+        setReadingFocusBookId(null);
+        setReadingFocusSectionId(null);
+        return;
+      }
       if (
         activeTab !== 'writing' &&
         activeTab !== 'speaking' &&
@@ -2123,6 +2140,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         headerActionsSlot={videoAssignmentId ? undefined : (
           <div className="flex items-center gap-1.5">
             <StudentFeedbackBell
+              worksheetIds={worksheetIds}
               notifications={feedbackNotifications}
               toastNotification={liveFeedbackToast}
               onDismissToast={() => setLiveFeedbackToast(null)}
@@ -2202,6 +2220,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
           {/* Keep accessibility controls without routes that could discard a draft. */}
           <div className="flex items-center gap-2 shrink-0">
             {!videoAssignmentId && <StudentFeedbackBell
+              worksheetIds={worksheetIds}
               notifications={feedbackNotifications}
               toastNotification={liveFeedbackToast}
               onDismissToast={() => setLiveFeedbackToast(null)}
@@ -2930,6 +2949,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                     target === 'reading'
                   ) {
                     if (target === 'reading') {
+                      setReadingFocusBookId(null);
                       setReadingFocusSectionId(null);
                     }
                     setActiveTab(target);
@@ -2998,7 +3018,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         ) : (
           <StudentErrorBoundary key={`skills-${activeTab}`} scope="Kỹ năng" compact>
           <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
+            {!inWorksheet && <div className="flex flex-wrap items-center justify-between gap-3">
               <LucianElasticTabs
                 items={skillSubTabItems}
                 value={
@@ -3010,16 +3030,20 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                 }
                 onChange={(sub) => {
                   if (sub === 'reading') {
+                    setReadingFocusBookId(null);
                     setReadingFocusSectionId(null);
                   }
                   setActiveTab(sub);
                 }}
               />
-            </div>
+            </div>}
 
             {activeTab === 'reading' ? (
-              <Suspense fallback={<WorkspacePanelSkeleton title="Đang mở Đọc mở rộng..." />}>
+              <Suspense fallback={<WorkspacePanelSkeleton title={inWorksheet ? 'Đang mở phiếu bài tập...' : 'Đang mở Đọc mở rộng...'} />}>
                 <StudentReadingTab
+                  key={hubData.student.id + ':' + (readingFocusBookId ?? '')}
+                  onWorksheetExit={() => handlePrimaryTabChange('assignments')}
+                  onWorksheetSubmitted={() => void loadUnifiedExtras(activePin, hubData.student.id)}
                   student={{
                     id: hubData.student.id,
                     name: hubData.student.name,

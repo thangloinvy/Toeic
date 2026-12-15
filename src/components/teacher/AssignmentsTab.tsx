@@ -68,6 +68,7 @@ import { Modal } from '../ui/Modal';
 import { ModalLoadingSkeleton } from '../ui/Skeleton';
 import { ClassroomProgressMatrix } from './classes/ClassroomProgressMatrix';
 import type { QuickKeyChangeEntry } from './QuickAnswerKeyAuditModal';
+import { ClassWorksheets } from './ClassWorksheets';
 import { TeacherVideoAssignments } from './video/TeacherVideoAssignments';
 
 const AssignmentBuilderModal = lazyWithRetry(
@@ -92,6 +93,8 @@ import {
 } from '../ui/lucian';
 
 interface AssignmentsTabProps {
+  teacherId: string;
+  onOpenWorksheet: (id: string) => void;
   workspace: WorkspaceSnapshot;
   selectedClassId?: string | 'all';
   selectedTrack?: AssignmentTrack | 'all';
@@ -132,6 +135,8 @@ interface AssignmentsTabProps {
 }
 
 export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
+  teacherId,
+  onOpenWorksheet,
   workspace,
   selectedClassId = 'all',
   selectedTrack = 'all',
@@ -510,6 +515,9 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
           </button>
         </div>
       </div>
+
+      {onReloadWorkspace && <ClassWorksheets teacherId={teacherId} workspace={workspace} selectedClassId={selectedClassId}
+        reload={onReloadWorkspace} open={onOpenWorksheet} notify={onNotify} />}
 
       <TeacherVideoAssignments classes={workspace.classes ?? []} selectedClassId={selectedClassId} onNotify={onNotify} />
 

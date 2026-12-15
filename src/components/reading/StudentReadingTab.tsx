@@ -104,6 +104,8 @@ import {
 } from '../ui/lucian';
 
 interface StudentReadingTabProps {
+  onWorksheetExit?: () => void;
+  onWorksheetSubmitted?: () => void;
   student: { id: string; name: string };
   pin: string;
   initialBookId?: string | null;
@@ -119,6 +121,8 @@ interface StudentReadingTabProps {
 export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
   student,
   pin,
+  onWorksheetExit,
+  onWorksheetSubmitted,
   initialBookId = null,
   initialSectionId = null,
   focusFeedbackToken = 0,
@@ -268,7 +272,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
     setLoadingBooks(true);
     try {
       const list = await dataService.getStudentReadingBooks(pin);
-      setBooks(list);
+      setBooks(list.filter(b => !b.book.worksheet_class_id));
     } catch (err) {
       onNotify?.(
         err instanceof Error ? err.message : 'Không thể tải danh sách sách đọc mở rộng.',
@@ -832,6 +836,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
       // Tải lại chi tiết sách để nhận answer_key đối chiếu cho section vừa nộp
       await loadBookDetail(activeBookId, true);
       void loadBooks();
+      if (bookDetail?.book.worksheet_class_id) onWorksheetSubmitted?.();
       if (opts?.advanceToSectionId) {
         setActiveSectionId(opts.advanceToSectionId);
         onNotify?.(`Đã hoàn tất "${submittingSecTitle}" và chuyển sang mục tiếp theo!`);
@@ -1000,11 +1005,13 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
   if (loadingDetail || !bookDetail) {
     return (
       <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center text-sm text-slate-500">
-        Đang tải nội dung sách...
+        {initialBookId ? 'Đang tải nội dung...' : 'Đang tải nội dung sách...'}
       </div>
     );
   }
 
+  const isWorksheet = Boolean(bookDetail.book.worksheet_class_id);
+  const goBack = () => isWorksheet && onWorksheetExit ? onWorksheetExit() : setActiveBookId(null);
   const completedCount = Array.from(submissionBySecId.values()).filter(
     (s) => s.status === 'submitted' || s.status === 'reviewed'
   ).length;
@@ -1025,13 +1032,13 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
     <div className="space-y-4">
       {/* #415 Dynamic Breadcrumb */}
       <LucianBreadcrumb
-        homeLabel="Tủ sách Đọc mở rộng"
-        onHomeClick={() => setActiveBookId(null)}
+        homeLabel={isWorksheet ? 'Bài tập của em' : 'Tủ sách Đọc mở rộng'}
+        onHomeClick={goBack}
         items={[
           {
             id: 'shelf',
-            label: 'Đọc mở rộng',
-            onClick: () => setActiveBookId(null),
+            label: isWorksheet ? 'Phiếu bài tập' : 'Đọc mở rộng',
+            onClick: goBack,
           },
           {
             id: `book-${bookDetail.book.id}`,
@@ -1049,7 +1056,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
             ? [
                 {
                   id: `cat-${activeSection.category}`,
-                  label: READING_CATEGORY_LABELS[activeSection.category],
+                  label: isWorksheet ? 'Bài tập' : READING_CATEGORY_LABELS[activeSection.category],
                 },
                 {
                   id: `sec-${activeSection.id}`,
@@ -1066,11 +1073,11 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
         <div className="flex items-center gap-3">
           <button
             type="button"
-            onClick={() => setActiveBookId(null)}
+            onClick={goBack}
             className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Tủ sách</span>
+            <span>{isWorksheet ? 'Bài tập của em' : 'Tủ sách'}</span>
           </button>
           <div>
             <div className="text-sm sm:text-base font-extrabold text-slate-900">
@@ -1083,7 +1090,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        {!isWorksheet && <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => setInsightsModalTab('analytics')}
@@ -1108,7 +1115,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
             <BookOpen className="w-3.5 h-3.5 text-indigo-600" />
             <span>Kho từ sách ({bookVaultCount})</span>
           </button>
-        </div>
+        </div>}
       </div>
 
       {/* Top Horizontal Progress & Section Navigation Strip */}
@@ -1119,7 +1126,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0 flex-1">
             <span className="text-xs font-extrabold uppercase tracking-wider text-slate-600 shrink-0">
-              Tiến trình đọc sách
+              {isWorksheet ? 'Tiến độ phiếu' : 'Tiến trình đọc sách'}
             </span>
             <div className="flex items-center gap-2 min-w-[140px] max-w-xs flex-1">
               <div className="h-2 flex-1 rounded-full bg-slate-100 overflow-hidden">
@@ -1183,7 +1190,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                 type="button"
                 disabled={locked}
                 onClick={() => setActiveSectionId(sec.id)}
-                title={`${sec.title} • ${READING_CATEGORY_LABELS[sec.category]}`}
+                title={`${sec.title} • ${isWorksheet ? 'Bài tập' : READING_CATEGORY_LABELS[sec.category]}`}
                 className={`min-h-[38px] px-3 py-1.5 rounded-xl border text-left inline-flex items-center gap-2 text-xs sm:text-[13px] shrink-0 transition-all ${
                   locked
                     ? 'opacity-45 cursor-not-allowed border-slate-200 bg-slate-50 text-slate-400'
@@ -1582,7 +1589,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                 badge={
                   isSplitLayout
                     ? `${activeActivities.length} hoạt động`
-                    : READING_CATEGORY_LABELS[activeSection.category]
+                    : isWorksheet ? 'Phiếu bài tập' : READING_CATEGORY_LABELS[activeSection.category]
                 }
                 subtitle={
                   isSubmittedView
@@ -1591,7 +1598,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                       ? 'Đọc văn bản bên trái và hoàn thành các bài tập bên dưới.'
                       : 'Cuộn đọc kỹ từng hoạt động và hoàn thành bài nộp ở phía dưới.'
                 }
-                completionMessage="Em đã xem trọn vẹn toàn bộ mục đọc này!"
+                completionMessage={isWorksheet ? 'Em đã xem hết phần này.' : 'Em đã xem trọn vẹn toàn bộ mục đọc này!'}
                 maxHeightClass={
                   isSplitLayout ? 'max-h-[65vh] lg:max-h-[calc(100vh-16rem)]' : 'max-h-[72vh]'
                 }
@@ -1997,7 +2004,7 @@ export const StudentReadingTab: React.FC<StudentReadingTabProps> = ({
                 <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <div className="text-[11px] font-extrabold uppercase tracking-wider text-indigo-600">
-                      {READING_CATEGORY_LABELS[activeSection.category]}
+                      {isWorksheet ? 'Phiếu bài tập' : READING_CATEGORY_LABELS[activeSection.category]}
                     </div>
                     <h2 className="text-lg font-extrabold text-slate-900">
                       {activeSection.title}

@@ -68,6 +68,8 @@ export function isManualReadingGradingMode(
 }
 
 export interface ReadingBookRecord {
+  /** Non-null identifies a class worksheet, not an extensive-reading book. */
+  worksheet_class_id?: string | null;
   id: string;
   title: string;
   level: string | null;

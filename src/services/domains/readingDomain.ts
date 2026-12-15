@@ -1,3 +1,4 @@
+import type { WorksheetTarget } from '../../utils/classWorksheet';
 import {
   ReadingActivityPayload,
   ReadingActivityRecord,
@@ -24,6 +25,7 @@ import { isReadingSubmissionCompleted } from '../../utils/readingProgressHelper'
 import { extractReadingFeedbackPreview } from '../modules/feedbackReceiptService';
 import { getSupabaseClient } from '../supabaseClient';
 import {
+  convertToClassWorksheet,
   importReadingBookBulkHelper,
   safeDeleteReadingSectionsHelper,
   safeMoveReadingSectionsToNewBookHelper,
@@ -226,6 +228,7 @@ export const readingDomain = {
               section_progress: bookSubs.map((sub) => ({
                 section_id: sub.section_id,
                 status: sub.status,
+                grading_status: sub.grading_status,
                 auto_score: sub.auto_score,
                 auto_total: sub.auto_total,
                 time_spent_seconds: sub.time_spent_seconds,
@@ -376,7 +379,7 @@ export const readingDomain = {
     teacherId: string,
     draft: ParsedReadingBookDraft,
     targetBookId?: string | null,
-    options?: { mergeMode?: 'append' | 'replace' }
+    options?: { mergeMode?: 'append' | 'replace'; worksheet?: WorksheetTarget }
   ): Promise<{
     book: ReadingBookRecord;
     sectionsAdded: number;
@@ -385,6 +388,8 @@ export const readingDomain = {
   }> {
     return importReadingBookBulkHelper(teacherId, draft, targetBookId, options);
   },
+
+  convertToClassWorksheet,
 
   async upsertReadingBook(
     teacherId: string,

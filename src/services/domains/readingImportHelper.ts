@@ -1,3 +1,4 @@
+import type { WorksheetTarget } from '../../utils/classWorksheet';
 import { ReadingBookRecord, ReadingSectionRecord } from '../../types';
 import { ParsedReadingBookDraft } from '../../utils/readingBulkParser';
 import { getSupabaseClient } from '../supabaseClient';
@@ -149,7 +150,7 @@ export async function importReadingBookBulkHelper(
   teacherId: string,
   draft: ParsedReadingBookDraft,
   targetBookId?: string | null,
-  options?: { mergeMode?: 'append' | 'replace' }
+  options?: { mergeMode?: 'append' | 'replace'; worksheet?: WorksheetTarget }
 ): Promise<{
   book: ReadingBookRecord;
   sectionsAdded: number;
@@ -218,7 +219,8 @@ export async function importReadingBookBulkHelper(
         cover_url: draft.cover_url?.trim() || null,
         status: 'draft',
         show_answers_after_submit: true,
-        assigned_student_ids: [],
+        ...(options?.worksheet ? { worksheet_class_id: options.worksheet.classId } : {}),
+        assigned_student_ids: options?.worksheet?.studentIds ?? [],
       })
       .select()
       .single();
@@ -469,4 +471,28 @@ export async function safeMoveReadingSectionsToNewBookHelper(
     await sb.from('reading_books').delete().eq('id', newBook.id);
     throw err;
   }
+}
+
+/** Preserve status, content, assignment, and submission IDs. A stale copy cannot reassign anyone. */
+export async function convertToClassWorksheet(book: ReadingBookRecord, target: WorksheetTarget): Promise<ReadingBookRecord> {
+  const ids = new Set(target.studentIds);
+  if (!target.classId || book.worksheet_class_id || !ids.size || ids.size !== target.studentIds.length ||
+      book.assigned_student_ids.length !== ids.size || !book.assigned_student_ids.every(id => ids.has(id))) {
+    throw new Error('Danh sách người nhận không trùng với lớp. Chưa chuyển bài.');
+  }
+  if (!useLiveSupabase()) {
+    const { demoUpsertReadingBook } = await loadDemoStore();
+    return demoUpsertReadingBook({ ...book, worksheet_class_id: target.classId });
+  }
+  const sb = getSupabaseClient()!;
+  const { data, error } = await sb.from('reading_books')
+    .update({ worksheet_class_id: target.classId })
+    .eq('id', book.id).eq('status', book.status).eq('title', book.title)
+    .is('worksheet_class_id', null)
+    .eq('assigned_student_ids', JSON.stringify(book.assigned_student_ids))
+    .select().single();
+  if (error || !data || data.worksheet_class_id !== target.classId) {
+    throw new Error(error?.message ?? 'Bài đã thay đổi. Hãy tải lại trước khi chuyển.');
+  }
+  return data as ReadingBookRecord;
 }

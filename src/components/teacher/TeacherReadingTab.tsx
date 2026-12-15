@@ -203,6 +203,8 @@ const ReadingActivityEditorModal = lazyWithRetry(
 );
 
 interface TeacherReadingTabProps {
+  worksheetId?: string | null;
+  onBackToAssignments?: () => void;
   teacherId: string;
   workspace: WorkspaceSnapshot;
   selectedClassId?: string | 'all';
@@ -236,6 +238,8 @@ function shortSectionBadgeTitle(title: string): string {
 }
 
 export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
+  worksheetId,
+  onBackToAssignments,
   teacherId,
   workspace,
   selectedClassId = 'all',
@@ -249,12 +253,19 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
   onSaveVocabCard,
   onNotify,
 }) => {
-  const books = workspace.readingBooks ?? [];
+  const books = useMemo(() => (workspace.readingBooks ?? []).filter(book => worksheetId
+    ? book.id === worksheetId && Boolean(book.worksheet_class_id)
+    : !book.worksheet_class_id), [workspace.readingBooks, worksheetId]);
+  const worksheet = worksheetId ? books[0] : null;
+  const worksheetClass = worksheet && workspace.classes?.find(c => c.id === worksheet.worksheet_class_id);
+  const sectionLabel = worksheetId ? 'Phiếu bài tập' : 'Đọc mở rộng';
+  const editorLabel = worksheetId ? 'Chỉnh sửa phiếu & đáp án' : 'Sửa sách, Chương & Đáp án';
   const sections = workspace.readingSections ?? [];
   const activities = workspace.readingActivities ?? [];
   const submissions = workspace.readingSubmissions ?? [];
   const students = useMemo(() => {
     return workspace.students.filter((s) => {
+      if (worksheetId) return worksheet?.assigned_student_ids.includes(s.id) ?? false;
       if (selectedClassId !== 'all') {
         const inClass = (workspace.classMembers ?? []).some(
           (m) => m.class_id === selectedClassId && m.student_id === s.id
@@ -273,6 +284,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
       return true;
     });
   }, [
+    worksheetId, worksheet,
     workspace.students,
     workspace.classMembers,
     selectedClassId,
@@ -901,8 +913,8 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
       await onReloadWorkspace();
       onNotify(
         nextStatus === 'published'
-          ? `Đã mở xuất bản sách "${book.title}" cho học sinh.`
-          : `Đã chuyển sách "${book.title}" về Bản nháp.`
+          ? `Đã giao "${book.title}" cho học sinh.`
+          : `Đã chuyển "${book.title}" về Bản nháp.`
       );
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Lỗi cập nhật trạng thái sách.', 'error');
@@ -1160,7 +1172,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
         extractReadingFeedbackPreview(feedbackDraft, nextNotes) ||
         (redoRequired
           ? 'Thầy/cô yêu cầu em xem sửa lỗi & viết lại câu chuẩn.'
-          : 'Thầy/cô đã chấm và nhận xét phần đọc mở rộng này.');
+          : worksheetId ? 'Thầy/cô đã chấm và nhận xét phiếu bài tập này.' : 'Thầy/cô đã chấm và nhận xét phần đọc mở rộng này.');
       const notifTitle =
         selectedBook && activeReviewSection
           ? `${selectedBook.title} · ${activeReviewSection.title}`
@@ -1279,7 +1291,13 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
 
   return (
     <div className="space-y-5">
-      {/* Top Header & Actions */}
+      {worksheetId ? <header className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <button type="button" onClick={onBackToAssignments} className="mb-2 text-sm font-semibold text-blue-800">← Giao bài &amp; Kho đề</button>
+          <h1 className="text-xl font-bold text-slate-900">{worksheet?.title ?? 'Không tìm thấy phiếu'}</h1>
+          {worksheet && <p className="mt-1 text-sm">Phiếu bài tập · {worksheetClass?.name ?? 'Lớp không còn hoạt động'} · {worksheet.assigned_student_ids.length} người nhận</p>}
+        </div>
+      </header> : (
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold text-slate-900 tracking-tight">
@@ -1354,8 +1372,9 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
         </div>
       </div>
 
+      )}
       {/* Empty Bookshelf State */}
-      {books.length === 0 ? (
+      {worksheetId && !worksheet ? null : books.length === 0 ? (
         <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center space-y-4">
           <div className="w-12 h-12 rounded-2xl bg-indigo-100 text-indigo-600 flex items-center justify-center mx-auto">
             <BookOpen className="w-6 h-6" />
@@ -1382,12 +1401,12 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
         <>
           {/* #415 Hierarchical Reading Breadcrumb */}
           <LucianBreadcrumb
-            homeLabel="Đọc mở rộng"
+            homeLabel={sectionLabel}
             onHomeClick={() => setReviewCell(null)}
             items={[
               {
                 id: 'books-root',
-                label: 'Đọc mở rộng',
+                label: sectionLabel,
                 onClick: () => setReviewCell(null),
               },
               {
@@ -1400,7 +1419,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                 label:
                   subTab === 'tracker'
                     ? 'Ma trận Tiến độ & Chấm bài'
-                    : 'Sửa sách, Chương & Đáp án',
+                    : editorLabel,
                 current: !reviewCell,
               },
               ...(reviewCell
@@ -1420,6 +1439,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
           {/* Book Selector & Sub-Tab Bar */}
           <div className="bg-white border border-slate-200 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2.5">
+              {!worksheetId && <>
               <label className="text-xs font-bold text-slate-500 uppercase">Đầu sách:</label>
               <select
                 value={selectedBook.id}
@@ -1537,6 +1557,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                 ) : null}
               </button>
 
+              </>}
               <button
                 type="button"
                 onClick={() => void handleToggleBookStatus(selectedBook)}
@@ -1546,7 +1567,9 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                     : 'bg-slate-100 text-slate-700 border-slate-300 hover:bg-slate-200'
                 }`}
               >
-                {selectedBook.status === 'published' ? '✓ Published (Đang mở)' : 'Draft (Đang ẩn)'}
+                {worksheetId
+                  ? selectedBook.status === 'published' ? 'Đã giao · Chuyển về nháp' : 'Giao phiếu cho lớp'
+                  : selectedBook.status === 'published' ? '✓ Published (Đang mở)' : 'Draft (Đang ẩn)'}
               </button>
             </div>
 
@@ -1571,10 +1594,10 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                     ? 'bg-white text-indigo-700 shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
-                title="Chỉnh sửa thông tin sách, bìa, chương, bài tập, chế độ chấm và đáp án"
+                title={editorLabel}
               >
                 <Pencil className="w-3.5 h-3.5" />
-                <span>Sửa sách, Chương &amp; Đáp án</span>
+                <span>{editorLabel}</span>
               </button>
             </div>
           </div>
@@ -1582,7 +1605,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
           {selectedBook.status === 'draft' && subTab === 'tracker' ? (
             <div className="bg-amber-50 border border-amber-300 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
               <div className="text-xs sm:text-sm text-amber-950">
-                <b>Đầu sách này đang ở trạng thái Bản nháp (Draft)</b> — học sinh chưa nhìn thấy sách này. Bạn có thể thêm chương, chỉnh sửa bài tập hoặc cài đáp án trước khi Xuất bản.
+                <b>Bản nháp.</b> Học sinh chưa nhìn thấy bài này. Kiểm tra nội dung và đáp án trước khi giao.
               </div>
               <button
                 type="button"
@@ -1590,7 +1613,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-extrabold shrink-0"
               >
                 <Pencil className="w-3.5 h-3.5" />
-                <span>Sửa sách, Chương &amp; Đáp án</span>
+                <span>{editorLabel}</span>
               </button>
             </div>
           ) : null}
@@ -1870,6 +1893,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
             <div className="space-y-4">
               {/* Book Assignment & Settings Bar */}
               <div className="bg-white border border-slate-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+                {worksheetId ? <div className="text-sm font-semibold">Người nhận: {students.map(s => s.name).join(', ')}</div> : (
                 <div className="flex flex-wrap items-center gap-3 text-xs">
                   <span className="inline-flex items-center gap-1 font-bold text-slate-700">
                     <Settings2 className="w-4 h-4 text-indigo-600" />
@@ -1901,9 +1925,10 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                       </label>
                     );
                   })}
-                </div>
+                </div>)}
 
                 <div className="flex flex-wrap items-center gap-2">
+                  {!worksheetId && <>
                   <button
                     type="button"
                     onClick={() => openEditBookModal(selectedBook, 'general')}
@@ -1934,23 +1959,24 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                     <span>Dán Answer Key hàng loạt</span>
                   </button>
 
+                  </>}
                   <button
                     type="button"
                     onClick={openCreateSectionModal}
                     className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-xs font-bold text-indigo-700"
                   >
                     <Plus className="w-3.5 h-3.5" />
-                    <span>Thêm chương mới</span>
+                    <span>{worksheetId ? 'Thêm phần mới' : 'Thêm chương mới'}</span>
                   </button>
 
-                  <button
+                  {!worksheetId && <button
                     type="button"
                     onClick={() => setDeleteBookTarget(selectedBook)}
                     className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
                     title="Xóa đầu sách này"
                   >
                     <Trash2 className="w-4 h-4" />
-                  </button>
+                  </button>}
                 </div>
               </div>
 
@@ -1994,7 +2020,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                           </div>
                           <div className="flex flex-wrap items-center gap-1.5 text-[10px] mt-0.5">
                             <span className="text-slate-500">
-                              {READING_CATEGORY_LABELS[sec.category]}
+                              {worksheetId ? 'Phần bài tập' : READING_CATEGORY_LABELS[sec.category]}
                             </span>
                             {missingKeysCount > 0 ? (
                               <span className="px-1.5 py-0.2 rounded bg-amber-100 text-amber-800 font-bold">
@@ -3664,7 +3690,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
         open={studentPreviewOpen && Boolean(activeEditorSection)}
         onClose={() => setStudentPreviewOpen(false)}
         title={`Xem thử như Học sinh — ${activeEditorSection?.title ?? ''}`}
-        subtitle={selectedBook ? `Sách: ${selectedBook.title}` : undefined}
+        subtitle={selectedBook ? `${worksheetId ? 'Phiếu' : 'Sách'}: ${selectedBook.title}` : undefined}
         maxWidthClass="max-w-6xl"
         bodyClassName="p-4 sm:p-5 overflow-y-auto"
       >

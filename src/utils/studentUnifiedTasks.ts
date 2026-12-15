@@ -29,6 +29,7 @@ export type UnifiedStudentTaskKind =
   | 'speaking'
   | 'speed_reading'
   | 'reading'
+  | 'worksheet'
   | 'video_worksheet';
 
 export interface UnifiedStudentTask {
@@ -370,17 +371,21 @@ export function buildUnifiedStudentTasks(params: {
   // 6. Extensive Reading Books
   for (const rb of params.readingBooks) {
     if (rb.total_sections <= 0) continue;
+    const worksheet = Boolean(rb.book.worksheet_class_id);
     const hasRedo = (rb.redo_sections ?? 0) > 0;
     const isDone = !hasRedo && rb.completed_sections >= rb.total_sections;
+    const pendingTeacherReview = worksheet && isDone && rb.section_progress.some(
+      section => section.status === 'submitted' && section.grading_status === 'pending_review'
+    );
     const pct =
       rb.total_sections > 0
         ? Math.min(100, Math.round((rb.completed_sections / rb.total_sections) * 100))
         : 0;
     const status: ClassroomProgressStatus = hasRedo
       ? 'needs_redo'
-      : isDone
-        ? 'completed'
-        : 'not_started';
+      : pendingTeacherReview
+        ? 'submitted_pending'
+        : isDone ? 'completed' : 'not_started';
 
     const subtitle =
       hasRedo && (rb.redo_section_titles?.length ?? 0) > 0
@@ -394,11 +399,12 @@ export function buildUnifiedStudentTasks(params: {
             : `Sách gồm ${rb.total_sections} mục đọc hiểu`;
 
     tasks.push({
-      id: `reading-${rb.book.id}`,
-      kind: 'reading',
+      id: `${worksheet ? 'worksheet' : 'reading'}-${rb.book.id}`,
+      kind: worksheet ? 'worksheet' : 'reading',
       title: rb.book.title,
-      subtitle,
-      track: 'ielts',
+      subtitle: pendingTeacherReview ? 'Đã nộp phiếu · Chờ giáo viên chấm'
+        : worksheet && !hasRedo ? `Phiếu bài tập · ${rb.total_sections} phần` : subtitle,
+      track: worksheet ? 'communication' : 'ielts',
       status,
       dueAt: null,
       isOverdue: false,
@@ -411,7 +417,9 @@ export function buildUnifiedStudentTasks(params: {
         : isDone && rb.reviewed_sections > 0
           ? `GV đã nhận xét ${rb.reviewed_sections} mục`
           : null,
-      actionLabel: hasRedo
+      actionLabel: worksheet
+        ? hasRedo ? 'Sửa lại phiếu' : isDone ? 'Xem lại phiếu' : rb.completed_sections || rb.in_progress_sections ? 'Làm tiếp phiếu' : 'Mở phiếu bài tập'
+        : hasRedo
         ? 'Xem sửa lỗi & Viết lại'
         : isDone
           ? 'Xem lại sách đã đọc'
@@ -433,7 +441,7 @@ export function buildUnifiedStudentTasks(params: {
         coverUrl: normalizeCoverUrl(rb.book.cover_url),
         level: rb.book.level?.trim() || null,
         description: rb.book.description?.trim() || null,
-        avgWpm: computeAverageReadingWpm(rb.section_progress ?? []),
+        avgWpm: worksheet ? undefined : computeAverageReadingWpm(rb.section_progress ?? []),
       },
     });
   }

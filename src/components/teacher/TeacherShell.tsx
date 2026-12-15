@@ -165,6 +165,8 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
   >(undefined);
   const [inboxFocusExamSubId, setInboxFocusExamSubId] = useState<string | null>(null);
   const [inboxFocusStudentId, setInboxFocusStudentId] = useState<string | null>(null);
+  const [worksheetId, setWorksheetId] = useState<string | null>(null);
+  useEffect(() => { if (activeTab !== 'assignments') setWorksheetId(null); }, [activeTab]);
   const [readingFocusTarget, setReadingFocusTarget] = useState<{
     studentId: string;
     bookId: string;
@@ -579,6 +581,12 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
     );
   };
 
+  const openActivityDesk = (id: string) => {
+    const worksheet = workspace?.readingBooks?.find(b => b.id === id)?.worksheet_class_id;
+    setWorksheetId(worksheet ? id : null);
+    setActiveTab(worksheet ? 'assignments' : 'reading');
+  };
+
   const handleOpenPendingItemFromBell = (item: (typeof allInboxItems)[number]) => {
     handleClearGlobalFilters();
     if (item.skill === 'reading' && item.readingSection) {
@@ -588,7 +596,7 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
         sectionId: item.readingSection.id,
         focusActivityId: item.firstUngradedActivityId ?? null,
       });
-      setActiveTab('reading');
+      openActivityDesk(item.readingBookId ?? item.readingSection.book_id);
       return;
     }
     if (item.skill === 'exam' && item.examSubmissionId) {
@@ -905,7 +913,7 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
       <TeacherSidebar
         teacher={teacher}
         activeTab={activeTab}
-        onSelectTab={setActiveTab}
+        onSelectTab={tab => { setWorksheetId(null); setActiveTab(tab); }}
         collapsed={sidebarCollapsed}
         onToggleCollapse={toggleSidebarCollapse}
         sidebarTheme={sidebarTheme}
@@ -954,7 +962,7 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
                 bookId: receipt.container_id,
                 sectionId: receipt.section_key,
               });
-              setActiveTab('reading');
+              openActivityDesk(receipt.container_id);
               return;
             }
             if (receipt.module_type === 'writing') {
@@ -1189,9 +1197,11 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
               </Suspense>
             ) : null}
 
-            {activeTab === 'assignments' ? (
+            {activeTab === 'assignments' && !worksheetId ? (
               <Suspense fallback={<WorkspacePanelSkeleton title="Đang tải Kho Bài tập & Đề thi..." />}>
                 <AssignmentsTab
+                  teacherId={teacher.id}
+                  onOpenWorksheet={setWorksheetId}
                   workspace={workspace}
                   selectedClassId={selectedClassId}
                   selectedTrack={selectedTrack}
@@ -1488,9 +1498,12 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
               </Suspense>
             ) : null}
 
-            {activeTab === 'reading' ? (
+            {activeTab === 'reading' || (activeTab === 'assignments' && worksheetId) ? (
               <Suspense fallback={<WorkspacePanelSkeleton title="Đang tải Phân hệ Luyện Đọc..." />}>
                 <TeacherReadingTab
+                  key={worksheetId ?? 'books'}
+                  worksheetId={worksheetId}
+                  onBackToAssignments={() => { setWorksheetId(null); setReadingFocusTarget(null); }}
                   teacherId={teacher.id}
                   workspace={workspace}
                   selectedClassId={selectedClassId}

@@ -1,3 +1,5 @@
+import { canAccessDemoWorksheet } from '../utils/classWorksheet';
+import type { WorksheetTarget } from '../utils/classWorksheet';
 import { DEMO_TEACHER_ACCOUNT, INITIAL_DEMO_SNAPSHOT } from '../data/demoSeed';
 import {
   buildDay02DemoBundle,
@@ -47,6 +49,7 @@ import {
   ReadingManualEvaluationEntry,
   ReadingPossibleAnswersRef,
   MultiSelectPayload,
+  ShortAnswerPayload,
   ReadingSectionCategory,
   ReadingSectionRecord,
   ReadingStudentActivityAnswer,
@@ -1520,7 +1523,9 @@ export function demoGetStudentReadingBooks(pin: string): StudentReadingBookSumma
   const books = (snap.readingBooks ?? []).filter(
     (b) =>
       b.status === 'published' &&
-      (isTestStu || isBookAssignedToStudent(b, student.id, submittedBookIds))
+      (b.worksheet_class_id
+        ? canAccessDemoWorksheet(snap, b, student.id)
+        : isTestStu || isBookAssignedToStudent(b, student.id, submittedBookIds))
   );
   const allSections = snap.readingSections ?? [];
 
@@ -1590,6 +1595,7 @@ export function demoGetStudentReadingBooks(pin: string): StudentReadingBookSumma
       section_progress: bSubs.map((sub) => ({
         section_id: sub.section_id,
         status: sub.status,
+        grading_status: sub.grading_status,
         auto_score: sub.auto_score,
         auto_total: sub.auto_total,
         time_spent_seconds: sub.time_spent_seconds,
@@ -1616,7 +1622,8 @@ export function demoGetReadingBookDetail(
   }
 
   const book = (snap.readingBooks ?? []).find((b) => b.id === bookId);
-  if (!book || book.status !== 'published') {
+  if (!book || book.status !== 'published' ||
+      (book.worksheet_class_id && !canAccessDemoWorksheet(snap, book, student.id))) {
     throw new Error('Không tìm thấy cuốn sách hoặc sách chưa được mở.');
   }
 
@@ -1666,7 +1673,12 @@ export function demoGetReadingBookDetail(
     const maskedPayload =
       act.activity_type === 'multi_select' && !canRevealKey
         ? maskMultiSelectPayloadForPreSubmit(act.payload as MultiSelectPayload)
-        : act.payload;
+        : book.worksheet_class_id && act.activity_type === 'short_answer' &&
+          !(isSecSubmitted && isSecReviewed && (book.show_answers_after_submit ?? true))
+          ? { ...act.payload, questions: (act.payload as ShortAnswerPayload).questions?.map(
+              ({ sample_answer: _sample, ...question }) => question
+            ) }
+          : act.payload;
 
     return {
       ...act,
@@ -1705,6 +1717,10 @@ export function demoSaveStudentReadingSection(params: {
     throw new Error('Mã PIN học sinh không chính xác.');
   }
 
+  const book = snap.readingBooks?.find(b => b.id === params.bookId);
+  if (book?.worksheet_class_id && !canAccessDemoWorksheet(snap, book, student.id)) {
+    throw new Error('Phiếu này chưa được giao cho bạn.');
+  }
   const section = (snap.readingSections ?? []).find(
     (s) => s.id === params.sectionId && s.book_id === params.bookId
   );
@@ -2427,7 +2443,7 @@ export function demoSeedEllisIslandBook(): ReadingBookRecord {
 export function demoImportReadingBookBulk(
   draft: ParsedReadingBookDraft,
   targetBookId?: string | null,
-  options?: { mergeMode?: 'append' | 'replace' }
+  options?: { mergeMode?: 'append' | 'replace'; worksheet?: WorksheetTarget }
 ): {
   book: ReadingBookRecord;
   sectionsAdded: number;
@@ -2473,7 +2489,8 @@ export function demoImportReadingBookBulk(
       cover_url: draft.cover_url?.trim() || null,
       status: 'draft',
       show_answers_after_submit: true,
-      assigned_student_ids: [],
+      worksheet_class_id: options?.worksheet?.classId,
+      assigned_student_ids: options?.worksheet?.studentIds ?? [],
       created_at: new Date().toISOString(),
     };
     snap.readingBooks = [book, ...books];

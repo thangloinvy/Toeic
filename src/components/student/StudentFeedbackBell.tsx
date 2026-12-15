@@ -25,6 +25,7 @@ interface StudentFeedbackBellProps {
   onDismissToast: () => void;
   onOpenNotification: (notif: StudentFeedbackNotificationRecord) => void;
   compact?: boolean;
+  worksheetIds?: ReadonlySet<string>;
 }
 
 const MODULE_ICON: Record<
@@ -58,6 +59,7 @@ export const StudentFeedbackBell: React.FC<StudentFeedbackBellProps> = ({
   onDismissToast,
   onOpenNotification,
   compact = false,
+  worksheetIds,
 }) => {
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -173,7 +175,7 @@ export const StudentFeedbackBell: React.FC<StudentFeedbackBellProps> = ({
                               {n.title}
                             </div>
                             <div className="text-[10px] text-slate-500">
-                              {MODULE_LABEL[n.module_type]} ·{' '}
+                              {n.container_id && worksheetIds?.has(n.container_id) ? 'Phiếu bài tập' : MODULE_LABEL[n.module_type]} ·{' '}
                               {new Date(n.sent_at).toLocaleString('vi-VN', {
                                 hour: '2-digit',
                                 minute: '2-digit',
