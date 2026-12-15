@@ -48,7 +48,7 @@ replace an existing submitted answer.
 When a valid video link is configured, students see the player beside their
 answers on desktop and above them on mobile. The full worksheet instructions
 can be expanded. Nothing loads from the video provider until a student chooses
-**Phát video** or, for supported providers, **Mở video (tab mới)**. There is no
+the centered **Phát video** control or, for supported providers, **Mở video (tab mới)**. There is no
 unsolicited playback on page load. If the native player is unavailable, the
 learner can retry in the page; embedded providers keep a new-tab alternative.
 Unrecognized video shapes offer the external link only; a worksheet with no

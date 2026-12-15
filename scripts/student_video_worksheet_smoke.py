@@ -84,7 +84,7 @@ def run(build: Path, screenshots: Path | None = None):
 
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel='chrome', headless=True)
-        context = browser.new_context(viewport={'width': 320, 'height': 740}, locale='vi-VN', service_workers='block')
+        context = browser.new_context(viewport={'width': 320, 'height': 740}, locale='vi-VN', service_workers='block', has_touch=True)
         page = context.new_page()
         page.set_default_timeout(14000)
 
@@ -307,7 +307,21 @@ def run(build: Path, screenshots: Path | None = None):
         pane = worksheet.get_by_test_id('video-worksheet-media')
         work = worksheet.get_by_test_id('video-worksheet-work')
         frame = pane.locator('iframe')
-        toggle = pane.get_by_role('button', name='Phát video')
+        stage = pane.get_by_role('group', name='Khung phát video bài học')
+        toggle = pane.get_by_role('button', name='Phát video', exact=True)
+
+        def assert_centered_play(control):
+            expect(control).to_have_count(1)
+            assert stage.locator('button').count() == 1
+            assert control.evaluate("el => el.closest('#video-worksheet-player') !== null")
+            outer, inner = stage.bounding_box(), control.bounding_box()
+            assert inner['width'] >= 44 and inner['height'] >= 44, inner
+            for axis, extent in [('x', 'width'), ('y', 'height')]:
+                assert abs(outer[axis] + outer[extent] / 2 - inner[axis] - inner[extent] / 2) < 2, (outer, inner)
+
+        assert_centered_play(toggle)
+        expect(toggle).to_have_attribute('aria-expanded', 'false')
+        expect(toggle).to_have_attribute('aria-controls', 'video-worksheet-player')
         link = pane.get_by_role('link', name='Mở video (tab mới)')
         expect(worksheet).to_have_attribute('data-layout', 'media')
         expect(frame).to_have_count(0)
@@ -340,9 +354,13 @@ def run(build: Path, screenshots: Path | None = None):
         page.evaluate('window.scrollTo(0, 0)')
         assert not requests, requests
 
-        toggle.press('Enter')
+        toggle.focus()
+        expect(toggle).to_be_focused()
+        expect(toggle).to_have_css('outline-width', '3px')
+        page.keyboard.press('Enter')
         collapse = pane.get_by_role('button', name='Ẩn trình phát')
-        expect(collapse).to_be_focused()
+        expect(stage).to_be_focused()
+        expect(toggle).to_have_count(0)
         expect(collapse).to_have_attribute('aria-expanded', 'true')
         expect(frame).to_have_attribute('src', safe_embed)
         expect(frame).to_have_attribute('referrerpolicy', 'strict-origin-when-cross-origin')
@@ -357,8 +375,7 @@ def run(build: Path, screenshots: Path | None = None):
         assert requests == [safe_embed], requests
         expect(link).to_be_visible()
         expect(frame).to_have_attribute('tabindex', '0')
-        link.focus()
-        expect(link).to_be_focused()
+        expect(stage).to_be_focused()
         page.keyboard.press('Tab')
         expect(frame).to_be_focused()
         # Chromium can stop on the iframe or enter its first control in one move.
@@ -389,7 +406,10 @@ def run(build: Path, screenshots: Path | None = None):
 
         page.set_viewport_size({'width': 320, 'height': 740})
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
-        toggle.press('Enter')
+        assert_centered_play(toggle)
+        assert not requests or set(requests) == {safe_embed}, requests
+        toggle.tap()
+        expect(toggle).to_have_count(0)
         expect(frame).to_be_visible()
         assert frame.bounding_box()['height'] >= 200
         expect(work.get_by_role('textbox').first).to_have_value('Our test learner is typing while the video is loaded.')
@@ -444,10 +464,12 @@ def run(build: Path, screenshots: Path | None = None):
 
         first_answer = work.get_by_role('textbox').first
         first_answer.fill('The MP4 might fail, but this answer must survive.')
-        toggle.press('Enter')
+        assert_centered_play(toggle)
+        toggle.click()
         expect(pane.get_by_role('status')).to_contain_text('Không phát được video trong trang')
         expect(first_answer).to_have_value('The MP4 might fail, but this answer must survive.')
         retry = pane.get_by_role('button', name='Phát lại', exact=True)
+        assert_centered_play(retry)
         expect(retry).to_be_focused()
 
         serve_mp4 = True
@@ -475,7 +497,53 @@ def run(build: Path, screenshots: Path | None = None):
         assert native.evaluate('el => el.paused && el.__pausedByUi')
         expect(native.locator('source')).not_to_have_attribute('src', re.compile('.+'))
         expect(pane.get_by_role('link')).to_have_count(0)
-        print('PASS GitHub native MP4: one trusted Play after 503, no early request/download, hide pauses, draft intact')
+        expect(toggle).to_be_focused()
+        assert_centered_play(toggle)
+        print('PASS GitHub native MP4: centered Play/Retry, one trusted Play after 503, no early request/download, hide pauses, draft intact')
+
+        # A rejected scripted play still leaves the native controls available.
+        # Chrome's native control pixels vary by platform. Use a trusted click
+        # into a test-only control calling the media element's intrinsic method
+        # (bypassing only the rejection stub, never pressing the app's Retry).
+        page.set_viewport_size({'width': 1440, 'height': 900})
+        requests.clear()
+        native.evaluate("""el => {
+          el.__sourceLoads = 0;
+          const load = el.load.bind(el);
+          el.load = () => { el.__sourceLoads++; return load(); };
+          el.play = () => Promise.reject(new DOMException('Synthetic activation blocked', 'NotAllowedError'));
+        }""")
+        toggle.click()
+        expect(pane.get_by_role('status')).to_contain_text('Trình duyệt chưa phát video')
+        expect(retry).to_be_focused()
+        page.wait_for_function('el => el.currentSrc && el.readyState >= 2 && el.paused', arg=native.element_handle())
+        # A hidden/late event must not turn the error into a success while paused.
+        native.dispatch_event('playing')
+        expect(retry).to_be_visible()
+        native.evaluate('''el => {
+          const control = document.createElement('button');
+          control.type = 'button';
+          control.textContent = 'Native playback test control';
+          control.onclick = () => { void HTMLMediaElement.prototype.play.call(el); };
+          el.parentElement.after(control);
+        }''')
+        manual_control = pane.get_by_role('button', name='Native playback test control')
+        manual_control.click()
+        page.wait_for_function('el => el.currentTime > 0.05 && !el.paused', arg=native.element_handle())
+        expect(retry).to_have_count(0)
+        expect(pane.get_by_role('status')).to_have_count(0)
+        assert native.evaluate('el => el.__sourceLoads') == 1
+        assert native.evaluate('el => el.currentSrc') == mp4_url
+        expect(first_answer).to_have_value('The MP4 might fail, but this answer must survive.')
+        collapse.click()
+        expect(toggle).to_be_focused()
+        expect(native).to_be_hidden()
+        # Events queued before Hide must not change the next idle view.
+        native.dispatch_event('playing')
+        expect(toggle).to_be_visible()
+        expect(retry).to_have_count(0)
+        manual_control.evaluate("button => button.remove()")
+        print('PASS native controls recover from NotAllowed without a stuck Retry overlay, source reload, or draft loss')
 
         requests.clear()
         assignment['video_url'] = 'https://invalid.example/never-request'

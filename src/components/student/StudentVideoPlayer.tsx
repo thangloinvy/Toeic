@@ -1,5 +1,5 @@
-import { ArrowDown, ExternalLink, PlayCircle, Video } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { ArrowDown, ExternalLink, Play, RotateCcw, Video } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { VideoWorksheetMedia } from '../../utils/videoWorksheetMedia';
 
 interface StudentVideoPlayerProps {
@@ -21,6 +21,9 @@ function userStartedEmbed(media: VideoWorksheetMedia): string | null {
 export function StudentVideoPlayer({ media, onJumpToAnswers }: StudentVideoPlayerProps) {
   const [enabled, setEnabled] = useState(false);
   const [nativeProblem, setNativeProblem] = useState<NativeProblem | null>(null);
+  const stage = useRef<HTMLDivElement>(null);
+  const playControl = useRef<HTMLButtonElement>(null);
+  const moveFocus = useRef<'stage' | 'play' | null>(null);
   const nativeVideo = useRef<HTMLVideoElement>(null);
   const nativeSource = useRef<HTMLSourceElement>(null);
   const playbackAttempt = useRef(0);
@@ -44,11 +47,38 @@ export function StudentVideoPlayer({ media, onJumpToAnswers }: StudentVideoPlaye
     };
   }, []);
 
-  const reportNativeError = () => {
-    if (nativeActive.current) setNativeProblem('unavailable');
+  useLayoutEffect(() => {
+    if (!moveFocus.current) return;
+    const target = moveFocus.current === 'play' || nativeProblem ? playControl.current : stage.current;
+    moveFocus.current = null;
+    target?.focus({ preventScroll: true });
+  }, [enabled, nativeProblem]);
+
+  const reportNativeProblem = (problem: NativeProblem) => {
+    if (!nativeActive.current) return;
+    const focused = document.activeElement;
+    // Move focus to Retry only if the learner is still at the player.
+    if (focused === stage.current || focused === nativeVideo.current) moveFocus.current = 'play';
+    setNativeProblem(problem);
+  };
+  const reportNativeError = () => reportNativeProblem('unavailable');
+
+  const clearNativeProblemOnPlaying = (video: HTMLVideoElement) => {
+    const source = nativeSource.current;
+    if (!nativeActive.current || video !== nativeVideo.current || !source?.hasAttribute('src') ||
+        video.currentSrc !== source.src || video.paused || video.ended || video.readyState < 2) return;
+    // The learner may recover using the native controls, without pressing
+    // our Retry button. Actual playback is stronger evidence than play()
+    // resolution or loaded metadata; ignore any older pending rejection.
+    playbackAttempt.current++;
+    if (document.activeElement === playControl.current || moveFocus.current === 'play') {
+      moveFocus.current = 'stage';
+    }
+    setNativeProblem(null);
   };
 
   const play = () => {
+    moveFocus.current = 'stage';
     if (!direct) { setEnabled(true); return; }
     const video = nativeVideo.current;
     const source = nativeSource.current;
@@ -67,12 +97,12 @@ export function StudentVideoPlayer({ media, onJumpToAnswers }: StudentVideoPlaye
       // user activation, even while the browser fetches the MP4.
       void video.play().catch((reason: unknown) => {
         if (nativeActive.current && playbackAttempt.current === attempt) {
-          setNativeProblem(reason instanceof DOMException && reason.name === 'NotAllowedError'
+          reportNativeProblem(reason instanceof DOMException && reason.name === 'NotAllowedError'
             ? 'playback-blocked' : 'unavailable');
         }
       });
     } catch {
-      if (nativeActive.current && playbackAttempt.current === attempt) setNativeProblem('unavailable');
+      if (nativeActive.current && playbackAttempt.current === attempt) reportNativeProblem('unavailable');
     }
   };
 
@@ -86,11 +116,13 @@ export function StudentVideoPlayer({ media, onJumpToAnswers }: StudentVideoPlaye
       source.removeAttribute('src');
       video?.load();
     }
+    moveFocus.current = 'play';
     setEnabled(false);
     setNativeProblem(null);
   };
 
   const retrying = enabled && nativeProblem !== null;
+  const playLabel = retrying ? 'Phát lại' : 'Phát video';
   return (
     <section className="atelier-panel video-worksheet-media min-w-0" aria-labelledby="video-worksheet-media-title"
       data-testid="video-worksheet-media">
@@ -101,27 +133,12 @@ export function StudentVideoPlayer({ media, onJumpToAnswers }: StudentVideoPlaye
       </div>
       {inPage ? (
         <>
-          <div className="video-worksheet-media__buttons">
-            <button type="button" aria-expanded={enabled} aria-controls="video-worksheet-player"
-              data-variant={!enabled || retrying ? 'primary' : undefined} className="atelier-button video-worksheet-media__action"
-              onClick={enabled && !retrying ? hide : play}>
-              {retrying ? 'Phát lại' : enabled ? 'Ẩn trình phát' : 'Phát video'}
-            </button>
-            {retrying && (
-              <button type="button" className="atelier-button video-worksheet-media__action" onClick={hide}>Ẩn trình phát</button>
-            )}
-            {!direct && (
-              <a href={media.externalUrl} target="_blank" rel="noopener noreferrer"
-                className="atelier-button video-worksheet-media__action">
-                Mở video (tab mới) <ExternalLink size={15} aria-hidden="true" />
-              </a>
-            )}
-          </div>
-          <div className="video-worksheet-media__stage" id="video-worksheet-player">
+          <div className="video-worksheet-media__stage" id="video-worksheet-player"
+            ref={stage} role="group" aria-label="Khung phát video bài học" tabIndex={-1}>
             {direct && (
               <video ref={nativeVideo} className="video-worksheet-media__embed video-worksheet-media__native"
                 controls={enabled} playsInline preload={enabled ? 'metadata' : 'none'} aria-label="Trình phát MP4 bài học"
-                hidden={!enabled} onError={reportNativeError}>
+                hidden={!enabled} onError={reportNativeError} onPlaying={event => clearNativeProblemOnPlaying(event.currentTarget)}>
                 <source ref={nativeSource} type="video/mp4" onError={reportNativeError} />
                 Trình duyệt không hỗ trợ trình phát MP4.
               </video>
@@ -134,14 +151,34 @@ export function StudentVideoPlayer({ media, onJumpToAnswers }: StudentVideoPlaye
                 allowFullScreen referrerPolicy="strict-origin-when-cross-origin"
                 sandbox="allow-scripts allow-same-origin allow-presentation" />
             )}
-            {!enabled && (
+            {(!enabled || retrying) && (
               <div className="video-worksheet-media__cover">
-                <span aria-hidden="true" className="video-worksheet-media__icon"><PlayCircle size={27} /></span>
-                <p>Vừa xem, vừa trả lời</p>
-                <span>Video chỉ kết nối với {media.provider} khi em bấm phát.</span>
+                <button ref={playControl} type="button" className="video-worksheet-media__play"
+                  aria-label={playLabel} aria-expanded={enabled} aria-controls="video-worksheet-player"
+                  aria-describedby={retrying ? 'video-worksheet-player-status' : 'video-worksheet-player-consent'}
+                  onClick={play}>
+                  {retrying ? <RotateCcw size={27} aria-hidden="true" /> : <Play size={27} fill="currentColor" aria-hidden="true" />}
+                </button>
+                {!enabled && <p className="video-worksheet-media__consent" id="video-worksheet-player-consent">
+                  Video chỉ kết nối với {media.provider} khi em bấm phát.
+                </p>}
               </div>
             )}
           </div>
+          {(enabled || !direct) && (
+            <div className="video-worksheet-media__buttons">
+              {enabled && (
+                <button type="button" aria-expanded onClick={hide} aria-controls="video-worksheet-player"
+                  className="atelier-button video-worksheet-media__action">Ẩn trình phát</button>
+              )}
+              {!direct && (
+                <a href={media.externalUrl} target="_blank" rel="noopener noreferrer"
+                  className="atelier-button video-worksheet-media__action">
+                  Mở video (tab mới) <ExternalLink size={15} aria-hidden="true" />
+                </a>
+              )}
+            </div>
+          )}
         </>
       ) : (
         <div className="video-worksheet-media__external">
@@ -153,7 +190,7 @@ export function StudentVideoPlayer({ media, onJumpToAnswers }: StudentVideoPlaye
         </div>
       )}
       {enabled && direct && nativeProblem && (
-        <p className="video-worksheet-media__help" role="status">
+        <p className="video-worksheet-media__help" role="status" id="video-worksheet-player-status">
           {nativeProblem === 'unavailable'
             ? 'Không phát được video trong trang. Kiểm tra kết nối rồi bấm Phát lại.'
             : 'Trình duyệt chưa phát video. Thử bấm Phát lại hoặc dùng nút phát trong khung video.'}

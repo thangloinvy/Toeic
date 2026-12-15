@@ -39,6 +39,7 @@
 }
 
 .video-worksheet-media__stage {
+  position: relative;
   display: grid;
   width: 100%;
   aspect-ratio: 16 / 9;
@@ -61,42 +62,61 @@ iframe.video-worksheet-media__embed:focus-visible {
   outline-offset: -2px;
 }
 
+.video-worksheet-media__stage:focus-visible {
+  outline: 2px solid var(--atelier-citrus);
+  outline-offset: -2px;
+}
+
 .video-worksheet-media__cover {
-  display: grid;
-  align-content: center;
-  justify-items: center;
-  gap: 0.4rem;
-  padding: 0.75rem;
-  color: white;
-  text-align: center;
-}
-
-.video-worksheet-media__cover p {
-  font-weight: 750;
-}
-
-.video-worksheet-media__cover > span:last-child {
-  color: var(--atelier-on-dark-muted);
-  font-size: 0.8rem;
-  line-height: 1.45;
-}
-
-.video-worksheet-media__icon {
+  position: absolute;
+  inset: 0;
   display: grid;
   place-items: center;
-  width: 3rem;
-  height: 3rem;
-  margin-bottom: 0.375rem;
-  border: 1px solid var(--atelier-sky);
+  pointer-events: none;
+}
+
+.video-worksheet-media__play {
+  display: grid;
+  place-items: center;
+  inline-size: 3.5rem;
+  block-size: 3.5rem;
+  border: 0;
   border-radius: 50%;
-  color: var(--atelier-citrus);
+  background: var(--atelier-citrus);
+  color: var(--atelier-ink);
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.video-worksheet-media__play:hover {
+  background: var(--atelier-paper);
+}
+
+.video-worksheet-media__play:focus-visible {
+  outline: 3px solid white;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 3px var(--atelier-ink);
+}
+
+.video-worksheet-media__play > svg:not(.lucide-rotate-ccw) {
+  margin-inline-start: 0.125rem;
+}
+
+.video-worksheet-media__consent {
+  position: absolute;
+  inset-inline: 0.75rem;
+  inset-block-end: 0.875rem;
+  color: var(--atelier-on-dark-muted);
+  font-size: 0.8rem;
+  line-height: 1.4;
+  text-align: center;
 }
 
 .video-worksheet-media__buttons {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
-  margin-bottom: 0.75rem;
+  margin-top: 0.75rem;
 }
 
 .video-worksheet-media__action {
