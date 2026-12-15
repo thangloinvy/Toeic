@@ -1265,6 +1265,7 @@ function buildDemoStudentHubPayload(
         type: a.type,
         status: a.status ?? 'published',
         track: a.track ?? 'toeic',
+        module_type: a.module_type ?? 'standard_exam',
         due_at: a.due_at ?? null,
         time_limit_minutes: a.time_limit_minutes,
         show_result_immediately: a.show_result_immediately,

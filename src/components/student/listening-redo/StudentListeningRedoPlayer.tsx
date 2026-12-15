@@ -1,3 +1,4 @@
+import { ListeningAudioRetryNotice, type AudioRetryStatus } from './ListeningAudioRetryNotice';
 import { ListeningLoopControls, canMarkLoopEnd, canMarkLoopStart } from './ListeningLoopControls';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -165,9 +166,25 @@ export const StudentListeningRedoPlayer: React.FC<
   const [itemIdx, setItemIdx] = useState<number>(firstIncompleteIdx);
   const currentItem = items[itemIdx] ?? items[0];
 
+  const sourceKey = JSON.stringify([currentItem?.question_id, currentItem?.audio_url]);
+  const hasRealAudio = isRealHttpAudioUrl(currentItem?.audio_url);
+  const [audioAttempt, setAudioAttempt] = useState<{
+    key: string;
+    version: number;
+    status: AudioRetryStatus;
+    resumeAt: number;
+  }>();
+  const mediaAttempt = audioAttempt?.key === sourceKey ? audioAttempt :
+    { key: sourceKey, version: 0, status: 'initial' as const, resumeAt: 0 };
+  const { version: mediaVersion, status: audioStatus } = mediaAttempt;
+  const isAudioUnavailable = audioStatus === 'failed' || audioStatus === 'loading' || audioStatus === 'cancelled';
+
   // Step & Audio state
   const [step, setStep] = useState<1 | 2>(1);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const retryButtonRef = useRef<HTMLButtonElement | null>(null);
+  const playButtonRef = useRef<HTMLButtonElement | null>(null);
+  const restoreFocusOnReady = useRef(false);
   const [isPlaying, setIsPlaying] = useState(false);
   const [audioCurrentTime, setAudioCurrentTime] = useState(0);
   const [audioDuration, setAudioDuration] = useState(0);
@@ -237,6 +254,10 @@ export const StudentListeningRedoPlayer: React.FC<
     setLoopA(null);
     setLoopB(null);
     setStep2ShowTextOverride(null);
+  }, [currentItem?.question_id]);
+
+  useEffect(() => {
+    setAudioAttempt(prev => prev?.key === sourceKey ? prev : undefined);
     setIsPlaying(false);
     setAudioCurrentTime(0);
     const media = audioRef.current;
@@ -247,12 +268,46 @@ export const StudentListeningRedoPlayer: React.FC<
       media.pause();
       media.currentTime = 0;
     }
-  }, [currentItem?.question_id]);
+  }, [sourceKey]);
 
   useEffect(() => {
     const media = audioRef.current;
     return () => media?.pause();
-  }, [currentItem?.question_id]);
+  }, [sourceKey, mediaVersion]);
+
+  useEffect(() => {
+    if (!restoreFocusOnReady.current) return;
+    if (audioStatus === 'ready' && mediaVersion > 0) {
+      restoreFocusOnReady.current = false;
+      // Keyboard focus should not disappear when the retry button leaves.
+      if (document.activeElement === document.body) playButtonRef.current?.focus({ preventScroll: true });
+    } else if (audioStatus === 'initial') {
+      restoreFocusOnReady.current = false;
+    }
+  }, [audioStatus, mediaVersion]);
+
+  const reportAudioFailure = useCallback((media: HTMLAudioElement) => {
+    if (audioRef.current !== media || !hasRealAudio || !media.getAttribute('src')) return;
+    media.pause();
+    setAudioDuration(0);
+    setIsPlaying(false);
+    setAudioAttempt(attempt => {
+      const current = attempt?.key === sourceKey && attempt.version === mediaVersion ? attempt : null;
+      if (current?.status === 'failed' || current?.status === 'cancelled') return attempt;
+      return { key: sourceKey, version: mediaVersion, status: 'failed', resumeAt: current?.resumeAt ?? 0 };
+    });
+  }, [hasRealAudio, sourceKey, mediaVersion]);
+
+  useEffect(() => {
+    const media = audioRef.current;
+    if (!media || !hasRealAudio) return;
+    const syncError = () => { if (media.error) reportAudioFailure(media); };
+    media.addEventListener('error', syncError);
+    // The browser can finish a cached failed load before the React ref/listener
+    // is attached. Read the real media error once rather than guessing.
+    syncError();
+    return () => media.removeEventListener('error', syncError);
+  }, [hasRealAudio, reportAudioFailure]);
 
   // Keep audio playbackRate synced
   useEffect(() => {
@@ -310,34 +365,62 @@ export const StudentListeningRedoPlayer: React.FC<
     [currentItem]
   );
 
-  const hasRealAudio = isRealHttpAudioUrl(currentItem?.audio_url);
+  const handleRetryAudio = () => {
+    const media = audioRef.current;
+    if (!hasRealAudio || (audioStatus !== 'failed' && audioStatus !== 'cancelled')) return;
+    restoreFocusOnReady.current = document.activeElement === retryButtonRef.current;
+    const resumeAt = Math.max(0, audioCurrentTime);
+    media?.pause();
+    setIsPlaying(false);
+    setAudioDuration(0);
+    // Retry the exact supplied URL; changing its query could break signatures.
+    // The new element remounts without autoplay, replacing in-flight events.
+    setAudioAttempt({ key: sourceKey, version: mediaVersion + 1, status: 'loading', resumeAt });
+  };
+
+  const handleCancelAudioRetry = () => {
+    if (audioStatus !== 'loading') return;
+    const media = audioRef.current;
+    if (media) {
+      media.removeAttribute('src');
+      media.load();
+    }
+    restoreFocusOnReady.current = false;
+    setAudioAttempt({ ...mediaAttempt, version: mediaVersion + 1, status: 'cancelled' });
+  };
 
   const togglePlayAudio = useCallback(() => {
     const el = audioRef.current;
-    if (!el || !hasRealAudio) return;
+    if (!el || !hasRealAudio || isAudioUnavailable) return;
     if (el.paused) {
-      if (loopA !== null && loopB !== null && (el.currentTime < loopA || el.currentTime >= loopB)) {
+      if (loopA !== null && loopB !== null && canMarkLoopEnd(loopA, loopB, el.duration) &&
+          (el.currentTime < loopA || el.currentTime >= loopB)) {
         el.currentTime = loopA;
       }
       el.playbackRate = playbackRate;
       void el.play().then(
         () => { if (audioRef.current === el) setReplayCount((c) => c + 1); },
-        () => { if (audioRef.current === el) setIsPlaying(false); },
+        (error: unknown) => {
+          if (audioRef.current !== el) return;
+          setIsPlaying(false);
+          if (el.error || (error instanceof DOMException &&
+            (error.name === 'NotSupportedError' || error.name === 'NetworkError'))) reportAudioFailure(el);
+        },
       );
     } else {
       el.pause();
       setIsPlaying(false);
     }
-  }, [hasRealAudio, loopA, loopB, playbackRate]);
+  }, [hasRealAudio, isAudioUnavailable, loopA, loopB, playbackRate, reportAudioFailure]);
 
   const seekToAudioPosition = (position: number) => {
     const el = audioRef.current;
-    if (!el || !hasRealAudio || !Number.isFinite(el.duration)) return;
+    if (!el || !hasRealAudio || isAudioUnavailable || !Number.isFinite(el.duration)) return;
     const requested = Math.max(0, Math.min(position, el.duration));
     // Paused learners may move freely to mark a different range. During
     // playback the requested seek must not leave an enabled loop.
     const next = !el.paused && loopA !== null && loopB !== null &&
-      (requested < loopA || requested >= loopB) ? loopA : requested;
+      canMarkLoopEnd(loopA, loopB, el.duration) && (requested < loopA || requested >= loopB) ? loopA : requested;
     el.currentTime = next;
     setAudioCurrentTime(next);
   };
@@ -624,23 +707,30 @@ export const StudentListeningRedoPlayer: React.FC<
       {/* Dedicated Unlimited Real Audio Player (Zero TTS) */}
       <div className="bg-[var(--ux-surface)] border border-[var(--ux-line)] rounded-2xl p-4 sm:p-5 space-y-3 shadow-2xs">
         <audio
-          key={currentItem.question_id}
+          key={`${sourceKey}:${mediaVersion}`}
           ref={audioRef}
-          src={hasRealAudio ? currentItem.audio_url ?? undefined : undefined}
-          preload="metadata"
+          src={hasRealAudio && audioStatus !== 'cancelled' ? currentItem.audio_url ?? undefined : undefined}
+          preload={mediaVersion > 0 ? 'auto' : 'metadata'}
           onLoadedMetadata={(e) => {
             const el = e.currentTarget;
-            setAudioDuration(Number.isFinite(el.duration) ? el.duration : 0);
+            if (audioRef.current !== el) return;
+            const duration = Number.isFinite(el.duration) ? el.duration : 0;
+            setAudioDuration(duration);
             el.playbackRate = playbackRate;
+            if (mediaVersion > 0 && duration > 0) {
+              el.currentTime = Math.min(mediaAttempt.resumeAt, duration);
+              setAudioCurrentTime(el.currentTime);
+            }
           }}
-          onError={() => {
-            setAudioDuration(0);
-            setIsPlaying(false);
-            handleResetLoop();
+          onCanPlay={(e) => {
+            if (audioRef.current !== e.currentTarget || audioStatus !== 'loading') return;
+            setAudioAttempt({ ...mediaAttempt, status: 'ready' });
           }}
+          onError={(e) => reportAudioFailure(e.currentTarget)}
           onTimeUpdate={(e) => {
             const el = e.currentTarget;
-            if (!el.paused && loopA !== null && loopB !== null) {
+            if (audioRef.current !== el || isAudioUnavailable) return;
+            if (!el.paused && loopA !== null && loopB !== null && canMarkLoopEnd(loopA, loopB, el.duration)) {
               if (el.currentTime >= loopB) {
                 el.currentTime = loopA;
                 setReplayCount((c) => c + 1);
@@ -652,6 +742,7 @@ export const StudentListeningRedoPlayer: React.FC<
           }}
           onEnded={(e) => {
             const el = e.currentTarget;
+            if (audioRef.current !== el || isAudioUnavailable) return;
             if (el.ended && loopA !== null && loopB !== null && canMarkLoopEnd(loopA, loopB, el.duration)) {
               el.currentTime = loopA;
               void el.play().then(
@@ -662,8 +753,8 @@ export const StudentListeningRedoPlayer: React.FC<
               setIsPlaying(false);
             }
           }}
-          onPause={() => setIsPlaying(false)}
-          onPlay={() => setIsPlaying(true)}
+          onPause={(e) => { if (audioRef.current === e.currentTarget) setIsPlaying(false); }}
+          onPlay={(e) => { if (audioRef.current === e.currentTarget && !isAudioUnavailable) setIsPlaying(true); }}
         />
 
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -684,11 +775,15 @@ export const StudentListeningRedoPlayer: React.FC<
 
         {hasRealAudio ? (
           <>
+            <ListeningAudioRetryNotice status={audioStatus} version={mediaVersion}
+              retryRef={retryButtonRef} onRetry={handleRetryAudio} onCancel={handleCancelAudioRetry} />
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
+                ref={playButtonRef}
                 onClick={togglePlayAudio}
-                className="min-h-[42px] inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--ux-accent)] hover:opacity-95 text-white text-xs sm:text-sm font-extrabold shadow-xs"
+                disabled={isAudioUnavailable}
+                className="disabled:opacity-60 min-h-[42px] inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--ux-accent)] hover:opacity-95 text-white text-xs sm:text-sm font-extrabold shadow-xs"
               >
                 {isPlaying ? (
                   <>
@@ -706,6 +801,7 @@ export const StudentListeningRedoPlayer: React.FC<
               <button
                 type="button"
                 onClick={() => handleSeekOffset(-2)}
+                disabled={isAudioUnavailable || !audioDuration}
                 className="min-h-[40px] inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-xs font-bold text-slate-700"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
@@ -715,6 +811,7 @@ export const StudentListeningRedoPlayer: React.FC<
               <button
                 type="button"
                 onClick={() => handleSeekOffset(2)}
+                disabled={isAudioUnavailable || !audioDuration}
                 className="min-h-[40px] inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-xs font-bold text-slate-700"
               >
                 <RotateCw className="w-3.5 h-3.5" />
@@ -754,7 +851,7 @@ export const StudentListeningRedoPlayer: React.FC<
                 max={Math.max(audioDuration, 1)}
                 step={0.1}
                 value={Math.min(audioCurrentTime, Math.max(audioDuration, 1))}
-                disabled={!audioDuration}
+                disabled={isAudioUnavailable || !audioDuration}
                 onChange={(e) => seekToAudioPosition(Number(e.target.value))}
                 className="flex-1 accent-[var(--ux-accent)] cursor-pointer"
               />
@@ -763,7 +860,7 @@ export const StudentListeningRedoPlayer: React.FC<
               </span>
             </div>
 
-            <ListeningLoopControls start={loopA} end={loopB} duration={audioDuration}
+            <ListeningLoopControls start={loopA} end={loopB} duration={isAudioUnavailable ? 0 : audioDuration}
               currentTime={audioCurrentTime} onStart={handleSetLoopStart} onEnd={handleSetLoopEnd}
               onReset={handleResetLoop} />
           </>
@@ -904,7 +1001,8 @@ export const StudentListeningRedoPlayer: React.FC<
                 <button
                   type="button"
                   onClick={togglePlayAudio}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-amber-300 text-xs font-bold text-amber-900 hover:bg-amber-100"
+                  disabled={isAudioUnavailable}
+                  className="disabled:opacity-60 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-amber-300 text-xs font-bold text-amber-900 hover:bg-amber-100"
                 >
                   <Volume2 className="w-4 h-4" />
                   <span>Nghe lại 1 lượt đối chiếu</span>

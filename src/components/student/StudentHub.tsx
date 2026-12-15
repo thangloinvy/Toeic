@@ -39,6 +39,7 @@ import {
 import { StudentSignIn } from './StudentEntry';
 import { practiceLevel, recommendTask, type StudyBudget } from '../../utils/coaching';
 import { getAttemptDateKey } from '../../utils/transferMasteryEngine';
+import { buildStudentProgressCohort, hasReleasedExamScore } from '../../utils/studentProgressPeriods';
 import {
   getSavedStudentSessionSync,
   saveStudentSessionSync,
@@ -83,7 +84,6 @@ import {
 import {
   STUDENT_ASSIGNMENT_TYPE_META,
   cleanStudentTaskTitle,
-  formatChartAxisTwoLine,
   toStudentActionableTip,
   type StudentAssignmentIconName,
 } from '../../utils/studentCopyFormatter';
@@ -996,7 +996,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         const fullText =
           rawRedo.length > rawPreview.length ? rawRedo : rawPreview || rawRedo;
         const sub = matchedAsg?.latest_submission;
-        const scoreMeta = sub
+        const scoreMeta = sub?.id === notif.source_id && hasReleasedExamScore(matchedAsg)
           ? `Đúng ${sub.score_correct}/${sub.score_total} câu`
           : undefined;
 
@@ -1333,7 +1333,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     let total = 0;
     for (const a of publishedAssignments) {
       const s = a.latest_submission;
-      if (!s || !s.score_total) continue;
+      if (!s || !hasReleasedExamScore(a)) continue;
       correct += s.score_correct;
       total += s.score_total;
     }
@@ -1358,54 +1358,27 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     return stu.track_targets?.communication?.target_goal || 'Mục tiêu cá nhân';
   }, [hubData, hasToeicTrack, activeTracks]);
 
-  const practiceRecentBars: LucianBentoMiniBar[] = useMemo(() => {
-    const completedList = publishedAssignments
-      .filter((a) => a.latest_submission && a.latest_submission.score_total > 0)
-      .sort((a, b) =>
-        (a.latest_submission?.submitted_at ?? '').localeCompare(
-          b.latest_submission?.submitted_at ?? ''
-        )
-      )
-      .slice(-6);
-
-    return completedList.map((a, idx) => {
-      const s = a.latest_submission!;
-      const pct = Math.round((s.score_correct / s.score_total) * 100);
-      const cleaned = cleanStudentTaskTitle(a.title, a.code);
-      const isLatest = idx === completedList.length - 1;
-      const twoLine = formatChartAxisTwoLine(
-        cleaned.title,
-        a.code,
-        s.submitted_at,
-        isLatest
-      );
-      const fullDate = s.submitted_at
-        ? new Date(s.submitted_at).toLocaleDateString('vi-VN')
-        : '';
-
-      return {
-        label: twoLine.label,
-        subLabel: twoLine.subLabel,
-        value: pct,
-        max: 100,
-        display: `${pct}%`,
-        isLatest,
-        tooltip: `${cleaned.title} · Đúng ${s.score_correct}/${s.score_total} câu (${pct}%)${fullDate ? ` · ${fullDate}` : ''}`,
-      };
-    });
-  }, [publishedAssignments]);
+  const progressCohort = useMemo(
+    () => buildStudentProgressCohort(publishedAssignments, today, Date.now()),
+    [publishedAssignments, today],
+  );
 
   const speedWpmBars: LucianBentoMiniBar[] = useMemo(() => {
-    return speedAttempts.slice(0, 6).map((att, idx, arr) => ({
-      label: `Lượt ${idx + 1}`,
-      subLabel: idx === arr.length - 1 ? 'Mới' : undefined,
-      value: att.wpm_score ?? 150,
-      max: 350,
-      display: `${att.wpm_score ?? 0}`,
-      isLatest: idx === arr.length - 1,
-      tooltip: `Đọc nhanh · ${att.wpm_score ?? 0} WPM`,
-    }));
-  }, [speedAttempts]);
+    const now = Date.now();
+    return speedAttempts
+      .filter(att => att.student_id === hubData?.student.id &&
+        typeof att.wpm_score === 'number' && Number.isFinite(att.wpm_score) && att.wpm_score > 0 &&
+        !att.is_suspicious_wpm && Date.parse(att.created_at) <= now)
+      .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
+      .slice(0, 6)
+      .map((att, idx) => ({
+        label: `Lượt ${idx + 1}`,
+        value: att.wpm_score!,
+        max: 350,
+        display: `${att.wpm_score}`,
+        tooltip: `${att.task_title || 'Bài đọc nhanh'} · ${getAttemptDateKey(att.created_at).split('-').reverse().join('/')}`,
+      }));
+  }, [speedAttempts, hubData?.student.id]);
 
   const bentoVocabChips = useMemo(() => {
     const cards = hubData?.vocab_cards ?? [];
@@ -1518,12 +1491,15 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         const isRedo = sub.status === 'needs_redo';
         const cleaned = cleanStudentTaskTitle(a.title, a.code);
         const teacherWritten = (sub.redo_note || '').trim();
+        const summary = hasReleasedExamScore(a)
+          ? `Đúng ${sub.score_correct}/${sub.score_total} câu`
+          : 'Bài tập / Đề thi';
 
         const row: TimelineRow = {
           id: `tl-exam-${a.id}`,
           categories: isRedo ? ['exam', 'redo'] : ['exam'],
           title: cleaned.title,
-          subtitle: `Đúng ${sub.score_correct}/${sub.score_total} câu`,
+          subtitle: summary,
           timestamp: new Date(sub.submitted_at).toLocaleDateString('vi-VN'),
           badge: isRedo ? 'Cần sửa lại' : sub.status === 'reviewed' ? 'GV đã duyệt' : 'Đã nộp',
           badgeClass: isRedo
@@ -1559,7 +1535,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                   updated_at: sub.submitted_at,
                 },
                 title: cleaned.title,
-                subtitle: `Đúng ${sub.score_correct}/${sub.score_total} câu`,
+                subtitle: summary,
                 fullText: teacherWritten,
                 badgeText: isRedo ? 'Cần sửa lại' : null,
                 actionLabel: isRedo ? 'Làm lại ngay' : 'Mở bài tập',
@@ -2817,7 +2793,9 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                                     Đã xong {reading.completed}/{reading.total} mục
                                     {(reading.avgWpm ?? 0) > 0 ? ` · ${reading.avgWpm} WPM` : ''}
                                   </p>
-                                ) : task.scoreLabel && <p className="today-task-result">{task.scoreLabel}</p>}
+                                ) : task.scoreLabel && (task.kind !== 'exam' || hasReleasedExamScore(exam)) && (
+                                  <p className="today-task-result">{task.scoreLabel}</p>
+                                )}
                                 {task.teacherNote && <p className="today-task-note">Thầy/cô: {task.teacherNote}</p>}
                               </div>
                               <button type="button" className="today-row-action" onClick={() => handleOpenUnifiedTask(task)}
@@ -2849,7 +2827,8 @@ export const StudentHub: React.FC<StudentHubProps> = ({
 
                 {/* Teacher notes and recent performance, not part of the task queue. */}
                 <StudentCockpitSidebar
-                  recentBars={practiceRecentBars}
+                  progressCohort={progressCohort}
+                  today={today}
                   speedBars={speedWpmBars}
                   feedbackItems={writtenFeedbackItems}
                   collapsedAutoGradedItems={collapsedAutoGradedItems}

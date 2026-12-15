@@ -1,6 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
-  AlertTriangle,
   ArrowRight,
   CheckCircle2,
   FileText,
@@ -11,7 +10,11 @@ import {
   Sparkles,
   Wand2,
 } from 'lucide-react';
+import { ImportJobProgress, type ImportJobState } from '../../ui/ImportJobProgress';
 import { Modal } from '../../ui/Modal';
+import {
+  focusImportField, importAnswerText, ImportAnswerComparison, ImportIssueSummary,
+} from '../../ui/BulkImportReview';
 import { dataService } from '../../../services/dataService';
 import type {
   BulkApplyReadingAnswerKeyItemInput,
@@ -19,6 +22,7 @@ import type {
 } from '../../../services/domains/readingDomain';
 import {
   READING_CATEGORY_LABELS,
+  ReadingAnswerKey,
   ReadingActivityRecord,
   ReadingBookRecord,
   ReadingSectionRecord,
@@ -35,6 +39,7 @@ import {
 interface ReadingBulkAnswerKeyPanelProps {
   active: boolean;
   onClose?: () => void;
+  onApplyingChange?: (active: boolean) => void;
   book: ReadingBookRecord;
   sections: ReadingSectionRecord[];
   activities: ReadingActivityRecord[];
@@ -60,8 +65,7 @@ interface PreviewRowOverride {
   allowStudentReference: boolean;
 }
 
-function summarizeAnswerKeyPreview(match: ReadingAnswerKeyPreviewMatch, effectiveMode: 'auto' | 'manual', act: ReadingActivityRecord | null): string {
-  const { mappedAnswerKey } = remapParsedAnswerKeyForActivity(match.block, act, effectiveMode);
+function summarizeAnswerKeyPreview(match: ReadingAnswerKeyPreviewMatch, effectiveMode: 'auto' | 'manual', mappedAnswerKey: ReadingAnswerKey): string {
   if (effectiveMode === 'manual') {
     const refCount = match.block.possibleAnswers?.answers?.length ?? 0;
     if (refCount > 0) {
@@ -89,6 +93,7 @@ function summarizeAnswerKeyPreview(match: ReadingAnswerKeyPreviewMatch, effectiv
 export const ReadingBulkAnswerKeyPanel: React.FC<ReadingBulkAnswerKeyPanelProps> = ({
   active,
   onClose,
+  onApplyingChange,
   book,
   sections,
   activities,
@@ -101,6 +106,17 @@ export const ReadingBulkAnswerKeyPanel: React.FC<ReadingBulkAnswerKeyPanelProps>
   const [globalAllowStudentRef, setGlobalAllowStudentRef] = useState(false);
   const [overrides, setOverrides] = useState<Record<string, PreviewRowOverride>>({});
   const [applying, setApplying] = useState(false);
+  const [applyJob, setApplyJob] = useState<ImportJobState | null>(null);
+  const [needsApplyCheck, setNeedsApplyCheck] = useState(false);
+  const writeLock = useRef(false);
+  const fieldPrefix = useId();
+  const sourceId = fieldPrefix + '-source';
+  const jobId = fieldPrefix + '-job';
+  const [comparison, setComparison] = useState<string | null>(null);
+  const editSource = () => {
+    setStep('input');
+    focusImportField(sourceId);
+  };
 
   const bookSections = useMemo(
     () =>
@@ -125,9 +141,12 @@ export const ReadingBulkAnswerKeyPanel: React.FC<ReadingBulkAnswerKeyPanelProps>
   }, [parsed.blocks, bookSections, bookActivities]);
 
   useEffect(() => {
-    if (!active) {
+    if (!active && !writeLock.current) {
       setStep('input');
       setApplying(false);
+      setApplyJob(null);
+      setNeedsApplyCheck(false);
+      setComparison(null);
     }
   }, [active]);
 
@@ -156,55 +175,56 @@ export const ReadingBulkAnswerKeyPanel: React.FC<ReadingBulkAnswerKeyPanelProps>
     });
   };
 
+  // The comparison renders the same key chosen for the write.
+  const rows = useMemo(() => previewMatches.map((m) => {
+    const ov = overrides[m.block.id];
+    const action = ov?.action ?? m.action;
+    const gMode = ov?.gradingMode ?? m.effectiveGradingMode;
+    const targetSecId = ov ? ov.targetSectionId : m.matchedSection?.id ?? null;
+    const targetActId = ov ? ov.targetActivityId : m.matchedActivity?.id ?? null;
+    const targetAct = action === 'update_existing' ? bookActivities.find(a => a.id === targetActId) ?? null : null;
+    const effectiveAction = action === 'update_existing' && !targetAct ? 'scaffold_new' : action;
+    const scaffold = buildScaffoldForAnswerKeyBlock(m.block, gMode);
+    const { mappedAnswerKey } = remapParsedAnswerKeyForActivity(m.block, targetAct, gMode);
+    const plannedKey = gMode === 'manual' ? null : effectiveAction === 'scaffold_new' ? scaffold.answerKey : mappedAnswerKey;
+    return { m, ov, action, gMode, targetSecId, targetActId, targetAct, effectiveAction, scaffold, plannedKey };
+  }), [previewMatches, overrides, bookActivities]);
+
+  const previewIssues = rows.flatMap(({ m, action, targetAct, gMode, plannedKey }) => {
+    if (action === 'skip') return [];
+    const { id, title, warnings } = m.block;
+    const messages = [...warnings];
+    if (action === 'update_existing' && !targetAct) messages.push('Chưa chọn bài có sẵn; sẽ tạo bài mới nếu áp dụng như hiện tại.');
+    if (gMode === 'auto' && plannedKey == null) messages.push('Bản xem trước chưa có đáp án tự chấm.');
+    const field = action === 'update_existing' ? 'activity' : 'action';
+    return messages.length ? [{ id, message: title + ': ' + messages.join(' · '), targetId: fieldPrefix + '-' + id + '-' + field }] : [];
+  });
+
   const stats = useMemo(() => {
-    let updateCount = 0;
-    let scaffoldCount = 0;
-    let skipCount = 0;
-    let manualCount = 0;
-    let autoCount = 0;
-    for (const m of previewMatches) {
-      const ov = overrides[m.block.id];
-      const action = ov?.action ?? m.action;
-      const gMode = ov?.gradingMode ?? m.effectiveGradingMode;
-      if (action === 'skip') {
-        skipCount += 1;
-        continue;
-      }
-      if (action === 'update_existing') updateCount += 1;
+    let updateCount = 0, scaffoldCount = 0, skipCount = 0, manualCount = 0, autoCount = 0;
+    for (const row of rows) {
+      if (row.effectiveAction === 'skip') { skipCount += 1; continue; }
+      if (row.effectiveAction === 'update_existing') updateCount += 1;
       else scaffoldCount += 1;
-      if (gMode === 'manual') manualCount += 1;
+      if (row.gMode === 'manual') manualCount += 1;
       else autoCount += 1;
     }
     return { updateCount, scaffoldCount, skipCount, manualCount, autoCount };
-  }, [previewMatches, overrides]);
+  }, [rows]);
 
   const handleApply = async () => {
-    if (previewMatches.length === 0) return;
+    if (previewMatches.length === 0 || needsApplyCheck || writeLock.current) return;
+    writeLock.current = true;
     setApplying(true);
+    onApplyingChange?.(true);
+    focusImportField(jobId);
+    const total = stats.updateCount + stats.scaffoldCount;
+    setApplyJob({ stage: 'writing', message: 'Đang áp dụng ' + total + ' khối đáp án…' });
+    let applied = false;
     try {
-      const items: BulkApplyReadingAnswerKeyItemInput[] = previewMatches.map((m) => {
-        const ov = overrides[m.block.id];
-        const action = ov?.action ?? m.action;
-        const effectiveMode = ov?.gradingMode ?? m.effectiveGradingMode;
-        const targetSecId = ov?.targetSectionId ?? m.matchedSection?.id ?? null;
-        const targetActId =
-          action === 'update_existing'
-            ? ov?.targetActivityId ?? m.matchedActivity?.id ?? null
-            : null;
-        const targetAct = targetActId
-          ? bookActivities.find((a) => a.id === targetActId) ?? null
-          : null;
-
-        const effectiveAction =
-          action === 'update_existing' && !targetAct ? 'scaffold_new' : action;
-
-        const { mappedAnswerKey } = remapParsedAnswerKeyForActivity(
-          m.block,
-          effectiveAction === 'update_existing' ? targetAct : null,
-          effectiveMode
-        );
-        const scaffold = buildScaffoldForAnswerKeyBlock(m.block, effectiveMode);
-
+      const items: BulkApplyReadingAnswerKeyItemInput[] = rows.map(({
+        m, ov, gMode, targetSecId, targetAct, effectiveAction, scaffold, plannedKey,
+      }) => {
         return {
           action: effectiveAction,
           target_section_id: targetSecId,
@@ -217,15 +237,10 @@ export const ReadingBulkAnswerKeyPanel: React.FC<ReadingBulkAnswerKeyPanelProps>
             effectiveAction === 'update_existing' && targetAct
               ? targetAct.activity_type
               : scaffold.activityType,
-          grading_mode: effectiveMode,
+          grading_mode: gMode,
           payload:
             effectiveAction === 'scaffold_new' ? scaffold.payload : undefined,
-          answer_key:
-            effectiveMode === 'manual'
-              ? null
-              : effectiveAction === 'scaffold_new'
-                ? scaffold.answerKey
-                : mappedAnswerKey,
+          answer_key: plannedKey,
           item_explanations: m.block.itemExplanations ?? {},
           possible_answers: m.block.possibleAnswers ?? null,
           teacher_reference: m.block.teacherReference ?? null,
@@ -239,19 +254,27 @@ export const ReadingBulkAnswerKeyPanel: React.FC<ReadingBulkAnswerKeyPanelProps>
         regradeAuto,
       });
 
+      applied = true;
+      setApplyJob({ stage: 'refresh', message: 'Đã áp dụng đáp án. Đang cập nhật danh sách…' });
       await onApplied(result);
+      setApplyJob(null);
       onNotify(
         `Đã áp dụng thành công: cập nhật ${result.updated_count} bài, tạo mới ${result.created_sections_count} mục / ${result.created_activities_count} bài, chấm lại ${result.regraded_submissions_count} bài nộp!`,
         'success'
       );
       onClose?.();
     } catch (err) {
-      onNotify(
-        err instanceof Error ? err.message : 'Không thể áp dụng bộ Answer Key.',
-        'error'
-      );
+      setNeedsApplyCheck(true);
+      const message = err instanceof Error ? err.message : 'Không thể hoàn tất thao tác.';
+      setApplyJob({ stage: 'failed',
+        message: applied ? 'Đã áp dụng đáp án. Chưa cập nhật được danh sách.' : 'Chưa xác nhận được kết quả áp dụng đáp án.',
+        detail: message + (applied ? ' · Đóng rồi làm mới danh sách; không áp dụng lại.'
+          : ' · Kiểm tra đáp án trong sách trước khi áp dụng lại để tránh thao tác trùng.'),
+      });
     } finally {
+      writeLock.current = false;
       setApplying(false);
+      onApplyingChange?.(false);
     }
   };
 
@@ -284,7 +307,8 @@ export const ReadingBulkAnswerKeyPanel: React.FC<ReadingBulkAnswerKeyPanelProps>
           {step === 'preview' ? (
             <button
               type="button"
-              onClick={() => setStep('input')}
+              onClick={editSource}
+              disabled={applying}
               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700"
             >
               <RotateCcw className="w-3.5 h-3.5" />
@@ -325,6 +349,7 @@ export const ReadingBulkAnswerKeyPanel: React.FC<ReadingBulkAnswerKeyPanelProps>
             </div>
 
             <textarea
+              id={sourceId} aria-label="Văn bản Answer Key gốc"
               rows={15}
               value={rawText}
               onChange={(e) => setRawText(e.target.value)}
@@ -332,6 +357,11 @@ export const ReadingBulkAnswerKeyPanel: React.FC<ReadingBulkAnswerKeyPanelProps>
               className="w-full px-3.5 py-3 text-xs sm:text-sm font-mono bg-slate-50 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
 
+            {rawText.trim() && parsed.globalWarnings.length > 0 ? (
+              <ImportIssueSummary issues={parsed.globalWarnings.map((message, idx) => ({
+                id: String(idx), message, targetId: sourceId,
+              }))} />
+            ) : null}
             <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
               <div className="text-xs text-slate-600 flex items-center gap-2">
                 <FileText className="w-4 h-4 text-indigo-600" />
@@ -358,6 +388,7 @@ export const ReadingBulkAnswerKeyPanel: React.FC<ReadingBulkAnswerKeyPanelProps>
                   <button
                     type="button"
                     onClick={onClose}
+                    disabled={applying}
                     className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50"
                   >
                     Đóng
@@ -377,6 +408,7 @@ export const ReadingBulkAnswerKeyPanel: React.FC<ReadingBulkAnswerKeyPanelProps>
           </div>
         ) : (
           <div className="space-y-4">
+            <fieldset disabled={applying} className="min-w-0 space-y-4">
             {/* Global stats + checkboxes */}
             <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2.5">
               <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -424,33 +456,19 @@ export const ReadingBulkAnswerKeyPanel: React.FC<ReadingBulkAnswerKeyPanelProps>
               </div>
             </div>
 
-            {parsed.globalWarnings.length > 0 ? (
-              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-1">
-                {parsed.globalWarnings.map((w, idx) => (
-                  <div key={idx} className="flex items-center gap-1.5">
-                    <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                    <span>{w}</span>
-                  </div>
-                ))}
-              </div>
-            ) : null}
+            <ImportIssueSummary issues={[
+              ...parsed.globalWarnings.map((message, index) => ({
+                id: 'source-' + index, message, targetId: sourceId, onJump: () => setStep('input'),
+              })),
+              ...previewIssues,
+            ]} />
 
             {/* Preview Mapping Rows */}
             <div className="max-h-[52vh] overflow-y-auto space-y-2.5 pr-1">
-              {previewMatches.map((m) => {
-                const ov = overrides[m.block.id];
-                const action = ov?.action ?? m.action;
-                const gMode = ov?.gradingMode ?? m.effectiveGradingMode;
-                const targetSecId = ov?.targetSectionId ?? m.matchedSection?.id ?? '';
-                const secActivities = targetSecId
-                  ? bookActivities.filter((a) => a.section_id === targetSecId)
-                  : bookActivities;
-                const targetActId = ov?.targetActivityId ?? m.matchedActivity?.id ?? '';
-                const targetAct = targetActId
-                  ? bookActivities.find((a) => a.id === targetActId) ?? null
-                  : null;
+              {rows.map(({ m, action, gMode, targetAct, targetSecId, targetActId, effectiveAction, plannedKey }) => {
+                const secActivities = targetSecId ? bookActivities.filter(a => a.section_id === targetSecId) : bookActivities;
                 const hasCandidateAuto = Boolean(m.block.candidateAutoAnswerKey);
-                const answerSummary = summarizeAnswerKeyPreview(m, gMode, action === 'update_existing' ? targetAct : null);
+                const answerSummary = summarizeAnswerKeyPreview(m, gMode, plannedKey);
                 const expCount = Object.keys(m.block.itemExplanations ?? {}).length;
 
                 return (
@@ -528,10 +546,26 @@ export const ReadingBulkAnswerKeyPanel: React.FC<ReadingBulkAnswerKeyPanelProps>
                       <span className="text-[11px] text-slate-500">{m.matchReason}</span>
                     </div>
 
+                    {action !== 'skip' ? (
+                      <div className="min-w-0">
+                        <button type="button" className="atelier-link px-1 text-xs font-bold"
+                          aria-expanded={comparison === m.block.id} onClick={() => setComparison(value => value === m.block.id ? null : m.block.id)}>
+                          {comparison === m.block.id ? 'Ẩn đối chiếu đáp án' : 'Đối chiếu đáp án với nguồn'}
+                        </button>
+                        {comparison === m.block.id ? (
+                          <ImportAnswerComparison source={m.block.rawText} sourceLabel="Khối Answer Key gốc"
+                            result={importAnswerText(plannedKey)}
+                            note={effectiveAction === 'scaffold_new' ? 'Đây là đáp án dự kiến cho bài mới.'
+                              : 'Đây là đáp án dự kiến sau khi ánh xạ sang các mục của bài hiện có.'} />
+                        ) : null}
+                      </div>
+                    ) : null}
+
                     {/* Target Mapping Controls */}
                     <div className="grid grid-cols-1 md:grid-cols-12 gap-2 items-center text-xs">
                       <div className="md:col-span-3">
                         <select
+                          id={fieldPrefix + '-' + m.block.id + '-action'} aria-label={'Cách áp dụng ' + m.block.title}
                           value={action}
                           onChange={(e) => {
                             const nextAction = e.target.value as PreviewRowOverride['action'];
@@ -552,7 +586,7 @@ export const ReadingBulkAnswerKeyPanel: React.FC<ReadingBulkAnswerKeyPanelProps>
                       <div className="md:col-span-4">
                         <select
                           disabled={action === 'skip'}
-                          value={targetSecId}
+                          value={targetSecId ?? ''}
                           onChange={(e) => {
                             const nextSecId = e.target.value || null;
                             const firstAct = nextSecId
@@ -580,7 +614,8 @@ export const ReadingBulkAnswerKeyPanel: React.FC<ReadingBulkAnswerKeyPanelProps>
                       <div className="md:col-span-5">
                         {action === 'update_existing' ? (
                           <select
-                            value={targetActId}
+                            id={fieldPrefix + '-' + m.block.id + '-activity'} aria-label={'Bài đích cho ' + m.block.title}
+                            value={targetActId ?? ''}
                             onChange={(e) =>
                               updateRowOverride(m.block.id, {
                                 targetActivityId: e.target.value || null,
@@ -612,6 +647,8 @@ export const ReadingBulkAnswerKeyPanel: React.FC<ReadingBulkAnswerKeyPanelProps>
               })}
             </div>
 
+            </fieldset>
+            {applyJob ? <ImportJobProgress id={jobId} job={applyJob} /> : null}
             <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200">
               <div className="text-xs text-slate-500">
                 Mode A giữ nguyên đề bài / đoạn văn gốc; chỉ cập nhật đáp án, giải thích &amp; chế độ chấm.
@@ -621,6 +658,7 @@ export const ReadingBulkAnswerKeyPanel: React.FC<ReadingBulkAnswerKeyPanelProps>
                   <button
                     type="button"
                     onClick={onClose}
+                    disabled={applying}
                     className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50"
                   >
                     Hủy
@@ -629,7 +667,7 @@ export const ReadingBulkAnswerKeyPanel: React.FC<ReadingBulkAnswerKeyPanelProps>
                 <button
                   type="button"
                   disabled={
-                    applying ||
+                    applying || needsApplyCheck ||
                     (stats.updateCount === 0 && stats.scaffoldCount === 0)
                   }
                   onClick={() => void handleApply()}
@@ -643,7 +681,7 @@ export const ReadingBulkAnswerKeyPanel: React.FC<ReadingBulkAnswerKeyPanelProps>
                   <span>
                     {applying
                       ? 'Đang áp dụng...'
-                      : `Áp dụng (${stats.updateCount + stats.scaffoldCount} khối)`}
+                      : `Áp dụng bản xem trước (${stats.updateCount + stats.scaffoldCount} khối)`}
                   </span>
                 </button>
               </div>

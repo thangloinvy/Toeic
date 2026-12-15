@@ -544,7 +544,7 @@ function buildBlockFromBody(params: {
 
   const warnings: string[] = [];
   const sectionCategory = classifyReadingCategory(params.sectionGroupTitle);
-  const rawText = params.rawLines.join('\n').trim();
+  const rawText = params.rawLines.join('\n');
 
   // 1. Check for "Students' own answers"
   const studentsOwnIdx = cleanBody.findIndex((l) => isStudentsOwnAnswersLine(l));
@@ -855,8 +855,8 @@ function buildBlockFromBody(params: {
 export function parseReadingBulkAnswerKey(
   rawInput: string
 ): ParsedBulkReadingAnswerKeyResult {
-  const normalizedInput = normalizeQuotes(rawInput ?? '').replace(/\r\n?/g, '\n');
-  const lines = normalizedInput.split('\n');
+  const sourceLines = (rawInput ?? '').split(/\r\n?|\n/);
+  const lines = sourceLines.map(normalizeQuotes);
   const globalWarnings: string[] = [];
 
   let bookTitle: string | null = null;
@@ -892,11 +892,12 @@ export function parseReadingBulkAnswerKey(
     currentBlockMeta = null;
   };
 
-  for (const rawLine of lines) {
+  for (const [index, rawLine] of lines.entries()) {
+    const sourceLine = sourceLines[index];
     const trimmed = rawLine.trim();
     if (!trimmed) {
       if (currentBlockMeta) {
-        currentBlockMeta.rawLines.push(rawLine);
+        currentBlockMeta.rawLines.push(sourceLine);
       }
       continue;
     }
@@ -935,7 +936,7 @@ export function parseReadingBulkAnswerKey(
           title: header.title,
           instruction: header.instruction,
           bodyLines: [],
-          rawLines: [rawLine],
+          rawLines: [sourceLine],
         };
         continue;
       }
@@ -947,7 +948,7 @@ export function parseReadingBulkAnswerKey(
           title: header.title,
           instruction: header.instruction,
           bodyLines: [],
-          rawLines: [rawLine],
+          rawLines: [sourceLine],
         };
         continue;
       }
@@ -959,11 +960,11 @@ export function parseReadingBulkAnswerKey(
         title: currentSectionGroup,
         instruction: currentSectionGroup,
         bodyLines: [trimmed],
-        rawLines: [rawLine],
+        rawLines: [sourceLine],
       };
     } else {
       currentBlockMeta.bodyLines.push(trimmed);
-      currentBlockMeta.rawLines.push(rawLine);
+      currentBlockMeta.rawLines.push(sourceLine);
     }
   }
 

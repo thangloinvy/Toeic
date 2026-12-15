@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowDown,
@@ -27,6 +27,8 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import { focusImportField, importAnswerText, ImportAnswerComparison, ImportIssueSummary } from './ui/BulkImportReview';
+import { ImportJobProgress, type ImportJobState, type ImportMediaItem } from './ui/ImportJobProgress';
 import { dataService } from '../services/dataService';
 import { aiCoachService } from '../services/modules/aiCoachService';
 import {
@@ -184,6 +186,11 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
     defaultTrack === 'ielts' ? 'ielts' : defaultTrack === 'thptqg' ? 'thptqg' : 'toeic'
   );
   const [rawText, setRawText] = useState('');
+  const fieldPrefix = useId();
+  const sourceId = fieldPrefix + '-source';
+  const jobId = fieldPrefix + '-job';
+  const toeicKeyField = (idx: number) => fieldPrefix + '-answer-' + idx;
+  const readingActivityField = (id: string) => fieldPrefix + '-activity-' + id;
   const [showSampleBox, setShowSampleBox] = useState(false);
   const [parseError, setParseError] = useState('');
   const [isDragging, setIsDragging] = useState(false);
@@ -202,7 +209,12 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
   const [bookCoverUrlInput, setBookCoverUrlInput] = useState('');
   const [minerUImages, setMinerUImages] = useState<MinerUImageAsset[]>([]);
   const [preferMinerUChapterMode, setPreferMinerUChapterMode] = useState(false);
-  const [uploadProgressMsg, setUploadProgressMsg] = useState<string | null>(null);
+  const [importJob, setImportJob] = useState<ImportJobState | null>(null);
+  const [needsImportCheck, setNeedsImportCheck] = useState(false);
+  const importLock = useRef(false);
+  const fileReadLock = useRef(false);
+  const mediaCache = useRef(new WeakMap<Blob, Map<string, string>>());
+  const draftMediaKey = useRef<string | null>(null);
 
   // Smart chapter-split, pedagogical intent, reordering & answer-key state
   const [splitMode, setSplitMode] = useState<MinerUSplitMode>('book_structure');
@@ -272,6 +284,15 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
 
   // TOEIC preview draft
   const [toeicQuestions, setToeicQuestions] = useState<DraftQuestionInput[]>([]);
+  const [parsedToeic, setParsedToeic] = useState<DraftQuestionInput[]>([]);
+  const [toeicCompare, setToeicCompare] = useState<number | null>(null);
+  const beginToeicPreview = (questions: DraftQuestionInput[]) => {
+    setParsedToeic(questions);
+    setToeicQuestions(questions);
+    setToeicCompare(null);
+  };
+  const displayKey = (q: DraftQuestionInput | undefined) => !q || q.correct_option_missing
+    ? 'Chưa xác định đáp án' : importAnswerText(q.accepted_answers?.length ? q.accepted_answers : q.correct_option, 'Chưa xác định đáp án');
   const [toeicWarnings, setToeicWarnings] = useState<string[]>([]);
   const [toeicMergeMode, setToeicMergeMode] = useState<'append' | 'replace'>('append');
 
@@ -300,10 +321,14 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
   }, [rawText, domain]);
 
   const resetAndClose = () => {
+    if (importLock.current || fileReadLock.current) return;
+    setImportJob(null);
+    setNeedsImportCheck(false);
+    mediaCache.current = new WeakMap();
+    draftMediaKey.current = null;
     setStep('input');
     setParseError('');
     setSaving(false);
-    setUploadProgressMsg(null);
     setAutoExtractActivities(false);
     setDetectedAnswerKeyMd(null);
     setDetectedAnswerKeySource(null);
@@ -343,100 +368,103 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
   };
 
   const handleFilesSelected = async (fileList: FileList | File[]) => {
-    const files = Array.from(fileList);
-    if (files.length === 0) return;
-    setParseError('');
+    if (importLock.current || fileReadLock.current) return;
+    fileReadLock.current = true;
+    try {
+      const files = Array.from(fileList);
+      if (files.length === 0) return;
+      setParseError('');
+      setZipStageMsg('Đang đọc tệp nguồn…');
 
-    if (
-      domain === 'reading' &&
-      (files.length > 1 || files.some((f) => /\.zip$/i.test(f.name)))
-    ) {
-      setZipStageMsg('Đang kiểm tra gói tệp tải lên...');
-      try {
-        const loaded = await loadMinerUFiles(files, (stage) => setZipStageMsg(stage));
-        setRawText(loaded.markdownText);
-        setMinerUImages(loaded.images);
-        setDetectedAnswerKeyMd(loaded.answerKeyMarkdown ?? null);
-        setDetectedAnswerKeySource(loaded.answerKeyFileName ?? null);
-        setAnswerKeyAppliedSummary(null);
-        setZipMarkdownFiles(loaded.allMarkdownFiles ?? []);
-        setSelectedPrimaryMdPath(loaded.selectedPrimaryMdPath ?? '');
-        setSelectedAnswerKeyMdPath(loaded.selectedAnswerKeyMdPath ?? '');
-        setZipDiagnostics(loaded.diagnostics ?? null);
-        setPreferMinerUChapterMode(true);
-        if (!bookTitleInput.trim() && loaded.bookNameHint) {
-          setBookTitleInput(loaded.bookNameHint);
-        }
-        onNotify?.(
-          [
-            loaded.images.length > 0
-              ? `Đã nạp ${loaded.images.length} ảnh minh họa`
-              : 'Đã nạp Markdown',
-            loaded.answerKeyMarkdown ? 'phát hiện sẵn khối Answer Key' : '',
-          ]
-            .filter(Boolean)
-            .join(' & ') + '!',
-          'success'
-        );
-      } catch (err) {
-        setZipMarkdownFiles([]);
-        setZipDiagnostics(null);
-        setParseError(
-          err instanceof Error ? err.message : 'Không thể giải nén/đọc gói MinerU.'
-        );
-      } finally {
-        setZipStageMsg(null);
-      }
-      return;
-    }
-
-    const file = files[0];
-    if (domain === 'reading') {
-      try {
-        setZipStageMsg('Đang đọc file Markdown...');
-        const loaded = await loadMinerUFiles([file], (stage) => setZipStageMsg(stage));
-        setRawText(loaded.markdownText);
-        setMinerUImages(loaded.images);
-        setDetectedAnswerKeyMd(loaded.answerKeyMarkdown ?? null);
-        setDetectedAnswerKeySource(loaded.answerKeyFileName ?? null);
-        setAnswerKeyAppliedSummary(null);
-        setZipMarkdownFiles([]);
-        setZipDiagnostics(null);
-        if (!bookTitleInput.trim() && loaded.bookNameHint) {
-          setBookTitleInput(loaded.bookNameHint);
-        }
-        if (
-          /\.(md|markdown)$/i.test(file.name) ||
-          /!\[[^\]]*\]\([^)]+\)/.test(loaded.markdownText)
-        ) {
+      if (
+        domain === 'reading' &&
+        (files.length > 1 || files.some((f) => /\.zip$/i.test(f.name)))
+      ) {
+        setZipStageMsg('Đang kiểm tra gói tệp tải lên...');
+        try {
+          const loaded = await loadMinerUFiles(files, (stage) => setZipStageMsg(stage));
+          setRawText(loaded.markdownText);
+          setMinerUImages(loaded.images);
+          setDetectedAnswerKeyMd(loaded.answerKeyMarkdown ?? null);
+          setDetectedAnswerKeySource(loaded.answerKeyFileName ?? null);
+          setAnswerKeyAppliedSummary(null);
+          setZipMarkdownFiles(loaded.allMarkdownFiles ?? []);
+          setSelectedPrimaryMdPath(loaded.selectedPrimaryMdPath ?? '');
+          setSelectedAnswerKeyMdPath(loaded.selectedAnswerKeyMdPath ?? '');
+          setZipDiagnostics(loaded.diagnostics ?? null);
           setPreferMinerUChapterMode(true);
+          if (loaded.bookNameHint) {
+            const hint = loaded.bookNameHint;
+            setBookTitleInput(current => current.trim() ? current : hint);
+          }
+          onNotify?.(
+            [
+              loaded.images.length > 0
+                ? `Đã nạp ${loaded.images.length} ảnh minh họa`
+                : 'Đã nạp Markdown',
+              loaded.answerKeyMarkdown ? 'phát hiện sẵn khối Answer Key' : '',
+            ]
+              .filter(Boolean)
+              .join(' & ') + '!',
+            'success'
+          );
+        } catch (err) {
+          setZipMarkdownFiles([]);
+          setZipDiagnostics(null);
+          setParseError(
+            err instanceof Error ? err.message : 'Không thể giải nén/đọc gói MinerU.'
+          );
         }
         return;
-      } catch {
-        // Fallback to plain text read below
-      } finally {
-        setZipStageMsg(null);
       }
-    }
 
-    const text = await file.text();
-    setRawText(text);
-    setMinerUImages([]);
-    setDetectedAnswerKeyMd(null);
-    setDetectedAnswerKeySource(null);
-    setZipMarkdownFiles([]);
-    setZipDiagnostics(null);
-    if (domain === 'reading') {
-      if (!bookTitleInput.trim()) {
-        const baseName = file.name
-          .replace(/\.(md|markdown|txt|json)$/i, '')
-          .replace(/[_-]+/g, ' ')
-          .trim();
-        if (baseName) setBookTitleInput(baseName);
+      const file = files[0];
+      if (domain === 'reading') {
+        try {
+          setZipStageMsg('Đang đọc file Markdown...');
+          const loaded = await loadMinerUFiles([file], (stage) => setZipStageMsg(stage));
+          setRawText(loaded.markdownText);
+          setMinerUImages(loaded.images);
+          setDetectedAnswerKeyMd(loaded.answerKeyMarkdown ?? null);
+          setDetectedAnswerKeySource(loaded.answerKeyFileName ?? null);
+          setAnswerKeyAppliedSummary(null);
+          setZipMarkdownFiles([]);
+          setZipDiagnostics(null);
+          if (loaded.bookNameHint) {
+            const hint = loaded.bookNameHint;
+            setBookTitleInput(current => current.trim() ? current : hint);
+          }
+          if (
+            /\.(md|markdown)$/i.test(file.name) ||
+            /!\[[^\]]*\]\([^)]+\)/.test(loaded.markdownText)
+          ) {
+            setPreferMinerUChapterMode(true);
+          }
+          return;
+        } catch {
+          // Fallback to plain text read below
+        }
       }
-      if (/\.(md|markdown)$/i.test(file.name) || /!\[[^\]]*\]\([^)]+\)/.test(text)) {
-        setPreferMinerUChapterMode(true);
+
+      const text = await file.text();
+      setRawText(text);
+      setMinerUImages([]);
+      setDetectedAnswerKeyMd(null);
+      setDetectedAnswerKeySource(null);
+      setZipMarkdownFiles([]);
+      setZipDiagnostics(null);
+      if (domain === 'reading') {
+        const baseName = file.name.replace(/\.(md|markdown|txt|json)$/i, '').replace(/[_-]+/g, ' ').trim();
+        if (baseName) setBookTitleInput(current => current.trim() ? current : baseName);
+        if (/\.(md|markdown)$/i.test(file.name) || /!\[[^\]]*\]\([^)]+\)/.test(text)) {
+          setPreferMinerUChapterMode(true);
+        }
       }
+    } catch (error) {
+      setParseError(error instanceof Error ? error.message : 'Không thể đọc tệp nguồn.');
+    } finally {
+      fileReadLock.current = false;
+      setZipStageMsg(null);
     }
   };
 
@@ -589,6 +617,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
   };
 
   const handleAnalyze = () => {
+    if (importLock.current || fileReadLock.current) return;
     setParseError('');
     setSelectedSectionIds(new Set());
     setPreviewGroupFilter('all');
@@ -644,7 +673,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
         setParseError(res.errors.join(' '));
         return;
       }
-      setToeicQuestions(res.questions);
+      beginToeicPreview(res.questions);
       setToeicWarnings([...res.warnings, ...res.errors]);
       setStep('preview');
       return;
@@ -656,7 +685,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
         setParseError(res.errors.join(' '));
         return;
       }
-      setToeicQuestions(res.questions);
+      beginToeicPreview(res.questions);
       setToeicWarnings([...res.warnings, ...res.errors]);
       setStep('preview');
       return;
@@ -667,12 +696,13 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
       setParseError(res.errors.join(' '));
       return;
     }
-    setToeicQuestions(res.questions);
+    beginToeicPreview(res.questions);
     setToeicWarnings([...res.warnings, ...res.errors]);
     setStep('preview');
   };
 
   const handleCommitReading = async () => {
+    if (needsImportCheck || importLock.current || fileReadLock.current) return;
     if (!readingDraft || readingDraft.sections.length === 0) return;
     const activeDraftSections = readingDraft.sections.filter(
       (s) => !s.excludedFromImport
@@ -712,44 +742,58 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
       return;
     }
 
+    importLock.current = true;
     setSaving(true);
     setParseError('');
+    focusImportField(jobId);
+    const keptImages = minerUImages.filter(im => !im.excluded);
+    const droppedImages = minerUImages.filter(im => im.excluded);
+    const media: ImportMediaItem[] = keptImages.map(asset => ({ id: asset.id, name: asset.fileName, state: 'queued' }));
+    let stage: ImportJobState['stage'] = 'media';
+    let currentImage = -1;
+    const setMedia = (index: number, state: ImportMediaItem['state']) => {
+      media[index] = { ...media[index], state };
+      setImportJob({ stage, message: 'Đang chuẩn bị ảnh minh họa', media: [...media] });
+    };
+
     try {
-      // Nén & tải lên Storage các ảnh minh họa MinerU đã chọn giữ lại (1200px cho Bìa/Nhân vật, 900px cho tranh thường)
       const urlByRef: Record<string, string> = {};
       const urlByAssetId = new Map<string, string>();
       const excludedRefs = new Set<string>();
-      const keptImages = minerUImages.filter((im) => !im.excluded);
-      const droppedImages = minerUImages.filter((im) => im.excluded);
-
       for (const drop of droppedImages) {
         excludedRefs.add(drop.normalizedPath);
         excludedRefs.add(drop.fileName.toLowerCase());
       }
 
       if (keptImages.length > 0) {
-        const bookStorageKey = targetBookId || `draft_${Date.now()}`;
-        for (let idx = 0; idx < keptImages.length; idx += 1) {
-          const asset = keptImages[idx];
-          setUploadProgressMsg(
-            `Đang nén WebP (${asset.isHighResTarget ? '1200px nét cao' : '900px'}) & tải ảnh ${idx + 1}/${keptImages.length}...`
-          );
-          const compressed = await compressReadingIllustrationToWebp(asset.blob, {
-            maxWidth: asset.isHighResTarget ? 1200 : 900,
-            quality: 0.82,
-          });
-          const uploadedUrl = await dataService.uploadReadingMediaImage(
-            bookStorageKey,
-            asset.fileName,
-            compressed.blob,
-            compressed.dataUrl
-          );
+        if (!targetBookId) draftMediaKey.current ??= 'draft_' + Date.now();
+        const bookStorageKey = targetBookId || draftMediaKey.current!;
+        setImportJob({ stage, message: 'Đang chuẩn bị ảnh minh họa', media: [...media] });
+        for (const [idx, asset] of keptImages.entries()) {
+          currentImage = idx;
+          let assetCache = mediaCache.current.get(asset.blob);
+          let uploadedUrl = assetCache?.get(bookStorageKey);
+          if (!uploadedUrl) {
+            setMedia(idx, 'compressing');
+            const compressed = await compressReadingIllustrationToWebp(asset.blob, {
+              maxWidth: asset.isHighResTarget ? 1200 : 900,
+              quality: 0.82,
+            });
+            setMedia(idx, 'transferring');
+            uploadedUrl = await dataService.uploadReadingMediaImage(
+              bookStorageKey, asset.fileName, compressed.blob, compressed.dataUrl
+            );
+            assetCache ??= new Map();
+            assetCache.set(bookStorageKey, uploadedUrl);
+            mediaCache.current.set(asset.blob, assetCache);
+          }
+          setMedia(idx, uploadedUrl.startsWith('data:') ? 'inline' : 'stored');
           urlByRef[asset.normalizedPath] = uploadedUrl;
           urlByRef[asset.fileName.toLowerCase()] = uploadedUrl;
           urlByAssetId.set(asset.id, uploadedUrl);
         }
       }
-      setUploadProgressMsg(null);
+      currentImage = -1;
 
       const resolvedCoverUrl =
         bookCoverUrlInput.trim() ||
@@ -781,12 +825,16 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
         }),
       };
 
+      stage = 'writing';
+      setImportJob({ stage, message: 'Đang lưu sách và bài tập…', media: [...media] });
       const result = await dataService.importReadingBookBulk(
         teacherId,
         finalDraft,
         readingTargetMode === 'append_book' ? targetBookId : null,
         readingTargetMode === 'append_book' ? { mergeMode: readingMergeMode } : undefined
       );
+      stage = 'refresh';
+      setImportJob({ stage, message: 'Đã lưu ' + result.sectionsAdded + ' mục và ' + result.activitiesAdded + ' bài tập. Đang cập nhật danh sách…', media: [...media] });
       await onImportedReading?.({
         ...result,
         mode: readingTargetMode,
@@ -801,12 +849,24 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
       setAnswerKeyAppliedSummary(null);
       setReplaceConfirmed(false);
       setStep('input');
+      setImportJob(null);
+      mediaCache.current = new WeakMap();
+      draftMediaKey.current = null;
       onClose();
     } catch (err) {
-      setParseError(err instanceof Error ? err.message : 'Không thể lưu dữ liệu hàng loạt.');
+      if (currentImage >= 0) media[currentImage] = { ...media[currentImage], state: 'failed' };
+      const failure = err instanceof Error ? err.message : 'Không thể hoàn tất thao tác.';
+      if (stage !== 'media') setNeedsImportCheck(true);
+      setImportJob({ stage: 'failed', media: [...media],
+        message: stage === 'refresh' ? 'Đã lưu sách. Chưa cập nhật được danh sách.'
+          : stage === 'writing' ? 'Chưa xác nhận được kết quả lưu sách.' : 'Chưa lưu sách: chuẩn bị ảnh hoặc dữ liệu chưa xong.',
+        detail: failure + (stage === 'refresh' ? ' · Đóng cửa sổ và làm mới danh sách; không nhập lại.'
+          : stage === 'writing' ? ' · Kiểm tra sách hiện có trước khi nhập lại để tránh trùng mục.'
+            : ' · Không tự động thử lại. Khi lưu lại, ảnh đã sẵn sàng không cần xử lý lại.'),
+      });
     } finally {
+      importLock.current = false;
       setSaving(false);
-      setUploadProgressMsg(null);
     }
   };
 
@@ -1169,7 +1229,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
             ]}
             activeIndex={step === 'input' ? 0 : step === 'preview' ? 1 : 2}
             onStepClick={(idx) => {
-              if (idx === 0) setStep('input');
+              if (idx === 0 && !importLock.current) setStep('input');
             }}
           />
           {liveDetection && step === 'input' ? (
@@ -1183,21 +1243,14 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
         </div>
 
         {parseError ? (
-          <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 text-xs flex items-start gap-2.5">
-            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" />
-            <div className="space-y-1">
-              <div className="font-bold">Không thể đọc gói tệp tải lên</div>
-              <div>{parseError}</div>
-            </div>
+          <div role="alert">
+            <ImportIssueSummary title="Không thể hoàn tất thao tác" issues={[{
+              id: 'import-error', message: parseError, targetId: step === 'input' ? sourceId : undefined,
+            }]} />
           </div>
         ) : null}
 
-        {zipStageMsg ? (
-          <div className="p-3 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-900 text-xs flex items-center gap-2 font-semibold">
-            <Loader2 className="w-4 h-4 animate-spin text-indigo-600 shrink-0" />
-            <span>{zipStageMsg}</span>
-          </div>
-        ) : null}
+        {zipStageMsg ? <ImportJobProgress job={{ stage: 'media', message: zipStageMsg }} /> : null}
 
         {/* ================================================================ */}
         {/* BƯỚC 1: INPUT STAGE                                              */}
@@ -1662,6 +1715,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
             >
               <textarea
                 rows={13}
+                id={sourceId} disabled={Boolean(zipStageMsg)} aria-label="Văn bản nguồn nhập hàng loạt"
                 value={rawText}
                 onChange={(e) => {
                   setRawText(e.target.value);
@@ -1701,6 +1755,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
         {/* ================================================================ */}
         {step === 'preview' && domain === 'reading' && readingDraft ? (
           <div className="space-y-4">
+            <fieldset disabled={saving} className="min-w-0 space-y-4">
             {/* Summary bar */}
             <div className="p-3.5 rounded-xl bg-indigo-50/70 border border-indigo-200 flex flex-wrap items-center justify-between gap-3">
               <div className="space-y-0.5">
@@ -2291,8 +2346,17 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                 displayedIds.length > 0 &&
                 displayedIds.every((id) => selectedSectionIds.has(id));
 
+              const readingIssues = readingDraft.sections.filter(sec => !sec.excludedFromImport)
+                .flatMap(sec => sec.activities.filter(activityHasWarning).map(act => ({
+                  id: act.tempId,
+                  message: sec.title + ' · ' + act.title + ': ' + (act.warnings.join(' · ') || 'Chưa cài đáp án tự chấm.'),
+                  targetId: readingActivityField(act.tempId),
+                  onJump: () => setPreviewGroupFilter('all'),
+                })));
+
               return (
                 <>
+                  <ImportIssueSummary issues={readingIssues} />
                   <div className="px-3.5 py-2 rounded-xl bg-slate-100 border border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
                     <label className="inline-flex items-center gap-2 cursor-pointer font-bold text-slate-800">
                       <input
@@ -2702,6 +2766,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                                 ))}
                               </select>
                               <select
+                                id={readingActivityField(act.tempId)} aria-label={'Chế độ chấm ' + act.title}
                                 value={act.grading_mode}
                                 onChange={(e) =>
                                   updateActivity(sec.tempId, act.tempId, (a) => ({
@@ -2725,15 +2790,13 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                               <button
                                 type="button"
                                 onClick={() =>
-                                  setOpenRawBlocks((prev) => ({
-                                    ...prev,
-                                    [act.tempId]: !prev[act.tempId],
-                                  }))
+                                  setOpenRawBlocks(prev => prev[act.tempId] ? {} : { [act.tempId]: true })
                                 }
-                                className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600 hover:text-indigo-700"
+                                aria-expanded={rawOpen}
+                                className="atelier-link inline-flex items-center gap-1 text-xs font-semibold"
                               >
-                                <FileText className="w-3 h-3" />
-                                <span>{rawOpen ? 'Ẩn text gốc' : 'Xem text gốc'}</span>
+                                <FileText className="w-3 h-3" aria-hidden="true" />
+                                <span>{rawOpen ? 'Ẩn đối chiếu' : 'Đối chiếu đáp án với nguồn'}</span>
                               </button>
                               <button
                                 type="button"
@@ -3083,9 +3146,19 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                           ) : null}
 
                           {rawOpen ? (
-                            <pre className="p-2.5 rounded-lg bg-slate-900 text-slate-200 text-[11px] overflow-x-auto whitespace-pre-wrap">
-                              {act.rawBlock}
-                            </pre>
+                            <>
+                              <ImportAnswerComparison
+                                source={answerKeyAppliedSummary && detectedAnswerKeyMd ? detectedAnswerKeyMd : rawText}
+                                sourceLabel={answerKeyAppliedSummary && detectedAnswerKeyMd ? 'Văn bản Answer Key đã chọn' : 'Toàn bộ văn bản đầu vào'}
+                                result={importAnswerText(act.answer_key)}
+                                note="Đây là văn bản đầu vào, chưa định vị chính xác dòng đáp án cho từng câu." />
+                              {act.rawBlock?.trim() ? (
+                                <details className="rounded-lg border border-[var(--atelier-rule)] px-2.5 text-xs">
+                                  <summary className="min-h-11 cursor-pointer py-3 font-semibold">Đoạn đã trích khi phân tích</summary>
+                                  <pre tabIndex={0} className="max-h-36 overflow-auto whitespace-pre-wrap pb-2 [overflow-wrap:anywhere]">{act.rawBlock}</pre>
+                                </details>
+                              ) : null}
+                            </>
                           ) : null}
                         </div>
                       );
@@ -3100,6 +3173,9 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
               );
             })()}
 
+            </fieldset>
+            {importJob ? <ImportJobProgress id={jobId} job={importJob} /> : null}
+
             {/* Commit footer */}
             <div className="flex items-center justify-between gap-2 pt-3 border-t border-slate-200">
               <span className="text-xs text-slate-500">
@@ -3109,20 +3185,21 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                 <button
                   type="button"
                   onClick={resetAndClose}
-                  className="px-4 py-2 text-xs font-semibold text-slate-600 bg-slate-100 rounded-lg hover:bg-slate-200"
+                  disabled={saving}
+                  className="px-4 py-2 text-xs font-semibold text-slate-600 bg-slate-100 rounded-lg hover:bg-slate-200 disabled:opacity-60"
                 >
                   Hủy
                 </button>
                 <button
                   type="button"
-                  disabled={saving || readingTotals.sections === 0}
+                  disabled={saving || needsImportCheck || readingTotals.sections === 0}
                   onClick={() => void handleCommitReading()}
                   className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-bold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 disabled:opacity-50"
                 >
                   <CheckCircle2 className="w-4 h-4" />
                   <span>
                     {saving
-                      ? uploadProgressMsg || 'Đang lưu...'
+                      ? 'Đang xử lý…'
                       : `Lưu toàn bộ vào hệ thống (${readingTotals.sections} mục / ${readingTotals.activities} bài tập)`}
                   </span>
                 </button>
@@ -3170,20 +3247,19 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
               </button>
             </div>
 
-            {toeicWarnings.length > 0 ? (
-              <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-xs space-y-0.5 max-h-24 overflow-y-auto">
-                {toeicWarnings.map((w, i) => (
-                  <div key={i}>• {w}</div>
-                ))}
-              </div>
-            ) : null}
+            <ImportIssueSummary issues={toeicQuestions.flatMap((q, idx) => q.correct_option_missing ? [{
+              id: String(idx), message: (q.source_label || 'Câu ' + (idx + 1)) + ': Chưa có đáp án đúng.',
+              targetId: toeicKeyField(idx),
+            }] : [])} />
+            <ImportIssueSummary title="Lưu ý khi phân tích nguồn"
+              issues={toeicWarnings.filter(w => !w.includes('Chưa có đáp án đúng')).map((message, idx) => ({ id: String(idx), message }))} />
 
             <div className="max-h-[50vh] overflow-y-auto pr-1 space-y-2.5 clean-scroll">
-              {toeicQuestions.map((q, idx) => (
-                <div
-                  key={`${q.source_label}-${idx}`}
-                  className="p-3 rounded-xl border border-slate-200 bg-white space-y-2 text-xs"
-                >
+              {toeicQuestions.map((q, idx) => {
+                const changed = displayKey(q) !== displayKey(parsedToeic[idx]);
+                return (
+                <div key={idx} data-testid={'bulk-question-' + idx}
+                  className="p-3 rounded-xl border border-slate-200 bg-white space-y-2 text-xs">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
                       <select
@@ -3249,6 +3325,8 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                       q.question_format === 'matching' ? (
                         <input
                           type="text"
+                          id={toeicKeyField(idx)} aria-label={'Đáp án ' + (q.source_label || 'câu ' + (idx + 1))}
+                          aria-invalid={Boolean(q.correct_option_missing) || undefined}
                           value={
                             q.accepted_answers && q.accepted_answers.length > 0
                               ? q.accepted_answers.join(' / ')
@@ -3277,6 +3355,9 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                       ) : (
                         getChoicesForPart(q.part).map((opt: AnswerOption) => (
                           <button
+                            id={opt === 'A' ? toeicKeyField(idx) : undefined}
+                            aria-label={'Đáp án ' + opt + ' · ' + (q.source_label || 'câu ' + (idx + 1))}
+                            aria-pressed={!q.correct_option_missing && q.correct_option === opt}
                             key={opt}
                             type="button"
                             onClick={() =>
@@ -3304,9 +3385,11 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                       )}
                       <button
                         type="button"
-                        onClick={() =>
-                          setToeicQuestions((prev) => prev.filter((_, i) => i !== idx))
-                        }
+                        onClick={() => {
+                          setToeicQuestions(prev => prev.filter((_, i) => i !== idx));
+                          setParsedToeic(prev => prev.filter((_, i) => i !== idx));
+                          setToeicCompare(null);
+                        }}
                         className="p-1 text-rose-500 hover:text-rose-700 ml-1"
                         title="Xóa câu này"
                       >
@@ -3315,6 +3398,19 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                     </div>
                   </div>
 
+                  {q.correct_option_missing || changed || toeicCompare === idx ? (
+                    <>
+                      <button type="button" className="atelier-link px-1 text-xs font-bold" aria-expanded={toeicCompare === idx}
+                        onClick={() => setToeicCompare(current => current === idx ? null : idx)}>
+                        {toeicCompare === idx ? 'Ẩn đối chiếu đáp án' : 'Đối chiếu đáp án với nguồn'}
+                      </button>
+                      {toeicCompare === idx ? (
+                        <ImportAnswerComparison source={rawText} sourceLabel="Toàn bộ văn bản gốc"
+                          result={displayKey(q)} resultLabel="Đáp án trong bản xem trước"
+                          note={'Kết quả phân tích ban đầu: ' + displayKey(parsedToeic[idx]) + '. Chưa định vị riêng dòng nguồn cho câu này.'} />
+                      ) : null}
+                    </>
+                  ) : null}
                   <p className="font-medium text-slate-900 whitespace-pre-line">{q.question_text}</p>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-1 text-[11px] text-slate-700">
                     {Object.entries(q.options ?? {})
@@ -3341,7 +3437,8 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
                     </div>
                   ) : null}
                 </div>
-              ))}
+                );
+              })}
             </div>
 
             <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200">
@@ -3360,7 +3457,7 @@ export const SmartBulkImportModal: React.FC<SmartBulkImportModalProps> = ({
               >
                 <CheckCircle2 className="w-4 h-4" />
                 <span>
-                  Nạp {toeicQuestions.length} câu vào bài tập (
+                  Nạp {toeicQuestions.length} câu trong bản xem trước (
                   {toeicMergeMode === 'append' ? 'Thêm nối tiếp' : 'Thay thế'})
                 </span>
               </button>

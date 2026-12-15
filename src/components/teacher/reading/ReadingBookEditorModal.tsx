@@ -123,6 +123,7 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
   onNotify,
 }) => {
   const isEditing = Boolean(book?.id);
+  const [applyingBulkKeys, setApplyingBulkKeys] = useState(false);
   const [activeTab, setActiveTab] = useState<ReadingBookEditorTab>(initialTab);
 
   // Tab 1: General Book Info + Cover + Book-level Audio URL
@@ -454,7 +455,7 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
   return (
     <Modal
       open={open}
-      onClose={onClose}
+      onClose={() => { if (!applyingBulkKeys) onClose(); }}
       title={
         isEditing
           ? `Sửa sách, Audio & Đáp án — ${book?.title ?? ''}`
@@ -468,6 +469,7 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
             <div className="flex flex-wrap gap-1.5">
               <button
                 type="button"
+                disabled={applyingBulkKeys}
                 onClick={() => setActiveTab('general')}
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-colors ${
                   activeTab === 'general'
@@ -481,6 +483,7 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
 
               <button
                 type="button"
+                disabled={applyingBulkKeys}
                 onClick={() => setActiveTab('sections')}
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-colors ${
                   activeTab === 'sections'
@@ -505,6 +508,7 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
 
               <button
                 type="button"
+                disabled={applyingBulkKeys}
                 onClick={() => setActiveTab('answers')}
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-colors ${
                   activeTab === 'answers'
@@ -1250,6 +1254,7 @@ export const ReadingBookEditorModal: React.FC<ReadingBookEditorModalProps> = ({
         {isEditing && activeTab === 'bulk_key' && book ? (
           <ReadingBulkAnswerKeyPanel
             active={open && activeTab === 'bulk_key'}
+            onApplyingChange={setApplyingBulkKeys}
             onClose={onClose}
             book={book}
             sections={sections}

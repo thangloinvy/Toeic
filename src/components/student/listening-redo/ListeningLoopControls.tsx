@@ -30,8 +30,11 @@ interface ListeningLoopControlsProps {
 export function ListeningLoopControls({ start, end, currentTime, duration, onStart, onEnd, onReset }: ListeningLoopControlsProps) {
   const ready = Number.isFinite(duration) && duration >= MIN_RANGE;
   const hasRange = start !== null && end !== null;
+  const invalidMarkers = start !== null && (!canMarkLoopStart(start, duration) ||
+    (end !== null && !canMarkLoopEnd(start, end, duration)));
   const message = !ready ? 'Chờ tải thời lượng audio.'
-    : hasRange ? `Đang bật lặp từ ${markerTime(start)} đến ${markerTime(end)}.`
+    : invalidMarkers ? 'Audio ngắn hơn các mốc đã lưu. Hãy đặt lại hoặc xóa A–B.'
+      : hasRange ? `Đang bật lặp từ ${markerTime(start)} đến ${markerTime(end)}.`
       : start !== null ? `A: ${markerTime(start)}. Di chuyển ít nhất nửa giây rồi đặt điểm B.`
         : 'Chọn điểm đầu A và điểm cuối B để nghe lặp một đoạn.';
   return (
