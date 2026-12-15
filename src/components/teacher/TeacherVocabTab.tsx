@@ -1105,7 +1105,7 @@ export const TeacherVocabTab: React.FC<TeacherVocabTabProps> = ({
                 type="button"
                 onClick={() => {
                   const hubLink = buildStudentHubLink();
-                  const msg = `Chào ${activeStudentObj.name}, đây là Cổng tự học TOEIC 1-1 của em (xem toàn bộ bài tập, ôn Flashcard SRS & chơi 3 game từ vựng):\n• Link Cổng Học sinh: ${hubLink}\n• Mã PIN đăng nhập của em: ${activeStudentObj.pin_code}`;
+                  const msg = `Chào ${activeStudentObj.name}, đây là Cổng tự học Fluency Coach của em (xem toàn bộ bài tập, ôn Flashcard SRS & chơi 3 game từ vựng):\n• Link Cổng Học sinh: ${hubLink}\n• Mã PIN đăng nhập của em: ${activeStudentObj.pin_code}`;
                   navigator.clipboard
                     ?.writeText(msg)
                     .then(() =>

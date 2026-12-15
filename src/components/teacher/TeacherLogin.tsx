@@ -65,10 +65,10 @@ export const TeacherLogin: React.FC<TeacherLoginProps> = ({
         <div className="atelier-entry-brand">
           <div className="flex items-center gap-2.5">
             <div className="atelier-monogram">
-              T1
+              FC
             </div>
             <div>
-              <div className="text-base font-bold text-[var(--atelier-ink)]">TOEIC Coach</div>
+              <div className="text-base font-bold text-[var(--atelier-ink)]">Fluency Coach</div>
               <div className="atelier-kicker">Không gian học và dạy</div>
             </div>
           </div>
@@ -223,7 +223,7 @@ export const TeacherLogin: React.FC<TeacherLoginProps> = ({
 
         <aside className="atelier-masthead flex flex-col justify-center gap-4 sm:p-6 lg:p-8" aria-label="Cổng Học sinh">
           <div>
-            <p className="atelier-kicker">TOEIC Signal</p>
+            <p className="atelier-kicker">Fluency Coach</p>
             <h2 className="atelier-display mt-2">Học có lộ trình.</h2>
             <p className="mt-3 max-w-sm text-sm leading-relaxed">Mở bài được giao, ôn từ đến hạn và xem phản hồi của giáo viên trong một nơi.</p>
           </div>
@@ -243,7 +243,7 @@ export const TeacherLogin: React.FC<TeacherLoginProps> = ({
         </aside>
       </div>
 
-      <p className="mt-5 text-center text-xs text-[var(--atelier-muted)]">TOEIC Coach · Không gian luyện thi 1-1</p>
+      <p className="mt-5 text-center text-xs text-[var(--atelier-muted)]">Fluency Coach · Không gian dạy &amp; học tiếng Anh đa mục tiêu</p>
     </div>
   );
 };

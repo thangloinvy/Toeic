@@ -122,8 +122,8 @@ export function TeacherGradingDesk({
       <header className="flex min-w-0 flex-wrap items-center justify-between gap-2 bg-[var(--atelier-ink)] px-3 py-2.5 text-white sm:px-6">
         <div className="flex min-w-0 items-center gap-3">
           <span className="hidden shrink-0 items-center gap-2 border-r border-white/35 pr-4 lg:inline-flex" aria-hidden="true">
-            <span className="atelier-monogram !bg-[var(--atelier-citrus)] !text-[var(--atelier-ink)]">EC</span>
-            <span className="text-xs font-bold">English Coach Studio</span>
+            <span className="atelier-monogram !bg-[var(--atelier-citrus)] !text-[var(--atelier-ink)]">FC</span>
+            <span className="text-xs font-bold">Fluency Coach</span>
           </span>
           <h2 id={title} ref={heading} tabIndex={-1} className="text-base font-semibold sm:text-xl">Bàn chấm bài</h2>
           <span className="hidden min-w-0 truncate text-xs text-[var(--atelier-on-dark-muted)] md:inline" title={scopeLabel}>{scopeLabel}</span>

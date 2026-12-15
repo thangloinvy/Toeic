@@ -29,7 +29,7 @@ import {
 } from '../../ui/lucian';
 
 const BRAND_NAME_KEY = 'teacher_studio_brand_name_v1';
-const DEFAULT_BRAND_NAME = 'English Coach Studio';
+const DEFAULT_BRAND_NAME = 'Fluency Coach';
 
 export interface SidebarNavItem {
   id: TeacherTab;
@@ -257,7 +257,7 @@ export const TeacherSidebar: React.FC<TeacherSidebarProps> = ({
           <div
             className="atelier-sidebar-mark w-7 h-7 rounded-lg flex items-center justify-center shrink-0"
           >
-            <span className="text-[11px] font-bold tracking-tight">EC</span>
+            <span className="text-[11px] font-bold tracking-tight">FC</span>
           </div>
           {editingBrand ? (
             <input
@@ -293,7 +293,7 @@ export const TeacherSidebar: React.FC<TeacherSidebarProps> = ({
             >
               <div className="min-w-0 flex-1">
                 <span className="block truncate text-[13.5px] font-bold tracking-tight">{brandName}</span>
-                <span aria-hidden="true" className="atelier-sidebar-secondary block">TOEIC Signal</span>
+                <span aria-hidden="true" className="atelier-sidebar-secondary block">Fluency Coach</span>
               </div>
               <button
                 type="button"
@@ -316,7 +316,7 @@ export const TeacherSidebar: React.FC<TeacherSidebarProps> = ({
           title={`${brandName} — Mở rộng Sidebar (⌘B)`}
           className="atelier-sidebar-mark w-8 h-8 rounded-lg flex items-center justify-center hover:opacity-90 transition-opacity"
         >
-          <span className="text-[11px] font-bold tracking-tight">EC</span>
+          <span className="text-[11px] font-bold tracking-tight">FC</span>
         </button>
       )}
 

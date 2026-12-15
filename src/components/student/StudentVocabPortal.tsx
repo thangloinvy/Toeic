@@ -532,7 +532,7 @@ export const StudentVocabPortal: React.FC<StudentVocabPortalProps> = ({
               </div>
               <div>
                 <div className="text-sm font-bold text-slate-900">Học Từ Vựng (SRS)</div>
-                <div className="text-xs text-slate-500">TOEIC 1-1 Coach</div>
+                <div className="text-xs text-slate-500">Fluency Coach</div>
               </div>
             </div>
             <button

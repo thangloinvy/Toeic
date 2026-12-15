@@ -599,7 +599,7 @@ export function buildZaloReportText(params: {
       ? '[BÁO CÁO HỌC TẬP IELTS 1-1]'
       : assignment.track === 'thptqg'
       ? '[BÁO CÁO ĐỀ THI THPT QUỐC GIA]'
-      : '[BÁO CÁO HỌC TẬP TOEIC 1-1]';
+      : '[BÁO CÁO HỌC TẬP TOEIC]';
 
   const isListeningOnly = diagnostics.examSkillScope === 'listening_only';
   const topTrap = diagnostics.listeningTrapBreakdown[0];
@@ -662,7 +662,7 @@ export function buildStudentOverallZaloReport(params: {
       : '  (Đang cập nhật dữ liệu phân tích lỗi)';
 
   return [
-    `[TỔNG KẾT TIẾN ĐỘ TOEIC 1-1]`,
+    `[TỔNG KẾT TIẾN ĐỘ · FLUENCY COACH]`,
     `• Học sinh: ${student.name}`,
     `• Điểm hiện tại: ${currentTotal} (L ${student.current_listening} / R ${student.current_reading})`,
     `• Tiến bộ: ${delta >= 0 ? `+${delta}` : delta} điểm so với đầu vào ${initialTotal} • Mục tiêu: ${student.target_score}`,

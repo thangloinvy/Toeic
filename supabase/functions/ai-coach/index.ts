@@ -434,8 +434,8 @@ async function callConfiguredLlm(params: {
     Authorization: `Bearer ${params.apiKey}`,
   };
   if (params.provider === 'openrouter') {
-    headers['HTTP-Referer'] = 'https://toeic-1on1-coach.vercel.app';
-    headers['X-Title'] = 'TOEIC 1-1 CBT Coach';
+    headers['HTTP-Referer'] = 'https://fluencycoach.vercel.app';
+    headers['X-Title'] = 'Fluency Coach';
   }
 
   const res = await fetch(endpoint, {

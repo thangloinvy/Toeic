@@ -44,7 +44,7 @@ export function StudentSignIn({ onGoToTeacherPortal, handleLoginSubmit, pinInput
                   Cổng Tự Học Học Sinh
                 </div>
                 <div className="atelier-kicker">
-                  TOEIC Coach
+                  Fluency Coach
                 </div>
               </div>
             </div>
@@ -181,7 +181,7 @@ export function StudentSignIn({ onGoToTeacherPortal, handleLoginSubmit, pinInput
           </form>
           <aside className="atelier-masthead hidden md:flex flex-col justify-center gap-4 sm:p-6 lg:p-8">
             <div>
-              <span className="atelier-entry-index">TOEIC Signal</span>
+              <span className="atelier-entry-index">Fluency Coach</span>
               <h2 className="atelier-display mt-2">Từng bài, từng bước.</h2>
               <p className="mt-3 max-w-xs text-sm leading-relaxed">Khi vào lớp, mục Hôm nay sẽ chỉ cho em việc nên làm trước.</p>
             </div>
@@ -190,7 +190,7 @@ export function StudentSignIn({ onGoToTeacherPortal, handleLoginSubmit, pinInput
         </div>
 
         <div className="text-center text-xs text-[var(--atelier-muted)] pt-5">
-          TOEIC 1-1 CBT Coach • Không gian tự học cá nhân hóa
+          Fluency Coach • Không gian tự học tiếng Anh cá nhân hóa
         </div>
       </div>
     );

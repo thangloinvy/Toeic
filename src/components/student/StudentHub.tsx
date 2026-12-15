@@ -2177,7 +2177,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
             </div>
             <div className="hidden lg:block leading-tight">
               <div className="text-sm font-extrabold tracking-tight text-[var(--ux-ink)]">
-                Coach Studio
+                Fluency Coach
               </div>
               <div className="text-[11px] font-medium text-[var(--ux-ink-2)]">
                 Không gian Tự học

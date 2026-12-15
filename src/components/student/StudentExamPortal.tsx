@@ -1458,11 +1458,11 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
               <div className="atelier-monogram">
-                T1
+                FC
               </div>
               <div>
                 <div className="text-base font-bold text-slate-900">Cổng Làm Bài Học Sinh</div>
-                <div className="text-sm text-slate-600">TOEIC / IELTS Coach CBT</div>
+                <div className="text-sm text-slate-600">Fluency Coach · Phòng làm bài trực tuyến</div>
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -2128,7 +2128,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                 moduleType="exam"
                 containerId={examPayload?.assignment.id ?? publicInfo?.id}
                 containerTitle={
-                  examPayload?.assignment.title ?? publicInfo?.title ?? `Bài tập TOEIC`
+                  examPayload?.assignment.title ?? publicInfo?.title ?? 'Bài tập trực tuyến'
                 }
                 itemId={item.question_id}
                 itemLabel={`Câu ${extractQuestionNumber(item, item.order_index || idx + 1)} (Part ${item.part})`}
@@ -2444,7 +2444,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                         reviewFontPx={reviewFontPx}
                         assignmentId={examPayload?.assignment.id ?? publicInfo?.id}
                         assignmentTitle={
-                          examPayload?.assignment.title ?? publicInfo?.title ?? 'Bài tập TOEIC'
+                          examPayload?.assignment.title ?? publicInfo?.title ?? 'Bài tập trực tuyến'
                         }
                         studentId={examPayload?.student.id ?? null}
                         studentName={examPayload?.student.name}
@@ -2498,7 +2498,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
           pin={pin || getSavedStudentSessionSync()?.pin || ''}
           studentId={examPayload?.student.id}
           defaultSourceLabel={
-            examPayload?.assignment.title || activeCode || 'Bài tập TOEIC'
+            examPayload?.assignment.title || activeCode || 'Bài tập trực tuyến'
           }
           onClose={() => setStudentProposeDraft(null)}
           onSaved={(res) => {
@@ -2905,7 +2905,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
               moduleType="exam"
               containerId={examPayload?.assignment.id ?? publicInfo?.id}
               containerTitle={
-                examPayload?.assignment.title ?? publicInfo?.title ?? 'Bài tập TOEIC'
+                examPayload?.assignment.title ?? publicInfo?.title ?? 'Bài tập trực tuyến'
               }
               itemId={q.id}
               itemLabel={`Câu ${displayNum} (Part ${q.part})`}
@@ -3639,7 +3639,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
         pin={pin || getSavedStudentSessionSync()?.pin || ''}
         studentId={examPayload?.student.id}
         defaultSourceLabel={
-          examPayload?.assignment.title || activeCode || 'Bài tập TOEIC'
+          examPayload?.assignment.title || activeCode || 'Bài tập trực tuyến'
         }
         onClose={() => setStudentProposeDraft(null)}
         onSaved={(res) => {

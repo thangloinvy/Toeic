@@ -111,7 +111,7 @@ export function App() {
         const user = session.user;
         setTeacher({
           id: user.id,
-          email: user.email ?? 'teacher@toeic-coach.local',
+          email: user.email ?? 'teacher@fluencycoach.local',
           name:
             (user.user_metadata?.full_name as string | undefined) ||
             user.email ||
@@ -197,7 +197,7 @@ export function App() {
             />
           </StudentErrorBoundary>
         ) : checkingAuth ? (
-          <PortalShellSkeleton label="Đang khởi tạo hệ thống TOEIC 1-1 Coach..." />
+          <PortalShellSkeleton label="Đang khởi tạo Fluency Coach..." />
         ) : teacher ? (
           <TeacherShell
             key={teacher.id}

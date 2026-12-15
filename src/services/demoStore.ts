@@ -1184,7 +1184,7 @@ export function exportDemoSnapshotJson(): string {
 export function importDemoSnapshotJson(raw: string): WorkspaceSnapshot {
   const parsed = JSON.parse(raw) as Partial<WorkspaceSnapshot>;
   if (!parsed || !Array.isArray(parsed.students) || !Array.isArray(parsed.assignments)) {
-    throw new Error('File JSON không đúng cấu trúc dữ liệu của TOEIC 1-1 Coach.');
+    throw new Error('File JSON không đúng cấu trúc dữ liệu của Fluency Coach.');
   }
   const normalized: WorkspaceSnapshot = {
     students: parsed.students,

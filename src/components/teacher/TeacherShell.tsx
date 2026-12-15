@@ -859,7 +859,7 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `toeic-cbt-backup-${getTodayDateString()}.json`;
+    a.download = `fluency-coach-backup-${getTodayDateString()}.json`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);

@@ -289,7 +289,7 @@ export function renderWeeklyShareCardToCanvas(
   const footerY = totalHeight - 46;
   ctx.font = `700 22px ${FONT_FAMILY}`;
   ctx.fillStyle = '#64748B';
-  ctx.fillText('TOEIC 1-1 Coach Studio · Đồng hành từng bước tiến bộ', paddingX, footerY);
+  ctx.fillText('Fluency Coach · Đồng hành từng bước tiến bộ', paddingX, footerY);
 
   const dateText = `Xuất ngày ${new Date(card.generatedAtIso).toLocaleDateString('vi-VN')}`;
   const dateWidth = ctx.measureText(dateText).width;

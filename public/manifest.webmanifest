@@ -1,7 +1,7 @@
 {
-  "name": "TOEIC 1-1 Coach",
-  "short_name": "TOEIC Coach",
-  "description": "Nền tảng luyện thi TOEIC & Tiếng Anh 1-1 cá nhân hóa cho Giáo viên và Học viên",
+  "name": "Fluency Coach",
+  "short_name": "Fluency Coach",
+  "description": "Nền tảng dạy và học tiếng Anh đa kỹ năng, cá nhân hóa cho Giáo viên và Học viên",
   "lang": "vi",
   "start_url": "/",
   "scope": "/",

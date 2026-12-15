@@ -25,7 +25,7 @@ export function LucianRadialMobileMenu<T extends string = string>({
   activeId,
   onSelect,
   originCoords,
-  brandTitle = 'English Coach Studio',
+  brandTitle = 'Fluency Coach',
   footerSlot,
 }: LucianRadialMobileMenuProps<T>) {
   const [visible, setVisible] = useState(open);

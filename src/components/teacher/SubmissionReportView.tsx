@@ -679,7 +679,7 @@ export const SubmissionReportView: React.FC<SubmissionReportViewProps> = ({
 
       {/* Print-Only Formal Header */}
       <div className="hidden print-only border-b border-slate-300 pb-3 mb-4">
-        <h1 className="text-lg font-bold">BÁO CÁO CHẨN ĐOÁN BÀI LÀM TOEIC 1-1</h1>
+        <h1 className="text-lg font-bold">BÁO CÁO CHẨN ĐOÁN BÀI LÀM · FLUENCY COACH</h1>
         <p className="text-xs text-slate-600 mt-1">
           Học sinh: {student.name} (Mục tiêu {student.target_score}) • Bài: {assignment.title} •
           Ngày nộp: {formatDateVi(submission.submitted_at)}
