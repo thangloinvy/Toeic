@@ -26,6 +26,28 @@ export function isSafariOrWebKit(userAgent?: string, maxTouchPoints?: number): b
 }
 
 /**
+ * Builds a same-origin Vercel streaming proxy URL (/api/video-stream) when
+ * running on HTTPS deployments, bypassing cross-origin redirects and 2 MB chunk
+ * stalls while leaving local HTTP dev/test origins untouched.
+ */
+export function buildSameOriginVideoProxyUrl(
+  directVideoUrl: string,
+  originOverride?: string | null
+): string | null {
+  const canonical = normalizeVideoWorksheetReleaseMp4(String(directVideoUrl ?? '').trim());
+  if (!canonical) return null;
+  const rawOrigin =
+    originOverride !== undefined
+      ? originOverride
+      : typeof window !== 'undefined'
+        ? window.location.origin
+        : '';
+  const origin = String(rawOrigin ?? '').trim().replace(/\/+$/, '');
+  if (!origin || !/^https:\/\//i.test(origin)) return null;
+  return `${origin}/api/video-stream?url=${encodeURIComponent(canonical)}`;
+}
+
+/**
  * Builds the resolve-media-url streaming proxy URL for approved GitHub Release MP4s
  * so Safari/WebKit receives explicit Content-Type: video/mp4 and inline headers.
  */
@@ -47,24 +69,31 @@ export function buildEdgeVideoProxyUrl(
 }
 
 /**
- * Orders playback source candidates for native <video> elements.
- * Safari tries the header-normalized Edge proxy first and falls back to the direct URL;
- * Chromium/Firefox keep the direct URL directly to avoid proxy latency.
+ * Orders playback source candidates for native <video> elements:
+ * 1) Same-origin /api/video-stream on HTTPS production (fast, cached redirect, 2 MB chunks, video/mp4)
+ * 2) Supabase Edge proxy ?mode=video on Safari/WebKit if same-origin fails
+ * 3) Direct canonical GitHub Release URL as final fallback (and sole URL on HTTP localhost/tests).
  */
 export function resolveNativeVideoCandidates(
   directVideoUrl: string,
-  options?: { isSafari?: boolean; supabaseUrl?: string | null }
+  options?: { isSafari?: boolean; supabaseUrl?: string | null; origin?: string | null }
 ): string[] {
   const trimmed = String(directVideoUrl ?? '').trim();
   const canonical = normalizeVideoWorksheetReleaseMp4(trimmed);
   if (!canonical) return trimmed ? [trimmed] : [];
 
+  const candidates: string[] = [];
+  const pushUnique = (url: string | null) => {
+    if (url && !candidates.includes(url)) candidates.push(url);
+  };
+
+  pushUnique(buildSameOriginVideoProxyUrl(canonical, options?.origin));
   const safari = options?.isSafari ?? isSafariOrWebKit();
   if (safari) {
-    const proxyUrl = buildEdgeVideoProxyUrl(canonical, options?.supabaseUrl);
-    if (proxyUrl) return [proxyUrl, canonical];
+    pushUnique(buildEdgeVideoProxyUrl(canonical, options?.supabaseUrl));
   }
-  return [canonical];
+  pushUnique(canonical);
+  return candidates;
 }
 
 /**

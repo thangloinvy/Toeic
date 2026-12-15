@@ -564,6 +564,92 @@ function normalizeApprovedVideoReleaseUrl(rawUrl: string): string {
   return `${VIDEO_RELEASE_BASE}${encodeURIComponent(tag)}/${encodeURIComponent(file)}`;
 }
 
+const VIDEO_RANGE_CHUNK_BYTES = 2 * 1024 * 1024;
+const VIDEO_SIGNED_URL_TTL_MS = 10 * 60 * 1000;
+const VIDEO_SIGNED_URL_CACHE_MAX = 64;
+const signedVideoUrlCache = new Map<string, { url: string; expiresAt: number }>();
+
+function capVideoRangeHeader(
+  rangeHeader: string | null,
+  maxBytes = VIDEO_RANGE_CHUNK_BYTES
+): string | null {
+  if (!rangeHeader) return null;
+  const trimmed = rangeHeader.trim();
+  if (!trimmed) return null;
+  const match = trimmed.match(/^bytes=(\d+)-(\d*)$/i);
+  if (!match) return trimmed;
+
+  const start = Number(match[1]);
+  if (!Number.isSafeInteger(start) || start < 0) return trimmed;
+
+  if (match[2] !== '') {
+    const end = Number(match[2]);
+    if (!Number.isSafeInteger(end) || end < start) return trimmed;
+    if (end - start + 1 <= maxBytes) return `bytes=${start}-${end}`;
+  }
+  return `bytes=${start}-${start + maxBytes - 1}`;
+}
+
+function cacheSignedVideoUrl(canonicalUrl: string, finalUrl: string): void {
+  if (!finalUrl || finalUrl === canonicalUrl) return;
+  if (signedVideoUrlCache.size >= VIDEO_SIGNED_URL_CACHE_MAX) {
+    const oldestKey = signedVideoUrlCache.keys().next().value;
+    if (oldestKey) signedVideoUrlCache.delete(oldestKey);
+  }
+  signedVideoUrlCache.set(canonicalUrl, {
+    url: finalUrl,
+    expiresAt: Date.now() + VIDEO_SIGNED_URL_TTL_MS,
+  });
+}
+
+async function fetchVideoHopWithHeaderTimeout(
+  targetUrl: string,
+  method: 'GET' | 'HEAD',
+  rangeHeader: string | null,
+  ifRangeHeader: string | null,
+  clientSignal?: AbortSignal
+): Promise<Response> {
+  const reqHeaders: Record<string, string> = {
+    'User-Agent': BROWSER_UA,
+    Accept: 'video/mp4,*/*;q=0.8',
+  };
+  if (rangeHeader) reqHeaders.Range = rangeHeader;
+  if (ifRangeHeader) reqHeaders['If-Range'] = ifRangeHeader;
+
+  // Timeout covers upstream connection + headers only so long range streams are never aborted mid-transfer.
+  const hopController = new AbortController();
+  let timedOut = false;
+  const timeoutId = setTimeout(() => {
+    timedOut = true;
+    hopController.abort();
+  }, VIDEO_HEADER_TIMEOUT_MS);
+  const onClientAbort = () => hopController.abort();
+  if (clientSignal) {
+    if (clientSignal.aborted) hopController.abort();
+    else clientSignal.addEventListener('abort', onClientAbort, { once: true });
+  }
+
+  try {
+    return await fetch(targetUrl, {
+      method,
+      redirect: 'manual',
+      signal: hopController.signal,
+      headers: reqHeaders,
+    });
+  } catch (err) {
+    if (timedOut) {
+      throw new HttpStatusError(504, 'Hết thời gian chờ kết nối tới nguồn video.');
+    }
+    if (clientSignal?.aborted) {
+      throw new HttpStatusError(499, 'Trình duyệt đã ngắt kết nối luồng video.');
+    }
+    throw err;
+  } finally {
+    clearTimeout(timeoutId);
+    clientSignal?.removeEventListener('abort', onClientAbort);
+  }
+}
+
 async function fetchSafeVideoWithRedirects(
   initialUrl: string,
   method: 'GET' | 'HEAD',
@@ -571,53 +657,34 @@ async function fetchSafeVideoWithRedirects(
   ifRangeHeader: string | null,
   clientSignal?: AbortSignal
 ): Promise<Response> {
+  const cached = signedVideoUrlCache.get(initialUrl);
+  if (cached && Date.now() < cached.expiresAt) {
+    const directRes = await fetchVideoHopWithHeaderTimeout(
+      cached.url,
+      method,
+      rangeHeader,
+      ifRangeHeader,
+      clientSignal
+    );
+    if (![301, 302, 303, 307, 308, 401, 403, 404, 410].includes(directRes.status)) {
+      return directRes;
+    }
+    await directRes.body?.cancel().catch(() => undefined);
+    signedVideoUrlCache.delete(initialUrl);
+  } else if (cached) {
+    signedVideoUrlCache.delete(initialUrl);
+  }
+
   let currentUrl = validateSafeVideoHopUrl(initialUrl).toString();
 
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-    const reqHeaders: Record<string, string> = {
-      'User-Agent': BROWSER_UA,
-      Accept: 'video/mp4,*/*;q=0.8',
-    };
-    if (rangeHeader) {
-      reqHeaders.Range = rangeHeader;
-    }
-    if (ifRangeHeader) {
-      reqHeaders['If-Range'] = ifRangeHeader;
-    }
-
-    // Timeout covers upstream connection + headers only so long range streams are never aborted mid-transfer.
-    const hopController = new AbortController();
-    let timedOut = false;
-    const timeoutId = setTimeout(() => {
-      timedOut = true;
-      hopController.abort();
-    }, VIDEO_HEADER_TIMEOUT_MS);
-    const onClientAbort = () => hopController.abort();
-    if (clientSignal) {
-      if (clientSignal.aborted) hopController.abort();
-      else clientSignal.addEventListener('abort', onClientAbort, { once: true });
-    }
-
-    let res: Response;
-    try {
-      res = await fetch(currentUrl, {
-        method,
-        redirect: 'manual',
-        signal: hopController.signal,
-        headers: reqHeaders,
-      });
-    } catch (err) {
-      if (timedOut) {
-        throw new HttpStatusError(504, 'Hết thời gian chờ kết nối tới nguồn video.');
-      }
-      if (clientSignal?.aborted) {
-        throw new HttpStatusError(499, 'Trình duyệt đã ngắt kết nối luồng video.');
-      }
-      throw err;
-    } finally {
-      clearTimeout(timeoutId);
-      clientSignal?.removeEventListener('abort', onClientAbort);
-    }
+    const res = await fetchVideoHopWithHeaderTimeout(
+      currentUrl,
+      method,
+      rangeHeader,
+      ifRangeHeader,
+      clientSignal
+    );
 
     if ([301, 302, 303, 307, 308].includes(res.status)) {
       const location = res.headers.get('location');
@@ -633,6 +700,9 @@ async function fetchSafeVideoWithRedirects(
       continue;
     }
 
+    if (res.ok || res.status === 206) {
+      cacheSignedVideoUrl(initialUrl, currentUrl);
+    }
     return res;
   }
 
@@ -642,7 +712,7 @@ async function fetchSafeVideoWithRedirects(
 async function handleVideoStreamProxy(req: Request, rawTargetUrl: string): Promise<Response> {
   const canonicalUrl = normalizeApprovedVideoReleaseUrl(rawTargetUrl);
   const method: 'GET' | 'HEAD' = req.method === 'HEAD' ? 'HEAD' : 'GET';
-  const rangeHeader = req.headers.get('range');
+  const rangeHeader = capVideoRangeHeader(req.headers.get('range'));
   const ifRangeHeader = req.headers.get('if-range');
 
   const res = await fetchSafeVideoWithRedirects(

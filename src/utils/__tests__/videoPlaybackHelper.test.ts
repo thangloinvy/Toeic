@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {
   buildEdgeVideoProxyUrl,
+  buildSameOriginVideoProxyUrl,
   buildUserStartedEmbedUrl,
   classifyNativePlayRejection,
   clampSeekTime,
@@ -47,6 +48,19 @@ assert.equal(isSafariOrWebKit('', 0), false);
 // 2. Proxy URL construction & validation
 const expectedProxy =
   `${SUPABASE_BASE}/functions/v1/resolve-media-url?mode=video&url=${encodeURIComponent(RELEASE_MP4)}`;
+const PROD_ORIGIN = 'https://fluencycoach.vercel.app';
+const expectedSameOrigin =
+  `${PROD_ORIGIN}/api/video-stream?url=${encodeURIComponent(RELEASE_MP4)}`;
+
+assert.equal(buildSameOriginVideoProxyUrl(RELEASE_MP4, `${PROD_ORIGIN}/`), expectedSameOrigin);
+assert.equal(buildSameOriginVideoProxyUrl(RELEASE_MP4, 'http://127.0.0.1:4277'), null);
+assert.equal(buildSameOriginVideoProxyUrl(RELEASE_MP4, 'http://localhost:5173'), null);
+assert.equal(buildSameOriginVideoProxyUrl(RELEASE_MP4, ''), null);
+assert.equal(
+  buildSameOriginVideoProxyUrl('https://github.com/other/repo/releases/download/v1/a.mp4', PROD_ORIGIN),
+  null
+);
+
 assert.equal(buildEdgeVideoProxyUrl(RELEASE_MP4, `${SUPABASE_BASE}/`), expectedProxy);
 assert.equal(
   buildEdgeVideoProxyUrl(
@@ -59,20 +73,48 @@ assert.equal(buildEdgeVideoProxyUrl('https://github.com/other/repo/releases/down
 assert.equal(buildEdgeVideoProxyUrl(RELEASE_MP4, ''), null);
 assert.equal(buildEdgeVideoProxyUrl(RELEASE_MP4, null), null);
 
-// 3. Safari vs Chromium native MP4 candidate ordering
+// 3. Safari vs Chromium native MP4 candidate ordering across HTTPS production & HTTP local origins
 assert.deepEqual(
-  resolveNativeVideoCandidates(RELEASE_MP4, { isSafari: true, supabaseUrl: SUPABASE_BASE }),
+  resolveNativeVideoCandidates(RELEASE_MP4, {
+    isSafari: true,
+    supabaseUrl: SUPABASE_BASE,
+    origin: PROD_ORIGIN,
+  }),
+  [expectedSameOrigin, expectedProxy, RELEASE_MP4]
+);
+assert.deepEqual(
+  resolveNativeVideoCandidates(RELEASE_MP4, {
+    isSafari: false,
+    supabaseUrl: SUPABASE_BASE,
+    origin: PROD_ORIGIN,
+  }),
+  [expectedSameOrigin, RELEASE_MP4]
+);
+assert.deepEqual(
+  resolveNativeVideoCandidates(RELEASE_MP4, {
+    isSafari: true,
+    supabaseUrl: SUPABASE_BASE,
+    origin: 'http://localhost:5173',
+  }),
   [expectedProxy, RELEASE_MP4]
 );
 assert.deepEqual(
-  resolveNativeVideoCandidates(RELEASE_MP4, { isSafari: true, supabaseUrl: '' }),
+  resolveNativeVideoCandidates(RELEASE_MP4, {
+    isSafari: true,
+    supabaseUrl: '',
+    origin: 'http://localhost:5173',
+  }),
   [RELEASE_MP4]
 );
 assert.deepEqual(
-  resolveNativeVideoCandidates(RELEASE_MP4, { isSafari: false, supabaseUrl: SUPABASE_BASE }),
+  resolveNativeVideoCandidates(RELEASE_MP4, {
+    isSafari: false,
+    supabaseUrl: SUPABASE_BASE,
+    origin: 'http://127.0.0.1:4277',
+  }),
   [RELEASE_MP4]
 );
-assert.deepEqual(resolveNativeVideoCandidates('', { isSafari: true, supabaseUrl: SUPABASE_BASE }), []);
+assert.deepEqual(resolveNativeVideoCandidates('', { isSafari: true, supabaseUrl: SUPABASE_BASE, origin: PROD_ORIGIN }), []);
 
 // 4. Embed URLs preserve exact Chromium contract while adding playsinline=1 on Safari
 const ytMedia = resolveVideoWorksheetMedia('https://www.youtube.com/watch?v=abCDef123_4');

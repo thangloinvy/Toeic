@@ -20,6 +20,8 @@ interface StudentVideoPlayerProps {
 type NativeProblem = 'playback-blocked' | 'unavailable';
 type WebKitPresentationMode = 'inline' | 'fullscreen' | 'picture-in-picture';
 
+const LOAD_WATCHDOG_MS = 12_000;
+
 interface SafariVideoElement extends HTMLVideoElement {
   webkitPresentationMode?: WebKitPresentationMode;
   webkitSupportsPresentationMode?: (mode: WebKitPresentationMode) => boolean;
@@ -48,6 +50,7 @@ export function StudentVideoPlayer({ media, onJumpToAnswers }: StudentVideoPlaye
   const attemptedSrcRef = useRef<string | null>(null);
   const lastTimeRef = useRef(0);
   const pendingSeekRef = useRef(0);
+  const loadWatchdogRef = useRef<number | undefined>(undefined);
 
   const direct = media.directVideoUrl;
   const candidates = useMemo(
@@ -88,10 +91,18 @@ export function StudentVideoPlayer({ media, onJumpToAnswers }: StudentVideoPlaye
     video.addEventListener('leavepictureinpicture', onLeavePip);
     video.addEventListener('webkitpresentationmodechanged', onWebKitModeChange);
 
+    const clearWatchdogOnUnmount = () => {
+      if (loadWatchdogRef.current !== undefined) {
+        window.clearTimeout(loadWatchdogRef.current);
+        loadWatchdogRef.current = undefined;
+      }
+    };
+
     return () => {
       nativeActive.current = false;
       playbackAttempt.current++;
       attemptedSrcRef.current = null;
+      clearWatchdogOnUnmount();
       video.removeEventListener('enterpictureinpicture', onEnterPip);
       video.removeEventListener('leavepictureinpicture', onLeavePip);
       video.removeEventListener('webkitpresentationmodechanged', onWebKitModeChange);
@@ -115,8 +126,16 @@ export function StudentVideoPlayer({ media, onJumpToAnswers }: StudentVideoPlaye
     target?.focus({ preventScroll: true });
   }, [enabled, nativeProblem]);
 
+  const clearLoadWatchdog = () => {
+    if (loadWatchdogRef.current !== undefined) {
+      window.clearTimeout(loadWatchdogRef.current);
+      loadWatchdogRef.current = undefined;
+    }
+  };
+
   const reportNativeProblem = (problem: NativeProblem) => {
     if (!nativeActive.current) return;
+    clearLoadWatchdog();
     const focused = document.activeElement;
     // Move focus to Retry only if the learner is still at the player.
     if (focused === stage.current || focused === nativeVideo.current) moveFocus.current = 'play';
@@ -130,24 +149,31 @@ export function StudentVideoPlayer({ media, onJumpToAnswers }: StudentVideoPlaye
     video.playbackRate = rate;
   };
 
-  const handlePlayRejection = (reason: unknown, attempt: number) => {
-    if (!nativeActive.current || playbackAttempt.current !== attempt) return;
-    const outcome = classifyNativePlayRejection(reason);
-    if (outcome === 'ignore') return;
-    reportNativeProblem(outcome);
+  const armLoadWatchdog = (expectedSrc: string) => {
+    clearLoadWatchdog();
+    loadWatchdogRef.current = window.setTimeout(() => {
+      loadWatchdogRef.current = undefined;
+      const video = nativeVideo.current;
+      if (!nativeActive.current || !video || attemptedSrcRef.current !== expectedSrc) return;
+      if (video.readyState >= 2) {
+        setLoading(false);
+        return;
+      }
+      advanceCandidateOrFail(expectedSrc);
+    }, LOAD_WATCHDOG_MS);
   };
 
-  const reportNativeError = () => {
+  const advanceCandidateOrFail = (failingSrc?: string | null) => {
     if (!nativeActive.current) return;
     const video = nativeVideo.current;
     const source = nativeSource.current;
-    const currentSrcAttr = source?.getAttribute('src') ?? null;
 
-    // Ignore duplicate error events for an already replaced or cleared <source>.
-    if (currentSrcAttr && attemptedSrcRef.current && currentSrcAttr !== attemptedSrcRef.current) {
+    // Ignore duplicate error/timeout triggers for an already replaced or cleared candidate.
+    if (failingSrc && attemptedSrcRef.current && failingSrc !== attemptedSrcRef.current) {
       return;
     }
 
+    clearLoadWatchdog();
     const nextIndex = candidateIndexRef.current + 1;
     if (video && source && nextIndex < candidates.length) {
       const nextSrc = candidates[nextIndex];
@@ -159,12 +185,35 @@ export function StudentVideoPlayer({ media, onJumpToAnswers }: StudentVideoPlaye
       source.setAttribute('src', nextSrc);
       video.load();
       applyPlaybackRateToElement(video);
+      armLoadWatchdog(nextSrc);
       void video.play().catch((reason: unknown) => handlePlayRejection(reason, attempt));
       return;
     }
 
     attemptedSrcRef.current = null;
     reportNativeProblem('unavailable');
+  };
+
+  const handlePlayRejection = (reason: unknown, attempt: number) => {
+    if (!nativeActive.current || playbackAttempt.current !== attempt) return;
+    const outcome = classifyNativePlayRejection(reason);
+    if (outcome === 'ignore') {
+      const video = nativeVideo.current;
+      if (video && video.paused && video.readyState >= 2) {
+        clearLoadWatchdog();
+        setLoading(false);
+      }
+      return;
+    }
+    if (outcome === 'unavailable') {
+      advanceCandidateOrFail(attemptedSrcRef.current);
+      return;
+    }
+    reportNativeProblem('playback-blocked');
+  };
+
+  const reportNativeError = () => {
+    advanceCandidateOrFail(nativeSource.current?.getAttribute('src') ?? null);
   };
 
   const clearNativeProblemOnPlaying = (video: HTMLVideoElement) => {
@@ -175,6 +224,7 @@ export function StudentVideoPlayer({ media, onJumpToAnswers }: StudentVideoPlaye
     // our Retry button. Actual playback is stronger evidence than play()
     // resolution or loaded metadata; ignore any older pending rejection.
     playbackAttempt.current++;
+    clearLoadWatchdog();
     setLoading(false);
     applyPlaybackRateToElement(video);
     if (document.activeElement === playControl.current || moveFocus.current === 'play') {
@@ -221,8 +271,12 @@ export function StudentVideoPlayer({ media, onJumpToAnswers }: StudentVideoPlaye
         setLoading(true);
         source.setAttribute('src', firstSrc);
         video.load();
+        armLoadWatchdog(firstSrc);
       } else if (video.readyState < 3) {
         setLoading(true);
+        if (video.readyState < 2 && attemptedSrcRef.current) {
+          armLoadWatchdog(attemptedSrcRef.current);
+        }
       }
       applyPlaybackRateToElement(video);
       // No effect, rendering wait, or await before play(): preserve this click's
@@ -236,6 +290,7 @@ export function StudentVideoPlayer({ media, onJumpToAnswers }: StudentVideoPlaye
   const hide = () => {
     nativeActive.current = false;
     playbackAttempt.current++;
+    clearLoadWatchdog();
     attemptedSrcRef.current = null;
     candidateIndexRef.current = 0;
     pendingSeekRef.current = 0;
@@ -314,14 +369,25 @@ export function StudentVideoPlayer({ media, onJumpToAnswers }: StudentVideoPlaye
                 controls={enabled} playsInline preload={enabled ? 'metadata' : 'none'} aria-label="Trình phát MP4 bài học"
                 hidden={!enabled}
                 onError={reportNativeError}
-                onWaiting={() => { if (nativeActive.current) setLoading(true); }}
+                onWaiting={event => {
+                  if (!nativeActive.current) return;
+                  setLoading(true);
+                  if (event.currentTarget.readyState < 2 && attemptedSrcRef.current) {
+                    armLoadWatchdog(attemptedSrcRef.current);
+                  }
+                }}
                 onLoadedMetadata={event => handleLoadedMetadata(event.currentTarget)}
-                onLoadedData={() => setLoading(false)}
-                onCanPlay={() => setLoading(false)}
-                onPause={() => setLoading(false)}
+                onLoadedData={() => { clearLoadWatchdog(); setLoading(false); }}
+                onCanPlay={() => { clearLoadWatchdog(); setLoading(false); }}
+                onCanPlayThrough={() => { clearLoadWatchdog(); setLoading(false); }}
+                onPause={() => { clearLoadWatchdog(); setLoading(false); }}
                 onTimeUpdate={event => {
                   const t = event.currentTarget.currentTime;
                   if (Number.isFinite(t) && t > 0) lastTimeRef.current = t;
+                  if (!event.currentTarget.paused) {
+                    clearLoadWatchdog();
+                    setLoading(false);
+                  }
                 }}
                 onPlaying={event => clearNativeProblemOnPlaying(event.currentTarget)}>
                 <source ref={nativeSource} type="video/mp4" onError={reportNativeError} />
