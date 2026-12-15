@@ -111,7 +111,7 @@ export function App() {
         const user = session.user;
         setTeacher({
           id: user.id,
-          email: user.email ?? 'teacher@supabase',
+          email: user.email ?? 'teacher@toeic-coach.local',
           name:
             (user.user_metadata?.full_name as string | undefined) ||
             user.email ||

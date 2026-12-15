@@ -4,7 +4,6 @@ import { ArrowRight, Database, GraduationCap, Lock, Mail, Sparkles, UserCheck } 
 import { DEMO_TEACHER_ACCOUNT } from '../../data/demoSeed';
 import { dataService } from '../../services/dataService';
 import { TeacherProfile } from '../../types';
-import { SupabaseSettingsModal } from './SupabaseSettingsModal';
 
 interface TeacherLoginProps {
   onLoginSuccess: (profile: TeacherProfile) => void;
@@ -17,17 +16,15 @@ export const TeacherLogin: React.FC<TeacherLoginProps> = ({
   onLoginSuccess,
   onOpenStudentHub,
   onOpenStudentDemo,
-  onNotify,
+  onNotify: _onNotify,
 }) => {
+  const isLive = dataService.isLiveSupabase();
   const [mode, setMode] = useState<'login' | 'signup'>('login');
-  const [email, setEmail] = useState(DEMO_TEACHER_ACCOUNT.email);
-  const [password, setPassword] = useState(DEMO_TEACHER_ACCOUNT.password);
+  const [email, setEmail] = useState(() => (isLive ? '' : DEMO_TEACHER_ACCOUNT.email));
+  const [password, setPassword] = useState(() => (isLive ? '' : DEMO_TEACHER_ACCOUNT.password));
   const [fullName, setFullName] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [supabaseModalOpen, setSupabaseModalOpen] = useState(false);
-
-  const isLive = dataService.isLiveSupabase();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -76,18 +73,12 @@ export const TeacherLogin: React.FC<TeacherLoginProps> = ({
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setSupabaseModalOpen(true)}
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border ${
-              isLive
-                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
-            }`}
-          >
-            <Database className="w-3.5 h-3.5" />
-            <span>{isLive ? 'Supabase Live' : 'Demo Mode'}</span>
-          </button>
+          {!isLive ? (
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border bg-white text-slate-600 border-slate-200">
+              <Database className="w-3.5 h-3.5" />
+              <span>Demo Mode</span>
+            </span>
+          ) : null}
         </div>
 
         <div className="atelier-panel p-4 sm:p-6 lg:p-7 space-y-5 min-w-0">
@@ -98,7 +89,7 @@ export const TeacherLogin: React.FC<TeacherLoginProps> = ({
             </h1>
             <p className="mt-2 text-sm text-[var(--atelier-muted)]">
               {isLive
-                ? 'Xác thực qua Supabase Auth để truy cập dữ liệu lớp 1-1 của bạn.'
+                ? 'Đăng nhập để truy cập không gian giảng dạy, giao bài và theo dõi học viên 1-1 của bạn.'
                 : 'Dùng tài khoản Demo có sẵn bên dưới để kiểm thử ngay Dashboard, Báo cáo & Link học sinh.'}
             </p>
           </div>
@@ -150,6 +141,7 @@ export const TeacherLogin: React.FC<TeacherLoginProps> = ({
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
+                  placeholder="giaovien@example.com"
                   className="atelier-field w-full pl-9 pr-3 py-2 text-base"
                 />
               </div>
@@ -172,6 +164,7 @@ export const TeacherLogin: React.FC<TeacherLoginProps> = ({
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••"
                   className="atelier-field w-full pl-9 pr-3 py-2 text-base"
                 />
               </div>
@@ -251,15 +244,6 @@ export const TeacherLogin: React.FC<TeacherLoginProps> = ({
       </div>
 
       <p className="mt-5 text-center text-xs text-[var(--atelier-muted)]">TOEIC Coach · Không gian luyện thi 1-1</p>
-
-      <SupabaseSettingsModal
-        open={supabaseModalOpen}
-        onClose={() => setSupabaseModalOpen(false)}
-        onConfigChanged={(msg) => {
-          onNotify(msg);
-          setError('');
-        }}
-      />
     </div>
   );
 };

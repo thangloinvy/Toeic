@@ -146,7 +146,7 @@ export function StudentSignIn({ onGoToTeacherPortal, handleLoginSubmit, pinInput
                             }}
                             className="shrink-0 px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold"
                           >
-                            Chuyển về Supabase Live
+                            Chuyển về chế độ trực tuyến
                           </button>
                         </div>
                       ) : null}

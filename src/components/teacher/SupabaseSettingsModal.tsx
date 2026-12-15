@@ -203,10 +203,10 @@ export const SupabaseSettingsModal: React.FC<SupabaseSettingsModalProps> = ({
                   Supabase Project URL
                 </label>
                 <input
-                  type="url"
+                  type={hasEnv ? 'text' : 'url'}
                   required
                   disabled={hasEnv}
-                  value={url}
+                  value={hasEnv ? 'Đã cấu hình qua biến môi trường hệ thống' : url}
                   onChange={(e) => setUrl(e.target.value)}
                   placeholder="https://your-project-id.supabase.co"
                   className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-slate-100"
@@ -218,10 +218,10 @@ export const SupabaseSettingsModal: React.FC<SupabaseSettingsModalProps> = ({
                   Supabase Anon Public Key
                 </label>
                 <input
-                  type="text"
+                  type={hasEnv ? 'password' : 'text'}
                   required
                   disabled={hasEnv}
-                  value={anonKey}
+                  value={hasEnv ? '••••••••••••••••••••••••••••••••' : anonKey}
                   onChange={(e) => setAnonKey(e.target.value)}
                   placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
                   className="w-full px-3 py-2 text-xs font-mono border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-slate-100"
