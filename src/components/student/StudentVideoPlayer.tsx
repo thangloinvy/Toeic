@@ -1,6 +1,6 @@
 import { ArrowDown, ExternalLink, PlayCircle, Video } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import type { VideoWorksheetMedia } from '../../utils/videoWorksheetMedia';
+import { resolveNativeWorksheetSource, type VideoWorksheetMedia } from '../../utils/videoWorksheetMedia';
 
 interface StudentVideoPlayerProps {
   media: VideoWorksheetMedia;
@@ -60,7 +60,8 @@ export function StudentVideoPlayer({ media, onJumpToAnswers }: StudentVideoPlaye
     setNativeProblem(null);
     try {
       if (reattach) {
-        source.setAttribute('src', direct);
+        const requestUrl = resolveNativeWorksheetSource(direct, navigator.userAgent, navigator.maxTouchPoints, nativeProblem === 'unavailable');
+        source.setAttribute('src', requestUrl);
         video.load();
       }
       // No effect, rendering wait, or await before play(): preserve this click's

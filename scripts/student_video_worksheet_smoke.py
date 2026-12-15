@@ -1,6 +1,7 @@
 """Smoke the configured student Video Worksheet route with isolated synthetic RPCs."""
 import argparse
 import base64
+import json
 import re
 import struct
 import zlib
@@ -51,7 +52,7 @@ def image_data(index):
     return 'data:image/png;base64,' + base64.b64encode(png).decode('ascii')
 
 
-def run(build: Path, screenshots: Path | None = None):
+def run(build: Path, screenshots: Path | None = None, actual_money_stream=False):
     if screenshots:
         screenshots.mkdir(parents=True, exist_ok=True)
     build = build.resolve()
@@ -474,6 +475,37 @@ def run(build: Path, screenshots: Path | None = None):
         expect(pane.get_by_role('link')).to_have_count(0)
         print('PASS GitHub native MP4: one trusted Play after 503, no early request/download, hide pauses, draft intact')
 
+        money = json.loads((Path(__file__).resolve().parent.parent / 'src/utils/moneyVideoAsset.json').read_text())
+        money_relay = ORIGIN + money['route']
+
+        def mock_failed_direct_money(route):
+            requests.append(route.request.url)
+            return route.fulfill(status=503)
+
+        def synthetic_money_relay(route):
+            requests.append(route.request.url)
+            if actual_money_stream:
+                return route.continue_()
+            return route.fulfill(status=200, headers={'content-type': 'video/mp4'}, body=mp4)
+
+        page.route(money['source'], mock_failed_direct_money)
+        page.route(money_relay, synthetic_money_relay)
+        assignment['video_url'] = money['source']
+        requests.clear()
+        open_prepared_room()
+        assert not requests
+        first_answer.fill('This answer survives the explicit native retry.')
+        toggle.press('Enter')
+        expect(pane.get_by_role('status')).to_contain_text('Không phát được video trong trang')
+        assert requests and set(requests) == {money['source']}, requests
+        pane.get_by_role('button', name='Phát lại').press('Enter')
+        page.wait_for_function('el => el.currentTime > 0.05', arg=native.element_handle())
+        expect(first_answer).to_have_value('This answer survives the explicit native retry.')
+        assert set(requests) == {money['source'],money_relay}, requests
+        collapse.press('Enter')
+        expect(native).to_be_hidden()
+        print('PASS desktop failed direct Money playback retries the same-origin media route on explicit Play only')
+
         requests.clear()
         assignment['video_url'] = 'https://invalid.example/never-request'
         open_prepared_room()
@@ -524,6 +556,32 @@ def run(build: Path, screenshots: Path | None = None):
         expect(worksheet.get_by_role('heading', name='Đã nộp cho giáo viên')).to_be_focused()
         assert seen_rpc[-2:] == ['video_worksheet_student_submit_revision', 'video_worksheet_student_submit']
         print('PASS app-first rollout: definitive absent RPC uses legacy v1; explicit v2 is never downgraded')
+
+        rollout = False
+        saved = None
+        requests.clear()
+        page.set_viewport_size({'width': 390, 'height': 844})
+        page.add_init_script('''Object.defineProperty(navigator, 'userAgent', {get: () =>
+          'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15) AppleWebKit/605.1.15 Version/18.1 Safari/605.1.15'});
+          Object.defineProperty(navigator, 'maxTouchPoints', {get: () => 5});''')
+        assignment['title'] = 'Synthetic student with iPad desktop-mode media routing'
+        assignment['video_url'] = money['source']
+        open_prepared_room()
+        first_answer.fill('Draft on mobile media path.')
+        assert not requests, requests
+        toggle.press('Enter')
+        page.wait_for_function('el => el.currentTime > 0.05', arg=native.element_handle(), timeout=25000)
+        assert set(requests) == {money_relay}, requests
+        if actual_money_stream:
+            assert native.evaluate('el => el.duration > 160 && el.duration < 180')
+            native.evaluate('el => {el.currentTime = 119;}')
+            page.wait_for_function('el => el.currentTime > 119.2 && !el.paused && !el.seeking', arg=native.element_handle(), timeout=20000)
+        expect(first_answer).to_have_value('Draft on mobile media path.')
+        collapse.press('Enter')
+        expect(native).to_be_hidden()
+        expect(native.locator('source')).not_to_have_attribute('src', re.compile('.+'))
+        print('PASS desktop-mode iPad routes exact Money MP4 to same origin on its first trusted Play; draft and hide preserved'
+              + ('; real source played and seeked in Chromium' if actual_money_stream else ''))
         browser.close()
 
 
@@ -531,5 +589,8 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('configured_build', type=Path)
     parser.add_argument('--screenshots', type=Path)
+    parser.add_argument('--actual-money-port', type=int, help='Optional loopback relay for the public fixed Money asset')
     args = parser.parse_args()
-    run(args.configured_build, args.screenshots)
+    if args.actual_money_port:
+        ORIGIN = f'http://127.0.0.1:{args.actual_money_port}'
+    run(args.configured_build, args.screenshots, bool(args.actual_money_port))

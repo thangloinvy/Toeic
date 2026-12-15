@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { resolveVideoWorksheetMedia as media } from '../videoWorksheetMedia';
+import { resolveVideoWorksheetMedia as media, resolveNativeWorksheetSource } from '../videoWorksheetMedia';
 
 assert.equal(media(null), null);
 assert.equal(media('   '), null);
@@ -65,3 +65,19 @@ for (const raw of [
   assert.equal(media(raw), null, raw);
 }
 console.log('PASS only approved GitHub Release MP4 paths select the click-gated native player');
+
+const money = githubRelease + '%E1%BA%A2nh%2Fvideo/Money.mp4';
+const iphone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 CriOS/131 Mobile';
+const safari = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15) AppleWebKit/605.1.15 Safari/605.1.15';
+const chrome = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15) AppleWebKit/537.36 Chrome/131.0.0 Safari/537.36';
+const firefox = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15) Gecko/20100101 Firefox/145.0';
+for (const [agent,touch] of [[iphone, 5], [safari, 0], [safari, 5]] as const) {
+  assert.equal(resolveNativeWorksheetSource(money,agent,touch,false),'/api/money-video');
+  assert.equal(resolveNativeWorksheetSource(releaseFixture,agent,touch,true),releaseFixture);
+}
+for (const agent of [chrome,firefox,'unknown']) {
+  assert.equal(resolveNativeWorksheetSource(money,agent,0,false),money);
+  assert.equal(resolveNativeWorksheetSource(money,agent,0,true),'/api/money-video');
+}
+assert.equal(media(money)?.externalUrl,money);
+console.log('PASS fixed Money compatibility route only on Apple or explicit failed direct retry');

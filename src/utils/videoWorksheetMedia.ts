@@ -1,4 +1,5 @@
 import { normalizeVideoWorksheetUrl } from '../types/videoWorksheet';
+import moneyAsset from './moneyVideoAsset.json';
 
 export interface VideoWorksheetMedia {
   externalUrl: string;
@@ -66,4 +67,15 @@ export function resolveVideoWorksheetMedia(raw: string | null | undefined): Vide
   }
 
   return null;
+}
+
+/** Keep every other MP4 direct and preserve the stored GitHub source URL. */
+export function resolveNativeWorksheetSource(
+  source: string, userAgent: string, touchPoints: number, directFailed: boolean,
+): string {
+  if (source !== moneyAsset.source) return source;
+  const ios = /iPhone|iPad|iPod/.test(userAgent) || (/Macintosh/.test(userAgent) && touchPoints > 1);
+  const desktopWebkit = /Macintosh/.test(userAgent) && /AppleWebKit/.test(userAgent) &&
+    !/Chrome|Chromium|Edg|Firefox|OPR/.test(userAgent);
+  return ios || desktopWebkit || directFailed ? moneyAsset.route : source;
 }

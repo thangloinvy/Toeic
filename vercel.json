@@ -3,6 +3,9 @@
   "framework": "vite",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
+  "functions": {
+    "api/money-video.js": { "maxDuration": 120 }
+  },
   "headers": [
     {
       "source": "/sw.js",
@@ -42,7 +45,7 @@
   ],
   "rewrites": [
     {
-      "source": "/((?!api/diagnostics$|assets/|icons/|sw\\.js$|manifest\\.webmanifest$).*)",
+      "source": "/((?!api/diagnostics$|api/money-video$|assets/|icons/|sw\\.js$|manifest\\.webmanifest$).*)",
       "destination": "/index.html"
     }
   ]

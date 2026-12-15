@@ -89,3 +89,31 @@ fallback, and a known later learner revision is never sent to legacy endpoints.
 reads/writes, invalid slots, optimistic conflict/replay, old and new learner
 pins and exact teacher review. Both Chromium worksheet smokes cover version
 flows with synthetic data, including the app-first rollout condition.
+
+### Money media compatibility
+
+The public Money release MP4 keeps its original GitHub URL in the worksheet.
+For this exact asset only, Apple WebKit/iOS and iPad desktop mode use
+`/api/money-video` on the first Play. Other browsers retain the direct
+GitHub path; an explicit retry after a native media failure uses the same
+relay. No source is attached until Play. The relay is not a download button,
+new storage, or a generic proxy: it only streams the existing pinned public
+asset. The session token, cookies, referrer and authorization headers are
+not sent to GitHub. Other worksheet videos keep their current behavior.
+
+The relay accepts GET/HEAD and a single valid byte range, keeps HTTP validators,
+and cancels the upstream stream if playback disconnects. It pins the exact HTTPS
+release and its CDN asset path and does not return GitHub's signed redirect.
+It uses backpressure, not a file buffer or a browser Blob. A complete playback
+can transfer about 57 MB through Vercel plus the upstream traffic. Streams are
+[exempt from Vercel's non-streaming 4.5 MB body limit](https://vercel.com/docs/functions/limitations#response-body-size),
+but deployment streaming, cost and maximum invocation duration still apply.
+A platform preview should verify HEAD/206, stream greater than 4.5 MB, play and
+seek on the actual target Apple browser before enabling production.
+
+`node --test scripts/money_video_proxy.test.mjs` tests real local HTTP
+routing against synthetic upstream responses; the configured student smoke
+covers first Play on an iPad-style identity and an explicit direct-to-relay
+retry. A separately run Apple AVFoundation loopback check plays and seeks
+through the real GitHub source. This is evidence about the native Apple
+engine, not by itself a production Safari test.
