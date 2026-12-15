@@ -1,0 +1,36 @@
+import assert from 'node:assert/strict';
+import { resolveVideoWorksheetMedia as media } from '../videoWorksheetMedia';
+
+assert.equal(media(null), null);
+assert.equal(media('   '), null);
+for (const raw of ['http://www.youtube.com/watch?v=abcdefghijk', 'https://youtube.com.example.invalid/watch?v=abcdefghijk',
+  'https://www.youtube.com@elsewhere.invalid/watch?v=abcdefghijk', 'https://youtube.com:444/watch?v=abcdefghijk',
+  'https://user@vimeo.com/123456789', 'https://drive.google.com\\@elsewhere.invalid/x', 'data:text/plain,fixture']) {
+  assert.equal(media(raw), null);
+}
+const youtube = 'https://www.youtube-nocookie.com/embed/abcdefghijk?autoplay=0';
+for (const raw of ['https://youtu.be/abcdefghijk?autoplay=1&si=fixture',
+  'https://m.youtube.com/watch?v=abcdefghijk&list=OTHER', 'https://www.youtube.com/shorts/abcdefghijk',
+  'https://youtube.com/live/abcdefghijk', 'https://www.youtube.com/embed/abcdefghijk']) {
+  assert.equal(media(raw)?.embedUrl, youtube);
+  assert.equal(media(raw)?.provider, 'YouTube');
+}
+for (const raw of ['https://youtube.com/watch?v=short', 'https://youtube.com/watch?v=abcdefghijk&v=ABCDEFGHIJK',
+  'https://youtube.com/redirect?q=fixture', 'https://youtu.be/abcdefghijk/extra', 'https://youtube.com/playlist?list=abc']) {
+  assert.equal(media(raw)?.embedUrl, null);
+  assert.equal(media(raw)?.externalUrl, raw);
+}
+const vimeo = 'https://player.vimeo.com/video/123456789?autoplay=0&dnt=1';
+assert.equal(media('https://vimeo.com/123456789?autoplay=1')?.embedUrl, vimeo);
+assert.equal(media('https://vimeo.com/123456789/1a2b3c4d5e')?.embedUrl, vimeo + '&h=1a2b3c4d5e');
+assert.equal(media('https://player.vimeo.com/video/123456789?h=1a2b3c4d5e&background=1')?.embedUrl, vimeo + '&h=1a2b3c4d5e');
+assert.equal(media('https://vimeo.com/123456789/1a2b3c4d5e?h=OtherHash')?.embedUrl, null);
+assert.equal(media('https://vimeo.com/123456789?h=FirstHash&h=OtherHash')?.embedUrl, null);
+assert.equal(media('https://player.vimeo.com/video/123456789?h=not%2Fa%2Fkey')?.embedUrl, null);
+const drive = 'https://drive.google.com/file/d/abcdeFGH123_-xyz/preview';
+assert.equal(media('https://drive.google.com/file/d/abcdeFGH123_-xyz/view?usp=sharing')?.embedUrl, drive);
+assert.equal(media('https://drive.google.com/file/d/abcdeFGH123_-xyz/view?resourcekey=0-fixture_ab')?.embedUrl,
+  drive + '?resourcekey=0-fixture_ab');
+assert.equal(media('https://drive.google.com/file/d/abcdeFGH123_-xyz/view?resourcekey=0-fixture_ab&resourcekey=0-other')?.embedUrl, null);
+assert.equal(media('https://drive.google.com/open?id=abcdeFGH123_-xyz')?.embedUrl, null);
+console.log('PASS video worksheet only embeds recognized player paths, allows validated privacy keys, and preserves safe fallback');

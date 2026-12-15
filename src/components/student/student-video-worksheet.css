@@ -1,0 +1,165 @@
+.video-worksheet--with-media {
+  max-width: 76rem;
+}
+
+.video-worksheet-columns {
+  display: grid;
+  align-items: start;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.video-worksheet-media {
+  --video-panel-inset: 0.875rem;
+  padding: var(--video-panel-inset);
+}
+
+.video-worksheet-media__heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0 0 0.875rem;
+  color: var(--atelier-ink);
+}
+
+.video-worksheet-media__heading h2 {
+  font-size: 0.9375rem;
+  font-weight: 750;
+}
+
+.video-worksheet-media__heading > span {
+  margin-inline-start: auto;
+  border-radius: 999px;
+  background: var(--atelier-sky-soft);
+  color: var(--atelier-ink);
+  padding: 0.15rem 0.55rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.video-worksheet-media__stage {
+  display: grid;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  min-height: 200px;
+  overflow: hidden;
+  border-radius: 0.75rem;
+  background: var(--atelier-ink);
+}
+
+.video-worksheet-media__embed {
+  width: 100%;
+  height: 100%;
+  min-height: 200px;
+  border: 0;
+}
+
+.video-worksheet-media__cover {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 0.4rem;
+  padding: 0.75rem;
+  color: white;
+  text-align: center;
+}
+
+.video-worksheet-media__cover p {
+  font-weight: 750;
+}
+
+.video-worksheet-media__cover > span:last-child {
+  color: var(--atelier-on-dark-muted);
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+
+.video-worksheet-media__icon {
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  margin-bottom: 0.375rem;
+  border: 1px solid var(--atelier-sky);
+  border-radius: 50%;
+  color: var(--atelier-citrus);
+}
+
+.video-worksheet-media__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.video-worksheet-media__action {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  padding-inline: 0.65rem;
+  font-size: 0.8125rem;
+}
+
+.video-worksheet-media__help,
+.video-worksheet-media__external > p {
+  margin: 0.65rem 0 0;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: var(--atelier-muted);
+}
+
+.video-worksheet-media__external > .video-worksheet-media__action {
+  margin-top: 0.65rem;
+}
+
+.video-worksheet-media__jump {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 0.25rem;
+  color: var(--atelier-ink);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  margin-top: 0.25rem;
+}
+
+.video-worksheet-answer-heading {
+  scroll-margin-block-start: 5.5rem;
+}
+
+@media (min-width: 1024px) {
+  .video-worksheet-columns--with-media {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    gap: 1.25rem;
+  }
+}
+
+@media (min-width: 1024px) and (min-height: 680px) {
+  .video-worksheet-media {
+    /* The desktop student top bar is 4rem high. A short viewport does not pin the pane. */
+    position: sticky;
+    top: 5rem;
+  }
+}
+
+
+.video-worksheet-instructions__summary {
+  display: list-item;
+  align-content: center;
+  min-height: 44px;
+  color: var(--atelier-ink);
+  cursor: pointer;
+  font-size: 0.875rem;
+  font-weight: 750;
+}
+
+.video-worksheet-instructions__summary:focus-visible {
+  outline: 2px solid var(--atelier-ink);
+  outline-offset: 2px;
+  border-radius: 0.25rem;
+}

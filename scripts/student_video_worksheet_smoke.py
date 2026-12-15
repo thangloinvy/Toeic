@@ -26,7 +26,9 @@ def image_data(index):
     return 'data:image/png;base64,' + base64.b64encode(png).decode('ascii')
 
 
-def run(build: Path):
+def run(build: Path, screenshots: Path | None = None):
+    if screenshots:
+        screenshots.mkdir(parents=True, exist_ok=True)
     build = build.resolve()
     source = '\n'.join(
         ['# Fixture only', '### Part A', '**a** “Write ____ here.” ©', '1. First step', '2. Second step', '',
@@ -131,6 +133,8 @@ def run(build: Path):
         worksheet = page.get_by_test_id('student-video-worksheet')
         expect(worksheet.get_by_role('heading', name=assignment['title'])).to_be_focused()
         expect(worksheet.get_by_text('Giáo viên chưa thêm liên kết video.', exact=True)).to_be_visible()
+        expect(worksheet).to_have_attribute('data-layout', 'single')
+        expect(worksheet.get_by_test_id('video-worksheet-media')).to_have_count(0)
         expect(worksheet.locator('iframe,video')).to_have_count(0)
         expect(worksheet.get_by_text('“Write ____ here.” ©', exact=False)).to_be_visible()
         expect(worksheet.get_by_role('table').locator('td')).to_have_count(3)
@@ -162,10 +166,141 @@ def run(build: Path):
         assert [attempt[0] for attempt in attempts] == ['First answer', 'Edited after disconnect'], attempts
         assert page.evaluate("!Object.keys(sessionStorage).some(k => k.startsWith('toeic:student-video-draft:'))")
         print('PASS 320px: worksheet, 5 images, empty table cell, blank video, scoped lazy RPC, draft, recovery and receipt')
+
+        # The fixture supplies a linked assignment; all provider traffic stays in Chrome's route mock.
+        saved = None
+        assignment.update({
+            'title': 'How neighbourhood gardens grow (demo)',
+            'video_url': 'https://www.youtube.com/watch?v=abCDef123_4&autoplay=1&si=fixture',
+            'instructions': '### While you watch\nNotice what the neighbours share. Use a detail from the video.',
+            'questions': [
+                'What did the neighbours do first?',
+                'Why did they open the garden to the community?',
+                'Name one tool they shared and explain how they used it.',
+                *[f'How did the neighbourhood change? Add detail {i}.' for i in range(4, 22)],
+            ],
+        })
+        safe_embed = 'https://www.youtube-nocookie.com/embed/abCDef123_4?autoplay=0'
+
+        def synthetic_player(route):
+            requested = route.request.url
+            requests.append(requested)
+            assert requested == safe_embed
+            route.fulfill(content_type='text/html', body=
+                '<!doctype html><html lang="vi"><meta charset="utf-8"><title>Trình phát mô phỏng</title>'
+                '<body><button type="button">Điều khiển video mô phỏng</button></body></html>')
+
+        page.route('https://www.youtube-nocookie.com/embed/**', synthetic_player)
+
+        def open_prepared_room():
+            page.goto(ORIGIN + '/student')
+            next_task = page.get_by_test_id('recommended-task')
+            expect(next_task).to_have_text('Mở phiếu video')
+            next_task.click()
+            expect(worksheet.get_by_role('heading', name=assignment['title'])).to_be_focused()
+
+        page.set_viewport_size({'width': 1440, 'height': 900})
+        open_prepared_room()
+        pane = worksheet.get_by_test_id('video-worksheet-media')
+        work = worksheet.get_by_test_id('video-worksheet-work')
+        frame = pane.locator('iframe')
+        toggle = pane.get_by_role('button', name='Tải video trong trang')
+        link = pane.get_by_role('link', name='Mở video (tab mới)')
+        expect(worksheet).to_have_attribute('data-layout', 'media')
+        expect(frame).to_have_count(0)
+        expect(link).to_have_attribute('rel', 'noopener noreferrer')
+        expect(link).to_have_attribute('target', '_blank')
+        assert not requests, requests
+        desktop_video, desktop_work = pane.bounding_box(), work.bounding_box()
+        assert abs(desktop_video['y'] - desktop_work['y']) <= 2, (desktop_video, desktop_work)
+        assert desktop_video['x'] + desktop_video['width'] < desktop_work['x'], (desktop_video, desktop_work)
+        expect(worksheet.get_by_role('textbox').first).to_be_visible()
+        if screenshots:
+            page.screenshot(path=screenshots / 'video-worksheet-desktop.png', animations='disabled')
+
+        disclosure = work.locator('summary').filter(has_text='Tài liệu và hướng dẫn')
+        expect(work.get_by_text('While you watch', exact=True)).not_to_be_visible()
+        disclosure.press('Enter')
+        expect(work.get_by_text('While you watch', exact=True)).to_be_visible()
+        disclosure.press('Enter')
+        pane.get_by_role('button', name='Đến phần trả lời').press('Enter')
+        expect(work.get_by_role('heading', name='Câu trả lời của em')).to_be_focused()
+        page.evaluate('window.scrollTo(0, 850)')
+        page.wait_for_function("""() => {
+          const pane = document.querySelector('[data-testid=video-worksheet-media]');
+          return window.scrollY > 450 && Math.abs(pane.getBoundingClientRect().top - 80) < 2;
+        }""")
+        assert pane.evaluate('e => e.getBoundingClientRect().bottom < innerHeight')
+        page.set_viewport_size({'width': 1440, 'height': 620})
+        expect(pane).not_to_have_css('position', 'sticky')
+        page.set_viewport_size({'width': 1440, 'height': 900})
+        page.evaluate('window.scrollTo(0, 0)')
+        assert not requests, requests
+
+        toggle.press('Enter')
+        collapse = pane.get_by_role('button', name='Ẩn trình phát')
+        expect(collapse).to_be_focused()
+        expect(collapse).to_have_attribute('aria-expanded', 'true')
+        expect(frame).to_have_attribute('src', safe_embed)
+        expect(frame).to_have_attribute('referrerpolicy', 'strict-origin-when-cross-origin')
+        expect(frame).to_have_attribute('sandbox', 'allow-scripts allow-same-origin allow-presentation')
+        expect(frame).to_have_attribute('allow', 'fullscreen; encrypted-media; picture-in-picture')
+        expect(pane.frame_locator('iframe').get_by_role('button', name='Điều khiển video mô phỏng')).to_be_visible()
+        assert requests == [safe_embed], requests
+        expect(link).to_be_visible()
+        link.focus()
+        page.keyboard.press('Tab')
+        assert page.evaluate("document.activeElement?.tagName === 'IFRAME'")
+        work.get_by_role('textbox').first.fill('Our test learner is typing while the video is loaded.')
+        expect(frame).to_have_attribute('src', safe_embed)
+        assert requests == [safe_embed], requests
+        collapse.press('Enter')
+        expect(toggle).to_be_focused()
+        expect(frame).to_have_count(0)
+        print('PASS linked desktop: sticky two columns, keyboard, consent-gated canonical iframe and preserved answer')
+
+        page.set_viewport_size({'width': 390, 'height': 844})
+        page.evaluate('window.scrollTo(0, 0)')
+        mobile_video, mobile_work = pane.bounding_box(), work.bounding_box()
+        assert abs(mobile_video['x'] - mobile_work['x']) <= 2, (mobile_video, mobile_work)
+        assert mobile_video['y'] + mobile_video['height'] < mobile_work['y'], (mobile_video, mobile_work)
+        expect(pane).not_to_have_css('position', 'sticky')
+        if screenshots:
+            page.screenshot(path=screenshots / 'video-worksheet-mobile.png', animations='disabled')
+
+        page.set_viewport_size({'width': 320, 'height': 740})
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        toggle.press('Enter')
+        expect(frame).to_be_visible()
+        assert frame.bounding_box()['height'] >= 200
+        expect(work.get_by_role('textbox').first).to_have_value('Our test learner is typing while the video is loaded.')
+        expect(link).to_be_visible()
+        collapse.press('Enter')
+        print('PASS linked mobile: video first, no horizontal overflow and at least 200px player, answer retained')
+
+        assignment['video_url'] = 'https://drive.google.com/open?id=FixtureOnly1234'
+        requests.clear()
+        open_prepared_room()
+        expect(worksheet).to_have_attribute('data-layout', 'media')
+        expect(link).to_have_attribute('href', assignment['video_url'])
+        expect(toggle).to_have_count(0)
+        expect(frame).to_have_count(0)
+        assert not requests, requests
+
+        assignment['video_url'] = 'https://invalid.example/never-request'
+        open_prepared_room()
+        expect(worksheet).to_have_attribute('data-layout', 'single')
+        expect(worksheet.get_by_text('Liên kết video không hợp lệ. Em có thể báo giáo viên.', exact=True)).to_be_visible()
+        expect(pane).to_have_count(0)
+        expect(work.get_by_text('While you watch', exact=True)).to_be_visible()
+        assert not requests, requests
+        print('PASS external-only fallback and invalid link single-column, neither requests external media')
         browser.close()
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('configured_build', type=Path)
-    run(parser.parse_args().configured_build)
+    parser.add_argument('--screenshots', type=Path)
+    args = parser.parse_args()
+    run(args.configured_build, args.screenshots)

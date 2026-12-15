@@ -34,3 +34,11 @@ Teacher and student browser smokes run against local demo/configured builds,
 and the Markdown tests use generated fixture images. Publish/retry uses a
 stable client UUID to prevent duplicate assignments. Student retries cannot
 replace an existing submitted answer.
+
+When a valid video link is configured, students see the player beside their
+answers on desktop and above them on mobile. The full worksheet instructions
+can be expanded. Nothing loads from the video provider until a student chooses
+**Tải video trong trang** or **Mở video (tab mới)**. Embedded playback has no
+autoplay, and the new-tab link remains available if playback is blocked.
+Unrecognized video shapes offer the external link only; a worksheet with no
+valid video link stays single-column.

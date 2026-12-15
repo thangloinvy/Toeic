@@ -1,16 +1,16 @@
-import { ArrowLeft, CheckCircle2, ExternalLink, PlayCircle } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, PlayCircle } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { videoWorksheetService } from '../../services/modules/videoWorksheetService';
 import {
-  normalizeVideoWorksheetUrl, VIDEO_WORKSHEET_LIMITS,
+  VIDEO_WORKSHEET_LIMITS,
   type StudentVideoWorksheetItem, type VideoWorksheetSubmission,
 } from '../../types/videoWorksheet';
 import { clearVideoWorksheetDrafts, readVideoWorksheetDraft, storeVideoWorksheetDraft } from '../../utils/studentVideoWorksheetDraft';
 import { VideoWorksheetMarkdown } from '../shared/video-worksheet/VideoWorksheetMarkdown';
 
-function safeVideoLink(input: string | null | undefined) {
-  try { return normalizeVideoWorksheetUrl(input); } catch { return null; }
-}
+import { resolveVideoWorksheetMedia } from '../../utils/videoWorksheetMedia';
+import { StudentVideoPlayer } from './StudentVideoPlayer';
+import './student-video-worksheet.css';
 
 interface StudentVideoWorksheetProps {
   studentId: string;
@@ -34,6 +34,7 @@ export function StudentVideoWorksheet({ studentId, assignmentId, onExit, onSubmi
   const continueAnswering = useRef<HTMLButtonElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const receipt = useRef<HTMLHeadingElement>(null);
+  const answersHeading = useRef<HTMLHeadingElement>(null);
   const inFlight = useRef(false);
   const answeredCount = answers.filter((answer) => answer.trim()).length;
   const dirty = !item?.submission && answers.some((answer) => answer.length > 0);
@@ -122,10 +123,12 @@ export function StudentVideoWorksheet({ studentId, assignmentId, onExit, onSubmi
     }
   };
 
-  const videoUrl = safeVideoLink(item?.assignment.video_url);
+  const media = resolveVideoWorksheetMedia(item?.assignment.video_url);
 
   return (
-    <section data-testid="student-video-worksheet" className="mx-auto min-w-0 max-w-4xl space-y-4" aria-labelledby="video-task-title">
+    <section data-testid="student-video-worksheet" data-layout={media ? 'media' : 'single'}
+      className={`mx-auto min-w-0 space-y-4 ${media ? 'video-worksheet--with-media' : 'max-w-4xl'}`}
+      aria-labelledby="video-task-title">
       <button ref={exitTrigger} type="button" className="atelier-button inline-flex items-center gap-2 px-3"
         disabled={sending} onClick={() => { if (dirty && !draftInTab) setExitPrompt(true); else onExit(); }}>
         <ArrowLeft size={17} aria-hidden="true" /> Quay lại bài tập
@@ -146,12 +149,11 @@ export function StudentVideoWorksheet({ studentId, assignmentId, onExit, onSubmi
         <p className="atelier-kicker inline-flex items-center gap-2"><PlayCircle size={16} aria-hidden="true" /> Xem video &amp; trả lời</p>
         <h1 id="video-task-title" ref={heading} tabIndex={-1}
           className="atelier-heading [overflow-wrap:anywhere]">{item?.assignment.title ?? 'Phiếu video'}</h1>
-        {item && (videoUrl ? (
-          <a href={videoUrl} target="_blank" rel="noopener noreferrer"
-            className="atelier-button inline-flex items-center gap-2 px-3">
-            Mở video (tab mới) <ExternalLink size={15} aria-hidden="true" />
-          </a>
-        ) : <p className="text-sm text-[var(--atelier-muted)]">Giáo viên chưa thêm liên kết video.</p>)}
+        {item && !media && <p className="text-sm text-[var(--atelier-muted)]">
+          {item.assignment.video_url?.trim()
+            ? 'Liên kết video không hợp lệ. Em có thể báo giáo viên.'
+            : 'Giáo viên chưa thêm liên kết video.'}
+        </p>}
       </header>
 
       {!item && (loadFailed ? (
@@ -162,67 +164,82 @@ export function StudentVideoWorksheet({ studentId, assignmentId, onExit, onSubmi
       ) : <p role="status" className="atelier-panel p-4">Đang mở phiếu bài tập…</p>)}
 
       {item && (
-        <>
-          <div className="atelier-panel min-w-0 p-4 sm:p-6">
-            <VideoWorksheetMarkdown source={item.assignment.instructions} />
-          </div>
-          <form className="atelier-panel min-w-0 space-y-4 p-4 sm:p-6" onSubmit={(event) => { void submit(event); }}>
-            {item.submission ? (
-              <div className="space-y-2">
-                <h2 ref={receipt} tabIndex={-1} className="atelier-heading inline-flex items-center gap-2">
-                  <CheckCircle2 aria-hidden="true" size={20} /> Đã nộp cho giáo viên
-                </h2>
-                {recoveredEarlier && (
-                  <p role="status">Máy chủ đã nhận bản trước đó. Các chỉnh sửa sau đó chưa được gửi.</p>
-                )}
-                <p className="whitespace-pre-wrap rounded-lg border border-[var(--atelier-rule)] p-3 [overflow-wrap:anywhere]">
-                  {item.submission.feedback
-                    ? <><strong className="block">Nhận xét của giáo viên</strong>{item.submission.feedback}</>
-                    : 'Chưa có nhận xét của giáo viên.'}
-                </p>
-              </div>
-            ) : <h2 className="atelier-heading">Câu trả lời của em</h2>}
-            <ol className="space-y-4">
-              {item.assignment.questions.map((question, i) => (
-                <li key={i} className="space-y-1.5">
-                  <label htmlFor={`worksheet-answer-${i}`} className="block whitespace-pre-wrap font-semibold [overflow-wrap:anywhere]">
-                    {i + 1}. {question}
-                  </label>
-                  <textarea id={`worksheet-answer-${i}`} rows={3} maxLength={VIDEO_WORKSHEET_LIMITS.answer} required
-                    value={item.submission ? (item.submission.answers[i] ?? '') : (answers[i] ?? '')}
-                    readOnly={Boolean(item.submission)} disabled={sending}
-                    className="atelier-field block w-full min-w-0 resize-y px-3 py-2 text-base"
-                    onChange={(event) => {
-                      const value = event.target.value;
-                      const next = answers.map((answer, idx) => idx === i ? value : answer);
-                      setAnswers(next);
-                      setDraftInTab(storeVideoWorksheetDraft(studentId, assignmentId, item.assignment.questions, next));
-                    }} />
-                </li>
-              ))}
-            </ol>
-            {!item.submission && (
-              <div className="space-y-3">
-                {submitFailed && !sending && (
-                  <p role="alert" className="text-[var(--atelier-danger)]">
-                    Chưa xác nhận được bài đã nộp. Câu trả lời vẫn ở đây; em có thể thử nộp lại.
-                  </p>
-                )}
-                <p className="text-sm text-[var(--atelier-muted)]">
-                  {answeredCount}/{item.assignment.questions.length} câu đã điền.{' '}
-                  {dirty && draftInTab ? 'Đã giữ bản nháp trong tab này, chưa nộp.'
-                    : 'Bài chỉ được gửi cho giáo viên khi em bấm Nộp bài.'}
-                  {dirty && !draftInTab ? ' Đừng đóng trang khi chưa nộp: thiết bị không giữ được bản nháp.' : ''}
-                </p>
-                {sending && <p role="status" className="text-sm">Đang chờ xác nhận nộp bài…</p>}
-                <button type="submit" data-variant="primary" disabled={sending || answeredCount !== item.assignment.questions.length}
-                  className="atelier-button inline-flex min-h-[44px] px-4">
-                  {sending ? 'Đang nộp…' : submitFailed ? 'Thử nộp lại' : 'Nộp bài cho giáo viên'}
-                </button>
+        <div className={`video-worksheet-columns ${media ? 'video-worksheet-columns--with-media' : ''}`}>
+          {media && (
+            <StudentVideoPlayer key={media.externalUrl} media={media}
+              onJumpToAnswers={() => (item.submission ? receipt.current : answersHeading.current)?.focus()} />
+          )}
+          <div className="min-w-0 space-y-4" data-testid="video-worksheet-work">
+            {media ? (
+              <details className="atelier-panel video-worksheet-instructions min-w-0 px-4 sm:px-6">
+                <summary className="video-worksheet-instructions__summary">Tài liệu và hướng dẫn</summary>
+                <div className="pb-4 sm:pb-6">
+                  <VideoWorksheetMarkdown source={item.assignment.instructions} />
+                </div>
+              </details>
+            ) : (
+              <div className="atelier-panel min-w-0 p-4 sm:p-6">
+                <VideoWorksheetMarkdown source={item.assignment.instructions} />
               </div>
             )}
-          </form>
-        </>
+            <form className="atelier-panel min-w-0 space-y-4 p-4 sm:p-6" onSubmit={(event) => { void submit(event); }}>
+              {item.submission ? (
+                <div className="space-y-2">
+                  <h2 ref={receipt} tabIndex={-1} className="atelier-heading video-worksheet-answer-heading inline-flex items-center gap-2">
+                    <CheckCircle2 aria-hidden="true" size={20} /> Đã nộp cho giáo viên
+                  </h2>
+                  {recoveredEarlier && (
+                    <p role="status">Máy chủ đã nhận bản trước đó. Các chỉnh sửa sau đó chưa được gửi.</p>
+                  )}
+                  <p className="whitespace-pre-wrap rounded-lg border border-[var(--atelier-rule)] p-3 [overflow-wrap:anywhere]">
+                    {item.submission.feedback
+                      ? <><strong className="block">Nhận xét của giáo viên</strong>{item.submission.feedback}</>
+                      : 'Chưa có nhận xét của giáo viên.'}
+                  </p>
+                </div>
+              ) : <h2 ref={answersHeading} tabIndex={-1} className="atelier-heading video-worksheet-answer-heading">Câu trả lời của em</h2>}
+              <ol className="space-y-4">
+                {item.assignment.questions.map((question, i) => (
+                  <li key={i} className="space-y-1.5">
+                    <label htmlFor={`worksheet-answer-${i}`} className="block whitespace-pre-wrap font-semibold [overflow-wrap:anywhere]">
+                      {i + 1}. {question}
+                    </label>
+                    <textarea id={`worksheet-answer-${i}`} rows={3} maxLength={VIDEO_WORKSHEET_LIMITS.answer} required
+                      value={item.submission ? (item.submission.answers[i] ?? '') : (answers[i] ?? '')}
+                      readOnly={Boolean(item.submission)} disabled={sending}
+                      className="atelier-field block w-full min-w-0 resize-y px-3 py-2 text-base"
+                      onChange={(event) => {
+                        const value = event.target.value;
+                        const next = answers.map((answer, idx) => idx === i ? value : answer);
+                        setAnswers(next);
+                        setDraftInTab(storeVideoWorksheetDraft(studentId, assignmentId, item.assignment.questions, next));
+                      }} />
+                  </li>
+                ))}
+              </ol>
+              {!item.submission && (
+                <div className="space-y-3">
+                  {submitFailed && !sending && (
+                    <p role="alert" className="text-[var(--atelier-danger)]">
+                      Chưa xác nhận được bài đã nộp. Câu trả lời vẫn ở đây; em có thể thử nộp lại.
+                    </p>
+                  )}
+                  <p className="text-sm text-[var(--atelier-muted)]">
+                    {answeredCount}/{item.assignment.questions.length} câu đã điền.{' '}
+                    {dirty && draftInTab ? 'Đã giữ bản nháp trong tab này, chưa nộp.'
+                      : 'Bài chỉ được gửi cho giáo viên khi em bấm Nộp bài.'}
+                    {dirty && !draftInTab ? ' Đừng đóng trang khi chưa nộp: thiết bị không giữ được bản nháp.' : ''}
+                  </p>
+                  {sending && <p role="status" className="text-sm">Đang chờ xác nhận nộp bài…</p>}
+                  <button type="submit" data-variant="primary" disabled={sending || answeredCount !== item.assignment.questions.length}
+                    className="atelier-button inline-flex min-h-[44px] px-4">
+                    {sending ? 'Đang nộp…' : submitFailed ? 'Thử nộp lại' : 'Nộp bài cho giáo viên'}
+                  </button>
+                </div>
+              )}
+            </form>
+          </div>
+        </div>
       )}
     </section>
   );
