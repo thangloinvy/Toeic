@@ -122,12 +122,27 @@ export function nextWorksheetAnswerMarker(source: string): string | null {
   return null;
 }
 
-function buildNumberedWorksheetLayout(source: string): WorksheetAuthorLayout {
-  const error = 'Giữ đủ các số ô trả lời, không trùng số. Đặt dấu trong câu, ô bảng, hoặc ngay sau ảnh như trong bản sao.';
+function numberedMarkersOutsideFences(source: string): boolean {
+  let fence: string | null = null;
+  for (const raw of source.replace(/\r\n?/g, '\n').split('\n')) {
+    const opener = /^(`{3,}|~{3,})/.exec(raw.trim())?.[1];
+    if (fence) {
+      if (raw.includes(NUMBERED_PREFIX)) return false;
+      if (opener && raw.trim() === opener && opener[0] === fence[0] && opener.length >= fence.length) fence = null;
+    } else if (opener) {
+      if (raw.includes(NUMBERED_PREFIX)) return false;
+      fence = opener;
+    }
+  }
+  return true;
+}
+
+function buildNumberedWorksheetLayout(source: string, parsed?: VideoMarkdownBlock[], authorCheck = false): WorksheetAuthorLayout {
+  const error = 'Không hiển thị được một ô trả lời. Để mã ở cuối dòng câu hỏi, cuối ô bảng, ngay sau dấu gạch trống hoặc để mã :image ở dòng riêng dưới ảnh. Không đặt mã trong khối mã hay liên kết.';
   if (source.includes(VIDEO_WORKSHEET_ANSWER_MARKER)) return { kind: 'invalid', error: 'Không trộn ô không đánh số với ô được đánh số của bản sao.' };
   const count = source.split(NUMBERED_PREFIX, MAX_QUESTIONS + 2).length - 1;
-  if (!count || count > MAX_QUESTIONS) return { kind: 'invalid', error };
-  const blocks = parseVideoWorksheetMarkdown(source);
+  if (!count || count > MAX_QUESTIONS || (authorCheck && !numberedMarkersOutsideFences(source))) return { kind: 'invalid', error };
+  const blocks = parsed ?? parseVideoWorksheetMarkdown(source);
   const found = locations(blocks);
   const fields = new Map<number, Position & { label: string }>();
   const record = (index: number, field: Position & { label: string }) => {
@@ -138,26 +153,30 @@ function buildNumberedWorksheetLayout(source: string): WorksheetAuthorLayout {
   const knownImageAnchors = new Set<string>();
   for (const [b, block] of blocks.entries()) {
     if (block.kind !== 'paragraph') continue;
-    const imageMarker = imageDirective.exec(block.text.trim());
+    // A following instruction may share this paragraph; bind only its
+    // first standalone directive to the preceding rendered image.
+    const imageMarker = imageDirective.exec(block.text.split('\n', 1)[0].trim());
     if (!imageMarker) continue;
     const image = blocks[b - 1];
-    if (image?.kind !== 'image' || !record(Number(imageMarker[1]), {
+    if (image?.kind !== 'image' || (authorCheck && !image.src) || !record(Number(imageMarker[1]), {
       anchor: worksheetAnchor.image(b - 1), label: image.alt || 'Ảnh minh họa',
     })) return { kind: 'invalid', error };
     knownImageAnchors.add(worksheetAnchor.line(b, 0));
   }
   for (const location of found) {
     if (knownImageAnchors.has(location.anchor) || !location.text.includes(NUMBERED_PREFIX)) continue;
-    if (location.kind === 'figure') return { kind: 'invalid', error };
+    if (location.kind === 'figure' || (authorCheck && location.kind !== 'cell' && location.text.includes('|'))) {
+      return { kind: 'invalid', error };
+    }
     const tokens = Array.from(location.text.matchAll(numberedToken));
-    if (!tokens.length) return { kind: 'invalid', error };
+    if (!tokens.length || (authorCheck && Array.from(location.text.replace(numberedToken, '')).length > 1500)) return { kind: 'invalid', error };
     const masked = location.text.replace(numberedToken, token => ' '.repeat(token.length));
     const protectedRanges = Array.from(masked.matchAll(/\x60[^\x60]*\x60|\[[^\]\n]+\]\([^\n)]+\)/g));
-    if (tokens.some(token => /:image\]\]$/.test(token[0]) || protectedRanges.some(range =>
+    if (tokens.some(token => /:image\]\]$/.test(token[0]) || (authorCheck && location.text.charAt(token.index - 1) === '\\') || protectedRanges.some(range =>
       token.index >= range.index && token.index < range.index + range[0].length))) return { kind: 'invalid', error };
     const label = labelText(location.text);
     const combinedLabel = location.context ? location.context + (label ? ': ' + label : '') : label;
-    const blank = tokens.every(token => /_{3,}$/.test(location.text.slice(0, token.index)));
+    const blank = tokens.every(token => /_{3,}[ \t]*$/.test(location.text.slice(0, token.index)));
     if (blank) {
       if (!combinedLabel || splitWorksheetBlanks(stripWorksheetAnswerMarker(location.text)).length - 1 !== tokens.length) {
         return { kind: 'invalid', error };
@@ -169,8 +188,9 @@ function buildNumberedWorksheetLayout(source: string): WorksheetAuthorLayout {
       }
     } else {
       const token = tokens[0];
-      if (tokens.length !== 1 || token.index + token[0].length !== location.text.length ||
-          (token.index > 0 && !/\s/.test(location.text.charAt(token.index - 1))) || !combinedLabel ||
+      const suffix = location.text.slice(token.index + token[0].length);
+      const hasPrompt = location.kind === 'cell' || /[^#*_\s.!?,:;…-]/.test(label);
+      if (tokens.length !== 1 || !/^[- \t.!?,:;…*]*$/.test(suffix) || !hasPrompt || !combinedLabel ||
           !record(Number(token[1]), { anchor: location.anchor, label: combinedLabel })) return { kind: 'invalid', error };
     }
   }
@@ -204,6 +224,104 @@ function buildNumberedWorksheetLayout(source: string): WorksheetAuthorLayout {
     return { kind: 'inline', questions: ordered.map(({ label }) => label), layout: { ...layout, slots } };
   }
   return { kind: 'invalid', error };
+}
+
+function revisionBindingShape(source: string, layout: InlineAnswerLayout, blocks: VideoMarkdownBlock[]) {
+  const tableOrdinals = new Map<number, number>();
+  const imageOrdinals = new Map<number, number>();
+  blocks.forEach((block, index) => {
+    if (block.kind === 'table') tableOrdinals.set(index, tableOrdinals.size);
+    if (block.kind === 'image') imageOrdinals.set(index, imageOrdinals.size);
+  });
+  const groups = new Map<string, number>();
+  const locationsByIndex = new Map<number, [string, InlineAnswerSlot]>();
+  for (const [key, slots] of layout.slots) {
+    for (const slot of slots) locationsByIndex.set(slot.index, [key, slot]);
+  }
+  let section = 0;
+  let lineInSection = 0;
+  const signature: unknown[][] = [];
+  for (const input of source.replace(/\r\n?/g, '\n').split('\n')) {
+    const line = input.trim();
+    if (!line) continue;
+    if (/^#{1,6}[ \t]+.+$/.test(line)) {
+      section += 1;
+      lineInSection = 0;
+    } else {
+      lineInSection += 1;
+    }
+    for (const token of line.matchAll(numberedToken)) {
+      const [key, slot] = locationsByIndex.get(Number(token[1]) - 1)!;
+      const [kind, block, row, column] = key.split(':');
+      if (!groups.has(key)) groups.set(key, groups.size);
+      const host = groups.get(key);
+      const index = Number(block);
+      if (kind === 'f') {
+        const image = blocks[index];
+        signature.push(['image', section, imageOrdinals.get(index), image.kind === 'image' ? image.src : null]);
+      } else if (kind === 't') {
+        signature.push(['table', section, tableOrdinals.get(index), row, column, host, slot.placement]);
+      } else {
+        const ordered = kind === 'l' ? /^(\d{1,6})[.)]/.exec(line)?.[1] : null;
+        signature.push([kind, section, lineInSection, ordered === undefined || ordered === null ? null : Number(ordered), host, slot.placement]);
+      }
+    }
+  }
+  return signature;
+}
+
+/**
+ * Keep persisted numbered revisions readable by student tabs that are still
+ * using the previous renderer. Cosmetic characters belong to the prompt, not
+ * to the answer directive. The editor validates both before and after this.
+ */
+export function normalizeWorksheetRevisionMarkdown(source: string): string {
+  const normalizeHost = (input: string) => {
+    if (!input.includes(NUMBERED_PREFIX)) return input;
+    const fixedBlank = input.replace(/(_{3,})[ \t]+(?=\[\[answer:[1-9]\d?\]\])/g, '$1');
+    const terminal = /^(.*?)(\[\[answer:[1-9]\d?\]\])([- \t.!?,:;…*]*)$/.exec(fixedBlank);
+    if (!terminal || /_{3,}$/.test(terminal[1])) return fixedBlank;
+    const [, prompt, marker, suffix] = terminal;
+    if (!suffix.trim() && (!prompt.trim() || /\s$/.test(prompt))) return fixedBlank;
+    const suffixText = suffix.trim();
+    const trailingSpace = /[ \t]*$/.exec(suffix)?.[0] ?? '';
+    return prompt.trimEnd() + suffixText + ' ' + marker + trailingSpace;
+  };
+  const withTerminalSlots = source.replace(/[^\r\n]+/g, line => {
+    if (!line.includes(NUMBERED_PREFIX)) return line;
+    return line.split(/(?<!\\)\|/).map(normalizeHost).join('|');
+  });
+  // An older renderer recognizes an image directive only when it has its
+  // own paragraph. A blank line does not change the answer-bearing location.
+  return withTerminalSlots.replace(
+    /(^[ \t]*\[\[answer:[1-9]\d?:image\]\][ \t]*)(\r\n|\r|\n)(?=[^\r\n])/gm,
+    '$1$2$2',
+  );
+}
+
+/** Published revisions may change wording and formatting without rebinding answers. */
+export function validateWorksheetRevisionEdit(baseline: string, edited: string, expectedCount: number): string | null {
+  const originalTokens = Array.from(baseline.matchAll(numberedToken), match => match[0]);
+  const newTokens = Array.from(edited.matchAll(numberedToken), match => match[0]);
+  if (originalTokens.length !== expectedCount || newTokens.length !== expectedCount ||
+      originalTokens.some((token, index) => newTokens[index] !== token)) {
+    return 'Giữ nguyên mã ô trả lời (ví dụ [[answer:1]]): không thêm, xóa, đổi số hay đổi thứ tự mã.';
+  }
+  const originalBlocks = parseVideoWorksheetMarkdown(baseline);
+  const nextBlocks = parseVideoWorksheetMarkdown(edited);
+  const original = buildNumberedWorksheetLayout(baseline, originalBlocks);
+  const next = buildNumberedWorksheetLayout(edited, nextBlocks, true);
+  if (next.kind === 'invalid') return next.error;
+  if (original.kind !== 'inline' || next.kind !== 'inline' || next.layout.count !== expectedCount) {
+    return 'Không xác định được đủ ô trả lời. Giữ nguyên các mã ô trong bản đang dùng.';
+  }
+  const beforeShape = revisionBindingShape(baseline, original.layout, originalBlocks);
+  const afterShape = revisionBindingShape(edited, next.layout, nextBlocks);
+  const changed = beforeShape.findIndex((slot, i) => JSON.stringify(slot) !== JSON.stringify(afterShape[i]));
+  if (changed >= 0) {
+    return 'Mã ' + originalTokens[changed] + ' không còn ở đúng dòng hỏi, ô bảng, dấu gạch trống hoặc ảnh ban đầu. Hãy đưa mã về chỗ cũ; vẫn có thể sửa lời văn, định dạng và dòng trống.';
+  }
+  return null;
 }
 
 /** A teacher marks the actual prompt/cell once; generated labels and indexes follow reading order. */

@@ -40,7 +40,67 @@ begin
     array['First item','Second item'],'published',null,current_setting('vwrev.id')::uuid);
 end;
 $test$;
+do $legacy_guidance$
+declare
+  id uuid:='43000000-0000-0000-0000-000000000034';
+  key uuid:='43000000-0000-0000-0000-000000000044';
+  body text;
+  confirmation jsonb;
+begin
+  perform public.video_worksheet_teacher_save('43000000-0000-0000-0000-000000000021','Previously accepted fenced fixture',
+    E'# Worksheet\n\n```text\nOriginal prompt [[answer]]\n```','',array['Original prompt'],'published',null,id);
+  body:=public.video_worksheet_teacher_get_revision(id)->>'editable_source';
+  if body is null or strpos(body,'[[answer:1]]')=0 then raise exception 'fixture must have a legacy numbered body'; end if;
+  confirmation:=public.video_worksheet_teacher_save_revision(id,1,key,body,'First guidance');
+  if confirmation->>'revision' is distinct from '2' or confirmation->>'teacher_guidance' is distinct from 'First guidance'
+    or confirmation is distinct from public.video_worksheet_teacher_save_revision(id,1,key,body,'First guidance')
+  then raise exception 'exact guidance save should accept legacy numbered body and be idempotent'; end if;
+  begin
+    perform public.video_worksheet_teacher_save_revision(id,2,gen_random_uuid(),replace(body,'Original prompt','New prompt'),'Other guidance');
+    raise exception 'changed legacy fenced body accepted';
+  exception when invalid_parameter_value then null; end;
+  begin
+    perform public.video_worksheet_teacher_save_revision(id,2,gen_random_uuid(),'Arbitrary copied body','Other guidance');
+    raise exception 'arbitrary body accepted';
+  exception when invalid_parameter_value then null; end;
+  begin
+    perform public.video_worksheet_teacher_save_revision(id,1,gen_random_uuid(),body,'Stale request');
+    raise exception 'stale compare-and-set accepted';
+  exception when serialization_failure then null; end;
+  confirmation:=public.video_worksheet_teacher_save_revision(id,2,gen_random_uuid(),body,'Second guidance');
+  if confirmation->>'revision' is distinct from '3' or confirmation->'assignment'->>'instructions' is distinct from body then
+    raise exception 'latest guidance update did not retain original body'; end if;
+end
+$legacy_guidance$;
 reset role;
+
+-- Layout flexibility must not reinterpret columns or group previously separate rows.
+do $layout$
+declare
+  before text := E'| Name | Note |\n| --- | --- |\n| Alpha | [[answer:1]] |\n| Beta | [[answer:2]] |';
+  after text := E'New explanatory context.\n\n| Changed name | Revised note |\n| --- | --- |\n| Corrected Alpha | **Explain**. [[answer:1]] |\n| Revised Beta | [[answer:2]] |\n\nExtra closing note.';
+  invalid text;
+begin
+  if video_worksheet_internal.revision_flexible_shape_error(before,after) is not null
+  then raise exception 'harmless heading, table label and prompt changes blocked'; end if;
+  foreach invalid in array array[
+    replace(before,'| Alpha | [[answer:1]] |','| [[answer:1]] | Alpha |'),
+    replace(before,'| Alpha | [[answer:1]] |','| New | unmarked |\n| Alpha | [[answer:1]] |'),
+    replace(before,'| Alpha | [[answer:1]] |','| Alpha | [hidden](https://example.com/[[answer:1]]) |')
+  ] loop
+    if video_worksheet_internal.revision_flexible_shape_error(before,invalid) is null
+    then raise exception 'moved or hidden binding was accepted'; end if;
+  end loop;
+  if video_worksheet_internal.revision_flexible_shape_error(
+      E'## Phase A\nFirst instruction.\nPrompt [[answer:1]]\nSecond instruction.',
+      E'# Renamed phase\nFirst instruction.\n\nPrompt, rewritten! [[answer:1]]\nSecond instruction.'
+    ) is not null then raise exception 'rewriting one bound prose host or adding blank lines was blocked'; end if;
+  if video_worksheet_internal.revision_flexible_shape_error(
+      E'## Phase A\nFirst instruction.\nPrompt [[answer:1]]\nSecond instruction.',
+      E'## Phase A\nFirst instruction.\nPrompt\nSecond instruction. [[answer:1]]'
+    ) is null then raise exception 'moving a prose marker to its neighbor was accepted'; end if;
+end
+$layout$;
 
 set local role anon;
 do $test$
@@ -65,7 +125,7 @@ do $test$
 declare
   id uuid:=current_setting('vwrev.id')::uuid;
   base text:=public.video_worksheet_teacher_get_revision(id)->>'editable_source';
-  edited text:=replace(base,'Read the original note.','Read the **updated** note.');
+  edited text:=replace(base,E'# Original heading\n\nRead the original note.',E'## Updated heading\n\nRead the **updated** note.')||E'\n\nNew supporting sentence.';
   key uuid:='43000000-0000-0000-0000-000000000041';
   result jsonb;
   invalid text;
@@ -75,8 +135,11 @@ begin
     replace(base,'[[answer:2]]',''),replace(base,'[[answer:2]]','[[answer:1]]'),
     replace(replace(base,'[[answer:1]]','[[answer:9]]'),'[[answer:2]]','[[answer:1]]'),
     replace(base,'1. First item [[answer:1]]','1. First item `[[answer:1]]`'),
+    replace(base,'First item [[answer:1]]','First item[[answer:1]]'),
+    replace(base,'First item [[answer:1]]','First item [[answer:1]]!'),
     replace(base,'1. First item [[answer:1]]','1. ** ** [[answer:1]]'),
-    replace(base,'Read the original note.','| table row |'), base||chr(10)||'unexpected structural change'
+    replace(base,'1. First item [[answer:1]]','| broken table [[answer:1]] |'),
+    base||chr(10)||'Duplicate [[answer:1]]'
   ] loop
     begin
       perform public.video_worksheet_teacher_save_revision(id,1,key,invalid,'');

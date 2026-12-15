@@ -9,7 +9,7 @@ import {
   type CurrentVideoWorksheetMarkdown,
 } from '../../types/videoWorksheet';
 
-import { buildWorksheetAuthorLayout } from '../../utils/videoWorksheetInlineAnswers';
+import { buildWorksheetAuthorLayout, validateWorksheetRevisionEdit } from '../../utils/videoWorksheetInlineAnswers';
 
 const DEMO_KEY = 'toeic_cbt_video_worksheet_demo_v1';
 export const VIDEO_WORKSHEET_DEMO_STORAGE_KEY = DEMO_KEY;
@@ -188,17 +188,12 @@ export const videoWorksheetService = {
       return demoRevision(state, assignment, existing + 2);
     }
     if (expected !== rows.length + 1) throw new Error('Bài đã có phiên bản mới. Sao chép chỉnh sửa của bạn trước khi mở lại.');
-    const baseline = demoRevision(state, assignment, 1).editable_source;
-    const layout = baseline === null ? null : buildWorksheetAuthorLayout(instructions);
-    const markerFingerprint = (text: string) => text.split(/\r?\n/).map(line => [
-      line.trim() ? 1 : 0,
-      line.trimStart().match(/^(?:#{1,6}|\d{1,6}[.)]|[-+*])(?=\s)/)?.[0] ?? '',
-      ...line.matchAll(/\[\[answer:[^\]]+\]\]|[|]|_{3,}|!\[.*\]\(.*\)/g),
-    ].map(value => Array.isArray(value) ? value[0] : value));
-    if (baseline === null ? instructions !== assignment.instructions :
-      layout?.kind !== 'inline' || layout.layout.count !== assignment.questions.length ||
-      JSON.stringify(markerFingerprint(baseline)) !== JSON.stringify(markerFingerprint(instructions))) {
-      throw new Error('Giữ nguyên vị trí và số ô trả lời, bảng và ảnh của bản gốc.');
+    const current = demoRevision(state, assignment);
+    if (instructions !== (current.editable_source ?? current.assignment.instructions)) {
+      const baseline = demoRevision(state, assignment, 1).editable_source;
+      const bindingIssue = baseline === null ? 'Không đổi được nguồn phiếu cũ này; chỉ sửa lời dặn.'
+        : validateWorksheetRevisionEdit(baseline, instructions, assignment.questions.length);
+      if (bindingIssue) throw new Error(bindingIssue);
     }
     rows.push({ instructions, guidance, requestId });
     writeDemo(state);

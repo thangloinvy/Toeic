@@ -1,9 +1,9 @@
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useDeferredValue, useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { VideoWorksheetSaveUnconfirmed, videoWorksheetService } from '../../../services/modules/videoWorksheetService';
 import {
   normalizeVideoWorksheetUrl, VIDEO_WORKSHEET_LIMITS, type VideoWorksheet, type VideoWorksheetRevisionDetail,
 } from '../../../types/videoWorksheet';
-import { buildWorksheetAuthorLayout } from '../../../utils/videoWorksheetInlineAnswers';
+import { buildWorksheetAuthorLayout, normalizeWorksheetRevisionMarkdown, validateWorksheetRevisionEdit } from '../../../utils/videoWorksheetInlineAnswers';
 import { VideoWorksheetMarkdown } from '../../shared/video-worksheet/VideoWorksheetMarkdown';
 import { TeacherVideoDialog, videoTeacherButton, videoTeacherInput, videoTeacherPrimary } from './TeacherVideoDialog';
 import { startTeacherVideoRequest, TeacherVideoRequestStopped } from './teacherVideoRequest';
@@ -60,11 +60,12 @@ export function TeacherVideoPublishedEditor({ assignment, groupName, editable, o
     content.instructions !== (content.detail.editable_source ?? content.detail.assignment.instructions) ||
     content.guidance !== content.detail.teacher_guidance
   );
+  const previewDraft = useDeferredValue(preview ? content : null);
   const layout = useMemo(() => {
-    if (!preview || !content || content.detail.editable_source === null) return null;
-    const result = buildWorksheetAuthorLayout(content.instructions);
-    return result.kind === 'inline' && result.layout.count === content.detail.assignment.questions.length ? result.layout : null;
-  }, [content, preview]);
+    if (!previewDraft || previewDraft.detail.editable_source === null) return null;
+    const result = buildWorksheetAuthorLayout(previewDraft.instructions);
+    return result.kind === 'inline' && result.layout.count === previewDraft.detail.assignment.questions.length ? result.layout : null;
+  }, [previewDraft]);
 
   useEffect(() => {
     active.current = true;
@@ -206,14 +207,20 @@ export function TeacherVideoPublishedEditor({ assignment, groupName, editable, o
     // A timeout does not prove that the write failed. Retry the exact request
     // key and snapshot; the version RPC safely returns the already-saved revision.
     const retry = unconfirmed.content ? lastRequest.current : null;
-    const { instructions, guidance } = retry ?? content;
+    const { instructions: typedInstructions, guidance } = retry ?? content;
+    let instructions = typedInstructions;
     announce('content');
-    if (detail.editable_source !== null) {
-      const authored = buildWorksheetAuthorLayout(instructions);
-      if (authored.kind !== 'inline' || authored.layout.count !== assignment.questions.length) {
-        announce('content', { kind: 'error', text: 'Giữ nguyên vị trí và số ô trả lời của phiếu.' });
+    // Guidance-only edits do not rewrite or revalidate immutable older
+    // Markdown. The RPC compares this exact body to the current revision.
+    if (detail.editable_source !== null && typedInstructions !== detail.editable_source) {
+      const normalized = normalizeWorksheetRevisionMarkdown(typedInstructions);
+      const issue = validateWorksheetRevisionEdit(detail.editable_source, typedInstructions, assignment.questions.length)
+        ?? (normalized === typedInstructions ? null : validateWorksheetRevisionEdit(detail.editable_source, normalized, assignment.questions.length));
+      if (issue) {
+        announce('content', { kind: 'error', text: issue });
         return;
       }
+      instructions = normalized;
     }
 
     lock.current = true;
@@ -326,7 +333,7 @@ export function TeacherVideoPublishedEditor({ assignment, groupName, editable, o
                     aria-describedby={`${id}-markers`}
                     onChange={event => { setContent({ ...content, instructions: event.target.value }); announce('content'); }} />
                   <span id={`${id}-markers`} className="mt-1 block text-xs font-normal text-[var(--atelier-muted)]">
-                    Có thể chỉnh lời văn, nhưng giữ nguyên số dòng, cấu trúc bảng, ảnh, mã và vị trí ô trả lời. Máy chủ sẽ kiểm tra trước khi lưu.
+                    Có thể sửa câu hỏi, tiêu đề, dòng trống và định dạng. Giữ nguyên từng mã (ví dụ [[answer:1]]) trên dòng câu hỏi, ô bảng hoặc ảnh đang gắn với mã. Nếu cần thêm hướng dẫn mới, dùng ô Lời dặn bổ sung.
                   </span>
                 </label>}
               <label className="block text-sm font-semibold">
@@ -340,10 +347,10 @@ export function TeacherVideoPublishedEditor({ assignment, groupName, editable, o
             </fieldset>
             <section id={`${id}-preview`} hidden={!preview} className="min-w-0 space-y-4 rounded-xl border border-[var(--atelier-rule)] p-3"
               aria-label="Xem trước phiên bản">
-              {preview && <>
-                {content.guidance.trim() && <VideoWorksheetMarkdown source={content.guidance} />}
-                {content.detail.editable_source !== null && !layout && <p className="text-sm">Xem trước phần văn bản; vị trí ô trả lời sẽ được kiểm tra khi lưu.</p>}
-                <VideoWorksheetMarkdown source={content.instructions} answers={layout} renderAnswer={slot => (
+              {preview && previewDraft && <>
+                {previewDraft.guidance.trim() && <VideoWorksheetMarkdown source={previewDraft.guidance} />}
+                {previewDraft.detail.editable_source !== null && !layout && <p className="text-sm">Xem trước phần văn bản; vị trí ô trả lời sẽ được kiểm tra khi lưu.</p>}
+                <VideoWorksheetMarkdown source={previewDraft.instructions} answers={layout} renderAnswer={slot => (
                   <span className="inline-block rounded border border-[var(--atelier-rule)] px-2 text-xs">Ô trả lời {slot.index + 1}</span>
                 )} />
               </>}

@@ -343,7 +343,7 @@ def check(build):
                 assert invalid != source
                 content.fill(invalid)
                 revision.get_by_role('button', name='Lưu nội dung bài', exact=True).click()
-                expect(revision.get_by_role('alert')).to_contain_text('Giữ nguyên vị trí và số ô trả lời')
+                expect(revision.get_by_role('alert')).to_contain_text('Giữ nguyên mã ô trả lời')
                 expect(content).to_have_value(invalid)
             content.fill(source.replace(*change))
             body_panel.get_by_label('Lời dặn bổ sung (Markdown)', exact=True).fill(guidance)
@@ -444,6 +444,25 @@ def check(build):
             expect(first_answer).to_have_value('Retain my offline draft.')
             page.bring_to_front()
         print('PASS unified teacher edit keeps both tab drafts, handles keyboard/focus and explicit discard, saves independently in both orders, preserves current learner and receipts')
+        # Simple formatting and rewording must not be blocked by physical line checks.
+        revise.click()
+        body_tab = revision.get_by_role('tab', name='Nội dung bài', exact=True)
+        body_tab.click()
+        formatted = revision.get_by_label('Nội dung Markdown', exact=True)
+        original = formatted.input_value()
+        changed = original.replace('# A synthetic lesson', '# Renamed worksheet\n').replace(
+            'What exactly happened to the toolbox? [[answer:1]]', '**What happened exactly? [[answer:1]]**.'
+        ).replace('| Example |', '| Corrected row name |')
+        assert changed != original
+        formatted.fill(changed)
+        revision.get_by_role('button', name='Lưu nội dung bài', exact=True).click()
+        expect(revision.get_by_role('status')).to_contain_text('Đã lưu nội dung bài cho cả lớp')
+        canonical = changed.replace('**What happened exactly? [[answer:1]]**.', '**What happened exactly?**. [[answer:1]]')
+        assert snapshot()['revisions'][assignment_id][-1]['instructions'] == canonical
+        expect(formatted).to_have_value(canonical)
+        revision.get_by_role('button', name='Đóng', exact=True).first.click()
+        expect(revise).to_be_focused()
+
         # Simulate the store committing the real revision and its acknowledgement
         # never arriving. Import the same built module used by the teacher screen;
         # only this isolated browser's demo store is ever written.
@@ -501,6 +520,31 @@ def check(build):
         expect(revision).not_to_be_visible()
         expect(revise).to_be_focused()
         print('PASS top-right close and deadline stop hung save; late ack is ignored, retry reuses exact write and creates no duplicate')
+        # An exact older body can remain readable even though the new rules
+        # prohibit authoring markers inside tagged fences. Guidance alone must save.
+        page.set_viewport_size({'width': 1440, 'height': 900})
+        start.click()
+        form.get_by_label('Tên bài tập').fill('Synthetic older fenced worksheet')
+        form.get_by_label('Lớp nhận bài').select_option(CLASS_ID)
+        form.get_by_label('Nội dung Markdown').fill('# Historical worksheet\n\n```md\nLegacy prompt [[answer]]\n```')
+        form.get_by_role('button', name='Giao cho lớp').click()
+        expect(form).not_to_be_visible()
+        old_row = page.get_by_test_id('teacher-video-row').filter(has_text='Synthetic older fenced worksheet')
+        old_row.get_by_role('button', name='Chỉnh sửa', exact=True).click()
+        revision.get_by_role('tab', name='Nội dung bài', exact=True).click()
+        old_body = revision.get_by_label('Nội dung Markdown', exact=True)
+        unchanged = old_body.input_value()
+        assert 'Legacy prompt [[answer:1]]' in unchanged
+        revision.get_by_label('Lời dặn bổ sung (Markdown)', exact=True).fill('Publish this guidance without changing the old body.')
+        revision.get_by_role('button', name='Lưu nội dung bài', exact=True).click()
+        expect(revision.get_by_role('status')).to_contain_text('Đã lưu nội dung bài cho cả lớp')
+        expect(old_body).to_have_value(unchanged)
+        forbidden = unchanged.replace('Legacy prompt', 'Changed prompt')
+        old_body.fill(forbidden)
+        revision.get_by_role('button', name='Lưu nội dung bài', exact=True).click()
+        expect(revision.get_by_role('alert')).to_contain_text('khối mã')
+        expect(old_body).to_have_value(forbidden)
+        print('PASS unchanged historical fenced body permits guidance-only; an altered fenced body is rejected with its draft retained')
         assert not errors, errors
         browser.close()
 

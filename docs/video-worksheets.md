@@ -68,9 +68,13 @@ From **Bài tập Video**, choose **Chỉnh sửa** on the published worksheet, 
 **Nội dung bài**, then choose **Lưu nội dung bài**. This saves a new revision on
 the same assignment; the class, video link,
 response indexes and existing submissions are unchanged. For verified
-inline worksheets the textarea exposes numbered answer markers. Edit wording
-and supported formatting in place, but preserve the line structure, the
-marker sequence and positions, table structure, and images. If the older
+inline worksheets the textarea exposes numbered answer markers. You can change
+wording, headings, supported formatting, blank lines and table text. Preserve
+the existing numbered codes in their displayed order and keep each response
+on its original answer-bearing line, in the same table row and column, beside
+its blank, or under its original image. Blank lines are flexible; adding visible
+lines before an anchored response within that section may be rejected. Use the
+separate guidance field when you need to add new instructions. If the older
 source cannot be mapped with certainty, the editor allows only the separate
 Markdown guidance, not an unsafe conversion. Guidance is optional and visible
 on its own before the worksheet. The original worksheet always remains v1.

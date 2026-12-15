@@ -89,14 +89,17 @@ export function VideoWorksheetMarkdown({ source, answers, renderAnswer }: VideoW
             return at(anchor) ? <div key={i}>{heading}{after(anchor)}</div> : heading;
           }
           case 'paragraph': {
-            if (answers?.removeMarkers && isWorksheetImageAnswerMarker(block.text)) return null;
             const lines = block.text.split('\n');
+            const startsWithImageDirective = answers?.removeMarkers && i > 0 && blocks[i - 1]?.kind === 'image' &&
+              Boolean(at(worksheetAnchor.image(i - 1))) && isWorksheetImageAnswerMarker(lines[0]);
+            if (startsWithImageDirective && lines.length === 1) return null;
             if (!lines.some((_line, j) => at(worksheetAnchor.line(i, j)))) {
-              return <p key={i} className="whitespace-pre-wrap"><InlineText text={block.text} /></p>;
+              return <p key={i} className="whitespace-pre-wrap"><InlineText text={startsWithImageDirective ? lines.slice(1).join('\n') : block.text} /></p>;
             }
             return (
               <div key={i}>
                 {lines.map((line, j) => {
+                  if (startsWithImageDirective && j === 0) return null;
                   const anchor = worksheetAnchor.line(i, j);
                   return <div key={j}><p className="whitespace-pre-wrap">{textAt(line, anchor)}</p>{after(anchor)}</div>;
                 })}
