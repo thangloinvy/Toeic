@@ -1,15 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ClipboardList, Pencil, Plus, Video } from 'lucide-react';
+import { ClipboardList, KeyRound, Pencil, Plus, Video } from 'lucide-react';
 import type { ClassRecord } from '../../../types';
 import type { VideoWorksheet, VideoWorksheetInput, VideoWorksheetSummary } from '../../../types/videoWorksheet';
 import { videoWorksheetService } from '../../../services/modules/videoWorksheetService';
+import { TeacherVideoAnswerKeyModal } from './TeacherVideoAnswerKeyModal';
 import { TeacherVideoAssignmentEditor } from './TeacherVideoAssignmentEditor';
 import { videoTeacherButton, videoTeacherPrimary } from './TeacherVideoDialog';
 import { TeacherVideoPublishedEditor } from './TeacherVideoPublishedEditor';
 import { TeacherVideoSubmissions } from './TeacherVideoSubmissions';
 import { startTeacherVideoRequest } from './teacherVideoRequest';
 
-type Panel = { type: 'published'; row: VideoWorksheet } | { type: 'editor'; row: VideoWorksheet | null } | { type: 'submissions'; row: VideoWorksheet };
+type Panel =
+  | { type: 'published'; row: VideoWorksheet }
+  | { type: 'editor'; row: VideoWorksheet | null }
+  | { type: 'answer_keys'; row: VideoWorksheet }
+  | { type: 'submissions'; row: VideoWorksheet };
 
 function summarize(row: VideoWorksheet): VideoWorksheetSummary {
   const { id, class_id, title, video_url, status, created_at, updated_at, questions } = row;
@@ -55,7 +60,7 @@ export function TeacherVideoAssignments({ classes, selectedClassId, onNotify }: 
     requestAnimationFrame(() => opener.current?.focus());
   }
 
-  async function openDetails(type: 'editor' | 'submissions', row: VideoWorksheetSummary, button: HTMLButtonElement) {
+  async function openDetails(type: 'editor' | 'answer_keys' | 'submissions', row: VideoWorksheetSummary, button: HTMLButtonElement) {
     if (detailRequest.current) return;
     detailRequest.current = true;
     opener.current = button;
@@ -143,6 +148,10 @@ export function TeacherVideoAssignments({ classes, selectedClassId, onNotify }: 
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <button type="button" className={videoTeacherButton} disabled={opening !== null}
+                    onClick={event => void openDetails('answer_keys', item, event.currentTarget)}>
+                    <KeyRound className="size-4" aria-hidden="true" /> Đáp án
+                  </button>
+                  <button type="button" className={videoTeacherButton} disabled={opening !== null}
                     onClick={event => void openDetails('editor', item, event.currentTarget)}>
                     <Pencil className="size-4" aria-hidden="true" /> Chỉnh sửa
                   </button>
@@ -167,6 +176,10 @@ export function TeacherVideoAssignments({ classes, selectedClassId, onNotify }: 
           groupName={classNames.get(panel.row.class_id) ?? 'Lớp không còn hiển thị'}
           editable={activeClasses.some(item => item.id === panel.row.class_id)}
           onMetadataSaved={saved => setRows(items => items.map(item => item.id === saved.id ? summarize(saved) : item))} />
+      )}
+      {panel?.type === 'answer_keys' && (
+        <TeacherVideoAnswerKeyModal key={panel.row.id} assignment={panel.row} onDismiss={dismissPanel}
+          onSaved={() => onNotify('Đã lưu bộ đáp án bài tập video.', 'success')} />
       )}
       {panel?.type === 'submissions' && (
         <TeacherVideoSubmissions assignment={panel.row} onDismiss={dismissPanel} />

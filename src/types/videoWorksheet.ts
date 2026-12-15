@@ -83,6 +83,64 @@ export interface StudentVideoWorksheetSummary {
   submission: Omit<VideoWorksheetSubmission, 'answers' | 'feedback'> | null;
 }
 
+export type VideoWorksheetQuestionKind = 'mcq' | 'open';
+
+export interface VideoWorksheetAnswerKeyEntry {
+  kind: VideoWorksheetQuestionKind;
+  correct_answer: string;
+}
+
+export type VideoWorksheetAnswerKeyMap = Record<string, VideoWorksheetAnswerKeyEntry>;
+
+export interface VideoWorksheetAnswerKeyRecord {
+  assignment_id: string;
+  keys: VideoWorksheetAnswerKeyMap;
+  updated_at: string | null;
+}
+
+export type VideoWorksheetGradeStatus = 'pending' | 'correct' | 'partial' | 'incorrect';
+
+export interface VideoWorksheetQuestionGrade {
+  status: VideoWorksheetGradeStatus;
+  source: 'auto' | 'teacher';
+  note?: string;
+}
+
+export type VideoWorksheetGradeMap = Record<string, VideoWorksheetQuestionGrade>;
+
+export interface VideoWorksheetSubmissionGradeRecord {
+  grades: VideoWorksheetGradeMap;
+  confirmed_at: string | null;
+  updated_at: string;
+}
+
+export interface VideoWorksheetSavedGradingResponse extends VideoWorksheetSubmissionGradeRecord {
+  submission_id: string;
+  feedback?: string | null;
+  reviewed_at?: string | null;
+}
+
+export interface TeacherVideoWorksheetGradingBundle {
+  assignment_id: string;
+  answer_keys: VideoWorksheetAnswerKeyMap;
+  submission_grades: Record<string, VideoWorksheetSubmissionGradeRecord>;
+}
+
+export interface StudentVideoWorksheetQuestionResult {
+  kind: VideoWorksheetQuestionKind;
+  status: VideoWorksheetGradeStatus;
+  source: 'auto' | 'teacher';
+  correct_answer?: string;
+  reference_answer?: string;
+  note?: string;
+}
+
+export interface StudentVideoWorksheetGrading {
+  submission_id: string;
+  confirmed_at: string | null;
+  items: Record<string, StudentVideoWorksheetQuestionResult>;
+}
+
 /** Reject malformed server/caller data; never guess which answer may be skipped. */
 export function isWorksheetHiddenAnswerSet(value: unknown, total: number): value is number[] {
   return Array.isArray(value) && value.length < total && value.every((index, i) =>

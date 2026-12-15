@@ -1,6 +1,23 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
-import { VIDEO_WORKSHEET_LIMITS, type TeacherVideoWorksheetSubmission, type VideoWorksheet, type VideoWorksheetRevisionDetail } from '../../../types/videoWorksheet';
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
+import { Check, CheckCircle2, KeyRound, Minus, X } from 'lucide-react';
+import {
+  VIDEO_WORKSHEET_LIMITS,
+  type TeacherVideoWorksheetSubmission,
+  type VideoWorksheet,
+  type VideoWorksheetAnswerKeyMap,
+  type VideoWorksheetGradeMap,
+  type VideoWorksheetGradeStatus,
+  type VideoWorksheetRevisionDetail,
+  type VideoWorksheetSavedGradingResponse,
+  type VideoWorksheetSubmissionGradeRecord,
+} from '../../../types/videoWorksheet';
 import { videoWorksheetService } from '../../../services/modules/videoWorksheetService';
+import {
+  buildPersistableGradeMap,
+  computeSubmissionGradingSummary,
+  countAnswerKeyStats,
+} from '../../../utils/videoWorksheetGrading';
+import { TeacherVideoAnswerKeyModal } from './TeacherVideoAnswerKeyModal';
 import { TeacherVideoDialog, videoTeacherButton, videoTeacherInput, videoTeacherPrimary } from './TeacherVideoDialog';
 
 import { buildWorksheetAuthorLayout, resolveWorksheetInlineAnswers, type InlineAnswerLayout } from '../../../utils/videoWorksheetInlineAnswers';
@@ -9,6 +26,21 @@ import { VideoWorksheetMarkdown } from '../../shared/video-worksheet/VideoWorksh
 function submittedAnswer(submission: TeacherVideoWorksheetSubmission, index: number) {
   return submission.answers[index] || (submission.hidden_answer_indexes?.includes(index)
     ? 'Không cần trả lời vì câu đã ẩn khi nộp.' : 'Không có câu trả lời');
+}
+
+function gradeBadgeLabel(status: VideoWorksheetGradeStatus, source: 'auto' | 'teacher', kind: 'mcq' | 'open'): string {
+  if (status === 'pending') return kind === 'mcq' ? 'Chưa chấm' : 'Chờ GV xác nhận';
+  const prefix = source === 'auto' ? 'Tự chấm: ' : 'GV: ';
+  if (status === 'correct') return `${prefix}Đúng`;
+  if (status === 'partial') return `${prefix}Một phần`;
+  return `${prefix}Chưa đạt`;
+}
+
+function gradeBadgeClass(status: VideoWorksheetGradeStatus): string {
+  if (status === 'correct') return 'border-emerald-300 bg-emerald-50 text-emerald-900';
+  if (status === 'partial') return 'border-amber-300 bg-amber-50 text-amber-900';
+  if (status === 'incorrect') return 'border-rose-300 bg-rose-50 text-rose-900';
+  return 'border-slate-300 bg-slate-100 text-slate-700';
 }
 
 function SubmittedVersion({ submission }: { submission: TeacherVideoWorksheetSubmission }) {
@@ -55,40 +87,167 @@ function SubmittedVersion({ submission }: { submission: TeacherVideoWorksheetSub
   </div>;
 }
 
-function VideoFeedbackForm({ submission, questions, busy, savingThis, onSave, onDirty }: {
+function VideoFeedbackForm({
+  submission,
+  questions,
+  answerKeys,
+  gradeRecord,
+  busy,
+  savingThis,
+  onSaveFeedback,
+  onSaveGrading,
+  onDirty,
+}: {
   submission: TeacherVideoWorksheetSubmission;
   questions: readonly string[];
+  answerKeys: VideoWorksheetAnswerKeyMap;
+  gradeRecord?: VideoWorksheetSubmissionGradeRecord;
   busy: boolean;
   savingThis: boolean;
   onDirty: (dirty: boolean) => void;
-  onSave: (text: string) => Promise<void>;
+  onSaveFeedback: (text: string) => Promise<void>;
+  onSaveGrading: (grades: VideoWorksheetGradeMap, confirm: boolean, feedback?: string) => Promise<void>;
 }) {
   const prefix = useId();
   const [draft, setDraft] = useState(submission.feedback ?? '');
+  const [localGrades, setLocalGrades] = useState<VideoWorksheetGradeMap>(() => gradeRecord?.grades ?? {});
+  const [gradingDirty, setGradingDirty] = useState(false);
   const [acknowledged, setAcknowledged] = useState(false);
+  const [gradingSavedMsg, setGradingSavedMsg] = useState('');
   const [error, setError] = useState('');
   const saving = useRef(false);
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
+  useEffect(() => {
+    setDraft(submission.feedback ?? '');
+  }, [submission.feedback]);
+
+  useEffect(() => {
+    setLocalGrades(gradeRecord?.grades ?? {});
+    setGradingDirty(false);
+  }, [gradeRecord]);
+
+  const summary = useMemo(
+    () =>
+      computeSubmissionGradingSummary({
+        questionCount: questions.length,
+        answers: submission.answers,
+        hiddenIndexes: submission.hidden_answer_indexes,
+        answerKeys,
+        savedGrades: localGrades,
+        confirmedAt: gradeRecord?.confirmed_at ?? null,
+      }),
+    [questions.length, submission.answers, submission.hidden_answer_indexes, answerKeys, localGrades, gradeRecord?.confirmed_at]
+  );
+
+  const feedbackDirty = draft.trim() !== (submission.feedback ?? '');
+
+  function notifyDirty(nextFeedback: string, nextGradingDirty: boolean) {
+    onDirty(nextFeedback.trim() !== (submission.feedback ?? '') || nextGradingDirty);
+  }
+
+  function setQuestionGrade(idx: number, verdict: Exclude<VideoWorksheetGradeStatus, 'pending'>) {
+    const key = String(idx);
+    setLocalGrades(prev => ({
+      ...prev,
+      [key]: {
+        status: verdict,
+        source: 'teacher',
+        ...(prev[key]?.note ? { note: prev[key].note } : {}),
+      },
+    }));
+    setGradingDirty(true);
+    setGradingSavedMsg('');
+    setError('');
+    notifyDirty(draft, true);
+  }
+
+  function setQuestionNote(idx: number, noteText: string) {
+    const key = String(idx);
+    const existingItem = summary.items[idx];
+    setLocalGrades(prev => {
+      const current = prev[key];
+      const status = current?.status ?? existingItem?.status ?? 'pending';
+      const source = current?.source ?? existingItem?.source ?? 'teacher';
+      return {
+        ...prev,
+        [key]: { status, source, note: noteText },
+      };
+    });
+    setGradingDirty(true);
+    setGradingSavedMsg('');
+    setError('');
+    notifyDirty(draft, true);
+  }
+
+  async function handleSaveGradingAction(confirm: boolean) {
+    if (saving.current || busy) return;
+    if (confirm && !summary.canConfirm) {
+      setError(`Còn ${summary.openPending} câu tự luận cần giáo viên chấm và xác nhận trước khi hoàn tất.`);
+      return;
+    }
+    saving.current = true;
+    setError('');
+    setGradingSavedMsg('');
+    try {
+      const payload = buildPersistableGradeMap(summary);
+      await onSaveGrading(payload, confirm, draft.trim() || undefined);
+      setGradingDirty(false);
+      notifyDirty(draft, false);
+      setGradingSavedMsg(
+        confirm
+          ? 'Đã chấm và xác nhận hoàn tất bài làm.'
+          : 'Đã lưu kết quả chấm tạm thời.'
+      );
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Chưa lưu được kết quả chấm.');
+    } finally {
+      saving.current = false;
+    }
+  }
+
+  async function submitFeedback(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (saving.current || busy || !draft.trim() || draft.trim() === submission.feedback) return;
     saving.current = true;
     setError('');
     setAcknowledged(false);
     try {
-      await onSave(draft.trim());
+      await onSaveFeedback(draft.trim());
       setAcknowledged(true);
-    } catch (error) {
-      setError(error instanceof Error ? error.message : 'Chưa gửi được nhận xét. Nội dung vẫn được giữ.');
+      notifyDirty(draft, gradingDirty);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Chưa gửi được nhận xét. Nội dung vẫn được giữ.');
     } finally {
       saving.current = false;
     }
   }
 
+  const summaryStatusText = gradeRecord?.confirmed_at
+    ? 'Đã xác nhận chấm'
+    : summary.openPending > 0
+      ? `Chờ xác nhận ${summary.openPending} tự luận`
+      : submission.reviewed_at
+        ? 'Đã nhận xét'
+        : 'Chờ nhận xét';
+
   return (
     <details className="rounded-xl border border-[var(--atelier-rule)] px-3 py-1">
       <summary className="min-h-11 cursor-pointer content-center rounded text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--atelier-focus)]">
-        {submission.student_name} · {submission.reviewed_at ? 'Đã nhận xét' : 'Chờ nhận xét'}
+        <span>{submission.student_name}</span>
+        {summary.mcqTotal > 0 && (
+          <span className="ml-2 inline-block rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 text-xs font-semibold text-sky-900">
+            TN: {summary.mcqCorrect}/{summary.mcqTotal}
+          </span>
+        )}
+        <span className={`ml-2 inline-block rounded-full border px-2 py-0.5 text-xs font-semibold ${
+          gradeRecord?.confirmed_at
+            ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+            : summary.openPending > 0
+              ? 'border-amber-200 bg-amber-50 text-amber-900'
+              : 'border-slate-200 bg-slate-50 text-slate-700'
+        }`}>
+          {summaryStatusText}
+        </span>
       </summary>
       <div className="space-y-3 pb-3">
         <p className="text-xs text-[var(--atelier-muted)]">
@@ -97,31 +256,175 @@ function VideoFeedbackForm({ submission, questions, busy, savingThis, onSave, on
         {submission.display_revision != null && <p className="text-xs text-[var(--atelier-muted)]">
           Đề hiển thị khi nộp: phiên bản {submission.display_revision}.
         </p>}
+
+        {(summary.mcqTotal > 0 || summary.openTotal > 0) && (
+          <div className="flex flex-wrap items-center gap-2 rounded-lg border border-[var(--atelier-rule)] bg-[var(--atelier-paper)] px-3 py-2 text-xs">
+            {summary.mcqTotal > 0 && (
+              <span className="font-semibold text-[var(--atelier-ink)]">
+                Trắc nghiệm (tự chấm): {summary.mcqCorrect}/{summary.mcqTotal} đúng
+              </span>
+            )}
+            {summary.openTotal > 0 && (
+              <span className={`font-semibold ${summary.openPending > 0 ? 'text-amber-800' : 'text-emerald-800'}`}>
+                Tự luận: {summary.openGraded}/{summary.openTotal} câu đã chấm
+              </span>
+            )}
+            {gradeRecord?.confirmed_at && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 font-semibold text-emerald-900">
+                <CheckCircle2 className="size-3.5" aria-hidden="true" />
+                Đã xác nhận lúc {new Date(gradeRecord.confirmed_at).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}
+              </span>
+            )}
+          </div>
+        )}
+
         <SubmittedVersion submission={submission} />
         {(submission.revision ?? 1) > 1 && <p className="text-xs text-[var(--atelier-muted)]">
           Danh sách bên dưới giữ nhãn câu gốc. Mở phiếu để xem phiên bản gắn với lượt làm.
         </p>}
-        <ol className="space-y-2">
-          {questions.map((question, index) => (
-            <li key={index} className="break-words rounded-lg bg-[var(--atelier-paper)] p-3 text-sm">
-              <p className="font-semibold">{index + 1}. {question}</p>
-              <p className="mt-1 whitespace-pre-wrap [overflow-wrap:anywhere]">{submittedAnswer(submission, index)}</p>
-            </li>
-          ))}
+        <ol className="space-y-2.5">
+          {questions.map((question, index) => {
+            const qItem = summary.items[index];
+            const isHidden = qItem?.hidden ?? false;
+            const isMcq = qItem?.kind === 'mcq';
+            const badgeText = isHidden
+              ? 'Câu đã ẩn'
+              : gradeBadgeLabel(qItem.status, qItem.source, qItem.kind);
+
+            return (
+              <li key={index} className="break-words rounded-lg border border-[var(--atelier-rule)] bg-[var(--atelier-paper)] p-3 text-sm space-y-2">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <p className="font-semibold min-w-0 flex-1">{index + 1}. {question}</p>
+                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                    <span className="rounded border border-[var(--atelier-rule)] bg-white px-1.5 py-0.5 text-[11px] font-semibold text-[var(--atelier-muted)]">
+                      {isMcq ? 'Trắc nghiệm' : 'Tự luận'}
+                    </span>
+                    <span className={`rounded border px-2 py-0.5 text-[11px] font-bold ${
+                      isHidden ? 'border-slate-200 bg-white text-slate-600' : gradeBadgeClass(qItem.status)
+                    }`}>
+                      {badgeText}
+                    </span>
+                  </div>
+                </div>
+
+                <p className="rounded border border-slate-200 bg-white px-2.5 py-2 whitespace-pre-wrap [overflow-wrap:anywhere]">
+                  {submittedAnswer(submission, index)}
+                </p>
+
+                {!isHidden && qItem && (
+                  <div className="space-y-1.5">
+                    {qItem.correctAnswer && (
+                      <p className={`rounded px-2.5 py-1.5 text-xs ${
+                        isMcq
+                          ? 'bg-sky-50 text-sky-950 border border-sky-200'
+                          : 'bg-amber-50 text-amber-950 border border-amber-200'
+                      }`}>
+                        <strong>{isMcq ? 'Đáp án chuẩn:' : 'Đáp án gợi ý cho giáo viên:'}</strong> {qItem.correctAnswer}
+                      </p>
+                    )}
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-xs text-[var(--atelier-muted)] mr-1">
+                        {isMcq ? 'Ghi đè:' : 'GV xác nhận:'}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        aria-pressed={qItem.status === 'correct' && qItem.source === 'teacher'}
+                        onClick={() => setQuestionGrade(index, 'correct')}
+                        className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs font-semibold ${
+                          qItem.status === 'correct' && qItem.source === 'teacher'
+                            ? 'border-emerald-700 bg-emerald-700 text-white'
+                            : 'border-emerald-300 bg-white text-emerald-900 hover:bg-emerald-50'
+                        }`}>
+                        <Check className="size-3.5" aria-hidden="true" /> Đúng
+                      </button>
+                      {!isMcq && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          aria-pressed={qItem.status === 'partial' && qItem.source === 'teacher'}
+                          onClick={() => setQuestionGrade(index, 'partial')}
+                          className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs font-semibold ${
+                            qItem.status === 'partial' && qItem.source === 'teacher'
+                              ? 'border-amber-700 bg-amber-700 text-white'
+                              : 'border-amber-300 bg-white text-amber-900 hover:bg-amber-50'
+                          }`}>
+                          <Minus className="size-3.5" aria-hidden="true" /> Một phần
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={busy}
+                        aria-pressed={qItem.status === 'incorrect' && qItem.source === 'teacher'}
+                        onClick={() => setQuestionGrade(index, 'incorrect')}
+                        className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs font-semibold ${
+                          qItem.status === 'incorrect' && qItem.source === 'teacher'
+                            ? 'border-rose-700 bg-rose-700 text-white'
+                            : 'border-rose-300 bg-white text-rose-900 hover:bg-rose-50'
+                        }`}>
+                        <X className="size-3.5" aria-hidden="true" /> Chưa đạt
+                      </button>
+                    </div>
+
+                    <input
+                      type="text"
+                      disabled={busy}
+                      maxLength={500}
+                      value={localGrades[String(index)]?.note ?? ''}
+                      aria-label={`Ghi chú câu ${index + 1}`}
+                      onChange={e => setQuestionNote(index, e.target.value)}
+                      placeholder="Ghi chú nhanh cho câu này (tùy chọn)"
+                      className="block w-full rounded-md border border-[var(--atelier-control)] bg-white px-2.5 py-1.5 text-xs text-[var(--atelier-ink)]"
+                    />
+                  </div>
+                )}
+              </li>
+            );
+          })}
         </ol>
-        <form onSubmit={submit} className="space-y-2">
+
+        <div className="space-y-2 rounded-lg border border-[var(--atelier-rule)] bg-white p-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              className={videoTeacherButton}
+              disabled={busy || !gradingDirty}
+              onClick={() => void handleSaveGradingAction(false)}
+            >
+              {savingThis ? 'Đang lưu…' : 'Lưu chấm nháp'}
+            </button>
+            <button
+              type="button"
+              className={videoTeacherPrimary}
+              disabled={busy || !summary.canConfirm}
+              onClick={() => void handleSaveGradingAction(true)}
+            >
+              <CheckCircle2 className="size-4" aria-hidden="true" />
+              {gradeRecord?.confirmed_at ? 'Cập nhật xác nhận chấm bài' : 'Xác nhận hoàn tất chấm bài'}
+            </button>
+          </div>
+          {!summary.canConfirm && summary.openPending > 0 && (
+            <p className="text-xs font-medium text-amber-800">
+              Còn {summary.openPending} câu tự luận cần giáo viên chọn Đúng / Một phần / Chưa đạt để xác nhận hoàn tất.
+            </p>
+          )}
+          {gradingSavedMsg && <p role="status" className="text-xs font-semibold text-[var(--atelier-success)]">{gradingSavedMsg}</p>}
+        </div>
+
+        <form onSubmit={submitFeedback} className="space-y-2">
           <label htmlFor={`${prefix}-feedback`} className="text-sm font-bold">Nhận xét cho {submission.student_name}</label>
           <textarea id={`${prefix}-feedback`} rows={3} required maxLength={VIDEO_WORKSHEET_LIMITS.feedback} disabled={busy}
             className={videoTeacherInput} value={draft}
             onChange={event => {
               const text = event.target.value;
               setDraft(text);
-              onDirty(text.trim() !== (submission.feedback ?? ''));
+              notifyDirty(text, gradingDirty);
               setAcknowledged(false);
             }} />
           <div className="flex flex-wrap items-center gap-2">
             <button type="submit" className={videoTeacherPrimary}
-              disabled={busy || !draft.trim() || draft.trim() === submission.feedback}>
+              disabled={busy || !draft.trim() || !feedbackDirty}>
               {savingThis ? 'Đang lưu…' : submission.feedback ? 'Cập nhật nhận xét' : 'Gửi nhận xét'}
             </button>
             {acknowledged && <p role="status" className="text-sm text-[var(--atelier-success)]">Đã lưu nhận xét.</p>}
@@ -138,6 +441,9 @@ export function TeacherVideoSubmissions({ assignment, onDismiss }: {
   onDismiss: () => void;
 }) {
   const [rows, setRows] = useState<TeacherVideoWorksheetSubmission[]>([]);
+  const [answerKeys, setAnswerKeys] = useState<VideoWorksheetAnswerKeyMap>({});
+  const [gradeRecords, setGradeRecords] = useState<Record<string, VideoWorksheetSubmissionGradeRecord>>({});
+  const [editingKeys, setEditingKeys] = useState(false);
   const [loading, setLoading] = useState(true);
   const [reload, setReload] = useState(0);
   const [error, setError] = useState('');
@@ -152,8 +458,16 @@ export function TeacherVideoSubmissions({ assignment, onDismiss }: {
     let current = true;
     setLoading(true);
     setError('');
-    videoWorksheetService.listTeacherSubmissions(assignment.id)
-      .then(result => { if (current) setRows(result); })
+    Promise.all([
+      videoWorksheetService.listTeacherSubmissions(assignment.id),
+      videoWorksheetService.getTeacherSubmissionGrades(assignment.id),
+    ])
+      .then(([result, gradingBundle]) => {
+        if (!current) return;
+        setRows(result);
+        setAnswerKeys(gradingBundle.answer_keys);
+        setGradeRecords(gradingBundle.submission_grades);
+      })
       .catch(reason => { if (current) setError(reason instanceof Error ? reason.message : 'Không tải được bài nộp.'); })
       .finally(() => { if (current) setLoading(false); });
     return () => { current = false; };
@@ -166,7 +480,49 @@ export function TeacherVideoSubmissions({ assignment, onDismiss }: {
     try {
       const saved = await videoWorksheetService.saveFeedback(id, text);
       setRows(list => list.map(item => item.id === id ? { ...item, ...saved } : item));
-      hasEdits.current.delete(id);
+    } finally {
+      inFlight.current = false;
+      setSavingId(null);
+    }
+  }
+
+  async function saveGrading(
+    id: string,
+    grades: VideoWorksheetGradeMap,
+    confirm: boolean,
+    feedback?: string
+  ) {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setSavingId(id);
+    try {
+      const saved: VideoWorksheetSavedGradingResponse = await videoWorksheetService.saveTeacherSubmissionGrading(
+        id,
+        grades,
+        confirm,
+        feedback
+      );
+      setGradeRecords(prev => ({
+        ...prev,
+        [id]: {
+          grades: saved.grades,
+          confirmed_at: saved.confirmed_at,
+          updated_at: saved.updated_at,
+        },
+      }));
+      if (saved.feedback !== undefined || saved.reviewed_at !== undefined) {
+        setRows(list =>
+          list.map(item =>
+            item.id === id
+              ? {
+                  ...item,
+                  ...(saved.feedback !== undefined ? { feedback: saved.feedback } : {}),
+                  ...(saved.reviewed_at !== undefined ? { reviewed_at: saved.reviewed_at } : {}),
+                }
+              : item
+          )
+        );
+      }
     } finally {
       inFlight.current = false;
       setSavingId(null);
@@ -179,9 +535,38 @@ export function TeacherVideoSubmissions({ assignment, onDismiss }: {
     else onDismiss();
   }
 
+  const keyStats = useMemo(() => countAnswerKeyStats(answerKeys), [answerKeys]);
+
+  if (editingKeys) {
+    return (
+      <TeacherVideoAnswerKeyModal
+        assignment={assignment}
+        onDismiss={() => setEditingKeys(false)}
+        onSaved={nextKeys => {
+          setAnswerKeys(nextKeys);
+        }}
+      />
+    );
+  }
+
   return (
     <TeacherVideoDialog title="Bài nộp và nhận xét" description={assignment.title} onDismiss={close} busy={savingId !== null}>
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4 sm:px-6">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--atelier-rule)] bg-[var(--atelier-paper)] px-3 py-2 text-xs">
+          <div className="text-[var(--atelier-ink)]">
+            <strong>Bộ đáp án chấm nhanh:</strong>{' '}
+            {keyStats.mcqCount} trắc nghiệm · {assignment.questions.length - keyStats.mcqCount} tự luận
+          </div>
+          <button
+            type="button"
+            className={videoTeacherButton}
+            disabled={savingId !== null}
+            onClick={() => setEditingKeys(true)}
+          >
+            <KeyRound className="size-4" aria-hidden="true" /> Cài đặt / Sửa đáp án
+          </button>
+        </div>
+
         {loading ? <p role="status" className="text-sm text-[var(--atelier-muted)]">Đang tải bài nộp…</p>
           : error ? (
             <div className="space-y-2">
@@ -194,15 +579,24 @@ export function TeacherVideoSubmissions({ assignment, onDismiss }: {
             <fieldset disabled={discard} className="space-y-2">
               <legend className="mb-2 text-sm font-semibold">{rows.length} bài đã nộp</legend>
               {rows.map(submission => (
-                <VideoFeedbackForm key={submission.id} submission={submission} questions={assignment.questions}
-                  busy={savingId !== null} savingThis={savingId === submission.id} onSave={text => saveFeedback(submission.id, text)}
-                  onDirty={dirty => { if (dirty) hasEdits.current.add(submission.id); else hasEdits.current.delete(submission.id); }} />
+                <VideoFeedbackForm
+                  key={submission.id}
+                  submission={submission}
+                  questions={assignment.questions}
+                  answerKeys={answerKeys}
+                  gradeRecord={gradeRecords[submission.id]}
+                  busy={savingId !== null}
+                  savingThis={savingId === submission.id}
+                  onSaveFeedback={text => saveFeedback(submission.id, text)}
+                  onSaveGrading={(grades, confirm, feedback) => saveGrading(submission.id, grades, confirm, feedback)}
+                  onDirty={dirty => { if (dirty) hasEdits.current.add(submission.id); else hasEdits.current.delete(submission.id); }}
+                />
               ))}
             </fieldset>
           )}
       </div>
       <footer className="shrink-0 space-y-2 border-t border-[var(--atelier-rule)] bg-[var(--atelier-paper)] px-4 py-3 sm:px-6">
-        {discard && <p role="status" className="text-sm">Có nhận xét chưa lưu. Bỏ các thay đổi này?</p>}
+        {discard && <p role="status" className="text-sm">Có chấm bài hoặc nhận xét chưa lưu. Bỏ các thay đổi này?</p>}
         <div className="flex flex-wrap justify-end gap-2">
           {discard ? (
             <>

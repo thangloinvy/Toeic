@@ -5,7 +5,10 @@ import {
 } from '../../services/modules/videoWorksheetService';
 import {
   VIDEO_WORKSHEET_LIMITS,
-  type StudentVideoWorksheetItem, type VideoWorksheetSubmission,
+  type StudentVideoWorksheetGrading,
+  type StudentVideoWorksheetItem,
+  type StudentVideoWorksheetQuestionResult,
+  type VideoWorksheetSubmission,
 } from '../../types/videoWorksheet';
 import { clearVideoWorksheetDrafts, preferredVideoWorksheetRevision, readVideoWorksheetDraft, storeVideoWorksheetDraft } from '../../utils/studentVideoWorksheetDraft';
 import { VideoWorksheetMarkdown } from '../shared/video-worksheet/VideoWorksheetMarkdown';
@@ -98,6 +101,7 @@ export function StudentVideoWorksheet({ studentId, assignmentId, onExit, onSubmi
   const [exitPrompt, setExitPrompt] = useState(false);
   const [draftInTab, setDraftInTab] = useState(false);
   const [recoveredEarlier, setRecoveredEarlier] = useState(false);
+  const [grading, setGrading] = useState<StudentVideoWorksheetGrading | null>(null);
   const mounted = useRef(false);
   const exitTrigger = useRef<HTMLButtonElement>(null);
   const continueAnswering = useRef<HTMLButtonElement>(null);
@@ -254,6 +258,23 @@ export function StudentVideoWorksheet({ studentId, assignmentId, onExit, onSubmi
   }, [hasItem, hasSubmission]);
 
   useEffect(() => {
+    if (!hasSubmission) {
+      setGrading(null);
+      return;
+    }
+    let active = true;
+    void videoWorksheetService
+      .getStudentSubmissionGrading(studentId, assignmentId)
+      .then(result => {
+        if (active) setGrading(result);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [studentId, assignmentId, hasSubmission]);
+
+  useEffect(() => {
     if (!dirty && !sending) return;
     const warn = (event: BeforeUnloadEvent) => {
       event.preventDefault();
@@ -333,6 +354,53 @@ export function StudentVideoWorksheet({ studentId, assignmentId, onExit, onSubmi
     }
   };
 
+  function renderQuestionGradingResult(i: number, compact: boolean) {
+    if (!item?.submission || !grading) return null;
+    const qResult: StudentVideoWorksheetQuestionResult | undefined = grading.items[String(i)];
+    if (!qResult) return null;
+
+    const badgeText =
+      qResult.status === 'correct'
+        ? 'Đúng'
+        : qResult.status === 'partial'
+          ? 'Một phần'
+          : qResult.status === 'incorrect'
+            ? 'Chưa đúng'
+            : 'Chờ giáo viên chấm';
+
+    const badgeTone =
+      qResult.status === 'correct'
+        ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
+        : qResult.status === 'partial'
+          ? 'border-amber-300 bg-amber-50 text-amber-900'
+          : qResult.status === 'incorrect'
+            ? 'border-rose-300 bg-rose-50 text-rose-900'
+            : 'border-slate-300 bg-slate-100 text-slate-700';
+
+    return (
+      <span className={compact ? 'inline-flex flex-wrap items-center gap-1 align-middle text-xs ml-1' : 'mt-1.5 block space-y-1 text-xs'}>
+        <span className={`inline-block rounded border px-1.5 py-0.5 font-semibold ${badgeTone}`}>
+          {badgeText}
+        </span>
+        {qResult.kind === 'mcq' && qResult.correct_answer && (
+          <span className={compact ? 'text-[var(--atelier-muted)]' : 'block text-[var(--atelier-ink)]'}>
+            Đáp án đúng: <strong>{qResult.correct_answer}</strong>
+          </span>
+        )}
+        {qResult.note && (
+          <span className={compact ? 'text-[var(--atelier-muted)]' : 'block text-[var(--atelier-ink)]'}>
+            Ghi chú GV: {qResult.note}
+          </span>
+        )}
+        {qResult.kind === 'open' && grading.confirmed_at && qResult.reference_answer && (
+          <span className={compact ? 'text-[var(--atelier-muted)]' : 'block rounded border border-amber-200 bg-amber-50 px-2 py-1 text-amber-950'}>
+            Đáp án tham khảo: {qResult.reference_answer}
+          </span>
+        )}
+      </span>
+    );
+  }
+
   function answerField(i: number, slot?: InlineAnswerSlot) {
     const placement = slot?.placement;
     if (!item) return null;
@@ -340,7 +408,7 @@ export function StudentVideoWorksheet({ studentId, assignmentId, onExit, onSubmi
       return <p className="text-sm text-[var(--atelier-muted)]">Câu này được ẩn khi nộp, không có câu trả lời.</p>;
     }
     if (!item.submission && hiddenIndexes.has(i)) return null;
-    return (
+    const field = (
       <textarea id={'worksheet-answer-' + i} rows={placement === 'blank' ? 1 : 3}
         aria-label={slot ? 'Câu trả lời ' + (i + 1) + (slot.label ? ': ' + slot.label : '') : undefined}
         maxLength={VIDEO_WORKSHEET_LIMITS.answer} required={!item.submission}
@@ -357,6 +425,13 @@ export function StudentVideoWorksheet({ studentId, assignmentId, onExit, onSubmi
           setDraftInTab(storeVideoWorksheetDraft(studentId, assignmentId, item.assignment.questions, next, item.assignment.revision ?? 1));
         }} />
     );
+    if (item.submission && grading) {
+      if (placement === 'blank') {
+        return <span className="inline-flex flex-wrap items-center align-middle">{field}{renderQuestionGradingResult(i, true)}</span>;
+      }
+      return <div className="min-w-0">{field}{renderQuestionGradingResult(i, false)}</div>;
+    }
+    return field;
   }
 
   const media = resolveVideoWorksheetMedia(item?.assignment.video_url);
@@ -465,6 +540,32 @@ export function StudentVideoWorksheet({ studentId, assignmentId, onExit, onSubmi
                   {recoveredEarlier && (
                     <p role="status">Máy chủ đã nhận bản trước đó. Các chỉnh sửa sau đó chưa được gửi.</p>
                   )}
+                  {grading && (() => {
+                    const values = Object.values(grading.items);
+                    const mcqs = values.filter(x => x.kind === 'mcq');
+                    const mcqCorrect = mcqs.filter(x => x.status === 'correct').length;
+                    const opens = values.filter(x => x.kind === 'open');
+                    const openPending = opens.filter(x => x.status === 'pending').length;
+                    if (!mcqs.length && !opens.length) return null;
+                    return (
+                      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-[var(--atelier-rule)] bg-[var(--atelier-paper)] p-3 text-sm">
+                        {mcqs.length > 0 && (
+                          <span className="font-bold text-[var(--atelier-ink)]">
+                            Trắc nghiệm (chấm nhanh): {mcqCorrect}/{mcqs.length} đúng
+                          </span>
+                        )}
+                        {opens.length > 0 && (
+                          <span className={openPending > 0 ? 'text-amber-800 font-medium' : 'text-emerald-800 font-semibold'}>
+                            {openPending > 0
+                              ? `· ${openPending} câu tự luận đang chờ giáo viên chấm & xác nhận`
+                              : grading.confirmed_at
+                                ? `· Giáo viên đã xác nhận kết quả tự luận (${new Date(grading.confirmed_at).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })})`
+                                : '· Tự luận đã được giáo viên chấm điểm'}
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })()}
                   <p className="whitespace-pre-wrap rounded-lg border border-[var(--atelier-rule)] p-3 [overflow-wrap:anywhere]">
                     {item.submission.feedback
                       ? <><strong className="block">Nhận xét của giáo viên</strong>{item.submission.feedback}</>

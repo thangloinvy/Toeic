@@ -1,15 +1,20 @@
 import { loadDemoSnapshot } from '../demoStore';
 import { getSupabaseClient, isLiveSupabaseMode } from '../supabaseClient';
-import type { PublicRpcArgs, PublicRpcName } from '../../types/supabaseDatabase';
+import type { Json, PublicRpcArgs, PublicRpcName } from '../../types/supabaseDatabase';
 import {
   isWorksheetHiddenAnswerSet, normalizeVideoWorksheetUrl, validateVideoWorksheetInstructions, VIDEO_WORKSHEET_LIMITS,
   type StudentVideoWorksheetItem, type StudentVideoWorksheetSummary,
   type TeacherVideoWorksheetSubmission, type VideoWorksheet, type VideoWorksheetInput,
   type VideoWorksheetSubmission, type VideoWorksheetSummary, type VideoWorksheetRevisionDetail,
   type CurrentVideoWorksheetMarkdown,
+  type VideoWorksheetAnswerKeyMap, type VideoWorksheetAnswerKeyRecord,
+  type VideoWorksheetGradeMap, type VideoWorksheetSavedGradingResponse,
+  type VideoWorksheetSubmissionGradeRecord, type TeacherVideoWorksheetGradingBundle,
+  type StudentVideoWorksheetGrading, type StudentVideoWorksheetQuestionResult,
 } from '../../types/videoWorksheet';
 
 import { buildWorksheetAuthorLayout, validateWorksheetRevisionEdit } from '../../utils/videoWorksheetInlineAnswers';
+import { matchVideoMcqAnswer } from '../../utils/videoWorksheetGrading';
 
 const DEMO_KEY = 'toeic_cbt_video_worksheet_demo_v1';
 export const VIDEO_WORKSHEET_DEMO_STORAGE_KEY = DEMO_KEY;
@@ -17,6 +22,8 @@ type DemoRevision = { instructions: string; guidance: string; requestId: string;
 type DemoState = {
   worksheets: VideoWorksheet[]; submissions: VideoWorksheetSubmission[];
   revisions?: Record<string, DemoRevision[]>; pins?: Record<string, number>;
+  answerKeys?: Record<string, VideoWorksheetAnswerKeyMap>;
+  submissionGrades?: Record<string, VideoWorksheetSubmissionGradeRecord>;
 };
 const MISSING_WORKSHEET = 'Bài video này không khả dụng.';
 const ALREADY_SUBMITTED = 'Bạn đã nộp bài này; mở lại bài để xem câu trả lời đã lưu.';
@@ -131,6 +138,55 @@ function demoRevision(state: DemoState, assignment: VideoWorksheet, revision?: n
 const sortNew = <T extends { id: string }>(rows: T[], date: (record: T) => string): T[] =>
   [...rows].sort((a, b) => date(b).localeCompare(date(a)) || a.id.localeCompare(b.id));
 const matchQuestions = (a: string[], b: string[]) => a.length === b.length && a.every((item, i) => item === b[i]);
+
+function sanitizeAnswerKeysPayload(keys: VideoWorksheetAnswerKeyMap, questionCount?: number): VideoWorksheetAnswerKeyMap {
+  const clean: VideoWorksheetAnswerKeyMap = {};
+  for (const [key, entry] of Object.entries(keys)) {
+    if (!/^(0|[1-9][0-9]*)$/.test(key)) throw new Error('Chỉ mục câu hỏi trong đáp án không hợp lệ.');
+    const idx = Number(key);
+    if (questionCount !== undefined && (idx < 0 || idx >= questionCount)) {
+      throw new Error('Vị trí câu hỏi vượt quá số câu của bài.');
+    }
+    const kind = entry?.kind;
+    if (kind !== 'mcq' && kind !== 'open') {
+      throw new Error('Loại câu hỏi phải là trắc nghiệm hoặc tự luận.');
+    }
+    const ans = String(entry?.correct_answer ?? '').trim();
+    if (ans.length > VIDEO_WORKSHEET_LIMITS.question) {
+      throw new Error('Mỗi đáp án tối đa 2.000 ký tự.');
+    }
+    if (kind === 'mcq' && !ans) {
+      throw new Error(`Câu ${idx + 1} (trắc nghiệm) cần có đáp án đúng.`);
+    }
+    if (kind === 'mcq' || ans) {
+      clean[key] = { kind, correct_answer: ans };
+    }
+  }
+  return clean;
+}
+
+function sanitizeGradesPayload(grades: VideoWorksheetGradeMap, questionCount?: number): VideoWorksheetGradeMap {
+  const clean: VideoWorksheetGradeMap = {};
+  for (const [key, item] of Object.entries(grades)) {
+    if (!/^(0|[1-9][0-9]*)$/.test(key)) throw new Error('Chỉ mục câu chấm không hợp lệ.');
+    const idx = Number(key);
+    if (questionCount !== undefined && (idx < 0 || idx >= questionCount)) {
+      throw new Error('Vị trí câu chấm vượt quá số câu của bài.');
+    }
+    if (!item || !['pending', 'correct', 'partial', 'incorrect'].includes(item.status)) {
+      throw new Error('Trạng thái chấm không hợp lệ.');
+    }
+    if (item.source !== 'auto' && item.source !== 'teacher') {
+      throw new Error('Nguồn chấm không hợp lệ.');
+    }
+    const note = item.note?.trim() ?? '';
+    if (note.length > 500) throw new Error('Ghi chú từng câu tối đa 500 ký tự.');
+    clean[key] = note
+      ? { status: item.status, source: item.source, note }
+      : { status: item.status, source: item.source };
+  }
+  return clean;
+}
 
 export const videoWorksheetService = {
   async listTeacher(): Promise<VideoWorksheetSummary[]> {
@@ -416,5 +472,240 @@ export const videoWorksheetService = {
     state.submissions.push(row);
     writeDemo(state);
     return row;
+  },
+
+  async getTeacherAnswerKeys(assignmentId: string, signal?: AbortSignal): Promise<VideoWorksheetAnswerKeyRecord> {
+    if (isLiveSupabaseMode()) {
+      try {
+        return requireRecord<VideoWorksheetAnswerKeyRecord>(
+          await rpc('video_worksheet_teacher_get_answer_keys', { p_assignment_id: assignmentId }, signal)
+        );
+      } catch (error) {
+        if (error instanceof VideoWorksheetRpcNotReady) {
+          return { assignment_id: assignmentId, keys: {}, updated_at: null };
+        }
+        throw error;
+      }
+    }
+    const state = readDemo();
+    requireRecord<VideoWorksheet>(state.worksheets.find(row => row.id === assignmentId));
+    return {
+      assignment_id: assignmentId,
+      keys: state.answerKeys?.[assignmentId] ?? {},
+      updated_at: null,
+    };
+  },
+
+  async saveTeacherAnswerKeys(
+    assignmentId: string,
+    keys: VideoWorksheetAnswerKeyMap,
+    signal?: AbortSignal
+  ): Promise<VideoWorksheetAnswerKeyRecord> {
+    const clean = sanitizeAnswerKeysPayload(keys);
+    if (isLiveSupabaseMode()) {
+      return requireRecord<VideoWorksheetAnswerKeyRecord>(
+        await rpc('video_worksheet_teacher_save_answer_keys', {
+          p_assignment_id: assignmentId,
+          p_keys: clean as unknown as Json,
+        }, signal),
+        'Máy chủ không xác nhận lưu đáp án.'
+      );
+    }
+    const state = readDemo();
+    const assignment = requireRecord<VideoWorksheet>(state.worksheets.find(row => row.id === assignmentId));
+    const validated = sanitizeAnswerKeysPayload(clean, assignment.questions.length);
+    state.answerKeys ??= {};
+    state.answerKeys[assignmentId] = validated;
+    writeDemo(state);
+    return {
+      assignment_id: assignmentId,
+      keys: validated,
+      updated_at: new Date().toISOString(),
+    };
+  },
+
+  async getTeacherSubmissionGrades(assignmentId: string): Promise<TeacherVideoWorksheetGradingBundle> {
+    if (isLiveSupabaseMode()) {
+      try {
+        return requireRecord<TeacherVideoWorksheetGradingBundle>(
+          await rpc('video_worksheet_teacher_get_submission_grades', { p_assignment_id: assignmentId })
+        );
+      } catch (error) {
+        if (error instanceof VideoWorksheetRpcNotReady) {
+          return { assignment_id: assignmentId, answer_keys: {}, submission_grades: {} };
+        }
+        throw error;
+      }
+    }
+    const state = readDemo();
+    const submissionIds = new Set(
+      state.submissions.filter(s => s.assignment_id === assignmentId).map(s => s.id)
+    );
+    const submission_grades: Record<string, VideoWorksheetSubmissionGradeRecord> = {};
+    for (const [subId, record] of Object.entries(state.submissionGrades ?? {})) {
+      if (submissionIds.has(subId)) submission_grades[subId] = record;
+    }
+    return {
+      assignment_id: assignmentId,
+      answer_keys: state.answerKeys?.[assignmentId] ?? {},
+      submission_grades,
+    };
+  },
+
+  async saveTeacherSubmissionGrading(
+    submissionId: string,
+    grades: VideoWorksheetGradeMap,
+    confirm: boolean,
+    feedback?: string
+  ): Promise<VideoWorksheetSavedGradingResponse> {
+    const cleanGrades = sanitizeGradesPayload(grades);
+    const trimmedFeedback = feedback?.trim();
+    if (trimmedFeedback && trimmedFeedback.length > VIDEO_WORKSHEET_LIMITS.feedback) {
+      throw new Error('Nhận xét tối đa 5.000 ký tự.');
+    }
+    if (isLiveSupabaseMode()) {
+      return requireRecord<VideoWorksheetSavedGradingResponse>(
+        await rpc('video_worksheet_teacher_save_grading', {
+          p_submission_id: submissionId,
+          p_grades: cleanGrades as unknown as Json,
+          p_confirm: confirm,
+          ...(trimmedFeedback ? { p_feedback: trimmedFeedback } : {}),
+        }),
+        'Máy chủ không xác nhận kết quả chấm.'
+      );
+    }
+    const state = readDemo();
+    const subIdx = state.submissions.findIndex(item => item.id === submissionId);
+    if (subIdx < 0) throw new Error('Không tìm thấy bài nộp.');
+    const submission = state.submissions[subIdx];
+    const assignment = requireRecord<VideoWorksheet>(
+      state.worksheets.find(item => item.id === submission.assignment_id)
+    );
+    const validated = sanitizeGradesPayload(cleanGrades, assignment.questions.length);
+    const answerKeys = state.answerKeys?.[assignment.id] ?? {};
+    const hiddenSet = new Set(submission.hidden_answer_indexes ?? []);
+
+    for (const [k, entry] of Object.entries(validated)) {
+      const idx = Number(k);
+      if (hiddenSet.has(idx)) continue;
+      const qKind = answerKeys[k]?.kind === 'mcq' ? 'mcq' : 'open';
+      if (qKind !== 'mcq' && entry.status !== 'pending' && entry.source === 'auto') {
+        throw new Error('Câu tự luận phải được giáo viên chấm và xác nhận, không được chấm tự động.');
+      }
+    }
+    if (confirm) {
+      for (let i = 0; i < assignment.questions.length; i++) {
+        if (hiddenSet.has(i)) continue;
+        const k = String(i);
+        const qKind = answerKeys[k]?.kind === 'mcq' ? 'mcq' : 'open';
+        if (qKind !== 'mcq') {
+          const g = validated[k];
+          if (!g || g.source !== 'teacher' || !['correct', 'partial', 'incorrect'].includes(g.status)) {
+            throw new Error('Vui lòng chấm và xác nhận tất cả các câu tự luận trước khi hoàn tất.');
+          }
+        }
+      }
+    }
+
+    const now = new Date().toISOString();
+    const confirmed_at = confirm ? now : null;
+    state.submissionGrades ??= {};
+    state.submissionGrades[submissionId] = {
+      grades: validated,
+      confirmed_at,
+      updated_at: now,
+    };
+    let nextFeedback = submission.feedback;
+    let nextReviewedAt = submission.reviewed_at;
+    if (trimmedFeedback) {
+      nextFeedback = trimmedFeedback;
+      nextReviewedAt = now;
+    } else if (confirm && !nextReviewedAt) {
+      nextReviewedAt = now;
+    }
+    state.submissions[subIdx] = {
+      ...submission,
+      feedback: nextFeedback,
+      reviewed_at: nextReviewedAt,
+    };
+    writeDemo(state);
+    return {
+      submission_id: submissionId,
+      grades: validated,
+      confirmed_at,
+      updated_at: now,
+      feedback: nextFeedback,
+      reviewed_at: nextReviewedAt,
+    };
+  },
+
+  async getStudentSubmissionGrading(
+    studentId: string,
+    assignmentId: string
+  ): Promise<StudentVideoWorksheetGrading | null> {
+    if (isLiveSupabaseMode()) {
+      try {
+        const data = await rpc('video_worksheet_student_get_grading', {
+          p_assignment_id: assignmentId,
+          p_expected_student_id: studentId,
+        });
+        if (!data) return null;
+        return requireRecord<StudentVideoWorksheetGrading>(data);
+      } catch (error) {
+        if (error instanceof VideoWorksheetRpcNotReady) return null;
+        throw error;
+      }
+    }
+    const state = readDemo();
+    const { assignment, submission } = demoStudentItem(state, studentId, assignmentId);
+    if (!submission) return null;
+    const keys = state.answerKeys?.[assignment.id] ?? {};
+    const gradeRecord = state.submissionGrades?.[submission.id];
+    const hiddenSet = new Set(submission.hidden_answer_indexes ?? []);
+    const items: Record<string, StudentVideoWorksheetQuestionResult> = {};
+
+    for (let i = 0; i < assignment.questions.length; i++) {
+      if (hiddenSet.has(i)) continue;
+      const k = String(i);
+      const keyEntry = keys[k];
+      const gradeEntry = gradeRecord?.grades[k];
+      const ansKey = keyEntry?.correct_answer?.trim() || undefined;
+      const note = gradeEntry?.note?.trim() || undefined;
+
+      if (keyEntry?.kind === 'mcq' && ansKey) {
+        const teacherOverride =
+          gradeEntry && gradeEntry.source === 'teacher' && gradeEntry.status !== 'pending';
+        const status = teacherOverride
+          ? gradeEntry.status
+          : matchVideoMcqAnswer(submission.answers[i], ansKey)
+            ? 'correct'
+            : 'incorrect';
+        items[k] = {
+          kind: 'mcq',
+          status,
+          source: teacherOverride ? 'teacher' : 'auto',
+          correct_answer: ansKey,
+          ...(note ? { note } : {}),
+        };
+      } else {
+        const teacherGraded =
+          gradeEntry &&
+          gradeEntry.source === 'teacher' &&
+          ['correct', 'partial', 'incorrect'].includes(gradeEntry.status);
+        items[k] = {
+          kind: 'open',
+          status: teacherGraded ? gradeEntry.status : 'pending',
+          source: 'teacher',
+          ...(note ? { note } : {}),
+          ...(gradeRecord?.confirmed_at && ansKey ? { reference_answer: ansKey } : {}),
+        };
+      }
+    }
+
+    return {
+      submission_id: submission.id,
+      confirmed_at: gradeRecord?.confirmed_at ?? null,
+      items,
+    };
   },
 };

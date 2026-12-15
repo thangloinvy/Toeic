@@ -1321,6 +1321,9 @@ isOneToOne: false
 "video_worksheet_student_get":
 { Args: { "p_assignment_id": string,"p_expected_student_id": string }; Returns: Json
                            },
+"video_worksheet_student_get_grading":
+{ Args: { "p_assignment_id": string,"p_expected_student_id": string }; Returns: Json
+                           },
 "video_worksheet_student_list":
 { Args: { "p_expected_student_id": string }; Returns: Json
                            },
@@ -1342,7 +1345,13 @@ isOneToOne: false
 "video_worksheet_teacher_get":
 { Args: { "p_assignment_id": string }; Returns: Json
                            },
+"video_worksheet_teacher_get_answer_keys":
+{ Args: { "p_assignment_id": string }; Returns: Json
+                           },
 "video_worksheet_teacher_get_revision":
+{ Args: { "p_assignment_id": string }; Returns: Json
+                           },
+"video_worksheet_teacher_get_submission_grades":
 { Args: { "p_assignment_id": string }; Returns: Json
                            },
 "video_worksheet_teacher_list":
@@ -1350,6 +1359,12 @@ isOneToOne: false
                            },
 "video_worksheet_teacher_save":
 { Args: { "p_class_id": string,"p_create_key"?: string,"p_id"?: string,"p_instructions": string,"p_questions": (string)[],"p_status": string,"p_title": string,"p_video_url": string }; Returns: Json
+                           },
+"video_worksheet_teacher_save_answer_keys":
+{ Args: { "p_assignment_id": string,"p_keys": Json }; Returns: Json
+                           },
+"video_worksheet_teacher_save_grading":
+{ Args: { "p_confirm"?: boolean,"p_feedback"?: string,"p_grades": Json,"p_submission_id": string }; Returns: Json
                            },
 "video_worksheet_teacher_save_revision":
 { Args: { "p_assignment_id": string,"p_expected_revision": number,"p_instructions": string,"p_request_id": string,"p_teacher_guidance": string }; Returns: Json

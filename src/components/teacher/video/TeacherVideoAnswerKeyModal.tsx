@@ -1,0 +1,411 @@
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
+import { CheckSquare, FileText, KeyRound, Sparkles } from 'lucide-react';
+import { videoWorksheetService } from '../../../services/modules/videoWorksheetService';
+import {
+  VIDEO_WORKSHEET_LIMITS,
+  type VideoWorksheet,
+  type VideoWorksheetAnswerKeyMap,
+  type VideoWorksheetQuestionKind,
+} from '../../../types/videoWorksheet';
+import { countAnswerKeyStats, parseBulkVideoAnswerKeys } from '../../../utils/videoWorksheetGrading';
+import { buildWorksheetAuthorLayout } from '../../../utils/videoWorksheetInlineAnswers';
+import { TeacherVideoDialog, videoTeacherButton, videoTeacherInput, videoTeacherPrimary } from './TeacherVideoDialog';
+
+const QUICK_MCQ_CHOICES = ['A', 'B', 'C', 'D', 'True', 'False'] as const;
+
+type RowKeyState = {
+  kind: VideoWorksheetQuestionKind;
+  answer: string;
+};
+
+function toRowStates(
+  questionCount: number,
+  keys: VideoWorksheetAnswerKeyMap
+): RowKeyState[] {
+  return Array.from({ length: questionCount }, (_, idx) => {
+    const entry = keys[String(idx)];
+    if (entry?.kind === 'mcq') {
+      return { kind: 'mcq', answer: entry.correct_answer ?? '' };
+    }
+    return { kind: 'open', answer: entry?.correct_answer ?? '' };
+  });
+}
+
+function toAnswerKeyMap(rows: readonly RowKeyState[]): VideoWorksheetAnswerKeyMap {
+  const out: VideoWorksheetAnswerKeyMap = {};
+  rows.forEach((row, idx) => {
+    const clean = row.answer.trim();
+    if (row.kind === 'mcq' || clean) {
+      out[String(idx)] = { kind: row.kind, correct_answer: clean };
+    }
+  });
+  return out;
+}
+
+export function TeacherVideoAnswerKeyModal({
+  assignment,
+  onDismiss,
+  onSaved,
+}: {
+  assignment: VideoWorksheet;
+  onDismiss: () => void;
+  onSaved?: (keys: VideoWorksheetAnswerKeyMap) => void;
+}) {
+  const prefix = useId();
+  const [rows, setRows] = useState<RowKeyState[]>(() =>
+    toRowStates(assignment.questions.length, {})
+  );
+  const [savedSnapshot, setSavedSnapshot] = useState<VideoWorksheetAnswerKeyMap>({});
+  const [labels, setLabels] = useState<string[]>(assignment.questions);
+  const [hiddenIndexes, setHiddenIndexes] = useState<number[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [bulkInput, setBulkInput] = useState('');
+  const [bulkStatus, setBulkStatus] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [savedMsg, setSavedMsg] = useState('');
+  const [discard, setDiscard] = useState(false);
+  const keepRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (discard) keepRef.current?.focus();
+  }, [discard]);
+
+  useEffect(() => {
+    let active = true;
+    const controller = new AbortController();
+    setLoading(true);
+    setLoadError('');
+
+    const loadAll = async () => {
+      const [keyRecord, revDetail] = await Promise.all([
+        videoWorksheetService.getTeacherAnswerKeys(assignment.id, controller.signal),
+        assignment.status === 'published'
+          ? videoWorksheetService.getTeacherRevision(assignment.id, controller.signal).catch(() => null)
+          : Promise.resolve(null),
+      ]);
+      if (!active) return;
+      setSavedSnapshot(keyRecord.keys);
+      setRows(toRowStates(assignment.questions.length, keyRecord.keys));
+      if (revDetail) {
+        setHiddenIndexes(revDetail.hidden_answer_indexes ?? []);
+        const src = revDetail.editable_source ?? revDetail.assignment.instructions;
+        const parsed = buildWorksheetAuthorLayout(src);
+        if (parsed.kind === 'inline' && parsed.questions.length === assignment.questions.length) {
+          setLabels(parsed.questions);
+        }
+      }
+    };
+
+    loadAll()
+      .catch(reason => {
+        if (active) {
+          setLoadError(reason instanceof Error ? reason.message : 'Chưa tải được đáp án của bài.');
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [assignment.id, assignment.questions.length, assignment.status]);
+
+  const currentMap = useMemo(() => toAnswerKeyMap(rows), [rows]);
+  const dirty = useMemo(
+    () => JSON.stringify(currentMap) !== JSON.stringify(savedSnapshot),
+    [currentMap, savedSnapshot]
+  );
+  const stats = useMemo(() => countAnswerKeyStats(currentMap), [currentMap]);
+  const missingMcqIndexes = useMemo(
+    () =>
+      rows
+        .map((row, idx) => (row.kind === 'mcq' && !row.answer.trim() ? idx : -1))
+        .filter(idx => idx >= 0),
+    [rows]
+  );
+  const hiddenSet = useMemo(() => new Set(hiddenIndexes), [hiddenIndexes]);
+
+  function applyBulkKeys() {
+    const parsed = parseBulkVideoAnswerKeys(bulkInput, assignment.questions.length);
+    const count = Object.keys(parsed).length;
+    if (!count) {
+      setBulkStatus('Không nhận diện được đáp án hợp lệ. Thử mẫu: 1. A  2. B  3. [Tự luận] Gợi ý...');
+      return;
+    }
+    setRows(prev =>
+      prev.map((row, idx) => {
+        const incoming = parsed[String(idx)];
+        return incoming
+          ? { kind: incoming.kind, answer: incoming.correct_answer }
+          : row;
+      })
+    );
+    setBulkInput('');
+    setSavedMsg('');
+    setError('');
+    setBulkStatus(`Đã áp dụng ${count} đáp án vào danh sách bên dưới. Kiểm tra lại rồi bấm Lưu đáp án.`);
+  }
+
+  function updateRow(idx: number, patch: Partial<RowKeyState>) {
+    setRows(prev => prev.map((row, i) => (i === idx ? { ...row, ...patch } : row)));
+    setSavedMsg('');
+    setError('');
+  }
+
+  function setAllKind(kind: VideoWorksheetQuestionKind) {
+    setRows(prev => prev.map(row => ({ ...row, kind })));
+    setSavedMsg('');
+    setError('');
+  }
+
+  function clearAllKeys() {
+    setRows(Array.from({ length: assignment.questions.length }, () => ({ kind: 'open', answer: '' })));
+    setSavedMsg('');
+    setError('');
+    setBulkStatus('');
+  }
+
+  async function handleSave(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (saving || loading) return;
+    if (missingMcqIndexes.length > 0) {
+      setError(
+        `Câu ${missingMcqIndexes.map(i => i + 1).join(', ')} đang chọn Trắc nghiệm nhưng chưa nhập đáp án đúng.`
+      );
+      return;
+    }
+    setSaving(true);
+    setError('');
+    setSavedMsg('');
+    try {
+      const saved = await videoWorksheetService.saveTeacherAnswerKeys(assignment.id, currentMap);
+      setSavedSnapshot(saved.keys);
+      setRows(toRowStates(assignment.questions.length, saved.keys));
+      setSavedMsg('Đã lưu đáp án. Các bài trắc nghiệm sẽ được chấm nhanh tự động; câu tự luận luôn chờ giáo viên chấm & xác nhận.');
+      onSaved?.(saved.keys);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Chưa lưu được đáp án.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function requestClose() {
+    if (saving) return;
+    if (dirty) setDiscard(true);
+    else onDismiss();
+  }
+
+  return (
+    <TeacherVideoDialog
+      title="Đáp án & chấm nhanh"
+      description={assignment.title}
+      busy={saving}
+      onDismiss={requestClose}
+    >
+      <form id={`${prefix}-form`} onSubmit={event => void handleSave(event)}
+        className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-6">
+        {loading ? (
+          <p role="status" className="text-sm text-[var(--atelier-muted)]">Đang tải cấu hình đáp án…</p>
+        ) : loadError ? (
+          <p role="alert" className="text-sm text-[var(--atelier-danger)]">{loadError}</p>
+        ) : (
+          <>
+            <div className="rounded-xl border border-[var(--atelier-rule)] bg-[var(--atelier-paper)] p-3 text-sm space-y-1.5">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-semibold text-[var(--atelier-ink)]">
+                <span className="inline-flex items-center gap-1.5">
+                  <CheckSquare className="size-4" aria-hidden="true" />
+                  {stats.mcqCount} Trắc nghiệm (chấm nhanh tự động)
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <FileText className="size-4" aria-hidden="true" />
+                  {assignment.questions.length - stats.mcqCount} Tự luận (GV chấm &amp; xác nhận)
+                </span>
+              </div>
+              <p className="text-xs text-[var(--atelier-muted)]">
+                Đáp án tuyệt đối không gửi về máy học sinh trước khi nộp bài. Với câu tự luận, đáp án gợi ý giúp giáo viên đối chiếu nhanh nhưng kết quả vẫn bắt buộc giáo viên xác nhận.
+              </p>
+            </div>
+
+            <div className="space-y-2 rounded-xl border border-[var(--atelier-rule)] p-3">
+              <label htmlFor={`${prefix}-bulk`} className="flex items-center gap-1.5 text-sm font-bold">
+                <Sparkles className="size-4" aria-hidden="true" /> Nhập nhanh đáp án hàng loạt
+              </label>
+              <textarea
+                id={`${prefix}-bulk`}
+                rows={3}
+                disabled={saving}
+                value={bulkInput}
+                onChange={e => { setBulkInput(e.target.value); setBulkStatus(''); }}
+                placeholder={'Dán theo dòng hoặc chuỗi:\n1. A   2. B   3. True\n4. [Tự luận] Ý chính cần có số liệu so sánh...'}
+                className={`${videoTeacherInput} resize-y font-mono text-xs`}
+              />
+              <div className="flex flex-wrap items-center gap-2">
+                <button type="button" className={videoTeacherButton} disabled={!bulkInput.trim() || saving} onClick={applyBulkKeys}>
+                  Áp dụng vào danh sách
+                </button>
+                <button type="button" className={videoTeacherButton} disabled={saving} onClick={() => setAllKind('mcq')}>
+                  Tất cả Trắc nghiệm
+                </button>
+                <button type="button" className={videoTeacherButton} disabled={saving} onClick={() => setAllKind('open')}>
+                  Tất cả Tự luận
+                </button>
+                <button type="button" className={videoTeacherButton} disabled={saving} onClick={clearAllKeys}>
+                  Xóa hết đáp án
+                </button>
+              </div>
+              {bulkStatus && <p role="status" className="text-xs font-medium text-[var(--atelier-ink)]">{bulkStatus}</p>}
+            </div>
+
+            <ol className="space-y-3" aria-label="Danh sách câu hỏi và đáp án">
+              {assignment.questions.map((rawQuestion, idx) => {
+                const row = rows[idx] ?? { kind: 'open', answer: '' };
+                const isMcq = row.kind === 'mcq';
+                const label = labels[idx] || rawQuestion;
+                const missingMcq = isMcq && !row.answer.trim();
+                const isHidden = hiddenSet.has(idx);
+
+                return (
+                  <li key={idx} className="space-y-2.5 rounded-xl border border-[var(--atelier-rule)] bg-white p-3">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--atelier-muted)]">
+                          <span className="font-bold text-[var(--atelier-ink)]">Câu {idx + 1}</span>
+                          {isHidden && (
+                            <span className="rounded bg-amber-100 px-1.5 py-0.5 font-semibold text-amber-900">
+                              Đang ẩn với học viên
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-0.5 break-words text-sm font-semibold [overflow-wrap:anywhere]">{label}</p>
+                      </div>
+                      <div role="group" aria-label={`Loại câu ${idx + 1}`} className="inline-flex shrink-0 rounded-lg border border-[var(--atelier-rule)] p-0.5 bg-[var(--atelier-paper)]">
+                        <button
+                          type="button"
+                          aria-pressed={isMcq}
+                          disabled={saving}
+                          onClick={() => updateRow(idx, { kind: 'mcq' })}
+                          className={`rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                            isMcq
+                              ? 'bg-[var(--atelier-ink)] text-white'
+                              : 'text-[var(--atelier-ink)] hover:bg-white'
+                          }`}>
+                          Trắc nghiệm
+                        </button>
+                        <button
+                          type="button"
+                          aria-pressed={!isMcq}
+                          disabled={saving}
+                          onClick={() => updateRow(idx, { kind: 'open' })}
+                          className={`rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                            !isMcq
+                              ? 'bg-[var(--atelier-ink)] text-white'
+                              : 'text-[var(--atelier-ink)] hover:bg-white'
+                          }`}>
+                          Tự luận
+                        </button>
+                      </div>
+                    </div>
+
+                    {isMcq ? (
+                      <div className="space-y-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-xs text-[var(--atelier-muted)] mr-1">Chọn nhanh:</span>
+                          {QUICK_MCQ_CHOICES.map(choice => {
+                            const selected = row.answer.trim().toUpperCase() === choice.toUpperCase();
+                            return (
+                              <button
+                                key={choice}
+                                type="button"
+                                aria-pressed={selected}
+                                disabled={saving}
+                                onClick={() => updateRow(idx, { answer: choice })}
+                                className={`min-h-8 min-w-8 rounded-md border px-2 text-xs font-bold ${
+                                  selected
+                                    ? 'border-[var(--atelier-ink)] bg-[var(--atelier-ink)] text-white'
+                                    : 'border-[var(--atelier-rule)] bg-[var(--atelier-paper)] text-[var(--atelier-ink)] hover:bg-white'
+                                }`}>
+                                {choice}
+                              </button>
+                            );
+                          })}
+                        </div>
+                        <input
+                          type="text"
+                          disabled={saving}
+                          maxLength={VIDEO_WORKSHEET_LIMITS.question}
+                          value={row.answer}
+                          aria-label={`Đáp án trắc nghiệm câu ${idx + 1}`}
+                          onChange={e => updateRow(idx, { answer: e.target.value })}
+                          placeholder="Nhập đáp án đúng (VD: A, True, hoặc nhiều đáp án A|C)"
+                          className={`${videoTeacherInput} ${missingMcq ? 'border-rose-400' : ''}`}
+                        />
+                        {missingMcq && (
+                          <p className="text-xs font-medium text-[var(--atelier-danger)]">
+                            Nhập hoặc chọn đáp án đúng cho câu trắc nghiệm này.
+                          </p>
+                        )}
+                      </div>
+                    ) : (
+                      <div>
+                        <input
+                          type="text"
+                          disabled={saving}
+                          maxLength={VIDEO_WORKSHEET_LIMITS.question}
+                          value={row.answer}
+                          aria-label={`Đáp án gợi ý tự luận câu ${idx + 1}`}
+                          onChange={e => updateRow(idx, { answer: e.target.value })}
+                          placeholder="Đáp án gợi ý cho giáo viên (không bắt buộc — không chấm tự động)"
+                          className={videoTeacherInput}
+                        />
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ol>
+          </>
+        )}
+      </form>
+
+      <footer className="shrink-0 space-y-2 border-t border-[var(--atelier-rule)] bg-[var(--atelier-paper)] px-4 py-3 sm:px-6">
+        {discard ? (
+          <>
+            <p role="status" className="text-sm font-semibold">Có thay đổi đáp án chưa lưu. Bỏ các thay đổi này?</p>
+            <div className="flex flex-wrap justify-end gap-2">
+              <button type="button" ref={keepRef} className={videoTeacherButton} onClick={() => setDiscard(false)}>
+                Tiếp tục sửa
+              </button>
+              <button type="button" className={videoTeacherPrimary} onClick={onDismiss}>
+                Bỏ thay đổi
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            {error && <p role="alert" className="text-sm font-semibold text-[var(--atelier-danger)]">{error}</p>}
+            {savedMsg && <p role="status" className="text-sm font-semibold text-[var(--atelier-success)]">{savedMsg}</p>}
+            <div className="flex flex-wrap justify-end gap-2">
+              <button type="button" className={videoTeacherButton} disabled={saving} onClick={requestClose}>
+                Đóng
+              </button>
+              <button
+                type="submit"
+                form={`${prefix}-form`}
+                className={videoTeacherPrimary}
+                disabled={saving || loading || Boolean(loadError) || !dirty}
+              >
+                <KeyRound className="size-4" aria-hidden="true" />
+                {saving ? 'Đang lưu đáp án…' : 'Lưu đáp án'}
+              </button>
+            </div>
+          </>
+        )}
+      </footer>
+    </TeacherVideoDialog>
+  );
+}
