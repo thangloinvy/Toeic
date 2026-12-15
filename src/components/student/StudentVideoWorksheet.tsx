@@ -393,7 +393,7 @@ export function StudentVideoWorksheet({ studentId, assignmentId, onExit, onSubmi
           </span>
         )}
         {qResult.kind === 'open' && grading.confirmed_at && qResult.reference_answer && (
-          <span className={compact ? 'text-[var(--atelier-muted)]' : 'block rounded border border-amber-200 bg-amber-50 px-2 py-1 text-amber-950'}>
+          <span className={compact ? 'whitespace-pre-wrap [overflow-wrap:anywhere] text-[var(--atelier-muted)]' : 'block whitespace-pre-wrap [overflow-wrap:anywhere] rounded border border-amber-200 bg-amber-50 px-2 py-1 text-amber-950'}>
             Đáp án tham khảo: {qResult.reference_answer}
           </span>
         )}

@@ -5,6 +5,7 @@ import {
   countAnswerKeyStats,
   matchVideoMcqAnswer,
   parseBulkVideoAnswerKeys,
+  parseBulkVideoAnswerKeysDetailed,
 } from '../videoWorksheetGrading';
 import { loadDemoSnapshot, saveDemoSnapshot } from '../../services/demoStore';
 import { isLiveSupabaseMode } from '../../services/supabaseClient';
@@ -43,6 +44,14 @@ assert.equal(matchVideoMcqAnswer('C', 'A|C'), true);
 assert.equal(matchVideoMcqAnswer('D', 'A|C'), false);
 assert.equal(matchVideoMcqAnswer('photosynthesis', 'Photosynthesis.'), true);
 assert.equal(matchVideoMcqAnswer('', 'A'), false);
+assert.equal(matchVideoMcqAnswer('1', '1/one'), true);
+assert.equal(matchVideoMcqAnswer('One', '1/one'), true);
+assert.equal(matchVideoMcqAnswer('two hundred', 'Two hundred/200'), true);
+assert.equal(matchVideoMcqAnswer('200', 'Two hundred/200'), true);
+assert.equal(matchVideoMcqAnswer('40000', '40,000'), true);
+assert.equal(matchVideoMcqAnswer('40,000', '40,000'), true);
+assert.equal(matchVideoMcqAnswer('Go Through', 'go through'), true);
+assert.equal(matchVideoMcqAnswer('millions of dollars', 'millions of dollars'), true);
 
 // 2. Bulk Answer Key Parser
 const bulkMixed = parseBulkVideoAnswerKeys(
@@ -80,6 +89,205 @@ assert.deepEqual(countAnswerKeyStats(bulkMixed), {
   mcqCount: 3,
   openCount: 2,
 });
+
+// 2b. Full Teacher's Book multi-section "Money" answer key (38 slots)
+const tinyPng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+const moneyWorksheetMarkdown = [
+  '### 1 BEFORE YOU WATCH',
+  'a Work in pairs. Ask and answer the questions.',
+  '1. What is an important health charity in your country? [[answer:1]]',
+  '2. How do they raise money? [[answer:2]]',
+  '3. What do they use the money for? [[answer:3]]',
+  '',
+  'b Look at the pictures. What activities do you think the people are doing, or preparing to do, to raise money for charity?',
+  `![Picture 1](${tinyPng})`,
+  '[[answer:4:image]]',
+  `![Picture 2](${tinyPng})`,
+  '[[answer:5:image]]',
+  `![Picture 3](${tinyPng})`,
+  '[[answer:6:image]]',
+  `![Picture 4](${tinyPng})`,
+  '[[answer:7:image]]',
+  `![Picture 5](${tinyPng})`,
+  '[[answer:8:image]]',
+  '',
+  'c Underline the correct words to complete the phrases.',
+  '1. give / do your time [[answer:9]]',
+  '2. fight against / do a physical challenge [[answer:10]]',
+  '3. go on / raise a journey [[answer:11]]',
+  '4. give / go through chemotherapy [[answer:12]]',
+  '5. go through / fight against cancer [[answer:13]]',
+  '6. go on / raise money [[answer:14]]',
+  '',
+  '### 2 WHILE YOU WATCH',
+  'a Watch the video. Were your answers in 1b correct? [[answer:15]]',
+  '',
+  'b Watch again. Complete the ‘Reason’ column in the table.',
+  'c Watch again and complete the ‘Extra information’ column in the table.',
+  '',
+  '| Person / Organisation | Reason | Extra information |',
+  '| --- | --- | --- |',
+  '| 1 SEA Blue Chicago | [[answer:16]] | began in ___ [[answer:21]]; raises ___ [[answer:22]] every year |',
+  '| 2 Claire Williamson | [[answer:17]] | raised money for a ___ [[answer:23]] |',
+  '| 3 Des Lally | [[answer:18]] | climbed a mountain in all ___ [[answer:24]] and when he was ___ [[answer:25]] |',
+  '| 4 Rob Smith | [[answer:19]] | first walked to the ___ [[answer:26]] and then the ___ [[answer:27]] |',
+  '| 5 Eli Lilly Company | [[answer:20]] | cancer patients use the blankets during ___ [[answer:28]] |',
+  '',
+  'd Watch again and complete sentences 1–5 with a number.',
+  '1. Cancer causes about ___ [[answer:29]] million deaths worldwide every year.',
+  '2. The cost internationally is more than ___ [[answer:30]] trillion dollars.',
+  '3. Runners have completed over ___ [[answer:31]] kilometres.',
+  '4. Des Lally climbed the same mountain ___ [[answer:32]] times.',
+  '5. ___ [[answer:33]] workers from Eli Lilly helped make blankets.',
+  '',
+  '### 3 AFTER YOU WATCH',
+  'a Work in small groups. Discuss the questions.',
+  '1. What’s the name of the charity? [[answer:34]]',
+  '2. Why do you want to raise money? [[answer:35]]',
+  '3. How will you raise money? [[answer:36]]',
+  '4. How much money do you want to raise? [[answer:37]]',
+  '',
+  'b Work in new groups. Are your ideas similar or different? [[answer:38]]',
+].join('\n');
+
+const moneyTeacherBookRaw = [
+  '# 1 BEFORE YOU WATCH',
+  'a-b',
+  'Answers will vary.',
+  'c 1 give 2 do 3 go on 4 go through 5 fight against 6 raise',
+  '',
+  '# 2 WHILE YOU WATCH',
+  'a Possible answers:',
+  '1 Women are doing the Walk and Run in Chicago.',
+  '2 A woman is preparing for a marathon in Northern Ireland.',
+  '3 People are climbing a mountain in Wales.',
+  '4 A man is preparing for a journey from the North Pole to the South Pole.',
+  '5 A woman is making blankets for cancer patients.',
+  'b 1 To raise money for cancer.',
+  '2 She is a cancer survivor.',
+  '3 He knew someone who had cancer.',
+  '4 He is a cancer survivor.',
+  'He knew someone who had cancer.',
+  '5 To help cancer patients.',
+  'c 1 2005 2 millions of dollars 3 local charity',
+  '4 kinds of weather 5 injured 6 North Pole',
+  '7 South Pole 8 chemotherapy',
+  'd 1 10 2 1/one 3 40,000 4 365 5 Two hundred/200',
+  '',
+  '# 3 AFTER YOU WATCH',
+  'Answers will vary.',
+].join('\n');
+
+const moneyParsed = parseBulkVideoAnswerKeysDetailed(moneyTeacherBookRaw, 38, {
+  instructions: moneyWorksheetMarkdown,
+});
+assert.equal(moneyParsed.alignedBySections, true);
+assert.equal(moneyParsed.openVaryCount, 13);
+assert.equal(moneyParsed.mcqCount, 19);
+assert.equal(moneyParsed.openWithRefCount, 6);
+assert.equal(moneyParsed.warnings.length, 0);
+
+// 1a-b (slots 0..7): Answers will vary -> open, empty
+for (let i = 0; i <= 7; i += 1) {
+  assert.deepEqual(moneyParsed.entries[String(i)], { kind: 'open', correct_answer: '' });
+}
+// 1c (slots 8..13): quick auto-graded short keys
+assert.deepEqual(
+  [8, 9, 10, 11, 12, 13].map((i) => moneyParsed.entries[String(i)]),
+  [
+    { kind: 'mcq', correct_answer: 'give' },
+    { kind: 'mcq', correct_answer: 'do' },
+    { kind: 'mcq', correct_answer: 'go on' },
+    { kind: 'mcq', correct_answer: 'go through' },
+    { kind: 'mcq', correct_answer: 'fight against' },
+    { kind: 'mcq', correct_answer: 'raise' },
+  ]
+);
+// 2a (slot 14): 5 possible answers combined into 1 open reference key
+assert.equal(moneyParsed.entries['14'].kind, 'open');
+assert.equal(
+  moneyParsed.entries['14'].correct_answer,
+  [
+    '1. Women are doing the Walk and Run in Chicago.',
+    '2. A woman is preparing for a marathon in Northern Ireland.',
+    '3. People are climbing a mountain in Wales.',
+    '4. A man is preparing for a journey from the North Pole to the South Pole.',
+    '5. A woman is making blankets for cancer patients.',
+  ].join('\n')
+);
+// 2b (slots 15..19): Reasons in table col 1 (teacher-confirmed open, preserving multiline #4)
+assert.deepEqual(
+  [15, 16, 17, 18, 19].map((i) => moneyParsed.entries[String(i)]),
+  [
+    { kind: 'open', correct_answer: 'To raise money for cancer.' },
+    { kind: 'open', correct_answer: 'She is a cancer survivor.' },
+    { kind: 'open', correct_answer: 'He knew someone who had cancer.' },
+    { kind: 'open', correct_answer: 'He is a cancer survivor.\nHe knew someone who had cancer.' },
+    { kind: 'open', correct_answer: 'To help cancer patients.' },
+  ]
+);
+// 2c (slots 20..27): Extra information in table col 2
+assert.deepEqual(
+  [20, 21, 22, 23, 24, 25, 26, 27].map((i) => moneyParsed.entries[String(i)]),
+  [
+    { kind: 'mcq', correct_answer: '2005' },
+    { kind: 'mcq', correct_answer: 'millions of dollars' },
+    { kind: 'mcq', correct_answer: 'local charity' },
+    { kind: 'mcq', correct_answer: 'kinds of weather' },
+    { kind: 'mcq', correct_answer: 'injured' },
+    { kind: 'mcq', correct_answer: 'North Pole' },
+    { kind: 'mcq', correct_answer: 'South Pole' },
+    { kind: 'mcq', correct_answer: 'chemotherapy' },
+  ]
+);
+// 2d (slots 28..32): Numbers & slash alternatives
+assert.deepEqual(
+  [28, 29, 30, 31, 32].map((i) => moneyParsed.entries[String(i)]),
+  [
+    { kind: 'mcq', correct_answer: '10' },
+    { kind: 'mcq', correct_answer: '1/one' },
+    { kind: 'mcq', correct_answer: '40,000' },
+    { kind: 'mcq', correct_answer: '365' },
+    { kind: 'mcq', correct_answer: 'Two hundred/200' },
+  ]
+);
+// 3a-b (slots 33..37): Answers will vary -> open, empty
+for (let i = 33; i <= 37; i += 1) {
+  assert.deepEqual(moneyParsed.entries[String(i)], { kind: 'open', correct_answer: '' });
+}
+
+// 2c. Edge cases: avoid false-splitting numbers inside sentences, handle numeric-to-numeric pairs & sequential fallback
+const noFalseSplitPunct = parseBulkVideoAnswerKeys('1. Because there are 2 reasons.', 3);
+assert.deepEqual(noFalseSplitPunct['0'], {
+  kind: 'open',
+  correct_answer: 'Because there are 2 reasons.',
+});
+assert.equal(noFalseSplitPunct['1'], undefined);
+
+const noFalseSplitProse = parseBulkVideoAnswerKeysDetailed(
+  '# 1 CHECK\na Possible answers:\n1 Women are doing 2 runs.\n2 A woman is preparing.',
+  2
+);
+assert.deepEqual(noFalseSplitProse.entries['0'], {
+  kind: 'open',
+  correct_answer: 'Women are doing 2 runs.',
+});
+assert.deepEqual(noFalseSplitProse.entries['1'], {
+  kind: 'open',
+  correct_answer: 'A woman is preparing.',
+});
+
+const numericPairSplit = parseBulkVideoAnswerKeys('1 2 2 5', 2);
+assert.deepEqual(numericPairSplit['0'], { kind: 'mcq', correct_answer: '2' });
+assert.deepEqual(numericPairSplit['1'], { kind: 'mcq', correct_answer: '5' });
+
+// Structured Teacher's Book WITHOUT worksheet instructions extracts all 29 numbered items sequentially without overwriting 0..4
+const moneySequentialFallback = parseBulkVideoAnswerKeysDetailed(moneyTeacherBookRaw, 38);
+assert.equal(moneySequentialFallback.alignedBySections, false);
+assert.equal(moneySequentialFallback.matchedCount, 29);
+assert.deepEqual(moneySequentialFallback.entries['0'], { kind: 'mcq', correct_answer: 'give' });
+assert.deepEqual(moneySequentialFallback.entries['5'], { kind: 'mcq', correct_answer: 'raise' });
+assert.deepEqual(moneySequentialFallback.entries['28'], { kind: 'mcq', correct_answer: 'Two hundred/200' });
 
 // 3. Summary computation: MCQ auto-graded, open NEVER auto-graded even with reference answer
 const summary1 = computeSubmissionGradingSummary({

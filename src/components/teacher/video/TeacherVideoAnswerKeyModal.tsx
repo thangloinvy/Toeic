@@ -7,8 +7,16 @@ import {
   type VideoWorksheetAnswerKeyMap,
   type VideoWorksheetQuestionKind,
 } from '../../../types/videoWorksheet';
-import { countAnswerKeyStats, parseBulkVideoAnswerKeys } from '../../../utils/videoWorksheetGrading';
-import { buildWorksheetAuthorLayout } from '../../../utils/videoWorksheetInlineAnswers';
+import {
+  countAnswerKeyStats,
+  extractWorksheetSlotSections,
+  parseBulkVideoAnswerKeysDetailed,
+} from '../../../utils/videoWorksheetGrading';
+import {
+  buildWorksheetAuthorLayout,
+  resolveWorksheetInlineAnswers,
+  type InlineAnswerLayout,
+} from '../../../utils/videoWorksheetInlineAnswers';
 import { TeacherVideoDialog, videoTeacherButton, videoTeacherInput, videoTeacherPrimary } from './TeacherVideoDialog';
 
 const QUICK_MCQ_CHOICES = ['A', 'B', 'C', 'D', 'True', 'False'] as const;
@@ -57,11 +65,14 @@ export function TeacherVideoAnswerKeyModal({
   );
   const [savedSnapshot, setSavedSnapshot] = useState<VideoWorksheetAnswerKeyMap>({});
   const [labels, setLabels] = useState<string[]>(assignment.questions);
+  const [worksheetSource, setWorksheetSource] = useState<string>(assignment.instructions);
+  const [worksheetLayout, setWorksheetLayout] = useState<InlineAnswerLayout | null>(null);
   const [hiddenIndexes, setHiddenIndexes] = useState<number[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [bulkInput, setBulkInput] = useState('');
   const [bulkStatus, setBulkStatus] = useState('');
+  const [bulkWarnings, setBulkWarnings] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [savedMsg, setSavedMsg] = useState('');
@@ -75,6 +86,7 @@ export function TeacherVideoAnswerKeyModal({
   useEffect(() => {
     let active = true;
     const controller = new AbortController();
+    const questionList = assignment.questions;
     setLoading(true);
     setLoadError('');
 
@@ -85,16 +97,22 @@ export function TeacherVideoAnswerKeyModal({
           ? videoWorksheetService.getTeacherRevision(assignment.id, controller.signal).catch(() => null)
           : Promise.resolve(null),
       ]);
+      const src = revDetail?.editable_source ?? revDetail?.assignment.instructions ?? assignment.instructions;
+      const authored = buildWorksheetAuthorLayout(src);
+      const resolvedLayout = authored.kind === 'inline'
+        ? authored.layout
+        : await resolveWorksheetInlineAnswers(src, questionList).catch(() => null);
       if (!active) return;
+
       setSavedSnapshot(keyRecord.keys);
-      setRows(toRowStates(assignment.questions.length, keyRecord.keys));
+      setRows(toRowStates(questionList.length, keyRecord.keys));
+      setWorksheetSource(src);
+      setWorksheetLayout(resolvedLayout);
       if (revDetail) {
         setHiddenIndexes(revDetail.hidden_answer_indexes ?? []);
-        const src = revDetail.editable_source ?? revDetail.assignment.instructions;
-        const parsed = buildWorksheetAuthorLayout(src);
-        if (parsed.kind === 'inline' && parsed.questions.length === assignment.questions.length) {
-          setLabels(parsed.questions);
-        }
+      }
+      if (authored.kind === 'inline' && authored.questions.length === questionList.length) {
+        setLabels(authored.questions);
       }
     };
 
@@ -112,7 +130,12 @@ export function TeacherVideoAnswerKeyModal({
       active = false;
       controller.abort();
     };
-  }, [assignment.id, assignment.questions.length, assignment.status]);
+  }, [assignment.id, assignment.instructions, assignment.questions.length, assignment.status]);
+
+  const slotSections = useMemo(
+    () => extractWorksheetSlotSections(worksheetSource, worksheetLayout),
+    [worksheetSource, worksheetLayout]
+  );
 
   const currentMap = useMemo(() => toAnswerKeyMap(rows), [rows]);
   const dirty = useMemo(
@@ -130,16 +153,22 @@ export function TeacherVideoAnswerKeyModal({
   const hiddenSet = useMemo(() => new Set(hiddenIndexes), [hiddenIndexes]);
 
   function applyBulkKeys() {
-    const parsed = parseBulkVideoAnswerKeys(bulkInput, assignment.questions.length);
-    const count = Object.keys(parsed).length;
-    if (!count) {
-      setBulkStatus('Không nhận diện được đáp án hợp lệ. Thử mẫu: 1. A  2. B  3. [Tự luận] Gợi ý...');
+    const parsed = parseBulkVideoAnswerKeysDetailed(bulkInput, assignment.questions.length, {
+      instructions: worksheetSource,
+      layout: worksheetLayout,
+    });
+    const touchedCount = Object.keys(parsed.entries).length;
+    setBulkWarnings(parsed.warnings);
+    if (!touchedCount) {
+      setBulkStatus(
+        'Không nhận diện được đáp án hợp lệ. Có thể dán theo cấu trúc Teacher’s Book (# 1 BEFORE YOU WATCH, a-b Answers will vary., c 1 give 2 do...) hoặc danh sách 1. A  2. B.'
+      );
       return;
     }
     setRows(prev =>
       prev.map((row, idx) => {
-        const incoming = parsed[String(idx)];
-        return incoming
+        const incoming = parsed.entries[String(idx)];
+        return incoming !== undefined
           ? { kind: incoming.kind, answer: incoming.correct_answer }
           : row;
       })
@@ -147,7 +176,15 @@ export function TeacherVideoAnswerKeyModal({
     setBulkInput('');
     setSavedMsg('');
     setError('');
-    setBulkStatus(`Đã áp dụng ${count} đáp án vào danh sách bên dưới. Kiểm tra lại rồi bấm Lưu đáp án.`);
+
+    const parts: string[] = [];
+    if (parsed.mcqCount > 0) parts.push(`${parsed.mcqCount} câu chấm nhanh`);
+    if (parsed.openWithRefCount > 0) parts.push(`${parsed.openWithRefCount} tự luận có đáp án gợi ý`);
+    if (parsed.openVaryCount > 0) parts.push(`${parsed.openVaryCount} câu "Answers will vary" giữ tự luận mở`);
+    const alignNote = parsed.alignedBySections ? ' (đã căn đúng theo mục của bài)' : '';
+    setBulkStatus(
+      `Đã áp dụng ${parts.join(', ')}${alignNote}. Kiểm tra lại từng câu bên dưới rồi bấm Lưu đáp án.`
+    );
   }
 
   function updateRow(idx: number, patch: Partial<RowKeyState>) {
@@ -167,6 +204,7 @@ export function TeacherVideoAnswerKeyModal({
     setSavedMsg('');
     setError('');
     setBulkStatus('');
+    setBulkWarnings([]);
   }
 
   async function handleSave(event: FormEvent<HTMLFormElement>) {
@@ -219,7 +257,7 @@ export function TeacherVideoAnswerKeyModal({
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-semibold text-[var(--atelier-ink)]">
                 <span className="inline-flex items-center gap-1.5">
                   <CheckSquare className="size-4" aria-hidden="true" />
-                  {stats.mcqCount} Trắc nghiệm (chấm nhanh tự động)
+                  {stats.mcqCount} Chấm nhanh tự động (Trắc nghiệm / Điền ngắn)
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <FileText className="size-4" aria-hidden="true" />
@@ -227,7 +265,7 @@ export function TeacherVideoAnswerKeyModal({
                 </span>
               </div>
               <p className="text-xs text-[var(--atelier-muted)]">
-                Đáp án tuyệt đối không gửi về máy học sinh trước khi nộp bài. Với câu tự luận, đáp án gợi ý giúp giáo viên đối chiếu nhanh nhưng kết quả vẫn bắt buộc giáo viên xác nhận.
+                Đáp án tuyệt đối không gửi về máy học sinh trước khi nộp bài. Chế độ Trắc nghiệm hỗ trợ cả A/B/C/D, True/False lẫn đáp án điền từ ngắn hoặc số (VD: 1/one, 40,000). Với câu Tự luận, đáp án gợi ý giúp đối chiếu nhanh nhưng kết quả luôn cần giáo viên xác nhận.
               </p>
             </div>
 
@@ -237,11 +275,11 @@ export function TeacherVideoAnswerKeyModal({
               </label>
               <textarea
                 id={`${prefix}-bulk`}
-                rows={3}
+                rows={4}
                 disabled={saving}
                 value={bulkInput}
-                onChange={e => { setBulkInput(e.target.value); setBulkStatus(''); }}
-                placeholder={'Dán theo dòng hoặc chuỗi:\n1. A   2. B   3. True\n4. [Tự luận] Ý chính cần có số liệu so sánh...'}
+                onChange={e => { setBulkInput(e.target.value); setBulkStatus(''); setBulkWarnings([]); }}
+                placeholder={'Hỗ trợ cả đáp án sách giáo viên theo từng phần hoặc danh sách đơn:\n# 1 BEFORE YOU WATCH\na-b Answers will vary.\nc 1 give 2 do 3 go on ...\nHoặc: 1. A   2. True   3. [Tự luận] Ý chính...'}
                 className={`${videoTeacherInput} resize-y font-mono text-xs`}
               />
               <div className="flex flex-wrap items-center gap-2">
@@ -259,6 +297,13 @@ export function TeacherVideoAnswerKeyModal({
                 </button>
               </div>
               {bulkStatus && <p role="status" className="text-xs font-medium text-[var(--atelier-ink)]">{bulkStatus}</p>}
+              {bulkWarnings.length > 0 && (
+                <ul className="space-y-0.5 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-xs text-amber-950">
+                  {bulkWarnings.map((warning, wIdx) => (
+                    <li key={wIdx}>• {warning}</li>
+                  ))}
+                </ul>
+              )}
             </div>
 
             <ol className="space-y-3" aria-label="Danh sách câu hỏi và đáp án">
@@ -268,6 +313,7 @@ export function TeacherVideoAnswerKeyModal({
                 const label = labels[idx] || rawQuestion;
                 const missingMcq = isMcq && !row.answer.trim();
                 const isHidden = hiddenSet.has(idx);
+                const sectionBadge = slotSections.bySlot.get(idx)?.label;
 
                 return (
                   <li key={idx} className="space-y-2.5 rounded-xl border border-[var(--atelier-rule)] bg-white p-3">
@@ -275,6 +321,11 @@ export function TeacherVideoAnswerKeyModal({
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--atelier-muted)]">
                           <span className="font-bold text-[var(--atelier-ink)]">Câu {idx + 1}</span>
+                          {sectionBadge && (
+                            <span className="rounded bg-[var(--atelier-paper)] border border-[var(--atelier-rule)] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[var(--atelier-ink)]">
+                              Mục {sectionBadge}
+                            </span>
+                          )}
                           {isHidden && (
                             <span className="rounded bg-amber-100 px-1.5 py-0.5 font-semibold text-amber-900">
                               Đang ẩn với học viên
@@ -341,26 +392,26 @@ export function TeacherVideoAnswerKeyModal({
                           value={row.answer}
                           aria-label={`Đáp án trắc nghiệm câu ${idx + 1}`}
                           onChange={e => updateRow(idx, { answer: e.target.value })}
-                          placeholder="Nhập đáp án đúng (VD: A, True, hoặc nhiều đáp án A|C)"
+                          placeholder="Nhập đáp án đúng (VD: A, True, give, 1/one, 40,000, hoặc A|C)"
                           className={`${videoTeacherInput} ${missingMcq ? 'border-rose-400' : ''}`}
                         />
                         {missingMcq && (
                           <p className="text-xs font-medium text-[var(--atelier-danger)]">
-                            Nhập hoặc chọn đáp án đúng cho câu trắc nghiệm này.
+                            Nhập hoặc chọn đáp án đúng cho câu chấm nhanh này.
                           </p>
                         )}
                       </div>
                     ) : (
                       <div>
-                        <input
-                          type="text"
+                        <textarea
+                          rows={row.answer.includes('\n') ? Math.min(6, row.answer.split('\n').length + 1) : 2}
                           disabled={saving}
                           maxLength={VIDEO_WORKSHEET_LIMITS.question}
                           value={row.answer}
                           aria-label={`Đáp án gợi ý tự luận câu ${idx + 1}`}
                           onChange={e => updateRow(idx, { answer: e.target.value })}
                           placeholder="Đáp án gợi ý cho giáo viên (không bắt buộc — không chấm tự động)"
-                          className={videoTeacherInput}
+                          className={`${videoTeacherInput} resize-y`}
                         />
                       </div>
                     )}

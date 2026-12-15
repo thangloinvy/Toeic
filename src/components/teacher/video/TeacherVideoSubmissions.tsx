@@ -314,12 +314,13 @@ function VideoFeedbackForm({
                 {!isHidden && qItem && (
                   <div className="space-y-1.5">
                     {qItem.correctAnswer && (
-                      <p className={`rounded px-2.5 py-1.5 text-xs ${
+                      <p className={`rounded px-2.5 py-1.5 text-xs whitespace-pre-wrap [overflow-wrap:anywhere] ${
                         isMcq
                           ? 'bg-sky-50 text-sky-950 border border-sky-200'
                           : 'bg-amber-50 text-amber-950 border border-amber-200'
                       }`}>
-                        <strong>{isMcq ? 'Đáp án chuẩn:' : 'Đáp án gợi ý cho giáo viên:'}</strong> {qItem.correctAnswer}
+                        <strong>{isMcq ? 'Đáp án chuẩn:' : 'Đáp án gợi ý cho giáo viên:'}</strong>{' '}
+                        {qItem.correctAnswer}
                       </p>
                     )}
 
