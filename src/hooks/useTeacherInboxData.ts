@@ -1,5 +1,6 @@
 import {
   assignmentConflicts, fetchTeacherGradingQueue, fetchMatrixExams, fetchMatrixReading,
+  isMissingOrIncompatibleQueueRpcError,
   type QueueFilters, type TeacherQueueResult,
 } from '../services/modules/teacherGradingQueue';
 import type { QueueSpeakingSub, QueueSpeakingTask, QueueWritingSub, QueueWritingTask } from '../services/modules/teacherQueue';
@@ -131,8 +132,12 @@ export function useTeacherInboxData(params: {
   }, [syncLocalMap]);
 
   const [failedModules, setFailedModules] = useState<string[]>([]);
+  const [queueRetryNonce, setQueueRetryNonce] = useState(0);
   const requests = useRef(new Map<string, symbol>());
   const refreshModuleData = useCallback(async (tables?: readonly string[]) => {
+    if (!tables || tables.some(t => t === 'queue' || t === 'submissions' || t === 'reading_submissions')) {
+      setQueueRetryNonce(n => n + 1);
+    }
     const loaders: Record<string, () => Promise<Partial<TeacherInboxModuleData> & {
       reports?: QuestionIssueReportRecord[];
     }>> = {
@@ -188,24 +193,47 @@ export function useTeacherInboxData(params: {
   useEffect(() => {
     if (!serverQueue || !workspace || (inboxActive && !filters)) return;
     const controller = new AbortController();
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
     setQueueLoading(true);
     setQueueFailed(false);
-    void fetchTeacherGradingQueue(filters, workspace, conflicts, localReviewedMap, controller.signal)
-      .then(data => {
-        if (data && !controller.signal.aborted) setResult({ teacher: teacherId, filters, data });
-      })
-      .catch(error => {
-        if (controller.signal.aborted) return;
-        // The web build can arrive before the Supabase migration during a rollout.
-        if (error?.code === 'PGRST202') onMissingQueue();
-        else {
+
+    const runAttempt = (attempt: number) => {
+      void fetchTeacherGradingQueue(filters, workspace, conflicts, localReviewedMap, controller.signal)
+        .then(data => {
+          if (data && !controller.signal.aborted) {
+            setResult({ teacher: teacherId, filters, data });
+            setQueueFailed(false);
+            setQueueLoading(false);
+          } else if (!controller.signal.aborted) {
+            setQueueLoading(false);
+          }
+        })
+        .catch(error => {
+          if (controller.signal.aborted) return;
+          if (isMissingOrIncompatibleQueueRpcError(error)) {
+            onMissingQueue();
+            setQueueLoading(false);
+            return;
+          }
+          if (attempt === 0) {
+            retryTimer = setTimeout(() => {
+              if (!controller.signal.aborted) runAttempt(1);
+            }, 800);
+            return;
+          }
+          console.warn('[TeacherInbox] teacher_grading_queue failed:', error);
           recordFailure('inbox', error);
           setQueueFailed(true);
-        }
-      })
-      .finally(() => { if (!controller.signal.aborted) setQueueLoading(false); });
-    return () => controller.abort();
-  }, [serverQueue, teacherId, filters, workspace, conflicts, localReviewedMap, onMissingQueue, inboxActive]);
+          setQueueLoading(false);
+        });
+    };
+
+    runAttempt(0);
+    return () => {
+      controller.abort();
+      if (retryTimer !== undefined) clearTimeout(retryTimer);
+    };
+  }, [serverQueue, teacherId, filters, workspace, conflicts, localReviewedMap, onMissingQueue, inboxActive, queueRetryNonce]);
 
   useEffect(() => {
     void refreshModuleData();

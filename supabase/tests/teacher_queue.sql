@@ -115,6 +115,18 @@ begin
   select * into audit from teacher_queue.reading_state(part,true);
   if audit.state is distinct from 'reviewed_completed' then raise exception 'Section review'; end if;
 
+  -- Legacy / non-object JSONB payloads on reading_submissions and malformed page filter must not fail
+  part.teacher_item_notes := 'null'::jsonb;
+  part.manual_evaluations := '"legacy"'::jsonb;
+  part.status := 'submitted';
+  select * into audit from teacher_queue.reading_state(part,false);
+  if audit.state is distinct from 'needs_homework_review' then raise exception 'Legacy scalar notes resilience failed'; end if;
+
+  perform set_config('request.jwt.claim.sub','10000000-0000-0000-0000-000000000001',true);
+  if not (public.teacher_grading_queue('{"page":"bad"}'::jsonb) @> '{"globalTotal":24}') then
+    raise exception 'Invalid page filter resilience failed';
+  end if;
+
   perform set_config('request.jwt.claim.sub','10000000-0000-0000-0000-000000000002',true);
   if not (public.teacher_grading_queue('{"showTests":true}') @> '{"globalTotal":0,"items":[],"groups":[]}')
     then raise exception 'Teacher isolation failed'; end if;

@@ -1,5 +1,8 @@
 import type { WorkspaceSnapshot } from '../../types';
-import { decodeTeacherQueue } from '../../services/modules/teacherGradingQueue';
+import {
+  decodeTeacherQueue,
+  isMissingOrIncompatibleQueueRpcError,
+} from '../../services/modules/teacherGradingQueue';
 
 const workspace = {
   assignments: [], readingSections: [{ id: 'section', book_id: 'book' }], readingActivities: [],
@@ -37,4 +40,27 @@ try {
   rejected = true;
 }
 if (!rejected) throw new Error('An incomplete page must trigger retry instead of an empty inbox');
+
+// Guard malformed listeningRedoRecord (task = null) & optional badges/nextIds without throwing
+const safeQueue = decodeTeacherQueue(
+  {
+    ...fixture,
+    nextIds: undefined,
+    badges: undefined,
+    items: [
+      ...fixture.items,
+      { ...base, id: 'listening_redo-3', rawSubmissionId: '3', skill: 'listening_redo', track: 'toeic', listeningRedoRecord: { task: null, submission: null } },
+    ],
+    pageIds: ['writing-2', 'listening_redo-3'],
+  } as unknown as Parameters<typeof decodeTeacherQueue>[0],
+  workspace,
+  new Map(),
+  {}
+);
+if (safeQueue.page.length !== 2 || safeQueue.next.length !== 0) {
+  throw new Error('Malformed listeningRedoRecord or omitted nextIds should decode cleanly');
+}
+if (!isMissingOrIncompatibleQueueRpcError({ code: 'PGRST202' }) || !isMissingOrIncompatibleQueueRpcError({ status: 404 })) {
+  throw new Error('Missing RPC detection must handle PGRST202 and 404');
+}
 console.log('Server teacher queue pages, bell groups and advance candidates passed.');

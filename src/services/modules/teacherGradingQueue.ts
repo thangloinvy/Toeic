@@ -70,6 +70,24 @@ export function assignmentConflicts(questions: WorkspaceSnapshot['questions']) {
   return counts;
 }
 
+export function isMissingOrIncompatibleQueueRpcError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const err = error as { code?: unknown; status?: unknown; message?: unknown; details?: unknown };
+  const code = String(err.code ?? '').trim().toUpperCase();
+  if (
+    code === 'PGRST202' ||
+    code === 'PGRST204' ||
+    code === '42883' ||
+    code === '42P01' ||
+    code === '42703'
+  ) {
+    return true;
+  }
+  if (Number(err.status) === 404) return true;
+  const text = `${String(err.message ?? '')} ${String(err.details ?? '')}`;
+  return /PGRST202|could not find the function|schema cache|function .*teacher_grading_queue/i.test(text);
+}
+
 export function decodeTeacherQueue(
   value: Json, workspace: WorkspaceSnapshot, conflicts: Map<string, number>, reviewed: Record<string, string>
 ) {
@@ -83,7 +101,7 @@ export function decodeTeacherQueue(
   const items = new Map<string, UnifiedInboxItem>();
   for (const row of data.items) {
     const item: UnifiedInboxItem = {
-      ...row, targetTab: tabs[row.skill], waitHours: computeWaitHours(row.submittedAt),
+      ...row, targetTab: tabs[row.skill] ?? 'submissions', waitHours: computeWaitHours(row.submittedAt),
       scoreLabel: row.scoreLabel ?? '',
     };
     if (row.skill === 'exam') {
@@ -112,7 +130,7 @@ export function decodeTeacherQueue(
     } else if (row.skill === 'structure_clinic') {
       if (row.sentence) item.previewSnippet = 'Câu viết: "' + row.sentence + '"';
       if (row.paste) item.warningLabel = 'Chặn Paste ' + row.paste + 'x';
-    } else if (row.listeningRedoRecord) {
+    } else if (row.listeningRedoRecord?.task) {
       const stats = summarizeListeningRedoStats(row.listeningRedoRecord);
       item.scoreLabel += ` · Nghe TB ${stats.avgAudioReplays}x · Đúng lần 1 B2: ${stats.firstTryCorrectCount}/${stats.totalCount}`;
       if (stats.cleanRetryItemCount) item.warningLabel = stats.cleanRetryItemCount + ' câu chép lại tự lực';
@@ -127,9 +145,15 @@ export function decodeTeacherQueue(
     if (!item) throw new Error('Thiếu bài nộp trong hộp thư.');
     return item;
   };
+  const nextIds = Array.isArray(data.nextIds) ? data.nextIds : [];
   return {
-    ...data, items: Array.from(items.values()), page: data.pageIds.map(lookup), next: data.nextIds.map(lookup),
-    pendingCountByStudentId: new Map(Object.entries(data.byStudent)),
+    ...data,
+    badges: data.badges ?? {},
+    digest: Array.isArray(data.digest) ? data.digest : [],
+    items: Array.from(items.values()),
+    page: data.pageIds.map(lookup),
+    next: nextIds.map(lookup),
+    pendingCountByStudentId: new Map(Object.entries(data.byStudent ?? {})),
     groupsByStudent: data.groups.map(group => ({ ...group, items: group.ids.map(lookup) })),
   };
 }
