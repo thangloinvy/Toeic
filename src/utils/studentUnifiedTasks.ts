@@ -18,6 +18,7 @@ import {
 } from './studentCopyFormatter';
 import { computeAverageReadingWpm } from './readingWpmHelper';
 import { normalizeCoverUrl } from './readingCoverHelpers';
+import type { StudentVideoWorksheetSummary } from '../types/videoWorksheet';
 
 export type UnifiedStudentTaskKind =
   | 'error_redo'
@@ -27,7 +28,8 @@ export type UnifiedStudentTaskKind =
   | 'structure_clinic'
   | 'speaking'
   | 'speed_reading'
-  | 'reading';
+  | 'reading'
+  | 'video_worksheet';
 
 export interface UnifiedStudentTask {
   id: string;
@@ -112,6 +114,7 @@ export function buildUnifiedStudentTasks(params: {
   readingBooks: readonly StudentReadingBookSummary[];
   listeningRedos?: readonly ListeningRedoWithSubmission[];
   errorRedos?: readonly ErrorRedoTaskRecord[];
+  videoWorksheets?: readonly StudentVideoWorksheetSummary[];
   nowMs?: number;
 }): UnifiedStudentTasksSummary {
   const nowMs = params.nowMs ?? Date.now();
@@ -432,6 +435,25 @@ export function buildUnifiedStudentTasks(params: {
         description: rb.book.description?.trim() || null,
         avgWpm: computeAverageReadingWpm(rb.section_progress ?? []),
       },
+    });
+  }
+
+  for (const { assignment, submission } of params.videoWorksheets ?? []) {
+    if (assignment.status !== 'published') continue;
+    tasks.push({
+      id: `video-worksheet-${assignment.id}`,
+      kind: 'video_worksheet',
+      title: assignment.title,
+      subtitle: `${assignment.question_count} mục trả lời · Giáo viên nhận xét`,
+      track: 'toeic',
+      status: submission?.reviewed_at ? 'completed' : submission ? 'submitted_pending' : 'not_started',
+      dueAt: null,
+      isOverdue: false,
+      teacherNote: null,
+      scoreLabel: null,
+      actionLabel: submission ? 'Xem lại bài video' : 'Mở phiếu video',
+      targetId: assignment.id,
+      questionCount: assignment.question_count,
     });
   }
 

@@ -76,6 +76,9 @@ jobs:
       - name: Test exam submission and retries on local Postgres
         run: bash scripts/check_local_postgres.sh supabase/tests/exam_submission.sql
 
+      - name: Test video worksheet enrollment and response isolation
+        run: bash scripts/check_local_postgres.sh supabase/tests/video_worksheets.sql
+
       - name: Generate TypeScript database types from local Postgres
         run: npm run db:types
 
@@ -124,7 +127,7 @@ jobs:
       - name: Build Production Bundle
         run: npm run build
 
-      - name: Check teacher queue and student exams in local production build
+      - name: Check teacher queue, student exams and video worksheets in local production builds
         run: |
           python3 -m pip install playwright==1.55.0
           npm run preview -- --host 127.0.0.1 --port 4277 --strictPort &
@@ -132,6 +135,8 @@ jobs:
           VITE_DIAGNOSTICS_PATH=/api/diagnostics VITE_SUPABASE_URL=http://127.0.0.1:54321 VITE_SUPABASE_ANON_KEY=local-fixture \
             ./node_modules/.bin/vite build --outDir "$RUNNER_TEMP/configured-signin"
           python3 scripts/exam_smoke.py --check-submission-alert --configured-build "$RUNNER_TEMP/configured-signin"
+          PYTHONDONTWRITEBYTECODE=1 python3 scripts/teacher_video_worksheet_smoke.py dist
+          PYTHONDONTWRITEBYTECODE=1 python3 scripts/student_video_worksheet_smoke.py "$RUNNER_TEMP/configured-signin"
 
       - name: Stop local Supabase stack
         if: always()

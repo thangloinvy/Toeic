@@ -52,6 +52,9 @@ import { speedReadingService } from '../../services/modules/speedReadingService'
 import { issueReportService } from '../../services/modules/issueReportService';
 import { listeningRedoService } from '../../services/modules/listeningRedoService';
 import { errorRedoService } from '../../services/modules/errorRedoService';
+import { videoWorksheetService } from '../../services/modules/videoWorksheetService';
+import type { StudentVideoWorksheetSummary, VideoWorksheetSubmission } from '../../types/videoWorksheet';
+import { clearVideoWorksheetDrafts } from '../../utils/studentVideoWorksheetDraft';
 import { feedbackReceiptService } from '../../services/modules/feedbackReceiptService';
 import {
   extractRealReadingFeedbackQuote,
@@ -177,6 +180,10 @@ const StudentTargetedRedoPlayer = lazyWithRetry(
     })),
   'StudentTargetedRedoPlayer',
 );
+const StudentVideoWorksheet = lazyWithRetry(
+  () => import('./StudentVideoWorksheet').then((m) => ({ default: m.StudentVideoWorksheet })),
+  'StudentVideoWorksheet',
+);
 const DailyGuidedSessionModal = lazyWithRetry(
   () =>
     import('./DailyGuidedSessionModal').then((m) => ({
@@ -225,6 +232,10 @@ const COCKPIT_KIND_META: Record<
   exam: {
     label: 'Đề thi',
     icon: FileText,
+  },
+  video_worksheet: {
+    label: 'Xem video & trả lời',
+    icon: PlayCircle,
   },
   writing: {
     label: 'IELTS Writing',
@@ -453,6 +464,11 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   const [readingBooks, setReadingBooks] = useState<StudentReadingBookSummary[]>([]);
   const [studentIssueReports, setStudentIssueReports] = useState<QuestionIssueReportRecord[]>([]);
   const [listeningRedos, setListeningRedos] = useState<ListeningRedoWithSubmission[]>([]);
+  const [videoWorksheets, setVideoWorksheets] = useState<{ studentId: string; items: StudentVideoWorksheetSummary[] } | null>(null);
+  const [videoWorksheetError, setVideoWorksheetError] = useState<string | null>(null);
+  const [openVideoWorksheet, setOpenVideoWorksheet] = useState<{ studentId: string; id: string } | null>(null);
+  const videoAssignmentId = openVideoWorksheet && openVideoWorksheet.studentId === hubData?.student.id
+    ? openVideoWorksheet.id : null;
   const [activeListeningRedo, setActiveListeningRedo] =
     useState<ListeningRedoWithSubmission | null>(null);
   const [errorRedos, setErrorRedos] = useState<ErrorRedoTaskRecord[]>([]);
@@ -477,6 +493,16 @@ export const StudentHub: React.FC<StudentHubProps> = ({
       if (!pinToUse.trim()) return;
       const request = ++extrasRequest.current;
       setExtrasState('loading');
+      if (stuId) {
+        setVideoWorksheetError(null);
+        void withTimeout(videoWorksheetService.listStudent(stuId), 8_000, 'Không tải được phiếu video.')
+          .then((items) => {
+            if (request === extrasRequest.current) setVideoWorksheets({ studentId: stuId, items });
+          })
+          .catch(() => {
+            if (request === extrasRequest.current) setVideoWorksheetError(stuId);
+          });
+      }
       const results = await Promise.allSettled([
         writingService.getStudentWritingHub(pinToUse, {
           studentId: stuId,
@@ -732,11 +758,21 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     return subscribeStudentSession((nextSess) => {
       setSavedSession(nextSess);
       if (!nextSess) {
+        setOpenVideoWorksheet(null);
+        setVideoWorksheets(null);
+        setVideoWorksheetError(null);
+        clearVideoWorksheetDrafts();
         setHubData(null);
         setActivePin('');
         setPinInput('');
         setRestoreError('');
         return;
+      }
+      if (activeStudentRef.current && activeStudentRef.current !== nextSess.studentId) {
+        clearVideoWorksheetDrafts(activeStudentRef.current);
+        setOpenVideoWorksheet(null);
+        setVideoWorksheets(null);
+        setVideoWorksheetError(null);
       }
       setActivePin(nextSess.pin);
       setPinInput(nextSess.pin);
@@ -793,6 +829,8 @@ export const StudentHub: React.FC<StudentHubProps> = ({
     setReadingBooks([]); setSpeedTasks([]); setSpeedAttempts([]);
     setFeedbackNotifications([]); setStudentIssueReports([]);
     setListeningRedos([]); setErrorRedos([]);
+    setOpenVideoWorksheet(null); setVideoWorksheets(null); setVideoWorksheetError(null);
+    clearVideoWorksheetDrafts();
     clearStudentSession();
     setSavedSession(null);
     setHubData(null);
@@ -1128,6 +1166,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         readingBooks: scopedReadingBooks,
         listeningRedos,
         errorRedos,
+        videoWorksheets: videoWorksheets?.studentId === hubData?.student.id ? videoWorksheets?.items : [],
       }),
     [
       publishedAssignments,
@@ -1139,6 +1178,8 @@ export const StudentHub: React.FC<StudentHubProps> = ({
       scopedReadingBooks,
       listeningRedos,
       errorRedos,
+      videoWorksheets,
+      hubData?.student.id,
     ]
   );
 
@@ -1159,7 +1200,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   const availableTaskTracks = useMemo(() => {
     const set = new Set<AssignmentTrack>();
     for (const t of unifiedSummary.tasks) {
-      set.add(t.track);
+      if (t.kind !== 'video_worksheet') set.add(t.track);
     }
     return Array.from(set);
   }, [unifiedSummary.tasks]);
@@ -1168,7 +1209,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
 
   const filteredUnifiedTasks = useMemo(() => {
     return unifiedSummary.tasks.filter((t) => {
-      if (trackFilter !== 'all' && t.track !== trackFilter) {
+      if (t.kind !== 'video_worksheet' && trackFilter !== 'all' && t.track !== trackFilter) {
         return false;
       }
       if (assignFilter === 'todo') {
@@ -1183,6 +1224,10 @@ export const StudentHub: React.FC<StudentHubProps> = ({
 
   const handleOpenUnifiedTask = useCallback(
     (task: UnifiedStudentTask) => {
+      if (task.kind === 'video_worksheet' && task.targetId && hubData?.student.id) {
+        setOpenVideoWorksheet({ studentId: hubData.student.id, id: task.targetId });
+        return;
+      }
       if (task.kind === 'error_redo' && task.targetId) {
         const match =
           errorRedos.find((r) => r.id === task.targetId) ?? null;
@@ -1238,8 +1283,21 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         setActiveTab('reading');
       }
     },
-    [onOpenExam, listeningRedos, errorRedos, feedbackNotifications]
+    [onOpenExam, listeningRedos, errorRedos, feedbackNotifications, hubData?.student.id]
   );
+
+  const handleVideoWorksheetSubmitted = (submission: VideoWorksheetSubmission) => {
+    const { id, assignment_id, student_id, submitted_at, reviewed_at } = submission;
+    const summary = { id, assignment_id, student_id, submitted_at, reviewed_at };
+    setVideoWorksheets((previous) => {
+      if (!previous || previous.studentId !== submission.student_id) return previous;
+      return {
+        ...previous,
+        items: previous.items.map((item) => item.assignment.id === submission.assignment_id
+          ? { ...item, submission: summary } : item),
+      };
+    });
+  };
 
   const handleCardsUpdated = useCallback((nextCards: VocabCardRecord[]) => {
     setHubData((prev) => (prev ? { ...prev, vocab_cards: nextCards } : prev));
@@ -1921,7 +1979,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
           ? 'insights'
           : 'assignments';
 
-  const isFocusedRoom = Boolean(activeSelfPractice);
+  const isFocusedRoom = Boolean(activeSelfPractice || videoAssignmentId);
 
   const handlePrimaryTabChange = (next: PrimaryNavTab) => {
     if (next === 'assignments') {
@@ -2062,7 +2120,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         className="atelier-shellbar atelier-brandbar"
         title={hubData.student.name}
         subtitle={activeTab === 'assignments' ? 'Cổng học sinh' : `Ôn ${dueVocabCount} từ · Cần làm ${todoTasksCount} bài`}
-        headerActionsSlot={
+        headerActionsSlot={videoAssignmentId ? undefined : (
           <div className="flex items-center gap-1.5">
             <StudentFeedbackBell
               notifications={feedbackNotifications}
@@ -2081,9 +2139,9 @@ export const StudentHub: React.FC<StudentHubProps> = ({
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
             </button>
           </div>
-        }
+        )}
         topSlot={accountHeaderSlot}
-        items={accountMenuItems.map((it): LucianMobileHeaderItem => ({
+        items={(videoAssignmentId ? [] : accountMenuItems).map((it): LucianMobileHeaderItem => ({
           id: it.id,
           label: it.label,
           subtitle: it.subtitle,
@@ -2141,17 +2199,18 @@ export const StudentHub: React.FC<StudentHubProps> = ({
             <div />
           )}
 
-          {/* Right: Feedback Bell + A-/A+ Font Stepper + Subtle Refresh + Single Account Menu */}
+          {/* Keep accessibility controls without routes that could discard a draft. */}
           <div className="flex items-center gap-2 shrink-0">
-            <StudentFeedbackBell
+            {!videoAssignmentId && <StudentFeedbackBell
               notifications={feedbackNotifications}
               toastNotification={liveFeedbackToast}
               onDismissToast={() => setLiveFeedbackToast(null)}
               onOpenNotification={handleOpenFeedbackNotification}
-            />
+            />}
 
             <StudentFontScaleControl stepperOnly />
 
+            {!videoAssignmentId && <>
             <button
               type="button"
               onClick={handleRefreshHub}
@@ -2173,6 +2232,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
               items={accountMenuItems}
               compactTrigger
             />
+            </>}
           </div>
         </div>
       </header>
@@ -2194,7 +2254,16 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         }`}
       >
 
-        {activeErrorRedo ? (
+        {videoAssignmentId ? (
+          <StudentErrorBoundary key={`video-${videoAssignmentId}`} scope="Xem video & trả lời" compact
+            onGoHome={() => setOpenVideoWorksheet(null)}>
+            <Suspense fallback={<WorkspacePanelSkeleton title="Đang mở phiếu video…" />}>
+              <StudentVideoWorksheet key={`${hubData.student.id}:${videoAssignmentId}`}
+                studentId={hubData.student.id} assignmentId={videoAssignmentId}
+                onExit={() => setOpenVideoWorksheet(null)} onSubmitted={handleVideoWorksheetSubmitted} />
+            </Suspense>
+          </StudentErrorBoundary>
+        ) : activeErrorRedo ? (
           <StudentErrorBoundary key="error-redo" scope="Làm lại câu yếu chọn lọc" compact>
             <Suspense
               fallback={
@@ -2700,6 +2769,11 @@ export const StudentHub: React.FC<StudentHubProps> = ({
                   <span>{enrolledClasses[0]?.name.trim() || TRACK_META[activeTracks[0]].shortLabel}</span>
                 </div>
                 <h1>Hôm nay học gì?</h1>
+                {videoWorksheetError === hubData.student.id && (
+                  <button className="today-text-action" type="button" onClick={handleRefreshHub}>
+                    Chưa tải được bài video · Thử lại
+                  </button>
+                )}
                 {extrasState === 'partial' && (
                   <button className="today-text-action" type="button" onClick={handleRefreshHub}>
                     Một số bài chưa tải được · Thử lại

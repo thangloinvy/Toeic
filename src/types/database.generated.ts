@@ -712,6 +712,52 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"video_response_assignments": {
+                  Row: {
+                    "class_id": string,"created_at": string,"id": string,"instructions": string,"questions": (string)[],"status": string,"teacher_id": string,"title": string,"updated_at": string,"video_url": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "class_id": string,"created_at"?: string,"id"?: string,"instructions"?: string,"questions": (string)[],"status"?: string,"teacher_id": string,"title": string,"updated_at"?: string,"video_url"?: string | null
+                  }
+                  Update: {
+                    "class_id"?: string,"created_at"?: string,"id"?: string,"instructions"?: string,"questions"?: (string)[],"status"?: string,"teacher_id"?: string,"title"?: string,"updated_at"?: string,"video_url"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "video_response_assignments_class_id_fkey"
+      columns: ["class_id"]
+isOneToOne: false
+      referencedRelation: "classes"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"video_response_submissions": {
+                  Row: {
+                    "answers": (string)[],"assignment_id": string,"feedback": string | null,"id": string,"reviewed_at": string | null,"student_id": string,"submitted_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "answers": (string)[],"assignment_id": string,"feedback"?: string | null,"id"?: string,"reviewed_at"?: string | null,"student_id": string,"submitted_at"?: string
+                  }
+                  Update: {
+                    "answers"?: (string)[],"assignment_id"?: string,"feedback"?: string | null,"id"?: string,"reviewed_at"?: string | null,"student_id"?: string,"submitted_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "video_response_submissions_assignment_id_fkey"
+      columns: ["assignment_id"]
+isOneToOne: false
+      referencedRelation: "video_response_assignments"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "video_response_submissions_student_id_fkey"
+      columns: ["student_id"]
+isOneToOne: false
+      referencedRelation: "students"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"vocab_cards": {
                   Row: {
                     "cohort": string,"common_trap_meaning": string,"contributor_name": string | null,"created_at": string,"created_by_student_id": string | null,"en_to_vi_correct": number,"en_to_vi_wrong": number,"example_sentence": string,"id": string,"is_shared": boolean,"last_review_direction": string | null,"last_reviewed_at": string | null,"library_id": string | null,"mastery_level": number,"media_type": string | null,"media_url": string | null,"next_review_at": string,"part_of_speech": string,"requested_by": string,"source_label": string,"status": string,"student_id": string,"student_note": string | null,"teacher_id": string,"toeic_meaning": string,"vi_to_en_correct": number,"vi_to_en_wrong": number,"word": string
@@ -1268,6 +1314,30 @@ isOneToOne: false
                            },
 "verify_student_pin":
 { Args: { "p_assignment_code"?: string,"p_pin": string,"p_student_id"?: string }; Returns: Json
+                           },
+"video_worksheet_student_get":
+{ Args: { "p_assignment_id": string,"p_expected_student_id": string }; Returns: Json
+                           },
+"video_worksheet_student_list":
+{ Args: { "p_expected_student_id": string }; Returns: Json
+                           },
+"video_worksheet_student_submit":
+{ Args: { "p_answers": (string)[],"p_assignment_id": string,"p_expected_student_id": string }; Returns: Json
+                           },
+"video_worksheet_teacher_feedback":
+{ Args: { "p_feedback": string,"p_submission_id": string }; Returns: Json
+                           },
+"video_worksheet_teacher_get":
+{ Args: { "p_assignment_id": string }; Returns: Json
+                           },
+"video_worksheet_teacher_list":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
+"video_worksheet_teacher_save":
+{ Args: { "p_class_id": string,"p_create_key"?: string,"p_id"?: string,"p_instructions": string,"p_questions": (string)[],"p_status": string,"p_title": string,"p_video_url": string }; Returns: Json
+                           },
+"video_worksheet_teacher_submissions":
+{ Args: { "p_assignment_id": string }; Returns: Json
                            }
           }
           Enums: {

@@ -57,6 +57,7 @@ import { Modal } from '../ui/Modal';
 import { ModalLoadingSkeleton } from '../ui/Skeleton';
 import { ClassroomProgressMatrix } from './classes/ClassroomProgressMatrix';
 import type { QuickKeyChangeEntry } from './QuickAnswerKeyAuditModal';
+import { TeacherVideoAssignments } from './video/TeacherVideoAssignments';
 
 const AssignmentBuilderModal = lazyWithRetry(
   () => import('./AssignmentBuilderModal').then((m) => ({ default: m.AssignmentBuilderModal })),
@@ -442,6 +443,8 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
           </button>
         </div>
       </div>
+
+      <TeacherVideoAssignments classes={workspace.classes ?? []} selectedClassId={selectedClassId} onNotify={onNotify} />
 
       {/* Newly Created Link Banner */}
       {justCreated ? (

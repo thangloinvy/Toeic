@@ -50,6 +50,9 @@ jobs:
       - name: Test exam submission and retries on local Postgres
         run: bash scripts/check_local_postgres.sh supabase/tests/exam_submission.sql
 
+      - name: Test video worksheet enrollment and response isolation
+        run: bash scripts/check_local_postgres.sh supabase/tests/video_worksheets.sql
+
       - name: Stop local Supabase stack
         if: always()
         run: supabase stop --no-backup
