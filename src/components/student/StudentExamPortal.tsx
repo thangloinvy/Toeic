@@ -5,6 +5,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
+  ArrowRight,
   CheckCircle2,
   ChevronDown,
   ChevronLeft,
@@ -86,6 +87,7 @@ import {
 import { resolveListeningScript } from '../../utils/listeningScriptParser';
 import { AnnotatedScriptViewer } from '../AnnotatedScriptViewer';
 import { ExamSubmitDialog } from './ExamSubmitDialog';
+import { reviewAnswerText, reviewChoices, needsManualExamReview } from './examResultReview';
 import { ChunkedTextRenderer } from '../vocab/ChunkedTextRenderer';
 import { HighlightVocabContainer } from '../vocab/HighlightVocabContainer';
 import { QuickAddVocabDraft } from '../vocab/QuickAddVocabModal';
@@ -443,6 +445,12 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
     return () => window.clearInterval(id);
   }, [phase, preReadRunning, sendPreRead]);
   const [submitResult, setSubmitResult] = useState<StudentSubmissionResult | null>(null);
+  const resultHeadingRef = useRef<HTMLHeadingElement>(null);
+  const resultReviewRef = useRef<HTMLElement>(null);
+  const visibleSubmissionId = phase === 'submitted' ? submitResult?.submission_id : null;
+  useEffect(() => {
+    if (visibleSubmissionId) resultHeadingRef.current?.focus();
+  }, [visibleSubmissionId]);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
   const [confirmSubmitOpen, setConfirmSubmitOpen] = useState(false);
@@ -1169,16 +1177,17 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
         }
       });
 
-      // Làm giàu chẩn đoán Listening ngay trên review_items (hữu ích khi Live Supabase vừa trả audio_script & đáp án đúng)
+      // Do not process undisclosed review content, even if an older response still carries it.
+      const releasedItems = rawRes.show_result_immediately === true ? (rawRes.review_items ?? []) : [];
       const res: StudentSubmissionResult = {
         ...rawRes,
-        review_items: rawRes.review_items.map((item) => {
-          if (item.part > 4) return item;
+        review_items: releasedItems.map((item) => {
+          if (item.part > 4 || needsManualExamReview(item)) return item;
           if (item.is_correct && !item.is_lucky_guess) return item;
           if (item.diagnostic_evidence && item.diagnostic_evidence.script_mode === 'full') {
             return item;
           }
-          const groupMates = rawRes.review_items.filter(
+          const groupMates = releasedItems.filter(
             (m) =>
               (Boolean(item.group_id) && m.group_id === item.group_id) ||
               (Boolean(item.audio_url) && m.audio_url === item.audio_url)
@@ -1234,16 +1243,18 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
           name: examPayload.student.name,
         });
       }
-      void dataService
-        .getStudentVocabDeck(effectivePin, examPayload.student.id)
-        .then((deck) => {
-          const nowMs = Date.now();
-          const due = deck.cards.filter(
-            (c) => new Date(c.next_review_at).getTime() <= nowMs
-          ).length;
-          setDueVocabCount(due);
-        })
-        .catch(() => setDueVocabCount(0));
+      setDueVocabCount(0);
+      if (rawRes.show_result_immediately === true && onGoToVocabPortal) {
+        void dataService
+          .getStudentVocabDeck(effectivePin, examPayload.student.id)
+          .then((deck) => {
+            const nowMs = Date.now();
+            setDueVocabCount(deck.cards.filter(
+              (card) => new Date(card.next_review_at).getTime() <= nowMs
+            ).length);
+          })
+          .catch(() => setDueVocabCount(0));
+      }
       resetExplanationVisibility();
       setSubmitResult(res);
       setPhase('submitted');
@@ -1945,12 +1956,69 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
   // STEP 3: SUBMITTED SUMMARY SCREEN
   // --------------------------------------------------------------------------
   if (phase === 'submitted' && submitResult) {
-    const pct =
-      submitResult.score_total > 0
-        ? Math.round((submitResult.score_correct / submitResult.score_total) * 100)
-        : 0;
+    // This flag is from the completed submission, not potentially stale assignment metadata.
+    const resultsReleased = submitResult.show_result_immediately === true;
+    const releasedItems = resultsReleased ? submitResult.review_items : [];
+    const hasManualAnswers = releasedItems.some(needsManualExamReview);
+    const reviewItems = hasManualAnswers
+      ? releasedItems.filter((item) => !needsManualExamReview(item))
+      : releasedItems;
+    const hasReview = reviewItems.length > 0;
+    // The response has no final hand-grading status. Do not present provisional totals.
+    const hasScore = resultsReleased && !hasManualAnswers && Number.isInteger(submitResult.score_total) &&
+      Number.isInteger(submitResult.score_correct) && submitResult.score_total > 0 &&
+      submitResult.score_correct >= 0 && submitResult.score_correct <= submitResult.score_total;
+    const reviewUnits = groupQuestionsForDisplay(reviewItems);
+    const orderedReview = reviewUnits.flatMap((unit) => unit.questions);
+    const firstWrong = orderedReview.find((item) => item.is_correct === false);
+    const firstUnsure = orderedReview.find((item) => item.is_lucky_guess === true);
+    const targetQuestion = firstWrong ?? firstUnsure;
+    const pct = hasScore ? Math.round((submitResult.score_correct / submitResult.score_total) * 100) : null;
+    const scaledLabel = hasScore ? formatScaledScoreLabel({
+      track: examPayload?.assignment.track,
+      score_scale_type: submitResult.score_scale_type,
+      scaled_score: submitResult.scaled_score,
+      score_correct: submitResult.score_correct,
+      score_total: submitResult.score_total,
+    }) : null;
+    const breakdownEntries = hasScore ? Object.entries(submitResult.section_breakdown ?? {}) : [];
+    const resultsLocked = submitResult.show_result_immediately === false;
+    const returnLabel = onGoToStudentHub ? 'Về Cổng học sinh' : 'Về trang nhận bài';
+    const manualNote = 'Bài có câu cần chấm tay; điểm tổng chưa hiển thị.';
+    const resultNote = !resultsReleased
+      ? resultsLocked ? 'Điểm và đáp án chưa được mở cho bài này.' : 'Thông tin kết quả hiện chưa sẵn sàng.'
+      : firstWrong
+        ? 'Bắt đầu từ câu sai hoặc bỏ trống đầu tiên, rồi đối chiếu đáp án và đọc lời giải nếu có.'
+        : firstUnsure
+          ? 'Em đã đánh dấu câu chưa chắc. Xem lại để hiểu vì sao đáp án đúng.'
+          : hasManualAnswers
+            ? manualNote
+            : hasReview
+              ? 'Không có câu sai hoặc chưa chắc trong phần được công bố. Em vẫn có thể xem đáp án bên dưới.'
+              : hasScore
+                ? 'Em có thể xem điểm bên dưới. Chưa có đáp án chi tiết để xem.'
+                : 'Hiện chưa có điểm hoặc đáp án để hiển thị.';
 
-    const reviewUnits = groupQuestionsForDisplay(submitResult.review_items ?? []);
+    const leaveResults = () => {
+      if (onGoToStudentHub) {
+        onGoToStudentHub();
+      } else {
+        setPhase('pin');
+        setSubmitResult(null);
+        onSelectAssignmentCode('');
+      }
+    };
+    const openReview = () => {
+      const section = resultReviewRef.current;
+      if (!section || !targetQuestion) return;
+      const card = Array.from(section.querySelectorAll<HTMLElement>('[data-review-question]'))
+        .find((item) => item.dataset.reviewQuestion === targetQuestion.question_id);
+      const target = card ?? section.querySelector<HTMLElement>('[data-review-heading]');
+      target?.focus({ preventScroll: true });
+      // An immediate jump keeps keyboard focus and works without motion.
+      target?.scrollIntoView({ block: 'start', behavior: 'instant' });
+    };
+
     const hasSplitPassageCluster = reviewUnits.some(
       (u) => (u.part === 6 || u.part === 7) && Boolean(u.sharedPassageText?.trim())
     );
@@ -1959,7 +2027,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
       item: StudentSubmissionResult['review_items'][number],
       idx: number
     ) => {
-      const prevItem = idx > 0 ? submitResult.review_items[idx - 1] : null;
+      const prevItem = idx > 0 ? reviewItems[idx - 1] : null;
       const isSharedWithPrev =
         Boolean(prevItem) &&
         item.part >= 3 &&
@@ -1975,16 +2043,15 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
 
       const resolvedScript =
         item.part <= 4
-          ? resolveListeningScript(item, submitResult.review_items)
+          ? resolveListeningScript(item, reviewItems)
           : { script: '', source: 'none' as const };
       const transcriptText = resolvedScript.script;
       const passageText =
         isPassagePart && !sameAsPrevPassage ? (item.passage_text?.trim() ?? '') : '';
 
-      const unanswered = !item.selected_option;
-      const optionKeys = (
-        item.part === 2 ? ['A', 'B', 'C'] : ['A', 'B', 'C', 'D']
-      ) as AnswerOption[];
+      const answerText = reviewAnswerText(item);
+      const unanswered = !answerText;
+      const options = reviewChoices(item);
       const hasExplainContent = Boolean(
         (transcriptText && !isSharedWithPrev) ||
           item.explanation?.trim() ||
@@ -1996,7 +2063,11 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
       return (
         <div
           key={item.question_id}
-          className={`p-4 sm:p-5 rounded-xl border space-y-3 ${
+          data-review-question={item.question_id}
+          tabIndex={-1}
+          role="group"
+          aria-label={`Câu ${extractQuestionNumber(item, item.order_index || idx + 1)} · Part ${item.part}`}
+          className={`scroll-mt-4 p-4 sm:p-5 rounded-xl border space-y-3 focus:outline-2 focus:outline-offset-2 focus:outline-[var(--atelier-focus)] ${
             item.is_correct && !item.is_lucky_guess
               ? 'bg-emerald-50/40 border-emerald-200'
               : item.is_lucky_guess
@@ -2023,7 +2094,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
             </div>
             <div className="flex flex-wrap items-center gap-2 text-[0.85em] font-bold">
               <span className="text-slate-500">
-                Chọn: {item.selected_option ?? '—'} → Đúng: {item.correct_option ?? '—'}
+                Trả lời: {answerText || '—'} → Đáp án: {item.accepted_answers?.join(' / ') || item.correct_option || '—'}
               </span>
               {item.is_correct ? (
                 <span className="text-emerald-700 inline-flex items-center gap-1">
@@ -2081,9 +2152,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
           </p>
 
           <div className="space-y-2">
-            {optionKeys.map((key) => {
-              const isSel = item.selected_option === key;
-              const isCorr = item.correct_option === key;
+            {options.map(({ key, isSel, isCorr }) => {
               let cls = 'bg-white border border-slate-200 text-slate-700';
               let badge: string | null = null;
               let icon: React.ReactNode = null;
@@ -2189,71 +2258,72 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
     };
 
     return (
-      <div className="min-h-screen bg-slate-50 py-8 px-4">
+      <div className="min-h-screen bg-[var(--atelier-paper)] px-4 py-4 sm:py-8">
         <div
-          className={`${
-            hasSplitPassageCluster ? 'max-w-[1360px]' : 'max-w-3xl'
-          } mx-auto space-y-5`}
+          className={`${hasSplitPassageCluster ? 'max-w-[1360px]' : 'max-w-3xl'} mx-auto space-y-5`}
         >
-          <div className="max-w-3xl mx-auto space-y-4">
-          <div className="bg-white border border-slate-200 rounded-2xl p-6 text-center space-y-4">
-            <div className="w-12 h-12 rounded-full flex items-center justify-center mx-auto bg-emerald-100 text-emerald-600">
-              <CheckCircle2 className="w-6 h-6" />
+          <section data-testid="exam-result-hero" className="atelier-masthead mx-auto max-w-3xl space-y-3 px-4 py-5 sm:px-7">
+            <p className="atelier-kicker inline-flex items-center gap-2">
+              {resultsReleased ? <CheckCircle2 size={14} aria-hidden="true" /> : <Lock size={14} aria-hidden="true" />}
+              {resultsLocked ? 'Kết quả chưa công bố' : 'Đã ghi nhận bài làm'}
+            </p>
+            <h1 ref={resultHeadingRef} tabIndex={-1} className="atelier-display">
+              Đã nộp bài thành công!
+            </h1>
+            <p className="max-w-[54ch] text-sm leading-relaxed text-[var(--atelier-on-dark-muted)]">
+              {resultNote}{hasManualAnswers && targetQuestion ? ' ' + manualNote : ''}
+            </p>
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+              <button
+                type="button"
+                data-variant="accent"
+                className="atelier-button inline-flex items-center justify-center gap-2 px-4 text-sm"
+                onClick={targetQuestion ? openReview : leaveResults}
+              >
+                {firstWrong ? 'Xem câu sai hoặc bỏ trống' : firstUnsure ? 'Xem câu chưa chắc' : returnLabel}
+                <ArrowRight size={16} aria-hidden="true" />
+              </button>
+              {targetQuestion ? (
+                <button
+                  type="button"
+                  onClick={leaveResults}
+                  className="inline-flex min-h-11 items-center rounded-lg px-1 text-sm text-[var(--atelier-on-dark-muted)] underline underline-offset-4"
+                >
+                  {returnLabel}
+                </button>
+              ) : null}
             </div>
-            <div>
-              <h1 className="text-xl font-bold text-slate-900">
-                Đã nộp bài thành công!
-              </h1>
-              <p className="text-sm font-medium mt-1 text-emerald-700">
-                Kết quả đã được gửi tự động về giáo viên.
-              </p>
-            </div>
+          </section>
 
-            <div className="grid grid-cols-3 gap-3 max-w-md mx-auto pt-2">
-              <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl">
-                <div className="text-[11px] text-slate-500">Điểm số</div>
-                <div className="text-xl font-bold text-slate-900 tabular-nums mt-0.5">
-                  {submitResult.score_correct}/{submitResult.score_total}
-                </div>
-              </div>
-              <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl">
-                <div className="text-[11px] text-slate-500">Chính xác</div>
-                <div className="text-xl font-bold text-blue-600 tabular-nums mt-0.5">{pct}%</div>
-              </div>
-              <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl">
-                <div className="text-[11px] text-slate-500">Thời gian</div>
-                <div className="text-xl font-bold text-slate-900 tabular-nums mt-0.5">
-                  {formatClock(submitResult.total_seconds)}
-                </div>
-              </div>
-            </div>
-
-            {(() => {
-              const scaledLbl = formatScaledScoreLabel({
-                track: examPayload?.assignment.track,
-                score_scale_type: submitResult.score_scale_type,
-                scaled_score: submitResult.scaled_score,
-                score_correct: submitResult.score_correct,
-                score_total: submitResult.score_total,
-              });
-              const breakdownEntries = Object.entries(
-                submitResult.section_breakdown ?? {}
-              );
-              if (!scaledLbl && breakdownEntries.length === 0) return null;
-              return (
+          {hasScore ? (
+            <section aria-label="Điểm bài làm" className="atelier-panel mx-auto max-w-3xl space-y-3 p-4 sm:p-5">
+              <h2 className="atelier-heading">Điểm bài làm</h2>
+              <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3">
+                {[
+                  ['Số câu đúng', `${submitResult.score_correct}/${submitResult.score_total}`],
+                  ['Độ chính xác', `${pct}%`],
+                  ['Thời gian', formatClock(submitResult.total_seconds)],
+                ].map(([label, value]) => (
+                  <div key={label} className="rounded-lg border border-[var(--atelier-rule)] bg-[var(--atelier-sky-soft)] px-3 py-2">
+                    <dt className="text-xs text-[var(--atelier-muted)]">{label}</dt>
+                    <dd className="font-bold tabular-nums text-[var(--atelier-ink)] sm:text-lg">{value}</dd>
+                  </div>
+                ))}
+              </dl>
+              {scaledLabel || breakdownEntries.length > 0 ? (
                 <div className="max-w-lg mx-auto space-y-2 pt-1">
-                  {scaledLbl ? (
-                    <div className="p-3.5 rounded-xl bg-indigo-50 border border-indigo-200">
-                      <div className="text-[11px] font-bold uppercase tracking-wide text-indigo-700">
+                  {scaledLabel ? (
+                    <div className="p-3.5 rounded-xl bg-[var(--atelier-inset)] border border-[var(--atelier-rule)]">
+                      <div className="text-[11px] font-bold uppercase tracking-wide text-[var(--atelier-muted)]">
                         {submitResult.score_scale_type === 'ielts_band'
                           ? 'Quy đổi IELTS Band 9.0'
                           : 'Quy đổi Thang điểm 10 THPT QG'}
                       </div>
-                      <div className="text-2xl font-extrabold text-indigo-950 mt-0.5">
-                        {scaledLbl}
+                      <div className="text-2xl font-extrabold text-[var(--atelier-ink)] mt-0.5">
+                        {scaledLabel}
                       </div>
                       {submitResult.is_estimated_band ? (
-                        <div className="text-[11px] text-indigo-700 mt-0.5">
+                        <div className="text-[11px] text-[var(--atelier-muted)] mt-0.5">
                           (Band ước lượng quy đổi theo tỷ lệ từ {submitResult.score_total}/40 câu)
                         </div>
                       ) : null}
@@ -2278,62 +2348,24 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                     </div>
                   ) : null}
                 </div>
-              );
-            })()}
-
-            <div className="flex flex-wrap justify-center gap-3 pt-2">
-              {dueVocabCount > 0 && onGoToVocabPortal && examPayload?.student.id ? (
-                <button
-                  type="button"
-                  onClick={() => onGoToVocabPortal(examPayload.student.id)}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 shadow-xs"
-                >
-                  <span>
-                    Ôn nhanh {dueVocabCount} từ vựng cần học hôm nay (SRS) →
-                  </span>
-                </button>
               ) : null}
-              {onGoToStudentHub ? (
-                <button
-                  type="button"
-                  onClick={onGoToStudentHub}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700"
-                >
-                  <ArrowLeft className="w-3.5 h-3.5" />
-                  <span>Về Cổng Học sinh</span>
-                </button>
-              ) : null}
-              <button
-                type="button"
-                onClick={() => {
-                  if (onGoToStudentHub) {
-                    onGoToStudentHub();
-                  } else {
-                    setPhase('pin');
-                    setSubmitResult(null);
-                    onSelectAssignmentCode('');
-                  }
-                }}
-                className="px-4 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50"
-              >
-                Làm bài khác
-              </button>
-              <button
-                type="button"
-                onClick={onGoToTeacherPortal}
-                className="px-4 py-2 text-xs font-semibold text-white bg-slate-900 rounded-lg hover:bg-slate-800"
-              >
-                Về Cổng Giáo viên xem báo cáo
-              </button>
-            </div>
-          </div>
-          </div>
+            </section>
+          ) : null}
 
-          <ExamDebrief key={submitResult.submission_id} result={submitResult} studentId={examPayload?.student.id} pin={pin} />
-          {submitResult.show_result_immediately ? (
-            <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 space-y-4">
+          {targetQuestion ? (
+            <ExamDebrief
+              key={submitResult.submission_id}
+              result={hasManualAnswers ? { ...submitResult, review_items: reviewItems } : submitResult}
+              studentId={examPayload?.student.id}
+              pin={pin}
+            />
+          ) : null}
+          {hasReview ? (
+            <section ref={resultReviewRef} className="atelier-panel p-4 sm:p-6 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-base font-bold text-slate-900">Đáp án &amp; Giải thích chi tiết</h2>
+                <h2 tabIndex={-1} data-review-heading className="atelier-heading scroll-mt-4">
+                  Đáp án &amp; Giải thích chi tiết
+                </h2>
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
@@ -2428,12 +2460,20 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                   );
                 })}
               </HighlightVocabContainer>
+            </section>
+          ) : null}
+          {resultsReleased && dueVocabCount > 0 && onGoToVocabPortal && examPayload?.student.id ? (
+            <div className="mx-auto max-w-3xl">
+              <button
+                type="button"
+                onClick={() => onGoToVocabPortal(examPayload.student.id)}
+                className="atelier-link inline-flex items-center gap-2 px-1 text-sm"
+              >
+                Ôn từ vựng đến hạn ({dueVocabCount})
+                <ArrowRight size={14} aria-hidden="true" />
+              </button>
             </div>
-          ) : (
-            <div className="bg-white border border-slate-200 rounded-xl p-5 text-center text-xs text-slate-500">
-              Giáo viên đã cấu hình ẩn đáp án ngay sau khi nộp để chữa trực tiếp ở buổi học 1-1 tiếp theo.
-            </div>
-          )}
+          ) : null}
         </div>
 
         <StudentAddSharedVocabModal

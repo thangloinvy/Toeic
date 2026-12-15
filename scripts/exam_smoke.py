@@ -14,6 +14,7 @@ from urllib.parse import urlparse
 from playwright.sync_api import expect, sync_playwright
 
 from exam_navigation_smoke import check_navigation
+from exam_result_smoke import RESULT_FIXTURES, check_result
 
 ORIGIN = 'http://127.0.0.1:4277'
 
@@ -116,20 +117,24 @@ def check_storage(page):
     print('PASS  memory-only warning and emergency backup')
 
 
+def serve_configured_build(page, root):
+    # Serve local assets from the second build. No requests reach Supabase.
+    root = root.resolve()
+
+    def local_files(route):
+        path = urlparse(route.request.url).path
+        file = (root / ('index.html' if path in ('/student', '/exam/EXAM39') else path.lstrip('/'))).resolve()
+        if route.request.url.startswith(ORIGIN + '/') and root in file.parents and file.is_file():
+            route.fulfill(path=file)
+        else:
+            route.abort()
+
+    page.route("**/*", local_files)
+
+
 def check_budget(page, root, configured=False):
     if configured:
-        # Serve local assets from the second build. No requests reach Supabase.
-        root = root.resolve()
-
-        def local_files(route):
-            path = urlparse(route.request.url).path
-            file = (root / ('index.html' if path in ('/student', '/exam/EXAM39') else path.lstrip('/'))).resolve()
-            if route.request.url.startswith(ORIGIN + '/') and root in file.parents and file.is_file():
-                route.fulfill(path=file)
-            else:
-                route.abort()
-
-        page.route("**/*", local_files)
+        serve_configured_build(page, root)
     page.goto(ORIGIN + "/student")
     expect(page.get_by_label("Mã PIN học sinh", exact=True)).to_be_visible()
     if configured:
@@ -242,6 +247,7 @@ def run():
     parser.add_argument('--configured-build', type=Path, help='Additional build with local Supabase settings')
     parser.add_argument('--check-submission-alert', action='store_true',
                         help='Configured build includes VITE_DIAGNOSTICS_PATH=/api/diagnostics')
+    parser.add_argument('--result-screenshots', type=Path, help='Save synthetic result-screen screenshots')
     args = parser.parse_args()
     if args.check_submission_alert and not args.configured_build:
         parser.error('--check-submission-alert requires --configured-build')
@@ -262,6 +268,16 @@ def run():
                 check_budget(configured, args.configured_build, configured=True)
                 check_submit_retry(configured, check_alert=args.check_submission_alert)
                 configured.close()
+                if args.result_screenshots:
+                    args.result_screenshots.mkdir(parents=True, exist_ok=True)
+                for case, width, released in RESULT_FIXTURES:
+                    result_page = browser.new_page(service_workers='block', locale='vi-VN')
+                    try:
+                        # Reuse the same virtual local origin without the sign-in JS budget check.
+                        serve_configured_build(result_page, args.configured_build)
+                        check_result(result_page, ORIGIN, case, width, released, args.result_screenshots)
+                    finally:
+                        result_page.close()
             enter_demo(page)
             storage_page = context.new_page()
             check_storage(storage_page)

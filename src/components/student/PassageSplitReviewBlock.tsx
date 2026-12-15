@@ -9,7 +9,7 @@ import {
   MapPin,
   XCircle,
 } from 'lucide-react';
-import { AnswerOption, StudentSubmissionResult } from '../../types';
+import { StudentSubmissionResult } from '../../types';
 import { findEvidenceRangeInText } from '../../utils/evidenceHighlight';
 import {
   QuestionDisplayUnit,
@@ -17,6 +17,7 @@ import {
   splitReadingPassages,
 } from '../../utils/questionGrouping';
 import { LucianQuestionFeedbackButton, LucianSentenceFocus } from '../ui/lucian';
+import { reviewAnswerText, reviewChoices } from './examResultReview';
 
 type ReviewItem = StudentSubmissionResult['review_items'][number];
 
@@ -191,13 +192,13 @@ export const PassageSplitReviewBlock: React.FC<PassageSplitReviewBlockProps> = (
                   }${
                     q.is_correct
                       ? 'bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100'
-                      : !q.selected_option
+                      : !reviewAnswerText(q)
                         ? 'bg-orange-50 text-orange-800 border-orange-300 hover:bg-orange-100'
                         : 'bg-rose-50 text-rose-800 border-rose-300 hover:bg-rose-100'
                   }`}
                 >
                   <span>{qNum}</span>
-                  <span>{q.is_correct ? '✓' : !q.selected_option ? '—' : '✗'}</span>
+                  <span>{q.is_correct ? '✓' : !reviewAnswerText(q) ? '—' : '✗'}</span>
                 </button>
               );
             })}
@@ -302,8 +303,9 @@ export const PassageSplitReviewBlock: React.FC<PassageSplitReviewBlockProps> = (
         >
           {unit.questions.map((item, idx) => {
             const qNum = extractQuestionNumber(item, (unit.indices[idx] ?? idx) + 1);
-            const unanswered = !item.selected_option;
-            const optionKeys = ['A', 'B', 'C', 'D'] as AnswerOption[];
+            const answerText = reviewAnswerText(item);
+            const unanswered = !answerText;
+            const options = reviewChoices(item);
             const hasExplainContent = Boolean(
               item.explanation?.trim() || item.evidence_sentence?.trim()
             );
@@ -320,10 +322,14 @@ export const PassageSplitReviewBlock: React.FC<PassageSplitReviewBlockProps> = (
             return (
               <div
                 key={item.question_id}
+                data-review-question={item.question_id}
+                tabIndex={-1}
+                role="group"
+                aria-label={`Câu ${qNum} · Part ${item.part}`}
                 ref={(el) => {
                   questionCardRefs.current[item.question_id] = el;
                 }}
-                className={`scroll-mt-24 p-4 sm:p-5 rounded-xl border space-y-3 transition-shadow ${
+                className={`scroll-mt-24 p-4 sm:p-5 rounded-xl border space-y-3 transition-shadow focus:outline-2 focus:outline-offset-2 focus:outline-[var(--atelier-focus)] ${
                   isEvidenceHighlighted ? 'ring-2 ring-amber-400/80 ' : ''
                 }${
                   item.is_correct && !item.is_lucky_guess
@@ -355,7 +361,7 @@ export const PassageSplitReviewBlock: React.FC<PassageSplitReviewBlockProps> = (
 
                   <div className="flex flex-wrap items-center gap-2 text-[0.82em] font-bold">
                     <span className="text-slate-500">
-                      Chọn: {item.selected_option ?? '—'} → Đúng: {item.correct_option}
+                      Trả lời: {answerText || '—'} → Đáp án: {item.accepted_answers?.join(' / ') || item.correct_option || '—'}
                     </span>
                     {item.is_correct ? (
                       <span className="text-emerald-700 inline-flex items-center gap-1">
@@ -396,9 +402,7 @@ export const PassageSplitReviewBlock: React.FC<PassageSplitReviewBlockProps> = (
                 </p>
 
                 <div className="space-y-2">
-                  {optionKeys.map((key) => {
-                    const isSel = item.selected_option === key;
-                    const isCorr = item.correct_option === key;
+                  {options.map(({ key, isSel, isCorr }) => {
                     let cls = 'bg-white border border-slate-200 text-slate-700';
                     let badge: string | null = null;
                     let icon: React.ReactNode = null;
