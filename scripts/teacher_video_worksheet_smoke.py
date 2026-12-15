@@ -208,8 +208,8 @@ def check(build):
         reviews.get_by_text('Học viên Video QA · Chờ nhận xét', exact=True).click()
         expect(reviews).to_contain_text('They shared groceries.')
         expect(reviews).to_contain_text('It helped a neighbour.')
-        reviews.get_by_role('button', name='Xem phiếu học viên đã làm', exact=False).click()
-        actual = reviews.get_by_role('region', name='Phiếu học viên đã làm')
+        reviews.get_by_role('button', name='Xem phiếu gắn với bài nộp', exact=False).click()
+        actual = reviews.get_by_role('region', name='Phiếu gắn với bài nộp')
         expect(actual).to_be_visible()
         expect(actual.get_by_test_id('video-worksheet-markdown')).to_be_visible()
         feedback = reviews.get_by_label('Nhận xét cho Học viên Video QA')
@@ -274,6 +274,13 @@ def check(build):
         assert saved_inline['class_id'] == CLASS_ID and saved_inline['video_url'] is None
         print('PASS author places fields in original Markdown and table; preview and publish without a second question list')
         inline_row = page.get_by_test_id('teacher-video-row').filter(has_text='Synthetic inline placement')
+        student_start(learner, SYNTHETIC_PIN)
+        learner.get_by_role('listitem').filter(has_text='Synthetic inline placement').get_by_role(
+            'button', name='Mở phiếu video', exact=True
+        ).click()
+        updated_worksheet = learner.get_by_test_id('student-video-worksheet')
+        first_answer = updated_worksheet.locator('#worksheet-answer-0')
+        first_answer.fill('Retain my offline draft.')
         for width, guidance in [(1440, 'Read the **first** line carefully.'), (360, 'Compare your notes before you answer.')]:
             page.set_viewport_size({'width': width, 'height': 900})
             revise = inline_row.get_by_role('button', name='Sửa Markdown', exact=True)
@@ -307,7 +314,13 @@ def check(build):
             now = page.evaluate("k => JSON.parse(localStorage.getItem(k)).worksheets.filter(v => v.title === 'Synthetic inline placement')", DEMO_KEY)
             assert len(now) == 1 and now[0]['id'] == saved_inline['id']
             assert now[0]['class_id'] == saved_inline['class_id'] and now[0]['questions'] == saved_inline['questions']
-        print('PASS same-assignment Markdown revision preview/save at 1440 and 360px, keyboard opener and original identity')
+            learner.bring_to_front()
+            learner.evaluate("window.dispatchEvent(new Event('focus'))")
+            expect(updated_worksheet).to_contain_text(change[1])
+            expect(updated_worksheet).to_contain_text(guidance.replace('**', ''))
+            expect(first_answer).to_have_value('Retain my offline draft.')
+            page.bring_to_front()
+        print('PASS teacher Save updates an open learner; draft, slot structure, and assignment identity are preserved')
         browser.close()
 
 

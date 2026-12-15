@@ -1,6 +1,8 @@
 import { ArrowLeft, CheckCircle2, PlayCircle } from 'lucide-react';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { videoWorksheetService } from '../../services/modules/videoWorksheetService';
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
+import {
+  videoWorksheetService, VideoWorksheetAccessDenied, VIDEO_WORKSHEET_DEMO_STORAGE_KEY,
+} from '../../services/modules/videoWorksheetService';
 import {
   VIDEO_WORKSHEET_LIMITS,
   type StudentVideoWorksheetItem, type VideoWorksheetSubmission,
@@ -33,9 +35,49 @@ async function resolveAssignmentLayout(assignment: StudentVideoWorksheetItem['as
   return resolveWorksheetInlineAnswers(assignment.instructions, assignment.questions);
 }
 
+type WorksheetPublication = {
+  revision: number;
+  instructions: string;
+  guidance: string;
+  layout: InlineAnswerLayout | null;
+};
+
+async function readPublication(
+  studentId: string, assignment: StudentVideoWorksheetItem['assignment'], seen: number, controller: AbortController,
+): Promise<WorksheetPublication | null | undefined> {
+  const timeout = window.setTimeout(() => controller.abort(), 6_000);
+  try {
+    const update = await videoWorksheetService.getStudentCurrentMarkdown(studentId, assignment.id, seen, controller.signal);
+    if (update === null) return undefined; // migration not yet visible
+    if (update.assignment_id !== assignment.id || update.class_id !== assignment.class_id ||
+        !Number.isSafeInteger(update.revision) || update.revision < seen) throw new Error('Unexpected worksheet display');
+    if (!update.content && update.revision === seen) return null;
+    if (!update.content || typeof update.content.instructions !== 'string' ||
+        typeof update.content.teacher_guidance !== 'string' || typeof update.content.numbered_revision !== 'boolean') {
+      throw new Error('Invalid worksheet display');
+    }
+    const layout = await resolveAssignmentLayout({ ...assignment, ...update.content, revision: update.revision });
+    return { revision: update.revision, instructions: update.content.instructions,
+      guidance: update.content.teacher_guidance, layout };
+  } finally {
+    window.clearTimeout(timeout);
+  }
+}
+
 export function StudentVideoWorksheet({ studentId, assignmentId, onExit, onSubmitted }: StudentVideoWorksheetProps) {
   const [item, setItem] = useState<StudentVideoWorksheetItem | null>(null);
   const [inlineAnswers, setInlineAnswers] = useState<InlineAnswerLayout | null>(null);
+  const [publication, setPublication] = useState<WorksheetPublication | null>(null);
+  const [publicationWarning, setPublicationWarning] = useState(false);
+  const [accessDenied, setAccessDenied] = useState(false);
+  const publicationRef = useRef<WorksheetPublication | null>(null);
+  const itemRef = useRef<StudentVideoWorksheetItem | null>(null);
+  itemRef.current = item;
+  const formRef = useRef<HTMLFormElement>(null);
+  const focusSnapshot = useRef<{
+    original: HTMLTextAreaElement; start: number; end: number; direction: 'forward' | 'backward' | 'none';
+  } | null>(null);
+  const refreshPublication = useRef<(force?: boolean) => void>(() => undefined);
   const [answers, setAnswers] = useState<string[]>([]);
   const [attempt, setAttempt] = useState(0);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -61,6 +103,7 @@ export function StudentVideoWorksheet({ studentId, assignmentId, onExit, onSubmi
 
   useEffect(() => {
     let current = true;
+    const controller = new AbortController();
     const preferred = preferredVideoWorksheetRevision(studentId, assignmentId);
     videoWorksheetService.getStudent(studentId, assignmentId, preferred)
       .then(async (record) => {
@@ -72,6 +115,19 @@ export function StudentVideoWorksheet({ studentId, assignmentId, onExit, onSubmi
              (record.submission.revision ?? 1) !== revision))) throw new Error('Unexpected worksheet receipt');
         const layout = await resolveAssignmentLayout(record.assignment);
         if (!current) return;
+        try {
+          const currentDisplay = await readPublication(studentId, record.assignment, revision, controller);
+          if (!current) return;
+          publicationRef.current = currentDisplay ?? null;
+          setPublication(currentDisplay ?? null);
+          setPublicationWarning(false);
+        } catch (error) {
+          if (!current) return;
+          if (error instanceof VideoWorksheetAccessDenied) throw error;
+          // An existing pinned attempt remains usable if display refresh is temporarily offline.
+          setPublicationWarning(true);
+        }
+        if (!current) return;
         setInlineAnswers(layout);
         setItem(record);
         if (record.submission) clearVideoWorksheetDrafts(studentId, assignmentId);
@@ -80,11 +136,96 @@ export function StudentVideoWorksheet({ studentId, assignmentId, onExit, onSubmi
         setAnswers(record.assignment.questions.map((_, i) => record.submission?.answers[i] ?? draft?.[i] ?? ''));
       })
       .catch(() => { if (current) setLoadFailed(true); });
-    return () => { current = false; };
+    return () => { current = false; controller.abort(); };
   }, [studentId, assignmentId, attempt]);
 
   const hasItem = Boolean(item);
   const hasSubmission = Boolean(item?.submission);
+  useEffect(() => {
+    if (!hasItem) return;
+    let disposed = false;
+    let timer: number | undefined;
+    let controller: AbortController | undefined;
+    let lastStarted = 0;
+
+    const schedule = (delay = 8_000 + Math.random() * 4_000) => {
+      window.clearTimeout(timer);
+      if (!disposed && document.visibilityState === 'visible') {
+        // Offset clients from one another and don't run timers in background tabs.
+        timer = window.setTimeout(() => { void refresh(); }, delay);
+      }
+    };
+
+    async function refresh(force = false) {
+      if (disposed || controller || document.visibilityState !== 'visible') return;
+      if (!force && !navigator.onLine) { schedule(); return; }
+      const untilNext = 1_500 - (Date.now() - lastStarted);
+      if (!force && untilNext > 0) { schedule(untilNext); return; }
+      const assignment = itemRef.current?.assignment;
+      if (!assignment) return;
+      const baseline = assignment.revision ?? 1;
+      const seen = Math.max(baseline, publicationRef.current?.revision ?? 1);
+      controller = new AbortController();
+      lastStarted = Date.now();
+      try {
+        const update = await readPublication(studentId, assignment, seen, controller);
+        if (disposed || update === undefined) return;
+        setPublicationWarning(false);
+        setAccessDenied(false);
+        if (!update || update.revision <= seen) return;
+        const focused = document.activeElement;
+        if (focused instanceof HTMLTextAreaElement && formRef.current?.contains(focused)) {
+          focusSnapshot.current = {
+            original: focused, start: focused.selectionStart, end: focused.selectionEnd,
+            direction: focused.selectionDirection ?? 'none',
+          };
+        }
+        publicationRef.current = update;
+        setPublication(update);
+      } catch (error) {
+        if (disposed) return;
+        if (error instanceof VideoWorksheetAccessDenied) setAccessDenied(true);
+        else setPublicationWarning(true);
+      } finally {
+        controller = undefined;
+        schedule();
+      }
+    }
+
+    const wake = () => {
+      if (document.visibilityState === 'visible') void refresh();
+      else window.clearTimeout(timer);
+    };
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === VIDEO_WORKSHEET_DEMO_STORAGE_KEY) void refresh(true);
+    };
+    refreshPublication.current = (force) => { void refresh(force); };
+    window.addEventListener('focus', wake);
+    window.addEventListener('online', wake);
+    document.addEventListener('visibilitychange', wake);
+    window.addEventListener('storage', onStorage);
+    schedule();
+    return () => {
+      disposed = true;
+      controller?.abort();
+      window.clearTimeout(timer);
+      window.removeEventListener('focus', wake);
+      window.removeEventListener('online', wake);
+      document.removeEventListener('visibilitychange', wake);
+      window.removeEventListener('storage', onStorage);
+      refreshPublication.current = () => undefined;
+    };
+  }, [studentId, assignmentId, hasItem]);
+
+  useLayoutEffect(() => {
+    const snapshot = focusSnapshot.current;
+    focusSnapshot.current = null;
+    if (!snapshot || snapshot.original.isConnected || document.activeElement !== document.body) return;
+    const field = document.getElementById(snapshot.original.id);
+    if (!(field instanceof HTMLTextAreaElement) || !formRef.current?.contains(field)) return;
+    field.focus({ preventScroll: true });
+    field.setSelectionRange(snapshot.start, snapshot.end, snapshot.direction);
+  }, [publication]);
   useEffect(() => {
     if (hasSubmission) receipt.current?.focus();
     else if (hasItem) heading.current?.focus();
@@ -117,7 +258,7 @@ export function StudentVideoWorksheet({ studentId, assignmentId, onExit, onSubmi
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (!item || item.submission || inFlight.current || answeredCount !== item.assignment.questions.length) return;
+    if (!item || item.submission || accessDenied || inFlight.current || answeredCount !== item.assignment.questions.length) return;
     const revision = item.assignment.revision ?? 1;
     inFlight.current = true;
     setSending(true);
@@ -180,6 +321,15 @@ export function StudentVideoWorksheet({ studentId, assignmentId, onExit, onSubmi
   }
 
   const media = resolveVideoWorksheetMedia(item?.assignment.video_url);
+  const pinnedRevision = item?.assignment.revision ?? 1;
+  const latest = publication && publication.revision > pinnedRevision ? publication : null;
+  const displayRevision = latest?.revision ?? pinnedRevision;
+  const displaySource = latest?.instructions ?? item?.assignment.instructions ?? '';
+  const displayGuidance = latest?.guidance ?? item?.assignment.teacher_guidance ?? '';
+  const displayLayout = latest ? latest.layout : inlineAnswers;
+  const separateReceipt = Boolean(item?.submission && latest);
+  const historicalLabels = new Map(Array.from(inlineAnswers?.slots.values() ?? []).flat()
+    .map((slot) => [slot.index, slot.label] as const));
 
   return (
     <section data-testid="student-video-worksheet" data-layout={media ? 'media' : 'single'}
@@ -205,6 +355,12 @@ export function StudentVideoWorksheet({ studentId, assignmentId, onExit, onSubmi
         <p className="atelier-kicker inline-flex items-center gap-2"><PlayCircle size={16} aria-hidden="true" /> Xem video &amp; trả lời</p>
         <h1 id="video-task-title" ref={heading} tabIndex={-1}
           className="atelier-heading [overflow-wrap:anywhere]">{item?.assignment.title ?? 'Phiếu video'}</h1>
+        {item && <p data-testid="video-worksheet-display-version" role="status" className="text-sm text-[var(--atelier-muted)]">
+          Nội dung đang xem: phiên bản {displayRevision}.
+          {latest && (item.submission
+            ? ' Biên nhận và câu trả lời đã nộp được giữ riêng, ở bên dưới.'
+            : ' Nội dung đã cập nhật; các câu đã điền vẫn được giữ.')}
+        </p>}
         {item && !media && <p className="text-sm text-[var(--atelier-muted)]">
           {item.assignment.video_url?.trim()
             ? 'Liên kết video không hợp lệ. Em có thể báo giáo viên.'
@@ -219,37 +375,55 @@ export function StudentVideoWorksheet({ studentId, assignmentId, onExit, onSubmi
         </div>
       ) : <p role="status" className="atelier-panel p-4">Đang mở phiếu bài tập…</p>)}
 
-      {item && (
+      {item && (publicationWarning || accessDenied) && (
+        <div className="atelier-panel flex flex-wrap items-center gap-2 p-3 text-sm">
+          <p role="status">{accessDenied
+            ? 'Không còn quyền mở phiếu này. Hãy hỏi thầy/cô hoặc đăng nhập lại.'
+            : 'Chưa kiểm tra được bản mới. Đang giữ bản gần nhất.'}</p>
+          <button type="button" className="atelier-button px-3" onClick={() => refreshPublication.current(true)}>Kiểm tra bản mới</button>
+        </div>
+      )}
+      {item && !accessDenied && (
         <div className={`video-worksheet-columns ${media ? 'video-worksheet-columns--with-media' : ''}`}>
           {media && (
             <StudentVideoPlayer key={media.externalUrl} media={media}
               onJumpToAnswers={() => (item.submission ? receipt.current : answersHeading.current)?.focus()} />
           )}
           <div className="min-w-0 space-y-4" data-testid="video-worksheet-work">
-            {item.assignment.teacher_guidance?.trim() && (
+            {displayGuidance.trim() && (
               <aside className="atelier-panel min-w-0 space-y-2 p-4 sm:p-6" aria-label="Hướng dẫn của giáo viên">
                 <h2 className="font-bold">Hướng dẫn của giáo viên</h2>
-                <VideoWorksheetMarkdown source={item.assignment.teacher_guidance} />
+                <VideoWorksheetMarkdown source={displayGuidance} />
               </aside>
             )}
-            {!inlineAnswers && (media ? (
+            {separateReceipt && (
+              <section data-testid="video-worksheet-current-copy" className="atelier-panel min-w-0 space-y-3 p-4 sm:p-6">
+                <h2 className="atelier-heading">Phiếu hiện tại · phiên bản {displayRevision}</h2>
+                <VideoWorksheetMarkdown source={displaySource} answers={displayLayout}
+                  renderAnswer={slot => <span className="inline-block rounded border border-[var(--atelier-rule)] px-2 text-xs">Ô {slot.index + 1}</span>} />
+              </section>
+            )}
+            {!separateReceipt && !displayLayout && (media ? (
               <details className="atelier-panel video-worksheet-instructions min-w-0 px-4 sm:px-6">
                 <summary className="video-worksheet-instructions__summary">Tài liệu và hướng dẫn</summary>
                 <div className="pb-4 sm:pb-6">
-                  <VideoWorksheetMarkdown source={item.assignment.instructions} />
+                  <VideoWorksheetMarkdown source={displaySource} />
                 </div>
               </details>
             ) : (
               <div className="atelier-panel min-w-0 p-4 sm:p-6">
-                <VideoWorksheetMarkdown source={item.assignment.instructions} />
+                <VideoWorksheetMarkdown source={displaySource} />
               </div>
             ))}
-            <form className="atelier-panel min-w-0 space-y-4 p-4 sm:p-6" onSubmit={(event) => { void submit(event); }}>
+            <form ref={formRef} className="atelier-panel min-w-0 space-y-4 p-4 sm:p-6" onSubmit={(event) => { void submit(event); }}>
               {item.submission ? (
                 <div className="space-y-2">
                   <h2 ref={receipt} tabIndex={-1} className="atelier-heading video-worksheet-answer-heading inline-flex items-center gap-2">
                     <CheckCircle2 aria-hidden="true" size={20} /> Đã nộp cho giáo viên
                   </h2>
+                  {separateReceipt && <p className="text-sm text-[var(--atelier-muted)]">
+                    Bản gắn với bài nộp: phiên bản {pinnedRevision}. Câu trả lời dưới đây là bản đã gửi, không đổi theo phiếu hiện tại.
+                  </p>}
                   {recoveredEarlier && (
                     <p role="status">Máy chủ đã nhận bản trước đó. Các chỉnh sửa sau đó chưa được gửi.</p>
                   )}
@@ -260,15 +434,15 @@ export function StudentVideoWorksheet({ studentId, assignmentId, onExit, onSubmi
                   </p>
                 </div>
               ) : <h2 ref={answersHeading} tabIndex={-1} className="atelier-heading video-worksheet-answer-heading">Câu trả lời của em</h2>}
-              {inlineAnswers ? (
-                <VideoWorksheetMarkdown source={item.assignment.instructions} answers={inlineAnswers}
+              {!separateReceipt && displayLayout ? (
+                <VideoWorksheetMarkdown source={displaySource} answers={displayLayout}
                   renderAnswer={slot => answerField(slot.index, slot)} />
               ) : (
                 <ol className="space-y-4" data-testid="video-worksheet-standalone-answers">
                   {item.assignment.questions.map((question, i) => (
                     <li key={i} className="space-y-1.5">
                       <label htmlFor={'worksheet-answer-' + i} className="block whitespace-pre-wrap font-semibold [overflow-wrap:anywhere]">
-                        {i + 1}. {question}
+                        {i + 1}. {separateReceipt ? historicalLabels.get(i) || question : question}
                       </label>
                       {answerField(i)}
                     </li>

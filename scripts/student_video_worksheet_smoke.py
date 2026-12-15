@@ -121,6 +121,9 @@ def run(build: Path, screenshots: Path | None = None):
             if rpc.startswith('video_worksheet_student_'):
                 assert request.headers.get('x-student-token') == TOKEN, 'Video RPC lacks the authenticated student token'
                 seen_rpc.append(rpc)
+            if rpc == 'video_worksheet_student_current_markdown':
+                return route.fulfill(status=404, headers=headers,
+                                     json={'code': 'PGRST202', 'message': 'Missing RPC'})
             if rpc == 'video_worksheet_student_list':
                 summary = {k: v for k, v in assignment.items() if k not in ('questions', 'instructions')}
                 summary['question_count'] = len(assignment['questions'])

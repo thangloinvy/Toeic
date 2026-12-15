@@ -20,7 +20,7 @@ function SubmittedVersion({ submission }: { submission: TeacherVideoWorksheetSub
       const record = await videoWorksheetService.getTeacherSubmissionRevision(submission.assignment_id, submission.id);
       const a = record.assignment;
       if (a.id !== submission.assignment_id || record.revision !== (submission.revision ?? 1)) {
-        throw new Error('Không xác nhận được đúng phiên bản học viên đã làm.');
+        throw new Error('Không xác nhận được phiên bản gắn với bài nộp.');
       }
       const numbered = a.numbered_revision ? buildWorksheetAuthorLayout(a.instructions) : null;
       if (numbered && (numbered.kind !== 'inline' || numbered.layout.count !== a.questions.length)) {
@@ -34,10 +34,13 @@ function SubmittedVersion({ submission }: { submission: TeacherVideoWorksheetSub
   }
   return <div className="space-y-2">
     <button type="button" className={videoTeacherButton} disabled={busy} aria-expanded={open} onClick={() => void toggle()}>
-      {open ? 'Ẩn nội dung phiếu' : 'Xem phiếu học viên đã làm'} · Phiên bản {submission.revision ?? 1}
+      {open ? 'Ẩn nội dung phiếu' : 'Xem phiếu gắn với bài nộp'} · Phiên bản {submission.revision ?? 1}
     </button>
     {open && (busy ? <p role="status">Đang tải phiên bản…</p> : error ? <p role="alert">{error}</p>
-      : detail && <section aria-label="Phiếu học viên đã làm" className="min-w-0 space-y-3 rounded-xl border border-[var(--atelier-rule)] p-3">
+      : detail && <section aria-label="Phiếu gắn với bài nộp" className="min-w-0 space-y-3 rounded-xl border border-[var(--atelier-rule)] p-3">
+        <p className="text-sm text-[var(--atelier-muted)]">
+          Đây là phiên bản được gắn với lượt làm. Phần Markdown học viên nhìn thấy có thể đã được cập nhật trong khi làm.
+        </p>
         {detail.record.teacher_guidance && <VideoWorksheetMarkdown source={detail.record.teacher_guidance} />}
         <VideoWorksheetMarkdown source={detail.record.assignment.instructions} answers={detail.layout}
           renderAnswer={slot => <span className="inline-block max-w-full whitespace-pre-wrap rounded border border-[var(--atelier-rule)] px-2 text-sm [overflow-wrap:anywhere]">

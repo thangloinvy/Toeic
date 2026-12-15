@@ -69,11 +69,22 @@ source cannot be mapped with certainty, the editor allows only the separate
 Markdown guidance, not an unsafe conversion. Guidance is optional and visible
 on its own before the worksheet. The original worksheet always remains v1.
 
-The learner's first version-aware open pins the version; old local drafts
-without a version and old clients use v1. A server receipt always selects the
-version used for that submission. Teachers can open that exact worksheet with
-answers in their places from **Bài nộp**. Legacy clients cannot review or
-submit against a newer pinned worksheet; they must reload the application.
+Saving publishes the latest Markdown and any added guidance immediately for
+every eligible student, whether they have an open draft or have already turned
+it in. The updated app checks when the worksheet opens or the tab becomes
+visible, and every 8–12 seconds while visible and online, plus network time.
+No requests are scheduled in hidden tabs; an already-running read may finish.
+Unchanged checks return only revision metadata, not the text or images.
+An offline tab shows its last available version until it can refresh.
+
+A separate answer revision is pinned at the learner’s first version-aware
+open; old local drafts without a version and old clients use v1. Display
+refresh never rewrites that pin, the answer indexes, a draft or the original
+receipt. If the current display differs from the submitted revision, students
+see the latest worksheet and a separate read-only receipt; teachers can open
+the bound historical worksheet in **Bài nộp**. Legacy clients must refresh
+the app to see this current display, and cannot submit a newer pinned revision
+against the legacy source.
 
 Migration 043 adds two private revision/pin tables and one nullable response
 version FK. It leaves existing worksheet bytes, response bytes and feedback
@@ -84,6 +95,10 @@ web bundle arrives first, only a definitive PostgREST missing-RPC response
 can fall back to legacy v1 endpoints. The teacher editor is unavailable until
 the migration is visible, network/authorization errors do not trigger a
 fallback, and a known later learner revision is never sent to legacy endpoints.
+
+Migration 044 adds a class- and session-scoped read-only RPC for the current
+display; it does not touch the grade or any learner rows. If the app lands
+first, a missing RPC still shows the existing pinned worksheet until migration.
 
 `supabase/tests/video_worksheet_revisions.sql` exercises scoped revision
 reads/writes, invalid slots, optimistic conflict/replay, old and new learner

@@ -1315,6 +1315,9 @@ isOneToOne: false
 "verify_student_pin":
 { Args: { "p_assignment_code"?: string,"p_pin": string,"p_student_id"?: string }; Returns: Json
                            },
+"video_worksheet_student_current_markdown":
+{ Args: { "p_assignment_id": string,"p_expected_student_id": string,"p_seen_revision"?: number }; Returns: Json
+                           },
 "video_worksheet_student_get":
 { Args: { "p_assignment_id": string,"p_expected_student_id": string }; Returns: Json
                            },

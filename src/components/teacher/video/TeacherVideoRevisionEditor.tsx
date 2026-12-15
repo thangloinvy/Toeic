@@ -68,7 +68,7 @@ export function TeacherVideoRevisionEditor({ detail, onDismiss, onSaved }: {
     <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-6">
         <p className="rounded-lg bg-[var(--atelier-paper)] p-3 text-sm">
-          Phiên bản {detail.revision}. Bản mới áp dụng cho học viên chưa mở bài. Học viên đang làm hoặc đã nộp giữ nguyên phiên bản của mình. Không đổi lớp, câu hỏi hay vị trí trả lời.
+          Phiên bản {detail.revision}. Khi lưu, bản mới có hiệu lực ngay cho cả lớp. Học viên đang mở phiếu sẽ thấy cập nhật sau vài giây khi có mạng. Bản nháp, bài đã nộp và thứ tự ô trả lời không thay đổi.
         </p>
         <fieldset disabled={busy || discard} className="min-w-0 space-y-3">
           <legend className="font-semibold">Nội dung phiếu</legend>

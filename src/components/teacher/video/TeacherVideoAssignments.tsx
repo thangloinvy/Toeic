@@ -172,7 +172,7 @@ export function TeacherVideoAssignments({ classes, selectedClassId, onNotify }: 
       {panel?.type === 'revision' && <TeacherVideoRevisionEditor detail={panel.detail} onDismiss={dismissPanel} onSaved={saved => {
         setRows(items => items.map(item => item.id === saved.assignment.id ? summarize(saved.assignment) : item));
         dismissPanel();
-        onNotify('Đã lưu phiên bản Markdown mới cho cùng bài đã giao.', 'success');
+        onNotify('Đã lưu Markdown mới cho cả lớp. Bài đã nộp và các ô trả lời không thay đổi.', 'success');
       }} />}
       {panel?.type === 'submissions' && (
         <TeacherVideoSubmissions assignment={panel.row} onDismiss={dismissPanel} />

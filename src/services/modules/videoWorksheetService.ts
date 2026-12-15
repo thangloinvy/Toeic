@@ -6,11 +6,13 @@ import {
   type StudentVideoWorksheetItem, type StudentVideoWorksheetSummary,
   type TeacherVideoWorksheetSubmission, type VideoWorksheet, type VideoWorksheetInput,
   type VideoWorksheetSubmission, type VideoWorksheetSummary, type VideoWorksheetRevisionDetail,
+  type CurrentVideoWorksheetMarkdown,
 } from '../../types/videoWorksheet';
 
 import { buildWorksheetAuthorLayout } from '../../utils/videoWorksheetInlineAnswers';
 
 const DEMO_KEY = 'toeic_cbt_video_worksheet_demo_v1';
+export const VIDEO_WORKSHEET_DEMO_STORAGE_KEY = DEMO_KEY;
 type DemoRevision = { instructions: string; guidance: string; requestId: string };
 type DemoState = {
   worksheets: VideoWorksheet[]; submissions: VideoWorksheetSubmission[];
@@ -29,17 +31,20 @@ function writeDemo(state: DemoState): void {
   window.localStorage.setItem(DEMO_KEY, JSON.stringify(state));
 }
 class VideoWorksheetRpcNotReady extends Error {}
-async function rpc<Fn extends PublicRpcName>(name: Fn, args: PublicRpcArgs<Fn>) {
+export class VideoWorksheetAccessDenied extends Error {}
+async function rpc<Fn extends PublicRpcName>(name: Fn, args: PublicRpcArgs<Fn>, signal?: AbortSignal) {
   const db = getSupabaseClient();
   if (!db) throw new Error('Không có kết nối máy chủ.');
-  const result = await db.rpc(name, args);
+  const request = db.rpc(name, args);
+  const result = await (signal ? request.abortSignal(signal) : request);
   if (result.error) {
     if (result.error.code === 'PGRST202') {
       throw new VideoWorksheetRpcNotReady('Tính năng bài video chưa sẵn sàng trên máy chủ.');
     }
     if (result.error.message.includes('UNAUTHORIZED_STUDENT_ACCESS')) {
-      throw new Error('Phiên học sinh đã hết hạn. Vui lòng đăng nhập lại.');
+      throw new VideoWorksheetAccessDenied('Phiên học sinh đã hết hạn. Vui lòng đăng nhập lại.');
     }
+    if (result.error.code === '42501') throw new VideoWorksheetAccessDenied(result.error.message);
     throw new Error(result.error.message);
   }
   return result.data;
@@ -283,6 +288,39 @@ export const videoWorksheetService = {
           row.assignment_id === assignment.id && row.student_id === studentId
         ) ?? null),
       }));
+  },
+
+  async getStudentCurrentMarkdown(
+    studentId: string, assignmentId: string, seenRevision: number, signal?: AbortSignal,
+  ): Promise<CurrentVideoWorksheetMarkdown | null> {
+    if (isLiveSupabaseMode()) {
+      try {
+        return requireRecord<CurrentVideoWorksheetMarkdown>(await rpc('video_worksheet_student_current_markdown', {
+          p_assignment_id: assignmentId, p_expected_student_id: studentId, p_seen_revision: seenRevision,
+        }, signal));
+      } catch (error) {
+        // An app-first rollout can keep the exact pinned view, without falling
+        // back on missing authorization or retrieving it via a mutating open.
+        if (error instanceof VideoWorksheetRpcNotReady) return null;
+        throw error;
+      }
+    }
+    const state = readDemo();
+    let assignment: VideoWorksheet;
+    try {
+      assignment = demoStudentItem(state, studentId, assignmentId).assignment;
+    } catch {
+      throw new VideoWorksheetAccessDenied(MISSING_WORKSHEET);
+    }
+    const revision = (state.revisions?.[assignmentId]?.length ?? 0) + 1;
+    const latest = revision === seenRevision ? null : demoRevision(state, assignment, revision).assignment;
+    return { assignment_id: assignment.id, class_id: assignment.class_id, revision,
+      content: latest && {
+        instructions: latest.instructions,
+        numbered_revision: Boolean(latest.numbered_revision),
+        teacher_guidance: latest.teacher_guidance ?? '',
+      },
+    };
   },
 
   async getStudent(studentId: string, assignmentId: string, revision?: number): Promise<StudentVideoWorksheetItem> {

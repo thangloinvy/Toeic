@@ -55,6 +55,18 @@ export interface TeacherVideoWorksheetSubmission extends VideoWorksheetSubmissio
   student_name: string;
 }
 
+/** Only the unpinned display. Receipt and draft metadata never come from this read. */
+export interface CurrentVideoWorksheetMarkdown {
+  assignment_id: string;
+  class_id: string;
+  revision: number;
+  content: {
+    instructions: string;
+    numbered_revision: boolean;
+    teacher_guidance: string;
+  } | null;
+}
+
 export interface StudentVideoWorksheetItem {
   assignment: VideoWorksheet;
   submission: VideoWorksheetSubmission | null;

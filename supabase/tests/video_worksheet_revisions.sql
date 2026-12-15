@@ -124,14 +124,29 @@ declare
   unstamped uuid:='43000000-0000-0000-0000-000000000014';
   other_class uuid:='43000000-0000-0000-0000-000000000015';
   item jsonb;
+  display jsonb;
   receipt jsonb;
 begin
   perform set_config('request.headers',jsonb_build_object('x-student-token',current_setting('vwrev.token1'))::text,true);
   if public.video_worksheet_student_open_revision(id,first)->'assignment'->>'revision' is distinct from '1'
-  then raise exception 'opened learner moved to edited worksheet'; end if;
+  then raise exception 'opened learner changed pinned revision'; end if;
+  display:=public.video_worksheet_student_current_markdown(id,first,1);
+  if display->>'revision' is distinct from '2' or
+     display->'content'->>'instructions' is distinct from current_setting('vwrev.v2') or
+     display->'content'->>'teacher_guidance' is distinct from '**Revised guidance.**' or display ? 'submission'
+  then raise exception 'previously opened learner did not get current display'; end if;
+  if public.video_worksheet_student_current_markdown(id,first,2)->'content' is distinct from 'null'::jsonb
+  then raise exception 'unchanged revision retransmitted worksheet'; end if;
+  begin
+    perform public.video_worksheet_student_current_markdown(id,preexisting,1);
+    raise exception 'foreign learner identity accepted for refresh';
+  exception when insufficient_privilege then null; end;
   perform set_config('request.headers',jsonb_build_object('x-student-token',current_setting('vwrev.token2'))::text,true);
   if public.video_worksheet_student_open_revision(id,preexisting)->'submission'->>'id' is distinct from current_setting('vwrev.receipt1')
   then raise exception 'existing receipt was not preserved'; end if;
+  if public.video_worksheet_student_current_markdown(id,preexisting,1)->'content'->>'instructions'
+     is distinct from current_setting('vwrev.v2')
+  then raise exception 'submitted learner did not get current display'; end if;
   perform set_config('request.headers',jsonb_build_object('x-student-token',current_setting('vwrev.token4'))::text,true);
   if public.video_worksheet_student_open_revision(id,unstamped,1)->'assignment'->>'revision' is distinct from '1'
   then raise exception 'unstamped browser draft not using v1'; end if;
@@ -140,10 +155,16 @@ begin
     perform public.video_worksheet_student_open_revision(id,other_class,1);
     raise exception 'cross-class read';
   exception when insufficient_privilege then null; end;
+  begin
+    perform public.video_worksheet_student_current_markdown(id,other_class,1);
+    raise exception 'cross-class current display';
+  exception when insufficient_privilege then null; end;
   perform set_config('request.headers',jsonb_build_object('x-student-token',current_setting('vwrev.token3'))::text,true);
+  if public.video_worksheet_student_current_markdown(id,modern,null)->>'revision' is distinct from '2'
+  then raise exception 'new learner did not get current display'; end if;
   begin
     perform public.video_worksheet_student_open_revision(id,modern,2);
-    raise exception 'unpinned revision access';
+    raise exception 'refresh must not bind a previously unopened learner';
   exception when invalid_parameter_value then null; end;
   item:=public.video_worksheet_student_open_revision(id,modern);
   if item->'assignment'->>'instructions' is distinct from current_setting('vwrev.v2') or
@@ -182,5 +203,24 @@ begin
 end;
 $test$;
 reset role;
-select 'PASS | immutable v1, same-assignment CAS, stable slots, class/version pins and exact review' as result;
+set local role anon;
+do $test$
+declare id uuid:=current_setting('vwrev.id')::uuid;
+  modern uuid:='43000000-0000-0000-0000-000000000013';
+  v jsonb;
+  display jsonb;
+begin
+  perform set_config('request.headers',jsonb_build_object('x-student-token',current_setting('vwrev.token3'))::text,true);
+  display:=public.video_worksheet_student_current_markdown(id,modern,2);
+  if display->>'revision' is distinct from '3' or display->'content'->>'instructions'
+     is distinct from replace(current_setting('vwrev.v2'),'updated','newest')
+  then raise exception 'submitted learner did not get new revision after save'; end if;
+  v:=public.video_worksheet_student_open_revision(id,modern)->'submission';
+  if v->>'id' is distinct from current_setting('vwrev.receipt2') or v->>'revision' is distinct from '2' or
+     v->'answers' is distinct from '["First response","Second response"]'::jsonb
+  then raise exception 'refresh changed stored responses or receipt revision'; end if;
+end;
+$test$;
+reset role;
+select 'PASS | immutable v1, current display across pins and receipts, stable slots, scoped reads and exact review' as result;
 rollback;
