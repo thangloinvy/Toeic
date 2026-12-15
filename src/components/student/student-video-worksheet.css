@@ -40,7 +40,6 @@
 
 .video-worksheet-media__stage {
   position: relative;
-  display: grid;
   width: 100%;
   aspect-ratio: 16 / 9;
   min-height: 200px;
@@ -50,10 +49,13 @@
 }
 
 .video-worksheet-media__embed {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   min-height: 200px;
   border: 0;
+  border-radius: 0.75rem;
 }
 
 /* Keep the embedded player's explicit keyboard stop visible inside the stage. */
@@ -168,8 +170,85 @@ iframe.video-worksheet-media__embed:focus-visible {
 @media (min-width: 1024px) and (min-height: 680px) {
   .video-worksheet-media {
     /* The desktop student top bar is 4rem high. A short viewport does not pin the pane. */
+    position: -webkit-sticky;
     position: sticky;
     top: 5rem;
+  }
+}
+
+.video-worksheet-media__loading {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  background: rgba(13, 33, 67, 0.55);
+  color: #fff;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  border-radius: 0.75rem;
+}
+
+.video-worksheet-media__controls {
+  margin-top: 0.5rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.video-worksheet-media__chip {
+  display: inline-flex;
+  min-height: 36px;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  border-radius: 0.5rem;
+  border: 1px solid var(--atelier-rule);
+  background: var(--atelier-paper);
+  color: var(--atelier-ink);
+  padding: 0.25rem 0.55rem;
+  font-size: 0.75rem;
+  font-weight: 650;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.video-worksheet-media__chip:hover {
+  background: var(--atelier-inset);
+}
+
+.video-worksheet-media__chip:focus-visible {
+  outline: 2px solid var(--atelier-focus, var(--atelier-ink));
+  outline-offset: 2px;
+}
+
+.video-worksheet-media__chip[aria-pressed='true'] {
+  background: var(--atelier-ink);
+  border-color: var(--atelier-ink);
+  color: #fff;
+}
+
+@media (min-width: 1024px) {
+  .video-worksheet-media__pin-mobile {
+    display: none;
+  }
+}
+
+@media (max-width: 1023px) {
+  .video-worksheet-media--pinned-mobile {
+    position: -webkit-sticky;
+    position: sticky;
+    top: 0.5rem;
+    z-index: 20;
+    box-shadow: 0 10px 25px -12px rgba(15, 23, 42, 0.35);
+  }
+
+  .video-worksheet-media--pinned-mobile .video-worksheet-media__stage {
+    max-height: 34dvh;
+    min-height: 168px;
   }
 }
 

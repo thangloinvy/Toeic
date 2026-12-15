@@ -1,5 +1,15 @@
-import { ArrowDown, ExternalLink, Play, RotateCcw, Video } from 'lucide-react';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  ArrowDown, ExternalLink, Loader2, PictureInPicture2, Pin, Play, RotateCcw, Video,
+} from 'lucide-react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  VIDEO_PLAYBACK_RATES,
+  buildUserStartedEmbedUrl,
+  clampSeekTime,
+  classifyNativePlayRejection,
+  resolveNativeVideoCandidates,
+  type VideoPlaybackRate,
+} from '../../utils/videoPlaybackHelper';
 import type { VideoWorksheetMedia } from '../../utils/videoWorksheetMedia';
 
 interface StudentVideoPlayerProps {
@@ -8,44 +18,95 @@ interface StudentVideoPlayerProps {
 }
 
 type NativeProblem = 'playback-blocked' | 'unavailable';
+type WebKitPresentationMode = 'inline' | 'fullscreen' | 'picture-in-picture';
 
-function userStartedEmbed(media: VideoWorksheetMedia): string | null {
-  if (!media.embedUrl) return null;
-  if (media.provider !== 'YouTube' && media.provider !== 'Vimeo') return media.embedUrl;
-  const url = new URL(media.embedUrl);
-  // This URL is not mounted before the learner explicitly chooses Play.
-  url.searchParams.set('autoplay', '1');
-  return url.href;
+interface SafariVideoElement extends HTMLVideoElement {
+  webkitPresentationMode?: WebKitPresentationMode;
+  webkitSupportsPresentationMode?: (mode: WebKitPresentationMode) => boolean;
+  webkitSetPresentationMode?: (mode: WebKitPresentationMode) => void;
 }
 
 export function StudentVideoPlayer({ media, onJumpToAnswers }: StudentVideoPlayerProps) {
   const [enabled, setEnabled] = useState(false);
   const [nativeProblem, setNativeProblem] = useState<NativeProblem | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [playbackRate, setPlaybackRate] = useState<VideoPlaybackRate>(1);
+  const [pipSupported, setPipSupported] = useState(false);
+  const [inPip, setInPip] = useState(false);
+  const [pinnedMobile, setPinnedMobile] = useState(false);
+
   const stage = useRef<HTMLDivElement>(null);
   const playControl = useRef<HTMLButtonElement>(null);
   const moveFocus = useRef<'stage' | 'play' | null>(null);
   const nativeVideo = useRef<HTMLVideoElement>(null);
   const nativeSource = useRef<HTMLSourceElement>(null);
   const playbackAttempt = useRef(0);
+  const playbackRateRef = useRef<VideoPlaybackRate>(1);
+  playbackRateRef.current = playbackRate;
   const nativeActive = useRef(false);
+  const candidateIndexRef = useRef(0);
+  const attemptedSrcRef = useRef<string | null>(null);
+  const lastTimeRef = useRef(0);
+  const pendingSeekRef = useRef(0);
+
   const direct = media.directVideoUrl;
-  const embed = userStartedEmbed(media);
+  const candidates = useMemo(
+    () => (direct ? resolveNativeVideoCandidates(direct) : []),
+    [direct]
+  );
+  const embed = buildUserStartedEmbedUrl(media);
   const inPage = Boolean(embed || direct);
   const providerAutoplay = media.provider === 'YouTube' || media.provider === 'Vimeo';
 
   useEffect(() => {
-    const video = nativeVideo.current;
+    const video = nativeVideo.current as SafariVideoElement | null;
     const source = nativeSource.current;
+    if (!video) return;
+
+    // WebKit/iOS Safari requires webkit-playsinline + x-webkit-airplay attributes on DOM creation.
+    video.setAttribute('webkit-playsinline', 'true');
+    video.setAttribute('x-webkit-airplay', 'allow');
+    video.setAttribute('controlsList', 'nodownload');
+
+    const hasStandardPip =
+      typeof document !== 'undefined' &&
+      Boolean(document.pictureInPictureEnabled) &&
+      typeof video.requestPictureInPicture === 'function' &&
+      !video.disablePictureInPicture;
+    const hasWebKitPip =
+      typeof video.webkitSupportsPresentationMode === 'function' &&
+      video.webkitSupportsPresentationMode('picture-in-picture');
+    setPipSupported(hasStandardPip || hasWebKitPip);
+
+    const onEnterPip = () => setInPip(true);
+    const onLeavePip = () => setInPip(false);
+    const onWebKitModeChange = () => {
+      setInPip(video.webkitPresentationMode === 'picture-in-picture');
+    };
+
+    video.addEventListener('enterpictureinpicture', onEnterPip);
+    video.addEventListener('leavepictureinpicture', onLeavePip);
+    video.addEventListener('webkitpresentationmodechanged', onWebKitModeChange);
+
     return () => {
       nativeActive.current = false;
       playbackAttempt.current++;
-      video?.pause();
+      attemptedSrcRef.current = null;
+      video.removeEventListener('enterpictureinpicture', onEnterPip);
+      video.removeEventListener('leavepictureinpicture', onLeavePip);
+      video.removeEventListener('webkitpresentationmodechanged', onWebKitModeChange);
+      if (typeof document !== 'undefined' && document.pictureInPictureElement === video) {
+        void document.exitPictureInPicture().catch(() => undefined);
+      } else if (video.webkitPresentationMode === 'picture-in-picture') {
+        video.webkitSetPresentationMode?.('inline');
+      }
+      video.pause();
       if (source?.hasAttribute('src')) {
         source.removeAttribute('src');
-        video?.load();
+        video.load();
       }
     };
-  }, []);
+  }, [direct]);
 
   useLayoutEffect(() => {
     if (!moveFocus.current) return;
@@ -59,9 +120,52 @@ export function StudentVideoPlayer({ media, onJumpToAnswers }: StudentVideoPlaye
     const focused = document.activeElement;
     // Move focus to Retry only if the learner is still at the player.
     if (focused === stage.current || focused === nativeVideo.current) moveFocus.current = 'play';
+    setLoading(false);
     setNativeProblem(problem);
   };
-  const reportNativeError = () => reportNativeProblem('unavailable');
+
+  const applyPlaybackRateToElement = (video: HTMLVideoElement | null, rate = playbackRateRef.current) => {
+    if (!video) return;
+    video.defaultPlaybackRate = rate;
+    video.playbackRate = rate;
+  };
+
+  const handlePlayRejection = (reason: unknown, attempt: number) => {
+    if (!nativeActive.current || playbackAttempt.current !== attempt) return;
+    const outcome = classifyNativePlayRejection(reason);
+    if (outcome === 'ignore') return;
+    reportNativeProblem(outcome);
+  };
+
+  const reportNativeError = () => {
+    if (!nativeActive.current) return;
+    const video = nativeVideo.current;
+    const source = nativeSource.current;
+    const currentSrcAttr = source?.getAttribute('src') ?? null;
+
+    // Ignore duplicate error events for an already replaced or cleared <source>.
+    if (currentSrcAttr && attemptedSrcRef.current && currentSrcAttr !== attemptedSrcRef.current) {
+      return;
+    }
+
+    const nextIndex = candidateIndexRef.current + 1;
+    if (video && source && nextIndex < candidates.length) {
+      const nextSrc = candidates[nextIndex];
+      candidateIndexRef.current = nextIndex;
+      attemptedSrcRef.current = nextSrc;
+      pendingSeekRef.current = lastTimeRef.current;
+      const attempt = ++playbackAttempt.current;
+      setLoading(true);
+      source.setAttribute('src', nextSrc);
+      video.load();
+      applyPlaybackRateToElement(video);
+      void video.play().catch((reason: unknown) => handlePlayRejection(reason, attempt));
+      return;
+    }
+
+    attemptedSrcRef.current = null;
+    reportNativeProblem('unavailable');
+  };
 
   const clearNativeProblemOnPlaying = (video: HTMLVideoElement) => {
     const source = nativeSource.current;
@@ -71,10 +175,27 @@ export function StudentVideoPlayer({ media, onJumpToAnswers }: StudentVideoPlaye
     // our Retry button. Actual playback is stronger evidence than play()
     // resolution or loaded metadata; ignore any older pending rejection.
     playbackAttempt.current++;
+    setLoading(false);
+    applyPlaybackRateToElement(video);
     if (document.activeElement === playControl.current || moveFocus.current === 'play') {
       moveFocus.current = 'stage';
     }
     setNativeProblem(null);
+  };
+
+  const handleLoadedMetadata = (video: HTMLVideoElement) => {
+    applyPlaybackRateToElement(video);
+    if (pendingSeekRef.current > 0.25) {
+      const target = clampSeekTime(0, pendingSeekRef.current, video.duration);
+      pendingSeekRef.current = 0;
+      if (target > 0) {
+        try {
+          video.currentTime = target;
+        } catch {
+          // Ignore seek errors before Safari finishes buffer range initialization.
+        }
+      }
+    }
   };
 
   const play = () => {
@@ -86,21 +207,27 @@ export function StudentVideoPlayer({ media, onJumpToAnswers }: StudentVideoPlaye
     const attempt = ++playbackAttempt.current;
     const reattach = !source.hasAttribute('src') || nativeProblem === 'unavailable';
     nativeActive.current = true;
+    // Unhide synchronously inside the click gesture so Safari/WebKit never treats play() as hidden/blocked.
+    video.hidden = false;
+    video.controls = true;
     setEnabled(true);
     setNativeProblem(null);
     try {
       if (reattach) {
-        source.setAttribute('src', direct);
+        candidateIndexRef.current = 0;
+        const firstSrc = candidates[0] ?? direct;
+        attemptedSrcRef.current = firstSrc;
+        pendingSeekRef.current = lastTimeRef.current;
+        setLoading(true);
+        source.setAttribute('src', firstSrc);
         video.load();
+      } else if (video.readyState < 3) {
+        setLoading(true);
       }
+      applyPlaybackRateToElement(video);
       // No effect, rendering wait, or await before play(): preserve this click's
       // user activation, even while the browser fetches the MP4.
-      void video.play().catch((reason: unknown) => {
-        if (nativeActive.current && playbackAttempt.current === attempt) {
-          reportNativeProblem(reason instanceof DOMException && reason.name === 'NotAllowedError'
-            ? 'playback-blocked' : 'unavailable');
-        }
-      });
+      void video.play().catch((reason: unknown) => handlePlayRejection(reason, attempt));
     } catch {
       if (nativeActive.current && playbackAttempt.current === attempt) reportNativeProblem('unavailable');
     }
@@ -109,22 +236,69 @@ export function StudentVideoPlayer({ media, onJumpToAnswers }: StudentVideoPlaye
   const hide = () => {
     nativeActive.current = false;
     playbackAttempt.current++;
-    const video = nativeVideo.current;
+    attemptedSrcRef.current = null;
+    candidateIndexRef.current = 0;
+    pendingSeekRef.current = 0;
+    const video = nativeVideo.current as SafariVideoElement | null;
     const source = nativeSource.current;
-    video?.pause();
+    if (video) {
+      if (typeof document !== 'undefined' && document.pictureInPictureElement === video) {
+        void document.exitPictureInPicture().catch(() => undefined);
+      } else if (video.webkitPresentationMode === 'picture-in-picture') {
+        video.webkitSetPresentationMode?.('inline');
+      }
+      video.pause();
+    }
     if (source?.hasAttribute('src')) {
       source.removeAttribute('src');
       video?.load();
     }
     moveFocus.current = 'play';
+    setLoading(false);
+    setInPip(false);
+    setPinnedMobile(false);
     setEnabled(false);
     setNativeProblem(null);
+  };
+
+  const seekBy = (deltaSeconds: number) => {
+    const video = nativeVideo.current;
+    if (!video || !enabled) return;
+    const target = clampSeekTime(video.currentTime, deltaSeconds, video.duration);
+    video.currentTime = target;
+    lastTimeRef.current = target;
+  };
+
+  const selectPlaybackRate = (rate: VideoPlaybackRate) => {
+    setPlaybackRate(rate);
+    playbackRateRef.current = rate;
+    applyPlaybackRateToElement(nativeVideo.current, rate);
+  };
+
+  const togglePictureInPicture = () => {
+    const video = nativeVideo.current as SafariVideoElement | null;
+    if (!video || !enabled) return;
+    if (typeof document !== 'undefined' && typeof video.requestPictureInPicture === 'function') {
+      if (document.pictureInPictureElement === video) {
+        void document.exitPictureInPicture().catch(() => undefined);
+      } else {
+        void video.requestPictureInPicture().catch(() => undefined);
+      }
+      return;
+    }
+    if (typeof video.webkitSetPresentationMode === 'function') {
+      const next: WebKitPresentationMode =
+        video.webkitPresentationMode === 'picture-in-picture' ? 'inline' : 'picture-in-picture';
+      video.webkitSetPresentationMode(next);
+    }
   };
 
   const retrying = enabled && nativeProblem !== null;
   const playLabel = retrying ? 'Phát lại' : 'Phát video';
   return (
-    <section className="atelier-panel video-worksheet-media min-w-0" aria-labelledby="video-worksheet-media-title"
+    <section
+      className={`atelier-panel video-worksheet-media min-w-0${pinnedMobile && enabled ? ' video-worksheet-media--pinned-mobile' : ''}`}
+      aria-labelledby="video-worksheet-media-title"
       data-testid="video-worksheet-media">
       <div className="video-worksheet-media__heading">
         <Video aria-hidden="true" size={18} />
@@ -138,7 +312,18 @@ export function StudentVideoPlayer({ media, onJumpToAnswers }: StudentVideoPlaye
             {direct && (
               <video ref={nativeVideo} className="video-worksheet-media__embed video-worksheet-media__native"
                 controls={enabled} playsInline preload={enabled ? 'metadata' : 'none'} aria-label="Trình phát MP4 bài học"
-                hidden={!enabled} onError={reportNativeError} onPlaying={event => clearNativeProblemOnPlaying(event.currentTarget)}>
+                hidden={!enabled}
+                onError={reportNativeError}
+                onWaiting={() => { if (nativeActive.current) setLoading(true); }}
+                onLoadedMetadata={event => handleLoadedMetadata(event.currentTarget)}
+                onLoadedData={() => setLoading(false)}
+                onCanPlay={() => setLoading(false)}
+                onPause={() => setLoading(false)}
+                onTimeUpdate={event => {
+                  const t = event.currentTarget.currentTime;
+                  if (Number.isFinite(t) && t > 0) lastTimeRef.current = t;
+                }}
+                onPlaying={event => clearNativeProblemOnPlaying(event.currentTarget)}>
                 <source ref={nativeSource} type="video/mp4" onError={reportNativeError} />
                 Trình duyệt không hỗ trợ trình phát MP4.
               </video>
@@ -150,6 +335,12 @@ export function StudentVideoPlayer({ media, onJumpToAnswers }: StudentVideoPlaye
                 allow={providerAutoplay ? 'autoplay; fullscreen; encrypted-media; picture-in-picture' : 'fullscreen; encrypted-media; picture-in-picture'}
                 allowFullScreen referrerPolicy="strict-origin-when-cross-origin"
                 sandbox="allow-scripts allow-same-origin allow-presentation" />
+            )}
+            {enabled && direct && loading && !nativeProblem && (
+              <div className="video-worksheet-media__loading" aria-live="polite">
+                <Loader2 className="animate-spin" size={18} aria-hidden="true" />
+                <span>Đang tải video…</span>
+              </div>
             )}
             {(!enabled || retrying) && (
               <div className="video-worksheet-media__cover">
@@ -165,6 +356,39 @@ export function StudentVideoPlayer({ media, onJumpToAnswers }: StudentVideoPlaye
               </div>
             )}
           </div>
+          {enabled && direct && !nativeProblem && (
+            <div className="video-worksheet-media__controls" role="toolbar" aria-label="Điều khiển nhanh trình phát">
+              <button type="button" className="video-worksheet-media__chip"
+                aria-label="Tua lùi 5 giây" onClick={() => seekBy(-5)}>
+                -5s
+              </button>
+              <button type="button" className="video-worksheet-media__chip"
+                aria-label="Tua tới 5 giây" onClick={() => seekBy(5)}>
+                +5s
+              </button>
+              {VIDEO_PLAYBACK_RATES.map(rate => (
+                <button key={rate} type="button" className="video-worksheet-media__chip"
+                  aria-label={`Tốc độ ${rate}x`}
+                  aria-pressed={playbackRate === rate}
+                  onClick={() => selectPlaybackRate(rate)}>
+                  {rate}×
+                </button>
+              ))}
+              {pipSupported && (
+                <button type="button" className="video-worksheet-media__chip"
+                  aria-pressed={inPip}
+                  onClick={togglePictureInPicture}>
+                  <PictureInPicture2 size={14} aria-hidden="true" /> Ảnh trong ảnh
+                </button>
+              )}
+              <button type="button"
+                className="video-worksheet-media__chip video-worksheet-media__pin-mobile"
+                aria-pressed={pinnedMobile}
+                onClick={() => setPinnedMobile(prev => !prev)}>
+                <Pin size={14} aria-hidden="true" /> {pinnedMobile ? 'Bỏ ghim' : 'Ghim video'}
+              </button>
+            </div>
+          )}
           {(enabled || !direct) && (
             <div className="video-worksheet-media__buttons">
               {enabled && (

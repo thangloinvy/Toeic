@@ -4,10 +4,10 @@
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers':
-    'authorization, x-client-info, apikey, content-type, x-student-token, range',
+    'authorization, x-client-info, apikey, content-type, x-student-token, range, if-range',
   'Access-Control-Expose-Headers':
-    'content-length, content-range, accept-ranges, content-type',
-  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'content-length, content-range, accept-ranges, content-type, etag, last-modified',
+  'Access-Control-Allow-Methods': 'GET, HEAD, POST, OPTIONS',
 };
 
 const JSON_CACHED_HEADERS = {
@@ -44,8 +44,19 @@ const ALLOWED_AUDIO_DOMAINS = [
   'supabase.in',
 ] as const;
 
+const ALLOWED_VIDEO_RELEASE_HOSTS = [
+  'github.com',
+  'release-assets.githubusercontent.com',
+  'objects.githubusercontent.com',
+  'githubusercontent.com',
+] as const;
+
+const VIDEO_RELEASE_BASE =
+  'https://github.com/thangloinvy/toeic-vocabulary-gif/releases/download/';
+
 const FETCH_TIMEOUT_MS = 5000;
 const AUDIO_FETCH_TIMEOUT_MS = 15000;
+const VIDEO_HEADER_TIMEOUT_MS = 15000;
 const MAX_REDIRECTS = 5;
 const MAX_HTML_BYTES = 512 * 1024;
 const MAX_OEMBED_BYTES = 64 * 1024;
@@ -478,6 +489,214 @@ async function handleAudioStreamProxy(req: Request, rawTargetUrl: string): Promi
   const contentRange = res.headers.get('content-range');
   if (contentRange) outHeaders.set('Content-Range', contentRange);
 
+  if (req.method === 'HEAD') {
+    await res.body?.cancel().catch(() => undefined);
+    return new Response(null, {
+      status: res.status === 206 ? 206 : 200,
+      headers: outHeaders,
+    });
+  }
+
+  return new Response(res.body, {
+    status: res.status === 206 ? 206 : 200,
+    headers: outHeaders,
+  });
+}
+
+function isAllowedVideoReleaseHost(hostname: string): boolean {
+  const clean = hostname.toLowerCase().replace(/\.$/, '');
+  return ALLOWED_VIDEO_RELEASE_HOSTS.some(
+    (domain) => clean === domain || clean.endsWith(`.${domain}`)
+  );
+}
+
+function validateSafeVideoHopUrl(rawUrl: string): URL {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl.trim());
+  } catch {
+    throw new HttpStatusError(400, 'URL video không hợp lệ.');
+  }
+  if (parsed.protocol !== 'https:') {
+    throw new HttpStatusError(400, 'Chỉ hỗ trợ URL video giao thức HTTPS.');
+  }
+  if (parsed.username || parsed.password) {
+    throw new HttpStatusError(400, 'URL video không được chứa thông tin xác thực.');
+  }
+  if (parsed.port && parsed.port !== '443') {
+    throw new HttpStatusError(400, 'Cổng URL video không được phép.');
+  }
+  if (isBlockedIpOrLocalHost(parsed.hostname)) {
+    throw new HttpStatusError(400, 'Host nội bộ hoặc địa chỉ IP không được phép.');
+  }
+  if (!isAllowedVideoReleaseHost(parsed.hostname)) {
+    throw new HttpStatusError(400, 'Nguồn chuyển hướng video không nằm trong danh sách cho phép.');
+  }
+  return parsed;
+}
+
+function normalizeApprovedVideoReleaseUrl(rawUrl: string): string {
+  const trimmed = rawUrl.trim();
+  const match = trimmed.match(
+    /^https:\/\/github\.com\/thangloinvy\/toeic-vocabulary-gif\/releases\/download\/([^/?#]+)\/([^/?#]+)$/i
+  );
+  if (!match) {
+    throw new HttpStatusError(400, 'Chỉ hỗ trợ phát MP4 từ kho tài nguyên học liệu đã phê duyệt.');
+  }
+  let tag: string;
+  let file: string;
+  try {
+    tag = decodeURIComponent(match[1]);
+    file = decodeURIComponent(match[2]);
+  } catch {
+    throw new HttpStatusError(400, 'Đường dẫn video MP4 chứa mã hóa không hợp lệ.');
+  }
+  if (
+    !tag ||
+    !file ||
+    /[\p{Cc}\s\\%?#]/u.test(tag) ||
+    /[\p{Cc}/\\%?#]/u.test(file) ||
+    tag.split('/').some((part) => !part || part === '.' || part === '..') ||
+    !/^.+\.mp4$/i.test(file)
+  ) {
+    throw new HttpStatusError(400, 'Tên file hoặc tag video MP4 không hợp lệ.');
+  }
+  return `${VIDEO_RELEASE_BASE}${encodeURIComponent(tag)}/${encodeURIComponent(file)}`;
+}
+
+async function fetchSafeVideoWithRedirects(
+  initialUrl: string,
+  method: 'GET' | 'HEAD',
+  rangeHeader: string | null,
+  ifRangeHeader: string | null,
+  clientSignal?: AbortSignal
+): Promise<Response> {
+  let currentUrl = validateSafeVideoHopUrl(initialUrl).toString();
+
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+    const reqHeaders: Record<string, string> = {
+      'User-Agent': BROWSER_UA,
+      Accept: 'video/mp4,*/*;q=0.8',
+    };
+    if (rangeHeader) {
+      reqHeaders.Range = rangeHeader;
+    }
+    if (ifRangeHeader) {
+      reqHeaders['If-Range'] = ifRangeHeader;
+    }
+
+    // Timeout covers upstream connection + headers only so long range streams are never aborted mid-transfer.
+    const hopController = new AbortController();
+    let timedOut = false;
+    const timeoutId = setTimeout(() => {
+      timedOut = true;
+      hopController.abort();
+    }, VIDEO_HEADER_TIMEOUT_MS);
+    const onClientAbort = () => hopController.abort();
+    if (clientSignal) {
+      if (clientSignal.aborted) hopController.abort();
+      else clientSignal.addEventListener('abort', onClientAbort, { once: true });
+    }
+
+    let res: Response;
+    try {
+      res = await fetch(currentUrl, {
+        method,
+        redirect: 'manual',
+        signal: hopController.signal,
+        headers: reqHeaders,
+      });
+    } catch (err) {
+      if (timedOut) {
+        throw new HttpStatusError(504, 'Hết thời gian chờ kết nối tới nguồn video.');
+      }
+      if (clientSignal?.aborted) {
+        throw new HttpStatusError(499, 'Trình duyệt đã ngắt kết nối luồng video.');
+      }
+      throw err;
+    } finally {
+      clearTimeout(timeoutId);
+      clientSignal?.removeEventListener('abort', onClientAbort);
+    }
+
+    if ([301, 302, 303, 307, 308].includes(res.status)) {
+      const location = res.headers.get('location');
+      await res.body?.cancel().catch(() => undefined);
+      if (!location) {
+        throw new HttpStatusError(502, 'Phản hồi chuyển hướng video thiếu Location.');
+      }
+      if (hop === MAX_REDIRECTS) {
+        throw new HttpStatusError(400, 'Vượt quá số lần chuyển hướng video cho phép.');
+      }
+      const nextUrl = new URL(location, currentUrl).toString();
+      currentUrl = validateSafeVideoHopUrl(nextUrl).toString();
+      continue;
+    }
+
+    return res;
+  }
+
+  throw new HttpStatusError(400, 'Vượt quá số lần chuyển hướng video cho phép.');
+}
+
+async function handleVideoStreamProxy(req: Request, rawTargetUrl: string): Promise<Response> {
+  const canonicalUrl = normalizeApprovedVideoReleaseUrl(rawTargetUrl);
+  const method: 'GET' | 'HEAD' = req.method === 'HEAD' ? 'HEAD' : 'GET';
+  const rangeHeader = req.headers.get('range');
+  const ifRangeHeader = req.headers.get('if-range');
+
+  const res = await fetchSafeVideoWithRedirects(
+    canonicalUrl,
+    method,
+    rangeHeader,
+    ifRangeHeader,
+    req.signal
+  );
+
+  if (res.status === 416) {
+    await res.body?.cancel().catch(() => undefined);
+    const out416 = new Headers(CORS_HEADERS);
+    out416.set('Accept-Ranges', 'bytes');
+    const cr416 = res.headers.get('content-range');
+    if (cr416) out416.set('Content-Range', cr416);
+    return new Response(null, { status: 416, headers: out416 });
+  }
+
+  const resolvedCt = (res.headers.get('content-type') ?? '').toLowerCase();
+  if (!res.ok && res.status !== 206) {
+    await res.body?.cancel().catch(() => undefined);
+    throw new HttpStatusError(
+      res.status === 404 ? 404 : 502,
+      `Không tải được video từ nguồn gốc (HTTP ${res.status}).`
+    );
+  }
+  if (resolvedCt.includes('text/html') || resolvedCt.includes('application/json')) {
+    await res.body?.cancel().catch(() => undefined);
+    throw new HttpStatusError(
+      415,
+      'Đường dẫn không trỏ tới tệp video MP4 trực tiếp.'
+    );
+  }
+
+  // Safari AVFoundation refuses or stalls on application/octet-stream + attachment.
+  const outHeaders = new Headers(CORS_HEADERS);
+  outHeaders.set('Content-Type', 'video/mp4');
+  outHeaders.set('Content-Disposition', 'inline');
+  outHeaders.set('Accept-Ranges', res.headers.get('accept-ranges') || 'bytes');
+  outHeaders.set('Cache-Control', 'public, max-age=3600');
+  for (const header of ['content-length', 'content-range', 'etag', 'last-modified']) {
+    const val = res.headers.get(header);
+    if (val) outHeaders.set(header, val);
+  }
+
+  if (method === 'HEAD') {
+    await res.body?.cancel().catch(() => undefined);
+    return new Response(null, {
+      status: res.status === 206 ? 206 : 200,
+      headers: outHeaders,
+    });
+  }
+
   return new Response(res.body, {
     status: res.status === 206 ? 206 : 200,
     headers: outHeaders,
@@ -490,16 +709,24 @@ Deno.serve(async (req: Request) => {
   }
 
   try {
-    if (req.method === 'GET') {
+    if (req.method === 'GET' || req.method === 'HEAD') {
       const reqUrl = new URL(req.url);
-      if (reqUrl.searchParams.get('mode') === 'audio') {
+      const mode = reqUrl.searchParams.get('mode');
+      if (mode === 'video') {
+        const target = (reqUrl.searchParams.get('url') ?? '').trim();
+        if (!target) {
+          throw new HttpStatusError(400, 'Thiếu tham số url video.');
+        }
+        return await handleVideoStreamProxy(req, target);
+      }
+      if (mode === 'audio') {
         const target = (reqUrl.searchParams.get('url') ?? '').trim();
         if (!target) {
           throw new HttpStatusError(400, 'Thiếu tham số url audio.');
         }
         return await handleAudioStreamProxy(req, target);
       }
-      throw new HttpStatusError(405, 'Chỉ hỗ trợ GET ?mode=audio hoặc POST.');
+      throw new HttpStatusError(405, 'Chỉ hỗ trợ GET/HEAD ?mode=audio|video hoặc POST.');
     }
 
     if (req.method !== 'POST') {
