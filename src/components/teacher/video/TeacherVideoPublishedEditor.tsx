@@ -47,7 +47,7 @@ export function TeacherVideoPublishedEditor({ assignment, groupName, editable, o
   const [contentLoading, setContentLoading] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [preview, setPreview] = useState(false);
-  const [studentPreview, setStudentPreview] = useState(false);
+  const [contentView, setContentView] = useState<'markdown' | 'questions' | 'student'>('markdown');
   const [busy, setBusy] = useState<Section | null>(null);
   const [discard, setDiscard] = useState(false);
   const [unconfirmed, setUnconfirmed] = useState<Partial<Record<Section, boolean>>>({});
@@ -55,7 +55,11 @@ export function TeacherVideoPublishedEditor({ assignment, groupName, editable, o
   const tabs = useRef<Partial<Record<Section, HTMLButtonElement | null>>>({});
   const titleRef = useRef<HTMLInputElement>(null);
   const urlRef = useRef<HTMLInputElement>(null);
-  const previewRef = useRef<HTMLElement>(null);
+  const questionListRef = useRef<HTMLElement>(null);
+  const studentPreviewRef = useRef<HTMLElement>(null);
+  const questionsTriggerRef = useRef<HTMLButtonElement>(null);
+  const markdownRef = useRef<HTMLTextAreaElement>(null);
+  const viewFocus = useRef<'questions' | 'student' | 'markdown' | null>(null);
   const keepRef = useRef<HTMLButtonElement>(null);
   const restoreRef = useRef<HTMLElement | null>(null);
   const active = useRef(false);
@@ -71,7 +75,33 @@ export function TeacherVideoPublishedEditor({ assignment, groupName, editable, o
     content.guidance !== content.detail.teacher_guidance ||
     !equalHidden(content.hiddenIndexes, content.detail.hidden_answer_indexes)
   );
-  const previewDraft = useDeferredValue(preview ? content : null);
+  const savedSource = content?.detail.editable_source;
+  const typedSource = content?.instructions;
+  const expectedCount = content?.detail.assignment.questions.length;
+  const questionEditing = section === 'content' && contentView === 'questions';
+  const markerIssue = useMemo(() => {
+    if (!questionEditing || savedSource == null || typedSource == null || typedSource === savedSource || expectedCount === undefined) return null;
+    return validateWorksheetRevisionEdit(savedSource, typedSource, expectedCount)
+      ?? validateWorksheetRevisionEdit(savedSource, normalizeWorksheetRevisionMarkdown(typedSource), expectedCount);
+  }, [questionEditing, savedSource, typedSource, expectedCount]);
+  const questionLabels = useMemo(() => {
+    if (!questionEditing || savedSource == null || typedSource == null || expectedCount === undefined) return null;
+    const result = buildWorksheetAuthorLayout(markerIssue ? savedSource : typedSource);
+    return result.kind === 'inline' && result.questions.length === expectedCount ? result.questions : null;
+  }, [questionEditing, savedSource, typedSource, markerIssue, expectedCount]);
+
+  // With invalid local markers, the student preview uses the last saved
+  // Markdown. It must not imply the invalid draft is the version being shown.
+  const previewContent = useMemo(() => {
+    if (contentView !== 'student' || !content || savedSource == null || typedSource == null) return content;
+    const issue = typedSource === savedSource ? null : (
+      validateWorksheetRevisionEdit(savedSource, typedSource, content.detail.assignment.questions.length)
+      ?? validateWorksheetRevisionEdit(savedSource, normalizeWorksheetRevisionMarkdown(typedSource), content.detail.assignment.questions.length)
+    );
+    return issue ? { ...content, instructions: savedSource } : content;
+  }, [content, contentView, savedSource, typedSource]);
+  const deferredPreview = useDeferredValue(preview && contentView === 'markdown' ? previewContent : null);
+  const previewDraft = contentView === 'student' ? previewContent : deferredPreview;
   const layout = useMemo(() => {
     if (!previewDraft || previewDraft.detail.editable_source === null) return null;
     const result = buildWorksheetAuthorLayout(previewDraft.instructions);
@@ -84,6 +114,26 @@ export function TeacherVideoPublishedEditor({ assignment, groupName, editable, o
     return () => { active.current = false; stopSave.current?.(); stopLoad.current?.(); };
   }, []);
   useEffect(() => { if (discard) keepRef.current?.focus(); }, [discard]);
+
+  useEffect(() => {
+    if (section !== 'content' || viewFocus.current !== contentView) return;
+    viewFocus.current = null;
+    if (contentView === 'questions') {
+      const panel = questionListRef.current;
+      // Focus inside the newly mounted, compact view itself. Unlike the full
+      // worksheet preview, no delayed render or textarea scrolling is needed.
+      const target = panel?.querySelector<HTMLButtonElement>('button[data-repair-markers]:enabled')
+        ?? panel?.querySelector<HTMLButtonElement>('button[data-question-action]:enabled') ?? panel;
+      target?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      target?.focus({ preventScroll: true });
+    } else if (contentView === 'student') studentPreviewRef.current?.focus();
+    else (markdownRef.current ?? questionsTriggerRef.current)?.focus();
+  }, [contentView, section]);
+
+  function openContentView(next: 'markdown' | 'questions' | 'student') {
+    viewFocus.current = next;
+    setContentView(next);
+  }
 
   function announce(area: Section, notice?: Notice) {
     setNotices(previous => ({ ...previous, [area]: notice }));
@@ -222,12 +272,12 @@ export function TeacherVideoPublishedEditor({ assignment, groupName, editable, o
   }
 
   function visibilityControl(index: number, label: string) {
-    if (!content || content.detail.hidden_answer_indexes === undefined || studentPreview) return null;
+    if (!content || content.detail.hidden_answer_indexes === undefined) return null;
     const hidden = content.hiddenIndexes.includes(index);
     const last = !hidden && content.hiddenIndexes.length >= assignment.questions.length - 1;
     return <span className="inline-flex max-w-full flex-wrap items-center gap-2 p-1" data-testid={`worksheet-slot-visibility-${index}`}>
       {hidden && <span className="rounded bg-[var(--atelier-paper)] px-2 text-xs font-semibold">Đã ẩn trong đề</span>}
-      <button type="button" className={videoTeacherButton} disabled={Boolean(busy) || discard || !editable || Boolean(unconfirmed.content) || last}
+      <button type="button" data-question-action className={videoTeacherButton} disabled={Boolean(busy) || discard || !editable || Boolean(unconfirmed.content) || last}
         aria-label={`${hidden ? 'Hiện lại' : 'Ẩn câu khỏi đề'} · Ô ${index + 1}: ${label.slice(0, 160)}`}
         onClick={() => toggleQuestion(index)}>{hidden ? 'Hiện lại' : 'Ẩn câu khỏi đề'}</button>
       {last && <span className="text-xs text-[var(--atelier-muted)]">Giữ ít nhất một câu.</span>}
@@ -235,9 +285,8 @@ export function TeacherVideoPublishedEditor({ assignment, groupName, editable, o
   }
 
   function previewSlot(slot: InlineAnswerSlot) {
-    return <span className="inline-flex max-w-full flex-wrap items-center gap-1 rounded border border-[var(--atelier-rule)] p-1 text-xs">
-      <span>Ô trả lời {slot.index + 1}</span>
-      {visibilityControl(slot.index, slot.label || assignment.questions[slot.index])}
+    return <span className="inline-flex max-w-full items-center rounded border border-[var(--atelier-rule)] p-1 text-xs">
+      Ô trả lời {slot.index + 1}
     </span>;
   }
 
@@ -359,19 +408,21 @@ export function TeacherVideoPublishedEditor({ assignment, groupName, editable, o
         </div>}
         {content && (
           <form id={`${id}-content-form`} onSubmit={saveContent} className="min-w-0 space-y-4">
+            {content.detail.hidden_answer_indexes !== undefined ? (
+              <div role="group" aria-label="Cách sửa nội dung bài" className="grid min-w-0 grid-cols-2 gap-2 text-center">
+                <button type="button" className={contentView === 'markdown' ? videoTeacherPrimary : videoTeacherButton}
+                  aria-pressed={contentView === 'markdown'} disabled={Boolean(busy) || discard}
+                  onClick={() => { if (contentView !== 'markdown') openContentView('markdown'); }}>Sửa Markdown</button>
+                <button type="button" ref={questionsTriggerRef} aria-controls={`${id}-questions`}
+                  disabled={Boolean(busy) || discard}
+                  aria-pressed={contentView !== 'markdown'} className={contentView !== 'markdown' ? videoTeacherPrimary : videoTeacherButton}
+                  onClick={() => { if (contentView !== 'questions') openContentView('questions'); }}>Ẩn hoặc hiện câu hỏi</button>
+              </div>
+            ) : <p role="status" className="text-sm">Chưa tải được công cụ ẩn hoặc hiện câu hỏi. Sao chép phần đang soạn trước khi tải lại trang.</p>}
             <div className="space-y-2 rounded-lg bg-[var(--atelier-paper)] p-3 text-sm">
               <p>Phiên bản {content.detail.revision}. {publisherPreview}</p>
-              {content.detail.hidden_answer_indexes !== undefined && (
-                <button type="button" className={videoTeacherButton} aria-controls={`${id}-preview`}
-                  disabled={Boolean(busy) || discard || !editable || Boolean(unconfirmed.content)}
-                  onClick={() => {
-                    setPreview(true);
-                    setStudentPreview(false);
-                    requestAnimationFrame(() => previewRef.current?.focus());
-                  }}>Ẩn hoặc hiện câu hỏi</button>
-              )}
             </div>
-            <fieldset disabled={Boolean(busy) || discard} className={fieldsetStyle}>
+            <fieldset disabled={Boolean(busy) || discard} hidden={contentView !== 'markdown'} className={fieldsetStyle}>
               {content.detail.editable_source === null
                 ? <div className="space-y-2">
                   <p className="text-sm">Phiếu cũ dùng câu hỏi riêng. Cô có thể xem trước phiếu và sửa lời dặn bổ sung; các câu hỏi đã giao không thay đổi.</p>
@@ -384,7 +435,7 @@ export function TeacherVideoPublishedEditor({ assignment, groupName, editable, o
                 </div>
                 : <label className="block text-sm font-semibold">
                   Nội dung Markdown
-                  <textarea className={`${videoTeacherInput} resize-y font-mono`} rows={10} aria-label="Nội dung Markdown"
+                  <textarea ref={markdownRef} className={`${videoTeacherInput} resize-y font-mono`} rows={10} aria-label="Nội dung Markdown"
                     readOnly={!editable || Boolean(unconfirmed.content)} maxLength={VIDEO_WORKSHEET_LIMITS.instructions} value={content.instructions}
                     aria-describedby={`${id}-markers`}
                     onChange={event => { setContent({ ...content, instructions: event.target.value }); announce('content'); }} />
@@ -400,32 +451,58 @@ export function TeacherVideoPublishedEditor({ assignment, groupName, editable, o
               </label>
               <div className="flex flex-wrap items-center gap-2">
                 <button type="button" className={videoTeacherButton} aria-expanded={preview} aria-controls={`${id}-preview`}
-                  onClick={() => { setPreview(value => !value); if (preview) setStudentPreview(false); }}>{preview ? 'Ẩn xem trước' : 'Xem trước Markdown'}</button>
+                  onClick={() => setPreview(value => !value)}>{preview ? 'Ẩn xem trước' : 'Xem trước Markdown'}</button>
               </div>
             </fieldset>
-            <section id={`${id}-preview`} ref={previewRef} tabIndex={-1} hidden={!preview} className="min-w-0 space-y-4 rounded-xl border border-[var(--atelier-rule)] p-3"
-              aria-label="Xem trước phiên bản">
-              {preview && previewDraft && <>
+            <section id={`${id}-questions`} ref={questionListRef} tabIndex={-1}
+              hidden={contentView !== 'questions'} aria-label="Quản lý câu hỏi" className="min-w-0 space-y-3">
+              {contentView === 'questions' && <>
+                <div className="space-y-2 rounded-lg bg-[var(--atelier-paper)] p-3 text-sm">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p aria-live="polite"><strong>{content.hiddenIndexes.length} câu ẩn.</strong> Thay đổi chỉ áp dụng sau khi lưu.</p>
+                    <button type="button" className={videoTeacherButton} disabled={Boolean(busy) || discard}
+                      onClick={() => openContentView('student')}>Xem đề học viên</button>
+                  </div>
+                  <p>Chọn câu bằng nút bên cạnh, không xóa mã ô trong Markdown. Với bảng, ảnh hoặc câu có nhiều chỗ trống, phần chung và các ô còn lại vẫn hiện.</p>
+                  {markerIssue && <div role="alert" className="space-y-2 rounded-lg border border-[var(--atelier-rule)] bg-white p-3">
+                    <p><strong>Bản Markdown đang sửa có mã ô chưa hợp lệ.</strong> {markerIssue}</p>
+                    <p>Danh sách bên dưới dùng đề đã lưu. Bạn vẫn có thể chọn ẩn hoặc hiện câu; hãy sửa mã trước khi lưu. Phần đang gõ được giữ nguyên.</p>
+                    <button type="button" data-repair-markers className={videoTeacherButton} disabled={Boolean(busy) || discard}
+                      onClick={() => openContentView('markdown')}>Quay lại sửa mã trong Markdown</button>
+                  </div>}
+                </div>
+                <ol className="space-y-2" aria-label="Câu hỏi và ô trả lời">
+                  {assignment.questions.map((question, index) => (
+                    <li key={index} className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--atelier-rule)] p-3 text-sm [overflow-wrap:anywhere]">
+                      <div className="min-w-0 flex-1 basis-48">
+                        <p className="text-xs font-semibold text-[var(--atelier-muted)]">Ô trả lời {index + 1}</p>
+                        <p>{questionLabels?.[index] || question}</p>
+                      </div>
+                      {visibilityControl(index, questionLabels?.[index] || question)}
+                    </li>
+                  ))}
+                </ol>
+              </>}
+            </section>
+            <section id={`${id}-preview`} ref={studentPreviewRef} tabIndex={-1}
+              hidden={contentView === 'questions' || (contentView === 'markdown' && !preview)}
+              className="min-w-0 space-y-4 rounded-xl border border-[var(--atelier-rule)] p-3" aria-label="Xem trước phiên bản">
+              {contentView === 'student' && <div className="space-y-2">
+                <button type="button" className={videoTeacherButton} disabled={Boolean(busy) || discard}
+                  onClick={() => openContentView('questions')}>Quay lại chỉnh câu hỏi</button>
+                {previewContent && previewContent.instructions !== content.instructions &&
+                  <p className="text-sm">Đang xem bản Markdown đã lưu vì mã ô trong bản đang sửa chưa hợp lệ.</p>}
+              </div>}
+              {previewDraft && <>
                 {previewDraft.guidance.trim() && <VideoWorksheetMarkdown source={previewDraft.guidance} />}
                 {previewDraft.detail.editable_source !== null && !layout && <p className="text-sm">Xem trước phần văn bản; vị trí ô trả lời sẽ được kiểm tra khi lưu.</p>}
-                {content.detail.hidden_answer_indexes !== undefined && (
-                  <div className="space-y-2 rounded-lg bg-[var(--atelier-paper)] p-3 text-sm">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p aria-live="polite"><strong>{content.hiddenIndexes.length} câu ẩn.</strong> Thay đổi chỉ áp dụng sau khi lưu.</p>
-                      <button type="button" className={videoTeacherButton} aria-pressed={studentPreview} disabled={discard}
-                        onClick={() => setStudentPreview(value => !value)}>{studentPreview ? 'Quay lại chỉnh câu hỏi' : 'Xem đề học viên'}</button>
-                    </div>
-                    <p>Chọn ngay ô muốn ẩn. Với bảng, ảnh hoặc câu có nhiều chỗ trống, lời dẫn chung vẫn hiện; học viên không cần điền ô đã ẩn.</p>
-                    <p className="text-xs text-[var(--atelier-muted)]">Học viên đang mở bản web cũ cần tải lại trang để thấy câu đã ẩn.</p>
-                  </div>
-                )}
                 <VideoWorksheetMarkdown source={previewDraft.instructions} answers={layout}
-                  hiddenAnswerIndexes={studentPreview ? content.hiddenIndexes : undefined} renderAnswer={previewSlot} />
-                {!layout && previewDraft.detail.editable_source === null && content.detail.hidden_answer_indexes !== undefined &&
+                  hiddenAnswerIndexes={contentView === 'student' ? content.hiddenIndexes : undefined} renderAnswer={previewSlot} />
+                {!layout && previewDraft.detail.editable_source === null && contentView === 'student' &&
                   <ol className="space-y-2" aria-label="Các câu hỏi tách khỏi Markdown">
-                    {assignment.questions.map((question, index) => (!studentPreview || !content.hiddenIndexes.includes(index)) &&
+                    {assignment.questions.map((question, index) => !content.hiddenIndexes.includes(index) &&
                       <li key={index} className="rounded-lg border border-[var(--atelier-rule)] p-2 text-sm [overflow-wrap:anywhere]">
-                        <p>{index + 1}. {question}</p>{visibilityControl(index, question)}
+                        <p>{index + 1}. {question}</p>
                       </li>)}
                   </ol>}
               </>}
