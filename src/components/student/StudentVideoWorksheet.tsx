@@ -5,11 +5,11 @@ import {
   VIDEO_WORKSHEET_LIMITS,
   type StudentVideoWorksheetItem, type VideoWorksheetSubmission,
 } from '../../types/videoWorksheet';
-import { clearVideoWorksheetDrafts, readVideoWorksheetDraft, storeVideoWorksheetDraft } from '../../utils/studentVideoWorksheetDraft';
+import { clearVideoWorksheetDrafts, preferredVideoWorksheetRevision, readVideoWorksheetDraft, storeVideoWorksheetDraft } from '../../utils/studentVideoWorksheetDraft';
 import { VideoWorksheetMarkdown } from '../shared/video-worksheet/VideoWorksheetMarkdown';
 
 import {
-  resolveWorksheetInlineAnswers, type InlineAnswerLayout, type InlineAnswerSlot,
+  buildWorksheetAuthorLayout, resolveWorksheetInlineAnswers, type InlineAnswerLayout, type InlineAnswerSlot,
 } from '../../utils/videoWorksheetInlineAnswers';
 import { resolveVideoWorksheetMedia } from '../../utils/videoWorksheetMedia';
 import { StudentVideoPlayer } from './StudentVideoPlayer';
@@ -20,6 +20,17 @@ interface StudentVideoWorksheetProps {
   assignmentId: string;
   onExit: () => void;
   onSubmitted: (submission: VideoWorksheetSubmission) => void;
+}
+
+async function resolveAssignmentLayout(assignment: StudentVideoWorksheetItem['assignment']) {
+  if (assignment.numbered_revision) {
+    const authored = buildWorksheetAuthorLayout(assignment.instructions);
+    if (authored.kind !== 'inline' || authored.layout.count !== assignment.questions.length) {
+      throw new Error('Invalid worksheet revision layout');
+    }
+    return authored.layout;
+  }
+  return resolveWorksheetInlineAnswers(assignment.instructions, assignment.questions);
 }
 
 export function StudentVideoWorksheet({ studentId, assignmentId, onExit, onSubmitted }: StudentVideoWorksheetProps) {
@@ -50,15 +61,21 @@ export function StudentVideoWorksheet({ studentId, assignmentId, onExit, onSubmi
 
   useEffect(() => {
     let current = true;
-    videoWorksheetService.getStudent(studentId, assignmentId)
+    const preferred = preferredVideoWorksheetRevision(studentId, assignmentId);
+    videoWorksheetService.getStudent(studentId, assignmentId, preferred)
       .then(async (record) => {
         if (!current) return;
-        const layout = await resolveWorksheetInlineAnswers(record.assignment.instructions, record.assignment.questions);
+        const revision = record.assignment.revision ?? 1;
+        if (!record.submission && preferred !== undefined && preferred !== revision) throw new Error('Unexpected worksheet revision');
+        if (record.assignment.id !== assignmentId || (record.submission &&
+            (record.submission.assignment_id !== assignmentId || record.submission.student_id !== studentId ||
+             (record.submission.revision ?? 1) !== revision))) throw new Error('Unexpected worksheet receipt');
+        const layout = await resolveAssignmentLayout(record.assignment);
         if (!current) return;
         setInlineAnswers(layout);
         setItem(record);
         if (record.submission) clearVideoWorksheetDrafts(studentId, assignmentId);
-        const draft = record.submission ? null : readVideoWorksheetDraft(studentId, assignmentId, record.assignment.questions);
+        const draft = record.submission ? null : readVideoWorksheetDraft(studentId, assignmentId, record.assignment.questions, revision);
         setDraftInTab(draft !== null);
         setAnswers(record.assignment.questions.map((_, i) => record.submission?.answers[i] ?? draft?.[i] ?? ''));
       })
@@ -87,37 +104,47 @@ export function StudentVideoWorksheet({ studentId, assignmentId, onExit, onSubmi
     if (exitPrompt) continueAnswering.current?.focus();
   }, [exitPrompt]);
 
-  const confirmReceipt = (submission: VideoWorksheetSubmission, previousAnswers = false) => {
+  const confirmReceipt = (submission: VideoWorksheetSubmission, previousAnswers = false, record?: StudentVideoWorksheetItem) => {
     if (submission.assignment_id !== assignmentId || submission.student_id !== studentId) {
       throw new Error('Unexpected worksheet receipt');
     }
     clearVideoWorksheetDrafts(studentId, assignmentId);
     setDraftInTab(false);
     setRecoveredEarlier(previousAnswers);
-    setItem((previous) => previous ? { ...previous, submission } : previous);
+    setItem((previous) => previous ? { ...(record ?? previous), submission } : previous);
     onSubmitted(submission);
   };
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (!item || item.submission || inFlight.current || answeredCount !== item.assignment.questions.length) return;
+    const revision = item.assignment.revision ?? 1;
     inFlight.current = true;
     setSending(true);
     setSubmitFailed(false);
     setExitPrompt(false);
     try {
-      const submission = await videoWorksheetService.submitStudent(studentId, assignmentId, answers);
+      const submission = await videoWorksheetService.submitStudent(studentId, assignmentId, answers, revision);
+      if ((submission.revision ?? 1) !== revision) throw new Error('Unexpected receipt revision');
       if (mounted.current) confirmReceipt(submission);
     } catch {
       if (!mounted.current) return;
       try {
-        // The write may have committed before a connection loss; the fetch is a read-only recovery.
-        const record = await videoWorksheetService.getStudent(studentId, assignmentId);
+        // The write may have committed before a connection loss; the recovery fetch resolves the already pinned revision/receipt.
+        const record = await videoWorksheetService.getStudent(studentId, assignmentId, revision);
         if (!mounted.current) return;
         if (record.submission) {
-          const earlier = answers.length !== record.submission.answers.length ||
+          const receivedRevision = record.assignment.revision ?? 1;
+          if ((record.submission.revision ?? 1) !== receivedRevision ||
+              record.submission.assignment_id !== assignmentId || record.submission.student_id !== studentId) {
+            throw new Error('Unexpected worksheet receipt');
+          }
+          const layout = await resolveAssignmentLayout(record.assignment);
+          if (!mounted.current) return;
+          setInlineAnswers(layout);
+          const earlier = receivedRevision !== revision || answers.length !== record.submission.answers.length ||
             answers.some((answer, i) => answer.trim() !== record.submission?.answers[i]?.trim());
-          confirmReceipt(record.submission, earlier);
+          confirmReceipt(record.submission, earlier, record);
           return;
         }
       } catch {
@@ -147,7 +174,7 @@ export function StudentVideoWorksheet({ studentId, assignmentId, onExit, onSubmi
           const value = event.target.value;
           const next = answers.map((answer, idx) => idx === i ? value : answer);
           setAnswers(next);
-          setDraftInTab(storeVideoWorksheetDraft(studentId, assignmentId, item.assignment.questions, next));
+          setDraftInTab(storeVideoWorksheetDraft(studentId, assignmentId, item.assignment.questions, next, item.assignment.revision ?? 1));
         }} />
     );
   }
@@ -199,6 +226,12 @@ export function StudentVideoWorksheet({ studentId, assignmentId, onExit, onSubmi
               onJumpToAnswers={() => (item.submission ? receipt.current : answersHeading.current)?.focus()} />
           )}
           <div className="min-w-0 space-y-4" data-testid="video-worksheet-work">
+            {item.assignment.teacher_guidance?.trim() && (
+              <aside className="atelier-panel min-w-0 space-y-2 p-4 sm:p-6" aria-label="Hướng dẫn của giáo viên">
+                <h2 className="font-bold">Hướng dẫn của giáo viên</h2>
+                <VideoWorksheetMarkdown source={item.assignment.teacher_guidance} />
+              </aside>
+            )}
             {!inlineAnswers && (media ? (
               <details className="atelier-panel video-worksheet-instructions min-w-0 px-4 sm:px-6">
                 <summary className="video-worksheet-instructions__summary">Tài liệu và hướng dẫn</summary>

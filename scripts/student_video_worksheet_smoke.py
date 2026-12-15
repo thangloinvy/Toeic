@@ -77,6 +77,10 @@ def run(build: Path, screenshots: Path | None = None):
     delay_readback = False
     requests = []
     seen_rpc = []
+    revisions = []
+    latest = 2
+    rollout = False
+    reject_later_submit = False
 
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel='chrome', headless=True)
@@ -122,21 +126,54 @@ def run(build: Path, screenshots: Path | None = None):
                 summary['question_count'] = len(assignment['questions'])
                 metadata = {k: v for k, v in saved.items() if k not in ('answers', 'feedback')} if saved else None
                 return route.fulfill(headers=headers, json=[{'assignment': summary, 'submission': metadata}])
-            if rpc == 'video_worksheet_student_get':
+            if rpc == 'video_worksheet_student_submit_revision' and reject_later_submit:
+                assert request.post_data_json['p_revision'] == 2
+                return route.fulfill(status=404, headers=headers, json={'code': 'PGRST202', 'message': 'Missing RPC'})
+            if rollout and rpc in ('video_worksheet_student_open_revision', 'video_worksheet_student_submit_revision'):
+                return route.fulfill(status=404, headers=headers, json={'code': 'PGRST202', 'message': 'Missing RPC'})
+            if rollout and rpc == 'video_worksheet_student_get':
                 assert request.post_data_json == {'p_assignment_id': ASSIGNMENT, 'p_expected_student_id': STUDENT}
+                return route.fulfill(headers=headers, json={'assignment': assignment, 'submission': saved})
+            if rollout and rpc == 'video_worksheet_student_submit':
+                args = request.post_data_json
+                assert args == {'p_assignment_id': ASSIGNMENT, 'p_expected_student_id': STUDENT, 'p_answers': ['v1 answer 1', 'v1 answer 2', 'v1 answer 3']}
+                saved = {'id': '00890000-0000-0000-0000-000000000004', 'assignment_id': ASSIGNMENT,
+                         'student_id': STUDENT, 'answers': args['p_answers'], 'feedback': None,
+                         'submitted_at': '2026-03-02T10:00:00Z', 'reviewed_at': None}
+                return route.fulfill(headers=headers, json=saved)
+            if rpc == 'video_worksheet_student_open_revision':
+                args = request.post_data_json
+                assert args['p_assignment_id'] == ASSIGNMENT and args['p_expected_student_id'] == STUDENT
+                preferred = args.get('p_preferred_revision')
+                revisions.append(preferred)
+                revision = saved['revision'] if saved else preferred or latest
+                projection = {**assignment, 'revision': revision}
+                if revision > 1:
+                    projection['numbered_revision'] = True
+                    projection['instructions'] = '\n\n'.join([
+                        '# Read the latest teacher note.', 'Describe the image [[answer:2]]',
+                        'Add a comment [[answer:1]]', 'Give an example [[answer:3]]',
+                    ])
                 if delay_readback:
                     delay_readback = False
                     return route.abort('internetdisconnected')
-                return route.fulfill(headers=headers, json={'assignment': assignment, 'submission': saved})
-            if rpc == 'video_worksheet_student_submit':
+                return route.fulfill(headers=headers, json={'assignment': projection, 'submission': saved})
+            if rpc == 'video_worksheet_student_submit_revision':
                 args = request.post_data_json
-                assert set(args) == {'p_assignment_id', 'p_answers', 'p_expected_student_id'}
+                assert set(args) == {'p_assignment_id', 'p_answers', 'p_expected_student_id', 'p_revision'}
                 assert args['p_assignment_id'] == ASSIGNMENT and args['p_expected_student_id'] == STUDENT
+                assert args['p_revision'] in (1, 2)
+                if args['p_revision'] == 2:
+                    assert args['p_answers'] == ['Logical first', 'Current-version draft', 'Logical third']
+                    saved = {'id': '00890000-0000-0000-0000-000000000004', 'assignment_id': ASSIGNMENT,
+                             'student_id': STUDENT, 'answers': args['p_answers'], 'feedback': None,
+                             'submitted_at': '2026-03-02T10:00:00Z', 'reviewed_at': None, 'revision': 2}
+                    return route.fulfill(headers=headers, json=saved)
                 attempts.append(args['p_answers'])
                 if not saved:
                     saved = {'id': '00890000-0000-0000-0000-000000000004', 'assignment_id': ASSIGNMENT,
                              'student_id': STUDENT, 'answers': args['p_answers'], 'feedback': None,
-                             'submitted_at': '2026-03-01T10:00:00Z', 'reviewed_at': None}
+                             'submitted_at': '2026-03-01T10:00:00Z', 'reviewed_at': None, 'revision': args['p_revision']}
                     delay_readback = True
                     return route.abort('internetdisconnected')
                 return route.fulfill(status=409, headers=headers,
@@ -153,7 +190,9 @@ def run(build: Path, screenshots: Path | None = None):
         hero = page.get_by_test_id('daily-guided-session-hero')
         expect(hero).to_contain_text(assignment['title'])
         expect(page.get_by_test_id('recommended-task')).to_have_text('Mở phiếu video')
-        assert 'video_worksheet_student_get' not in seen_rpc
+        assert 'video_worksheet_student_open_revision' not in seen_rpc
+        page.evaluate('([key, questions]) => sessionStorage.setItem(key, JSON.stringify({time:Date.now(), questions, answers:["Old draft", "", ""]}))',
+                      [f'toeic:student-video-draft:{STUDENT}:{ASSIGNMENT}', assignment['questions']])
         page.get_by_test_id('recommended-task').click()
         worksheet = page.get_by_test_id('student-video-worksheet')
         expect(worksheet.get_by_role('heading', name=assignment['title'])).to_be_focused()
@@ -172,6 +211,9 @@ def run(build: Path, screenshots: Path | None = None):
         assert not page.evaluate('window.rawHtmlRan')
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
 
+        assert revisions == [1], revisions
+        expect(worksheet.get_by_role('textbox').first).to_have_value('Old draft')
+        expect(worksheet.get_by_text('Read the latest teacher note.')).to_have_count(0)
         for index, answer in enumerate(['First answer', 'Second answer', 'Third answer']):
             worksheet.get_by_role('textbox').nth(index).fill(answer)
         expect(worksheet.get_by_text('Đã giữ bản nháp trong tab này', exact=False)).to_be_visible()
@@ -191,6 +233,37 @@ def run(build: Path, screenshots: Path | None = None):
         assert [attempt[0] for attempt in attempts] == ['First answer', 'Edited after disconnect'], attempts
         assert page.evaluate("!Object.keys(sessionStorage).some(k => k.startsWith('toeic:student-video-draft:'))")
         print('PASS 320px: worksheet, 5 images, empty table cell, blank video, scoped lazy RPC, draft, recovery and receipt')
+
+        # Fresh learner (no existing receipt/draft in fixture) starts on latest.
+        saved = None
+        worksheet.get_by_role('button', name='Quay lại bài tập').click()
+        page.reload()
+        page.get_by_test_id('recommended-task').click()
+        expect(worksheet.get_by_text('Read the latest teacher note.')).to_be_visible()
+        assert worksheet.get_by_role('textbox').evaluate_all('(fields) => fields.map(field => field.id)') == [
+            'worksheet-answer-1', 'worksheet-answer-0', 'worksheet-answer-2',
+        ]
+        assert revisions[-1] is None
+        worksheet.get_by_role('textbox').first.fill('Current-version draft')
+        latest = 3
+        worksheet.get_by_role('button', name='Quay lại bài tập').click()
+        page.get_by_test_id('recommended-task').click()
+        expect(worksheet.get_by_role('textbox').first).to_have_value('Current-version draft')
+        assert revisions[-1] == 2
+        worksheet.get_by_role('textbox').nth(1).fill('Logical first')
+        worksheet.get_by_role('textbox').nth(2).fill('Logical third')
+        reject_later_submit = True
+        count_before = seen_rpc.count('video_worksheet_student_submit')
+        worksheet.get_by_role('button', name='Nộp bài cho giáo viên').click()
+        expect(worksheet.get_by_role('alert')).to_contain_text('Chưa xác nhận được bài đã nộp')
+        assert seen_rpc.count('video_worksheet_student_submit') == count_before and saved is None
+        reject_later_submit = False
+        worksheet.get_by_role('button', name='Thử nộp lại').click()
+        expect(worksheet.get_by_role('heading', name='Đã nộp cho giáo viên')).to_be_focused()
+        assert saved['revision'] == 2
+        expect(worksheet.get_by_role('textbox').first).to_have_value('Current-version draft')
+        latest = 1
+        print('PASS latest revision, pinned current-version draft and numbered submit order')
 
         # The fixture supplies a linked assignment; all provider traffic stays in Chrome's route mock.
         saved = None
@@ -440,6 +513,17 @@ def run(build: Path, screenshots: Path | None = None):
         expect(form.locator('#worksheet-answer-1')).to_have_attribute('readonly', '')
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
         print('PASS inline original prompts/table, no duplicate list, preserved ordered payload and acknowledged receipt')
+        rollout = True
+        saved = None
+        assignment['title'] = 'Synthetic rollout with v1 RPC only'
+        open_prepared_room()
+        expect(worksheet.get_by_role('heading', name=assignment['title'])).to_be_visible()
+        for i in range(3):
+            worksheet.locator(f'#worksheet-answer-{i}').fill(f'v1 answer {i+1}')
+        worksheet.get_by_role('button', name='Nộp bài cho giáo viên').click()
+        expect(worksheet.get_by_role('heading', name='Đã nộp cho giáo viên')).to_be_focused()
+        assert seen_rpc[-2:] == ['video_worksheet_student_submit_revision', 'video_worksheet_student_submit']
+        print('PASS app-first rollout: definitive absent RPC uses legacy v1; explicit v2 is never downgraded')
         browser.close()
 
 

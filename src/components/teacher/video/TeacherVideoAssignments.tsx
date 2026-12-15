@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ClipboardList, Pencil, Plus, Video } from 'lucide-react';
 import type { ClassRecord } from '../../../types';
-import type { VideoWorksheet, VideoWorksheetInput, VideoWorksheetSummary } from '../../../types/videoWorksheet';
+import type { VideoWorksheet, VideoWorksheetInput, VideoWorksheetSummary, VideoWorksheetRevisionDetail } from '../../../types/videoWorksheet';
 import { videoWorksheetService } from '../../../services/modules/videoWorksheetService';
 import { TeacherVideoAssignmentEditor } from './TeacherVideoAssignmentEditor';
 import { videoTeacherButton, videoTeacherPrimary } from './TeacherVideoDialog';
 import { TeacherVideoSubmissions } from './TeacherVideoSubmissions';
 
-type Panel = { type: 'editor'; row: VideoWorksheet | null } | { type: 'submissions'; row: VideoWorksheet };
+import { TeacherVideoRevisionEditor } from './TeacherVideoRevisionEditor';
+
+type Panel = { type: 'revision'; row: VideoWorksheet; detail: VideoWorksheetRevisionDetail } | { type: 'editor'; row: VideoWorksheet | null } | { type: 'submissions'; row: VideoWorksheet };
 
 function summarize(row: VideoWorksheet): VideoWorksheetSummary {
   const { id, class_id, title, video_url, status, created_at, updated_at, questions } = row;
@@ -59,6 +61,12 @@ export function TeacherVideoAssignments({ classes, selectedClassId, onNotify }: 
     opener.current = button;
     setOpening(row.id);
     try {
+      if (type === 'revision') {
+        const detail = await videoWorksheetService.getTeacherRevision(row.id);
+        if (detail.assignment.id !== row.id) throw new Error('Máy chủ trả về bài video không khớp.');
+        if (mounted.current) setPanel({ type, detail, row: detail.assignment });
+        return;
+      }
       const detail = await videoWorksheetService.getTeacher(row.id);
       if (!mounted.current) return;
       setPanel({ type, row: detail });
@@ -143,12 +151,14 @@ export function TeacherVideoAssignments({ classes, selectedClassId, onNotify }: 
                     onClick={event => void openDetails('editor', item, event.currentTarget)}>
                     <Pencil className="size-4" aria-hidden="true" /> Chỉnh sửa
                   </button>
-                  {item.status === 'published' && (
+                  {item.status === 'published' && <>
+                    <button type="button" className={videoTeacherButton} disabled={opening !== null || !activeClasses.some(c => c.id === item.class_id)}
+                      onClick={event => void openDetails('revision', item, event.currentTarget)}>Sửa Markdown</button>
                     <button type="button" className={videoTeacherButton} disabled={opening !== null}
                       onClick={event => void openDetails('submissions', item, event.currentTarget)}>
                       <ClipboardList className="size-4" aria-hidden="true" /> Bài nộp
                     </button>
-                  )}
+                  </>}
                 </div>
               </li>
             ))}
@@ -159,6 +169,11 @@ export function TeacherVideoAssignments({ classes, selectedClassId, onNotify }: 
         <TeacherVideoAssignmentEditor assignment={panel.row} classes={activeClasses}
           onDismiss={dismissPanel} onSave={save} />
       )}
+      {panel?.type === 'revision' && <TeacherVideoRevisionEditor detail={panel.detail} onDismiss={dismissPanel} onSaved={saved => {
+        setRows(items => items.map(item => item.id === saved.assignment.id ? summarize(saved.assignment) : item));
+        dismissPanel();
+        onNotify('Đã lưu phiên bản Markdown mới cho cùng bài đã giao.', 'success');
+      }} />}
       {panel?.type === 'submissions' && (
         <TeacherVideoSubmissions assignment={panel.row} onDismiss={dismissPanel} />
       )}

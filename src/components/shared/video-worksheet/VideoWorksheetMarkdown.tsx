@@ -1,7 +1,7 @@
 import { Fragment, memo, useMemo, useState, type ReactNode } from 'react';
 import { parseVideoWorksheetMarkdown, safeWorksheetLink } from '../../../utils/videoWorksheetMarkdown';
 import {
-  splitWorksheetBlanks, stripWorksheetAnswerMarker, worksheetAnchor,
+  isWorksheetImageAnswerMarker, splitWorksheetBlanks, stripWorksheetAnswerMarker, worksheetAnchor,
   type InlineAnswerLayout, type InlineAnswerSlot,
 } from '../../../utils/videoWorksheetInlineAnswers';
 
@@ -89,6 +89,7 @@ export function VideoWorksheetMarkdown({ source, answers, renderAnswer }: VideoW
             return at(anchor) ? <div key={i}>{heading}{after(anchor)}</div> : heading;
           }
           case 'paragraph': {
+            if (answers?.removeMarkers && isWorksheetImageAnswerMarker(block.text)) return null;
             const lines = block.text.split('\n');
             if (!lines.some((_line, j) => at(worksheetAnchor.line(i, j)))) {
               return <p key={i} className="whitespace-pre-wrap"><InlineText text={block.text} /></p>;

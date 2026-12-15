@@ -6,7 +6,7 @@ Extensive Reading. It produces no score, timer, answer key or Error Bank rows.
 - Teacher: open **Giao bài & Kho đề → Bài tập Video**, pick exactly one
   active class, write or paste the Markdown worksheet, then add the open
   prompts. **Lưu nháp** is private; **Giao cho lớp** is a separate action.
-  The worksheet, class and prompts lock after publication. The title and
+  The class and response slots lock after publication; versioned Markdown editing is separate. The title and
   an optional HTTPS video link can still be added or changed.
 - Student: open the card on **Hôm nay**, read the original worksheet and
   answer the prompts. The video is never loaded automatically. A missing link
@@ -56,3 +56,36 @@ The saved answer indexes follow the existing worksheet order; already
 published worksheets and submissions aren't rewritten. Older worksheets
 without a complete, unambiguous mapping keep their existing response list
 instead of guessing which original question an answer belongs to.
+
+## Editing a worksheet after assignment
+
+From **Bài tập Video**, choose **Sửa Markdown** on the published worksheet.
+This saves a new revision on the same assignment; the class, video link,
+response indexes and existing submissions are unchanged. For verified
+inline worksheets the textarea exposes numbered answer markers. Edit wording
+and supported formatting in place, but preserve the line structure, the
+marker sequence and positions, table structure, and images. If the older
+source cannot be mapped with certainty, the editor allows only the separate
+Markdown guidance, not an unsafe conversion. Guidance is optional and visible
+on its own before the worksheet. The original worksheet always remains v1.
+
+The learner's first version-aware open pins the version; old local drafts
+without a version and old clients use v1. A server receipt always selects the
+version used for that submission. Teachers can open that exact worksheet with
+answers in their places from **Bài nộp**. Legacy clients cannot review or
+submit against a newer pinned worksheet; they must reload the application.
+
+Migration 043 adds two private revision/pin tables and one nullable response
+version FK. It leaves existing worksheet bytes, response bytes and feedback
+untouched. NULL denotes immutable v1. Revision writes compare the teacher's
+expected version in the same transaction and accept identical retries of an
+already committed request. Database-first deployment is preferred; if the
+web bundle arrives first, only a definitive PostgREST missing-RPC response
+can fall back to legacy v1 endpoints. The teacher editor is unavailable until
+the migration is visible, network/authorization errors do not trigger a
+fallback, and a known later learner revision is never sent to legacy endpoints.
+
+`supabase/tests/video_worksheet_revisions.sql` exercises scoped revision
+reads/writes, invalid slots, optimistic conflict/replay, old and new learner
+pins and exact teacher review. Both Chromium worksheet smokes cover version
+flows with synthetic data, including the app-first rollout condition.

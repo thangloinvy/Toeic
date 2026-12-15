@@ -5,11 +5,17 @@ import {
   normalizeVideoWorksheetUrl, validateVideoWorksheetInstructions, VIDEO_WORKSHEET_LIMITS,
   type StudentVideoWorksheetItem, type StudentVideoWorksheetSummary,
   type TeacherVideoWorksheetSubmission, type VideoWorksheet, type VideoWorksheetInput,
-  type VideoWorksheetSubmission, type VideoWorksheetSummary,
+  type VideoWorksheetSubmission, type VideoWorksheetSummary, type VideoWorksheetRevisionDetail,
 } from '../../types/videoWorksheet';
 
+import { buildWorksheetAuthorLayout } from '../../utils/videoWorksheetInlineAnswers';
+
 const DEMO_KEY = 'toeic_cbt_video_worksheet_demo_v1';
-type DemoState = { worksheets: VideoWorksheet[]; submissions: VideoWorksheetSubmission[] };
+type DemoRevision = { instructions: string; guidance: string; requestId: string };
+type DemoState = {
+  worksheets: VideoWorksheet[]; submissions: VideoWorksheetSubmission[];
+  revisions?: Record<string, DemoRevision[]>; pins?: Record<string, number>;
+};
 const MISSING_WORKSHEET = 'Bài video này không khả dụng.';
 const ALREADY_SUBMITTED = 'Bạn đã nộp bài này; mở lại bài để xem câu trả lời đã lưu.';
 const AMBIGUOUS_SAVE = 'Bài mới có thể đã được lưu. Mở lại danh sách để kiểm tra trước khi tạo thêm.';
@@ -22,13 +28,14 @@ function readDemo(): DemoState {
 function writeDemo(state: DemoState): void {
   window.localStorage.setItem(DEMO_KEY, JSON.stringify(state));
 }
+class VideoWorksheetRpcNotReady extends Error {}
 async function rpc<Fn extends PublicRpcName>(name: Fn, args: PublicRpcArgs<Fn>) {
   const db = getSupabaseClient();
   if (!db) throw new Error('Không có kết nối máy chủ.');
   const result = await db.rpc(name, args);
   if (result.error) {
     if (result.error.code === 'PGRST202') {
-      throw new Error('Tính năng bài video chưa sẵn sàng trên máy chủ.');
+      throw new VideoWorksheetRpcNotReady('Tính năng bài video chưa sẵn sàng trên máy chủ.');
     }
     if (result.error.message.includes('UNAUTHORIZED_STUDENT_ACCESS')) {
       throw new Error('Phiên học sinh đã hết hạn. Vui lòng đăng nhập lại.');
@@ -91,6 +98,23 @@ function demoStudentItem(state: DemoState, studentId: string, assignmentId: stri
     item => item.assignment_id === assignmentId && item.student_id === studentId
   ) ?? null };
 }
+function demoRevision(state: DemoState, assignment: VideoWorksheet, revision?: number): VideoWorksheetRevisionDetail {
+  const rows = state.revisions?.[assignment.id] ?? [];
+  const version = revision ?? rows.length + 1;
+  const row = rows[version - 2];
+  if (version > 1 && !row) throw new Error(MISSING_WORKSHEET);
+  const initial = buildWorksheetAuthorLayout(assignment.instructions);
+  let n = 0;
+  const marked = initial.kind === 'inline' && initial.questions.every((q, index) => q === assignment.questions[index]) &&
+    initial.questions.length === assignment.questions.length
+    ? assignment.instructions.replaceAll('[[answer]]', () => '[[answer:' + (++n) + ']]') : null;
+  return {
+    assignment: { ...assignment, instructions: row?.instructions ?? assignment.instructions,
+      revision: version, numbered_revision: Boolean(row && marked), teacher_guidance: row?.guidance ?? '' },
+    revision: version, teacher_guidance: row?.guidance ?? '', editable_source: marked ? row?.instructions ?? marked : null,
+  };
+}
+
 const sortNew = <T extends { id: string }>(rows: T[], date: (record: T) => string): T[] =>
   [...rows].sort((a, b) => date(b).localeCompare(date(a)) || a.id.localeCompare(b.id));
 const matchQuestions = (a: string[], b: string[]) => a.length === b.length && a.every((item, i) => item === b[i]);
@@ -108,6 +132,69 @@ export const videoWorksheetService = {
       return requireRecord<VideoWorksheet>(await rpc('video_worksheet_teacher_get', { p_assignment_id: assignmentId }));
     }
     return requireRecord<VideoWorksheet>(readDemo().worksheets.find(row => row.id === assignmentId));
+  },
+
+  async getTeacherRevision(assignmentId: string): Promise<VideoWorksheetRevisionDetail> {
+    if (isLiveSupabaseMode()) {
+      return requireRecord(await rpc('video_worksheet_teacher_get_revision', { p_assignment_id: assignmentId }));
+    }
+    const state = readDemo();
+    const assignment = requireRecord<VideoWorksheet>(state.worksheets.find(row => row.id === assignmentId && row.status === 'published'));
+    return demoRevision(state, assignment);
+  },
+
+  async getTeacherSubmissionRevision(assignmentId: string, submissionId: string): Promise<VideoWorksheetRevisionDetail> {
+    if (isLiveSupabaseMode()) {
+      return requireRecord(await rpc('video_worksheet_teacher_submission_revision', {
+        p_assignment_id: assignmentId, p_submission_id: submissionId,
+      }));
+    }
+    const state = readDemo();
+    const assignment = requireRecord<VideoWorksheet>(state.worksheets.find(row => row.id === assignmentId));
+    const submission = requireRecord<VideoWorksheetSubmission>(state.submissions.find(row => row.assignment_id === assignmentId && row.id === submissionId));
+    return demoRevision(state, assignment, submission.revision ?? 1);
+  },
+
+  async saveTeacherRevision(assignmentId: string, expected: number, requestId: string, instructions: string, guidance: string): Promise<VideoWorksheetRevisionDetail> {
+    if (guidance.length > 4_000 || guidance.includes('[[answer') || guidance.includes('![') ||
+        (guidance.trim() && validateVideoWorksheetInstructions(guidance))) {
+      throw new Error('Ghi chú tối đa 4.000 ký tự; không dùng HTML, ảnh hoặc dấu ô trả lời.');
+    }
+    const issue = validateVideoWorksheetInstructions(instructions);
+    if (issue) throw new Error(issue);
+    if (isLiveSupabaseMode()) {
+      return requireRecord(await rpc('video_worksheet_teacher_save_revision', {
+        p_assignment_id: assignmentId, p_expected_revision: expected, p_request_id: requestId,
+        p_instructions: instructions, p_teacher_guidance: guidance,
+      }), 'Máy chủ không xác nhận phiên bản.');
+    }
+    const state = readDemo();
+    const assignment = requireRecord<VideoWorksheet>(state.worksheets.find(row => row.id === assignmentId && row.status === 'published'));
+    if (!loadDemoSnapshot().classes?.some(c => c.id === assignment.class_id && !c.is_archived)) throw new Error(MISSING_WORKSHEET);
+    state.revisions ??= {};
+    const rows = state.revisions[assignmentId] ??= [];
+    const existing = rows.findIndex(row => row.requestId === requestId);
+    if (existing !== -1) {
+      const row = rows[existing];
+      if (existing + 1 !== expected || row.instructions !== instructions || row.guidance !== guidance) throw new Error('Mã lưu đã dùng với nội dung khác.');
+      return demoRevision(state, assignment, existing + 2);
+    }
+    if (expected !== rows.length + 1) throw new Error('Bài đã có phiên bản mới. Sao chép chỉnh sửa của bạn trước khi mở lại.');
+    const baseline = demoRevision(state, assignment, 1).editable_source;
+    const layout = baseline === null ? null : buildWorksheetAuthorLayout(instructions);
+    const markerFingerprint = (text: string) => text.split(/\r?\n/).map(line => [
+      line.trim() ? 1 : 0,
+      line.trimStart().match(/^(?:#{1,6}|\d{1,6}[.)]|[-+*])(?=\s)/)?.[0] ?? '',
+      ...line.matchAll(/\[\[answer:[^\]]+\]\]|[|]|_{3,}|!\[.*\]\(.*\)/g),
+    ].map(value => Array.isArray(value) ? value[0] : value));
+    if (baseline === null ? instructions !== assignment.instructions :
+      layout?.kind !== 'inline' || layout.layout.count !== assignment.questions.length ||
+      JSON.stringify(markerFingerprint(baseline)) !== JSON.stringify(markerFingerprint(instructions))) {
+      throw new Error('Giữ nguyên vị trí và số ô trả lời, bảng và ảnh của bản gốc.');
+    }
+    rows.push({ instructions, guidance, requestId });
+    writeDemo(state);
+    return demoRevision(state, assignment);
   },
 
   async saveTeacher(input: VideoWorksheetInput): Promise<VideoWorksheet> {
@@ -198,35 +285,67 @@ export const videoWorksheetService = {
       }));
   },
 
-  async getStudent(studentId: string, assignmentId: string): Promise<StudentVideoWorksheetItem> {
+  async getStudent(studentId: string, assignmentId: string, revision?: number): Promise<StudentVideoWorksheetItem> {
     if (isLiveSupabaseMode()) {
-      return requireRecord<StudentVideoWorksheetItem>(await rpc('video_worksheet_student_get', {
-        p_assignment_id: assignmentId, p_expected_student_id: studentId,
-      }));
+      try {
+        return requireRecord<StudentVideoWorksheetItem>(await rpc('video_worksheet_student_open_revision', {
+          p_assignment_id: assignmentId, p_expected_student_id: studentId, p_preferred_revision: revision,
+        }));
+      } catch (error) {
+        // App-first rollout: only PostgREST's definitive missing-RPC result may
+        // use the original v1 route. Never reinterpret a later revision.
+        if (!(error instanceof VideoWorksheetRpcNotReady) || (revision !== undefined && revision !== 1)) throw error;
+        const record = requireRecord<StudentVideoWorksheetItem>(await rpc('video_worksheet_student_get', {
+          p_assignment_id: assignmentId, p_expected_student_id: studentId,
+        }));
+        if ((record.assignment.revision ?? 1) !== 1 || (record.submission?.revision ?? 1) !== 1) throw error;
+        return record;
+      }
     }
-    return demoStudentItem(readDemo(), studentId, assignmentId);
+    const state = readDemo();
+    const item = demoStudentItem(state, studentId, assignmentId);
+    state.pins ??= {};
+    const key = assignmentId + ':' + studentId;
+    let pinned = item.submission ? item.submission.revision ?? 1 : state.pins[key];
+    if (pinned === undefined) {
+      if (revision !== undefined && revision !== 1) throw new Error(MISSING_WORKSHEET);
+      pinned = revision === 1 ? 1 : (state.revisions?.[assignmentId]?.length ?? 0) + 1;
+      state.pins[key] = pinned;
+      writeDemo(state);
+    }
+    return { ...item, assignment: demoRevision(state, item.assignment, pinned).assignment };
   },
 
-  async submitStudent(studentId: string, assignmentId: string, drafts: string[]): Promise<VideoWorksheetSubmission> {
+  async submitStudent(studentId: string, assignmentId: string, drafts: string[], revision: number): Promise<VideoWorksheetSubmission> {
     const answers = drafts.map(value => value.trim());
     if (!answers.length || answers.length > VIDEO_WORKSHEET_LIMITS.questions ||
         answers.some(answer => !answer || answer.length > VIDEO_WORKSHEET_LIMITS.answer)) {
       throw new Error('Trả lời đủ các câu, mỗi câu tối đa 5.000 ký tự.');
     }
     if (isLiveSupabaseMode()) {
-      return requireRecord<VideoWorksheetSubmission>(await rpc('video_worksheet_student_submit', {
-        p_assignment_id: assignmentId, p_expected_student_id: studentId, p_answers: answers,
-      }), 'Máy chủ không xác nhận bài nộp.');
+      const args = { p_assignment_id: assignmentId, p_expected_student_id: studentId, p_answers: answers };
+      try {
+        return requireRecord<VideoWorksheetSubmission>(await rpc('video_worksheet_student_submit_revision', {
+          ...args, p_revision: revision,
+        }), 'Máy chủ không xác nhận bài nộp.');
+      } catch (error) {
+        if (!(error instanceof VideoWorksheetRpcNotReady) || revision !== 1) throw error;
+        const receipt = requireRecord<VideoWorksheetSubmission>(await rpc('video_worksheet_student_submit', args),
+          'Máy chủ không xác nhận bài nộp.');
+        if ((receipt.revision ?? 1) !== 1) throw error;
+        return receipt;
+      }
     }
     const state = readDemo();
     const { assignment, submission } = demoStudentItem(state, studentId, assignmentId);
     if (answers.length !== assignment.questions.length) throw new Error('Trả lời đủ các câu hỏi.');
     if (submission) {
-      if (matchQuestions(submission.answers, answers)) return submission;
+      if ((submission.revision ?? 1) === revision && matchQuestions(submission.answers, answers)) return submission;
       throw new Error(ALREADY_SUBMITTED);
     }
+    if (state.pins?.[assignmentId + ':' + studentId] !== revision) throw new Error('Phiên bản không khớp. Mở lại bài.');
     const row: VideoWorksheetSubmission = {
-      id: crypto.randomUUID(), assignment_id: assignmentId, student_id: studentId, answers,
+      revision, id: crypto.randomUUID(), assignment_id: assignmentId, student_id: studentId, answers,
       submitted_at: new Date().toISOString(), feedback: null, reviewed_at: null,
     };
     state.submissions.push(row);

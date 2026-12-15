@@ -10,6 +10,9 @@ export type VideoWorksheetStatus = 'draft' | 'published';
 
 export interface VideoWorksheet {
   id: string;
+  revision?: number;
+  numbered_revision?: boolean;
+  teacher_guidance?: string;
   class_id: string;
   title: string;
   instructions: string;
@@ -30,7 +33,15 @@ export type VideoWorksheetInput = Omit<VideoWorksheet, 'id' | 'created_at' | 'up
   create_key?: string;
 };
 
+export interface VideoWorksheetRevisionDetail {
+  assignment: VideoWorksheet;
+  revision: number;
+  editable_source: string | null;
+  teacher_guidance: string;
+}
+
 export interface VideoWorksheetSubmission {
+  revision?: number | null;
   id: string;
   assignment_id: string;
   student_id: string;

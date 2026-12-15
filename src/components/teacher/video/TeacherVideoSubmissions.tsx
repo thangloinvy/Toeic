@@ -1,7 +1,51 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
-import { VIDEO_WORKSHEET_LIMITS, type TeacherVideoWorksheetSubmission, type VideoWorksheet } from '../../../types/videoWorksheet';
+import { VIDEO_WORKSHEET_LIMITS, type TeacherVideoWorksheetSubmission, type VideoWorksheet, type VideoWorksheetRevisionDetail } from '../../../types/videoWorksheet';
 import { videoWorksheetService } from '../../../services/modules/videoWorksheetService';
 import { TeacherVideoDialog, videoTeacherButton, videoTeacherInput, videoTeacherPrimary } from './TeacherVideoDialog';
+
+import { buildWorksheetAuthorLayout, resolveWorksheetInlineAnswers, type InlineAnswerLayout } from '../../../utils/videoWorksheetInlineAnswers';
+import { VideoWorksheetMarkdown } from '../../shared/video-worksheet/VideoWorksheetMarkdown';
+
+function SubmittedVersion({ submission }: { submission: TeacherVideoWorksheetSubmission }) {
+  const [detail, setDetail] = useState<{ record: VideoWorksheetRevisionDetail; layout: InlineAnswerLayout | null } | null>(null);
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  async function toggle() {
+    if (open || detail) { setOpen(value => !value); return; }
+    setOpen(true);
+    setBusy(true);
+    setError('');
+    try {
+      const record = await videoWorksheetService.getTeacherSubmissionRevision(submission.assignment_id, submission.id);
+      const a = record.assignment;
+      if (a.id !== submission.assignment_id || record.revision !== (submission.revision ?? 1)) {
+        throw new Error('Không xác nhận được đúng phiên bản học viên đã làm.');
+      }
+      const numbered = a.numbered_revision ? buildWorksheetAuthorLayout(a.instructions) : null;
+      if (numbered && (numbered.kind !== 'inline' || numbered.layout.count !== a.questions.length)) {
+        throw new Error('Không hiển thị được vị trí trả lời của phiên bản này.');
+      }
+      const layout = numbered?.kind === 'inline' ? numbered.layout : await resolveWorksheetInlineAnswers(a.instructions, a.questions);
+      setDetail({ record, layout });
+    }
+    catch (reason) { setError(reason instanceof Error ? reason.message : 'Không tải được phiên bản.'); }
+    finally { setBusy(false); }
+  }
+  return <div className="space-y-2">
+    <button type="button" className={videoTeacherButton} disabled={busy} aria-expanded={open} onClick={() => void toggle()}>
+      {open ? 'Ẩn nội dung phiếu' : 'Xem phiếu học viên đã làm'} · Phiên bản {submission.revision ?? 1}
+    </button>
+    {open && (busy ? <p role="status">Đang tải phiên bản…</p> : error ? <p role="alert">{error}</p>
+      : detail && <section aria-label="Phiếu học viên đã làm" className="min-w-0 space-y-3 rounded-xl border border-[var(--atelier-rule)] p-3">
+        {detail.record.teacher_guidance && <VideoWorksheetMarkdown source={detail.record.teacher_guidance} />}
+        <VideoWorksheetMarkdown source={detail.record.assignment.instructions} answers={detail.layout}
+          renderAnswer={slot => <span className="inline-block max-w-full whitespace-pre-wrap rounded border border-[var(--atelier-rule)] px-2 text-sm [overflow-wrap:anywhere]">
+            <strong>Ô trả lời {slot.index + 1}: </strong>{submission.answers[slot.index] || 'Không có câu trả lời'}
+          </span>} />
+      </section>)}
+  </div>;
+}
 
 function VideoFeedbackForm({ submission, questions, busy, savingThis, onSave, onDirty }: {
   submission: TeacherVideoWorksheetSubmission;
@@ -42,6 +86,10 @@ function VideoFeedbackForm({ submission, questions, busy, savingThis, onSave, on
         <p className="text-xs text-[var(--atelier-muted)]">
           Nộp lúc {new Date(submission.submitted_at).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}
         </p>
+        <SubmittedVersion submission={submission} />
+        {(submission.revision ?? 1) > 1 && <p className="text-xs text-[var(--atelier-muted)]">
+          Danh sách bên dưới giữ nhãn câu gốc. Mở phiếu để xem đúng lời văn học viên đã nhận.
+        </p>}
         <ol className="space-y-2">
           {questions.map((question, index) => (
             <li key={index} className="break-words rounded-lg bg-[var(--atelier-paper)] p-3 text-sm">

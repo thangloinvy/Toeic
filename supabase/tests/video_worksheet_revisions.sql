@@ -1,0 +1,186 @@
+-- Disposable local/CI regression for the same-assignment, immutable-source rollout.
+begin;
+insert into auth.users(id) values ('43000000-0000-0000-0000-000000000001'),('43000000-0000-0000-0000-000000000002');
+insert into public.classes(id,teacher_id,name,primary_track,supported_tracks,is_archived) values
+ ('43000000-0000-0000-0000-000000000021','43000000-0000-0000-0000-000000000001','Source revisions','ielts',array['ielts'],false),
+ ('43000000-0000-0000-0000-000000000022','43000000-0000-0000-0000-000000000001','Other class','ielts',array['ielts'],false);
+insert into public.students(id,teacher_id,name,pin_code)
+ select ('43000000-0000-0000-0000-00000000001'||i)::uuid,
+   '43000000-0000-0000-0000-000000000001','Learner '||i,'43001'||i from generate_series(1,5) i;
+insert into public.class_members(class_id,student_id)
+ select case when right(id::text,1)='5' then '43000000-0000-0000-0000-000000000022'::uuid
+   else '43000000-0000-0000-0000-000000000021'::uuid end,id
+ from public.students where name like 'Learner %' and id::text like '43000000-%';
+do $setup$
+declare i integer;
+begin
+  for i in 1..5 loop perform set_config('vwrev.token'||i,
+    public.issue_or_refresh_student_session(('43000000-0000-0000-0000-00000000001'||i)::uuid)->>'session_token',true);
+  end loop;
+  perform set_config('vwrev.id','43000000-0000-0000-0000-000000000031',true);
+end;
+$setup$;
+
+set local role authenticated;
+select set_config('request.jwt.claim.sub','43000000-0000-0000-0000-000000000001',true);
+do $test$
+begin
+  perform public.video_worksheet_teacher_save('43000000-0000-0000-0000-000000000021','Ambiguous fixture',
+    E'# Unrelated literal\n\nVisible item [[answer]]','',array['Different stored label'],'published',null,'43000000-0000-0000-0000-000000000032');
+  if public.video_worksheet_teacher_get_revision('43000000-0000-0000-0000-000000000032')->'editable_source' is distinct from 'null'::jsonb
+  then raise exception 'ambiguous prior labels became editable'; end if;
+  perform public.video_worksheet_teacher_save('43000000-0000-0000-0000-000000000021','Table fixture',
+    E'# Table example\n\n| Group | Action |\n| --- | --- |\n| Example | [[answer]] |','',
+    array['Action · Example'],'published',null,'43000000-0000-0000-0000-000000000033');
+  if public.video_worksheet_teacher_get_revision('43000000-0000-0000-0000-000000000033')->>'editable_source' not like '%[[answer:1]]%'
+     or public.video_worksheet_teacher_get_revision('43000000-0000-0000-0000-000000000033')->>'editable_source' is null
+  then raise exception 'authored table could not be enumerated'; end if;
+  perform public.video_worksheet_teacher_save('43000000-0000-0000-0000-000000000021','Revision fixture',
+    E'# Original heading\n\nRead the original note.\n\n1. First item [[answer]]\n2. Second item [[answer]]','',
+    array['First item','Second item'],'published',null,current_setting('vwrev.id')::uuid);
+end;
+$test$;
+reset role;
+
+set local role anon;
+do $test$
+declare id uuid:=current_setting('vwrev.id')::uuid;
+  old_id uuid:='43000000-0000-0000-0000-000000000011';
+  preexisting uuid:='43000000-0000-0000-0000-000000000012';
+begin
+  if has_schema_privilege('video_worksheet_internal','USAGE') or
+     has_function_privilege('public.video_worksheet_teacher_get_revision(uuid)','execute') then raise exception 'public revision access'; end if;
+  perform set_config('request.headers',jsonb_build_object('x-student-token',current_setting('vwrev.token1'))::text,true);
+  if public.video_worksheet_student_open_revision(id,old_id)->'assignment'->>'revision' is distinct from '1'
+  then raise exception 'initial version not 1'; end if;
+  perform set_config('request.headers',jsonb_build_object('x-student-token',current_setting('vwrev.token2'))::text,true);
+  perform set_config('vwrev.receipt1',public.video_worksheet_student_submit(id,array['Existing answer 1','Existing answer 2'],preexisting)->>'id',true);
+end;
+$test$;
+reset role;
+
+set local role authenticated;
+select set_config('request.jwt.claim.sub','43000000-0000-0000-0000-000000000001',true);
+do $test$
+declare
+  id uuid:=current_setting('vwrev.id')::uuid;
+  base text:=public.video_worksheet_teacher_get_revision(id)->>'editable_source';
+  edited text:=replace(base,'Read the original note.','Read the **updated** note.');
+  key uuid:='43000000-0000-0000-0000-000000000041';
+  result jsonb;
+  invalid text;
+begin
+  if base is null or strpos(base,'1. First item [[answer:1]]')=0 then raise exception 'no exact baseline template'; end if;
+  foreach invalid in array array[
+    replace(base,'[[answer:2]]',''),replace(base,'[[answer:2]]','[[answer:1]]'),
+    replace(replace(base,'[[answer:1]]','[[answer:9]]'),'[[answer:2]]','[[answer:1]]'),
+    replace(base,'1. First item [[answer:1]]','1. First item `[[answer:1]]`'),
+    replace(base,'1. First item [[answer:1]]','1. ** ** [[answer:1]]'),
+    replace(base,'Read the original note.','| table row |'), base||chr(10)||'unexpected structural change'
+  ] loop
+    begin
+      perform public.video_worksheet_teacher_save_revision(id,1,key,invalid,'');
+      raise exception 'accepted invalid slot/structure';
+    exception when invalid_parameter_value then null; end;
+  end loop;
+  result:=public.video_worksheet_teacher_save_revision(id,1,key,edited,'**Revised guidance.**');
+  if result->>'revision' is distinct from '2' or result->'assignment'->>'id' is distinct from id::text or
+    result->'assignment'->'questions' is distinct from '["First item","Second item"]'::jsonb or
+    result is distinct from public.video_worksheet_teacher_save_revision(id,1,key,edited,'**Revised guidance.**')
+  then raise exception 'revision or exact retry not preserved'; end if;
+  begin
+    perform public.video_worksheet_teacher_save_revision(id,1,key,edited,'Different');
+    raise exception 'changed replay accepted';
+  exception when unique_violation then null; end;
+  begin
+    perform public.video_worksheet_teacher_save_revision(id,1,gen_random_uuid(),edited,'');
+    raise exception 'stale save accepted';
+  exception when serialization_failure then null; end;
+  if public.video_worksheet_teacher_get(id)->>'instructions' not like '%Read the original note.%'
+  then raise exception 'legacy source overwritten'; end if;
+  perform set_config('vwrev.v2',edited,true);
+end;
+$test$;
+
+select set_config('request.jwt.claim.sub','43000000-0000-0000-0000-000000000002',true);
+do $test$
+begin
+  if public.video_worksheet_teacher_get_revision(current_setting('vwrev.id')::uuid) is not null then raise exception 'cross-owner get'; end if;
+  begin
+    perform public.video_worksheet_teacher_save_revision(current_setting('vwrev.id')::uuid,2,gen_random_uuid(),'No','');
+    raise exception 'cross-owner save';
+  exception when insufficient_privilege then null; end;
+end;
+$test$;
+reset role;
+
+set local role anon;
+do $test$
+declare
+  id uuid:=current_setting('vwrev.id')::uuid;
+  first uuid:='43000000-0000-0000-0000-000000000011';
+  preexisting uuid:='43000000-0000-0000-0000-000000000012';
+  modern uuid:='43000000-0000-0000-0000-000000000013';
+  unstamped uuid:='43000000-0000-0000-0000-000000000014';
+  other_class uuid:='43000000-0000-0000-0000-000000000015';
+  item jsonb;
+  receipt jsonb;
+begin
+  perform set_config('request.headers',jsonb_build_object('x-student-token',current_setting('vwrev.token1'))::text,true);
+  if public.video_worksheet_student_open_revision(id,first)->'assignment'->>'revision' is distinct from '1'
+  then raise exception 'opened learner moved to edited worksheet'; end if;
+  perform set_config('request.headers',jsonb_build_object('x-student-token',current_setting('vwrev.token2'))::text,true);
+  if public.video_worksheet_student_open_revision(id,preexisting)->'submission'->>'id' is distinct from current_setting('vwrev.receipt1')
+  then raise exception 'existing receipt was not preserved'; end if;
+  perform set_config('request.headers',jsonb_build_object('x-student-token',current_setting('vwrev.token4'))::text,true);
+  if public.video_worksheet_student_open_revision(id,unstamped,1)->'assignment'->>'revision' is distinct from '1'
+  then raise exception 'unstamped browser draft not using v1'; end if;
+  perform set_config('request.headers',jsonb_build_object('x-student-token',current_setting('vwrev.token5'))::text,true);
+  begin
+    perform public.video_worksheet_student_open_revision(id,other_class,1);
+    raise exception 'cross-class read';
+  exception when insufficient_privilege then null; end;
+  perform set_config('request.headers',jsonb_build_object('x-student-token',current_setting('vwrev.token3'))::text,true);
+  begin
+    perform public.video_worksheet_student_open_revision(id,modern,2);
+    raise exception 'unpinned revision access';
+  exception when invalid_parameter_value then null; end;
+  item:=public.video_worksheet_student_open_revision(id,modern);
+  if item->'assignment'->>'instructions' is distinct from current_setting('vwrev.v2') or
+    item->'assignment'->>'numbered_revision' is distinct from 'true' then raise exception 'clean learner did not see latest'; end if;
+  begin
+    perform public.video_worksheet_student_submit(id,array['Wrong pin','Wrong pin'],modern);
+    raise exception 'old client permitted to reinterpret v2 pin as v1';
+  exception when invalid_parameter_value then null; end;
+  begin
+    perform public.video_worksheet_student_submit_revision(id,array['Wrong pin','Wrong pin'],modern,1);
+    raise exception 'wrong revision accepted';
+  exception when invalid_parameter_value then null; end;
+  receipt:=public.video_worksheet_student_submit_revision(id,array['First response','Second response'],modern,2);
+  if receipt->>'revision' is distinct from '2' or receipt is distinct from
+    public.video_worksheet_student_submit_revision(id,array['First response','Second response'],modern,2)
+  then raise exception 'pinned write/retry failed'; end if;
+  begin
+    perform public.video_worksheet_student_get(id,modern);
+    raise exception 'old client cross-version receipt';
+  exception when invalid_parameter_value then null; end;
+  perform set_config('vwrev.receipt2',receipt->>'id',true);
+end;
+$test$;
+reset role;
+
+set local role authenticated;
+select set_config('request.jwt.claim.sub','43000000-0000-0000-0000-000000000001',true);
+do $test$
+declare id uuid:=current_setting('vwrev.id')::uuid;
+begin
+  perform public.video_worksheet_teacher_save_revision(id,2,gen_random_uuid(),
+    replace(current_setting('vwrev.v2'),'updated','newest'),'');
+  if public.video_worksheet_teacher_submission_revision(id,current_setting('vwrev.receipt1')::uuid)->>'revision' is distinct from '1' or
+    public.video_worksheet_teacher_submission_revision(id,current_setting('vwrev.receipt2')::uuid)->'assignment'->>'instructions' is distinct from current_setting('vwrev.v2')
+  then raise exception 'teacher review did not match submitted worksheet version'; end if;
+end;
+$test$;
+reset role;
+select 'PASS | immutable v1, same-assignment CAS, stable slots, class/version pins and exact review' as result;
+rollback;

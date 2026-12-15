@@ -35,7 +35,7 @@ export const worksheetAnchor = {
 };
 
 export function stripWorksheetAnswerMarker(text: string): string {
-  return text.replace(MARKER_END, '');
+  return text.replace(MARKER_END, '').replace(numberedToken, '').trimEnd();
 }
 export function splitWorksheetBlanks(text: string): string[] {
   return text.split(BLANK);
@@ -104,8 +104,111 @@ export type WorksheetAuthorLayout =
   | { kind: 'invalid'; error: string }
   | { kind: 'inline'; questions: string[]; layout: InlineAnswerLayout };
 
+
+const NUMBERED_PREFIX = '[[answer:';
+const imageDirective = /^\[\[answer:([1-9]\d{0,2}):image\]\]$/;
+const numberedToken = /\[\[answer:([1-9]\d{0,2})(?::image)?\]\]/g;
+
+export function isWorksheetImageAnswerMarker(text: string): boolean {
+  return imageDirective.test(text.trim());
+}
+
+export function nextWorksheetAnswerMarker(source: string): string | null {
+  if (!source.includes(NUMBERED_PREFIX)) return VIDEO_WORKSHEET_ANSWER_MARKER;
+  const used = new Set(Array.from(source.matchAll(numberedToken), marker => Number(marker[1])));
+  for (let index = 1; index <= MAX_QUESTIONS; index++) {
+    if (!used.has(index)) return '[[answer:' + index + ']]';
+  }
+  return null;
+}
+
+function buildNumberedWorksheetLayout(source: string): WorksheetAuthorLayout {
+  const error = 'Giữ đủ các số ô trả lời, không trùng số. Đặt dấu trong câu, ô bảng, hoặc ngay sau ảnh như trong bản sao.';
+  if (source.includes(VIDEO_WORKSHEET_ANSWER_MARKER)) return { kind: 'invalid', error: 'Không trộn ô không đánh số với ô được đánh số của bản sao.' };
+  const count = source.split(NUMBERED_PREFIX, MAX_QUESTIONS + 2).length - 1;
+  if (!count || count > MAX_QUESTIONS) return { kind: 'invalid', error };
+  const blocks = parseVideoWorksheetMarkdown(source);
+  const found = locations(blocks);
+  const fields = new Map<number, Position & { label: string }>();
+  const record = (index: number, field: Position & { label: string }) => {
+    if (index < 1 || index > MAX_QUESTIONS || fields.has(index)) return false;
+    fields.set(index, field);
+    return true;
+  };
+  const knownImageAnchors = new Set<string>();
+  for (const [b, block] of blocks.entries()) {
+    if (block.kind !== 'paragraph') continue;
+    const imageMarker = imageDirective.exec(block.text.trim());
+    if (!imageMarker) continue;
+    const image = blocks[b - 1];
+    if (image?.kind !== 'image' || !record(Number(imageMarker[1]), {
+      anchor: worksheetAnchor.image(b - 1), label: image.alt || 'Ảnh minh họa',
+    })) return { kind: 'invalid', error };
+    knownImageAnchors.add(worksheetAnchor.line(b, 0));
+  }
+  for (const location of found) {
+    if (knownImageAnchors.has(location.anchor) || !location.text.includes(NUMBERED_PREFIX)) continue;
+    if (location.kind === 'figure') return { kind: 'invalid', error };
+    const tokens = Array.from(location.text.matchAll(numberedToken));
+    if (!tokens.length) return { kind: 'invalid', error };
+    const masked = location.text.replace(numberedToken, token => ' '.repeat(token.length));
+    const protectedRanges = Array.from(masked.matchAll(/\x60[^\x60]*\x60|\[[^\]\n]+\]\([^\n)]+\)/g));
+    if (tokens.some(token => /:image\]\]$/.test(token[0]) || protectedRanges.some(range =>
+      token.index >= range.index && token.index < range.index + range[0].length))) return { kind: 'invalid', error };
+    const label = labelText(location.text);
+    const combinedLabel = location.context ? location.context + (label ? ': ' + label : '') : label;
+    const blank = tokens.every(token => /_{3,}$/.test(location.text.slice(0, token.index)));
+    if (blank) {
+      if (!combinedLabel || splitWorksheetBlanks(stripWorksheetAnswerMarker(location.text)).length - 1 !== tokens.length) {
+        return { kind: 'invalid', error };
+      }
+      for (const [i, token] of tokens.entries()) {
+        if (!record(Number(token[1]), {
+          anchor: location.anchor, placement: 'blank', label: combinedLabel + ' · ô trống ' + (i + 1),
+        })) return { kind: 'invalid', error };
+      }
+    } else {
+      const token = tokens[0];
+      if (tokens.length !== 1 || token.index + token[0].length !== location.text.length ||
+          (token.index > 0 && !/\s/.test(location.text.charAt(token.index - 1))) || !combinedLabel ||
+          !record(Number(token[1]), { anchor: location.anchor, label: combinedLabel })) return { kind: 'invalid', error };
+    }
+  }
+  if (fields.size !== count) return { kind: 'invalid', error };
+  const ordered: (Position & { label: string })[] = [];
+  for (let index = 1; index <= count; index++) {
+    const field = fields.get(index);
+    if (!field) return { kind: 'invalid', error };
+    ordered.push(field);
+  }
+  if (ordered.some(({ label }) => label.length > MAX_LABEL_LENGTH)) {
+    return { kind: 'invalid', error: 'Dòng có ô trả lời quá dài. Giữ mỗi câu trong 2.000 ký tự.' };
+  }
+  const layout = assemble(ordered, found, true);
+  if (layout) {
+    // A cell is visually row-major, even if its storage slots are not.
+    // Reorder only the rendered slots, never the questions/answer indexes.
+    const slots = new Map(layout.slots);
+    for (const location of found) {
+      const entries = slots.get(location.anchor);
+      if (entries?.[0].placement === 'blank') {
+        const byIndex = new Map(entries.map(slot => [slot.index + 1, slot]));
+        const readingOrder = Array.from(location.text.matchAll(numberedToken), token => byIndex.get(Number(token[1])));
+        if (readingOrder.some(slot => !slot)) return { kind: 'invalid', error };
+        const label = location.context || labelText(location.text).replace(/_{3,}/g, '…');
+        slots.set(location.anchor, (readingOrder as InlineAnswerSlot[]).map((slot, i) => ({
+          ...slot, label: label + (location.kind === 'cell' ? ' · ô trống ' + (i + 1) : ''),
+        })));
+      }
+    }
+    return { kind: 'inline', questions: ordered.map(({ label }) => label), layout: { ...layout, slots } };
+  }
+  return { kind: 'invalid', error };
+}
+
 /** A teacher marks the actual prompt/cell once; generated labels and indexes follow reading order. */
 export function buildWorksheetAuthorLayout(source: string): WorksheetAuthorLayout {
+  if (source.includes(NUMBERED_PREFIX)) return buildNumberedWorksheetLayout(source);
   if (!source.includes(VIDEO_WORKSHEET_ANSWER_MARKER)) return { kind: 'manual' };
   const allMarkers = source.split(VIDEO_WORKSHEET_ANSWER_MARKER, MAX_QUESTIONS + 2).length - 1;
   if (allMarkers > MAX_QUESTIONS) return { kind: 'invalid', error: 'Phiếu hỗ trợ tối đa 60 ô trả lời.' };
