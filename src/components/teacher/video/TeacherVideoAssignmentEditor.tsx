@@ -69,8 +69,10 @@ export function TeacherVideoAssignmentEditor({ assignment, classes, onDismiss, o
     return () => { current = false; };
   }, [assignment]);
 
-  useEffect(() => { titleRef.current?.focus(); }, []);
-  useEffect(() => { if (discard) keepRef.current?.focus(); }, [discard]);
+  useEffect(() => {
+    // Focus after React enables the fields, before the user moves to another input.
+    (discard ? keepRef.current : titleRef.current)?.focus();
+  }, [discard]);
   useEffect(() => {
     const key = imminentPromptFocus.current;
     if (key !== null) {
@@ -395,7 +397,7 @@ export function TeacherVideoAssignmentEditor({ assignment, classes, onDismiss, o
             <div className="space-y-2">
               <p role="status" className="text-sm font-semibold">Có thay đổi chưa lưu. Bỏ các thay đổi này?</p>
               <div className="flex flex-wrap justify-end gap-2">
-                <button type="button" ref={keepRef} className={videoTeacherButton} onClick={() => { setDiscard(false); requestAnimationFrame(() => titleRef.current?.focus()); }}>Tiếp tục soạn</button>
+                <button type="button" ref={keepRef} className={videoTeacherButton} onClick={() => setDiscard(false)}>Tiếp tục soạn</button>
                 <button type="button" className={videoTeacherPrimary} onClick={onDismiss}>Bỏ thay đổi</button>
               </div>
             </div>

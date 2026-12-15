@@ -92,11 +92,14 @@ def check(build):
         page.keyboard.press('Escape')
         expect(form.get_by_role('button', name='Tiếp tục soạn')).to_be_focused()
         form.get_by_role('button', name='Tiếp tục soạn').click()
+        expect(title).to_be_focused()
         expect(title).to_have_value(TITLE)
         class_picker.select_option(CLASS_ID)
 
         markdown = form.get_by_label('Nội dung Markdown')
         markdown.fill('Nội dung gõ thử không mất khi tải tệp sai.')
+        expect(markdown).to_be_focused()
+        expect(markdown).to_have_value('Nội dung gõ thử không mất khi tải tệp sai.')
         file = form.locator('input[type=file]')
         file.set_input_files({'name': 'sai.md', 'mimeType': 'text/markdown',
                               'buffer': b'# wrong\n\n![Remote](https://example.test/leak.png)'})
