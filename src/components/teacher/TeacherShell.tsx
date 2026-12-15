@@ -165,8 +165,9 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
   >(undefined);
   const [inboxFocusExamSubId, setInboxFocusExamSubId] = useState<string | null>(null);
   const [inboxFocusStudentId, setInboxFocusStudentId] = useState<string | null>(null);
+  const [returnToWorksheets, setReturnToWorksheets] = useState(false);
   const [worksheetId, setWorksheetId] = useState<string | null>(null);
-  useEffect(() => { if (activeTab !== 'assignments') setWorksheetId(null); }, [activeTab]);
+  useEffect(() => { if (activeTab !== 'assignments') { setWorksheetId(null); setReturnToWorksheets(false); } }, [activeTab]);
   const [readingFocusTarget, setReadingFocusTarget] = useState<{
     studentId: string;
     bookId: string;
@@ -1201,6 +1202,7 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
               <Suspense fallback={<WorkspacePanelSkeleton title="Đang tải Kho Bài tập & Đề thi..." />}>
                 <AssignmentsTab
                   teacherId={teacher.id}
+                  startOnWorksheets={returnToWorksheets}
                   onOpenWorksheet={setWorksheetId}
                   workspace={workspace}
                   selectedClassId={selectedClassId}
@@ -1503,7 +1505,7 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({
                 <TeacherReadingTab
                   key={worksheetId ?? 'books'}
                   worksheetId={worksheetId}
-                  onBackToAssignments={() => { setWorksheetId(null); setReadingFocusTarget(null); }}
+                  onBackToAssignments={() => { setReturnToWorksheets(true); setWorksheetId(null); setReadingFocusTarget(null); }}
                   teacherId={teacher.id}
                   workspace={workspace}
                   selectedClassId={selectedClassId}

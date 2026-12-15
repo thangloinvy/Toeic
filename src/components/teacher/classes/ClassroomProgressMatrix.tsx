@@ -188,14 +188,14 @@ export const ClassroomProgressMatrix: React.FC<ClassroomProgressMatrixProps> = (
       <Modal
         open={open}
         onClose={onClose}
-        title="Bảng Tiến độ Bài tập kiểu Google Classroom"
-        subtitle="Theo dõi 4 trạng thái (Chưa làm · Chờ chấm · Cần sửa/Redo · Hoàn thành) & nhắc bài Zalo."
+        title="Tiến độ lớp"
+        subtitle="Theo dõi từng học sinh và sao chép lời nhắc gửi qua Zalo."
         maxWidthClass="max-w-5xl"
       >
         <div className="space-y-4">
           {/* Assignment selector + Zalo copy */}
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 bg-slate-50 border border-slate-200 rounded-xl p-3.5">
-            <div className="flex-1 min-w-0">
+            <div className="w-full flex-1 min-w-0">
               <label className="block text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-1">
                 Chọn bài tập cần theo dõi
               </label>

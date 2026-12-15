@@ -90,8 +90,10 @@ import {
 import { groupQuestionsForDisplay } from '../../utils/questionGrouping';
 import {
   DUE_DATE_PRESETS,
+  isoToDateTimeLocalInput,
   computeDueDateLocalValue,
 } from '../../utils/dueDatePresets';
+import { audienceLabel } from './assignments/assignmentBank';
 import { resolveTargetStudentsForAssignment } from '../../services/modules/classTrackService';
 
 interface AssignmentBuilderModalProps {
@@ -187,7 +189,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
   const [title, setTitle] = useState('');
   const [code, setCode] = useState('');
   const [type, setType] = useState<AssignmentType>('micro_homework');
-  const [studentId, setStudentId] = useState<string>(students[0]?.id ?? '');
+  const [everyone, setEveryone] = useState(false);
   const [targetClassIds, setTargetClassIds] = useState<string[]>([]);
   const [assignedStudentIds, setAssignedStudentIds] = useState<string[]>([]);
   const [track, setTrack] = useState<AssignmentTrack>('toeic');
@@ -258,8 +260,15 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
   const previewAudioElRef = React.useRef<HTMLAudioElement | null>(null);
   const previewStopTimerRef = React.useRef<number | null>(null);
 
+  // A workspace refresh must not overwrite an in-progress edit.
+  const initialized = React.useRef(false);
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      initialized.current = false;
+      return;
+    }
+    if (initialized.current) return;
+    initialized.current = true;
     setFormError('');
     setBulkMessage(null);
     setBulkRaw('');
@@ -280,23 +289,14 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
       setTitle(editingAssignment.title);
       setCode(editingAssignment.code);
       setType(editingAssignment.type);
-      setStudentId(editingAssignment.student_id ?? '');
+      const individual = new Set(editingAssignment.assigned_student_ids);
+      if (editingAssignment.student_id) individual.add(editingAssignment.student_id);
       setTargetClassIds(editingAssignment.target_class_ids ?? []);
-      setAssignedStudentIds(
-        editingAssignment.assigned_student_ids &&
-          editingAssignment.assigned_student_ids.length > 0
-          ? editingAssignment.assigned_student_ids
-          : editingAssignment.student_id
-            ? [editingAssignment.student_id]
-            : []
-      );
+      setAssignedStudentIds([...individual]);
+      setEveryone(!individual.size && !editingAssignment.target_class_ids?.length);
       setTrack(editingAssignment.track ?? 'toeic');
       setModuleType(editingAssignment.module_type ?? 'standard_exam');
-      setDueAtLocal(
-        editingAssignment.due_at
-          ? new Date(editingAssignment.due_at).toISOString().slice(0, 16)
-          : ''
-      );
+      setDueAtLocal(isoToDateTimeLocalInput(editingAssignment.due_at));
       setFolderId(editingAssignment.folder_id ?? '');
       setTimeLimit(editingAssignment.time_limit_minutes);
       setShowResultImmediately(editingAssignment.show_result_immediately);
@@ -355,19 +355,9 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
     const shouldLockToStudents =
       Boolean(drillPreset?.lockToAssignedStudents) || presetAssignedIds.length > 0;
 
-    setStudentId(
-      presetAssignedIds[0] || drillPreset?.studentId || students[0]?.id || ''
-    );
-    setTargetClassIds(
-      shouldLockToStudents ? [] : defaultClassId ? [defaultClassId] : []
-    );
-    setAssignedStudentIds(
-      presetAssignedIds.length > 0
-        ? presetAssignedIds
-        : !defaultClassId && students[0]?.id
-          ? [students[0].id]
-          : []
-    );
+    setEveryone(false);
+    setTargetClassIds(!shouldLockToStudents && defaultClassId ? [defaultClassId] : []);
+    setAssignedStudentIds(presetAssignedIds);
     setTrack(
       drillPreset?.track && drillPreset.track !== 'speed_reading'
         ? drillPreset.track
@@ -423,7 +413,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
       );
       setSourceMode('error_bank');
     } else {
-      setTitle('Micro-Homework TOEIC 15 phút');
+      setTitle('Bài tập 15 phút');
       setCode(randomCode('HW'));
       setType('micro_homework');
       setTimeLimit(15);
@@ -1052,7 +1042,22 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
     setQuickKeyInput('');
   };
 
+  const hasRecipient = everyone || targetClassIds.length > 0 || assignedStudentIds.length > 0;
+  const recipients = {
+    student_id: !targetClassIds.length && assignedStudentIds.length === 1 ? assignedStudentIds[0] : null,
+    target_class_ids: targetClassIds,
+    assigned_student_ids: assignedStudentIds,
+  };
+  const selectedStudentName = hasRecipient ? audienceLabel(recipients, classes, students, classMembers) : 'Chưa chọn người nhận';
+  const recipientCount = hasRecipient
+    ? resolveTargetStudentsForAssignment(recipients, students, classMembers).length : 0;
+
   const handleSaveAssignmentSubmit = async (options?: { openPreviewAfter?: boolean }) => {
+    if (!hasRecipient) {
+      setViewMode('edit');
+      setFormError('Chọn lớp, học sinh hoặc Tất cả học sinh trước khi lưu đề.');
+      return;
+    }
     if (!title.trim() || !code.trim()) {
       setFormError('Vui lòng nhập tiêu đề và mã bài tập.');
       return;
@@ -1078,12 +1083,6 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
     setSaving(true);
     setFormError('');
     const normalizedCode = code.trim().toUpperCase();
-    const effectiveStudentId =
-      targetClassIds.length === 0 && assignedStudentIds.length === 1
-        ? assignedStudentIds[0]
-        : targetClassIds.length === 0 && assignedStudentIds.length === 0
-          ? studentId || null
-          : null;
     const payload = {
       code: normalizedCode,
       title: title.trim(),
@@ -1094,8 +1093,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
       folder_id: folderId || null,
       track,
       module_type: moduleType,
-      target_class_ids: targetClassIds,
-      assigned_student_ids: assignedStudentIds,
+      ...recipients,
       due_at: dueAtLocal ? new Date(dueAtLocal).toISOString() : null,
       time_limit_minutes: Math.max(1, Number(timeLimit) || 15),
       show_result_immediately: showResultImmediately,
@@ -1103,7 +1101,6 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
       pre_read_seconds: preReadSeconds,
       listening_mask_mode: listeningMaskMode,
       allow_student_toggle_mask: allowStudentToggleMask,
-      student_id: effectiveStudentId,
     };
     try {
       if (editingAssignment && onUpdate) {
@@ -1128,62 +1125,28 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
     }
   };
 
-  const selectedStudentName =
-    students.find((s) => s.id === studentId)?.name ?? 'Tất cả';
-
   return (
     <Modal
       open={open}
       onClose={onClose}
-      title={
-        editingAssignment
-          ? `Chỉnh sửa bài tập (${editingAssignment.code})`
-          : 'Tạo bài tập & Sinh Link gửi học sinh'
-      }
-      subtitle={
-        viewMode === 'preview'
-          ? 'Xem trước toàn bộ nội dung đề thi, audio nghe thử và đáp án trước khi lưu'
-          : 'Chọn câu từ Kho Câu yếu, dán Text/JSON, chỉnh sửa từng câu và xem trước trước khi lưu'
-      }
+      title={editingAssignment ? `Đề ${editingAssignment.code}` : 'Tạo đề mới'}
       maxWidthClass="max-w-4xl"
+      bodyClassName="p-3 sm:p-5"
     >
-      <div className="space-y-4">
-        {/* Top Mode Switcher: Edit vs Preview */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
-          <div className="inline-flex bg-slate-100 p-0.5 rounded-lg border border-slate-200">
-            <button
-              type="button"
-              onClick={() => setViewMode('edit')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold ${
-                viewMode === 'edit'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-800'
-              }`}
-            >
-              <Pencil className="w-3.5 h-3.5 text-blue-600" />
-              <span>1. Soạn & Chỉnh sửa đề</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode('preview')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold ${
-                viewMode === 'preview'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-800'
-              }`}
-            >
-              <Eye className="w-3.5 h-3.5 text-emerald-600" />
-              <span>2. Xem trước đề ({questions.length} câu)</span>
-            </button>
-          </div>
-
-          <span className="text-xs font-semibold text-blue-700 bg-blue-50 border border-blue-200 px-3 py-1 rounded-full tabular-nums">
-            Tổng câu trong đề: {questions.length} câu
-          </span>
+      <div className="exam-editor space-y-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" className="atelier-chip inline-flex items-center gap-2 px-3 text-sm"
+            aria-pressed={viewMode === 'edit'} onClick={() => setViewMode('edit')}>
+            <Pencil size={15} />Soạn đề
+          </button>
+          <button type="button" className="atelier-chip inline-flex items-center gap-2 px-3 text-sm"
+            aria-pressed={viewMode === 'preview'} onClick={() => setViewMode('preview')}>
+            <Eye size={15} />Xem trước ({questions.length} câu)
+          </button>
         </div>
 
         {formError ? (
-          <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-800">
+          <div role="alert" className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-800">
             {formError}
           </div>
         ) : null}
@@ -1203,400 +1166,306 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
         ) : (
           <div className="space-y-5">
 
-        {/* Assignment Metadata */}
-        <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 p-4 bg-slate-50 border border-slate-200 rounded-xl">
-          <div className="sm:col-span-5">
-            <label className="block text-xs font-medium text-slate-700 mb-1">Tên bài tập *</label>
-            <input
-              type="text"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg"
-            />
-          </div>
-          <div className="sm:col-span-2">
-            <label className="block text-xs font-medium text-slate-700 mb-1">Mã Link *</label>
-            <input
-              type="text"
-              value={code}
-              onChange={(e) => setCode(e.target.value.toUpperCase())}
-              className="w-full px-3 py-2 text-sm font-mono font-bold bg-white border border-slate-200 rounded-lg uppercase"
-            />
-          </div>
-          <div className="sm:col-span-3">
-            <label className="block text-xs font-medium text-slate-700 mb-1">Loại bài</label>
-            <select
-              value={type}
-              onChange={(e) => setType(e.target.value as AssignmentType)}
-              className="w-full px-2.5 py-2 text-sm bg-white border border-slate-200 rounded-lg"
-            >
-              <option value="micro_homework">Micro-Homework 15p</option>
-              <option value="weakness_drill">Weakness Drill</option>
-              <option value="mini_test">Mini Test</option>
-              <option value="full_test">Full Test</option>
-            </select>
-          </div>
-          <div className="sm:col-span-2">
-            <label className="block text-xs font-medium text-slate-700 mb-1">Phút làm bài</label>
-            <input
-              type="number"
-              min={1}
-              max={180}
-              value={timeLimit}
-              onChange={(e) => setTimeLimit(Number(e.target.value))}
-              className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg tabular-nums"
-            />
-          </div>
-
-          <div className="sm:col-span-4">
-            <label className="block text-xs font-medium text-slate-700 mb-1">
-              Hệ đào tạo &amp; Phân hệ bài tập
-            </label>
-            <div className="grid grid-cols-2 gap-1.5">
+        <section className="exam-fields">
+          <h3>Thông tin đề</h3>
+          <div className="grid grid-cols-2 sm:grid-cols-12 gap-3">
+            <div className="col-span-2 sm:col-span-5">
+              <label className="block text-xs font-medium text-slate-700 mb-1">Tên đề</label>
+              <input
+                type="text"
+                aria-label="Tên đề" value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg"
+              />
+            </div>
+            <div className="min-w-0 sm:col-span-2">
+              <label className="block text-xs font-medium text-slate-700 mb-1">Mã đề</label>
+              <input
+                type="text"
+                aria-label="Mã đề" value={code}
+                onChange={(e) => setCode(e.target.value.toUpperCase())}
+                className="w-full px-3 py-2 text-sm font-mono font-bold bg-white border border-slate-200 rounded-lg uppercase"
+              />
+            </div>
+            <div className="min-w-0 sm:col-span-3">
+              <label className="block text-xs font-medium text-slate-700 mb-1">Loại bài</label>
               <select
-                value={track}
-                onChange={(e) => setTrack(e.target.value as AssignmentTrack)}
-                className="w-full px-2 py-2 text-xs font-semibold bg-white border border-slate-200 rounded-lg"
+                aria-label="Loại bài" value={type}
+                onChange={(e) => setType(e.target.value as AssignmentType)}
+                className="w-full px-2.5 py-2 text-sm bg-white border border-slate-200 rounded-lg"
               >
-                {(['toeic', 'ielts', 'thptqg', 'communication', 'speed_reading'] as AssignmentTrack[]).map(
-                  (tr) => (
-                    <option key={tr} value={tr}>
-                      {TRACK_META[tr].label}
-                    </option>
-                  )
-                )}
+                <option value="micro_homework">Bài ngắn</option>
+                <option value="weakness_drill">Luyện câu yếu</option>
+                <option value="mini_test">Mini Test</option>
+                <option value="full_test">Full Test</option>
               </select>
+            </div>
+            <div className="col-span-2 sm:col-span-2">
+              <label className="block text-xs font-medium text-slate-700 mb-1">Thời gian (phút)</label>
+              <input
+                type="number"
+                min={1}
+                max={180}
+                aria-label="Thời gian (phút)" value={timeLimit}
+                onChange={(e) => setTimeLimit(Number(e.target.value))}
+                className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg tabular-nums"
+              />
+            </div>
+
+            <div className="col-span-2 sm:col-span-7">
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Hệ đào tạo và dạng đề
+              </label>
+              <div className="grid grid-cols-2 gap-1.5">
+                <select
+                  aria-label="Hệ đào tạo" value={track}
+                  onChange={(e) => setTrack(e.target.value as AssignmentTrack)}
+                  className="w-full px-2 py-2 text-xs font-semibold bg-white border border-slate-200 rounded-lg"
+                >
+                  {(['toeic', 'ielts', 'thptqg', 'communication', 'speed_reading'] as AssignmentTrack[]).map(
+                    (tr) => (
+                      <option key={tr} value={tr}>
+                        {TRACK_META[tr].label}
+                      </option>
+                    )
+                  )}
+                </select>
+                <select
+                  aria-label="Dạng đề" value={moduleType}
+                  onChange={(e) => setModuleType(e.target.value as AssignmentModuleType)}
+                  className="w-full px-2 py-2 text-xs bg-white border border-slate-200 rounded-lg"
+                >
+                  {(Object.keys(MODULE_TYPE_LABELS) as AssignmentModuleType[]).map((mt) => (
+                    <option key={mt} value={mt}>
+                      {MODULE_TYPE_LABELS[mt]}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="col-span-2 sm:col-span-5">
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Thư mục
+              </label>
               <select
-                value={moduleType}
-                onChange={(e) => setModuleType(e.target.value as AssignmentModuleType)}
-                className="w-full px-2 py-2 text-xs bg-white border border-slate-200 rounded-lg"
+                aria-label="Thư mục" value={folderId}
+                onChange={(e) => setFolderId(e.target.value)}
+                className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg"
               >
-                {(Object.keys(MODULE_TYPE_LABELS) as AssignmentModuleType[]).map((mt) => (
-                  <option key={mt} value={mt}>
-                    {MODULE_TYPE_LABELS[mt]}
+                <option value="">Chưa phân loại</option>
+                {flattenFolderTree(folders).allNodes.map(({ folder, depth }) => (
+                  <option key={folder.id} value={folder.id}>
+                    {`${'\u00A0\u00A0'.repeat(depth)}${depth > 0 ? '↳ ' : ''}${folder.name}`}
                   </option>
                 ))}
               </select>
             </div>
+
           </div>
+        </section>
 
-          <div className="sm:col-span-4">
-            <label className="block text-xs font-medium text-slate-700 mb-1">
-              Hạn nộp (Due Date)
-            </label>
-            <input
-              type="datetime-local"
-              value={dueAtLocal}
-              onChange={(e) => setDueAtLocal(e.target.value)}
-              className="w-full px-2.5 py-2 text-xs bg-white border border-slate-200 rounded-lg"
-            />
-            <div className="flex flex-wrap gap-1 mt-1.5">
-              {DUE_DATE_PRESETS.map((preset) => (
-                <button
-                  key={preset.id}
-                  type="button"
-                  onClick={() => setDueAtLocal(computeDueDateLocalValue(preset.id))}
-                  className="px-2 py-0.5 rounded-md bg-slate-100 hover:bg-indigo-50 text-[10px] font-semibold text-slate-600 hover:text-indigo-700 border border-slate-200/80 transition-colors"
-                >
-                  {preset.label}
-                </button>
-              ))}
-            </div>
+        <section className="exam-fields">
+          <div className="flex flex-wrap items-center justify-between gap-1">
+            <h3>Giao cho</h3>
+            <span className="text-sm font-semibold" role="status">
+              {hasRecipient ? `${selectedStudentName} · ${recipientCount} học sinh` : 'Chưa chọn người nhận'}
+            </span>
           </div>
-
-          <div className="sm:col-span-4">
-            <label className="block text-xs font-medium text-slate-700 mb-1">
-              Giới hạn nghe lại Audio
-            </label>
-            <select
-              value={maxAudioReplays === null ? 'unlimited' : String(maxAudioReplays)}
-              onChange={(e) => {
-                const v = e.target.value;
-                setMaxAudioReplays(v === 'unlimited' ? null : Number(v));
-              }}
-              className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg"
-            >
-              <option value="unlimited">Không giới hạn (bắt buộc bấm Nghe lại)</option>
-              <option value="0">Chỉ nghe 1 lần duy nhất (0 lần nghe lại)</option>
-              <option value="1">Tối đa 1 lần nghe lại</option>
-              <option value="2">Tối đa 2 lần nghe lại</option>
-              <option value="3">Tối đa 3 lần nghe lại</option>
-            </select>
+          <div className="exam-targets">
+            <button type="button" aria-pressed={everyone} onClick={() => {
+              setEveryone(!everyone);
+              setTargetClassIds([]);
+              setAssignedStudentIds([]);
+            }}>Tất cả học sinh</button>
+            {classes.filter(c => !c.is_archived || targetClassIds.includes(c.id)).map(cls => {
+              const checked = targetClassIds.includes(cls.id);
+              return <button type="button" key={cls.id} aria-pressed={checked} onClick={() => {
+                setEveryone(false);
+                setTargetClassIds(checked ? targetClassIds.filter(id => id !== cls.id) : [...targetClassIds, cls.id]);
+              }}>{checked && <Check size={14} />}{cls.name}</button>;
+            })}
           </div>
-
-          {/* Multi-Class & Multi-Student Targeting */}
-          <div className="sm:col-span-12 p-3 bg-white border border-slate-200 rounded-lg space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs font-bold text-slate-800">
-                  Đối tượng nhận bài (Giao 1-click theo Lớp và/hoặc từng Học sinh)
-                </span>
-                <span className="px-2 py-0.5 rounded-full bg-indigo-50 border border-indigo-200 text-[11px] font-semibold text-indigo-700 tabular-nums">
-                  Sẽ giao cho{' '}
-                  {
-                    resolveTargetStudentsForAssignment(
-                      {
-                        student_id:
-                          assignedStudentIds.length === 1
-                            ? assignedStudentIds[0]
-                            : targetClassIds.length === 0 &&
-                                assignedStudentIds.length === 0
-                              ? studentId || null
-                              : null,
-                        target_class_ids: targetClassIds,
-                        assigned_student_ids: assignedStudentIds,
-                      },
-                      students,
-                      classMembers,
-                      { includeDemoAccounts: false }
-                    ).length
-                  }{' '}
-                  học sinh
-                </span>
-              </div>
-              <span className="text-[11px] text-slate-500">
-                Để trống tất cả nếu muốn giao chung cho mọi học sinh
-              </span>
-            </div>
-
-            {classes.filter((c) => !c.is_archived).length > 0 ? (
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[11px] font-semibold text-slate-600 mr-1">Lớp học:</span>
-                {classes
-                  .filter((c) => !c.is_archived)
-                  .map((cls) => {
-                    const checked = targetClassIds.includes(cls.id);
-                    const memberCount = classMembers.filter((m) => m.class_id === cls.id).length;
-                    return (
-                      <button
-                        key={cls.id}
-                        type="button"
-                        onClick={() =>
-                          setTargetClassIds((prev) =>
-                            checked ? prev.filter((id) => id !== cls.id) : [...prev, cls.id]
-                          )
-                        }
-                        className={`px-2.5 py-1 rounded-full text-xs font-semibold border transition-colors ${
-                          checked
-                            ? 'bg-indigo-600 text-white border-indigo-600'
-                            : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-                        }`}
-                      >
-                        {checked ? '✓ ' : '+ '}
-                        {cls.name} ({memberCount})
-                      </button>
-                    );
-                  })}
-              </div>
-            ) : null}
-
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[11px] font-semibold text-slate-600 mr-1">Học sinh lẻ:</span>
-              {students.map((s) => {
-                const checked = assignedStudentIds.includes(s.id);
-                return (
-                  <button
-                    key={s.id}
-                    type="button"
-                    onClick={() => {
-                      const next = checked
-                        ? assignedStudentIds.filter((id) => id !== s.id)
-                        : [...assignedStudentIds, s.id];
-                      setAssignedStudentIds(next);
-                      setStudentId(next[0] ?? '');
-                    }}
-                    className={`px-2.5 py-1 rounded-full text-xs font-medium border transition-colors ${
-                      checked
-                        ? 'bg-blue-600 text-white border-blue-600'
-                        : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-                    }`}
-                  >
-                    {checked ? '✓ ' : ''}
-                    {s.name}
-                    {isTestStudentAccount(s) ? ' [TEST]' : ''}
-                  </button>
-                );
+          <details>
+            <summary className="cursor-pointer py-1 text-sm font-semibold">
+              Chọn từng học sinh ({assignedStudentIds.length})
+            </summary>
+            <div className="exam-targets mt-2 max-h-48 overflow-y-auto p-1">
+              {students.map(student => {
+                const checked = assignedStudentIds.includes(student.id);
+                return <button type="button" key={student.id} aria-pressed={checked} onClick={() => {
+                  setEveryone(false);
+                  setAssignedStudentIds(checked ? assignedStudentIds.filter(id => id !== student.id)
+                    : [...assignedStudentIds, student.id]);
+                }}>
+                  {checked && <Check size={14} />}{student.name}{isTestStudentAccount(student) && ' (thử nghiệm)'}
+                </button>;
               })}
             </div>
-          </div>
-
-          <div className="sm:col-span-12 flex items-center">
-            <label className="inline-flex items-center gap-2 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={showResultImmediately}
-                onChange={(e) => setShowResultImmediately(e.target.checked)}
-                className="w-4 h-4 rounded border-slate-300 text-blue-600"
-              />
-              <span className="text-xs font-medium text-slate-700">
-                Hiện đáp án &amp; giải thích ngay sau nộp
-              </span>
-            </label>
-          </div>
-
-          <div className="sm:col-span-6">
-            <label className="block text-xs font-medium text-slate-700 mb-1">
-              Thư mục lưu trữ
-            </label>
-            <select
-              value={folderId}
-              onChange={(e) => setFolderId(e.target.value)}
-              className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg"
-            >
-              <option value="">Chưa phân loại</option>
-              {flattenFolderTree(folders).allNodes.map(({ folder, depth }) => (
-                <option key={folder.id} value={folder.id}>
-                  {`${'\u00A0\u00A0'.repeat(depth)}${depth > 0 ? '↳ ' : ''}${folder.name}`}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="sm:col-span-6">
-            <label className="block text-xs font-medium text-slate-700 mb-1">
-              Hẹn giờ đọc trước &amp; Che câu hỏi (Part 3–4)
-            </label>
-            <select
-              value={preReadSeconds === null ? 'off' : String(preReadSeconds)}
-              onChange={(e) => {
-                const v = e.target.value;
-                setPreReadSeconds(v === 'off' ? null : Number(v));
-              }}
-              className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg"
-            >
-              <option value="off">Tắt (Mặc định)</option>
-              <option value="8">8 giây (Siêu nhanh)</option>
-              <option value="12">12 giây (Tiêu chuẩn Part 3–4)</option>
-              <option value="20">20 giây</option>
-              <option value="25">25 giây</option>
-            </select>
-          </div>
-
-          <div className="sm:col-span-12 rounded-xl border border-indigo-200/80 bg-indigo-50/50 p-3.5 space-y-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <label className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-950">
-                <Eye className="w-3.5 h-3.5 text-indigo-600" />
-                <span>👁 Chế độ hiển thị Đề &amp; Phương án bài Nghe</span>
+          </details>
+          <div className="grid gap-3 border-t border-[var(--atelier-rule)] pt-3 sm:grid-cols-2">
+            <div className="space-y-1">
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Hạn nộp
               </label>
-              <span className="text-[11px] font-semibold text-indigo-700">
-                Nút chọn (A)–(D) luôn hiển thị để học sinh bấm ngay khi nghe
-              </span>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
-              {(['off', 'exam_standard', 'stem_only'] as ListeningMaskMode[]).map(
-                (modeKey) => {
-                  const meta = LISTENING_MASK_MODE_META[modeKey];
-                  const active = listeningMaskMode === modeKey;
-                  return (
-                    <button
-                      key={modeKey}
-                      type="button"
-                      onClick={() => setListeningMaskMode(modeKey)}
-                      className={`text-left rounded-xl border p-2.5 transition-all ${
-                        active
-                          ? 'bg-white border-indigo-500 ring-2 ring-indigo-500/20 text-indigo-950'
-                          : 'bg-white/70 border-slate-200 text-slate-700 hover:border-indigo-300'
-                      }`}
-                    >
-                      <div className="text-xs font-bold">{meta.shortLabel}</div>
-                      <div className="text-[11px] text-slate-500 mt-0.5 leading-snug">
-                        {meta.description}
-                      </div>
-                    </button>
-                  );
-                }
-              )}
-            </div>
-
-            <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-800 cursor-pointer pt-0.5">
               <input
-                type="checkbox"
-                checked={allowStudentToggleMask}
-                onChange={(e) => setAllowStudentToggleMask(e.target.checked)}
-                className="h-4 w-4 rounded border-slate-300 text-indigo-600"
+                type="datetime-local"
+                aria-label="Hạn nộp" value={dueAtLocal}
+                onChange={(e) => setDueAtLocal(e.target.value)}
+                className="w-full px-2.5 py-2 text-xs bg-white border border-slate-200 rounded-lg"
               />
-              <span>
-                Cho phép học sinh tự bấm Bật/Tắt xem chữ câu hỏi khi đang luyện (👁 Hiện chữ câu hỏi ↔ 🙈 Che chữ)
-              </span>
-            </label>
-          </div>
-        </div>
+              <div className="flex flex-wrap gap-1 mt-1.5">
+                {DUE_DATE_PRESETS.map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => setDueAtLocal(computeDueDateLocalValue(preset.id))}
+                    className="px-2 py-0.5 rounded-md bg-slate-100 hover:bg-indigo-50 text-xs font-semibold text-slate-600 hover:text-indigo-700 border border-slate-200/80 transition-colors"
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
+            </div>
 
-        {/* Question Source Tabs */}
+            <div className="py-1 flex items-center">
+              <label className="inline-flex items-center gap-2 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={showResultImmediately}
+                  onChange={(e) => setShowResultImmediately(e.target.checked)}
+                  className="w-4 h-4 rounded border-slate-300 text-blue-600"
+                />
+                <span className="text-xs font-medium text-slate-700">
+                  Hiện đáp án &amp; giải thích ngay sau nộp
+                </span>
+              </label>
+            </div>
+
+          </div>
+        </section>
+
+        <details className="exam-fields">
+          <summary className="cursor-pointer text-sm font-semibold">Tùy chọn bài nghe và thời gian đọc trước</summary>
+          <div className="mt-3 grid gap-3 sm:grid-cols-12">
+            <div className="sm:col-span-6">
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Số lần nghe lại
+              </label>
+              <select
+                aria-label="Số lần nghe lại" value={maxAudioReplays === null ? 'unlimited' : String(maxAudioReplays)}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setMaxAudioReplays(v === 'unlimited' ? null : Number(v));
+                }}
+                className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg"
+              >
+                <option value="unlimited">Không giới hạn (bắt buộc bấm Nghe lại)</option>
+                <option value="0">Chỉ nghe 1 lần duy nhất (0 lần nghe lại)</option>
+                <option value="1">Tối đa 1 lần nghe lại</option>
+                <option value="2">Tối đa 2 lần nghe lại</option>
+                <option value="3">Tối đa 3 lần nghe lại</option>
+              </select>
+            </div>
+
+            <div className="sm:col-span-6">
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Đọc trước câu hỏi (Part 3–4)
+              </label>
+              <select
+                aria-label="Đọc trước câu hỏi" value={preReadSeconds === null ? 'off' : String(preReadSeconds)}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setPreReadSeconds(v === 'off' ? null : Number(v));
+                }}
+                className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg"
+              >
+                <option value="off">Tắt (Mặc định)</option>
+                <option value="8">8 giây (Siêu nhanh)</option>
+                <option value="12">12 giây (Tiêu chuẩn Part 3–4)</option>
+                <option value="20">20 giây</option>
+                <option value="25">25 giây</option>
+              </select>
+            </div>
+
+            <div className="sm:col-span-12 rounded-xl border border-[var(--atelier-rule)] bg-[var(--atelier-sheet)] p-3.5 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--atelier-ink)]">
+                  <Eye className="w-3.5 h-3.5 text-indigo-600" />
+                  <span>Hiển thị câu hỏi và đáp án khi nghe</span>
+                </label>
+                <span className="text-[11px] font-semibold text-indigo-700">
+                  Nút chọn (A)–(D) luôn hiển thị để học sinh bấm ngay khi nghe
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+                {(['off', 'exam_standard', 'stem_only'] as ListeningMaskMode[]).map(
+                  (modeKey) => {
+                    const meta = LISTENING_MASK_MODE_META[modeKey];
+                    const active = listeningMaskMode === modeKey;
+                    return (
+                      <button
+                        key={modeKey}
+                        type="button"
+                        onClick={() => setListeningMaskMode(modeKey)}
+                        className={`text-left rounded-xl border p-2.5 transition-all ${
+                          active
+                            ? 'bg-white border-indigo-500 ring-2 ring-indigo-500/20 text-[var(--atelier-ink)]'
+                            : 'bg-white/70 border-slate-200 text-slate-700 hover:border-indigo-300'
+                        }`}
+                      >
+                        <div className="text-xs font-bold">{meta.shortLabel}</div>
+                        <div className="text-[11px] text-slate-500 mt-0.5 leading-snug">
+                          {meta.description}
+                        </div>
+                      </button>
+                    );
+                  }
+                )}
+              </div>
+
+              <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-800 cursor-pointer pt-0.5">
+                <input
+                  type="checkbox"
+                  checked={allowStudentToggleMask}
+                  onChange={(e) => setAllowStudentToggleMask(e.target.checked)}
+                  className="h-4 w-4 rounded border-slate-300 text-indigo-600"
+                />
+                <span>
+                  Cho học sinh tự bật hoặc tắt chữ khi luyện nghe
+                </span>
+              </label>
+            </div>
+          </div>
+        </details>
+
         <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="inline-flex bg-slate-100 p-0.5 rounded-lg border border-slate-200">
-              <button
-                type="button"
-                onClick={() => setSourceMode('error_bank')}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium ${
-                  sourceMode === 'error_bank'
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600'
-                }`}
-              >
-                <Layers className="w-3.5 h-3.5 text-blue-600" />
-                <span>Chọn từ Kho Câu yếu ({errorBank.length})</span>
+            <h3 className="font-bold text-[var(--atelier-ink)]">Câu hỏi ({questions.length})</h3>
+            <button type="button" className="atelier-button inline-flex items-center gap-2 px-3 text-sm"
+              data-variant="primary" onClick={() => setSmartImportOpen(true)}>
+              <FileCode2 size={16} />Nhập hàng loạt
+            </button>
+          </div>
+          <div className="exam-targets" role="group" aria-label="Nguồn câu hỏi">
+            {([
+              ['error_bank', `Kho câu yếu (${errorBank.length})`],
+              ['bulk', 'Dán văn bản / JSON'],
+              ['manual', 'Nhập từng câu'],
+              ['group3', 'Cụm 3 câu (Part 3–4)'],
+            ] as const).map(([id, label]) => (
+              <button type="button" key={id} aria-pressed={sourceMode === id} onClick={() => setSourceMode(id)}>
+                {label}
               </button>
-              <button
-                type="button"
-                onClick={() => setSourceMode('bulk')}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium ${
-                  sourceMode === 'bulk'
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600'
-                }`}
-              >
-                <FileCode2 className="w-3.5 h-3.5 text-emerald-600" />
-                <span>Dán hàng loạt Text / JSON</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setSourceMode('manual')}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium ${
-                  sourceMode === 'manual'
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600'
-                }`}
-              >
-                <Plus className="w-3.5 h-3.5 text-slate-600" />
-                <span>Nhập tay từng câu</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setSourceMode('group3')}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium ${
-                  sourceMode === 'group3'
-                    ? 'bg-white text-blue-900 shadow-xs'
-                    : 'text-slate-600'
-                }`}
-              >
-                <Layers className="w-3.5 h-3.5 text-indigo-600" />
-                <span>Cụm 3 câu (P3/P4)</span>
-              </button>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setSmartImportOpen(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 shadow-2xs"
-              >
-                <FileCode2 className="w-3.5 h-3.5" />
-                <span>+ Nhập hàng loạt (Text / MD / JSON)</span>
-              </button>
-              <span className="text-xs font-semibold text-blue-700 bg-blue-50 border border-blue-200 px-3 py-1 rounded-full tabular-nums">
-                Đã đưa vào đề: {questions.length} câu
-              </span>
-            </div>
+            ))}
           </div>
 
           {sourceMode === 'error_bank' ? (
             <div className="border border-slate-200 rounded-xl p-3 space-y-2.5 bg-white">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap gap-2 items-center justify-between">
                 <span className="text-xs text-slate-500">
-                  Chọn các câu yếu chưa vượt qua để đưa vào bài luyện tập:
+                  Chọn câu cần luyện thêm.
                 </span>
                 <div className="flex gap-2">
                   <button
@@ -2257,7 +2126,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
               <span>Nhập nhanh hàng loạt file MP3 từ GitHub Releases</span>
             </div>
             <span className="text-[11px] text-emerald-800">
-              Không cần thẻ tín dụng • Tự động đọc danh sách file .mp3 từ Release Public
+              Chọn bản phát hành công khai chứa tệp MP3.
             </span>
           </div>
 
@@ -3017,7 +2886,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                 <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
               )}
               <span>
-                Pre-flight Checklist: <b>{preflightStats.total}</b> câu hỏi
+                Đã kiểm tra <b>{preflightStats.total}</b> câu hỏi
               </span>
             </div>
             <div className="flex flex-wrap items-center gap-3 text-[11px] font-medium">
@@ -3039,6 +2908,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
           </div>
         ) : null}
 
+        {!hasRecipient && <p className="text-sm text-[var(--atelier-caution)]">Chọn người nhận trước khi lưu đề.</p>}
         <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
           <div>
             {viewMode === 'edit' ? (
@@ -3074,24 +2944,24 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
             {onSaveDraftAndPreview ? (
               <button
                 type="button"
-                disabled={saving || questions.length === 0}
+                disabled={saving || !hasRecipient || questions.length === 0}
                 onClick={() => void handleSaveAssignmentSubmit({ openPreviewAfter: true })}
                 className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-amber-950 bg-amber-100 border border-amber-300 rounded-lg hover:bg-amber-200 disabled:opacity-40"
               >
                 <FlaskConical className="w-4 h-4" />
-                <span>Lưu nháp &amp; Mở link Học sinh</span>
+                <span>Lưu nháp và làm thử</span>
               </button>
             ) : null}
             <button
               type="button"
-              disabled={saving || questions.length === 0 || preflightStats.missingAnswerCount > 0}
+              disabled={saving || !hasRecipient || questions.length === 0 || preflightStats.missingAnswerCount > 0}
               onClick={() => void handleSaveAssignmentSubmit()}
               title={
                 preflightStats.missingAnswerCount > 0
                   ? `Cần chọn đáp án đúng cho ${preflightStats.missingAnswerCount} câu hỏi trước khi lưu/phát hành`
                   : undefined
               }
-              className="inline-flex items-center gap-1.5 px-5 py-2 text-sm font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700 disabled:opacity-40"
+              className="atelier-button inline-flex items-center gap-1.5 px-5 py-2 text-sm" data-variant="primary"
             >
               <Check className="w-4 h-4" />
               <span>
@@ -3101,7 +2971,7 @@ export const AssignmentBuilderModal: React.FC<AssignmentBuilderModalProps> = ({
                     : 'Đang tạo...'
                   : editingAssignment
                   ? 'Lưu thay đổi'
-                  : 'Lưu Bản nháp'}
+                  : 'Lưu bản nháp'}
               </span>
             </button>
           </div>

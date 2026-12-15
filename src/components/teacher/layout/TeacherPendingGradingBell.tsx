@@ -108,8 +108,8 @@ export const TeacherPendingGradingBell: React.FC<TeacherPendingGradingBellProps>
       >
         <Bell aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
         <span className="tabular-nums">
-          <span className="md:hidden">{effectiveBadgeCount > 99 ? '99+' : effectiveBadgeCount}</span>
-          <span className="hidden md:inline">
+          <span className="min-[1210px]:hidden">{effectiveBadgeCount > 99 ? '99+' : effectiveBadgeCount}</span>
+          <span className="hidden min-[1210px]:inline">
             {effectiveBadgeCount > 0 ? `${effectiveBadgeCount} mục chưa chấm` : '0 chưa chấm'}
           </span>
         </span>

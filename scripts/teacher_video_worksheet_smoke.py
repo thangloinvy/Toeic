@@ -25,6 +25,7 @@ def teacher_start(page):
     if demo.is_visible():
         demo.click()
     page.get_by_text('Giao bài & Kho đề', exact=True).click()
+    page.get_by_role('navigation', name='Loại bài tập').get_by_role('button', name='Video', exact=True).click()
     section = page.get_by_test_id('teacher-video-assignments')
     expect(section).to_be_visible()
     return section
@@ -225,7 +226,9 @@ def check(build):
 
         row.get_by_role('button', name='Bài nộp', exact=True).click()
         reviews = page.get_by_role('dialog', name='Bài nộp và nhận xét')
-        reviews.get_by_text('Học viên Video QA · Chờ nhận xét', exact=True).click()
+        submission = reviews.locator('summary').filter(has_text='Học viên Video QA')
+        expect(submission).to_contain_text('Chờ xác nhận 2 tự luận')
+        submission.click()
         expect(reviews).to_contain_text('They shared groceries.')
         expect(reviews).to_contain_text('It helped a neighbour.')
         reviews.get_by_role('button', name='Xem phiếu gắn với bài nộp', exact=False).click()
@@ -234,10 +237,15 @@ def check(build):
         expect(actual.get_by_test_id('video-worksheet-markdown')).to_be_visible()
         feedback = reviews.get_by_label('Nhận xét cho Học viên Video QA')
         feedback.fill('Nice explanation. Add one concrete example.')
+        reviews.get_by_role('button', name='Đóng danh sách').click()
+        reviews.get_by_role('button', name='Tiếp tục nhận xét').click()
+        expect(feedback).to_have_value('Nice explanation. Add one concrete example.')
         reviews.get_by_role('button', name='Gửi nhận xét').click()
         expect(reviews.get_by_text('Đã lưu nhận xét.', exact=True)).to_be_visible()
         assert page.evaluate("k => JSON.parse(localStorage.getItem(k)).submissions[0].feedback", DEMO_KEY) == 'Nice explanation. Add one concrete example.'
         reviews.get_by_role('button', name='Đóng danh sách').click()
+
+        expect(reviews).not_to_be_visible()
 
         # A real link can be added after publication, leaving exact questions and class untouched.
         edit.click()

@@ -141,9 +141,10 @@ function VideoFeedbackForm({
 
   const feedbackDirty = draft.trim() !== (submission.feedback ?? '');
 
-  function notifyDirty(nextFeedback: string, nextGradingDirty: boolean) {
-    onDirty(nextFeedback.trim() !== (submission.feedback ?? '') || nextGradingDirty);
-  }
+  // Compare with the latest acknowledged feedback, including after a save.
+  useEffect(() => {
+    onDirty(feedbackDirty || gradingDirty);
+  }, [feedbackDirty, gradingDirty, onDirty]);
 
   function setQuestionGrade(idx: number, verdict: Exclude<VideoWorksheetGradeStatus, 'pending'>) {
     const key = String(idx);
@@ -158,7 +159,6 @@ function VideoFeedbackForm({
     setGradingDirty(true);
     setGradingSavedMsg('');
     setError('');
-    notifyDirty(draft, true);
   }
 
   function setQuestionNote(idx: number, noteText: string) {
@@ -176,7 +176,6 @@ function VideoFeedbackForm({
     setGradingDirty(true);
     setGradingSavedMsg('');
     setError('');
-    notifyDirty(draft, true);
   }
 
   async function handleSaveGradingAction(confirm: boolean) {
@@ -192,7 +191,6 @@ function VideoFeedbackForm({
       const payload = buildPersistableGradeMap(summary);
       await onSaveGrading(payload, confirm, draft.trim() || undefined);
       setGradingDirty(false);
-      notifyDirty(draft, false);
       setGradingSavedMsg(
         confirm
           ? 'Đã chấm và xác nhận hoàn tất bài làm.'
@@ -214,7 +212,6 @@ function VideoFeedbackForm({
     try {
       await onSaveFeedback(draft.trim());
       setAcknowledged(true);
-      notifyDirty(draft, gradingDirty);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Chưa gửi được nhận xét. Nội dung vẫn được giữ.');
     } finally {
@@ -420,7 +417,6 @@ function VideoFeedbackForm({
             onChange={event => {
               const text = event.target.value;
               setDraft(text);
-              notifyDirty(text, gradingDirty);
               setAcknowledged(false);
             }} />
           <div className="flex flex-wrap items-center gap-2">

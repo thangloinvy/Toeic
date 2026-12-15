@@ -1,30 +1,27 @@
 import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
-  Check,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
   ClipboardCheck,
-  Clock,
+  ClipboardList,
+  FileText,
   Copy,
-  Eye,
-  EyeOff,
-  FlaskConical,
   Folder,
   FolderOpen,
   FolderPlus,
   GripVertical,
-  KeyRound,
   LayoutGrid,
   Link2,
   List,
   Pencil,
   Plus,
-  RotateCcw,
   Search,
   Send,
   Trash2,
+  Video,
+  X,
 } from 'lucide-react';
 import {
   clearAssignmentBrowserDraft,
@@ -43,11 +40,9 @@ import {
   StudentRecord,
   TRACK_META,
   WorkspaceSnapshot,
-  getClassColorOption,
   isTestStudentAccount,
 } from '../../types';
 import {
-  computeAssignmentStudentProgress,
   resolveTargetStudentsForAssignment,
 } from '../../services/modules/classTrackService';
 import { DraftQuestionInput, EditableQuestionDraft } from '../../utils/bulkParser';
@@ -60,7 +55,10 @@ import {
   getFolderSubtreeIds,
 } from '../../utils/assignmentFolderTree';
 import { buildStudentExamLink } from '../../utils/routing';
-import { formatDateVi } from '../../utils/srs';
+import { AssignmentRow } from './assignments/AssignmentRow';
+import { EmptySearch } from './assignments/EmptySearch';
+import { audienceLabel, filterBank, matchesClass, statusLabels, type StatusFilter } from './assignments/assignmentBank';
+import './assignments/assignmentBank.css';
 import { Suspense } from 'react';
 import { lazyWithRetry } from '../../utils/lazyWithRetry';
 import { ConfirmModal } from '../ui/ConfirmModal';
@@ -86,7 +84,6 @@ import { FilteredEmptyBanner } from './layout/FilteredEmptyBanner';
 import {
   LucianBreadcrumb,
   LucianBreadcrumbItem,
-  LucianElasticTabs,
   LucianKanbanBoard,
   LucianKanbanCard,
   LucianKanbanColumn,
@@ -94,6 +91,7 @@ import {
 
 interface AssignmentsTabProps {
   teacherId: string;
+  startOnWorksheets?: boolean;
   onOpenWorksheet: (id: string) => void;
   workspace: WorkspaceSnapshot;
   selectedClassId?: string | 'all';
@@ -136,6 +134,7 @@ interface AssignmentsTabProps {
 
 export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
   teacherId,
+  startOnWorksheets,
   onOpenWorksheet,
   workspace,
   selectedClassId = 'all',
@@ -157,9 +156,14 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
   onOpenStudentLink,
   onNotify,
 }) => {
+  const [section, setSection] = useState<'bank' | 'worksheets' | 'video'>(
+    startOnWorksheets ? 'worksheets' : 'bank'
+  );
+  const [foldersOpen, setFoldersOpen] = useState(false);
+  const searchField = React.useRef<HTMLInputElement>(null);
   const [selectedFolderKey, setSelectedFolderKey] = useState<'all' | 'unassigned' | string>('all');
   const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'draft' | 'published'>('all');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [layoutMode, setLayoutMode] = useState<'list' | 'kanban'>('list');
   const [draggingAssignId, setDraggingAssignId] = useState<string | null>(null);
   const [draggingFolderId, setDraggingFolderId] = useState<string | null>(null);
@@ -189,30 +193,17 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
   const [deleteTarget, setDeleteTarget] = useState<AssignmentRecord | null>(null);
   const [resetTarget, setResetTarget] = useState<AssignmentRecord | null>(null);
   const [resetting, setResetting] = useState(false);
-  const [matrixState, setMatrixState] = useState<{
-    open: boolean;
-    assignmentId: string | null;
-  }>({ open: false, assignmentId: null });
+  const [progressId, openProgress] = useState<string | null>(null);
   const [keyAuditAssignment, setKeyAuditAssignment] = useState<AssignmentRecord | null>(null);
 
   const [publishModalTarget, setPublishModalTarget] = useState<{
     assignment: AssignmentRecord;
     issues: string[];
-    afterPublishCopyZalo?: boolean;
-    student?: StudentRecord;
   } | null>(null);
-  const [cleanDataOnPublish, setCleanDataOnPublish] = useState(true);
+  const [cleanDataOnPublish, setCleanDataOnPublish] = useState(false);
   const [publishing, setPublishing] = useState(false);
-
-  const [draftCopyPromptTarget, setDraftCopyPromptTarget] = useState<{
-    assignment: AssignmentRecord;
-    student?: StudentRecord;
-  } | null>(null);
-
-  const [justCreated, setJustCreated] = useState<{
-    assignment: AssignmentRecord;
-    student?: StudentRecord;
-  } | null>(null);
+  const [recentId, setRecentId] = useState<string | null>(null);
+  const recent = workspace.assignments.find(a => a.id === recentId && a.status !== 'archived');
   const [copiedExamCode, setCopiedExamCode] = useState<string | null>(null);
 
   const testStudentIdSet = useMemo(
@@ -245,55 +236,65 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
     );
   }, [workspace.classMembers, selectedClassId]);
 
-  const filteredAssignments = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return workspace.assignments.filter((a) => {
-      if (selectedTrack !== 'all' && (a.track ?? 'toeic') !== selectedTrack) {
-        return false;
-      }
-      if (selectedClassId !== 'all' && selectedClassMemberIds) {
-        const matchesClass = Boolean(a.target_class_ids?.includes(selectedClassId));
-        const matchesSingleStudent = Boolean(
-          a.student_id && selectedClassMemberIds.has(a.student_id)
-        );
-        const matchesDirectStudents = Boolean(
-          a.assigned_student_ids?.some((id) => selectedClassMemberIds.has(id))
-        );
-        const isUntargeted =
-          !a.student_id &&
-          (!a.target_class_ids || a.target_class_ids.length === 0) &&
-          (!a.assigned_student_ids || a.assigned_student_ids.length === 0);
-        if (!matchesClass && !matchesSingleStudent && !matchesDirectStudents && !isUntargeted) {
-          return false;
-        }
-      }
-      if (selectedFolderKey === 'unassigned' && a.folder_id) return false;
-      if (folderMatchingIds && (!a.folder_id || !folderMatchingIds.has(a.folder_id))) {
-        return false;
-      }
-      const st = a.status ?? 'published';
-      if (statusFilter !== 'all' && st !== statusFilter) return false;
-      if (q) {
-        const hay = `${a.title} ${a.code}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
-    });
-  }, [
-    workspace.assignments,
-    selectedTrack,
-    selectedClassId,
-    selectedClassMemberIds,
-    selectedFolderKey,
-    folderMatchingIds,
-    statusFilter,
-    searchQuery,
-  ]);
+  const scoped = useMemo(() => workspace.assignments.filter(a =>
+    (selectedTrack === 'all' || (a.track ?? 'toeic') === selectedTrack) &&
+    matchesClass(a, selectedClassId, selectedClassMemberIds)
+  ), [workspace.assignments, selectedTrack, selectedClassId, selectedClassMemberIds]);
 
-  const countInFolder = (folderId: string) => {
-    const ids = getFolderSubtreeIds(folders, folderId);
-    return workspace.assignments.filter((a) => a.folder_id && ids.has(a.folder_id)).length;
-  };
+  const { audiences, recipients, searchable } = useMemo(() => {
+    const audiences = new Map<string, string>();
+    const recipients = new Map<string, StudentRecord[]>();
+    const searchable = new Map<string, string>();
+    for (const a of workspace.assignments) {
+      const label = audienceLabel(a, workspace.classes ?? [], workspace.students, workspace.classMembers);
+      const targets = resolveTargetStudentsForAssignment(a, workspace.students, workspace.classMembers ?? []);
+      audiences.set(a.id, label);
+      recipients.set(a.id, targets);
+      searchable.set(a.id, [label, ...targets.map(student => student.name)].join(' '));
+    }
+    return { audiences, recipients, searchable };
+  }, [workspace.assignments, workspace.classes, workspace.students, workspace.classMembers]);
+
+  const { results: filteredAssignments, counts, without } = useMemo(() => filterBank(
+    scoped, selectedFolderKey, folderMatchingIds, searchQuery,
+    layoutMode === 'list' ? statusFilter : 'all', searchable
+  ), [scoped, selectedFolderKey, folderMatchingIds, searchQuery, layoutMode, statusFilter, searchable]);
+
+  const questionCounts = useMemo(() => {
+    const result = new Map<string, number>();
+    for (const q of workspace.questions) result.set(q.assignment_id, (result.get(q.assignment_id) ?? 0) + 1);
+    return result;
+  }, [workspace.questions]);
+  const submissionsById = useMemo(() => {
+    const result = new Map<string, WorkspaceSnapshot['submissions']>();
+    for (const sub of workspace.submissions) {
+      const rows = result.get(sub.assignment_id) ?? [];
+      rows.push(sub);
+      result.set(sub.assignment_id, rows);
+    }
+    return result;
+  }, [workspace.submissions]);
+
+  const folderCounts = useMemo(() => {
+    const result = new Map<string, number>();
+    for (const a of scoped) {
+      const id = a.folder_id ?? 'unassigned';
+      result.set(id, (result.get(id) ?? 0) + 1);
+    }
+    for (const { folder } of allFolderNodes.toReversed()) {
+      if (folder.parent_id) result.set(folder.parent_id,
+        (result.get(folder.parent_id) ?? 0) + (result.get(folder.id) ?? 0));
+    }
+    return result;
+  }, [scoped, allFolderNodes]);
+
+  function chooseFolder(id: string) {
+    setSelectedFolderKey(id);
+    setFoldersOpen(false);
+  }
+
+  const currentFolder = selectedFolderKey === 'unassigned' ? 'Chưa phân loại'
+    : folders.find(f => f.id === selectedFolderKey)?.name ?? 'Thư mục';
 
   const toggleCollapseFolder = (folderId: string) => {
     setCollapsedFolderIds((prev) => {
@@ -353,11 +354,6 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
     }
   };
 
-  const unassignedCount = useMemo(
-    () => workspace.assignments.filter((a) => !a.folder_id).length,
-    [workspace.assignments]
-  );
-
   const runPreflightCheck = (assignId: string): string[] => {
     const qs = workspace.questions.filter((q) => q.assignment_id === assignId);
     const issues: string[] = [];
@@ -366,7 +362,7 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
       return issues;
     }
     const missingAnswers = qs.filter(
-      (q) => !['A', 'B', 'C', 'D'].includes(q.correct_option)
+      (q) => !q.accepted_answers?.length && !['A', 'B', 'C', 'D'].includes(q.correct_option)
     );
     if (missingAnswers.length > 0) {
       issues.push(
@@ -378,49 +374,43 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
     );
     if (missingAudio.length > 0) {
       issues.push(
-        `${missingAudio.length} câu Listening (Part 1–4) chưa gắn đường dẫn Audio.`
+        `${missingAudio.length} câu nghe chưa có tệp âm thanh.`
       );
     }
     return issues;
   };
 
-  const openPublishConfirm = (
-    assign: AssignmentRecord,
-    options?: { afterPublishCopyZalo?: boolean; student?: StudentRecord }
-  ) => {
-    const issues = runPreflightCheck(assign.id);
-    setCleanDataOnPublish(true);
-    setPublishModalTarget({
-      assignment: assign,
-      issues,
-      afterPublishCopyZalo: options?.afterPublishCopyZalo,
-      student: options?.student,
-    });
-  };
+  function openPublishConfirm(assignment: AssignmentRecord) {
+    setCleanDataOnPublish(false);
+    setPublishModalTarget({ assignment, issues: runPreflightCheck(assignment.id) });
+  }
+
+  async function changeStatus(a: AssignmentRecord, status: AssignmentStatus) {
+    if (status === 'published') {
+      openPublishConfirm(a);
+      return;
+    }
+    try {
+      await onUpdateAssignmentStatus(a.id, status);
+      onNotify(`Đã chuyển “${a.title}” sang ${statusLabels[status].toLowerCase()}.`, 'info');
+      setRecentId(null);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Không thể đổi trạng thái đề.', 'error');
+    }
+  }
 
   const executePublish = async () => {
-    if (!publishModalTarget) return;
-    const { assignment, afterPublishCopyZalo, student } = publishModalTarget;
+    if (!publishModalTarget || publishing) return;
+    const { assignment } = publishModalTarget;
     setPublishing(true);
     try {
-      if (cleanDataOnPublish) {
-        await onResetAssignmentData(assignment.id, assignment.code);
-      }
+      if (cleanDataOnPublish) await onResetAssignmentData(assignment.id, assignment.code);
       await onUpdateAssignmentStatus(assignment.id, 'published');
-      onNotify(
-        cleanDataOnPublish
-          ? `Đã dọn sạch dữ liệu thử & xuất bản bài "${assignment.title}".`
-          : `Đã xuất bản bài "${assignment.title}".`
-      );
-      if (afterPublishCopyZalo) {
-        performCopyZaloInvite(assignment, student);
-      }
+      setRecentId(assignment.id);
+      onNotify(`Đã giao “${assignment.title}”.`);
       setPublishModalTarget(null);
     } catch (err) {
-      onNotify(
-        err instanceof Error ? err.message : 'Không thể xuất bản bài tập.',
-        'error'
-      );
+      onNotify(err instanceof Error ? err.message : 'Không thể giao đề.', 'error');
     } finally {
       setPublishing(false);
     }
@@ -447,388 +437,184 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
       .filter(Boolean)
       .join('\n');
 
-    navigator.clipboard
-      ?.writeText(msg)
-      .then(() => onNotify('Đã copy Link sạch + Mã PIN gửi Zalo!'))
-      .catch(() => onNotify(`Link bài tập: ${link}`));
-  };
-
-  const handleCopyZaloInvite = (assign: AssignmentRecord, student?: StudentRecord) => {
-    if ((assign.status ?? 'published') !== 'published') {
-      setDraftCopyPromptTarget({ assignment: assign, student });
+    if (!navigator.clipboard) {
+      onNotify(link, 'info');
       return;
     }
-    performCopyZaloInvite(assign, student);
+    navigator.clipboard.writeText(msg)
+      .then(() => onNotify(student ? 'Đã chép lời mời kèm mã PIN.' : 'Đã chép lời mời gửi học sinh.'))
+      .catch(() => onNotify(`Link bài tập: ${link}`));
   };
 
   const handleCopyCleanExamLink = (assign: AssignmentRecord) => {
     const link = buildStudentExamLink(assign.code);
-    navigator.clipboard
-      ?.writeText(link)
+    if (!navigator.clipboard) {
+      onNotify(link, 'info');
+      return;
+    }
+    navigator.clipboard.writeText(link)
       .then(() => {
         setCopiedExamCode(assign.code);
         window.setTimeout(() => {
           setCopiedExamCode((prev) => (prev === assign.code ? null : prev));
         }, 1800);
-        onNotify(`Đã copy link sạch /exam/${assign.code} (dùng cho Học sinh Test hoặc HS được giao bài)!`);
+        onNotify(`Đã sao chép đường dẫn đề ${assign.code}.`);
       })
       .catch(() => onNotify(`Link bài tập: ${link}`, 'info'));
   };
 
+  const create = () => {
+    setEditingTarget(null);
+    setLocalBuilderOpen(true);
+  };
+  const sections = [
+    { id: 'bank', label: 'Kho đề', icon: FileText },
+    { id: 'worksheets', label: 'Phiếu bài tập', icon: ClipboardList },
+    { id: 'video', label: 'Video', icon: Video },
+  ] as const;
+  const copyInvitation = (a: AssignmentRecord) =>
+    performCopyZaloInvite(a, workspace.students.find(s => s.id === a.student_id));
+
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold text-slate-900 tracking-tight">
-            Giao bài tập & Link gửi Học sinh
-          </h1>
-          <p className="text-sm text-slate-500 mt-0.5">
-            Tạo bài Micro-Homework hoặc Weakness Drill, copy link & mã PIN 4 số gửi học sinh làm online
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() =>
-              setMatrixState({
-                open: true,
-                assignmentId: filteredAssignments[0]?.id ?? null,
-              })
-            }
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-lg hover:bg-indigo-100"
-          >
-            <ClipboardCheck className="w-4 h-4" />
-            <span>Tiến độ Classroom</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setEditingTarget(null);
-              setLocalBuilderOpen(true);
-            }}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Tạo bài tập mới</span>
-          </button>
-        </div>
-      </div>
-
-      {onReloadWorkspace && <ClassWorksheets teacherId={teacherId} workspace={workspace} selectedClassId={selectedClassId}
-        reload={onReloadWorkspace} open={onOpenWorksheet} notify={onNotify} />}
-
-      <TeacherVideoAssignments classes={workspace.classes ?? []} selectedClassId={selectedClassId} onNotify={onNotify} />
-
-      {/* Newly Created Link Banner */}
-      {justCreated ? (
-        <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <div className="text-xs font-bold text-emerald-800 uppercase tracking-wider">
-              Đã tạo link gửi học sinh thành công
-            </div>
-            <div className="text-sm font-bold text-slate-900 mt-0.5">
-              {justCreated.assignment.title} • Link:{' '}
-              <code className="font-mono text-emerald-800 bg-white px-2 py-0.5 rounded border border-emerald-200">
-                /exam/{justCreated.assignment.code}
-              </code>
-              {justCreated.student ? (
-                <span className="ml-2 text-xs font-semibold text-slate-700">
-                  (PIN: <b>{justCreated.student.pin_code}</b>)
-                </span>
-              ) : null}
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => handleCopyCleanExamLink(justCreated.assignment)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-indigo-800 bg-white border border-indigo-300 rounded-lg hover:bg-indigo-50"
-            >
-              {copiedExamCode === justCreated.assignment.code ? (
-                <Check className="w-3.5 h-3.5 text-emerald-600" />
-              ) : (
-                <Link2 className="w-3.5 h-3.5" />
-              )}
-              <span>
-                {copiedExamCode === justCreated.assignment.code
-                  ? 'Đã copy link!'
-                  : `Copy /exam/${justCreated.assignment.code}`}
-              </span>
+    <div>
+      <header className="bank-heading">
+        <h1>Giao bài &amp; kho đề</h1>
+        {section === 'bank' && (
+          <div className="flex items-center gap-2">
+            <button type="button" className="bank-overview" title="Tiến độ lớp" aria-label="Tiến độ lớp"
+              disabled={!filteredAssignments.length} onClick={() => openProgress(filteredAssignments[0].id)}>
+              <ClipboardCheck size={17} /><span>Tiến độ lớp</span>
             </button>
-            <button
-              type="button"
-              onClick={() => handleCopyZaloInvite(justCreated.assignment, justCreated.student)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700"
-            >
-              <Copy className="w-3.5 h-3.5" />
-              <span>Copy Link + PIN gửi Zalo</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onOpenStudentLink(justCreated.assignment.code)}
-              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-emerald-900 bg-white border border-emerald-300 rounded-lg hover:bg-emerald-100"
-            >
-              <FlaskConical className="w-3.5 h-3.5" />
-              <span>Mở link Học sinh</span>
+            <button type="button" className="atelier-button" data-variant="primary" onClick={create}>
+              <Plus size={18} />Tạo đề
             </button>
           </div>
-        </div>
-      ) : null}
-
-      {/* #415 Hierarchical Folder Breadcrumb */}
-      {(() => {
-        const bcItems: LucianBreadcrumbItem[] = [
-          {
-            id: 'all',
-            label: 'Kho đề & Bài tập',
-            onClick: () => setSelectedFolderKey('all'),
-          },
-        ];
-        if (selectedFolderKey === 'unassigned') {
-          bcItems.push({ id: 'unassigned', label: 'Chưa phân loại', current: true });
-        } else if (selectedFolderKey !== 'all') {
-          const trail = getFolderBreadcrumbTrail(folders, selectedFolderKey);
-          trail.forEach((node, idx) => {
-            const isLast = idx === trail.length - 1;
-            bcItems.push(
-              isLast
-                ? { id: node.id, label: node.name, current: true }
-                : { id: node.id, label: node.name, onClick: () => setSelectedFolderKey(node.id) }
-            );
-          });
-        }
-        return (
-          <LucianBreadcrumb
-            homeLabel="Tất cả thư mục"
-            onHomeClick={() => setSelectedFolderKey('all')}
-            items={bcItems}
-          />
-        );
-      })()}
-
-      {/* 2-Column Folder + Assignments Layout */}
-      <div className="grid grid-cols-1 lg:grid-cols-[240px_1fr] gap-5 items-start">
-        {/* Left Folder Sidebar (~240px) */}
-        <aside className="bg-white border border-slate-200 rounded-xl p-3 space-y-2 lg:sticky lg:top-20">
-          <div className="flex items-center justify-between px-1.5 pb-1 border-b border-slate-100">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-              Thư mục
-            </span>
-            {onUpsertFolder ? (
-              <button
-                type="button"
-                onClick={() =>
-                  setFolderModal({ open: true, editing: null, parentId: null, name: '' })
-                }
-                className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-blue-700 bg-blue-50 rounded-md hover:bg-blue-100"
-              >
-                <FolderPlus className="w-3.5 h-3.5" />
-                <span>+ Thư mục</span>
+        )}
+        <nav aria-label="Loại bài tập">
+          {sections.map(({ id, label, icon: Icon }) =>
+            id === 'worksheets' && !onReloadWorkspace ? null : (
+              <button type="button" key={id} aria-pressed={section === id} onClick={() => setSection(id)}>
+                <Icon size={17} />{label}
               </button>
-            ) : null}
-          </div>
+            )
+          )}
+        </nav>
+      </header>
 
-          <div className="space-y-1 text-xs">
-            <button
-              type="button"
-              onClick={() => setSelectedFolderKey('all')}
-              onDragOver={(e) => {
-                const activeFolderId =
-                  draggingFolderId ||
-                  (e.dataTransfer.types.includes('application/x-assignment-folder')
-                    ? draggingFolderId
-                    : null);
-                if (!activeFolderId) return;
-                e.preventDefault();
-                const valid = canMoveFolderToParent(folders, activeFolderId, null);
-                e.dataTransfer.dropEffect = valid ? 'move' : 'none';
-                setFolderDropTarget({ folderId: null, zone: 'inside', valid });
-              }}
-              onDragLeave={(e) => {
-                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
-                  setFolderDropTarget((prev) =>
-                    prev?.folderId === null ? null : prev
-                  );
-                }
-              }}
-              onDrop={(e) => {
-                const activeFolderId =
-                  draggingFolderId ||
-                  e.dataTransfer.getData('application/x-assignment-folder');
-                if (!activeFolderId) return;
-                e.preventDefault();
-                setFolderDropTarget(null);
-                setDraggingFolderId(null);
-                void handleDropFolder(activeFolderId, null, 'inside');
-              }}
-              className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg font-medium transition-colors ${
-                folderDropTarget?.folderId === null
-                  ? 'bg-indigo-100 ring-2 ring-indigo-500 text-indigo-900'
-                  : selectedFolderKey === 'all'
-                    ? 'bg-blue-50 text-blue-800 font-semibold'
-                    : 'text-slate-700 hover:bg-slate-50'
-              }`}
-            >
-              <span className="inline-flex items-center gap-2 truncate">
-                <FolderOpen className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                <span className="truncate">
-                  {folderDropTarget?.folderId === null
-                    ? 'Thả để đưa ra thư mục gốc'
-                    : 'Tất cả bài tập'}
-                </span>
-              </span>
-              <span className="text-[11px] text-slate-400 tabular-nums">
-                {workspace.assignments.length}
-              </span>
-            </button>
+      {onReloadWorkspace && <div hidden={section !== 'worksheets'}>
+        <ClassWorksheets teacherId={teacherId} workspace={workspace} selectedClassId={selectedClassId}
+          reload={onReloadWorkspace} open={onOpenWorksheet} notify={onNotify} />
+      </div>}
+      {section === 'video' &&
+        <TeacherVideoAssignments classes={workspace.classes ?? []} selectedClassId={selectedClassId} onNotify={onNotify} />}
 
-            {draggingFolderId &&
-            folders.find((f) => f.id === draggingFolderId)?.parent_id ? (
-              <div
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  e.dataTransfer.dropEffect = 'move';
-                  setFolderDropTarget({ folderId: null, zone: 'inside', valid: true });
-                }}
-                onDragLeave={(e) => {
-                  if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
-                    setFolderDropTarget((prev) =>
-                      prev?.folderId === null ? null : prev
-                    );
-                  }
-                }}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  const activeFolderId =
-                    draggingFolderId ||
-                    e.dataTransfer.getData('application/x-assignment-folder');
-                  setFolderDropTarget(null);
-                  setDraggingFolderId(null);
-                  if (activeFolderId) {
+      {section === 'bank' && (
+        <section aria-label="Kho đề" className="bank">
+          {recent && (
+            <div className="bank-recent" role="status">
+              <CheckCircle2 size={19} className="shrink-0" />
+              <div className="min-w-0 flex-1 basis-48">
+                <b>{recent.status === 'draft' ? 'Đã lưu nháp' : 'Đã giao đề'} · {recent.title}</b>
+                <p>{audiences.get(recent.id)}</p>
+              </div>
+              {recent.status === 'draft' ? (
+                <button type="button" onClick={() => openPublishConfirm(recent)}><Send size={15} />Giao đề</button>
+              ) : <>
+                <button type="button" onClick={() => handleCopyCleanExamLink(recent)}><Link2 size={15} />Sao chép link</button>
+                <button type="button" onClick={() => copyInvitation(recent)}><Copy size={15} />Chép lời mời Zalo</button>
+              </>}
+              <button type="button" onClick={() => setRecentId(null)} aria-label="Đóng thông báo"><X size={17} /></button>
+            </div>
+          )}
+
+          <div className="bank-layout">
+            <aside className="bank-folders" aria-label="Thư mục đề">
+              <div className="bank-folder-header">
+                <h2>Thư mục</h2>
+                <button type="button" className="bank-folder-toggle" aria-expanded={foldersOpen}
+                  onClick={() => setFoldersOpen(!foldersOpen)}>
+                  <FolderOpen size={17} /><span className="truncate">{currentFolder}</span><ChevronDown size={16} />
+                </button>
+                {onUpsertFolder ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setFolderModal({ open: true, editing: null, parentId: null, name: '' })
+                    }
+                    title="Tạo thư mục" aria-label="Tạo thư mục"
+                  >
+                    <FolderPlus size={17} />
+                  </button>
+                ) : null}
+              </div>
+
+              <div className="bank-tree" data-open={foldersOpen}>
+                <button
+                  type="button"
+                  aria-pressed={selectedFolderKey === 'all'}
+                  onClick={() => chooseFolder('all')}
+                  onDragOver={(e) => {
+                    const activeFolderId =
+                      draggingFolderId ||
+                      (e.dataTransfer.types.includes('application/x-assignment-folder')
+                        ? draggingFolderId
+                        : null);
+                    if (!activeFolderId) return;
+                    e.preventDefault();
+                    const valid = canMoveFolderToParent(folders, activeFolderId, null);
+                    e.dataTransfer.dropEffect = valid ? 'move' : 'none';
+                    setFolderDropTarget({ folderId: null, zone: 'inside', valid });
+                  }}
+                  onDragLeave={(e) => {
+                    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                      setFolderDropTarget((prev) =>
+                        prev?.folderId === null ? null : prev
+                      );
+                    }
+                  }}
+                  onDrop={(e) => {
+                    const activeFolderId =
+                      draggingFolderId ||
+                      e.dataTransfer.getData('application/x-assignment-folder');
+                    if (!activeFolderId) return;
+                    e.preventDefault();
+                    setFolderDropTarget(null);
+                    setDraggingFolderId(null);
                     void handleDropFolder(activeFolderId, null, 'inside');
-                  }
-                }}
-                className={`px-2.5 py-1.5 rounded-lg border border-dashed text-[11px] font-semibold text-center transition-colors ${
-                  folderDropTarget?.folderId === null
-                    ? 'border-indigo-500 bg-indigo-50 text-indigo-800'
-                    : 'border-slate-300 bg-slate-50 text-slate-600'
-                }`}
-              >
-                ↑ Thả vào đây để tách ra Thư mục gốc (Cấp 1)
-              </div>
-            ) : null}
+                  }}
+                  className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg font-medium transition-colors ${
+                    folderDropTarget?.folderId === null
+                      ? 'bg-indigo-100 ring-2 ring-indigo-500 text-indigo-900'
+                      : selectedFolderKey === 'all'
+                        ? 'bg-blue-50 text-blue-800 font-semibold'
+                        : 'text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  <span className="inline-flex items-center gap-2 truncate">
+                    <FolderOpen className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                    <span className="truncate">
+                      {folderDropTarget?.folderId === null
+                        ? 'Thả để đưa ra thư mục gốc'
+                        : 'Tất cả đề'}
+                    </span>
+                  </span>
+                  <span className="text-xs text-[var(--atelier-muted)] tabular-nums">
+                    {scoped.length}
+                  </span>
+                </button>
 
-            <button
-              type="button"
-              onClick={() => setSelectedFolderKey('unassigned')}
-              onDragOver={(e) => {
-                if (draggingFolderId) return;
-                e.preventDefault();
-                setDragOverFolderKey('unassigned');
-              }}
-              onDragLeave={(e) => {
-                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
-                  setDragOverFolderKey(null);
-                }
-              }}
-              onDrop={(e) => {
-                e.preventDefault();
-                setDragOverFolderKey(null);
-                if (draggingAssignId && onMoveAssignmentToFolder) {
-                  void onMoveAssignmentToFolder(draggingAssignId, null);
-                }
-                setDraggingAssignId(null);
-              }}
-              className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg font-medium transition-colors ${
-                dragOverFolderKey === 'unassigned'
-                  ? 'bg-amber-100 ring-2 ring-amber-400'
-                  : selectedFolderKey === 'unassigned'
-                    ? 'bg-blue-50 text-blue-800 font-semibold'
-                    : 'text-slate-700 hover:bg-slate-50'
-              }`}
-            >
-              <span className="inline-flex items-center gap-2 truncate">
-                <Folder className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                <span>Chưa phân loại</span>
-              </span>
-              <span className="text-[11px] text-slate-400 tabular-nums">
-                {unassignedCount}
-              </span>
-            </button>
-
-            {onUpsertFolder && folders.length >= 2 ? (
-              <div className="px-1.5 pt-1 text-[10px] text-slate-400">
-                Mẹo: Kéo thư mục thả vào giữa thư mục khác để làm thư mục con, hoặc lên mép để đổi thứ tự.
-              </div>
-            ) : null}
-
-            {visibleFolderNodes.map(({ folder, depth, hasChildren }) => {
-              const isCollapsed = collapsedFolderIds.has(folder.id);
-              const isDraggingSelf = draggingFolderId === folder.id;
-              const isDropForThis =
-                folderDropTarget?.folderId === folder.id ? folderDropTarget : null;
-              const isInsideDrop = isDropForThis?.zone === 'inside';
-              const isBeforeDrop = isDropForThis?.zone === 'before';
-              const isAfterDrop = isDropForThis?.zone === 'after';
-
-              return (
-                <div key={folder.id} className="relative pt-0.5">
-                  {isBeforeDrop ? (
-                    <div
-                      className={`h-0.5 rounded-full mx-1 mb-0.5 ${
-                        isDropForThis?.valid ? 'bg-indigo-600' : 'bg-rose-500'
-                      }`}
-                    />
-                  ) : null}
+                {draggingFolderId &&
+                folders.find((f) => f.id === draggingFolderId)?.parent_id ? (
                   <div
-                    draggable={Boolean(onUpsertFolder) && !movingFolderId}
-                    onDragStart={(e) => {
-                      if (!onUpsertFolder) return;
-                      e.stopPropagation();
-                      e.dataTransfer.effectAllowed = 'move';
-                      e.dataTransfer.setData('application/x-assignment-folder', folder.id);
-                      setDraggingAssignId(null);
-                      setDraggingFolderId(folder.id);
-                    }}
-                    onDragEnd={() => {
-                      setDraggingFolderId(null);
-                      setFolderDropTarget(null);
-                      setDragOverFolderKey(null);
-                    }}
                     onDragOver={(e) => {
-                      const isFolderDrag =
-                        Boolean(draggingFolderId) ||
-                        e.dataTransfer.types.includes('application/x-assignment-folder');
-                      if (isFolderDrag && draggingFolderId) {
-                        e.preventDefault();
-                        const rect = e.currentTarget.getBoundingClientRect();
-                        const ratio =
-                          rect.height > 0 ? (e.clientY - rect.top) / rect.height : 0.5;
-                        const zone: FolderDropZone =
-                          ratio < 0.24 ? 'before' : ratio > 0.76 ? 'after' : 'inside';
-                        const targetParent =
-                          zone === 'inside' ? folder.id : folder.parent_id ?? null;
-                        const valid =
-                          folder.id !== draggingFolderId &&
-                          canMoveFolderToParent(folders, draggingFolderId, targetParent);
-                        e.dataTransfer.dropEffect = valid ? 'move' : 'none';
-                        setFolderDropTarget({ folderId: folder.id, zone, valid });
-                        return;
-                      }
-                      if (draggingAssignId) {
-                        e.preventDefault();
-                        setDragOverFolderKey(folder.id);
-                      }
+                      e.preventDefault();
+                      e.dataTransfer.dropEffect = 'move';
+                      setFolderDropTarget({ folderId: null, zone: 'inside', valid: true });
                     }}
                     onDragLeave={(e) => {
                       if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
-                        setDragOverFolderKey((prev) =>
-                          prev === folder.id ? null : prev
-                        );
                         setFolderDropTarget((prev) =>
-                          prev?.folderId === folder.id ? null : prev
+                          prev?.folderId === null ? null : prev
                         );
                       }
                     }}
@@ -837,639 +623,416 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
                       const activeFolderId =
                         draggingFolderId ||
                         e.dataTransfer.getData('application/x-assignment-folder');
+                      setFolderDropTarget(null);
+                      setDraggingFolderId(null);
                       if (activeFolderId) {
-                        const rect = e.currentTarget.getBoundingClientRect();
-                        const ratio =
-                          rect.height > 0 ? (e.clientY - rect.top) / rect.height : 0.5;
-                        const zone: FolderDropZone =
-                          ratio < 0.24 ? 'before' : ratio > 0.76 ? 'after' : 'inside';
-                        setFolderDropTarget(null);
-                        setDraggingFolderId(null);
-                        void handleDropFolder(activeFolderId, folder.id, zone);
-                        return;
+                        void handleDropFolder(activeFolderId, null, 'inside');
                       }
-                      setDragOverFolderKey(null);
-                      if (draggingAssignId && onMoveAssignmentToFolder) {
-                        void onMoveAssignmentToFolder(draggingAssignId, folder.id);
-                      }
-                      setDraggingAssignId(null);
                     }}
-                    style={{ paddingLeft: `${8 + Math.min(depth, 5) * 14}px` }}
-                    className={`group flex items-center justify-between pr-2 py-1.5 rounded-lg transition-colors ${
-                      isDraggingSelf
-                        ? 'opacity-45 bg-slate-100 ring-1 ring-slate-300'
-                        : isInsideDrop
-                          ? isDropForThis?.valid
-                            ? 'bg-indigo-100 ring-2 ring-indigo-500 text-indigo-950'
-                            : 'bg-rose-50 ring-2 ring-rose-400 text-rose-800'
-                          : dragOverFolderKey === folder.id
-                            ? 'bg-blue-100 ring-2 ring-blue-400'
-                            : selectedFolderKey === folder.id
-                              ? 'bg-blue-50 text-blue-800 font-semibold'
-                              : depth > 0
-                                ? 'text-slate-600 hover:bg-slate-50'
-                                : 'text-slate-700 hover:bg-slate-50'
+                    className={`px-2.5 py-1.5 rounded-lg border border-dashed text-[11px] font-semibold text-center transition-colors ${
+                      folderDropTarget?.folderId === null
+                        ? 'border-indigo-500 bg-indigo-50 text-indigo-800'
+                        : 'border-slate-300 bg-slate-50 text-slate-600'
                     }`}
                   >
-                    <div className="flex-1 flex items-center gap-1 min-w-0">
-                      {onUpsertFolder ? (
-                        <GripVertical
-                          className="w-3 h-3 text-slate-300 group-hover:text-slate-500 cursor-grab active:cursor-grabbing shrink-0"
-                          aria-hidden="true"
-                        />
-                      ) : null}
-                      {hasChildren ? (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            toggleCollapseFolder(folder.id);
-                          }}
-                          className="p-0.5 text-slate-400 hover:text-slate-700 shrink-0"
-                          title={isCollapsed ? 'Mở rộng thư mục con' : 'Thu gọn thư mục con'}
-                        >
-                          {isCollapsed ? (
-                            <ChevronRight className="w-3 h-3" />
-                          ) : (
-                            <ChevronDown className="w-3 h-3" />
-                          )}
-                        </button>
-                      ) : (
-                        <span className="w-3 shrink-0" />
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => setSelectedFolderKey(folder.id)}
-                        className="flex-1 flex items-center gap-1.5 text-left truncate"
-                      >
-                        <Folder
-                          className={`shrink-0 ${
-                            depth === 0
-                              ? 'w-3.5 h-3.5 text-amber-500'
-                              : depth === 1
-                                ? 'w-3 h-3 text-emerald-500'
-                                : 'w-3 h-3 text-sky-500'
-                          }`}
-                        />
-                        <span className="truncate">{folder.name}</span>
-                      </button>
-                    </div>
-                    <div className="flex items-center gap-0.5 shrink-0">
-                      {isInsideDrop ? (
-                        <span
-                          className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
-                            isDropForThis?.valid
-                              ? 'bg-indigo-600 text-white'
-                              : 'bg-rose-600 text-white'
-                          }`}
-                        >
-                          {isDropForThis?.valid ? '↳ Làm con' : 'Không hợp lệ'}
-                        </span>
-                      ) : (
-                        <>
-                          <span className="text-[11px] text-slate-400 tabular-nums mr-1">
-                            {countInFolder(folder.id)}
-                          </span>
-                          {onUpsertFolder ? (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setFolderModal({
-                                  open: true,
-                                  editing: null,
-                                  parentId: folder.id,
-                                  name: '',
-                                })
-                              }
-                              className="opacity-0 group-hover:opacity-100 p-0.5 text-slate-400 hover:text-blue-600"
-                              title="Thêm thư mục con"
-                            >
-                              <Plus className="w-3 h-3" />
-                            </button>
-                          ) : null}
-                          {onUpsertFolder ? (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setFolderModal({
-                                  open: true,
-                                  editing: folder,
-                                  parentId: folder.parent_id,
-                                  name: folder.name,
-                                })
-                              }
-                              className="opacity-0 group-hover:opacity-100 p-0.5 text-slate-400 hover:text-blue-600"
-                              title="Đổi tên / Chuyển thư mục cha"
-                            >
-                              <Pencil className="w-3 h-3" />
-                            </button>
-                          ) : null}
-                          {onDeleteFolder ? (
-                            <button
-                              type="button"
-                              onClick={() => setDeleteFolderTarget(folder)}
-                              className="opacity-0 group-hover:opacity-100 p-0.5 text-slate-400 hover:text-rose-600"
-                              title="Xóa thư mục"
-                            >
-                              <Trash2 className="w-3 h-3" />
-                            </button>
-                          ) : null}
-                        </>
-                      )}
-                    </div>
-                  </div>
-                  {isAfterDrop ? (
-                    <div
-                      className={`h-0.5 rounded-full mx-1 mt-0.5 ${
-                        isDropForThis?.valid ? 'bg-indigo-600' : 'bg-rose-500'
-                      }`}
-                    />
-                  ) : null}
-                </div>
-              );
-            })}
-          </div>
-        </aside>
-
-        {/* Right Column: Search, Filter & Assignment Cards */}
-        <div className="space-y-4 min-w-0">
-          <div className="bg-white border border-slate-200 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2.5">
-            <div className="relative flex-1 min-w-[200px]">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Tìm theo tên bài hoặc mã bài (VD: HW-460)..."
-                className="w-full pl-9 pr-3 py-1.5 text-xs border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              {layoutMode === 'list' ? (
-                <LucianElasticTabs
-                  size="sm"
-                  items={[
-                    { id: 'all' as const, label: 'Tất cả' },
-                    { id: 'draft' as const, label: 'Bản nháp' },
-                    { id: 'published' as const, label: 'Đã xuất bản' },
-                  ]}
-                  value={statusFilter}
-                  onChange={(val) => setStatusFilter(val)}
-                />
-              ) : null}
-              <LucianElasticTabs
-                size="sm"
-                items={[
-                  { id: 'list' as const, label: 'Danh sách', icon: List },
-                  { id: 'kanban' as const, label: 'Bảng Kanban', icon: LayoutGrid },
-                ]}
-                value={layoutMode}
-                onChange={(mode) => setLayoutMode(mode)}
-              />
-            </div>
-          </div>
-
-          {layoutMode === 'kanban' ? (
-            (() => {
-              const kanbanCols: LucianKanbanColumn<AssignmentStatus>[] = [
-                { id: 'draft', title: 'Bản nháp', tone: 'amber' },
-                { id: 'published', title: 'Đang giao', tone: 'mint', isDoneColumn: true },
-                { id: 'archived', title: 'Lưu trữ', tone: 'slate' },
-              ];
-              const q = searchQuery.trim().toLowerCase();
-              const kanbanCards: LucianKanbanCard<AssignmentStatus>[] = workspace.assignments
-                .filter((a) => {
-                  if (selectedTrack !== 'all' && (a.track ?? 'toeic') !== selectedTrack) {
-                    return false;
-                  }
-                  if (selectedClassId !== 'all' && selectedClassMemberIds) {
-                    const mClass = Boolean(a.target_class_ids?.includes(selectedClassId));
-                    const mSingle = Boolean(a.student_id && selectedClassMemberIds.has(a.student_id));
-                    const mDirect = Boolean(
-                      a.assigned_student_ids?.some((id) => selectedClassMemberIds.has(id))
-                    );
-                    const isUntargeted =
-                      !a.student_id &&
-                      (!a.target_class_ids || a.target_class_ids.length === 0) &&
-                      (!a.assigned_student_ids || a.assigned_student_ids.length === 0);
-                    if (!mClass && !mSingle && !mDirect && !isUntargeted) return false;
-                  }
-                  if (selectedFolderKey === 'unassigned' && a.folder_id) return false;
-                  if (
-                    folderMatchingIds &&
-                    (!a.folder_id || !folderMatchingIds.has(a.folder_id))
-                  ) {
-                    return false;
-                  }
-                  if (q) {
-                    const hay = `${a.title} ${a.code}`.toLowerCase();
-                    if (!hay.includes(q)) return false;
-                  }
-                  return true;
-                })
-                .map((assign) => ({
-                  id: assign.id,
-                  columnId: (assign.status ?? 'published') as AssignmentStatus,
-                  title: assign.title,
-                  subtitle: `${ASSIGNMENT_TYPE_LABELS[assign.type]} · Mã ${assign.code}`,
-                  badge: TRACK_META[assign.track ?? 'toeic'].shortLabel,
-                  badgeClass: TRACK_META[assign.track ?? 'toeic'].badgeClass,
-                  meta: `${assign.time_limit_minutes} phút`,
-                  actionLabel: 'Mở & Chỉnh sửa',
-                  onOpen: () =>
-                    setEditingTarget({ assignment: assign, viewMode: 'edit' }),
-                }));
-
-              return (
-                <LucianKanbanBoard
-                  columns={kanbanCols}
-                  cards={kanbanCards}
-                  onMoveCard={(cardId, nextStatus) => {
-                    void onUpdateAssignmentStatus(cardId, nextStatus)
-                      .then(() => {
-                        onNotify(
-                          `Đã chuyển trạng thái bài sang "${
-                            nextStatus === 'published'
-                              ? 'Đang giao'
-                              : nextStatus === 'draft'
-                                ? 'Bản nháp'
-                                : 'Lưu trữ'
-                          }".`,
-                          'success'
-                        );
-                      })
-                      .catch((err) => {
-                        onNotify(
-                          err instanceof Error
-                            ? err.message
-                            : 'Không thể cập nhật trạng thái bài.',
-                          'error'
-                        );
-                      });
-                  }}
-                />
-              );
-            })()
-          ) : filteredAssignments.length === 0 ? (
-            selectedClassId !== 'all' || selectedTrack !== 'all' ? (
-              <FilteredEmptyBanner
-                selectedClassId={selectedClassId}
-                selectedTrack={selectedTrack}
-                classes={workspace.classes}
-                entityLabel="bài tập"
-                onResetFilters={onClearFilters}
-              />
-            ) : (
-              <div className="bg-white border border-slate-200 rounded-xl p-8 text-center text-xs text-slate-500">
-                Không có bài tập nào khớp bộ lọc trong thư mục này.
-              </div>
-            )
-          ) : (
-            <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-              {filteredAssignments.map((assign) => {
-          const qCount = workspace.questions.filter(
-            (q) => q.assignment_id === assign.id
-          ).length;
-          const assignSubs = workspace.submissions.filter(
-            (s) => s.assignment_id === assign.id
-          );
-          const subCount = assignSubs.filter(
-            (s) => !testStudentIdSet.has(s.student_id)
-          ).length;
-          const testSubCount = assignSubs.length - subCount;
-          const stu = assign.student_id
-            ? workspace.students.find((s) => s.id === assign.student_id)
-            : undefined;
-          const examUrl = buildStudentExamLink(assign.code);
-          const isPublished = (assign.status ?? 'published') === 'published';
-
-          return (
-            <div
-              key={assign.id}
-              draggable={Boolean(onMoveAssignmentToFolder)}
-              onDragStart={() => setDraggingAssignId(assign.id)}
-              onDragEnd={() => {
-                setDraggingAssignId(null);
-                setDragOverFolderKey(null);
-              }}
-              className={`bg-white border rounded-xl p-5 flex flex-col justify-between gap-4 ${
-                isPublished ? 'border-slate-200' : 'border-amber-300/80 bg-amber-50/10'
-              }`}
-            >
-              <div className="space-y-2.5">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span
-                      className={`inline-flex items-center gap-1 px-2.5 py-0.5 text-xs font-bold rounded-full border ${
-                        isPublished
-                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                          : 'bg-amber-50 text-amber-800 border-amber-200'
-                      }`}
-                    >
-                      {isPublished ? (
-                        <>
-                          <CheckCircle2 className="w-3 h-3" />
-                          <span>Đã xuất bản</span>
-                        </>
-                      ) : (
-                        <>
-                          <FlaskConical className="w-3 h-3" />
-                          <span>Bản nháp</span>
-                        </>
-                      )}
-                    </span>
-                    <span
-                      className={`px-2 py-0.5 text-[11px] font-semibold rounded-full border ${
-                        TRACK_META[assign.track ?? 'toeic'].badgeClass
-                      }`}
-                    >
-                      {TRACK_META[assign.track ?? 'toeic'].shortLabel}
-                    </span>
-                    <span className="px-2.5 py-0.5 text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200 rounded-full">
-                      {ASSIGNMENT_TYPE_LABELS[assign.type]}
-                    </span>
-                    <span className="px-2 py-0.5 text-xs font-mono font-bold bg-slate-100 text-slate-700 rounded">
-                      {assign.code}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-1 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => setKeyAuditAssignment(assign)}
-                      className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-amber-800 bg-amber-50/70 hover:bg-amber-100 border border-amber-200 rounded-lg"
-                      title="Rà soát & sửa nhanh đáp án chuẩn cả đề + chấm lại điểm"
-                    >
-                      <KeyRound className="w-3.5 h-3.5" />
-                      <span>Đáp án</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setEditingTarget({ assignment: assign, viewMode: 'preview' })
-                      }
-                      className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-600 hover:text-emerald-700 hover:bg-emerald-50 rounded-lg"
-                      title="Xem trước đề thi"
-                    >
-                      <Eye className="w-3.5 h-3.5" />
-                      <span>Xem</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setEditingTarget({ assignment: assign, viewMode: 'edit' })
-                      }
-                      className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-600 hover:text-blue-700 hover:bg-blue-50 rounded-lg"
-                      title="Chỉnh sửa bài tập & câu hỏi"
-                    >
-                      <Pencil className="w-3.5 h-3.5" />
-                      <span>Sửa</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDeleteTarget(assign)}
-                      className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg"
-                      title="Xóa bài tập"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-
-                <h3 className="text-base font-bold text-slate-900">{assign.title}</h3>
-
-                <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600">
-                  <span>
-                    Số câu: <b>{qCount} câu</b>
-                  </span>
-                  <span>•</span>
-                  <span className="inline-flex items-center gap-1">
-                    <Clock className="w-3.5 h-3.5 text-slate-400" />
-                    <b>{assign.time_limit_minutes} phút</b>
-                  </span>
-                  <span>•</span>
-                  <span className="inline-flex items-center gap-1">
-                    {assign.show_result_immediately ? (
-                      <>
-                        <Eye className="w-3.5 h-3.5 text-emerald-600" />
-                        <span>Hiện đáp án ngay</span>
-                      </>
-                    ) : (
-                      <>
-                        <EyeOff className="w-3.5 h-3.5 text-slate-400" />
-                        <span>Ẩn đáp án sau nộp</span>
-                      </>
-                    )}
-                  </span>
-                </div>
-
-                {(() => {
-                  const targetClasses = (workspace.classes ?? []).filter((c) =>
-                    assign.target_class_ids?.includes(c.id)
-                  );
-                  const realTargets = resolveTargetStudentsForAssignment(
-                    assign,
-                    workspace.students,
-                    workspace.classMembers ?? [],
-                    { includeDemoAccounts: false }
-                  );
-                  const progressList = realTargets.map((s) =>
-                    computeAssignmentStudentProgress(assign, s.id, workspace.submissions)
-                  );
-                  const redoCount = progressList.filter((p) => p.status === 'needs_redo').length;
-                  const overdueCount = progressList.filter((p) => p.isOverdue).length;
-                  return (
-                    <div className="space-y-1.5 pt-1">
-                      <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-                        <span>
-                          Giao cho:{' '}
-                          <b className="text-slate-800">
-                            {targetClasses.length > 0
-                              ? `${targetClasses.map((c) => c.name).join(', ')} (${realTargets.length} HS)`
-                              : stu?.name ?? `Tất cả (${realTargets.length} HS)`}
-                          </b>
-                        </span>
-                        {targetClasses.map((cls) => {
-                          const opt = getClassColorOption(cls.color);
-                          return (
-                            <span
-                              key={cls.id}
-                              className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium border ${opt.pillClass}`}
-                            >
-                              <span className={`w-1.5 h-1.5 rounded-full ${opt.dotClass}`} />
-                              {cls.name}
-                            </span>
-                          );
-                        })}
-                        {stu ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-900 font-semibold">
-                            <KeyRound className="w-3 h-3" /> PIN: {stu.pin_code}
-                          </span>
-                        ) : null}
-                        <span>•</span>
-                        <span>
-                          Đã nộp: <b>{subCount}</b> lượt
-                          {testSubCount > 0 ? (
-                            <span className="text-violet-700 font-semibold">
-                              {' '}
-                              (+{testSubCount} test)
-                            </span>
-                          ) : null}{' '}
-                          • {formatDateVi(assign.created_at)}
-                        </span>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                        {assign.due_at && (
-                          <span
-                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded font-medium border ${
-                              overdueCount > 0
-                                ? 'bg-rose-50 text-rose-800 border-rose-200'
-                                : 'bg-slate-50 text-slate-700 border-slate-200'
-                            }`}
-                          >
-                            <Clock className="w-3 h-3" />
-                            Hạn: {new Date(assign.due_at).toLocaleString('vi-VN')}
-                            {overdueCount > 0 ? ` (${overdueCount} HS quá hạn)` : ''}
-                          </span>
-                        )}
-                        {redoCount > 0 && (
-                          <span className="px-2 py-0.5 rounded font-semibold bg-rose-100 text-rose-900 border border-rose-200">
-                            {redoCount} HS cần sửa (Redo)
-                          </span>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setMatrixState({ open: true, assignmentId: assign.id })
-                          }
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100"
-                        >
-                          <ClipboardCheck className="w-3 h-3" />
-                          Theo dõi lớp ({progressList.filter((p) => p.status === 'completed').length}/
-                          {realTargets.length})
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })()}
-              </div>
-
-              <div className="pt-3 border-t border-slate-100 space-y-2.5">
-                {onMoveAssignmentToFolder && folders.length > 0 ? (
-                  <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500">
-                    <span className="inline-flex items-center gap-1">
-                      <Folder className="w-3 h-3 text-slate-400" />
-                      <span>Thư mục:</span>
-                    </span>
-                    <select
-                      value={assign.folder_id ?? ''}
-                      onChange={(e) =>
-                        void onMoveAssignmentToFolder(
-                          assign.id,
-                          e.target.value || null
-                        )
-                      }
-                      className="px-2 py-1 text-[11px] border border-slate-200 rounded-md bg-slate-50 text-slate-700"
-                    >
-                      <option value="">Chưa phân loại</option>
-                      {allFolderNodes.map(({ folder, depth }) => (
-                        <option key={folder.id} value={folder.id}>
-                          {`${'\u00A0\u00A0'.repeat(depth)}${depth > 0 ? '↳ ' : ''}${folder.name}`}
-                        </option>
-                      ))}
-                    </select>
+                    ↑ Thả vào đây để tách ra Thư mục gốc (Cấp 1)
                   </div>
                 ) : null}
 
-                <div className="flex items-center justify-between gap-2 px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-600">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <Link2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                    <span className="truncate font-mono">{examUrl}</span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => handleCopyCleanExamLink(assign)}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white hover:bg-indigo-50 border border-slate-200 hover:border-indigo-300 text-[11px] font-bold text-indigo-700 shrink-0 transition-colors"
-                    title={`Copy nhanh đường dẫn /exam/${assign.code} để dán sang cửa sổ Học sinh Test`}
-                  >
-                    {copiedExamCode === assign.code ? (
-                      <Check className="w-3 h-3 text-emerald-600" />
-                    ) : (
-                      <Copy className="w-3 h-3" />
-                    )}
-                    <span>
-                      {copiedExamCode === assign.code
-                        ? 'Đã copy!'
-                        : `Copy /exam/${assign.code}`}
-                    </span>
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  aria-pressed={selectedFolderKey === 'unassigned'}
+                  onClick={() => chooseFolder('unassigned')}
+                  onDragOver={(e) => {
+                    if (draggingFolderId) return;
+                    e.preventDefault();
+                    setDragOverFolderKey('unassigned');
+                  }}
+                  onDragLeave={(e) => {
+                    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                      setDragOverFolderKey(null);
+                    }
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setDragOverFolderKey(null);
+                    if (draggingAssignId && onMoveAssignmentToFolder) {
+                      void onMoveAssignmentToFolder(draggingAssignId, null);
+                    }
+                    setDraggingAssignId(null);
+                  }}
+                  className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg font-medium transition-colors ${
+                    dragOverFolderKey === 'unassigned'
+                      ? 'bg-amber-100 ring-2 ring-amber-400'
+                      : selectedFolderKey === 'unassigned'
+                        ? 'bg-blue-50 text-blue-800 font-semibold'
+                        : 'text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  <span className="inline-flex items-center gap-2 truncate">
+                    <Folder className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                    <span>Chưa phân loại</span>
+                  </span>
+                  <span className="text-xs text-[var(--atelier-muted)] tabular-nums">
+                    {folderCounts.get('unassigned') ?? 0}
+                  </span>
+                </button>
 
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => handleCopyZaloInvite(assign, stu)}
-                    className="flex-1 min-w-[150px] inline-flex items-center justify-center gap-1.5 py-2 px-3 text-xs font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700"
-                  >
-                    <Copy className="w-3.5 h-3.5" />
-                    <span>Copy Link gửi HS</span>
-                  </button>
+                {visibleFolderNodes.map(({ folder, depth, hasChildren }) => {
+                  const isCollapsed = collapsedFolderIds.has(folder.id);
+                  const isDraggingSelf = draggingFolderId === folder.id;
+                  const isDropForThis =
+                    folderDropTarget?.folderId === folder.id ? folderDropTarget : null;
+                  const isInsideDrop = isDropForThis?.zone === 'inside';
+                  const isBeforeDrop = isDropForThis?.zone === 'before';
+                  const isAfterDrop = isDropForThis?.zone === 'after';
 
-                  <button
-                    type="button"
-                    onClick={() => onOpenStudentLink(assign.code)}
-                    className="inline-flex items-center gap-1 px-3 py-2 text-xs font-semibold text-amber-900 bg-amber-50 border border-amber-300 rounded-lg hover:bg-amber-100"
-                    title="Mở link làm bài của học sinh để kiểm tra bằng PIN Học sinh Test"
-                  >
-                    <FlaskConical className="w-3.5 h-3.5" />
-                    <span>Mở link Học sinh</span>
-                  </button>
+                  return (
+                    <div key={folder.id} className="relative pt-0.5">
+                      {isBeforeDrop ? (
+                        <div
+                          className={`h-0.5 rounded-full mx-1 mb-0.5 ${
+                            isDropForThis?.valid ? 'bg-indigo-600' : 'bg-rose-500'
+                          }`}
+                        />
+                      ) : null}
+                      <div
+                        draggable={Boolean(onUpsertFolder) && !movingFolderId}
+                        onDragStart={(e) => {
+                          if (!onUpsertFolder) return;
+                          e.stopPropagation();
+                          e.dataTransfer.effectAllowed = 'move';
+                          e.dataTransfer.setData('application/x-assignment-folder', folder.id);
+                          setDraggingAssignId(null);
+                          setDraggingFolderId(folder.id);
+                        }}
+                        onDragEnd={() => {
+                          setDraggingFolderId(null);
+                          setFolderDropTarget(null);
+                          setDragOverFolderKey(null);
+                        }}
+                        onDragOver={(e) => {
+                          const isFolderDrag =
+                            Boolean(draggingFolderId) ||
+                            e.dataTransfer.types.includes('application/x-assignment-folder');
+                          if (isFolderDrag && draggingFolderId) {
+                            e.preventDefault();
+                            const rect = e.currentTarget.getBoundingClientRect();
+                            const ratio =
+                              rect.height > 0 ? (e.clientY - rect.top) / rect.height : 0.5;
+                            const zone: FolderDropZone =
+                              ratio < 0.24 ? 'before' : ratio > 0.76 ? 'after' : 'inside';
+                            const targetParent =
+                              zone === 'inside' ? folder.id : folder.parent_id ?? null;
+                            const valid =
+                              folder.id !== draggingFolderId &&
+                              canMoveFolderToParent(folders, draggingFolderId, targetParent);
+                            e.dataTransfer.dropEffect = valid ? 'move' : 'none';
+                            setFolderDropTarget({ folderId: folder.id, zone, valid });
+                            return;
+                          }
+                          if (draggingAssignId) {
+                            e.preventDefault();
+                            setDragOverFolderKey(folder.id);
+                          }
+                        }}
+                        onDragLeave={(e) => {
+                          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                            setDragOverFolderKey((prev) =>
+                              prev === folder.id ? null : prev
+                            );
+                            setFolderDropTarget((prev) =>
+                              prev?.folderId === folder.id ? null : prev
+                            );
+                          }
+                        }}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          const activeFolderId =
+                            draggingFolderId ||
+                            e.dataTransfer.getData('application/x-assignment-folder');
+                          if (activeFolderId) {
+                            const rect = e.currentTarget.getBoundingClientRect();
+                            const ratio =
+                              rect.height > 0 ? (e.clientY - rect.top) / rect.height : 0.5;
+                            const zone: FolderDropZone =
+                              ratio < 0.24 ? 'before' : ratio > 0.76 ? 'after' : 'inside';
+                            setFolderDropTarget(null);
+                            setDraggingFolderId(null);
+                            void handleDropFolder(activeFolderId, folder.id, zone);
+                            return;
+                          }
+                          setDragOverFolderKey(null);
+                          if (draggingAssignId && onMoveAssignmentToFolder) {
+                            void onMoveAssignmentToFolder(draggingAssignId, folder.id);
+                          }
+                          setDraggingAssignId(null);
+                        }}
+                        style={{ paddingLeft: `${4 + Math.min(depth, 5) * 13}px` }}
+                        className={`group flex items-center justify-between pr-2 py-1.5 rounded-lg transition-colors ${
+                          isDraggingSelf
+                            ? 'opacity-45 bg-slate-100 ring-1 ring-slate-300'
+                            : isInsideDrop
+                              ? isDropForThis?.valid
+                                ? 'bg-indigo-100 ring-2 ring-indigo-500 text-indigo-950'
+                                : 'bg-rose-50 ring-2 ring-rose-400 text-rose-800'
+                              : dragOverFolderKey === folder.id
+                                ? 'bg-blue-100 ring-2 ring-blue-400'
+                                : selectedFolderKey === folder.id
+                                  ? 'bg-blue-50 text-blue-800 font-semibold'
+                                  : depth > 0
+                                    ? 'text-slate-600 hover:bg-slate-50'
+                                    : 'text-slate-700 hover:bg-slate-50'
+                        }`}
+                      >
+                        <div className="flex-1 flex items-center gap-1 min-w-0">
+                          {onUpsertFolder ? (
+                            <GripVertical
+                              className="w-3 h-3 text-slate-300 group-hover:text-slate-500 cursor-grab active:cursor-grabbing shrink-0"
+                              aria-hidden="true"
+                            />
+                          ) : null}
+                          {hasChildren ? (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                toggleCollapseFolder(folder.id);
+                              }}
+                              className="p-0.5 text-slate-400 hover:text-slate-700 shrink-0"
+                              title={isCollapsed ? 'Mở rộng thư mục con' : 'Thu gọn thư mục con'}
+                            >
+                              {isCollapsed ? (
+                                <ChevronRight className="w-3 h-3" />
+                              ) : (
+                                <ChevronDown className="w-3 h-3" />
+                              )}
+                            </button>
+                          ) : (
+                            <span className="w-3 shrink-0" />
+                          )}
+                          <button
+                            type="button"
+                            aria-pressed={selectedFolderKey === folder.id}
+                  onClick={() => setSelectedFolderKey(folder.id)}
+                            title={folder.name} className="flex-1 flex items-center gap-1.5 text-left truncate"
+                          >
+                            <Folder className="shrink-0 text-[var(--atelier-control)]" size={15} />
+                            <span className="truncate">{folder.name}</span>
+                          </button>
+                        </div>
+                        <div className="flex items-center gap-0.5 shrink-0">
+                          {isInsideDrop ? (
+                            <span
+                              className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                                isDropForThis?.valid
+                                  ? 'bg-indigo-600 text-white'
+                                  : 'bg-rose-600 text-white'
+                              }`}
+                            >
+                              {isDropForThis?.valid ? '↳ Làm con' : 'Không hợp lệ'}
+                            </span>
+                          ) : (
+                            <>
+                              <span className="text-xs text-[var(--atelier-muted)] tabular-nums mr-1">
+                                {folderCounts.get(folder.id) ?? 0}
+                              </span>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                      {selectedFolderKey === folder.id && !draggingAssignId && !draggingFolderId &&
+                        <div className="bank-folder-tools">
+                              {onUpsertFolder ? (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setFolderModal({
+                                      open: true,
+                                      editing: null,
+                                      parentId: folder.id,
+                                      name: '',
+                                    })
+                                  }
+                                  title="Thêm thư mục con"
+                                >
+                                  <Plus size={14} />Thư mục con
+                                </button>
+                              ) : null}
+                              {onUpsertFolder ? (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setFolderModal({
+                                      open: true,
+                                      editing: folder,
+                                      parentId: folder.parent_id,
+                                      name: folder.name,
+                                    })
+                                  }
+                                  title="Đổi tên / Chuyển thư mục cha"
+                                >
+                                  <Pencil size={14} />Sửa
+                                </button>
+                              ) : null}
+                              {onDeleteFolder ? (
+                                <button
+                                  type="button"
+                                  onClick={() => setDeleteFolderTarget(folder)}
+                                  title="Xóa thư mục"
+                                >
+                                  <Trash2 size={14} />
+                                </button>
+                              ) : null}
+                        </div>}
+                      {isAfterDrop ? (
+                        <div
+                          className={`h-0.5 rounded-full mx-1 mt-0.5 ${
+                            isDropForThis?.valid ? 'bg-indigo-600' : 'bg-rose-500'
+                          }`}
+                        />
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </div>
+            </aside>
 
-                  {isPublished ? (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        void onUpdateAssignmentStatus(assign.id, 'draft').then(() =>
-                          onNotify(`Đã chuyển "${assign.title}" về Bản nháp.`, 'info')
-                        )
-                      }
-                      className="inline-flex items-center gap-1 px-2.5 py-2 text-xs font-medium text-slate-600 bg-slate-100 border border-slate-200 rounded-lg hover:bg-slate-200"
-                      title="Tạm đóng link học sinh để chỉnh sửa/kiểm tra lại"
-                    >
-                      <span>Về Nháp</span>
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => openPublishConfirm(assign)}
-                      className="inline-flex items-center gap-1 px-3 py-2 text-xs font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700"
-                      title="Kiểm tra & Xuất bản chính thức cho học sinh"
-                    >
-                      <Send className="w-3.5 h-3.5" />
-                      <span>Xuất bản</span>
-                    </button>
-                  )}
+            <div className="bank-library">
+              {/* #415 Hierarchical Folder Breadcrumb */}
+              {selectedFolderKey !== 'all' && (() => {
+                const bcItems: LucianBreadcrumbItem[] = [
+                  {
+                    id: 'all',
+                    label: 'Kho đề',
+                    onClick: () => chooseFolder('all'),
+                  },
+                ];
+                if (selectedFolderKey === 'unassigned') {
+                  bcItems.push({ id: 'unassigned', label: 'Chưa phân loại', current: true });
+                } else if (selectedFolderKey !== 'all') {
+                  const trail = getFolderBreadcrumbTrail(folders, selectedFolderKey);
+                  trail.forEach((node, idx) => {
+                    const isLast = idx === trail.length - 1;
+                    bcItems.push(
+                      isLast
+                        ? { id: node.id, label: node.name, current: true }
+                        : { id: node.id, label: node.name, onClick: () => chooseFolder(node.id) }
+                    );
+                  });
+                }
+                return (
+                  <LucianBreadcrumb
+                    homeLabel="Tất cả thư mục"
+                    onHomeClick={() => chooseFolder('all')}
+                    items={bcItems}
+                  />
+                );
+              })()}
 
-                  <button
-                    type="button"
-                    onClick={() => setResetTarget(assign)}
-                    className="inline-flex items-center gap-1 px-2.5 py-2 text-xs font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-lg hover:bg-rose-100"
-                    title="Reset dữ liệu thử nghiệm & bản nháp"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    <span>Reset</span>
-                  </button>
+              <div className="bank-tools">
+                <label className="relative min-w-0 flex-1">
+                  <Search size={17} className="absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input ref={searchField} type="search" value={searchQuery} onChange={e => setSearchQuery(e.target.value)}
+                    placeholder="Tìm theo tên, mã đề…" title="Tìm theo tên, mã đề, lớp hoặc học sinh" aria-label="Tìm theo tên, mã đề, lớp hoặc học sinh" />
+                </label>
+                <div role="group" aria-label="Cách hiển thị">
+                  <button type="button" aria-pressed={layoutMode === 'list'} title="Danh sách" aria-label="Danh sách"
+                    onClick={() => setLayoutMode('list')}><List size={18} /></button>
+                  <button type="button" aria-pressed={layoutMode === 'kanban'} title="Bảng Kanban" aria-label="Bảng Kanban"
+                    onClick={() => setLayoutMode('kanban')}><LayoutGrid size={17} /></button>
                 </div>
               </div>
+              {layoutMode === 'list' && (
+                <div className="bank-filter" role="group" aria-label="Trạng thái đề">
+                  {(Object.keys(statusLabels) as StatusFilter[]).map(key => (
+                    <button type="button" key={key} aria-pressed={statusFilter === key} onClick={() => setStatusFilter(key)}>
+                      {statusLabels[key]} <span>{counts[key]}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {!filteredAssignments.length ? (
+                !scoped.length && (selectedClassId !== 'all' || selectedTrack !== 'all') ? (
+                  <FilteredEmptyBanner selectedClassId={selectedClassId} selectedTrack={selectedTrack}
+                    classes={workspace.classes} entityLabel="đề" onResetFilters={onClearFilters} />
+                ) : !scoped.length ? (
+                  <div className="py-12 text-center text-sm">
+                    <FileText className="mx-auto mb-3" /><p>Kho đề còn trống.</p>
+                    <button type="button" className="atelier-link font-semibold" onClick={create}>Tạo đề đầu tiên</button>
+                  </div>
+                ) : (
+                  <EmptySearch focusSearch={() => searchField.current?.focus()} suggestions={[
+                    { label: 'từ khóa', count: without.query, remove: () => setSearchQuery('') },
+                    { label: 'trạng thái', count: without.status, remove: () => setStatusFilter('all') },
+                    { label: 'thư mục', count: without.folder, remove: () => chooseFolder('all') },
+                    { label: 'các bộ lọc trong kho',
+                      count: without.query || without.status || without.folder ? 0 : scoped.length,
+                      remove: () => { setSearchQuery(''); setStatusFilter('all'); chooseFolder('all'); } },
+                  ]} />
+                )
+              ) : layoutMode === 'kanban' ? (
+                (() => {
+                  const kanbanCols: LucianKanbanColumn<AssignmentStatus>[] = [
+                    { id: 'draft', title: 'Bản nháp', tone: 'amber' },
+                    { id: 'published', title: 'Đang giao', tone: 'mint', isDoneColumn: true },
+                    { id: 'archived', title: 'Lưu trữ', tone: 'slate' },
+                  ];
+                  const kanbanCards: LucianKanbanCard<AssignmentStatus>[] = filteredAssignments
+                    .map((assign) => ({
+                      id: assign.id,
+                      columnId: (assign.status ?? 'published') as AssignmentStatus,
+                      title: assign.title,
+                      subtitle: `${ASSIGNMENT_TYPE_LABELS[assign.type]} · Mã ${assign.code}`,
+                      badge: TRACK_META[assign.track ?? 'toeic'].shortLabel,
+                      badgeClass: TRACK_META[assign.track ?? 'toeic'].badgeClass,
+                      meta: `${assign.time_limit_minutes} phút`,
+                      actionLabel: 'Sửa đề',
+                      onOpen: () =>
+                        setEditingTarget({ assignment: assign, viewMode: 'edit' }),
+                    }));
+
+                  return (
+                    <LucianKanbanBoard
+                      columns={kanbanCols}
+                      cards={kanbanCards}
+                      className="p-3"
+                      onMoveCard={(cardId, nextStatus) => {
+                        const a = filteredAssignments.find(row => row.id === cardId);
+                        if (a) void changeStatus(a, nextStatus);
+                      }}
+                    />
+                  );
+                })()
+              ) : (
+                <ul aria-label="Danh sách đề">
+                  {filteredAssignments.map(a => {
+                    const subs = submissionsById.get(a.id) ?? [];
+                    const targets = (recipients.get(a.id) ?? []).filter(s => !selectedClassMemberIds || selectedClassMemberIds.has(s.id));
+                    return (
+                      <AssignmentRow key={a.id} assignment={a} audience={audiences.get(a.id) ?? ''}
+                        questionCount={questionCounts.get(a.id) ?? 0} targets={targets} submissions={subs}
+                        tests={subs.filter(s => testStudentIdSet.has(s.student_id)).length}
+                        folders={allFolderNodes} copied={copiedExamCode === a.code}
+                        pin={a.student_id ? workspace.students.find(s => s.id === a.student_id)?.pin_code : undefined}
+                        onDrag={id => { setDraggingAssignId(id); if (!id) setDragOverFolderKey(null); }}
+                        move={onMoveAssignmentToFolder}
+                        preview={() => setEditingTarget({ assignment: a, viewMode: 'preview' })}
+                        edit={() => setEditingTarget({ assignment: a, viewMode: 'edit' })}
+                        audit={() => setKeyAuditAssignment(a)} track={() => openProgress(a.id)}
+                        copy={() => handleCopyCleanExamLink(a)} invite={() => copyInvitation(a)}
+                        open={() => onOpenStudentLink(a.code)} publish={() => openPublishConfirm(a)}
+                        change={status => void changeStatus(a, status)}
+                        reset={() => setResetTarget(a)} remove={() => setDeleteTarget(a)} />
+                    );
+                  })}
+                </ul>
+              )}
             </div>
-          );
-        })}
-            </div>
-          )}
-        </div>
-      </div>
+          </div>
+        </section>
+      )}
 
       {isBuilderOpen ? (
         <Suspense fallback={<ModalLoadingSkeleton label="Đang mở Trình soạn Đề thi..." />}>
@@ -1502,15 +1065,11 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
             initialViewMode={editingTarget?.viewMode ?? 'edit'}
             onCreate={async (assign, qs) => {
               const created = await onCreateAssignment(assign, qs);
-              const stu = workspace.students.find((s) => s.id === created.student_id);
-              setJustCreated({ assignment: created, student: stu });
+              setRecentId(created.id);
+              setSection('bank');
             }}
             onUpdate={async (assignmentId, assign, qs) => {
-              const updated = await onUpdateAssignment(assignmentId, assign, qs);
-              const stu = workspace.students.find((s) => s.id === updated.student_id);
-              if (justCreated?.assignment.id === assignmentId) {
-                setJustCreated({ assignment: updated, student: stu });
-              }
+              await onUpdateAssignment(assignmentId, assign, qs);
             }}
             onSaveDraftAndPreview={(savedCode) => {
               onOpenStudentLink(savedCode);
@@ -1648,57 +1207,11 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
         </form>
       </Modal>
 
-      {/* Modal gợi ý Xuất bản khi Copy Link bài đang ở trạng thái Bản nháp */}
-      <Modal
-        open={Boolean(draftCopyPromptTarget)}
-        onClose={() => setDraftCopyPromptTarget(null)}
-        title="Bài tập đang ở trạng thái Bản nháp"
-        subtitle="Học sinh sẽ chưa thể mở link làm bài khi bài đang ở trạng thái Bản nháp."
-        maxWidthClass="max-w-md"
-      >
-        {draftCopyPromptTarget ? (
-          <div className="space-y-4">
-            <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 leading-relaxed">
-              Bài <b>{draftCopyPromptTarget.assignment.title}</b> hiện đang ở trạng thái{' '}
-              <b>Bản nháp</b>. Bạn có muốn Xuất bản ngay trước khi copy link gửi học sinh không?
-            </div>
-            <div className="flex flex-wrap items-center justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  const target = draftCopyPromptTarget;
-                  setDraftCopyPromptTarget(null);
-                  performCopyZaloInvite(target.assignment, target.student);
-                }}
-                className="px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50"
-              >
-                Chỉ copy link
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const target = draftCopyPromptTarget;
-                  setDraftCopyPromptTarget(null);
-                  openPublishConfirm(target.assignment, {
-                    afterPublishCopyZalo: true,
-                    student: target.student,
-                  });
-                }}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700"
-              >
-                <Send className="w-3.5 h-3.5" />
-                <span>Xuất bản &amp; Copy Link</span>
-              </button>
-            </div>
-          </div>
-        ) : null}
-      </Modal>
-
       {/* Modal Pre-flight Check & Xác nhận Xuất bản chính thức */}
       <Modal
         open={Boolean(publishModalTarget)}
         onClose={() => !publishing && setPublishModalTarget(null)}
-        title="Xuất bản bài tập chính thức"
+        title="Xác nhận giao đề"
         subtitle={
           publishModalTarget
             ? `${publishModalTarget.assignment.title} (${publishModalTarget.assignment.code})`
@@ -1708,25 +1221,37 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
       >
         {publishModalTarget ? (
           <div className="space-y-4">
+            <div className="rounded-xl bg-[var(--atelier-sky-soft)] p-4 text-sm text-[var(--atelier-ink)] [overflow-wrap:anywhere]">
+              <b>Giao cho {audiences.get(publishModalTarget.assignment.id)}</b>
+              <p className="mt-1 text-sm">{recipients.get(publishModalTarget.assignment.id)?.length ?? 0} học sinh</p>
+              <p className="mt-1 text-xs">
+                {questionCounts.get(publishModalTarget.assignment.id) ?? 0} câu · {publishModalTarget.assignment.time_limit_minutes} phút · {' '}
+                {publishModalTarget.assignment.due_at
+                  ? `Hạn nộp ${new Date(publishModalTarget.assignment.due_at).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' })}`
+                  : 'Không có hạn nộp'}
+              </p>
+              <button type="button" className="mt-2 text-xs font-semibold underline underline-offset-2" disabled={publishing}
+                onClick={() => {
+                  setEditingTarget({ assignment: publishModalTarget.assignment, viewMode: 'edit' });
+                  setPublishModalTarget(null);
+                }}>Chỉnh sửa đề và người nhận</button>
+            </div>
             {publishModalTarget.issues.length > 0 ? (
               <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 space-y-2">
                 <div className="flex items-center gap-2 text-xs font-bold text-rose-800">
                   <AlertTriangle className="w-4 h-4 shrink-0" />
-                  <span>Cảnh báo Pre-flight Check trước khi xuất bản:</span>
+                  <span>Cần kiểm tra trước khi giao</span>
                 </div>
                 <ul className="list-disc pl-5 text-xs text-rose-700 space-y-1">
                   {publishModalTarget.issues.map((issue, idx) => (
                     <li key={idx}>{issue}</li>
                   ))}
                 </ul>
-                <p className="text-[11px] text-rose-600 pt-1">
-                  Bạn nên bấm <b>Sửa</b> để bổ sung đầy đủ đáp án &amp; audio trước khi giao cho học sinh.
-                </p>
               </div>
             ) : (
               <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center gap-2 text-xs font-semibold text-emerald-800">
                 <CheckCircle2 className="w-4 h-4 shrink-0" />
-                <span>Pre-flight Check đạt: Toàn bộ câu hỏi đã có đáp án đúng và Audio hợp lệ.</span>
+                <span>Đã kiểm tra đáp án và âm thanh.</span>
               </div>
             )}
 
@@ -1739,10 +1264,10 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
               />
               <span className="text-xs text-slate-700 leading-relaxed">
                 <b className="text-slate-900">
-                  Xóa sạch toàn bộ dữ liệu kiểm tra trước đó (Khuyên dùng)
+                  Xóa dữ liệu làm bài cũ
                 </b>
                 <br />
-                Xóa hết lượt nghe audio, đáp án nháp trong trình duyệt và lịch sử làm thử để học sinh bắt đầu từ 0.
+                Nếu chọn, bài đã nộp, dữ liệu lỗi liên quan và bản nháp trên trình duyệt sẽ bị xóa.
               </span>
             </label>
 
@@ -1751,7 +1276,7 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
                 type="button"
                 disabled={publishing}
                 onClick={() => setPublishModalTarget(null)}
-                className="px-4 py-2 text-xs font-medium text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-50"
+                className="atelier-button px-4 text-sm" data-variant="ghost"
               >
                 Hủy
               </button>
@@ -1759,10 +1284,10 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
                 type="button"
                 disabled={publishing}
                 onClick={() => void executePublish()}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 disabled:opacity-50"
+                className="atelier-button inline-flex items-center gap-1.5 px-4 text-sm" data-variant="primary"
               >
                 <Send className="w-3.5 h-3.5" />
-                <span>{publishing ? 'Đang xuất bản...' : 'Xác nhận Xuất bản'}</span>
+                <span>{publishing ? 'Đang giao…' : 'Xác nhận giao đề'}</span>
               </button>
             </div>
           </div>
@@ -1858,19 +1383,19 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
         ) : null}
       </Modal>
 
-      <ClassroomProgressMatrix
-        open={matrixState.open}
-        onClose={() => setMatrixState({ open: false, assignmentId: null })}
-        assignments={filteredAssignments.length > 0 ? filteredAssignments : workspace.assignments}
+      {progressId && <ClassroomProgressMatrix
+        open
+        onClose={() => openProgress(null)}
+        assignments={filteredAssignments}
         students={workspace.students}
         classes={workspace.classes ?? []}
         classMembers={workspace.classMembers ?? []}
         submissions={workspace.submissions}
         selectedClassId={selectedClassId}
-        initialAssignmentId={matrixState.assignmentId}
+        initialAssignmentId={progressId}
         onReloadWorkspace={onReloadWorkspace ?? (async () => {})}
         onNotify={onNotify}
-      />
+      />}
 
       {keyAuditAssignment ? (
         <Suspense fallback={<ModalLoadingSkeleton label="Đang mở Rà soát Đáp án..." />}>

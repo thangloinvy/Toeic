@@ -77,6 +77,7 @@ def check(page):
     }""", json.dumps(fixture()))
     page.reload()
     page.get_by_text('Giao bài & Kho đề', exact=True).click()
+    page.get_by_role('navigation', name='Loại bài tập').get_by_role('button', name='Phiếu bài tập', exact=True).click()
     panel = page.get_by_role('region', name='Phiếu bài tập', exact=True)
     panel.get_by_text('Chuyển từ Đọc mở rộng').click()
     recipient = panel.get_by_label('Lớp nhận phiếu')
@@ -92,6 +93,7 @@ def check(page):
     expect(panel.get_by_text(TITLE, exact=True)).to_be_visible()
     page.reload()
     page.get_by_text('Giao bài & Kho đề', exact=True).click()
+    page.get_by_role('navigation', name='Loại bài tập').get_by_role('button', name='Phiếu bài tập', exact=True).click()
     expect(panel.get_by_text(TITLE, exact=True)).to_have_count(1)
     after = page.evaluate("""async id => {
         const store=await import('/src/services/demoStore.ts'), s=store.loadDemoSnapshot();

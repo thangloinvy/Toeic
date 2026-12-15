@@ -313,7 +313,7 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
               <span aria-hidden="true" className="md:hidden">Lớp</span>
             </>}
             icon={Users}
-            className="min-w-0 max-md:flex-1 max-md:shrink"
+            className="min-w-0 max-md:flex-1 shrink!"
             triggerClassName="min-w-0 max-md:min-h-11 max-md:px-2 max-md:[&_.lucian-rich-chevron]:hidden md:max-w-[185px]"
             items={[
               {
@@ -354,6 +354,7 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
               align="left"
               label={`Hệ: ${TOPBAR_TRACKS.find((t) => t.id === activeTrackValue)?.label ?? 'Tất cả'}`}
               icon={Palette}
+              triggerClassName="max-w-[165px]!"
               items={TOPBAR_TRACKS.map((tr) => ({
                 id: `tr-${tr.id}`,
                 label: tr.label,
@@ -422,8 +423,8 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
             title="Tìm nhanh học sinh, phòng học liệu & lệnh (⌘K / Ctrl+K)"
           >
             <Search className="w-3.5 h-3.5" />
-            <span className="hidden lg:inline font-medium">Tìm nhanh</span>
-            <kbd className="hidden md:inline-flex items-center px-1.5 py-0.5 text-[10px] font-mono font-medium text-[var(--ux-muted)] bg-[var(--ux-card)] border border-[var(--ux-border)] rounded">
+            <span className="hidden min-[1210px]:inline font-medium">Tìm nhanh</span>
+            <kbd className="hidden min-[1420px]:inline-flex items-center px-1.5 py-0.5 text-[10px] font-mono font-medium text-[var(--ux-muted)] bg-[var(--ux-card)] border border-[var(--ux-border)] rounded">
               ⌘K
             </kbd>
           </button>
@@ -440,7 +441,7 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
           {/* 3. Student Portal Rich Dropdown (#413) */}
           <LucianRichDropdown
             align="right"
-            label={<span className="sr-only xl:not-sr-only">Cổng Học sinh</span>}
+            label={<span className="sr-only min-[1420px]:not-sr-only">Cổng Học sinh</span>}
             icon={GraduationCap}
             triggerClassName="max-md:min-h-11 max-md:min-w-11 max-md:justify-center max-md:px-0 max-md:[&_.lucian-rich-chevron]:hidden"
             items={[
@@ -503,7 +504,7 @@ export const TeacherTopbar: React.FC<TeacherTopbarProps> = ({
             title="Xuất báo cáo tiến độ từng học sinh gửi AI phân tích"
           >
             <Sparkles className="w-3.5 h-3.5" />
-            <span className="hidden md:inline">Báo cáo AI</span>
+            <span className="hidden min-[1210px]:inline">Báo cáo AI</span>
           </button>
 
           {/* 5. Lucian Account Menu (#408) */}
