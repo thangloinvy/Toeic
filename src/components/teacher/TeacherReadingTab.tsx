@@ -120,6 +120,7 @@ import {
   formatAudioTimestamp,
   resolveEffectiveSectionAudio,
 } from '../../utils/readingAudioSegmenter';
+import { selectTrackedReadingStudents } from '../../utils/readingProgressHelper';
 import type { ReadingBookEditorTab } from './reading/ReadingBookEditorModal';
 import { lazyWithRetry } from '../../utils/lazyWithRetry';
 
@@ -293,6 +294,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
   ]);
 
   const [selectedBookId, setSelectedBookId] = useState<string>(books[0]?.id ?? '');
+  const [assignPickerOpen, setAssignPickerOpen] = useState(false);
   const [subTab, setSubTab] = useState<'tracker' | 'editor'>(() =>
     books[0]?.status === 'draft' ? 'editor' : 'tracker'
   );
@@ -405,9 +407,29 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
     }
   }, [books, selectedBookId]);
 
+  useEffect(() => {
+    setAssignPickerOpen(false);
+  }, [selectedBookId]);
+
   const selectedBook = useMemo(
     () => books.find((b) => b.id === selectedBookId) ?? null,
     [books, selectedBookId]
+  );
+
+  const {
+    trackedStudents,
+    hasExplicitAssignment,
+    totalAssignedCount,
+    legacySubmittedOnlyIds,
+  } = useMemo(
+    () =>
+      selectTrackedReadingStudents({
+        students,
+        allStudents: workspace.students,
+        book: selectedBook,
+        submissions,
+      }),
+    [students, workspace.students, selectedBook, submissions]
   );
 
   const bookSections = useMemo(
@@ -1071,7 +1093,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
 
   const handleCopyZaloProgress = (stuId: string) => {
     if (!selectedBook) return;
-    const stu = students.find((s) => s.id === stuId);
+    const stu = workspace.students.find((s) => s.id === stuId);
     if (!stu) return;
     const stuSubs = submissions.filter(
       (s) =>
@@ -1108,7 +1130,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
 
   // Active Review Drawer Computed Data
   const activeReviewStudent = reviewCell
-    ? students.find((s) => s.id === reviewCell.studentId) ?? null
+    ? workspace.students.find((s) => s.id === reviewCell.studentId) ?? null
     : null;
   const activeReviewSection = reviewCell
     ? bookSections.find((s) => s.id === reviewCell.sectionId) ?? null
@@ -1218,11 +1240,11 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
     }
   };
 
-  // Speed-Grading Queue across students & sections in the selected book
+  // Speed-Grading Queue across tracked students & sections in the selected book
   const gradingQueue = useMemo(() => {
     if (!selectedBook) return [];
     const list: Array<{ studentId: string; sectionId: string; needsReview: boolean }> = [];
-    for (const stu of students) {
+    for (const stu of trackedStudents) {
       for (const sec of bookSections) {
         const sub = submissions.find(
           (s) =>
@@ -1246,7 +1268,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
       }
     }
     return list;
-  }, [selectedBook, students, bookSections, submissions, activities]);
+  }, [selectedBook, trackedStudents, bookSections, submissions, activities]);
 
   const currentQueueIdx = reviewCell
     ? gradingQueue.findIndex(
@@ -1461,11 +1483,16 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                 }}
                 className="px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-sm font-bold text-slate-900"
               >
-                {books.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.title} ({b.status === 'published' ? 'Đã xuất bản' : 'Bản nháp'})
-                  </option>
-                ))}
+                {books.map((b) => {
+                  const assignedCount = (b.assigned_student_ids ?? []).length;
+                  const audienceLabel = assignedCount > 0 ? `${assignedCount} HS` : 'Chưa giao HS';
+                  return (
+                    <option key={b.id} value={b.id}>
+                      {b.title} ({b.status === 'published' ? 'Đã xuất bản' : 'Bản nháp'}
+                      {!worksheetId ? ` · ${audienceLabel}` : ''})
+                    </option>
+                  );
+                })}
               </select>
 
               <button
@@ -1632,9 +1659,29 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
           {subTab === 'tracker' ? (
             <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
-                <span>
-                  Nhấp vào bất kỳ ô mục nào của học sinh để xem chi tiết bài làm, chấm câu hỏi mở hoặc gửi nhận xét.
-                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200 font-bold">
+                    <Users className="w-3.5 h-3.5" />
+                    <span>Đang theo dõi {trackedStudents.length} học sinh</span>
+                  </span>
+                  {!worksheetId ? (
+                    <button
+                      type="button"
+                      onClick={() => setAssignPickerOpen((prev) => !prev)}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border font-bold transition-colors ${
+                        assignPickerOpen
+                          ? 'bg-indigo-600 text-white border-indigo-600'
+                          : 'bg-white hover:bg-slate-50 text-slate-700 border-slate-200'
+                      }`}
+                    >
+                      <Settings2 className="w-3.5 h-3.5" />
+                      <span>Giao sách ({(selectedBook.assigned_student_ids ?? []).length})</span>
+                    </button>
+                  ) : null}
+                  <span>
+                    Nhấp vào bất kỳ ô mục nào của học sinh để xem chi tiết bài làm, chấm câu hỏi mở hoặc gửi nhận xét.
+                  </span>
+                </div>
                 <div className="flex flex-wrap items-center gap-3">
                   <span className="inline-flex items-center gap-1">
                     <span className="w-2.5 h-2.5 rounded-xs bg-slate-100 border border-slate-300" />
@@ -1659,23 +1706,93 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                 </div>
               </div>
 
-              {students.length === 0 ? (
-                selectedClassId !== 'all' || selectedTrack !== 'all' ? (
+              {assignPickerOpen && !worksheetId ? (
+                <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="font-bold text-slate-800">
+                      Chọn học sinh được giao &amp; theo dõi trong sách &ldquo;{selectedBook.title}&rdquo;:
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setAssignPickerOpen(false)}
+                      className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 font-semibold text-slate-700"
+                    >
+                      Đóng
+                    </button>
+                  </div>
+                  {students.length === 0 ? (
+                    <p className="text-xs text-slate-500">Không có học sinh nào khớp bộ lọc lớp/lộ trình hiện tại.</p>
+                  ) : (
+                    <div className="flex flex-wrap gap-2">
+                      {students.map((stu) => {
+                        const checked = (selectedBook.assigned_student_ids ?? []).includes(stu.id);
+                        return (
+                          <label
+                            key={stu.id}
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs cursor-pointer transition-colors ${
+                              checked
+                                ? 'bg-indigo-50 border-indigo-300 text-indigo-900'
+                                : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => void handleToggleAssignedStudent(selectedBook, stu.id)}
+                              className="rounded border-slate-300 text-indigo-600"
+                            />
+                            <span className="font-semibold">{stu.name}</span>
+                            {stu.is_test_student ? (
+                              <span className="px-1 py-0.2 rounded bg-amber-100 text-amber-900 text-[10px] font-bold">
+                                TEST
+                              </span>
+                            ) : null}
+                          </label>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              ) : null}
+
+              {trackedStudents.length === 0 ? (
+                hasExplicitAssignment &&
+                totalAssignedCount > 0 &&
+                (selectedClassId !== 'all' || selectedTrack !== 'all') ? (
                   <FilteredEmptyBanner
                     selectedClassId={selectedClassId}
                     selectedTrack={selectedTrack}
                     classes={workspace.classes}
-                    entityLabel="học viên đọc sách"
+                    entityLabel="học viên được giao sách này"
                     onResetFilters={onClearFilters}
                   />
+                ) : !worksheetId ? (
+                  <div className="p-8 rounded-2xl border border-dashed border-slate-200 bg-slate-50/60 text-center space-y-2.5">
+                    <p className="text-sm font-bold text-slate-800">
+                      Chưa có học sinh nào được giao cuốn sách này.
+                    </p>
+                    <p className="text-xs text-slate-500">
+                      Chỉ những học sinh được giao sách mới xuất hiện trong danh sách theo dõi.
+                    </p>
+                    <div>
+                      <button
+                        type="button"
+                        onClick={() => setAssignPickerOpen(true)}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold"
+                      >
+                        <Users className="w-3.5 h-3.5" />
+                        <span>Chọn học sinh để giao sách</span>
+                      </button>
+                    </div>
+                  </div>
                 ) : (
                   <div className="p-8 text-center text-sm text-slate-500">
-                    Chưa có hồ sơ học sinh nào.
+                    Phiếu bài tập chưa có người nhận nào.
                   </div>
                 )
               ) : (
                 <div className="space-y-4">
-                  {students.map((stu) => {
+                  {trackedStudents.map((stu) => {
                     const stuSubs = submissions.filter(
                       (s) => s.book_id === selectedBook.id && s.student_id === stu.id
                     );
@@ -1709,6 +1826,25 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
                               <span className="text-sm font-extrabold text-slate-900">
                                 {stu.name}
                               </span>
+                              {stu.is_test_student ? (
+                                <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-extrabold">
+                                  TEST
+                                </span>
+                              ) : null}
+                              {legacySubmittedOnlyIds.has(stu.id) && !worksheetId ? (
+                                <span className="inline-flex items-center gap-1.5">
+                                  <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-900 border border-amber-300 text-[11px] font-bold">
+                                    Đã làm bài · Chưa gán đích danh
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleToggleAssignedStudent(selectedBook, stu.id)}
+                                    className="px-2 py-0.5 rounded-full bg-white hover:bg-indigo-50 text-indigo-700 border border-indigo-200 text-[11px] font-bold transition-colors"
+                                  >
+                                    Gán vào danh sách
+                                  </button>
+                                </span>
+                              ) : null}
                               <span className="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-[11px] font-bold tabular-nums">
                                 {completedCount}/{bookSections.length} mục ({pct}%)
                               </span>
@@ -1910,8 +2046,8 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
 
                   <span className="text-slate-500">
                     {(selectedBook.assigned_student_ids ?? []).length === 0
-                      ? 'Đang mở cho Tất cả học sinh'
-                      : `Chỉ mở cho ${selectedBook.assigned_student_ids.length} học sinh đã chọn`}
+                      ? 'Chưa giao cho học sinh nào (tích chọn tên bên dưới)'
+                      : `Đang giao cho ${selectedBook.assigned_student_ids.length} học sinh`}
                   </span>
 
                   {students.map((stu) => {
@@ -3777,7 +3913,7 @@ export const TeacherReadingTab: React.FC<TeacherReadingTabProps> = ({
         open={Boolean(quickVocabDraft)}
         draft={quickVocabDraft}
         students={students}
-        defaultStudentId={activeReviewStudent?.id ?? students[0]?.id}
+        defaultStudentId={activeReviewStudent?.id ?? trackedStudents[0]?.id ?? students[0]?.id}
         existingVocabCards={workspace.vocabCards}
         onClose={() => setQuickVocabDraft(null)}
         onSave={onSaveVocabCard}
