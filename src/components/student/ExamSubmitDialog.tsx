@@ -4,6 +4,7 @@ import { X } from 'lucide-react';
 interface ExamSubmitDialogProps {
   total: number;
   answered: number;
+  localStatus: 'memory-only' | 'saved' | 'saving';
   onClose: () => void;
   onReview: () => void;
   onSubmit: () => void;
@@ -12,7 +13,7 @@ interface ExamSubmitDialogProps {
 /** Mounted only while confirming. The native modal makes the exam inert and
  * restores focus to its opener on Escape without changing unrelated dialogs. */
 export function ExamSubmitDialog({
-  total, answered, onClose, onReview, onSubmit,
+  total, answered, localStatus, onClose, onReview, onSubmit,
 }: ExamSubmitDialogProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const safeAction = useRef<HTMLButtonElement>(null);
@@ -53,6 +54,12 @@ export function ExamSubmitDialog({
           ) : (
             <>Em đã hoàn thành đủ {total} câu. Bấm xác nhận để gửi kết quả về giáo viên.</>
           )}
+          <p>
+            {localStatus === 'memory-only' ? 'Bản nháp chỉ còn trong tab này. '
+              : localStatus === 'saved' ? 'Đã lưu bản nháp trên máy. '
+              : 'Đang lưu bản nháp trên máy. '}
+            Bài chỉ được tính là đã nộp khi có xác nhận.
+          </p>
         </div>
         <div className="mt-5 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-end">
           <button ref={safeAction} type="button" onClick={remaining > 0 ? onReview : onClose}

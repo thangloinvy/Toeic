@@ -1,6 +1,7 @@
+import { ReadingStoryContents, getStoryJumps } from './ReadingStoryContents';
 import { ReadingAssistant } from './ReadingAssistant';
 import type { VocabCardRecord } from '../../types';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   BookOpen,
@@ -426,6 +427,12 @@ export const ReadingChapterStoryPanel: React.FC<
     () => (hasStoryContent ? parseReadingStoryBlocks(storyMarkdown) : []),
     [hasStoryContent, storyMarkdown]
   );
+
+  const storyPrefix = useId();
+  const idForJump = useCallback((index: number) => `${storyPrefix}-story-${index}`, [storyPrefix]);
+  const storyJumps = useMemo(() => getStoryJumps(blocks), [blocks]);
+  const jumpIndexes = useMemo(() => new Set(storyJumps.map(jump => jump.index)), [storyJumps]);
+  const jumpProps = (index: number) => jumpIndexes.has(index) ? { id: idForJump(index), tabIndex: -1 } : {};
 
   const blockFootnoteMaps = useMemo(
     () => buildParagraphFootnoteMaps(blocks),
@@ -1292,6 +1299,10 @@ export const ReadingChapterStoryPanel: React.FC<
             allowListeningCloze={allowListeningCloze}
           />
         )}
+      {hasStoryContent && storyExpanded && storyJumps.length > 1 && (
+        <ReadingStoryContents key={section.id} jumps={storyJumps} storyRoot={storyText}
+          idForJump={idForJump} theme={themeMode} />
+      )}
       {hasStoryContent && storyExpanded ? (
         <div ref={storyText}
           className={`p-5 sm:p-7 space-y-4 select-text clean-scroll overscroll-y-contain ${
@@ -1309,14 +1320,16 @@ export const ReadingChapterStoryPanel: React.FC<
               return blk.level <= 2 ? (
                 <h3
                   key={idx}
-                  className={`text-lg sm:text-xl font-extrabold pt-1 ${themeHeadingClass}`}
+                  {...jumpProps(idx)}
+                  className={`scroll-mt-4 text-lg sm:text-xl font-extrabold pt-1 ${themeHeadingClass}`}
                 >
                   {renderRichTokens(blk.text, `h-${idx}`, footnoteMap)}
                 </h3>
               ) : (
                 <h4
                   key={idx}
-                  className={`text-base font-bold pt-0.5 ${
+                  {...jumpProps(idx)}
+                  className={`scroll-mt-4 text-base font-bold pt-0.5 ${
                     themeMode === 'dark' ? 'text-indigo-300' : 'text-indigo-900'
                   }`}
                 >
@@ -1509,10 +1522,11 @@ export const ReadingChapterStoryPanel: React.FC<
             return (
               <p
                 key={idx}
+                {...jumpProps(idx)}
                 ref={(el) => {
                   blockRefs.current[idx] = el;
                 }}
-                className={`${textSizeClass} break-words [overflow-wrap:anywhere] ${
+                className={`scroll-mt-4 ${textSizeClass} break-words [overflow-wrap:anywhere] ${
                   isHighlighted
                     ? 'bg-amber-100/85 text-slate-900 ring-2 ring-amber-400 rounded-xl px-3 py-2 -mx-3 transition-all duration-300 shadow-xs'
                     : themeProseClass

@@ -69,9 +69,8 @@ import { HighlightVocabContainer } from '../../vocab/HighlightVocabContainer';
 import type { QuickAddVocabDraft } from '../../vocab/QuickAddVocabModal';
 import { FeedbackReceiptBadge } from '../FeedbackReceiptBadge';
 
-export function getReadingGradeDraftKey(submissionId: string): string {
-  return `draft_reading_grade_${submissionId}`;
-}
+import { getReadingGradeDraftKey } from './readingGradeDraft';
+export { getReadingGradeDraftKey } from './readingGradeDraft';
 
 interface StoredGradeDraft {
   feedbackDraft: string;
@@ -96,6 +95,8 @@ interface TeacherReadingGradingModalProps {
   itemNotesDraft: ReadingTeacherItemNotesMap;
   manualEvaluationsDraft?: Record<string, ReadingManualEvaluationEntry>;
   savingReview: boolean;
+  embeddedSaveStatus?: { tone: 'idle' | 'local' | 'caution' | 'pending' | 'confirmed'; text: string };
+  onDiscardEmbeddedDraft?: () => void;
   hasPrevInQueue: boolean;
   hasNextPendingInQueue: boolean;
   allowSaveNext?: boolean;
@@ -145,6 +146,8 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
   itemNotesDraft,
   manualEvaluationsDraft,
   savingReview,
+  embeddedSaveStatus,
+  onDiscardEmbeddedDraft,
   hasPrevInQueue,
   hasNextPendingInQueue,
   allowSaveNext,
@@ -223,7 +226,7 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
 
   // Restore saved local draft when switching to a submission
   useEffect(() => {
-    if (!open || !submission) {
+    if (embedded || !open || !submission) {
       lastRestoredSubIdRef.current = null;
       return;
     }
@@ -264,11 +267,11 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
       // ignore malformed local draft
     }
     setAutoSaveStatus('idle');
-  }, [open, submission, onChangeFeedbackDraft, onChangeItemNotesDraft, onChangeManualEvaluationsDraft]);
+  }, [embedded, open, submission, onChangeFeedbackDraft, onChangeItemNotesDraft, onChangeManualEvaluationsDraft]);
 
   // Debounced auto-save to localStorage
   useEffect(() => {
-    if (!open || !submission) return;
+    if (embedded || !open || !submission) return;
     const isInitialEqual =
       feedbackDraft === (submission.teacher_feedback ?? '') &&
       JSON.stringify(itemNotesDraft) ===
@@ -295,7 +298,7 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
     }, 250);
 
     return () => window.clearTimeout(timer);
-  }, [open, submission, feedbackDraft, itemNotesDraft, manualEvaluationsDraft]);
+  }, [embedded, open, submission, feedbackDraft, itemNotesDraft, manualEvaluationsDraft]);
 
   // Close overflow menu on outside click
   useEffect(() => {
@@ -838,11 +841,11 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
                 )
               ) : null}
 
-              {autoSaveStatus === 'saved' ? (
+              {!embedded && autoSaveStatus === 'saved' ? (
                 <span className="text-[11px] font-semibold text-[#0E7F5D]">
                   ✓ Đã tự lưu nháp
                 </span>
-              ) : autoSaveStatus === 'restored' ? (
+              ) : !embedded && autoSaveStatus === 'restored' ? (
                 <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-amber-800">
                   <span>✓ Đã khôi phục nháp gõ dở</span>
                   <button
@@ -1659,6 +1662,29 @@ export const TeacherReadingGradingModal: React.FC<TeacherReadingGradingModalProp
         {/* Modal Footer (3 Clear Actions) */}
         {submission ? (
           <div className={`bg-white border-t border-[var(--ux-line)] px-3 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2 shrink-0 ${embedded ? 'lg:px-8' : ''}`}>
+            {embeddedSaveStatus ? (
+              <div className="flex w-full min-w-0 items-start justify-between gap-2 border-b border-[var(--atelier-rule)] pb-1.5">
+                <p role="status" aria-atomic="true" data-testid="reading-grade-save-status"
+                  data-state={embeddedSaveStatus.tone}
+                  className={`flex min-w-0 items-start gap-1.5 text-xs leading-snug [overflow-wrap:anywhere] ${
+                    embeddedSaveStatus.tone === 'caution' ? 'text-[var(--atelier-caution)]'
+                      : embeddedSaveStatus.tone === 'confirmed' ? 'text-[var(--atelier-success)]' : 'text-[var(--atelier-muted)]'
+                  }`}>
+                  {embeddedSaveStatus.tone === 'pending'
+                    ? <Loader2 className="mt-0.5 h-3.5 w-3.5 shrink-0 motion-safe:animate-spin" aria-hidden="true" />
+                    : embeddedSaveStatus.tone === 'confirmed' || embeddedSaveStatus.tone === 'local'
+                      ? <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      : <Clock className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
+                  <span>{embeddedSaveStatus.text}</span>
+                </p>
+                {onDiscardEmbeddedDraft ? (
+                  <button type="button" disabled={savingReview} onClick={onDiscardEmbeddedDraft}
+                    className="atelier-link -my-2 px-1 text-xs">
+                    Hủy nháp
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
             {embedded ? (
               <details className="relative min-w-0">
                 <summary className="atelier-button flex min-w-0 cursor-pointer list-none items-center gap-2 px-2.5 text-xs">

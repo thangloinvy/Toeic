@@ -1,3 +1,4 @@
+import { ListeningLoopControls, canMarkLoopEnd, canMarkLoopStart } from './ListeningLoopControls';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
@@ -12,7 +13,6 @@ import {
   Lock,
   Pause,
   Play,
-  Repeat,
   RotateCcw,
   RotateCw,
   Sparkles,
@@ -239,10 +239,19 @@ export const StudentListeningRedoPlayer: React.FC<
     setStep2ShowTextOverride(null);
     setIsPlaying(false);
     setAudioCurrentTime(0);
-    if (audioRef.current) {
-      audioRef.current.pause();
-      audioRef.current.currentTime = 0;
+    const media = audioRef.current;
+    // Cached metadata may arrive before this passive reset. Keep the new
+    // element's valid duration rather than re-disabling its ready controls.
+    setAudioDuration(media && Number.isFinite(media.duration) ? media.duration : 0);
+    if (media) {
+      media.pause();
+      media.currentTime = 0;
     }
+  }, [currentItem?.question_id]);
+
+  useEffect(() => {
+    const media = audioRef.current;
+    return () => media?.pause();
   }, [currentItem?.question_id]);
 
   // Keep audio playbackRate synced
@@ -311,44 +320,51 @@ export const StudentListeningRedoPlayer: React.FC<
         el.currentTime = loopA;
       }
       el.playbackRate = playbackRate;
-      void el.play().catch(() => undefined);
-      setReplayCount((c) => c + 1);
-      setIsPlaying(true);
+      void el.play().then(
+        () => { if (audioRef.current === el) setReplayCount((c) => c + 1); },
+        () => { if (audioRef.current === el) setIsPlaying(false); },
+      );
     } else {
       el.pause();
       setIsPlaying(false);
     }
   }, [hasRealAudio, loopA, loopB, playbackRate]);
 
-  const handleSeekOffset = (deltaSeconds: number) => {
+  const seekToAudioPosition = (position: number) => {
     const el = audioRef.current;
-    if (!el || !hasRealAudio) return;
-    const next = Math.max(0, Math.min(el.duration || 9999, el.currentTime + deltaSeconds));
+    if (!el || !hasRealAudio || !Number.isFinite(el.duration)) return;
+    const requested = Math.max(0, Math.min(position, el.duration));
+    // Paused learners may move freely to mark a different range. During
+    // playback the requested seek must not leave an enabled loop.
+    const next = !el.paused && loopA !== null && loopB !== null &&
+      (requested < loopA || requested >= loopB) ? loopA : requested;
     el.currentTime = next;
     setAudioCurrentTime(next);
   };
 
-  const handleToggleLoopAB = () => {
+  const handleSeekOffset = (deltaSeconds: number) => {
     const el = audioRef.current;
-    if (!el || !hasRealAudio) return;
-    if (loopA === null) {
-      setLoopA(el.currentTime);
-      return;
-    }
-    if (loopB === null) {
-      const end = Math.max(loopA + 0.5, el.currentTime);
-      setLoopB(end);
-      el.currentTime = loopA;
-      if (el.paused) {
-        void el.play().catch(() => undefined);
-        setReplayCount((c) => c + 1);
-        setIsPlaying(true);
-      }
-      return;
-    }
+    if (el) seekToAudioPosition(el.currentTime + deltaSeconds);
+  };
+
+  const handleSetLoopStart = () => {
+    const el = audioRef.current;
+    if (!el || !hasRealAudio || !canMarkLoopStart(el.currentTime, el.duration)) return;
+    setLoopA(el.currentTime);
+    setLoopB(null);
+  };
+
+  const handleSetLoopEnd = () => {
+    const el = audioRef.current;
+    if (!el || !hasRealAudio || loopA === null || !canMarkLoopEnd(loopA, el.currentTime, el.duration)) return;
+    setLoopB(Math.min(el.currentTime, el.duration));
+    el.currentTime = loopA;
+    setAudioCurrentTime(loopA);
+  };
+
+  const handleResetLoop = () => {
     setLoopA(null);
     setLoopB(null);
-    setStep2ShowTextOverride(null);
   };
 
   const handleRequestWordHint = () => {
@@ -608,21 +624,44 @@ export const StudentListeningRedoPlayer: React.FC<
       {/* Dedicated Unlimited Real Audio Player (Zero TTS) */}
       <div className="bg-[var(--ux-surface)] border border-[var(--ux-line)] rounded-2xl p-4 sm:p-5 space-y-3 shadow-2xs">
         <audio
+          key={currentItem.question_id}
           ref={audioRef}
           src={hasRealAudio ? currentItem.audio_url ?? undefined : undefined}
           preload="metadata"
-          onLoadedMetadata={(e) =>
-            setAudioDuration(e.currentTarget.duration || 0)
-          }
+          onLoadedMetadata={(e) => {
+            const el = e.currentTarget;
+            setAudioDuration(Number.isFinite(el.duration) ? el.duration : 0);
+            el.playbackRate = playbackRate;
+          }}
+          onError={() => {
+            setAudioDuration(0);
+            setIsPlaying(false);
+            handleResetLoop();
+          }}
           onTimeUpdate={(e) => {
-            const cur = e.currentTarget.currentTime;
-            setAudioCurrentTime(cur);
-            if (loopA !== null && loopB !== null && cur >= loopB) {
-              e.currentTarget.currentTime = loopA;
-              setReplayCount((c) => c + 1);
+            const el = e.currentTarget;
+            if (!el.paused && loopA !== null && loopB !== null) {
+              if (el.currentTime >= loopB) {
+                el.currentTime = loopA;
+                setReplayCount((c) => c + 1);
+              } else if (el.currentTime < loopA - 0.001) {
+                el.currentTime = loopA;
+              }
+            }
+            setAudioCurrentTime(el.currentTime);
+          }}
+          onEnded={(e) => {
+            const el = e.currentTarget;
+            if (el.ended && loopA !== null && loopB !== null && canMarkLoopEnd(loopA, loopB, el.duration)) {
+              el.currentTime = loopA;
+              void el.play().then(
+                () => { if (audioRef.current === el) setReplayCount((c) => c + 1); },
+                () => { if (audioRef.current === el) setIsPlaying(false); },
+              );
+            } else {
+              setIsPlaying(false);
             }
           }}
-          onEnded={() => setIsPlaying(false)}
           onPause={() => setIsPlaying(false)}
           onPlay={() => setIsPlaying(true)}
         />
@@ -700,27 +739,6 @@ export const StudentListeningRedoPlayer: React.FC<
                 ))}
               </div>
 
-              {/* Loop A-B Pinning */}
-              <button
-                type="button"
-                onClick={handleToggleLoopAB}
-                className={`min-h-[40px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition-colors ${
-                  loopA !== null && loopB !== null
-                    ? 'bg-[#EAF8F2] text-[#0B7352] border-[#119C72]/40'
-                    : loopA !== null
-                      ? 'bg-amber-50 text-amber-900 border-amber-300'
-                      : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-                }`}
-              >
-                <Repeat className="w-3.5 h-3.5" />
-                <span>
-                  {loopA === null
-                    ? 'Ghim đoạn lặp A–B'
-                    : loopB === null
-                      ? `Đã đặt A (${formatAudioClock(loopA)}) · Bấm chọn B`
-                      : `Đang lặp ${formatAudioClock(loopA)}–${formatAudioClock(loopB)} · Xóa A–B`}
-                </span>
-              </button>
             </div>
 
             {/* Scrubber */}
@@ -730,21 +748,24 @@ export const StudentListeningRedoPlayer: React.FC<
               </span>
               <input
                 type="range"
+                aria-label="Vị trí phát audio"
+                aria-valuetext={`${audioCurrentTime.toFixed(1).replace('.', ',')} giây`}
                 min={0}
                 max={Math.max(audioDuration, 1)}
                 step={0.1}
                 value={Math.min(audioCurrentTime, Math.max(audioDuration, 1))}
-                onChange={(e) => {
-                  const v = Number(e.target.value);
-                  setAudioCurrentTime(v);
-                  if (audioRef.current) audioRef.current.currentTime = v;
-                }}
+                disabled={!audioDuration}
+                onChange={(e) => seekToAudioPosition(Number(e.target.value))}
                 className="flex-1 accent-[var(--ux-accent)] cursor-pointer"
               />
               <span className="tabular-nums w-10 text-right">
                 {formatAudioClock(audioDuration)}
               </span>
             </div>
+
+            <ListeningLoopControls start={loopA} end={loopB} duration={audioDuration}
+              currentTime={audioCurrentTime} onStart={handleSetLoopStart} onEnd={handleSetLoopEnd}
+              onReset={handleResetLoop} />
           </>
         ) : (
           <div className="rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-xs text-amber-900 flex items-center gap-2">

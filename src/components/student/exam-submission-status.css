@@ -1,0 +1,117 @@
+/* Banner and dashed queue indicator adapted from Lucian #091 for a single exam. */
+.exam-queue-status {
+  --queue-text: var(--atelier-ink);
+  --queue-muted: var(--atelier-muted);
+  color: var(--queue-text);
+}
+
+.exam-queue-status[data-state='queued'] {
+  --queue-bg: var(--atelier-caution-soft);
+  --queue-text: var(--atelier-caution);
+  --queue-muted: var(--atelier-ink);
+}
+
+.exam-queue-status[data-state='failed'],
+.exam-queue-status[data-state='unsaved'] {
+  --queue-bg: var(--atelier-danger-soft);
+  --queue-text: var(--atelier-danger);
+  --queue-muted: var(--atelier-ink);
+}
+
+.exam-queue-status .exam-queue-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 11px;
+  padding: 4px 6px;
+  border: 1px solid transparent;
+  border-radius: 17px;
+  background: var(--queue-bg, transparent);
+  color: var(--queue-text);
+  transition: background-color .4s, color .4s;
+}
+
+.exam-queue-status[data-state='queued'] .exam-queue-banner {
+  border-style: dashed;
+  border-color: var(--queue-text);
+}
+
+.exam-queue-status .exam-queue-icon {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 11px;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+
+.exam-queue-status[data-state='saved'] .exam-queue-icon {
+  color: var(--atelier-success);
+  background: var(--atelier-success-soft);
+}
+
+.exam-queue-status .exam-queue-icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.exam-queue-status .exam-queue-icon .exam-queue-signal {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+
+.exam-queue-status .exam-queue-signal-arc { opacity: .6; }
+
+.exam-queue-status .exam-queue-text {
+  flex: 1 0 min(70%, 13rem);
+  min-width: 0;
+}
+
+.exam-queue-status .exam-queue-text strong {
+  display: block;
+  font-size: .84375rem;
+  font-weight: 800;
+  letter-spacing: -.02em;
+  line-height: 1.2;
+}
+
+.exam-queue-status .exam-queue-text small {
+  display: block;
+  margin-top: 1px;
+  color: var(--queue-muted);
+  font-size: .75rem;
+  font-weight: 650;
+  line-height: 1.22;
+}
+
+.exam-queue-status .exam-queue-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.exam-queue-status .exam-queue-actions button {
+  min-height: 44px;
+  max-width: 100%;
+  padding-inline: 8px;
+  font-size: .75rem;
+  white-space: normal;
+}
+
+@media (max-width: 639px) {
+  .exam-queue-status .exam-queue-actions {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .exam-queue-status .exam-queue-banner {
+    transition: none;
+  }
+}

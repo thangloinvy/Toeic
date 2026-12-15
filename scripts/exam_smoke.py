@@ -114,7 +114,13 @@ def check_storage(page):
     page.goto(ORIGIN + '/exam/DRILL-P5')
     page.get_by_role('button', name='Bắt đầu làm bài', exact=True).click()
     page.locator('[data-testid^="question-options-grid-"] button').first.click()
-    expect(page.get_by_text('Chưa thể lưu bài trên thiết bị.', exact=True)).to_be_visible()
+    state = page.get_by_test_id('exam-submission-status')
+    expect(state).to_have_attribute('data-state', 'unsaved')
+    expect(state.get_by_text('Chưa thể lưu bài trên thiết bị.', exact=True)).to_be_visible()
+    expect(state).not_to_contain_text('Đã lưu trên máy')
+    page.get_by_role('banner').get_by_role('button', name='Nộp bài', exact=True).click()
+    expect(page.get_by_role('dialog')).to_contain_text('Bản nháp chỉ còn trong tab này.')
+    page.keyboard.press('Escape')
     with page.expect_download() as download:
         page.get_by_role('button', name='Tải bản sao bài làm ngay', exact=False).click()
     backup = json.loads(download.value.path().read_text())
@@ -152,7 +158,7 @@ def check_budget(page, root, configured=False):
     assert 0 < size < 250000, size
 
 
-def check_submit_retry(page, *, check_alert=False):
+def check_submit_retry(page, *, check_alert=False, auto_retry=True):
     # A local PostgREST double exercises the configured frontend. The SQL
     # suite independently verifies scoring and replay in real PostgreSQL.
     assignment = dict(id='39000000-0000-0000-0000-000000000003', code='EXAM39',
@@ -165,6 +171,7 @@ def check_submit_retry(page, *, check_alert=False):
                     options={'A': 'First', 'B': 'Second'})
     attempts = []
     signals = []
+    held_requests = []
 
     def capture_signal(route):
         # Browser never reaches an external monitor. Relay only a fixed category,
@@ -199,15 +206,10 @@ def check_submit_retry(page, *, check_alert=False):
             return route.fulfill(json=dict(assignment=assignment, student=student, questions=[question]), headers=headers)
         if name == 'submit_student_exam':
             attempts.append(route.request.post_data_json)
-            if len(attempts) == 1:
-                return route.fulfill(status=400, headers=headers,
-                                     json={'code': '42703', 'message': 'column assignment_id does not exist'})
             if len(attempts) == 2:
                 return route.abort('internetdisconnected')
-            return route.fulfill(headers=headers, json=dict(
-                submission_id='39000000-0000-0000-0000-000000000099', assignment_title=assignment['title'],
-                student_name=student['name'], score_correct=0, score_total=1, total_seconds=15,
-                show_result_immediately=False, idempotent_replay=True, review_items=[]))
+            held_requests.append((route, headers))
+            return None
         return route.fulfill(json=[], headers=headers)
 
     page.route('http://127.0.0.1:54321/rest/v1/rpc/**', rpc)
@@ -217,22 +219,76 @@ def check_submit_retry(page, *, check_alert=False):
     page.get_by_role('button', name='Bắt đầu làm bài', exact=True).click()
     page.locator('[data-testid^="question-options-grid-"] button').first.click()
 
-    def submit():
-        page.get_by_role('button', name='Nộp bài', exact=True).first.click()
-        page.get_by_role('button', name='Nộp bài ngay', exact=True).last.click()
+    state = page.get_by_test_id('exam-submission-status')
+    confirmed = page.get_by_text('Đã nộp bài thành công!', exact=True)
+    expect(state).to_have_attribute('data-state', 'saved')
+    expect(state).to_contain_text('Đã lưu trên máy')
+    expect(state).to_contain_text('Chưa nộp')
+    expect(state.get_by_role('status')).to_have_attribute('aria-live', 'polite')
 
+    def submit():
+        page.get_by_role('banner').get_by_role('button', name='Nộp bài', exact=True).click()
+        dialog = page.get_by_role('dialog')
+        expect(dialog).to_contain_text('Bài chỉ được tính là đã nộp khi có xác nhận.')
+        with page.expect_request(lambda req: req.method == 'POST' and req.url.endswith('/rpc/submit_student_exam')):
+            dialog.get_by_role('button', name='Nộp bài ngay', exact=True).click()
+
+    def show_sending():
+        expect(state).to_have_attribute('data-state', 'sending')
+        expect(state).to_contain_text('Đang chờ máy chủ xác nhận.')
+        expect(confirmed).to_have_count(0)
+
+    def terminal_error():
+        show_sending()
+        assert held_requests
+        pending, headers = held_requests.pop(0)
+        pending.fulfill(status=400, headers=headers,
+                        json={'code': '42703', 'message': 'column assignment_id does not exist'})
+
+    submit()
     if check_alert:
         assert not signals
         with page.expect_response(lambda r: r.url == ORIGIN + '/api/diagnostics' and
                                   r.request.headers.get('x-toeic-signal') == 'submission') as signal:
-            submit()
+            terminal_error()
         assert signal.value.status == 204 and signals == ['submission']
     else:
-        submit()
-    expect(page.get_by_text('Không thể nộp bài', exact=False).first).to_be_visible()
-    assert len(attempts) == 1, 'Schema error must not trigger a second submission without an attempt ID'
+        terminal_error()
+    expect(state).to_have_attribute('data-state', 'failed')
+    expect(state).to_contain_text('Không thể nộp bài')
+    expect(state).not_to_contain_text('assignment_id')
+    assert len(attempts) == 1, 'Schema error must not initiate a hidden retry'
+
+    page.evaluate("""() => {
+      Object.defineProperty(navigator, 'onLine', {get: () => window.testOnline});
+      window.testOnline = false;
+      window.dispatchEvent(new Event('offline'));
+    }""")
     submit()
-    expect(page.get_by_text('Đã nộp bài thành công!', exact=True)).to_be_visible()
+    expect(state).to_have_attribute('data-state', 'queued')
+    expect(state.get_by_text('Chưa nộp · Chờ đồng bộ', exact=True)).to_be_visible()
+    expect(state.get_by_role('button', name='Tải file sao lưu bài làm .json')).to_be_visible()
+    expect(state).to_be_in_viewport(ratio=1)
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    assert len(attempts) == 2, 'Must not retry before manual action or a new online event'
+    retry = state.get_by_role('button', name='Thử nộp lại ngay', exact=True)
+    with page.expect_request(lambda req: req.method == 'POST' and req.url.endswith('/rpc/submit_student_exam')):
+        if auto_retry:
+            page.evaluate("""() => {
+              window.testOnline = true;
+              window.dispatchEvent(new Event('online'));
+            }""")
+        else:
+            retry.click()
+    show_sending()
+    expect(retry).to_be_disabled()
+    pending, headers = held_requests.pop(0)
+    pending.fulfill(headers=headers, json=dict(
+        submission_id='39000000-0000-0000-0000-000000000099', assignment_title=assignment['title'],
+        student_name=student['name'], score_correct=0, score_total=1, total_seconds=15,
+        show_result_immediately=False, idempotent_replay=True, review_items=[]))
+    expect(confirmed).to_be_visible()
+    expect(state).to_have_count(0)
     assert len(attempts) == 3 and attempts[0].get('p_client_attempt_id')
     assert all(a.get('p_client_attempt_id') == attempts[0]['p_client_attempt_id'] and
                a['p_answers'][0]['selected_option'] == 'A' for a in attempts)
@@ -244,7 +300,7 @@ def check_submit_retry(page, *, check_alert=False):
         if failures[1]['at'] - failures[0]['at'] < 10000:
             assert signals == ['submission'], 'Retry sent a duplicate within the throttle window'
         print('PASS  failed RPC → category-only local alert; no duplicate during throttle, no alert on success')
-    print('PASS  configured exam keeps answer and attempt ID on manual and automatic retries')
+    print('PASS  configured exam shows saved, sending, failed and queued; confirms only after RPC, retains stable attempt ID')
 
 
 def run():

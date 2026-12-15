@@ -23,6 +23,7 @@ import {
   RefreshCw,
   RotateCcw,
   Search,
+  SearchX,
   SlidersHorizontal,
   Stethoscope,
   Trash2,
@@ -37,6 +38,7 @@ import {
   ListeningRedoWithSubmission,
   PROGRESS_STATUS_META,
   ReadingManualEvaluationEntry,
+  ReadingSubmissionRecord,
   ScoreCheckpointRecord,
   StudentFeedbackNotificationRecord,
   VocabCardRecord,
@@ -47,6 +49,7 @@ import {
 import type { ClassroomProgressStatus, TeacherTab } from '../../../types';
 import { TRACK_META } from '../../../types/classTrack';
 import { dataService } from '../../../services/dataService';
+import { isLiveSupabaseMode } from '../../../services/supabaseClient';
 import { issueReportService } from '../../../services/modules/issueReportService';
 import type { TeacherInboxModuleData } from '../../../hooks/useTeacherInboxData';
 import type { ReviewableInboxModule } from '../../../services/modules/inboxReviewService';
@@ -78,10 +81,11 @@ import { ConfirmModal } from '../../ui/ConfirmModal';
 import { Modal } from '../../ui/Modal';
 import { QuickAddVocabDraft, QuickAddVocabModal } from '../../vocab/QuickAddVocabModal';
 import { SubmissionReportView } from '../SubmissionReportView';
+import { TeacherReadingGradingModal } from '../reading/TeacherReadingGradingModal';
 import {
-  TeacherReadingGradingModal,
-  getReadingGradeDraftKey,
-} from '../reading/TeacherReadingGradingModal';
+  emptyReadingGradeDraft, getReadingGradeDraftKey, persistReadingGradeDraft, preserveNewReadingGrade,
+  readingGradeFromSubmission, readingGradeRevision, sameReadingGrade, type ReadingGradeDraft,
+} from '../reading/readingGradeDraft';
 import { TeacherGradingDesk } from './TeacherGradingDesk';
 import { TeacherIssueReportsPanel } from './TeacherIssueReportsPanel';
 import { FeedbackReceiptBadge } from '../FeedbackReceiptBadge';
@@ -278,6 +282,8 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
 
   const [inboxSurface, setInboxSurface] = useState<'priority' | 'queue'>('priority');
   const [queueSearch, setQueueSearch] = useState('');
+  const queueSearchField = React.useRef<HTMLInputElement>(null);
+  const queueFiltersSummary = React.useRef<HTMLElement>(null);
   const [expandedQueueItem, setExpandedQueueItem] = useState<string | null>(null);
   const [focusRow, setFocusRow] = useState<string | null>(null);
   const [savingExamReview, setSavingExamReview] = useState(false);
@@ -331,19 +337,29 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
   // Inline Reading Grading Modal state
   const [activeReadingGradeItem, setActiveReadingGradeItem] =
     useState<UnifiedInboxItem | null>(null);
-  const [readingFeedbackDraft, setReadingFeedbackDraft] = useState('');
-  const [readingItemNotesDraft, setReadingItemNotesDraft] = useState<
-    Record<string, unknown>
-  >({});
-  const [readingManualEvalsDraft, setReadingManualEvalsDraft] = useState<
-    Record<string, ReadingManualEvaluationEntry>
-  >({});
+  const [readingDraft, setReadingDraft] = useState<ReadingGradeDraft>(emptyReadingGradeDraft);
+  const draftRef = React.useRef(readingDraft);
   const [savingReadingReview, setSavingReadingReview] = useState(false);
-  const readingDrafts = React.useRef(new Map<string, {
-    feedbackDraft: string;
-    itemNotesDraft: Record<string, unknown>;
-    manualEvaluationsDraft: Record<string, ReadingManualEvaluationEntry>;
-  }>());
+  const readingWriteLock = React.useRef(false);
+  const openReadingId = React.useRef<string | null>(null);
+  const readingWriteTarget = React.useRef<'server' | 'demo'>('demo');
+  const readingLocalTimer = React.useRef<number | null>(null);
+  const readingDrafts = React.useRef(new Map<string, ReadingGradeDraft>());
+  const confirmedReading = React.useRef(new Map<string, { row: ReadingSubmissionRecord; target: 'server' | 'demo' }>());
+  const [localGrade, setLocalGrade] = useState<{ id: string; revision: string; restored?: boolean } | null>(null);
+  const [readingAdvanceNotice, setReadingAdvanceNotice] = useState<{ to: string; text: string } | null>(null);
+  const [readingFailures, setReadingFailures] = useState<Record<string, string | undefined>>({});
+  function updateReadingDraft(draft: ReadingGradeDraft) {
+    draftRef.current = draft;
+    setReadingDraft(draft);
+  }
+  const changeReadingFeedback = (feedbackDraft: string) => updateReadingDraft({ ...draftRef.current, feedbackDraft });
+  function changeReadingField<K extends 'itemNotesDraft' | 'manualEvaluationsDraft'>(
+    field: K, value: ReadingGradeDraft[K] | ((current: ReadingGradeDraft[K]) => ReadingGradeDraft[K])
+  ) {
+    const next = typeof value === 'function' ? value(draftRef.current[field]) : value;
+    updateReadingDraft({ ...draftRef.current, [field]: next });
+  }
   const [quickVocabDraft, setQuickVocabDraft] =
     useState<QuickAddVocabDraft | null>(null);
 
@@ -656,23 +672,66 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
     item.readingSubmission.id !== activeReadingGradeItem?.readingSubmission?.id &&
     studentMap.has(item.studentId));
 
-  // Flush before moving between submissions; the grader's debounced cache may not have fired.
+  const readingSub = activeReadingGradeItem?.readingSubmission;
+  const readingId = readingSub?.id;
+  const latestConfirmation = readingId ? confirmedReading.current.get(readingId) : undefined;
+  const readingBaseline = latestConfirmation?.row ?? readingSub;
+  const readingDirty = readingBaseline ? !sameReadingGrade(readingDraft, readingGradeFromSubmission(readingBaseline)) : false;
+  const readingRevision = readingGradeRevision(readingDraft);
+  const localIsCurrent = localGrade?.id === readingId && localGrade?.revision === readingRevision;
+  const readingFailure = readingId ? readingFailures[readingId] : undefined;
+  const draftMessage = localIsCurrent ? 'Đã lưu nháp trên thiết bị này' : 'Thay đổi chưa lưu';
+  const advanceMessage = readingAdvanceNotice?.to === readingId ? readingAdvanceNotice?.text : undefined;
+  const readingSaveStatus = savingReadingReview
+    ? { tone: 'pending' as const, text: readingWriteTarget.current === 'server' ? 'Đang lưu lên máy chủ…' : 'Đang lưu trong Demo…' }
+    : readingFailure
+      ? { tone: 'caution' as const, text: readingFailure + (readingDirty ? ' · ' + draftMessage : '') }
+      : readingDirty
+        ? { tone: localIsCurrent ? 'local' as const : 'caution' as const,
+            text: (latestConfirmation?.target === 'server' ? 'Máy chủ đã lưu phiên bản trước · ' : advanceMessage ? advanceMessage + ' · ' : '') + draftMessage }
+        : latestConfirmation
+          ? { tone: 'confirmed' as const, text: latestConfirmation.target === 'server'
+              ? 'Đã lưu trên máy chủ' : 'Đã xử lý bản chấm trong Demo' }
+          : advanceMessage
+            ? { tone: 'confirmed' as const, text: advanceMessage + ' · Bài này không có thay đổi chưa lưu' }
+            : { tone: 'idle' as const, text: 'Không có thay đổi chưa lưu' };
+
+  // Embedded studio owns its cache. The standalone Reading modal keeps its existing cache behavior.
+  useEffect(() => {
+    if (!readingId || !readingDirty) return;
+    const timer = window.setTimeout(() => {
+      if (draftRef.current !== readingDraft) return;
+      const ok = persistReadingGradeDraft(readingId, readingDraft);
+      setLocalGrade(prev => ok ? {
+        id: readingId, revision: readingRevision, restored: prev?.id === readingId && prev.restored,
+      } : null);
+    }, 250);
+    readingLocalTimer.current = timer;
+    return () => window.clearTimeout(timer);
+  }, [readingId, readingDirty, readingDraft, readingRevision]);
+
+  useEffect(() => {
+    if (!readingDirty && readingId && localGrade?.id === readingId) {
+      clearReadingLocal(readingId);
+      setLocalGrade(null);
+    }
+  }, [readingDirty, readingId, localGrade]);
+
+  function clearReadingLocal(id: string) {
+    readingDrafts.current.delete(id);
+    try { window.localStorage.removeItem(getReadingGradeDraftKey(id)); } catch { /* optional storage */ }
+  }
+
+  // Flush before switching, even if the quiet local debounce has not yet fired.
   const flushReadingDraft = () => {
-    const current = activeReadingGradeItem?.readingSubmission;
-    if (!current) return;
-    if (readingFeedbackDraft === (current.teacher_feedback ?? '') &&
-      JSON.stringify(readingItemNotesDraft) === JSON.stringify(current.teacher_item_notes ?? {}) &&
-      JSON.stringify(readingManualEvalsDraft) === JSON.stringify(current.manual_evaluations ?? {})) {
-      readingDrafts.current.delete(current.id);
-      try { window.localStorage.removeItem(getReadingGradeDraftKey(current.id)); } catch { /* optional storage */ }
+    if (!readingId || !readingBaseline) return;
+    const draft = draftRef.current;
+    if (sameReadingGrade(draft, readingGradeFromSubmission(readingBaseline))) {
+      clearReadingLocal(readingId);
       return;
     }
-    const draft = { feedbackDraft: readingFeedbackDraft, itemNotesDraft: readingItemNotesDraft,
-      manualEvaluationsDraft: readingManualEvalsDraft };
-    readingDrafts.current.set(current.id, draft);
-    try {
-      window.localStorage.setItem(getReadingGradeDraftKey(current.id), JSON.stringify({ ...draft, savedAt: new Date().toISOString() }));
-    } catch { /* keep the draft in this tab */ }
+    readingDrafts.current.set(readingId, draft);
+    persistReadingGradeDraft(readingId, draft);
   };
 
   const handleOpenReadingGrading = (item: UnifiedInboxItem) => {
@@ -681,36 +740,41 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
       onNavigateTab('reading');
       return;
     }
-    let nextFeedback = sub.teacher_feedback ?? '';
-    let nextNotes: Record<string, unknown> = { ...(sub.teacher_item_notes ?? {}) };
-    let nextEvaluations = { ...(sub.manual_evaluations ?? {}) };
+    openReadingId.current = sub.id;
+    setReadingAdvanceNotice(null);
+    const confirmed = confirmedReading.current.get(sub.id);
+    const selected = confirmed && Date.parse(confirmed.row.updated_at) >= Date.parse(sub.updated_at) ? confirmed.row : sub;
+    if (selected === sub && confirmed?.row !== sub) confirmedReading.current.delete(sub.id);
+    const base = readingGradeFromSubmission(selected);
+    let cached: ReadingGradeDraft | null = null;
     try {
-      const draft = readingDrafts.current.get(sub.id);
-      const raw = draft ? null : window.localStorage.getItem(getReadingGradeDraftKey(sub.id));
-      const parsed = draft ?? (raw ? JSON.parse(raw) as {
-        feedbackDraft?: string;
-        itemNotesDraft?: Record<string, unknown>;
-        manualEvaluationsDraft?: Record<string, ReadingManualEvaluationEntry>;
-      } : null);
-      if (parsed) {
-        if (typeof parsed.feedbackDraft === 'string') {
-          nextFeedback = parsed.feedbackDraft;
-        }
-        if (parsed.itemNotesDraft && typeof parsed.itemNotesDraft === 'object') {
-          nextNotes = parsed.itemNotesDraft;
-        }
-        if (parsed.manualEvaluationsDraft && typeof parsed.manualEvaluationsDraft === 'object') {
-          nextEvaluations = parsed.manualEvaluationsDraft;
-        }
+      const raw = window.localStorage.getItem(getReadingGradeDraftKey(sub.id));
+      const parsed = raw ? JSON.parse(raw) as Partial<ReadingGradeDraft> : null;
+      if (parsed && typeof parsed.feedbackDraft === 'string' && parsed.itemNotesDraft &&
+          typeof parsed.itemNotesDraft === 'object' && !Array.isArray(parsed.itemNotesDraft)) {
+        cached = {
+          feedbackDraft: parsed.feedbackDraft, itemNotesDraft: parsed.itemNotesDraft,
+          manualEvaluationsDraft: parsed.manualEvaluationsDraft ?? base.manualEvaluationsDraft,
+        };
       }
     } catch {
-      // ignore draft parse errors
+      // malformed or unavailable local storage is not evidence of a saved draft
     }
-    setReadingFeedbackDraft(nextFeedback);
-    setReadingItemNotesDraft(nextNotes);
-    setReadingManualEvalsDraft(nextEvaluations);
+    const draft = readingDrafts.current.get(sub.id) ?? cached ?? base;
+    updateReadingDraft(draft);
+    const restored = cached !== null && !sameReadingGrade(base, draft);
+    setLocalGrade(restored && cached && sameReadingGrade(cached, draft)
+      ? { id: sub.id, revision: readingGradeRevision(draft), restored: true } : null);
     openedAt.current = performance.now();
-    setActiveReadingGradeItem(item);
+    setActiveReadingGradeItem({ ...item, readingSubmission: selected });
+  };
+
+  const discardRestoredGrade = () => {
+    if (!readingId || !readingBaseline) return;
+    clearReadingLocal(readingId);
+    setReadingFailures(prev => ({ ...prev, [readingId]: undefined }));
+    updateReadingDraft(readingGradeFromSubmission(readingBaseline));
+    setLocalGrade(null);
   };
 
   const handleSaveInlineReadingReview = async (options?: {
@@ -722,13 +786,18 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
     manualEvaluations?: Record<string, ReadingManualEvaluationEntry>;
   }) => {
     const sub = activeReadingGradeItem?.readingSubmission;
-    if (!sub) return;
+    if (!sub || readingWriteLock.current) return;
+    readingWriteLock.current = true;
+    const sent = draftRef.current;
+    const target = isLiveSupabaseMode() ? 'server' : 'demo';
+    readingWriteTarget.current = target;
+    setReadingFailures(prev => ({ ...prev, [sub.id]: undefined }));
     setSavingReadingReview(true);
     const redoRequired = Boolean(options?.redoRequired);
-    const prevMeta = getReadingWorkflowMeta(readingItemNotesDraft);
+    const prevMeta = getReadingWorkflowMeta(sent.itemNotesDraft);
     const nowIso = new Date().toISOString();
     let workingNotes: Record<string, unknown> = {
-      ...(options?.overrideItemNotes ?? readingItemNotesDraft),
+      ...(options?.overrideItemNotes ?? sent.itemNotesDraft),
     };
     if (options?.markAllRemainingGraded) {
       for (const actId of activeReadingGradeItem?.readingAudit?.ungradedActivityIds ?? []) {
@@ -745,20 +814,30 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
       resolved_at: redoRequired ? undefined : nowIso,
     });
     const nextManualEvaluations =
-      options?.manualEvaluations ?? readingManualEvalsDraft;
+      options?.manualEvaluations ?? sent.manualEvaluationsDraft;
+    const gradingStatus = options?.keepPendingPartial ? 'pending_review' : 'teacher_graded';
     try {
-      await dataService.reviewReadingSubmission({
+      const saved = await dataService.reviewReadingSubmission({
         submissionId: sub.id,
-        teacherFeedback: readingFeedbackDraft,
+        teacherFeedback: sent.feedbackDraft,
         teacherItemNotes: nextNotes,
         manualEvaluations: nextManualEvaluations,
-        gradingStatus: options?.keepPendingPartial
-          ? 'pending_review'
-          : 'teacher_graded',
+        gradingStatus,
         redoRequired,
       });
+      if (openReadingId.current !== sub.id) return;
+      const acknowledged = readingGradeFromSubmission(saved);
+      if (saved.id !== sub.id || (target === 'server' && (
+        saved.status !== 'reviewed' || saved.grading_status !== gradingStatus ||
+        !sameReadingGrade(acknowledged, {
+          feedbackDraft: sent.feedbackDraft.trim(), itemNotesDraft: nextNotes, manualEvaluationsDraft: nextManualEvaluations,
+        })
+      ))) {
+        throw new Error('Chưa xác nhận được toàn bộ thay đổi. Bản nháp vẫn được giữ.');
+      }
+
       const preview =
-        extractReadingFeedbackPreview(readingFeedbackDraft, nextNotes) ||
+        extractReadingFeedbackPreview(sent.feedbackDraft, nextNotes) ||
         (redoRequired
           ? 'Thầy/cô yêu cầu em xem sửa lỗi & viết lại câu chuẩn.'
           : 'Thầy/cô đã chấm và nhận xét bài đọc mở rộng.');
@@ -780,33 +859,52 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
           requiresRedo: redoRequired,
         })
         .catch(() => {});
-      readingDrafts.current.delete(sub.id);
-      try {
-        window.localStorage.removeItem(getReadingGradeDraftKey(sub.id));
-      } catch {
-        // ignore
+      if (readingLocalTimer.current !== null) window.clearTimeout(readingLocalTimer.current);
+      confirmedReading.current.set(sub.id, { row: saved, target });
+      const latest = draftRef.current;
+      if (!sameReadingGrade(sent, latest)) {
+        // Do not close or advance a row while the teacher has unsent edits.
+        const newer = preserveNewReadingGrade(sent, latest, acknowledged);
+        updateReadingDraft(newer);
+        const dirty = !sameReadingGrade(newer, acknowledged);
+        if (dirty) {
+          readingDrafts.current.set(sub.id, newer);
+          setLocalGrade(persistReadingGradeDraft(sub.id, newer)
+            ? { id: sub.id, revision: readingGradeRevision(newer) } : null);
+        } else {
+          clearReadingLocal(sub.id);
+          setLocalGrade(null);
+        }
+        onRefresh('reading');
+        return;
       }
+      clearReadingLocal(sub.id);
       if (!options?.keepPendingPartial) {
         const seconds = Math.round((performance.now() - openedAt.current) / 1000);
         setReviewTimes(prev => [...prev.slice(-49), seconds]);
       }
-      if (options?.advance && nextReading) handleOpenReadingGrading(nextReading);
-      else setActiveReadingGradeItem(null);
+      if (options?.advance && nextReading?.readingSubmission) {
+        handleOpenReadingGrading(nextReading);
+        // Confirmation is in the next desk footer, not a toast covering its actions.
+        setReadingAdvanceNotice({ to: nextReading.readingSubmission.id,
+          text: target === 'server' ? 'Đã lưu bài chấm trước trên máy chủ' : 'Đã xử lý bài chấm trước trong Demo' });
+      } else {
+        openReadingId.current = null;
+        setActiveReadingGradeItem(null);
+        onNotify(
+          target === 'demo' ? 'Đã xử lý bài chấm trong Demo.'
+            : redoRequired ? 'Đã lưu yêu cầu học sinh sửa lại.'
+              : options?.keepPendingPartial ? 'Đã lưu nhận xét tạm, bài vẫn cần chấm.'
+                : 'Đã lưu nhận xét Đọc mở rộng.',
+          'success'
+        );
+      }
       onRefresh('reading');
-      onNotify(
-        redoRequired
-          ? 'Đã đánh dấu Yêu cầu HS sửa lại & gửi phản hồi Đọc mở rộng!'
-          : options?.keepPendingPartial
-            ? 'Đã lưu tạm nhận xét (các phần chưa chấm vẫn tiếp tục được nhắc trên Hộp thư)!'
-            : 'Đã hoàn tất chấm & gửi nhận xét Đọc mở rộng!',
-        'success'
-      );
     } catch (err) {
-      onNotify(
-        err instanceof Error ? err.message : 'Lỗi lưu nhận xét Đọc mở rộng.',
-        'error'
-      );
+      const message = err instanceof Error && err.message ? 'Không lưu được: ' + err.message : 'Không lưu được nhận xét.';
+      setReadingFailures(prev => ({ ...prev, [sub.id]: message }));
     } finally {
+      readingWriteLock.current = false;
       setSavingReadingReview(false);
     }
   };
@@ -1354,6 +1452,8 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
   const backToQueue = () => {
     if (savingReadingReview || savingExamReview) return;
     if (activeReadingGradeItem) flushReadingDraft();
+    openReadingId.current = null;
+    setReadingAdvanceNotice(null);
     setSelectedExamSubmissionId(null);
     setActiveReadingGradeItem(null);
     const origin = deskOrigin.current;
@@ -1366,6 +1466,8 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
   const pickDeskItem = (item: UnifiedInboxItem) => {
     if (savingReadingReview || savingExamReview) return;
     if (activeReadingGradeItem) flushReadingDraft();
+    openReadingId.current = null;
+    setReadingAdvanceNotice(null);
     setActiveReadingGradeItem(null);
     setSelectedExamSubmissionId(null);
     handleOpenInboxItem(item);
@@ -1403,6 +1505,75 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
     setShowDemoItems(false);
     setQueueSearch('');
   };
+  // Empty filtered search: Lucian #092, based only on this page or actual scoped counts.
+  const draftSearch = queueSearch.trim();
+  const clearQueueSearch = () => {
+    setQueueSearch('');
+    queueSearchField.current?.focus();
+  };
+  const refineQueue = (update: () => void) => {
+    update();
+    queueFiltersSummary.current?.focus();
+  };
+  const emptyState = (() => {
+    if (!countsReady || queueItems.length > 0) return null;
+
+    if (draftSearch && pagedInboxItems.length > 0) {
+      return {
+        kind: 'search' as const,
+        title: 'Không tìm thấy học viên hoặc bài làm khớp trên trang này.',
+        detail: 'Xóa từ khóa để giữ nguyên các bộ lọc và xem lại bài trên trang này.',
+        action: { label: `Xóa từ khóa · Xem ${pagedInboxItems.length} bài`, run: clearQueueSearch },
+      };
+    }
+
+    const withAllStates = tier1Counts.all;
+    if (statusTab !== 'all' && withAllStates > 0 && tier1Counts[statusTab] === 0) {
+      return {
+        kind: 'filtered' as const,
+        title: statusTab === 'needs_action' ? 'Không có bài đang chờ xử lý.' : 'Không có bài ở trạng thái này.',
+        detail: draftSearch ? 'Xóa từ khóa và xem mọi trạng thái, vẫn giữ nguyên lớp, lộ trình, kỹ năng và học sinh đã chọn.'
+          : 'Mở rộng trạng thái bài nộp, vẫn giữ nguyên lớp, lộ trình, kỹ năng và học sinh đã chọn.',
+        action: {
+          label: draftSearch ? `Bỏ từ khóa · Xem ${withAllStates} bài` : `Xem mọi trạng thái · ${withAllStates} bài`,
+          run: () => refineQueue(() => { setStatusTab('all'); setQueueSearch(''); }),
+        },
+      };
+    }
+
+    if (onlyUnseenFeedback) {
+      return {
+        kind: 'filtered' as const,
+        title: 'Không có bài nộp khớp bộ lọc này.',
+        detail: 'Bỏ riêng bộ lọc nhận xét chưa đọc để xem lại hàng đợi trong cùng phạm vi.',
+        action: { label: 'Bỏ lọc nhận xét chưa đọc', run: () => refineQueue(() => setOnlyUnseenFeedback(false)) },
+      };
+    }
+
+    const allSkills = skillBadges.get('all');
+    const otherSkillMatches = statusTab === 'needs_action' ? (allSkills?.pending ?? 0)
+      : statusTab === 'all' ? (allSkills?.total ?? 0) : 0;
+    if (skillFilter !== 'all') {
+      return {
+        kind: 'filtered' as const,
+        title: 'Không có bài nộp khớp bộ lọc này.',
+        detail: 'Mở rộng kỹ năng, vẫn giữ nguyên lớp, lộ trình và các bộ lọc còn lại.',
+        action: {
+          label: otherSkillMatches > 0 && !draftSearch ? `Tất cả kỹ năng · ${otherSkillMatches} bài` : 'Bỏ lọc kỹ năng',
+          run: () => refineQueue(() => setSkillFilter('all')),
+        },
+      };
+    }
+
+    return {
+      kind: 'none' as const,
+      title: 'Chưa có bài nộp trong phạm vi này.',
+      detail: draftSearch ? 'Trang này chưa có bài để tìm. Từ khóa không tìm ở các trang hoặc lớp khác.'
+        : 'Chưa có dữ liệu khớp lớp, lộ trình và bộ lọc hiện tại.',
+      action: draftSearch ? { label: 'Xóa từ khóa', run: clearQueueSearch } : null,
+    };
+  })();
+
   const openPriorityItem = (item: UnifiedInboxItem) => {
     // If the normal row action can open this submission, reuse it.
     const direct =
@@ -1777,7 +1948,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
               {inboxSurface === 'queue' ? (
               <label className="relative block w-full shrink-0 sm:w-64 lg:w-72">
                 <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2" />
-                <input type="search" className="atelier-field w-full py-2 pl-9 pr-3 text-sm" value={queueSearch}
+                <input ref={queueSearchField} type="search" className="atelier-field w-full py-2 pl-9 pr-3 text-sm" value={queueSearch}
                   onChange={event => setQueueSearch(event.target.value)}
                   aria-label="Tìm học viên, bài làm trên trang này" placeholder="Tìm học viên, bài làm trên trang này…" />
               </label>
@@ -1832,7 +2003,7 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
           ) : null}
 
           <details data-testid="teacher-inbox-filters" className="atelier-panel group min-w-0">
-            <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-2xl px-3 text-xs text-slate-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700 [&::-webkit-details-marker]:hidden">
+            <summary ref={queueFiltersSummary} className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-2xl px-3 text-xs text-slate-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700 [&::-webkit-details-marker]:hidden">
               <SlidersHorizontal aria-hidden="true" className="h-4 w-4 shrink-0" />
               <strong className="shrink-0 text-slate-900">Bộ lọc</strong>
               <span className="min-w-0 flex-1 truncate text-[var(--atelier-muted)]">{INBOX_STATUS_LABELS[statusTab]}{skillFilter !== 'all' ? ` · ${SKILL_BADGE_META[skillFilter].label}` : ''}{selectedStudentName ? ` · ${selectedStudentName}` : ''}{onlyUnseenFeedback ? ' · Nhận xét chưa đọc' : ''}{showDemoItems ? ' · Có HS Test' : ''}</span>
@@ -1891,11 +2062,17 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
 
           {inboxSurface === 'queue' ? (
             <section aria-label="Danh sách bài nộp" data-testid="teacher-flat-queue" className="min-w-0">
-              {!queueReady ? (
-                <p role="status" className="px-1 py-3 text-sm text-[var(--atelier-muted)]">
-                  {queueFailed ? 'Không tải được hộp thư. Vui lòng thử lại.' : 'Đang tải bài nộp…'}
-                </p>
-              ) : queueItems.length ? (
+              {queueFailed ? (
+                <div role="status" data-testid="teacher-queue-error" className="atelier-panel mb-2 flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
+                  <span>{queueReady && queueItems.length
+                    ? 'Không thể cập nhật. Các bài bên dưới là dữ liệu đã tải trước đó.'
+                    : 'Chưa tải được hàng đợi để xác nhận kết quả.'}</span>
+                  <button type="button" className="atelier-button px-3 text-xs" onClick={() => onRefresh()}>Thử lại</button>
+                </div>
+              ) : !countsReady && !queueItems.length ? (
+                <p role="status" className="px-1 py-3 text-sm text-[var(--atelier-muted)]">Đang tải bài nộp…</p>
+              ) : null}
+              {queueItems.length ? (
                 <>
                   <div aria-hidden="true"
                     className="atelier-kicker hidden grid-cols-[minmax(6rem,1fr)_minmax(9rem,2.2fr)_minmax(7rem,1fr)_minmax(4rem,.65fr)_11rem] gap-2 border-b border-[var(--atelier-control)] px-2.5 pb-2 lg:grid xl:gap-4">
@@ -1981,11 +2158,24 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
                     })}
                   </ol>
                 </>
-              ) : (
-                <p className="px-1 py-5 text-sm text-[var(--atelier-muted)]">
-                  {queueSearch.trim() ? 'Không tìm thấy học viên hoặc bài làm khớp trên trang này.' : 'Không có bài nộp khớp bộ lọc này.'}
-                </p>
-              )}
+              ) : emptyState ? (
+                <div className="atelier-panel grid min-w-0 gap-3 px-4 py-5 sm:grid-cols-[auto_minmax(0,1fr)] sm:px-5"
+                  data-testid={`teacher-queue-empty-${emptyState.kind}`}>
+                  <span aria-hidden="true" className="atelier-marker h-10 w-10">
+                    {emptyState.kind === 'search' ? <SearchX className="h-5 w-5" /> : <Inbox className="h-5 w-5" />}
+                  </span>
+                  <div className="min-w-0">
+                    <div role="status">
+                      <h2 className="text-base font-semibold text-[var(--atelier-ink)]">{emptyState.title}</h2>
+                      <p className="mt-1 text-sm text-[var(--atelier-muted)]">{emptyState.detail}</p>
+                    </div>
+                    {emptyState.action ? (
+                      <button type="button" className="atelier-button mt-3 max-w-full px-3 text-sm"
+                        onClick={emptyState.action.run}>{emptyState.action.label}</button>
+                    ) : null}
+                  </div>
+                </div>
+              ) : null}
               {queueReady && totalInboxPages > 1 ? (
                 <div className="flex justify-center py-3">
                   <LucianPagination currentPage={safeInboxPage} totalPages={totalInboxPages} onPageChange={setInboxPage} />
@@ -2524,20 +2714,22 @@ export const UnifiedGradingInbox: React.FC<UnifiedGradingInboxProps> = ({
           bookTitle={activeReadingGradeItem.readingBookTitle ?? 'Đọc mở rộng'}
           section={details.data?.section ?? activeReadingGradeItem.readingSection}
           student={studentMap.get(activeReadingGradeItem.studentId)!}
-          submission={activeReadingGradeItem.readingSubmission}
+          submission={readingBaseline ?? activeReadingGradeItem.readingSubmission}
           feedbackReceipt={findReceiptForItem(activeReadingGradeItem)}
           onMarkFollowupSeen={onMarkFollowupSeen}
           activities={details.data?.activities ?? []}
           initialFocusActivityId={activeReadingGradeItem.firstUngradedActivityId ?? null}
-          feedbackDraft={readingFeedbackDraft}
-          itemNotesDraft={readingItemNotesDraft}
-          manualEvaluationsDraft={readingManualEvalsDraft}
+          feedbackDraft={readingDraft.feedbackDraft}
+          itemNotesDraft={readingDraft.itemNotesDraft}
+          manualEvaluationsDraft={readingDraft.manualEvaluationsDraft}
           savingReview={savingReadingReview}
+          embeddedSaveStatus={readingSaveStatus}
+          onDiscardEmbeddedDraft={localGrade?.restored && readingDirty ? discardRestoredGrade : undefined}
           hasPrevInQueue={false}
           hasNextPendingInQueue={false}
-          onChangeFeedbackDraft={setReadingFeedbackDraft}
-          onChangeItemNotesDraft={setReadingItemNotesDraft}
-          onChangeManualEvaluationsDraft={setReadingManualEvalsDraft}
+          onChangeFeedbackDraft={changeReadingFeedback}
+          onChangeItemNotesDraft={value => changeReadingField('itemNotesDraft', value)}
+          onChangeManualEvaluationsDraft={value => changeReadingField('manualEvaluationsDraft', value)}
           onSaveReview={handleSaveInlineReadingReview}
           onNavigatePrev={() => undefined}
           onNavigateNextPending={() => undefined}

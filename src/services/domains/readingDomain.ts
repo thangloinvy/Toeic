@@ -22,7 +22,6 @@ import { evaluateReadingSection } from '../../utils/readingEngine';
 import { isSubmissionRedoPendingForStudent } from '../../utils/readingFeedbackCodec';
 import { isReadingSubmissionCompleted } from '../../utils/readingProgressHelper';
 import { extractReadingFeedbackPreview } from '../modules/feedbackReceiptService';
-import { setLocalReviewedAt } from '../modules/inboxReviewService';
 import { getSupabaseClient } from '../supabaseClient';
 import {
   importReadingBookBulkHelper,
@@ -794,8 +793,9 @@ export const readingDomain = {
     gradingStatus?: ReadingSubmissionGradingStatus;
     redoRequired?: boolean;
   }): Promise<ReadingSubmissionRecord> {
+    // The persisted review row drives the queue. A local marker before the
+    // write would make a rejected or partial grade look completed.
     const nowIso = new Date().toISOString();
-    setLocalReviewedAt('reading', params.submissionId, nowIso);
     if (!useLiveSupabase()) {
       const { demoReviewReadingSubmission } = await loadDemoStore();
       return demoReviewReadingSubmission(params);

@@ -12,7 +12,6 @@ import {
   ChevronRight,
   ChevronUp,
   Clock,
-  Download,
   Eye,
   EyeOff,
   Flag,
@@ -23,12 +22,10 @@ import {
   Lock,
   MessageSquareQuote,
   PlayCircle,
-  RefreshCw,
   RotateCcw,
   Send,
   SquareCheck,
   Volume2,
-  WifiOff,
   XCircle,
 } from 'lucide-react';
 import {
@@ -87,6 +84,7 @@ import {
 import { resolveListeningScript } from '../../utils/listeningScriptParser';
 import { AnnotatedScriptViewer } from '../AnnotatedScriptViewer';
 import { ExamSubmitDialog } from './ExamSubmitDialog';
+import { ExamSubmissionStatus } from './ExamSubmissionStatus';
 import { reviewAnswerText, reviewChoices, needsManualExamReview } from './examResultReview';
 import { ChunkedTextRenderer } from '../vocab/ChunkedTextRenderer';
 import { HighlightVocabContainer } from '../vocab/HighlightVocabContainer';
@@ -470,10 +468,28 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
     return () => observer.disconnect();
   }, [phase]);
   const [volatileAttempt, setVolatileAttempt] = useState('');
+  const [savedAnswers, setSavedAnswers] = useState<Pick<PersistedExamDraft,
+    'clientAttemptId' | 'answers' | 'textAnswers' | 'multiAnswers' | 'luckyGuesses'
+  > | null>(null);
   useEffect(() => examDraftStore.subscribe((draft, durable) => {
-    if (draft.clientAttemptId === clientAttemptIdRef.current) {
-      setVolatileAttempt(durable ? '' : draft.clientAttemptId);
-    }
+    if (draft.clientAttemptId !== clientAttemptIdRef.current) return;
+    setVolatileAttempt(durable ? '' : draft.clientAttemptId);
+    setSavedAnswers((previous) => {
+      if (!durable) return null;
+      if (previous?.clientAttemptId === draft.clientAttemptId &&
+          previous.answers === draft.answers && previous.textAnswers === draft.textAnswers &&
+          previous.multiAnswers === draft.multiAnswers && previous.luckyGuesses === draft.luckyGuesses) {
+        return previous;
+      }
+      // The timer can update independently; confirm only the latest persisted answer/flag snapshot.
+      return {
+        clientAttemptId: draft.clientAttemptId,
+        answers: draft.answers,
+        textAnswers: draft.textAnswers,
+        multiAnswers: draft.multiAnswers,
+        luckyGuesses: draft.luckyGuesses,
+      };
+    });
   }), []);
   const [clientAttemptId, setClientAttemptId] = useState('');
   const clientAttemptIdRef = useRef('');
@@ -2512,6 +2528,9 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
     ? Boolean(activeUnit.sharedPassageText) || isReadingGroup
     : Boolean(currentQuestion.passage_text) || currentQuestion.part >= 6;
   const isAllPart5 = examPayload.questions.every((q) => q.part === 5);
+  const savedLocally = savedAnswers !== null && savedAnswers.clientAttemptId === clientAttemptId &&
+    savedAnswers.answers === answers && savedAnswers.textAnswers === textAnswers &&
+    savedAnswers.multiAnswers === multiAnswers && savedAnswers.luckyGuesses === luckyGuesses;
 
   const preReadExpired = preReadState.status === 'expired';
 
@@ -3266,7 +3285,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
               className="atelier-button inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 text-sm sm:text-base"
             >
               <Send className="w-3.5 h-3.5" />
-              <span>{submitting ? 'Đang nộp...' : 'Nộp bài'}</span>
+              <span>Nộp bài</span>
             </button>
           </div>
         </div>
@@ -3278,6 +3297,18 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
             style={{ transform: `scaleX(${answeredCount / Math.max(1, examPayload.questions.length)})` }}
           />
         </div>
+        <div className="mx-auto mt-1 max-w-[1360px]">
+          <ExamSubmissionStatus
+            savedLocally={savedLocally}
+            memoryOnly={memoryOnly}
+            sending={submitting}
+            retrying={offlineSyncState.retrying}
+            queued={offlineSyncState.active}
+            failed={Boolean(submitError)}
+            onRetry={() => void performExamSubmission('manual_retry')}
+            onBackup={handleDownloadEmergencyBackup}
+          />
+        </div>
       </header>
 
       <HighlightVocabContainer
@@ -3286,67 +3317,6 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
         onRequestQuickAdd={openQuickVocabModal}
         className="flex-1 max-w-[1360px] w-full mx-auto px-4 sm:px-6 py-5 space-y-4"
       >
-        {memoryOnly && (
-          <div role="alert" className="rounded-2xl bg-rose-50 border border-rose-300 p-4 text-sm text-rose-950">
-            <b>Chưa thể lưu bài trên thiết bị.</b> Bài chỉ còn trong tab này. Đừng đóng hoặc tải lại trang trước khi nộp thành công.
-            <button type="button" onClick={handleDownloadEmergencyBackup}
-              className="block mt-3 rounded-xl bg-rose-700 px-4 py-3 font-bold text-white">
-              Tải bản sao bài làm ngay (.json)
-            </button>
-          </div>
-        )}
-        {offlineSyncState.active ? (
-          <div
-            role="status"
-            data-testid="offline-submission-shield"
-            className="bg-amber-50 border-2 border-amber-400 rounded-2xl p-4 sm:p-5 shadow-xs space-y-3"
-          >
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="flex items-start gap-3">
-                <div className="w-10 h-10 rounded-xl bg-amber-100 border border-amber-300 text-amber-800 flex items-center justify-center shrink-0">
-                  <WifiOff className="w-5 h-5" />
-                </div>
-                <div className="space-y-1">
-                  <div className="text-sm font-extrabold text-amber-950">
-                    {memoryOnly ? 'Chưa nộp được bài. Hãy giữ tab này mở và tải bản sao.' : 'Bài đang chờ gửi lại khi có mạng.'}
-                  </div>
-                  <p className="text-xs text-amber-900">
-                    Mã phiên nộp chống trùng:{' '}
-                    <span className="font-mono font-semibold">
-                      {(clientAttemptId || clientAttemptIdRef.current).slice(0, 8)}
-                    </span>
-                    {' · '}
-                    {offlineSyncState.retrying
-                      ? 'Đang tự động gửi lại bài lên máy chủ...'
-                      : offlineSyncState.isOnline
-                        ? 'Đã phát hiện có mạng trở lại — sẵn sàng nộp lại.'
-                        : 'Đang chờ Wi-Fi / 4G kết nối lại (đừng tắt trình duyệt nếu có thể).'}
-                  </p>
-                </div>
-              </div>
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  disabled={submitting || offlineSyncState.retrying}
-                  onClick={() => void performExamSubmission('manual_retry')}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-2xs disabled:opacity-50"
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 ${offlineSyncState.retrying ? 'animate-spin' : ''}`} />
-                  <span>{offlineSyncState.retrying ? 'Đang nộp lại...' : 'Thử nộp lại ngay'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleDownloadEmergencyBackup}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-amber-100 text-amber-950 border border-amber-300 text-xs font-bold shadow-2xs"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  <span>Tải file sao lưu bài làm .json</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        ) : null}
-
         {restoredBannerOpen && !offlineSyncState.active ? (
           <div
             role="status"
@@ -3377,25 +3347,6 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
                 Ẩn thông báo
               </button>
             </div>
-          </div>
-        ) : null}
-
-        {submitError ? (
-          <div
-            role="alert"
-            className="bg-rose-50 border border-rose-200 rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-rose-900"
-          >
-            <span className="inline-flex items-center gap-2 font-semibold">
-              <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
-              <span>Không thể nộp bài: {submitError}</span>
-            </span>
-            <button
-              type="button"
-              onClick={() => setSubmitError('')}
-              className="font-semibold text-rose-800 hover:underline"
-            >
-              Đóng
-            </button>
           </div>
         ) : null}
 
@@ -3703,6 +3654,7 @@ export const StudentExamPortal: React.FC<StudentExamPortalProps> = ({
         <ExamSubmitDialog
           total={examPayload.questions.length}
           answered={answeredCount}
+          localStatus={memoryOnly ? 'memory-only' : savedLocally ? 'saved' : 'saving'}
           onClose={() => setConfirmSubmitOpen(false)}
           onReview={reviewFirstBlank}
           onSubmit={handleConfirmSubmit}
