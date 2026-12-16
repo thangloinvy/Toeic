@@ -18,32 +18,38 @@ import {
 
 console.log('Running vocabAuditionEngine.test.ts...');
 
-// 1. Dynamic beat budgets scale fairly with word length and BPM
+// 1. Generous dynamic beat budgets scale with word length, BPM and pace mode
 {
   assert.ok(AUDITION_TRACKS.length >= 4);
-  const shortSlow = computeTurnBeatBudget('fee', 92);
-  assert.equal(shortSlow.measures, 1);
-  assert.equal(shortSlow.totalBeats, 4);
-  assert.equal(shortSlow.isFinishMove, false);
+  const shortNormal = computeTurnBeatBudget('fee', 92, 'normal');
+  assert.equal(shortNormal.measures, 2);
+  assert.equal(shortNormal.totalBeats, 8);
+  assert.equal(shortNormal.isFinishMove, false);
 
-  const shortFast = computeTurnBeatBudget('budget', 122);
-  assert.equal(shortFast.measures, 2, 'Fast BPM bumps 5-6 char words to 2 measures');
-  assert.equal(shortFast.totalBeats, 8);
+  const shortRelaxed = computeTurnBeatBudget('fee', 92, 'relaxed');
+  assert.equal(shortRelaxed.measures, 3);
+  assert.equal(shortRelaxed.totalBeats, 12);
 
-  const medium = computeTurnBeatBudget('contract', 108);
-  assert.equal(medium.measures, 2);
-  assert.equal(medium.totalBeats, 8);
+  const shortFast = computeTurnBeatBudget('fee', 92, 'fast');
+  assert.equal(shortFast.measures, 1);
+
+  const medium = computeTurnBeatBudget('contract', 92, 'normal');
+  assert.equal(medium.measures, 3);
+  assert.equal(medium.totalBeats, 12);
   assert.equal(medium.isFinishMove, false);
 
-  const longWord = computeTurnBeatBudget('reimbursement', 108);
-  assert.equal(longWord.measures, 3);
-  assert.equal(longWord.totalBeats, 12);
+  const longWord = computeTurnBeatBudget('reimbursement', 92, 'normal');
+  assert.equal(longWord.measures, 4);
+  assert.equal(longWord.totalBeats, 16);
   assert.equal(longWord.isFinishMove, true);
 
-  const phrase = computeTurnBeatBudget('set up', 92);
-  assert.equal(phrase.measures, 3);
+  const fastBpmBump = computeTurnBeatBudget('contract', 120, 'normal');
+  assert.equal(fastBpmBump.measures, 4, 'High BPM adds +1 comfort measure');
+
+  const phrase = computeTurnBeatBudget('set up', 92, 'normal');
+  assert.equal(phrase.measures, 4);
   assert.equal(phrase.isFinishMove, true);
-  console.log('✓ Test 1 passed: Dynamic Audition beat budgets scale fairly by word length & BPM');
+  console.log('✓ Test 1 passed: Comfortable Audition beat budgets scale by word length, BPM & pace');
 }
 
 // 2. Timing judgment & combo/fever/finish multipliers
@@ -76,7 +82,7 @@ console.log('Running vocabAuditionEngine.test.ts...');
   assert.equal(finishFeverPerf.points, 6300);
 
   const great = gradeAuditionTiming({
-    beatProgress: AUDITION_SWEET_SPOT - 0.08,
+    beatProgress: AUDITION_SWEET_SPOT - 0.1,
     typedCorrect: true,
     combo: 1,
     isFinishMove: false,
@@ -118,8 +124,13 @@ console.log('Running vocabAuditionEngine.test.ts...');
   console.log('✓ Test 3 passed: Multi-word phrase Space key guard');
 }
 
-// 4. Character slots hint scaffolding vs strict Active Recall
+// 4. Character slots: full_visible 100%, warmup_hint scaffold, strict Active Recall & cursor
 {
+  const fullVisible = buildAuditionCharSlots('proposal', 'pro', 'full_visible');
+  assert.equal(fullVisible.every((s) => s.hintChar !== null), true, 'full_visible must show 100% of letters');
+  assert.equal(fullVisible[3].isNextCursor, true, 'index 3 must be highlighted as next cursor');
+  assert.equal(fullVisible[4].hintChar, 'o');
+
   const warmup = buildAuditionCharSlots('proposal', 'pro', 'warmup_hint');
   assert.equal(warmup[0].status, 'correct');
   assert.equal(warmup[2].status, 'correct');
@@ -129,7 +140,7 @@ console.log('Running vocabAuditionEngine.test.ts...');
   const battle = buildAuditionCharSlots('proposal', 'prx', 'battle_recall');
   assert.equal(battle[2].status, 'wrong');
   assert.equal(battle[7].hintChar, null, 'battle_recall must mask all remaining letters');
-  console.log('✓ Test 4 passed: Character slots scaffold & strict Active Recall masking');
+  console.log('✓ Test 4 passed: Character slots support full_visible, warmup_hint & battle_recall');
 }
 
 // 5. Rival Bot simulation & Personal Best tracking

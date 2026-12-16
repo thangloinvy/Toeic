@@ -33,6 +33,7 @@ import {
   type AuditionDanceState,
   type AuditionGrade,
   type AuditionGraphicsQuality,
+  type AuditionPaceMode,
   type AuditionPromptMode,
   type AuditionTrackId,
 } from '../../../utils/vocabAuditionEngine';
@@ -97,7 +98,8 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
   const [phase, setPhase] = useState<'setup' | 'playing' | 'summary'>('setup');
   const [trackId, setTrackId] = useState<AuditionTrackId>('seoul_pop');
   const [battleMode, setBattleMode] = useState<AuditionBattleMode>('rival_dancer');
-  const [promptMode, setPromptMode] = useState<AuditionPromptMode>('warmup_hint');
+  const [promptMode, setPromptMode] = useState<AuditionPromptMode>('full_visible');
+  const [paceMode, setPaceMode] = useState<AuditionPaceMode>('normal');
   const [graphicsQuality, setGraphicsQuality] = useState<AuditionGraphicsQuality>('high');
   const [roundLimit, setRoundLimit] = useState<8 | 12 | 16>(12);
   const [offsetMs, setOffsetMs] = useState<number>(0);
@@ -150,6 +152,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
   }
   const orbRef = useRef<HTMLDivElement | null>(null);
   const orbFillRef = useRef<HTMLDivElement | null>(null);
+  const measureBadgeRef = useRef<HTMLSpanElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   const turnStartBeatRef = useRef(0);
@@ -169,6 +172,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
     combo,
     perfectChain,
     battleMode,
+    paceMode,
     gradeCounts,
     missedWords,
   });
@@ -181,6 +185,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
     combo,
     perfectChain,
     battleMode,
+    paceMode,
     gradeCounts,
     missedWords,
   };
@@ -210,9 +215,9 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
   const currentBudget = useMemo(
     () =>
       currentCard
-        ? computeTurnBeatBudget(currentCard.word, track.bpm)
-        : { measures: 1 as const, totalBeats: 4, isFinishMove: false, durationSec: 2.2 },
-    [currentCard, track.bpm]
+        ? computeTurnBeatBudget(currentCard.word, track.bpm, paceMode)
+        : { measures: 2, totalBeats: 8, isFinishMove: false, durationSec: 4.5 },
+    [currentCard, track.bpm, paceMode]
   );
 
   const isTypedExactMatch = useMemo(
@@ -318,7 +323,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
       if (!card || snap.phase !== 'playing') return;
 
       turnResolvedRef.current = true;
-      const budget = computeTurnBeatBudget(card.word, track.bpm);
+      const budget = computeTurnBeatBudget(card.word, track.bpm, snap.paceMode);
       const progress = reason === 'timeout' ? 1.15 : beatProgressRef.current;
       const typedOk =
         reason === 'space' && checkTypedVocabAnswer(typedInput, card.word);
@@ -388,7 +393,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
   const resolveTurnRef = useRef(resolveTurn);
   resolveTurnRef.current = resolveTurn;
 
-  // 60 FPS Beat Bar Orb & Automatic Timeout Loop
+  // 60 FPS Looping 4-Beat Audition Bar Orb & Multi-Measure Turn Expiry Loop
   useEffect(() => {
     if (phase !== 'playing' || !currentCard) return;
 
@@ -397,18 +402,29 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
       if (!pausedRef.current && audioEngineRef.current) {
         const beatNow = audioEngineRef.current.getCurrentBeatFloat();
         const elapsedBeats = Math.max(0, beatNow - turnStartBeatRef.current);
-        const progress = elapsedBeats / currentBudget.totalBeats;
-        beatProgressRef.current = progress;
+        const totalBeats = currentBudget.totalBeats;
+        const cycleProgress =
+          elapsedBeats >= totalBeats
+            ? Math.min(1.03, 1 + (elapsedBeats - totalBeats) / 4)
+            : (elapsedBeats % 4) / 4;
+        beatProgressRef.current = cycleProgress;
 
-        const pct = Math.min(100, Math.max(0, progress * 100));
+        const pct = Math.min(100, Math.max(0, cycleProgress * 100));
         if (orbRef.current) {
           orbRef.current.style.left = `${pct}%`;
         }
         if (orbFillRef.current) {
           orbFillRef.current.style.width = `${pct}%`;
         }
+        if (measureBadgeRef.current) {
+          const curMeasure = Math.min(
+            currentBudget.measures,
+            Math.floor(elapsedBeats / 4) + 1
+          );
+          measureBadgeRef.current.textContent = `Ô nhịp ${curMeasure}/${currentBudget.measures}`;
+        }
 
-        if (!turnResolvedRef.current && progress >= 1.03) {
+        if (!turnResolvedRef.current && elapsedBeats >= totalBeats + 0.12) {
           resolveTurnRef.current('timeout');
         }
       }
@@ -417,7 +433,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
 
     rafId = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(rafId);
-  }, [phase, currentCard, currentBudget.totalBeats]);
+  }, [phase, currentCard, currentBudget.measures, currentBudget.totalBeats]);
 
   const handleStartGame = useCallback(() => {
     const picked = shuffleArray(poolCards).slice(0, roundLimit);
@@ -738,8 +754,9 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
           {/* Prompt Meaning + Finish Move Tag */}
           <div className="flex flex-col items-center text-center gap-1.5">
             <div className="flex flex-wrap items-center justify-center gap-2">
-              <span className="px-2.5 py-0.5 rounded-full bg-white/10 border border-white/15 text-[11px] font-bold text-cyan-200">
-                {track.title} · {track.bpm} BPM ({currentBudget.measures} ô nhịp)
+              <span className="px-2.5 py-0.5 rounded-full bg-white/10 border border-white/15 text-[11px] font-bold text-cyan-200 tabular-nums">
+                {track.title} · {track.bpm} BPM ·{' '}
+                <span ref={measureBadgeRef}>Ô nhịp 1/{currentBudget.measures}</span>
               </span>
               {currentBudget.isFinishMove ? (
                 <span className="px-2.5 py-0.5 rounded-full bg-gradient-to-r from-amber-400 to-rose-500 text-slate-950 text-[11px] font-black uppercase tracking-wide">
@@ -781,9 +798,15 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                       ? 'bg-emerald-500/25 border-emerald-400 text-emerald-200 shadow-[0_0_12px_rgba(16,185,129,0.45)]'
                       : slot.status === 'wrong'
                         ? 'bg-rose-500/30 border-rose-400 text-rose-100'
-                        : slot.hintChar !== null
-                          ? 'bg-white/10 border-white/25 text-cyan-200/80'
-                          : 'bg-white/5 border-white/15 text-slate-500'
+                        : slot.isNextCursor && slot.hintChar !== null
+                          ? 'bg-cyan-500/25 border-cyan-300 ring-2 ring-cyan-400/50 text-white scale-105'
+                          : slot.hintChar !== null
+                            ? promptMode === 'full_visible'
+                              ? 'bg-white/12 border-white/30 text-white'
+                              : 'bg-white/10 border-white/25 text-cyan-200/80'
+                            : slot.isNextCursor
+                              ? 'bg-cyan-500/15 border-cyan-300/70 text-cyan-200'
+                              : 'bg-white/5 border-white/15 text-slate-500'
                   }`}
                 >
                   {letter}
@@ -804,15 +827,15 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
             </div>
 
             <div className="relative h-8 rounded-full bg-slate-900 border border-white/15 overflow-visible flex items-center px-1">
-              {/* Outer GOOD zone (54% .. 98%) */}
+              {/* Outer GOOD zone (48% .. 98%) */}
               <div
                 className="absolute top-1 bottom-1 rounded-full bg-cyan-400/20 border border-cyan-300/30"
-                style={{ left: '54%', width: '44%' }}
+                style={{ left: '48%', width: '50%' }}
               />
-              {/* Golden PERFECT sweet spot (73% .. 83%) */}
+              {/* Golden PERFECT sweet spot (71% .. 85%) */}
               <div
                 className="absolute top-0.5 bottom-0.5 rounded-full bg-gradient-to-r from-amber-300/60 via-yellow-200/80 to-amber-300/60 border border-amber-200 shadow-[0_0_18px_rgba(251,191,36,0.75)]"
-                style={{ left: `${(AUDITION_SWEET_SPOT - 0.05) * 100}%`, width: '10%' }}
+                style={{ left: `${(AUDITION_SWEET_SPOT - 0.07) * 100}%`, width: '14%' }}
               />
               {/* Beat progress trail */}
               <div
@@ -993,37 +1016,79 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
               <div className="space-y-2">
                 <label className="text-xs font-extrabold uppercase tracking-wider text-cyan-300 flex items-center gap-1.5">
                   <Sparkles className="w-3.5 h-3.5" />
-                  <span>2. Chế độ ôn từ vựng</span>
+                  <span>2. Chế độ hiển thị chữ cái</span>
                 </label>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPromptMode('full_visible')}
+                    className={`text-left p-2.5 rounded-xl border text-xs transition-all ${
+                      promptMode === 'full_visible'
+                        ? 'bg-cyan-500/20 border-cyan-300 text-white shadow-[0_0_12px_rgba(34,211,238,0.2)]'
+                        : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'
+                    }`}
+                  >
+                    <div className="font-extrabold">Nhìn chữ &amp; Gõ theo</div>
+                    <div className="text-[10.5px] text-slate-300 mt-0.5">
+                      Hiện 100% chữ tiếng Anh để nhìn gõ theo nhạc.
+                    </div>
+                  </button>
                   <button
                     type="button"
                     onClick={() => setPromptMode('warmup_hint')}
-                    className={`text-left p-3 rounded-xl border text-xs transition-all ${
+                    className={`text-left p-2.5 rounded-xl border text-xs transition-all ${
                       promptMode === 'warmup_hint'
                         ? 'bg-emerald-500/20 border-emerald-300 text-white'
                         : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'
                     }`}
                   >
-                    <div className="font-extrabold">Luyện nhịp · Có gợi ý khung chữ</div>
-                    <div className="text-[11px] text-slate-300 mt-0.5">
-                      Hiện chữ cái đầu/cuối giúp khởi động nhanh từ mới.
+                    <div className="font-extrabold">Gợi ý khung chữ</div>
+                    <div className="text-[10.5px] text-slate-300 mt-0.5">
+                      Hiện chữ đầu/cuối giúp vừa nhớ vừa gõ.
                     </div>
                   </button>
                   <button
                     type="button"
                     onClick={() => setPromptMode('battle_recall')}
-                    className={`text-left p-3 rounded-xl border text-xs transition-all ${
+                    className={`text-left p-2.5 rounded-xl border text-xs transition-all ${
                       promptMode === 'battle_recall'
                         ? 'bg-amber-500/20 border-amber-300 text-white'
                         : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'
                     }`}
                   >
-                    <div className="font-extrabold">Đấu trường · Nhớ chủ động 100%</div>
-                    <div className="text-[11px] text-slate-300 mt-0.5">
-                      Ẩn hoàn toàn chữ tiếng Anh — ép não tự nhớ chính tả!
+                    <div className="font-extrabold">Đấu trường · Ẩn chữ</div>
+                    <div className="text-[10.5px] text-slate-300 mt-0.5">
+                      Ẩn hoàn toàn chữ tiếng Anh — tự nhớ chính tả!
                     </div>
                   </button>
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-bold text-slate-300">
+                  Tốc độ ô nhịp (thời gian gõ mỗi từ)
+                </label>
+                <div className="flex rounded-xl bg-white/5 border border-white/10 p-1 gap-1">
+                  {(
+                    [
+                      { id: 'relaxed', label: 'Chậm rãi (+1 ô nhịp)' },
+                      { id: 'normal', label: 'Vừa phải (Mặc định)' },
+                      { id: 'fast', label: 'Nhanh (Thử thách)' },
+                    ] as const
+                  ).map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => setPaceMode(p.id)}
+                      className={`flex-1 py-1.5 px-2 rounded-lg text-[11px] font-bold transition-colors ${
+                        paceMode === p.id
+                          ? 'bg-emerald-400 text-slate-950'
+                          : 'text-slate-300 hover:text-white'
+                      }`}
+                    >
+                      {p.label}
+                    </button>
+                  ))}
                 </div>
               </div>
             </div>

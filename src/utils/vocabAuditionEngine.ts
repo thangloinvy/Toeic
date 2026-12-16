@@ -1,7 +1,8 @@
 import { checkTypedVocabAnswer } from './vocabStudy';
 
 export type AuditionTrackId = 'neon_chill' | 'seoul_pop' | 'cyber_synth' | 'fever_club';
-export type AuditionPromptMode = 'warmup_hint' | 'battle_recall';
+export type AuditionPromptMode = 'full_visible' | 'warmup_hint' | 'battle_recall';
+export type AuditionPaceMode = 'relaxed' | 'normal' | 'fast';
 export type AuditionBattleMode = 'solo' | 'rival_rookie' | 'rival_dancer' | 'rival_idol';
 export type AuditionGraphicsQuality = 'high' | 'medium' | 'lite_2d';
 export type AuditionGrade = 'PERFECT' | 'GREAT' | 'COOL' | 'BAD' | 'MISS';
@@ -26,8 +27,8 @@ export const AUDITION_TRACKS: readonly AuditionTrackSpec[] = [
     id: 'neon_chill',
     title: 'Midnight Study Groove',
     vibe: 'Lo-Fi Synth Bounce',
-    bpm: 92,
-    difficultyLabel: 'Dễ · 92 BPM',
+    bpm: 80,
+    difficultyLabel: 'Rất dễ · 80 BPM',
     accentHex: '#22d3ee',
     secondaryHex: '#6366f1',
     chordRootsHz: [261.63, 220.0, 174.61, 196.0], // C4 Am F G
@@ -37,8 +38,8 @@ export const AUDITION_TRACKS: readonly AuditionTrackSpec[] = [
     id: 'seoul_pop',
     title: 'Seoul Starlight Pop',
     vibe: 'K-Pop Dance Floor',
-    bpm: 108,
-    difficultyLabel: 'Vừa · 108 BPM',
+    bpm: 92,
+    difficultyLabel: 'Dễ · 92 BPM',
     accentHex: '#ec4899',
     secondaryHex: '#8b5cf6',
     chordRootsHz: [293.66, 220.0, 246.94, 196.0], // D4 A Bm G
@@ -48,8 +49,8 @@ export const AUDITION_TRACKS: readonly AuditionTrackSpec[] = [
     id: 'cyber_synth',
     title: 'CyberNeon Overdrive',
     vibe: 'Synthwave 80s Electro',
-    bpm: 122,
-    difficultyLabel: 'Khá · 122 BPM',
+    bpm: 106,
+    difficultyLabel: 'Vừa · 106 BPM',
     accentHex: '#d946ef',
     secondaryHex: '#06b6d4',
     chordRootsHz: [220.0, 174.61, 261.63, 196.0], // Am F C G
@@ -59,8 +60,8 @@ export const AUDITION_TRACKS: readonly AuditionTrackSpec[] = [
     id: 'fever_club',
     title: 'Audition Club Fever',
     vibe: 'High-Tempo Club House',
-    bpm: 136,
-    difficultyLabel: 'Khó · 136 BPM',
+    bpm: 120,
+    difficultyLabel: 'Nhanh · 120 BPM',
     accentHex: '#f59e0b',
     secondaryHex: '#f43f5e',
     chordRootsHz: [329.63, 261.63, 293.66, 246.94], // Em C D Bm
@@ -96,37 +97,47 @@ export const AUDITION_RIVAL_PROFILES: Record<
 };
 
 export interface TurnBeatBudget {
-  measures: 1 | 2 | 3;
+  measures: number;
   totalBeats: number;
   isFinishMove: boolean;
   durationSec: number;
 }
 
 /**
- * Computes dynamic Audition bar budget based on English word length and track BPM
- * so longer words / phrases get fair typing windows and act as Finish Moves.
+ * Computes generous Audition bar budget based on word length, BPM, and chosen pace mode
+ * so students can type comfortably without feeling rushed.
  */
-export function computeTurnBeatBudget(word: string, bpm: number): TurnBeatBudget {
+export function computeTurnBeatBudget(
+  word: string,
+  bpm: number,
+  pace: AuditionPaceMode = 'normal'
+): TurnBeatBudget {
   const clean = String(word ?? '').trim();
-  const safeBpm = Math.max(60, Math.min(180, Number(bpm) || 100));
+  const safeBpm = Math.max(60, Math.min(180, Number(bpm) || 92));
   const hasSpaces = /\s/.test(clean);
   const len = clean.length;
 
-  let measures: 1 | 2 | 3;
-  if (len >= 12 || hasSpaces) {
+  let measures: number;
+  if (len >= 11 || hasSpaces) {
+    measures = 4;
+  } else if (len >= 6) {
     measures = 3;
-  } else if (len >= 7) {
-    measures = 2;
   } else {
-    measures = 1;
+    measures = 2;
   }
 
-  if (safeBpm >= 122 && measures === 1 && len >= 5) {
-    measures = 2;
+  if (pace === 'relaxed') {
+    measures += 1;
+  } else if (pace === 'fast') {
+    measures = Math.max(1, measures - 1);
+  }
+
+  if (safeBpm >= 115 && pace !== 'fast') {
+    measures += 1;
   }
 
   const totalBeats = measures * 4;
-  const isFinishMove = measures === 3;
+  const isFinishMove = len >= 11 || hasSpaces;
   const durationSec = (totalBeats * 60) / safeBpm;
   return { measures, totalBeats, isFinishMove, durationSec };
 }
@@ -172,25 +183,25 @@ export function gradeAuditionTiming(params: {
   let nextPerfectChain = 0;
   let danceState: AuditionDanceState = 'groove';
 
-  if (delta <= 0.05) {
+  if (delta <= 0.07) {
     grade = 'PERFECT';
     basePoints = 1000 + combo * 200 + perfectChain * 150;
     nextCombo = combo + 1;
     nextPerfectChain = perfectChain + 1;
     danceState = isFever || nextCombo >= 4 ? 'fever' : 'perfect';
-  } else if (delta <= 0.1) {
+  } else if (delta <= 0.14) {
     grade = 'GREAT';
     basePoints = 700 + combo * 100;
     nextCombo = combo + 1;
     nextPerfectChain = 0;
     danceState = isFever || nextCombo >= 4 ? 'fever' : 'great';
-  } else if (delta <= 0.16) {
+  } else if (delta <= 0.22) {
     grade = 'COOL';
     basePoints = 450 + combo * 50;
     nextCombo = combo + 1;
     nextPerfectChain = 0;
     danceState = 'groove';
-  } else if (delta <= 0.24) {
+  } else if (delta <= 0.3) {
     grade = 'BAD';
     basePoints = 200;
     nextCombo = 0;
@@ -236,11 +247,13 @@ export interface AuditionCharSlot {
   typedChar: string | null;
   status: 'correct' | 'wrong' | 'pending' | 'space';
   hintChar: string | null;
+  isNextCursor: boolean;
 }
 
 /**
  * Generates visual character slots for the Beat Deck.
- * - 'warmup_hint': reveals first/last letters + partial vowels to scaffold spelling recall.
+ * - 'full_visible': displays 100% of letters clearly so learners read and type along to the beat.
+ * - 'warmup_hint': reveals first/last letters + partial chars to scaffold spelling recall.
  * - 'battle_recall': masks every letter completely for strict Active Recall.
  */
 export function buildAuditionCharSlots(
@@ -252,6 +265,7 @@ export function buildAuditionCharSlots(
   const typedChars = Array.from(String(typedValue ?? ''));
 
   return chars.map((ch, idx) => {
+    const isNextCursor = idx === typedChars.length;
     if (ch === ' ') {
       const typed = typedChars[idx] ?? null;
       return {
@@ -259,13 +273,16 @@ export function buildAuditionCharSlots(
         typedChar: typed,
         status: typed === null ? 'space' : typed === ' ' ? 'correct' : 'wrong',
         hintChar: ' ',
+        isNextCursor,
       };
     }
 
     const typed = typedChars[idx] ?? null;
     const isBoundary = idx === 0 || idx === chars.length - 1 || chars[idx - 1] === ' ';
-    const isScaffold = promptMode === 'warmup_hint' && (isBoundary || idx % 4 === 0);
-    const hintChar = isScaffold ? ch.toLowerCase() : null;
+    const isScaffold =
+      promptMode === 'full_visible' ||
+      (promptMode === 'warmup_hint' && (isBoundary || idx % 4 === 0));
+    const hintChar = isScaffold ? ch : null;
 
     if (typed === null) {
       return {
@@ -273,6 +290,7 @@ export function buildAuditionCharSlots(
         typedChar: null,
         status: 'pending',
         hintChar,
+        isNextCursor,
       };
     }
 
@@ -282,6 +300,7 @@ export function buildAuditionCharSlots(
       typedChar: typed,
       status: isMatch ? 'correct' : 'wrong',
       hintChar,
+      isNextCursor,
     };
   });
 }
