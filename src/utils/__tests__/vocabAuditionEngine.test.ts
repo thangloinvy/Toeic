@@ -21,6 +21,11 @@ import {
   AUDITION_AVATAR_PRESETS,
   pickRivalAvatarPreset,
 } from '../vrmDanceChoreography';
+import {
+  MIXAMO_VRM_RIG_MAP,
+  inferAuditionDanceSlotFromFilename,
+  normalizeMixamoBoneName,
+} from '../mixamoVrmRetarget';
 
 console.log('Running vocabAuditionEngine.test.ts...');
 
@@ -280,6 +285,43 @@ console.log('Running vocabAuditionEngine.test.ts...');
   assert.ok(mig056.includes("'recent'"));
   assert.ok(mig056.toLowerCase().includes('notify pgrst'));
   console.log('✓ Test 8 passed: PIN 5678 & Test Account starter deck unlock + Migration 056 verified');
+}
+
+// 9. Mixamo FBX -> VRM Retargeting, Manifest & Studio Post-Processing Stage Wiring
+{
+  assert.equal(normalizeMixamoBoneName('mixamorig1:Hips'), 'mixamorigHips');
+  assert.equal(normalizeMixamoBoneName('Armature|mixamorigSpine2'), 'mixamorigSpine2');
+  assert.equal(normalizeMixamoBoneName('LeftArm'), 'mixamorigLeftArm');
+  assert.equal(MIXAMO_VRM_RIG_MAP.mixamorigHips, 'hips');
+  assert.equal(MIXAMO_VRM_RIG_MAP.mixamorigHead, 'head');
+  assert.equal(MIXAMO_VRM_RIG_MAP.mixamorigLeftArm, 'leftUpperArm');
+  assert.equal(MIXAMO_VRM_RIG_MAP.mixamorigRightUpLeg, 'rightUpperLeg');
+
+  assert.equal(inferAuditionDanceSlotFromFilename('HipHop_Dancing.fbx'), 'groove');
+  assert.equal(inferAuditionDanceSlotFromFilename('Star_Finish_Move.fbx'), 'perfect');
+  assert.equal(inferAuditionDanceSlotFromFilename('Club_Fever_Samba.fbx'), 'fever');
+  assert.equal(inferAuditionDanceSlotFromFilename('House_Pop_Great.fbx'), 'great');
+  assert.equal(inferAuditionDanceSlotFromFilename('Happy_Idle.fbx'), 'idle');
+  assert.equal(inferAuditionDanceSlotFromFilename('Defeated_Miss.fbx'), 'miss');
+
+  const rootDir = process.cwd();
+  const manifestPath = path.join(rootDir, 'public/models/audition/animations/manifest.json');
+  assert.ok(fs.existsSync(manifestPath), 'Missing Mixamo animation manifest.json');
+  const manifestJson = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as {
+    clips?: Record<string, unknown>;
+  };
+  assert.ok(manifestJson && typeof manifestJson.clips === 'object');
+
+  const stageSrc = fs.readFileSync(
+    path.join(rootDir, 'src/components/vocab/arcade/Audition3DStage.tsx'),
+    'utf8'
+  );
+  assert.ok(stageSrc.includes('RoomEnvironment'));
+  assert.ok(stageSrc.includes('EffectComposer'));
+  assert.ok(stageSrc.includes('UnrealBloomPass'));
+  assert.ok(stageSrc.includes('Reflector'));
+  assert.ok(stageSrc.includes('crossFadeTo'));
+  console.log('✓ Test 9 passed: Mixamo FBX retargeting, manifest.json & Bloom/Reflector stage verified');
 }
 
 console.log('ALL vocabAuditionEngine TESTS PASSED!');

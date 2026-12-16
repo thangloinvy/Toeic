@@ -1,0 +1,278 @@
+import * as THREE from 'three';
+import { VRM, VRMHumanBoneName } from '@pixiv/three-vrm';
+import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
+import type { AuditionDanceState } from './vocabAuditionEngine';
+
+/**
+ * Official Mixamo skeleton -> VRM Humanoid bone name map (covers all 52 core & finger bones).
+ */
+export const MIXAMO_VRM_RIG_MAP: Readonly<Record<string, VRMHumanBoneName>> = {
+  mixamorigHips: VRMHumanBoneName.Hips,
+  mixamorigSpine: VRMHumanBoneName.Spine,
+  mixamorigSpine1: VRMHumanBoneName.Chest,
+  mixamorigSpine2: VRMHumanBoneName.UpperChest,
+  mixamorigNeck: VRMHumanBoneName.Neck,
+  mixamorigHead: VRMHumanBoneName.Head,
+  mixamorigLeftShoulder: VRMHumanBoneName.LeftShoulder,
+  mixamorigLeftArm: VRMHumanBoneName.LeftUpperArm,
+  mixamorigLeftForeArm: VRMHumanBoneName.LeftLowerArm,
+  mixamorigLeftHand: VRMHumanBoneName.LeftHand,
+  mixamorigLeftHandThumb1: VRMHumanBoneName.LeftThumbMetacarpal,
+  mixamorigLeftHandThumb2: VRMHumanBoneName.LeftThumbProximal,
+  mixamorigLeftHandThumb3: VRMHumanBoneName.LeftThumbDistal,
+  mixamorigLeftHandIndex1: VRMHumanBoneName.LeftIndexProximal,
+  mixamorigLeftHandIndex2: VRMHumanBoneName.LeftIndexIntermediate,
+  mixamorigLeftHandIndex3: VRMHumanBoneName.LeftIndexDistal,
+  mixamorigLeftHandMiddle1: VRMHumanBoneName.LeftMiddleProximal,
+  mixamorigLeftHandMiddle2: VRMHumanBoneName.LeftMiddleIntermediate,
+  mixamorigLeftHandMiddle3: VRMHumanBoneName.LeftMiddleDistal,
+  mixamorigLeftHandRing1: VRMHumanBoneName.LeftRingProximal,
+  mixamorigLeftHandRing2: VRMHumanBoneName.LeftRingIntermediate,
+  mixamorigLeftHandRing3: VRMHumanBoneName.LeftRingDistal,
+  mixamorigLeftHandPinky1: VRMHumanBoneName.LeftLittleProximal,
+  mixamorigLeftHandPinky2: VRMHumanBoneName.LeftLittleIntermediate,
+  mixamorigLeftHandPinky3: VRMHumanBoneName.LeftLittleDistal,
+  mixamorigRightShoulder: VRMHumanBoneName.RightShoulder,
+  mixamorigRightArm: VRMHumanBoneName.RightUpperArm,
+  mixamorigRightForeArm: VRMHumanBoneName.RightLowerArm,
+  mixamorigRightHand: VRMHumanBoneName.RightHand,
+  mixamorigRightHandThumb1: VRMHumanBoneName.RightThumbMetacarpal,
+  mixamorigRightHandThumb2: VRMHumanBoneName.RightThumbProximal,
+  mixamorigRightHandThumb3: VRMHumanBoneName.RightThumbDistal,
+  mixamorigRightHandIndex1: VRMHumanBoneName.RightIndexProximal,
+  mixamorigRightHandIndex2: VRMHumanBoneName.RightIndexIntermediate,
+  mixamorigRightHandIndex3: VRMHumanBoneName.RightIndexDistal,
+  mixamorigRightHandMiddle1: VRMHumanBoneName.RightMiddleProximal,
+  mixamorigRightHandMiddle2: VRMHumanBoneName.RightMiddleIntermediate,
+  mixamorigRightHandMiddle3: VRMHumanBoneName.RightMiddleDistal,
+  mixamorigRightHandRing1: VRMHumanBoneName.RightRingProximal,
+  mixamorigRightHandRing2: VRMHumanBoneName.RightRingIntermediate,
+  mixamorigRightHandRing3: VRMHumanBoneName.RightRingDistal,
+  mixamorigRightHandPinky1: VRMHumanBoneName.RightLittleProximal,
+  mixamorigRightHandPinky2: VRMHumanBoneName.RightLittleIntermediate,
+  mixamorigRightHandPinky3: VRMHumanBoneName.RightLittleDistal,
+  mixamorigLeftUpLeg: VRMHumanBoneName.LeftUpperLeg,
+  mixamorigLeftLeg: VRMHumanBoneName.LeftLowerLeg,
+  mixamorigLeftFoot: VRMHumanBoneName.LeftFoot,
+  mixamorigLeftToeBase: VRMHumanBoneName.LeftToes,
+  mixamorigRightUpLeg: VRMHumanBoneName.RightUpperLeg,
+  mixamorigRightLeg: VRMHumanBoneName.RightLowerLeg,
+  mixamorigRightFoot: VRMHumanBoneName.RightFoot,
+  mixamorigRightToeBase: VRMHumanBoneName.RightToes,
+};
+
+/**
+ * Normalizes Mixamo bone names across Blender / Unity / FBX exports (e.g. `mixamorig1:Hips`, `Armature|mixamorigHips`).
+ */
+export function normalizeMixamoBoneName(rawName: string): string {
+  const withoutPipe = rawName.split('|').pop() ?? rawName;
+  const colonIdx = withoutPipe.lastIndexOf(':');
+  const tail = colonIdx >= 0 ? withoutPipe.slice(colonIdx + 1) : withoutPipe;
+  const cleaned = tail.trim();
+  if (!cleaned) return '';
+  if (cleaned.startsWith('mixamorig')) {
+    return cleaned;
+  }
+  const stripped = cleaned.replace(/^Armature_?/i, '');
+  return `mixamorig${stripped.charAt(0).toUpperCase()}${stripped.slice(1)}`;
+}
+
+/**
+ * Infers which Audition dance slot a user-uploaded or manifest Mixamo .fbx filename belongs to.
+ */
+export function inferAuditionDanceSlotFromFilename(
+  filename: string
+): AuditionDanceState | null {
+  const stem = filename
+    .trim()
+    .toLowerCase()
+    .replace(/\.fbx$/i, '');
+  if (!stem) return null;
+  if (/(miss|defeat|fail|sad|stumble)/.test(stem)) return 'miss';
+  if (/(fever|fire|party|samba|uprock)/.test(stem)) return 'fever';
+  if (/(perfect|finish|freeze|flair|spin|star|win)/.test(stem)) return 'perfect';
+  if (/(great|house|jazz|pop|lock)/.test(stem)) return 'great';
+  if (/(idle|stand|wait|bounce)/.test(stem)) return 'idle';
+  if (/(groove|hiphop|hip_hop|hip-hop|dance|wave)/.test(stem)) return 'groove';
+  return null;
+}
+
+function findMixamoBoneNode(asset: THREE.Group, targetCanonical: string): THREE.Object3D | null {
+  const exact = asset.getObjectByName(targetCanonical);
+  if (exact) return exact;
+  let found: THREE.Object3D | null = null;
+  asset.traverse((obj) => {
+    if (!found && normalizeMixamoBoneName(obj.name) === targetCanonical) {
+      found = obj;
+    }
+  });
+  return found;
+}
+
+/**
+ * Retargets a Mixamo FBX AnimationClip onto a VRM Humanoid rig following Pixiv's @pixiv/three-vrm math.
+ */
+export function retargetMixamoClipToVrm(
+  asset: THREE.Group,
+  vrm: VRM,
+  clipName: string
+): THREE.AnimationClip | null {
+  const sourceClip =
+    THREE.AnimationClip.findByName(asset.animations, 'mixamo.com') ??
+    asset.animations[0];
+  if (!sourceClip || !vrm.humanoid) return null;
+
+  asset.updateMatrixWorld(true);
+  vrm.scene.updateMatrixWorld(true);
+
+  const motionHipsNode = findMixamoBoneNode(asset, 'mixamorigHips');
+  const motionHipsHeight = motionHipsNode ? Math.abs(motionHipsNode.position.y) : 1;
+  const vrmHipsNode = vrm.humanoid.getNormalizedBoneNode(VRMHumanBoneName.Hips);
+  const vrmHipsY = vrmHipsNode
+    ? vrmHipsNode.getWorldPosition(new THREE.Vector3()).y
+    : 0.92;
+  const vrmRootY = vrm.scene.getWorldPosition(new THREE.Vector3()).y;
+  const vrmHipsHeight = Math.max(0.25, Math.abs(vrmHipsY - vrmRootY));
+  const rawRatio = motionHipsHeight > 0.001 ? vrmHipsHeight / motionHipsHeight : 1;
+  const hipsPositionScale = Math.min(2.5, Math.max(0.4, rawRatio));
+
+  const isVrm0 = vrm.meta?.metaVersion === '0';
+  const restRotationInverse = new THREE.Quaternion();
+  const parentRestWorldRotation = new THREE.Quaternion();
+  const qTemp = new THREE.Quaternion();
+
+  const tracks: THREE.KeyframeTrack[] = [];
+
+  for (const track of sourceClip.tracks) {
+    const dotIdx = track.name.indexOf('.');
+    if (dotIdx <= 0) continue;
+    const rawBoneName = track.name.slice(0, dotIdx);
+    const propertyName = track.name.slice(dotIdx + 1);
+    const canonicalMixamoBone = normalizeMixamoBoneName(rawBoneName);
+    const vrmBoneName = MIXAMO_VRM_RIG_MAP[canonicalMixamoBone];
+    if (!vrmBoneName) continue;
+
+    const vrmNode = vrm.humanoid.getNormalizedBoneNode(vrmBoneName);
+    const mixamoRigNode = findMixamoBoneNode(asset, canonicalMixamoBone);
+    if (!vrmNode || !vrmNode.name || !mixamoRigNode) continue;
+
+    if (track instanceof THREE.QuaternionKeyframeTrack && propertyName === 'quaternion') {
+      mixamoRigNode.getWorldQuaternion(restRotationInverse).invert();
+      if (mixamoRigNode.parent) {
+        mixamoRigNode.parent.getWorldQuaternion(parentRestWorldRotation);
+      } else {
+        parentRestWorldRotation.identity();
+      }
+
+      const values = Float32Array.from(track.values);
+      for (let i = 0; i < values.length; i += 4) {
+        qTemp.fromArray(values, i);
+        qTemp
+          .premultiply(parentRestWorldRotation)
+          .multiply(restRotationInverse);
+        qTemp.toArray(values, i);
+      }
+
+      const mappedValues = isVrm0
+        ? Array.from(values, (v, idx) => (idx % 2 === 0 ? -v : v))
+        : Array.from(values);
+
+      tracks.push(
+        new THREE.QuaternionKeyframeTrack(
+          `${vrmNode.name}.quaternion`,
+          Array.from(track.times),
+          mappedValues
+        )
+      );
+    } else if (
+      track instanceof THREE.VectorKeyframeTrack &&
+      propertyName === 'position' &&
+      vrmBoneName === VRMHumanBoneName.Hips
+    ) {
+      const scaled = Array.from(track.values, (v, idx) => {
+        const flipped = isVrm0 && idx % 3 !== 1 ? -v : v;
+        return flipped * hipsPositionScale;
+      });
+      tracks.push(
+        new THREE.VectorKeyframeTrack(
+          `${vrmNode.name}.position`,
+          Array.from(track.times),
+          scaled
+        )
+      );
+    }
+  }
+
+  if (tracks.length === 0) return null;
+  return new THREE.AnimationClip(clipName, sourceClip.duration, tracks);
+}
+
+/**
+ * Fetches & parses a Mixamo .fbx file safely (rejects HTML SPA fallbacks) and retargets it onto a VRM.
+ */
+export async function loadMixamoClipForVrm(
+  url: string,
+  vrm: VRM,
+  clipName: string
+): Promise<THREE.AnimationClip | null> {
+  try {
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    const contentType = res.headers.get('content-type') ?? '';
+    if (contentType.includes('text/html')) return null;
+
+    const buffer = await res.arrayBuffer();
+    if (buffer.byteLength < 64) return null;
+
+    // Guard against HTML error pages served with 200 status
+    const headText = new TextDecoder('utf-8', { fatal: false }).decode(buffer.slice(0, 64)).trimStart();
+    if (headText.startsWith('<!') || headText.toLowerCase().startsWith('<html')) {
+      return null;
+    }
+
+    const loader = new FBXLoader();
+    const asset = loader.parse(buffer, url);
+    return retargetMixamoClipToVrm(asset, vrm, clipName);
+  } catch {
+    return null;
+  }
+}
+
+const VALID_DANCE_SLOTS: ReadonlySet<AuditionDanceState> = new Set([
+  'idle',
+  'groove',
+  'great',
+  'perfect',
+  'fever',
+  'miss',
+]);
+
+/**
+ * Reads `/models/audition/animations/manifest.json` cleanly (returns empty map if no clips are configured).
+ */
+export async function fetchAuditionAnimationManifest(
+  manifestUrl = '/models/audition/animations/manifest.json'
+): Promise<Partial<Record<AuditionDanceState, string>>> {
+  try {
+    const res = await fetch(manifestUrl, { cache: 'no-cache' });
+    if (!res.ok) return {};
+    const contentType = res.headers.get('content-type') ?? '';
+    if (contentType.includes('text/html')) return {};
+    const parsed = (await res.json()) as { clips?: Record<string, unknown> } | null;
+    const rawClips = parsed?.clips;
+    if (!rawClips || typeof rawClips !== 'object') return {};
+
+    const out: Partial<Record<AuditionDanceState, string>> = {};
+    for (const [key, val] of Object.entries(rawClips)) {
+      if (!VALID_DANCE_SLOTS.has(key as AuditionDanceState)) continue;
+      if (typeof val !== 'string' || !val.trim()) continue;
+      const trimmed = val.trim();
+      out[key as AuditionDanceState] = trimmed.startsWith('/') || trimmed.startsWith('blob:') || trimmed.startsWith('http')
+        ? trimmed
+        : `/models/audition/animations/${trimmed.replace(/^\.\//, '')}`;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}

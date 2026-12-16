@@ -1,6 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import {
   VRM,
   VRMHumanBoneName,
@@ -15,7 +21,12 @@ import type {
 import {
   applyVrmAuditionDance,
   applyVrmAuditionExpressions,
+  applyVrmCameraLookAt,
 } from '../../../utils/vrmDanceChoreography';
+import {
+  fetchAuditionAnimationManifest,
+  loadMixamoClipForVrm,
+} from '../../../utils/mixamoVrmRetarget';
 
 interface Audition3DStageProps {
   quality: AuditionGraphicsQuality;
@@ -29,12 +40,15 @@ interface Audition3DStageProps {
   rivalDanceState?: AuditionDanceState;
   isFever: boolean;
   combo: number;
+  bpm?: number;
   getBeatFloat: () => number;
   getBeatPulse: () => number;
   hitBurstNonce: number;
   lastGrade: AuditionGrade | null;
   isCustomUpload?: boolean;
+  customDanceClips?: Partial<Record<AuditionDanceState, string>>;
   onCustomAvatarStatus?: (msg: string, isError?: boolean) => void;
+  onMixamoStatusChange?: (loadedSlots: AuditionDanceState[]) => void;
 }
 
 interface LoadedDancerActor {
@@ -42,60 +56,170 @@ interface LoadedDancerActor {
   root: THREE.Object3D;
   initialHipsY: number;
   mixer: THREE.AnimationMixer | null;
+  vrmMixer: THREE.AnimationMixer | null;
+  actions: Partial<Record<AuditionDanceState, THREE.AnimationAction>>;
+  activeActionState: AuditionDanceState | null;
   wingsGroup: THREE.Group;
+  wingLeft: THREE.Group;
+  wingRight: THREE.Group;
   haloMesh: THREE.Mesh;
+  contactShadowMesh: THREE.Mesh;
 }
 
-function createHaloAndWings(trimColor: string): {
+function createSoftSparkleTexture(): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = 64;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  const grad = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grad.addColorStop(0, 'rgba(255,255,255,1)');
+  grad.addColorStop(0.28, 'rgba(255,255,255,0.85)');
+  grad.addColorStop(0.65, 'rgba(224,231,255,0.28)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 64, 64);
+
+  // Crisp 4-point idol star glint at center
+  ctx.fillStyle = 'rgba(255,255,255,0.9)';
+  ctx.beginPath();
+  ctx.ellipse(32, 32, 22, 2.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.ellipse(32, 32, 2.2, 22, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createContactShadowTexture(): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = 64;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  const grad = ctx.createRadialGradient(32, 32, 4, 32, 32, 30);
+  grad.addColorStop(0, 'rgba(2, 6, 23, 0.72)');
+  grad.addColorStop(0.55, 'rgba(2, 6, 23, 0.34)');
+  grad.addColorStop(1, 'rgba(2, 6, 23, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 64, 64);
+
+  return new THREE.CanvasTexture(canvas);
+}
+
+function buildCurvedFeatherGeometry(length: number, width: number): THREE.ShapeGeometry {
+  const shape = new THREE.Shape();
+  shape.moveTo(0, 0);
+  shape.bezierCurveTo(
+    length * 0.28,
+    width * 0.9,
+    length * 0.78,
+    width * 0.72,
+    length,
+    width * 0.08
+  );
+  shape.bezierCurveTo(
+    length * 0.72,
+    -width * 0.45,
+    length * 0.25,
+    -width * 0.32,
+    0,
+    0
+  );
+  return new THREE.ShapeGeometry(shape, 12);
+}
+
+function createHaloAndWings(
+  trimColor: string,
+  shadowTexture: THREE.CanvasTexture | null
+): {
   wingsGroup: THREE.Group;
+  wingLeft: THREE.Group;
+  wingRight: THREE.Group;
   haloMesh: THREE.Mesh;
+  contactShadowMesh: THREE.Mesh;
 } {
   const haloMesh = new THREE.Mesh(
-    new THREE.RingGeometry(0.42, 0.56, 36),
+    new THREE.RingGeometry(0.42, 0.56, 42),
     new THREE.MeshBasicMaterial({
       color: trimColor,
       side: THREE.DoubleSide,
       transparent: true,
-      opacity: 0.72,
+      opacity: 0.78,
     })
   );
   haloMesh.rotation.x = -Math.PI / 2;
-  haloMesh.position.y = 0.015;
+  haloMesh.position.y = 0.018;
 
-  // Stylized multi-feather luminous holographic Audition wings
+  const contactShadowMesh = new THREE.Mesh(
+    new THREE.CircleGeometry(0.46, 28),
+    new THREE.MeshBasicMaterial({
+      map: shadowTexture,
+      transparent: true,
+      opacity: 0.78,
+      depthWrite: false,
+    })
+  );
+  contactShadowMesh.rotation.x = -Math.PI / 2;
+  contactShadowMesh.position.y = 0.012;
+
+  // Sculpted curved multi-feather luminous Audition angel wings
   const wingsGroup = new THREE.Group();
-  wingsGroup.position.set(0, 0.14, -0.14);
+  wingsGroup.position.set(0, 0.14, -0.13);
 
-  const featherMat = new THREE.MeshBasicMaterial({
+  const primaryMat = new THREE.MeshBasicMaterial({
     color: trimColor,
     transparent: true,
-    opacity: 0.52,
+    opacity: 0.46,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const innerMat = new THREE.MeshBasicMaterial({
+    color: '#ffffff',
+    transparent: true,
+    opacity: 0.26,
     side: THREE.DoubleSide,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   });
 
-  const buildWingSide = (side: -1 | 1) => {
+  const buildWingSide = (side: -1 | 1): THREE.Group => {
     const sideGroup = new THREE.Group();
     const layers = [
-      { w: 0.56, h: 0.18, x: 0.34, y: 0.24, rz: 0.42 },
-      { w: 0.48, h: 0.15, x: 0.3, y: 0.08, rz: 0.2 },
-      { w: 0.36, h: 0.12, x: 0.24, y: -0.06, rz: -0.04 },
+      { len: 0.68, w: 0.19, x: 0.08, y: 0.18, rz: 0.48, ry: -0.34 },
+      { len: 0.58, w: 0.16, x: 0.08, y: 0.08, rz: 0.24, ry: -0.28 },
+      { len: 0.46, w: 0.13, x: 0.07, y: -0.02, rz: 0.04, ry: -0.22 },
+      { len: 0.34, w: 0.1, x: 0.06, y: -0.1, rz: -0.16, ry: -0.16 },
     ];
-    for (const l of layers) {
-      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(l.w, l.h), featherMat);
-      mesh.position.set(side * l.x, l.y, -0.02);
-      mesh.rotation.y = side * -0.32;
-      mesh.rotation.z = side * l.rz;
-      sideGroup.add(mesh);
+    for (let i = 0; i < layers.length; i++) {
+      const l = layers[i];
+      const feather = new THREE.Mesh(
+        buildCurvedFeatherGeometry(l.len, l.w),
+        i % 2 === 0 ? primaryMat : innerMat
+      );
+      feather.scale.x = side;
+      feather.position.set(side * l.x, l.y, -0.02 - i * 0.008);
+      feather.rotation.y = side * l.ry;
+      feather.rotation.z = side * l.rz;
+      sideGroup.add(feather);
     }
     return sideGroup;
   };
 
-  wingsGroup.add(buildWingSide(-1), buildWingSide(1));
+  const wingLeft = buildWingSide(-1);
+  const wingRight = buildWingSide(1);
+  wingsGroup.add(wingLeft, wingRight);
   wingsGroup.scale.setScalar(0.01);
 
-  return { wingsGroup, haloMesh };
+  return { wingsGroup, wingLeft, wingRight, haloMesh, contactShadowMesh };
 }
 
 function createVrmLoader(): GLTFLoader {
@@ -110,12 +234,16 @@ function disposeLoadedActor(
 ): void {
   if (!actor) return;
   actor.mixer?.stopAllAction();
+  actor.vrmMixer?.stopAllAction();
   if (scene) {
     scene.remove(actor.root);
     scene.remove(actor.haloMesh);
+    scene.remove(actor.contactShadowMesh);
   }
   actor.haloMesh.geometry.dispose();
   (actor.haloMesh.material as THREE.Material).dispose();
+  actor.contactShadowMesh.geometry.dispose();
+  (actor.contactShadowMesh.material as THREE.Material).dispose();
   actor.wingsGroup.traverse((obj) => {
     if ((obj as THREE.Mesh).geometry) (obj as THREE.Mesh).geometry.dispose();
     const m = (obj as THREE.Mesh).material;
@@ -127,22 +255,67 @@ function disposeLoadedActor(
   }
 }
 
+async function attachMixamoClipsToVrm(
+  vrm: VRM,
+  clipUrls: Partial<Record<AuditionDanceState, string>>
+): Promise<{
+  vrmMixer: THREE.AnimationMixer | null;
+  actions: Partial<Record<AuditionDanceState, THREE.AnimationAction>>;
+}> {
+  const entries = Object.entries(clipUrls).filter(
+    (entry): entry is [AuditionDanceState, string] =>
+      typeof entry[1] === 'string' && entry[1].trim().length > 0
+  );
+  if (entries.length === 0) {
+    return { vrmMixer: null, actions: {} };
+  }
+
+  const results = await Promise.all(
+    entries.map(async ([slot, url]) => {
+      const clip = await loadMixamoClipForVrm(url, vrm, `audition_${slot}`);
+      return { slot, clip };
+    })
+  );
+
+  const valid = results.filter(
+    (item): item is { slot: AuditionDanceState; clip: THREE.AnimationClip } =>
+      Boolean(item.clip)
+  );
+  if (valid.length === 0) {
+    return { vrmMixer: null, actions: {} };
+  }
+
+  const vrmMixer = new THREE.AnimationMixer(vrm.scene);
+  const actions: Partial<Record<AuditionDanceState, THREE.AnimationAction>> = {};
+  for (const { slot, clip } of valid) {
+    const action = vrmMixer.clipAction(clip);
+    action.setLoop(THREE.LoopRepeat, Infinity);
+    actions[slot] = action;
+  }
+  return { vrmMixer, actions };
+}
+
 async function loadDancerActorIntoScene(params: {
   url: string;
   xPos: number;
   zPos: number;
   trimColor: string;
   castShadow: boolean;
+  shadowTexture: THREE.CanvasTexture | null;
+  clipUrls: Partial<Record<AuditionDanceState, string>>;
 }): Promise<LoadedDancerActor> {
-  const { url, xPos, zPos, trimColor, castShadow } = params;
+  const { url, xPos, zPos, trimColor, castShadow, shadowTexture, clipUrls } = params;
   const loader = createVrmLoader();
 
   const gltf = await loader.loadAsync(url);
   const vrm = (gltf.userData?.vrm as VRM | undefined) ?? null;
 
-  const { wingsGroup, haloMesh } = createHaloAndWings(trimColor);
+  const { wingsGroup, wingLeft, wingRight, haloMesh, contactShadowMesh } =
+    createHaloAndWings(trimColor, shadowTexture);
   haloMesh.position.x = xPos;
   haloMesh.position.z = zPos;
+  contactShadowMesh.position.x = xPos;
+  contactShadowMesh.position.z = zPos;
 
   if (vrm) {
     VRMUtils.removeUnnecessaryVertices(gltf.scene);
@@ -168,20 +341,27 @@ async function loadDancerActorIntoScene(params: {
     const hipsNode = vrm.humanoid?.getNormalizedBoneNode(VRMHumanBoneName.Hips);
     const initialHipsY = hipsNode ? hipsNode.position.y : 0.92;
 
-    // Attach holographic Audition wings to UpperChest/Chest so they dance with the idol
     const attachBone =
       vrm.humanoid?.getNormalizedBoneNode(VRMHumanBoneName.UpperChest) ??
       vrm.humanoid?.getNormalizedBoneNode(VRMHumanBoneName.Chest) ??
       vrm.scene;
     attachBone.add(wingsGroup);
 
+    const { vrmMixer, actions } = await attachMixamoClipsToVrm(vrm, clipUrls);
+
     return {
       vrm,
       root: vrm.scene,
       initialHipsY,
       mixer: null,
+      vrmMixer,
+      actions,
+      activeActionState: null,
       wingsGroup,
+      wingLeft,
+      wingRight,
       haloMesh,
+      contactShadowMesh,
     };
   }
 
@@ -212,9 +392,38 @@ async function loadDancerActorIntoScene(params: {
     root: model,
     initialHipsY: 0,
     mixer,
+    vrmMixer: null,
+    actions: {},
+    activeActionState: null,
     wingsGroup,
+    wingLeft,
+    wingRight,
     haloMesh,
+    contactShadowMesh,
   };
+}
+
+function resolveMixamoActionForState(
+  actions: Partial<Record<AuditionDanceState, THREE.AnimationAction>>,
+  desired: AuditionDanceState
+): { slot: AuditionDanceState; action: THREE.AnimationAction } | null {
+  if (actions[desired]) {
+    return { slot: desired, action: actions[desired]! };
+  }
+  if (desired === 'miss') return null;
+  if (desired === 'fever' && actions.perfect) {
+    return { slot: 'perfect', action: actions.perfect };
+  }
+  if ((desired === 'perfect' || desired === 'great') && actions.groove) {
+    return { slot: 'groove', action: actions.groove };
+  }
+  if (actions.groove) {
+    return { slot: 'groove', action: actions.groove };
+  }
+  const firstEntry = Object.entries(actions).find(
+    (pair): pair is [AuditionDanceState, THREE.AnimationAction] => Boolean(pair[1])
+  );
+  return firstEntry ? { slot: firstEntry[0], action: firstEntry[1] } : null;
 }
 
 const LiteNeonStage2D: React.FC<Audition3DStageProps> = ({
@@ -317,11 +526,14 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
     rivalDanceState = 'groove',
     isFever,
     combo,
+    bpm = 92,
     getBeatFloat,
     getBeatPulse,
     hitBurstNonce,
     isCustomUpload = false,
+    customDanceClips,
     onCustomAvatarStatus,
+    onMixamoStatusChange,
   } = props;
 
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -334,6 +546,7 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
     rivalDanceState,
     isFever,
     combo,
+    bpm,
     getBeatFloat,
     getBeatPulse,
   });
@@ -342,6 +555,7 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
     rivalDanceState,
     isFever,
     combo,
+    bpm,
     getBeatFloat,
     getBeatPulse,
   };
@@ -357,13 +571,15 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
     scene: THREE.Scene | null;
     playerActor: LoadedDancerActor | null;
     rivalActor: LoadedDancerActor | null;
+    shadowTexture: THREE.CanvasTexture | null;
   }>({
     scene: null,
     playerActor: null,
     rivalActor: null,
+    shadowTexture: null,
   });
 
-  // 1. Mount & manage Three.js Audition Club Stage
+  // 1. Mount & manage Three.js Audition Club Stage with Studio IBL, 3-Point Lighting, Bloom & Reflector
   useEffect(() => {
     if (quality === 'lite_2d') return;
     const container = containerRef.current;
@@ -384,45 +600,84 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
     setWebglFailed(false);
     const width = Math.max(320, container.clientWidth);
     const height = Math.max(240, container.clientHeight);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, quality === 'high' ? 2 : 1.3));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, quality === 'high' ? 2 : 1.35));
     renderer.setSize(width, height);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.shadowMap.enabled = quality === 'high';
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.08;
+    renderer.toneMappingExposure = 1.06;
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color('#090d24');
-    scene.fog = new THREE.FogExp2('#090d24', 0.048);
+    scene.fog = new THREE.FogExp2('#090d24', 0.044);
+
+    // Studio IBL environment so skin, eyes & glossy anime outfits reflect clean studio light
+    const pmremGenerator = new THREE.PMREMGenerator(renderer);
+    const roomEnv = new RoomEnvironment();
+    const envRT = pmremGenerator.fromScene(roomEnv, 0.04);
+    scene.environment = envRT.texture;
+    scene.environmentIntensity = quality === 'high' ? 0.65 : 0.45;
+    roomEnv.dispose();
 
     const hasRival = Boolean(rivalName);
-    const camera = new THREE.PerspectiveCamera(36, width / height, 0.1, 60);
-    camera.position.set(0, 1.38, hasRival ? 3.65 : 2.95);
+    const camera = new THREE.PerspectiveCamera(35, width / height, 0.1, 60);
+    camera.position.set(0, 1.34, hasRival ? 3.65 : 2.9);
 
-    // Bright Anime Idol Key + Hemisphere Fill + Neon Rim Stage Lighting
-    scene.add(new THREE.HemisphereLight('#f0f9ff', '#312e81', 1.25));
-    const frontKey = new THREE.DirectionalLight('#ffffff', 1.95);
-    frontKey.position.set(1.3, 3.3, 4.8);
-    frontKey.castShadow = quality === 'high';
-    scene.add(frontKey);
+    // 3-Point Idol Beauty Lighting + Dual Neon Backlight Rim
+    scene.add(new THREE.HemisphereLight('#f8fafc', '#312e81', 1.12));
 
-    const rimLeft = new THREE.PointLight(accentHex, 4.2, 15);
-    rimLeft.position.set(-2.3, 2.5, -1.6);
+    const beautyKey = new THREE.DirectionalLight('#fff8f0', 2.05);
+    beautyKey.position.set(1.5, 3.4, 4.6);
+    if (quality === 'high') {
+      beautyKey.castShadow = true;
+      beautyKey.shadow.mapSize.set(1024, 1024);
+      beautyKey.shadow.bias = -0.0004;
+      beautyKey.shadow.radius = 2.8;
+    }
+    scene.add(beautyKey);
+
+    const fillLight = new THREE.DirectionalLight('#dbeafe', 0.92);
+    fillLight.position.set(-2.3, 2.2, 3.5);
+    scene.add(fillLight);
+
+    // Soft warm frontal Idol Face Light so character expressions shine clearly
+    const idolFaceLight = new THREE.PointLight('#fffbeb', 1.35, 5.5);
+    idolFaceLight.position.set(0, 1.72, 2.25);
+    scene.add(idolFaceLight);
+
+    const rimLeft = new THREE.PointLight(accentHex, 4.6, 15);
+    rimLeft.position.set(-2.2, 2.45, -1.65);
     scene.add(rimLeft);
 
-    const rimRight = new THREE.PointLight(secondaryHex, 4.2, 15);
-    rimRight.position.set(2.3, 2.5, -1.6);
+    const rimRight = new THREE.PointLight(secondaryHex, 4.6, 15);
+    rimRight.position.set(2.2, 2.45, -1.65);
     scene.add(rimRight);
 
-    // Glossy Audition Dancefloor + Stage Ring
+    // Glossy Audition Dancefloor (+ live Reflector mirror surface in High tier)
+    let reflector: Reflector | null = null;
+    if (quality === 'high') {
+      reflector = new Reflector(new THREE.CircleGeometry(6.8, 48), {
+        color: '#252d52',
+        textureWidth: 512,
+        textureHeight: 512,
+        clipBias: 0.003,
+      });
+      reflector.rotation.x = -Math.PI / 2;
+      reflector.position.y = 0.001;
+      scene.add(reflector);
+    }
+
     const floor = new THREE.Mesh(
       new THREE.CylinderGeometry(7.2, 7.6, 0.2, 48),
       new THREE.MeshStandardMaterial({
-        color: '#0e1535',
-        roughness: 0.22,
-        metalness: 0.72,
+        color: '#0d1433',
+        roughness: 0.18,
+        metalness: 0.78,
+        transparent: quality === 'high',
+        opacity: quality === 'high' ? 0.64 : 1,
       })
     );
     floor.position.y = -0.1;
@@ -432,21 +687,33 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
     const stageRingMat = new THREE.MeshBasicMaterial({
       color: accentHex,
       transparent: true,
-      opacity: 0.72,
+      opacity: 0.8,
     });
-    const stageRing = new THREE.Mesh(new THREE.TorusGeometry(2.35, 0.032, 10, 64), stageRingMat);
+    const stageRing = new THREE.Mesh(new THREE.TorusGeometry(2.35, 0.032, 12, 64), stageRingMat);
     stageRing.rotation.x = Math.PI / 2;
-    stageRing.position.y = 0.01;
+    stageRing.position.y = 0.012;
     scene.add(stageRing);
 
-    const grid = new THREE.GridHelper(14, 20, accentHex, '#1e293b');
-    grid.position.y = 0.005;
+    const outerRing = new THREE.Mesh(
+      new THREE.TorusGeometry(3.25, 0.02, 10, 64),
+      new THREE.MeshBasicMaterial({
+        color: secondaryHex,
+        transparent: true,
+        opacity: 0.45,
+      })
+    );
+    outerRing.rotation.x = Math.PI / 2;
+    outerRing.position.y = 0.01;
+    scene.add(outerRing);
+
+    const grid = new THREE.GridHelper(14, 22, accentHex, '#1e293b');
+    grid.position.y = 0.006;
     scene.add(grid);
 
     // 16-bar 3D Neon LED Equalizer Wall
     const eqBars: THREE.Mesh[] = [];
     const eqGroup = new THREE.Group();
-    eqGroup.position.set(0, 0, -4.0);
+    eqGroup.position.set(0, 0, -4.1);
     for (let i = 0; i < 16; i++) {
       const barColor = i % 2 === 0 ? accentHex : secondaryHex;
       const bar = new THREE.Mesh(
@@ -454,7 +721,7 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
         new THREE.MeshStandardMaterial({
           color: barColor,
           emissive: barColor,
-          emissiveIntensity: 1.15,
+          emissiveIntensity: 1.35,
           roughness: 0.2,
         })
       );
@@ -465,33 +732,35 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
     scene.add(eqGroup);
 
     // Volumetric Sweeping Spotlight Cones
-    const beamGeo = new THREE.CylinderGeometry(0.12, 1.45, 7, 20, 1, true);
+    const beamGeo = new THREE.CylinderGeometry(0.12, 1.55, 7.2, 20, 1, true);
     const buildBeam = (color: string, x: number) => {
       const mesh = new THREE.Mesh(
         beamGeo,
         new THREE.MeshBasicMaterial({
           color,
           transparent: true,
-          opacity: quality === 'high' ? 0.12 : 0.07,
+          opacity: quality === 'high' ? 0.11 : 0.065,
           side: THREE.DoubleSide,
           blending: THREE.AdditiveBlending,
           depthWrite: false,
         })
       );
-      mesh.position.set(x, 3.4, -0.5);
+      mesh.position.set(x, 3.45, -0.5);
       return mesh;
     };
     const beamLeft = buildBeam(accentHex, -1.9);
     const beamRight = buildBeam(secondaryHex, 1.9);
     scene.add(beamLeft, beamRight);
 
-    // Floating Stage Sparkles
-    const particleCount = quality === 'high' ? 140 : 60;
+    // Soft Glowing Star Sparkle Particles
+    const sparkleTexture = createSoftSparkleTexture();
+    const shadowTexture = createContactShadowTexture();
+    const particleCount = quality === 'high' ? 150 : 65;
     const pPositions = new Float32Array(particleCount * 3);
     for (let i = 0; i < particleCount; i++) {
-      pPositions[i * 3] = (Math.random() - 0.5) * 9;
+      pPositions[i * 3] = (Math.random() - 0.5) * 8.8;
       pPositions[i * 3 + 1] = 0.25 + Math.random() * 4.2;
-      pPositions[i * 3 + 2] = (Math.random() - 0.5) * 6.5;
+      pPositions[i * 3 + 2] = (Math.random() - 0.5) * 6.2;
     }
     const particleGeo = new THREE.BufferGeometry();
     particleGeo.setAttribute('position', new THREE.BufferAttribute(pPositions, 3));
@@ -499,10 +768,13 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
       particleGeo,
       new THREE.PointsMaterial({
         color: '#ffffff',
-        size: 0.05,
+        map: sparkleTexture,
+        size: quality === 'high' ? 0.16 : 0.12,
         transparent: true,
-        opacity: 0.65,
+        opacity: 0.78,
+        alphaTest: 0.01,
         blending: THREE.AdditiveBlending,
+        depthWrite: false,
       })
     );
     scene.add(particles);
@@ -514,15 +786,32 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
       opacity: 0,
       side: THREE.DoubleSide,
     });
-    const burstRing = new THREE.Mesh(new THREE.RingGeometry(0.38, 0.6, 32), burstMat);
+    const burstRing = new THREE.Mesh(new THREE.RingGeometry(0.38, 0.62, 36), burstMat);
     burstRing.rotation.x = -Math.PI / 2;
-    burstRing.position.y = 0.03;
+    burstRing.position.y = 0.032;
     scene.add(burstRing);
+
+    // High-tier Post-Processing Pipeline (UnrealBloomPass calibrated with threshold 0.80 so faces stay clean)
+    let composer: EffectComposer | null = null;
+    let bloomPass: UnrealBloomPass | null = null;
+    if (quality === 'high') {
+      composer = new EffectComposer(renderer);
+      composer.addPass(new RenderPass(scene, camera));
+      bloomPass = new UnrealBloomPass(
+        new THREE.Vector2(width, height),
+        0.42,
+        0.55,
+        0.80
+      );
+      composer.addPass(bloomPass);
+      composer.addPass(new OutputPass());
+    }
 
     stageRef.current = {
       scene,
       playerActor: null,
       rivalActor: null,
+      shadowTexture,
     };
     setSceneGeneration((g) => g + 1);
 
@@ -532,12 +821,15 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
+      composer?.setSize(w, h);
+      bloomPass?.resolution.set(w, h);
     });
     resizeObserver.observe(container);
 
     let rafId = 0;
     let lastMs = performance.now();
     let elapsedTotal = 0;
+    const camTargetPos = new THREE.Vector3(0, 1.32, hasRival ? 3.65 : 2.9);
 
     const renderFrame = (nowMs: number) => {
       const dt = Math.min(0.05, Math.max(0.001, (nowMs - lastMs) / 1000));
@@ -547,31 +839,38 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
       const snap = liveRef.current;
       const beat = snap.getBeatFloat();
       const pulse = snap.getBeatPulse();
+      const beatSpeedRatio = Math.min(1.45, Math.max(0.72, snap.bpm / 100));
 
       stageRing.scale.setScalar(1 + pulse * 0.07);
-      stageRingMat.opacity = 0.48 + pulse * 0.4;
-      rimLeft.intensity = 3.2 + pulse * (snap.isFever ? 6.0 : 3.0);
-      rimRight.intensity = 3.2 + (1 - pulse) * 3.0;
+      stageRingMat.opacity = 0.52 + pulse * 0.38;
+      outerRing.scale.setScalar(1 + (1 - pulse) * 0.04);
+      rimLeft.intensity = 3.6 + pulse * (snap.isFever ? 6.2 : 3.2);
+      rimRight.intensity = 3.6 + (1 - pulse) * 3.2;
+
+      if (bloomPass) {
+        const targetStrength = snap.isFever ? 0.62 : snap.playerDanceState === 'perfect' ? 0.52 : 0.4;
+        bloomPass.strength = THREE.MathUtils.lerp(bloomPass.strength, targetStrength, 0.08);
+      }
 
       for (let i = 0; i < eqBars.length; i++) {
         const wave = Math.abs(Math.sin(beat * 1.4 + i * 0.55));
-        const scaleY = 0.8 + wave * (snap.isFever ? 3.2 : 2.1) + pulse * 0.9;
+        const scaleY = 0.85 + wave * (snap.isFever ? 3.3 : 2.2) + pulse * 0.95;
         eqBars[i].scale.y = scaleY;
         eqBars[i].position.y = scaleY / 2;
       }
 
-      beamLeft.rotation.z = Math.sin(beat * 0.6) * 0.25;
-      beamRight.rotation.z = -Math.sin(beat * 0.6 + 1.1) * 0.25;
-      particles.rotation.y += dt * (snap.isFever ? 0.32 : 0.12);
+      beamLeft.rotation.z = Math.sin(beat * 0.6) * 0.28;
+      beamRight.rotation.z = -Math.sin(beat * 0.6 + 1.1) * 0.28;
+      particles.rotation.y += dt * (snap.isFever ? 0.34 : 0.14);
 
       const playerActor = stageRef.current.playerActor;
       if (burstRef.current > 0.01) {
         burstRef.current *= 0.88;
-        const spread = 1 + (1 - burstRef.current) * 3.0;
+        const spread = 1 + (1 - burstRef.current) * 3.1;
         burstRing.scale.setScalar(spread);
         burstRing.position.x = playerActor ? playerActor.root.position.x : 0;
         burstRing.position.z = playerActor ? playerActor.root.position.z : 0;
-        burstMat.opacity = burstRef.current * 0.85;
+        burstMat.opacity = burstRef.current * 0.88;
       } else {
         burstMat.opacity = 0;
       }
@@ -587,26 +886,55 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
           new THREE.Vector3(wingTarget, wingTarget, wingTarget),
           0.12
         );
+        // Gentle wing flap sync
+        const flap = Math.sin(beat * Math.PI + phaseOffset) * 0.12;
+        actor.wingLeft.rotation.y = flap;
+        actor.wingRight.rotation.y = -flap;
         actor.haloMesh.scale.setScalar(1 + pulse * 0.12);
 
         if (actor.vrm) {
-          applyVrmAuditionDance({
-            vrm: actor.vrm,
-            initialHipsY: actor.initialHipsY,
-            state,
-            beatFloat: beat,
-            dt,
-            phaseOffset,
-          });
+          const resolvedMixamo =
+            actor.vrmMixer && Object.keys(actor.actions).length > 0
+              ? resolveMixamoActionForState(actor.actions, state)
+              : null;
+
+          if (resolvedMixamo && actor.vrmMixer) {
+            if (actor.activeActionState !== resolvedMixamo.slot) {
+              const prevAction = actor.activeActionState
+                ? actor.actions[actor.activeActionState]
+                : null;
+              resolvedMixamo.action.reset().play();
+              if (prevAction && prevAction !== resolvedMixamo.action) {
+                prevAction.crossFadeTo(resolvedMixamo.action, 0.25, false);
+              }
+              actor.activeActionState = resolvedMixamo.slot;
+            }
+            actor.vrmMixer.update(dt * beatSpeedRatio);
+          } else {
+            if (actor.activeActionState && actor.actions[actor.activeActionState]) {
+              actor.actions[actor.activeActionState]?.fadeOut(0.2);
+              actor.activeActionState = null;
+            }
+            applyVrmAuditionDance({
+              vrm: actor.vrm,
+              initialHipsY: actor.initialHipsY,
+              state,
+              beatFloat: beat,
+              dt,
+              phaseOffset,
+            });
+          }
+
           applyVrmAuditionExpressions({
             vrm: actor.vrm,
             state,
             timeSec: elapsedTotal + phaseOffset,
             beatFloat: beat,
           });
+          applyVrmCameraLookAt(actor.vrm, camera);
           actor.vrm.update(dt);
         } else if (actor.mixer) {
-          actor.mixer.update(dt * (snap.isFever ? 1.18 : 1));
+          actor.mixer.update(dt * beatSpeedRatio * (snap.isFever ? 1.15 : 1));
         } else {
           actor.root.position.y = pulse * 0.07;
         }
@@ -615,15 +943,29 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
       updateActor(stageRef.current.playerActor, snap.playerDanceState, 0);
       updateActor(stageRef.current.rivalActor, snap.rivalDanceState, Math.PI * 0.35);
 
-      // Cinematic Audition Hero Framing Camera
-      const baseZ = hasRival ? 3.7 : 2.98;
-      const feverZoom = snap.isFever || snap.playerDanceState === 'perfect' ? -0.38 : 0;
-      camera.position.x = Math.sin(beat * 0.2) * 0.48;
-      camera.position.y = 1.34 + Math.cos(beat * 0.16) * 0.08;
-      camera.position.z += (baseZ + feverZoom - camera.position.z) * 0.06;
-      camera.lookAt(0, 0.94, 0);
+      // Cinematic Audition Hero Framing Camera (cycles subtly between 3/4 sweep & close-up accent)
+      const camPhase = Math.floor(Math.max(0, beat) / 8) % 3;
+      const baseZ = hasRival ? 3.7 : 2.92;
+      const feverZoom =
+        snap.isFever || snap.playerDanceState === 'perfect'
+          ? -0.44
+          : camPhase === 2 && !hasRival
+            ? -0.22
+            : 0;
+      const sweepAmplitude = hasRival ? 0.42 : 0.62;
+      camTargetPos.set(
+        Math.sin(beat * 0.22) * sweepAmplitude,
+        1.28 + Math.cos(beat * 0.16) * 0.11,
+        baseZ + feverZoom
+      );
+      camera.position.lerp(camTargetPos, 0.06);
+      camera.lookAt(0, 0.96, 0);
 
-      renderer.render(scene, camera);
+      if (composer) {
+        composer.render();
+      } else {
+        renderer.render(scene, camera);
+      }
       rafId = window.requestAnimationFrame(renderFrame);
     };
 
@@ -634,7 +976,19 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
       resizeObserver.disconnect();
       disposeLoadedActor(scene, stageRef.current.playerActor);
       disposeLoadedActor(scene, stageRef.current.rivalActor);
-      stageRef.current = { scene: null, playerActor: null, rivalActor: null };
+      stageRef.current = {
+        scene: null,
+        playerActor: null,
+        rivalActor: null,
+        shadowTexture: null,
+      };
+
+      sparkleTexture?.dispose();
+      shadowTexture?.dispose();
+      reflector?.dispose();
+      composer?.dispose();
+      envRT.dispose();
+      pmremGenerator.dispose();
 
       scene.traverse((obj) => {
         if ((obj as THREE.Mesh).geometry) {
@@ -649,7 +1003,7 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
     };
   }, [quality, accentHex, secondaryHex, rivalName]);
 
-  // 2. Load real VRM anime idols (built-in CC0 Vita/Shibu/Victoria or user-uploaded .vrm/.glb)
+  // 2. Load VRM idols + optional Mixamo .fbx dance clips
   useEffect(() => {
     if (quality === 'lite_2d') return;
     const scene = stageRef.current.scene;
@@ -662,24 +1016,35 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
     const playerX = hasRival ? -0.68 : 0;
     const playerZ = hasRival ? 0.18 : 0.15;
 
-    Promise.all([
-      loadDancerActorIntoScene({
-        url: playerAvatarUrl,
-        xPos: playerX,
-        zPos: playerZ,
-        trimColor: '#fde047',
-        castShadow: quality === 'high',
-      }),
-      hasRival && rivalAvatarUrl
-        ? loadDancerActorIntoScene({
-            url: rivalAvatarUrl,
-            xPos: 0.68,
-            zPos: -0.14,
-            trimColor: '#38bdf8',
+    void fetchAuditionAnimationManifest()
+      .then((manifestClips) => {
+        const mergedClips: Partial<Record<AuditionDanceState, string>> = {
+          ...manifestClips,
+          ...(customDanceClips ?? {}),
+        };
+        return Promise.all([
+          loadDancerActorIntoScene({
+            url: playerAvatarUrl,
+            xPos: playerX,
+            zPos: playerZ,
+            trimColor: '#fde047',
             castShadow: quality === 'high',
-          }).catch(() => null)
-        : Promise.resolve(null),
-    ])
+            shadowTexture: stageRef.current.shadowTexture,
+            clipUrls: mergedClips,
+          }),
+          hasRival && rivalAvatarUrl
+            ? loadDancerActorIntoScene({
+                url: rivalAvatarUrl,
+                xPos: 0.68,
+                zPos: -0.14,
+                trimColor: '#38bdf8',
+                castShadow: quality === 'high',
+                shadowTexture: stageRef.current.shadowTexture,
+                clipUrls: mergedClips,
+              }).catch(() => null)
+            : Promise.resolve(null),
+        ]);
+      })
       .then(([nextPlayer, nextRival]) => {
         if (cancelled) {
           disposeLoadedActor(null, nextPlayer);
@@ -689,13 +1054,16 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
         disposeLoadedActor(scene, stageRef.current.playerActor);
         disposeLoadedActor(scene, stageRef.current.rivalActor);
 
-        scene.add(nextPlayer.root, nextPlayer.haloMesh);
+        scene.add(nextPlayer.root, nextPlayer.haloMesh, nextPlayer.contactShadowMesh);
         if (nextRival) {
-          scene.add(nextRival.root, nextRival.haloMesh);
+          scene.add(nextRival.root, nextRival.haloMesh, nextRival.contactShadowMesh);
         }
         stageRef.current.playerActor = nextPlayer;
         stageRef.current.rivalActor = nextRival;
         setLoadingModels(false);
+
+        const loadedSlots = Object.keys(nextPlayer.actions) as AuditionDanceState[];
+        onMixamoStatusChange?.(loadedSlots);
 
         if (isCustomUpload) {
           onCustomAvatarStatus?.(
@@ -728,7 +1096,9 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
     rivalName,
     rivalAvatarUrl,
     isCustomUpload,
+    customDanceClips,
     onCustomAvatarStatus,
+    onMixamoStatusChange,
     sceneGeneration,
   ]);
 

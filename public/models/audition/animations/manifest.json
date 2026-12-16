@@ -1,0 +1,4 @@
+{
+  "clips": {},
+  "note": "Thả file nhảy Mixamo .fbx (FBX Binary, Without Skin, 30fps) vào thư mục này rồi khai báo tên file trong mục clips (ví dụ: \"groove\": \"groove.fbx\", \"perfect\": \"perfect.fbx\", \"fever\": \"fever.fbx\", \"idle\": \"idle.fbx\", \"miss\": \"miss.fbx\")."
+}
