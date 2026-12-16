@@ -12,6 +12,7 @@ import {
   buildStudentProgressSummaryFromWorkspace,
   calculateStudentProgress,
 } from '../../utils/progressEngine';
+import { getSavedStudentSessionSync } from '../../utils/studentSessionStorage';
 import { getSupabaseClient } from '../supabaseClient';
 import { examDomain } from './examDomain';
 import {
@@ -294,7 +295,8 @@ export const analyticsDomain = {
     }
 
     const sb = getSupabaseClient()!;
-    if (trimmedPin) {
+    const hasToken = Boolean(getSavedStudentSessionSync()?.sessionToken);
+    if (trimmedPin || hasToken) {
       const { data, error } = await sb.rpc('get_student_progress_summary', {
         p_pin: trimmedPin,
       });

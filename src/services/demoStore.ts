@@ -3634,12 +3634,15 @@ export function demoReanalyzeListeningErrorsFromScript(options?: {
 }
 
 export function demoGetStudentWeaknessProfile(
-  pin: string
+  pin: string,
+  studentId?: string | null
 ): StudentWeaknessProfilePayload {
   const snap = loadDemoSnapshot();
-  const student = snap.students.find(
-    (s) => s.pin_code.trim().toUpperCase() === pin.trim().toUpperCase()
-  );
+  const student =
+    (studentId ? snap.students.find((s) => s.id === studentId) : undefined) ??
+    snap.students.find(
+      (s) => s.pin_code.trim().toUpperCase() === pin.trim().toUpperCase()
+    );
   if (!student) {
     throw new Error('Mã PIN học sinh không chính xác.');
   }

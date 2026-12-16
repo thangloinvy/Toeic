@@ -484,12 +484,13 @@ export const errorBankDomain = {
   // STUDENT ERROR SELF-PRACTICE, REVIEW LOCK & PEDAGOGY SETTINGS
   // --------------------------------------------------------------------------
   async getStudentWeaknessProfile(
-    pin: string
+    pin: string,
+    options?: { studentId?: string | null }
   ): Promise<StudentWeaknessProfilePayload> {
     const effectivePin = resolveEffectiveStudentPin(pin);
     if (!useLiveSupabase()) {
       const { demoGetStudentWeaknessProfile } = await loadDemoStore();
-      return demoGetStudentWeaknessProfile(effectivePin);
+      return demoGetStudentWeaknessProfile(effectivePin, options?.studentId);
     }
     const sb = getSupabaseClient()!;
     const { data, error } = await sb.rpc('get_student_weakness_profile', {

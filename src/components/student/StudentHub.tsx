@@ -732,12 +732,14 @@ export const StudentHub: React.FC<StudentHubProps> = ({
   const weaknessRequest = useRef(0);
   const milestoneRequest = useRef(0);
   const loadWeaknessProfile = useCallback(
-    async (pinToUse: string, _stuId?: string | null) => {
-      if (!pinToUse.trim()) return;
+    async (pinToUse: string, stuId?: string | null) => {
+      if (!canLoadStudentData(pinToUse, stuId)) return;
       const request = ++weaknessRequest.current;
       setLoadingWeakness(true);
       try {
-        const profile = await dataService.getStudentWeaknessProfile(pinToUse);
+        const profile = await dataService.getStudentWeaknessProfile(pinToUse, {
+          studentId: stuId,
+        });
         if (request === weaknessRequest.current) setWeaknessProfile(profile);
       } catch (err) {
         console.warn('[StudentHub] Weakness profile fallback:', err);
@@ -745,12 +747,12 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         if (request === weaknessRequest.current) setLoadingWeakness(false);
       }
     },
-    []
+    [canLoadStudentData]
   );
 
   const loadMilestoneProgress = useCallback(
     async (pinToUse: string, stuId?: string | null) => {
-      if (!pinToUse.trim()) return;
+      if (!canLoadStudentData(pinToUse, stuId)) return;
       try {
         const request = ++milestoneRequest.current;
         const res = await dataService.getStudentProgressByPin(pinToUse, {
@@ -761,7 +763,7 @@ export const StudentHub: React.FC<StudentHubProps> = ({
         console.warn('[StudentHub] Milestone progress fallback:', err);
       }
     },
-    []
+    [canLoadStudentData]
   );
 
   const activeTabRef = useRef(activeTab);

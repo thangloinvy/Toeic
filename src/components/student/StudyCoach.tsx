@@ -16,7 +16,7 @@ export function ExamDebrief({ result, studentId, pin }: {
   useEffect(() => {
     if (!items.length || !studentId) return;
     let active = true;
-    void dataService.getStudentWeaknessProfile(pin).then(profile => {
+    void dataService.getStudentWeaknessProfile(pin, { studentId }).then(profile => {
       if (active) setReviews(profile.error_items.filter(e => e.student_id === studentId));
     }).catch(() => { /* The hub can show the schedule once it is available. */ });
     return () => { active = false; };
