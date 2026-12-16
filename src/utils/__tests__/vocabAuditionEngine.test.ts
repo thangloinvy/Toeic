@@ -642,4 +642,30 @@ console.log('Running vocabAuditionEngine.test.ts...');
   console.log('✓ Test 13 passed: 1.0x original song speed, single beat bar, random Audition keycaps & TTS volume verified');
 }
 
+// 14. Responsive Game Frame, Fullscreen & Exit Controls
+{
+  const rootDir = process.cwd();
+  const gameSrc = fs.readFileSync(
+    path.join(rootDir, 'src/components/vocab/arcade/VocabAuditionGame.tsx'),
+    'utf8'
+  );
+  assert.ok(gameSrc.includes('gameContainerRef'), 'Persistent fullscreen container ref is required');
+  assert.ok(gameSrc.includes('requestFullscreen'), 'Native Fullscreen API support is required');
+  assert.ok(gameSrc.includes('exitFullscreen'), 'Exit fullscreen support is required');
+  assert.ok(gameSrc.includes('fullscreenchange'));
+  assert.ok(gameSrc.includes('fixed inset-0') && gameSrc.includes('100dvh'));
+  assert.ok(gameSrc.includes('flex-1 min-h-0') || gameSrc.includes('flex-1'));
+  assert.ok(gameSrc.includes('Toàn màn hình') && gameSrc.includes('Thu nhỏ'));
+  assert.ok(gameSrc.includes('handleExitStage') && gameSrc.includes('handleExitGame'));
+  assert.ok(gameSrc.includes('Thoát'));
+
+  const stageSrc = fs.readFileSync(
+    path.join(rootDir, 'src/components/vocab/arcade/Audition3DStage.tsx'),
+    'utf8'
+  );
+  assert.ok(stageSrc.includes('isFullscreen'), 'Stage must support edge-to-edge fullscreen styling');
+
+  console.log('✓ Test 14 passed: Responsive game frame, Fullscreen & Exit controls verified');
+}
+
 console.log('ALL vocabAuditionEngine TESTS PASSED!');

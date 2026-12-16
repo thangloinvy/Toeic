@@ -6,6 +6,9 @@ import {
   Headphones,
   Layers,
   Lock,
+  LogOut,
+  Maximize2,
+  Minimize2,
   Music2,
   Pause,
   Play,
@@ -122,6 +125,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
   const [offsetMs, setOffsetMs] = useState<number>(0);
   const [musicMuted, setMusicMuted] = useState(false);
   const [ttsVolume, setTtsVolume] = useState<number>(0.35);
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const [sessionSeed, setSessionSeed] = useState<number>(1337);
   const [selectedAvatarKey, setSelectedAvatarKey] = useState<string>('shibu');
   const [teacherAvatars, setTeacherAvatars] = useState<AuditionAvatarAssetRecord[]>([]);
@@ -172,6 +176,8 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
   const orbFillRef = useRef<HTMLDivElement | null>(null);
   const beatCountBadgeRef = useRef<HTMLSpanElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const gameContainerRef = useRef<HTMLDivElement | null>(null);
+  const nativeFullscreenActiveRef = useRef(false);
   const wrongFlashTimerRef = useRef<number | null>(null);
   const isComposingRef = useRef(false);
 
@@ -451,6 +457,90 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
   useEffect(() => {
     audioEngineRef.current?.setOffsetMs(offsetMs);
   }, [offsetMs]);
+
+  const enterFullscreen = useCallback(() => {
+    setIsFullscreen(true);
+    const el = gameContainerRef.current as
+      | (HTMLDivElement & { webkitRequestFullscreen?: () => Promise<void> | void })
+      | null;
+    if (!el) return;
+    try {
+      const req = el.requestFullscreen?.() ?? el.webkitRequestFullscreen?.();
+      if (req && typeof (req as Promise<void>).then === 'function') {
+        void (req as Promise<void>).catch(() => undefined);
+      }
+    } catch {
+      // Fallback to CSS fixed full-viewport mode
+    }
+  }, []);
+
+  const exitFullscreen = useCallback(() => {
+    nativeFullscreenActiveRef.current = false;
+    setIsFullscreen(false);
+    if (typeof document === 'undefined') return;
+    const docWithWebkit = document as Document & {
+      webkitFullscreenElement?: Element | null;
+      webkitExitFullscreen?: () => Promise<void> | void;
+    };
+    const fsEl = docWithWebkit.fullscreenElement ?? docWithWebkit.webkitFullscreenElement;
+    if (fsEl) {
+      try {
+        const res = docWithWebkit.exitFullscreen?.() ?? docWithWebkit.webkitExitFullscreen?.();
+        if (res && typeof (res as Promise<void>).catch === 'function') {
+          void (res as Promise<void>).catch(() => undefined);
+        }
+      } catch {
+        // Ignore fullscreen exit errors
+      }
+    }
+  }, []);
+
+  const toggleFullscreen = useCallback(() => {
+    if (isFullscreen) {
+      exitFullscreen();
+    } else {
+      enterFullscreen();
+    }
+  }, [enterFullscreen, exitFullscreen, isFullscreen]);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const onFsChange = () => {
+      const docWithWebkit = document as Document & {
+        webkitFullscreenElement?: Element | null;
+      };
+      const fsEl = docWithWebkit.fullscreenElement ?? docWithWebkit.webkitFullscreenElement;
+      if (fsEl === gameContainerRef.current) {
+        nativeFullscreenActiveRef.current = true;
+        setIsFullscreen(true);
+      } else if (nativeFullscreenActiveRef.current && !fsEl) {
+        nativeFullscreenActiveRef.current = false;
+        setIsFullscreen(false);
+      }
+    };
+    document.addEventListener('fullscreenchange', onFsChange);
+    document.addEventListener('webkitfullscreenchange', onFsChange);
+    return () => {
+      document.removeEventListener('fullscreenchange', onFsChange);
+      document.removeEventListener('webkitfullscreenchange', onFsChange);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isFullscreen || typeof document === 'undefined') return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onEscape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !document.fullscreenElement) {
+        exitFullscreen();
+      }
+    };
+    window.addEventListener('keydown', onEscape);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onEscape);
+    };
+  }, [exitFullscreen, isFullscreen]);
 
   const finishGame = useCallback(
     (
@@ -854,6 +944,20 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
     }
   };
 
+  const handleExitStage = useCallback(() => {
+    audioEngineRef.current?.stop();
+    setPaused(false);
+    exitFullscreen();
+    setPhase('setup');
+  }, [exitFullscreen]);
+
+  const handleExitGame = useCallback(() => {
+    audioEngineRef.current?.stop();
+    setPaused(false);
+    exitFullscreen();
+    onBackToArcade();
+  }, [exitFullscreen, onBackToArcade]);
+
   const getBeatFloat = useCallback(
     () => audioEngineRef.current?.getCurrentBeatFloat() ?? performance.now() / 600,
     []
@@ -863,259 +967,326 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
     []
   );
 
-  // ============================================================================
-  // SUMMARY PHASE
-  // ============================================================================
-  if (phase === 'summary') {
-    const totalHits =
-      gradeCounts.PERFECT + gradeCounts.GREAT + gradeCounts.COOL + gradeCounts.BAD;
-    const totalTurns = totalHits + gradeCounts.MISS;
-    const accuracy = totalTurns > 0 ? Math.round((totalHits / totalTurns) * 100) : 0;
-    const durationMin = Math.floor(summaryDurationSec / 60);
-    const durationRemSec = summaryDurationSec % 60;
-    const durationLabel =
-      durationMin > 0 ? `${durationMin}p ${durationRemSec}s` : `${durationRemSec}s`;
+  const rootContainerClass = isFullscreen
+    ? phase === 'playing'
+      ? 'fixed inset-0 z-[120] h-[100dvh] w-screen bg-[#050816] text-white flex flex-col overflow-hidden'
+      : 'fixed inset-0 z-[120] h-[100dvh] w-screen bg-[#050816] text-white overflow-y-auto p-3 sm:p-5'
+    : 'space-y-4';
 
-    return (
-      <div className="space-y-4">
-        <div className="rounded-2xl bg-gradient-to-br from-[#0b1028] via-[#1a1548] to-[#0f172a] border border-indigo-500/30 text-white p-5 sm:p-6 shadow-lg space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <div className="text-[11px] font-extrabold uppercase tracking-wider text-cyan-300">
-                Audition 3D · {track.title} ({track.bpm} BPM)
-              </div>
-              <h3 className="text-xl font-extrabold mt-0.5">
-                {rivalProfile
-                  ? score > rivalScore
-                    ? `🏆 Chiến thắng ${rivalProfile.name}!`
-                    : score === rivalScore
-                      ? `🤝 Hòa điểm cùng ${rivalProfile.name}!`
-                      : `🔥 Chưa vượt qua ${rivalProfile.name} — Thử lại ngay!`
-                  : '✨ Hoàn thành sàn diễn Từ vựng 3D!'}
-              </h3>
-            </div>
-            {rivalProfile ? (
-              <div className="flex items-center gap-3 rounded-xl bg-white/10 border border-white/15 px-4 py-2 text-xs font-bold tabular-nums">
-                <span className="text-amber-300">
-                  {studentName}: {score.toLocaleString('vi-VN')}
-                </span>
-                <span className="text-white/40">vs</span>
-                <span className="text-pink-300">
-                  {rivalProfile.name}: {rivalScore.toLocaleString('vi-VN')}
-                </span>
-              </div>
-            ) : null}
-          </div>
+  const summaryStatsCard =
+    phase === 'summary'
+      ? (() => {
+          const totalHits =
+            gradeCounts.PERFECT + gradeCounts.GREAT + gradeCounts.COOL + gradeCounts.BAD;
+          const totalTurns = totalHits + gradeCounts.MISS;
+          const accuracy = totalTurns > 0 ? Math.round((totalHits / totalTurns) * 100) : 0;
+          const durationMin = Math.floor(summaryDurationSec / 60);
+          const durationRemSec = summaryDurationSec % 60;
+          const durationLabel =
+            durationMin > 0 ? `${durationMin}p ${durationRemSec}s` : `${durationRemSec}s`;
 
-          <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 text-center text-xs tabular-nums">
-            <div className="rounded-xl bg-amber-400/15 border border-amber-300/30 p-2.5">
-              <div className="text-[10px] font-bold text-amber-200">PERFECT</div>
-              <div className="text-lg font-black text-amber-300">{gradeCounts.PERFECT}</div>
-            </div>
-            <div className="rounded-xl bg-cyan-400/15 border border-cyan-300/30 p-2.5">
-              <div className="text-[10px] font-bold text-cyan-200">GREAT</div>
-              <div className="text-lg font-black text-cyan-300">{gradeCounts.GREAT}</div>
-            </div>
-            <div className="rounded-xl bg-emerald-400/15 border border-emerald-300/30 p-2.5">
-              <div className="text-[10px] font-bold text-emerald-200">COOL</div>
-              <div className="text-lg font-black text-emerald-300">{gradeCounts.COOL}</div>
-            </div>
-            <div className="rounded-xl bg-slate-400/15 border border-slate-300/30 p-2.5">
-              <div className="text-[10px] font-bold text-slate-200">BAD</div>
-              <div className="text-lg font-black text-slate-200">{gradeCounts.BAD}</div>
-            </div>
-            <div className="rounded-xl bg-rose-500/20 border border-rose-400/30 p-2.5">
-              <div className="text-[10px] font-bold text-rose-200">MISS</div>
-              <div className="text-lg font-black text-rose-300">{gradeCounts.MISS}</div>
-            </div>
-            <div className="rounded-xl bg-violet-500/20 border border-violet-400/30 p-2.5">
-              <div className="text-[10px] font-bold text-violet-200">MAX COMBO</div>
-              <div className="text-lg font-black text-violet-200">x{maxCombo}</div>
-            </div>
-          </div>
-        </div>
-
-        <GameSummaryCard
-          gameTitle="Vocab Audition 3D"
-          score={score}
-          durationLabel={durationLabel}
-          accuracy={accuracy}
-          isNewPersonalBest={bestScore == null || score > bestScore}
-          missedWords={missedWords}
-          allCards={allCards}
-          onPlayAgain={() => setPhase('setup')}
-          onReviewMissedInFlashcard={onReviewMissedInFlashcard}
-          onBackToArcade={onBackToArcade}
-        />
-      </div>
-    );
-  }
-
-  // ============================================================================
-  // PLAYING PHASE (60/40 SPLIT: 3D STAGE TOP + BEAT TYPING DECK BOTTOM)
-  // ============================================================================
-  if (phase === 'playing' && currentCard) {
-    const contextSentence = currentCard.example_sentence
-      ? maskKeywordInSentence(currentCard.example_sentence, currentCard.word)
-      : '';
-
-    return (
-      <div className="rounded-3xl overflow-hidden border border-indigo-500/30 bg-[#070b1d] text-white shadow-2xl">
-        {/* TOP 60%: 3D AUDITION STAGE + FLOATING HUD */}
-        <div className="relative h-[340px] sm:h-[400px] lg:h-[440px] w-full p-2">
-          <Audition3DStage
-            quality={graphicsQuality}
-            accentHex={track.accentHex}
-            secondaryHex={track.secondaryHex}
-            playerName={studentName}
-            playerAvatarUrl={activePlayerAvatarUrl}
-            playerOutfitTint={activePlayerAvatar.outfitTint ?? null}
-            rivalName={rivalProfile?.name ?? null}
-            rivalAvatarUrl={activeRivalAvatarUrl}
-            rivalOutfitTint={rivalAvatar?.outfitTint ?? null}
-            playerDanceState={playerDanceState}
-            rivalDanceState={rivalDanceState}
-            isFever={isFever}
-            combo={combo}
-            bpm={stageBpm}
-            paceMode={paceMode}
-            getBeatFloat={getBeatFloat}
-            getBeatPulse={getBeatPulse}
-            hitBurstNonce={hitBurstNonce}
-            lastGrade={lastCallout?.grade ?? null}
-            customDanceClips={teacherDanceClipMap}
-            onMixamoStatusChange={setLoadedMixamoSlots}
-          />
-
-          {/* Top Left Floating Scoreboard */}
-          <div className="absolute top-4 left-4 right-4 flex flex-wrap items-start justify-between gap-2 pointer-events-none">
-            <div className="flex flex-wrap items-center gap-2 pointer-events-auto">
-              <div className="rounded-2xl bg-slate-950/75 backdrop-blur-md border border-white/15 px-3.5 py-2">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-cyan-300">
-                  {studentName} · {turnIndex + 1}/{deck.length}
-                </div>
-                <div className="text-xl font-black text-white tabular-nums">
-                  {score.toLocaleString('vi-VN')}
-                </div>
-              </div>
-
-              {rivalProfile ? (
-                <div className="rounded-2xl bg-slate-950/75 backdrop-blur-md border border-pink-400/30 px-3.5 py-2">
-                  <div className="text-[10px] font-bold uppercase tracking-wider text-pink-300">
-                    VS {rivalProfile.name}
+          return (
+            <div className={isFullscreen ? 'max-w-5xl mx-auto w-full space-y-4' : 'space-y-4'}>
+              <div className="rounded-2xl bg-gradient-to-br from-[#0b1028] via-[#1a1548] to-[#0f172a] border border-indigo-500/30 text-white p-5 sm:p-6 shadow-lg space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <div className="text-[11px] font-extrabold uppercase tracking-wider text-cyan-300">
+                      Audition 3D · {track.title} ({track.bpm} BPM)
+                    </div>
+                    <h3 className="text-xl font-extrabold mt-0.5">
+                      {rivalProfile
+                        ? score > rivalScore
+                          ? `🏆 Chiến thắng ${rivalProfile.name}!`
+                          : score === rivalScore
+                            ? `🤝 Hòa điểm cùng ${rivalProfile.name}!`
+                            : `🔥 Chưa vượt qua ${rivalProfile.name} — Thử lại ngay!`
+                        : '✨ Hoàn thành sàn diễn Từ vựng 3D!'}
+                    </h3>
                   </div>
-                  <div className="text-xl font-black text-pink-200 tabular-nums">
-                    {rivalScore.toLocaleString('vi-VN')}
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    {rivalProfile ? (
+                      <div className="flex items-center gap-3 rounded-xl bg-white/10 border border-white/15 px-4 py-2 text-xs font-bold tabular-nums">
+                        <span className="text-amber-300">
+                          {studentName}: {score.toLocaleString('vi-VN')}
+                        </span>
+                        <span className="text-white/40">vs</span>
+                        <span className="text-pink-300">
+                          {rivalProfile.name}: {rivalScore.toLocaleString('vi-VN')}
+                        </span>
+                      </div>
+                    ) : null}
+                    {isFullscreen ? (
+                      <button
+                        type="button"
+                        onClick={exitFullscreen}
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-bold text-white"
+                      >
+                        <Minimize2 className="w-3.5 h-3.5" />
+                        <span>Thu nhỏ</span>
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      onClick={handleExitGame}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/35 text-xs font-bold text-rose-100"
+                    >
+                      <LogOut className="w-3.5 h-3.5" />
+                      <span>Thoát</span>
+                    </button>
                   </div>
                 </div>
-              ) : null}
 
-              {combo > 0 ? (
-                <div
-                  className={`rounded-2xl px-3 py-2 border font-extrabold text-xs flex items-center gap-1.5 backdrop-blur-md ${
-                    isFever
-                      ? 'bg-amber-400/25 border-amber-300 text-amber-200'
-                      : 'bg-indigo-500/25 border-indigo-300/40 text-indigo-100'
-                  }`}
-                >
-                  <Flame className="w-4 h-4 text-amber-300" />
-                  <span>
-                    {combo} COMBO{isFever ? ' · FEVER x1.5!' : ''}
-                  </span>
+                <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 text-center text-xs tabular-nums">
+                  <div className="rounded-xl bg-amber-400/15 border border-amber-300/30 p-2.5">
+                    <div className="text-[10px] font-bold text-amber-200">PERFECT</div>
+                    <div className="text-lg font-black text-amber-300">{gradeCounts.PERFECT}</div>
+                  </div>
+                  <div className="rounded-xl bg-cyan-400/15 border border-cyan-300/30 p-2.5">
+                    <div className="text-[10px] font-bold text-cyan-200">GREAT</div>
+                    <div className="text-lg font-black text-cyan-300">{gradeCounts.GREAT}</div>
+                  </div>
+                  <div className="rounded-xl bg-emerald-400/15 border border-emerald-300/30 p-2.5">
+                    <div className="text-[10px] font-bold text-emerald-200">COOL</div>
+                    <div className="text-lg font-black text-emerald-300">{gradeCounts.COOL}</div>
+                  </div>
+                  <div className="rounded-xl bg-slate-400/15 border border-slate-300/30 p-2.5">
+                    <div className="text-[10px] font-bold text-slate-200">BAD</div>
+                    <div className="text-lg font-black text-slate-200">{gradeCounts.BAD}</div>
+                  </div>
+                  <div className="rounded-xl bg-rose-500/20 border border-rose-400/30 p-2.5">
+                    <div className="text-[10px] font-bold text-rose-200">MISS</div>
+                    <div className="text-lg font-black text-rose-300">{gradeCounts.MISS}</div>
+                  </div>
+                  <div className="rounded-xl bg-violet-500/20 border border-violet-400/30 p-2.5">
+                    <div className="text-[10px] font-bold text-violet-200">MAX COMBO</div>
+                    <div className="text-lg font-black text-violet-200">x{maxCombo}</div>
+                  </div>
                 </div>
-              ) : null}
-            </div>
-
-            {/* Top Right Stage Controls */}
-            <div className="flex flex-wrap items-center gap-1.5 pointer-events-auto">
-              <div className="hidden sm:inline-flex items-center rounded-xl bg-slate-950/75 backdrop-blur-md border border-white/15 p-0.5 text-[11px] font-bold">
-                {QUALITY_OPTIONS.map((q) => (
-                  <button
-                    key={q.id}
-                    type="button"
-                    onClick={() => setGraphicsQuality(q.id)}
-                    className={`px-2 py-1 rounded-lg transition-colors ${
-                      graphicsQuality === q.id
-                        ? 'bg-white text-slate-950'
-                        : 'text-white/75 hover:text-white'
-                    }`}
-                  >
-                    {q.label}
-                  </button>
-                ))}
               </div>
 
-              <div className="hidden md:flex items-center gap-1.5 rounded-xl bg-slate-950/75 backdrop-blur-md border border-white/15 px-2.5 py-1 text-[10.5px] font-bold text-slate-200">
-                <span>Đọc từ {Math.round(ttsVolume * 100)}%</span>
-                <input
-                  type="range"
-                  min={0}
-                  max={100}
-                  step={5}
-                  value={Math.round(ttsVolume * 100)}
-                  onChange={(e) => setTtsVolume(Number(e.target.value) / 100)}
-                  aria-label="Âm lượng giọng đọc từ vựng"
-                  className="w-16 accent-amber-300"
-                />
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setMusicMuted((m) => !m)}
-                aria-label={musicMuted ? 'Bật nhạc nền' : 'Tắt nhạc nền'}
-                className="p-2 rounded-xl bg-slate-950/75 backdrop-blur-md border border-white/15 text-white/85 hover:text-white"
-              >
-                {musicMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-              </button>
-
-              <button
-                type="button"
-                onClick={handleTogglePause}
-                aria-label={paused ? 'Tiếp tục' : 'Tạm dừng'}
-                className="p-2 rounded-xl bg-slate-950/75 backdrop-blur-md border border-white/15 text-white/85 hover:text-white"
-              >
-                {paused ? <Play className="w-4 h-4" /> : <Pause className="w-4 h-4" />}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  audioEngineRef.current?.stop();
-                  setPhase('setup');
+              <GameSummaryCard
+                gameTitle="Vocab Audition 3D"
+                score={score}
+                durationLabel={durationLabel}
+                accuracy={accuracy}
+                isNewPersonalBest={bestScore == null || score > bestScore}
+                missedWords={missedWords}
+                allCards={allCards}
+                onPlayAgain={() => setPhase('setup')}
+                onReviewMissedInFlashcard={(words) => {
+                  exitFullscreen();
+                  onReviewMissedInFlashcard?.(words);
                 }}
-                className="px-3 py-1.5 rounded-xl bg-slate-950/75 backdrop-blur-md border border-white/15 text-xs font-bold text-white/85 hover:text-white"
-              >
-                Thoát sàn
-              </button>
+                onBackToArcade={handleExitGame}
+              />
             </div>
-          </div>
+          );
+        })()
+      : null;
 
-          {/* Center Audition Judgment Callout */}
-          {lastCallout ? (
+  return (
+    <div
+      ref={gameContainerRef}
+      data-audition-fullscreen={isFullscreen ? 'true' : 'false'}
+      className={rootContainerClass}
+    >
+      {phase === 'summary' ? summaryStatsCard : null}
+
+      {phase === 'playing' && currentCard ? (
+        (() => {
+          const contextSentence = currentCard.example_sentence
+            ? maskKeywordInSentence(currentCard.example_sentence, currentCard.word)
+            : '';
+
+          return (
             <div
-              key={lastCallout.id}
-              className="pointer-events-none absolute inset-x-0 bottom-4 flex flex-col items-center justify-center gap-1"
+              className={
+                isFullscreen
+                  ? 'flex flex-col flex-1 min-h-0 w-full bg-[#070b1d] text-white'
+                  : 'rounded-3xl overflow-hidden border border-indigo-500/30 bg-[#070b1d] text-white shadow-2xl flex flex-col h-[min(calc(100dvh-130px),740px)] min-h-[540px]'
+              }
             >
+              {/* TOP STAGE: FLEXIBLE FULL-HEIGHT 3D AUDITION STAGE + FLOATING HUD */}
               <div
-                className={`px-5 py-1.5 rounded-full bg-gradient-to-r text-base sm:text-xl font-black tracking-wider uppercase animate-bounce ${GRADE_STYLE[lastCallout.grade]}`}
+                className={
+                  isFullscreen
+                    ? 'relative flex-1 min-h-0 w-full'
+                    : 'relative flex-1 min-h-[250px] w-full p-2'
+                }
               >
-                {lastCallout.grade}
-                {lastCallout.grade === 'PERFECT' && lastCallout.perfectChain > 1
-                  ? ` x${lastCallout.perfectChain}!`
-                  : ''}
-                {lastCallout.points > 0 ? ` +${lastCallout.points}` : ''}
-              </div>
-              {lastCallout.revealedWord ? (
-                <div className="px-3 py-1 rounded-full bg-rose-950/90 border border-rose-400/50 text-xs font-bold text-rose-100">
-                  Đáp án đúng: <span className="text-amber-300">{lastCallout.revealedWord}</span>
-                </div>
-              ) : null}
-            </div>
-          ) : null}
-        </div>
+                <Audition3DStage
+                  quality={graphicsQuality}
+                  accentHex={track.accentHex}
+                  secondaryHex={track.secondaryHex}
+                  playerName={studentName}
+                  playerAvatarUrl={activePlayerAvatarUrl}
+                  playerOutfitTint={activePlayerAvatar.outfitTint ?? null}
+                  rivalName={rivalProfile?.name ?? null}
+                  rivalAvatarUrl={activeRivalAvatarUrl}
+                  rivalOutfitTint={rivalAvatar?.outfitTint ?? null}
+                  playerDanceState={playerDanceState}
+                  rivalDanceState={rivalDanceState}
+                  isFever={isFever}
+                  combo={combo}
+                  bpm={stageBpm}
+                  paceMode={paceMode}
+                  getBeatFloat={getBeatFloat}
+                  getBeatPulse={getBeatPulse}
+                  hitBurstNonce={hitBurstNonce}
+                  lastGrade={lastCallout?.grade ?? null}
+                  isFullscreen={isFullscreen}
+                  customDanceClips={teacherDanceClipMap}
+                  onMixamoStatusChange={setLoadedMixamoSlots}
+                />
 
-        {/* BOTTOM 40%: GLASSMORPHISM BEAT BAR + TYPING ARENA */}
-        <div className="bg-slate-950/95 border-t border-white/15 p-4 sm:p-5 space-y-4">
+                {/* Top Left Floating Scoreboard */}
+                <div className="absolute top-3 left-3 right-3 sm:top-4 sm:left-4 sm:right-4 flex flex-wrap items-start justify-between gap-2 pointer-events-none">
+                  <div className="flex flex-wrap items-center gap-2 pointer-events-auto">
+                    <div className="rounded-2xl bg-slate-950/75 backdrop-blur-md border border-white/15 px-3 py-1.5 sm:px-3.5 sm:py-2">
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-cyan-300">
+                        {studentName} · {turnIndex + 1}/{deck.length}
+                      </div>
+                      <div className="text-lg sm:text-xl font-black text-white tabular-nums">
+                        {score.toLocaleString('vi-VN')}
+                      </div>
+                    </div>
+
+                    {rivalProfile ? (
+                      <div className="rounded-2xl bg-slate-950/75 backdrop-blur-md border border-pink-400/30 px-3 py-1.5 sm:px-3.5 sm:py-2">
+                        <div className="text-[10px] font-bold uppercase tracking-wider text-pink-300">
+                          VS {rivalProfile.name}
+                        </div>
+                        <div className="text-lg sm:text-xl font-black text-pink-200 tabular-nums">
+                          {rivalScore.toLocaleString('vi-VN')}
+                        </div>
+                      </div>
+                    ) : null}
+
+                    {combo > 0 ? (
+                      <div
+                        className={`rounded-2xl px-3 py-1.5 sm:py-2 border font-extrabold text-xs flex items-center gap-1.5 backdrop-blur-md ${
+                          isFever
+                            ? 'bg-amber-400/25 border-amber-300 text-amber-200'
+                            : 'bg-indigo-500/25 border-indigo-300/40 text-indigo-100'
+                        }`}
+                      >
+                        <Flame className="w-4 h-4 text-amber-300" />
+                        <span>
+                          {combo} COMBO{isFever ? ' · FEVER x1.5!' : ''}
+                        </span>
+                      </div>
+                    ) : null}
+                  </div>
+
+                  {/* Top Right Stage Controls */}
+                  <div className="flex flex-wrap items-center gap-1.5 pointer-events-auto">
+                    <div className="hidden lg:inline-flex items-center rounded-xl bg-slate-950/75 backdrop-blur-md border border-white/15 p-0.5 text-[11px] font-bold">
+                      {QUALITY_OPTIONS.map((q) => (
+                        <button
+                          key={q.id}
+                          type="button"
+                          onClick={() => setGraphicsQuality(q.id)}
+                          className={`px-2 py-1 rounded-lg transition-colors ${
+                            graphicsQuality === q.id
+                              ? 'bg-white text-slate-950'
+                              : 'text-white/75 hover:text-white'
+                          }`}
+                        >
+                          {q.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="hidden md:flex items-center gap-1.5 rounded-xl bg-slate-950/75 backdrop-blur-md border border-white/15 px-2.5 py-1 text-[10.5px] font-bold text-slate-200">
+                      <span>Đọc từ {Math.round(ttsVolume * 100)}%</span>
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        step={5}
+                        value={Math.round(ttsVolume * 100)}
+                        onChange={(e) => setTtsVolume(Number(e.target.value) / 100)}
+                        aria-label="Âm lượng giọng đọc từ vựng"
+                        className="w-16 accent-amber-300"
+                      />
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setMusicMuted((m) => !m)}
+                      aria-label={musicMuted ? 'Bật nhạc nền' : 'Tắt nhạc nền'}
+                      className="p-2 rounded-xl bg-slate-950/75 backdrop-blur-md border border-white/15 text-white/85 hover:text-white"
+                    >
+                      {musicMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleTogglePause}
+                      aria-label={paused ? 'Tiếp tục' : 'Tạm dừng'}
+                      className="p-2 rounded-xl bg-slate-950/75 backdrop-blur-md border border-white/15 text-white/85 hover:text-white"
+                    >
+                      {paused ? <Play className="w-4 h-4" /> : <Pause className="w-4 h-4" />}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={toggleFullscreen}
+                      aria-label={isFullscreen ? 'Thu nhỏ màn hình' : 'Toàn màn hình'}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-cyan-500/25 hover:bg-cyan-500/40 backdrop-blur-md border border-cyan-300/40 text-xs font-bold text-cyan-100 transition-colors"
+                    >
+                      {isFullscreen ? (
+                        <>
+                          <Minimize2 className="w-3.5 h-3.5" />
+                          <span className="hidden sm:inline">Thu nhỏ</span>
+                        </>
+                      ) : (
+                        <>
+                          <Maximize2 className="w-3.5 h-3.5" />
+                          <span className="hidden sm:inline">Toàn màn hình</span>
+                        </>
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleExitStage}
+                      aria-label="Thoát về sảnh chờ"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-500/25 hover:bg-rose-500/40 backdrop-blur-md border border-rose-400/40 text-xs font-bold text-rose-100 transition-colors"
+                    >
+                      <LogOut className="w-3.5 h-3.5" />
+                      <span>Thoát</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Center Audition Judgment Callout */}
+                {lastCallout ? (
+                  <div
+                    key={lastCallout.id}
+                    className="pointer-events-none absolute inset-x-0 bottom-3 flex flex-col items-center justify-center gap-1"
+                  >
+                    <div
+                      className={`px-5 py-1.5 rounded-full bg-gradient-to-r text-base sm:text-xl font-black tracking-wider uppercase animate-bounce ${GRADE_STYLE[lastCallout.grade]}`}
+                    >
+                      {lastCallout.grade}
+                      {lastCallout.grade === 'PERFECT' && lastCallout.perfectChain > 1
+                        ? ` x${lastCallout.perfectChain}!`
+                        : ''}
+                      {lastCallout.points > 0 ? ` +${lastCallout.points}` : ''}
+                    </div>
+                    {lastCallout.revealedWord ? (
+                      <div className="px-3 py-1 rounded-full bg-rose-950/90 border border-rose-400/50 text-xs font-bold text-rose-100">
+                        Đáp án đúng: <span className="text-amber-300">{lastCallout.revealedWord}</span>
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
+              </div>
+
+              {/* BOTTOM DECK: COMPACT ZERO-SCROLL BEAT BAR + TYPING ARENA */}
+              <div className="shrink-0 bg-slate-950/95 backdrop-blur-xl border-t border-white/15 px-3.5 py-2.5 sm:px-5 sm:py-3.5 space-y-2.5">
           {/* Prompt Meaning + Finish Move Tag */}
           <div className="flex flex-col items-center text-center gap-1.5">
             <div className="flex flex-wrap items-center justify-center gap-2">
@@ -1353,17 +1524,25 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
           </div>
         </div>
       </div>
-    );
-  }
+          );
+        })()
+      ) : null}
 
-  // ============================================================================
-  // SETUP LOBBY (LIVE 3D PREVIEW + SONG SELECTION + STARTER OUTFITS)
-  // ============================================================================
-  return (
-    <div className="space-y-4">
-      <div className="rounded-3xl overflow-hidden border border-indigo-500/30 bg-gradient-to-b from-[#070b1d] to-[#0f172a] text-white shadow-xl">
+      {/* SETUP LOBBY (LIVE 3D PREVIEW + SONG SELECTION + STARTER OUTFITS) */}
+      {phase === 'setup' ? (
+      <div
+        className={`rounded-3xl overflow-hidden border border-indigo-500/30 bg-gradient-to-b from-[#070b1d] to-[#0f172a] text-white shadow-xl ${
+          isFullscreen ? 'max-w-6xl mx-auto w-full' : ''
+        }`}
+      >
         {/* Live 3D Stage Preview Header */}
-        <div className="relative h-[280px] sm:h-[330px] w-full p-2">
+        <div
+          className={
+            isFullscreen
+              ? 'relative h-[300px] sm:h-[360px] w-full p-2'
+              : 'relative h-[280px] sm:h-[330px] w-full p-2'
+          }
+        >
           <Audition3DStage
             quality={graphicsQuality}
             accentHex={track.accentHex}
@@ -1394,6 +1573,7 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
             }}
             hitBurstNonce={0}
             lastGrade={null}
+            isFullscreen={false}
             customDanceClips={teacherDanceClipMap}
             onMixamoStatusChange={setLoadedMixamoSlots}
           />
@@ -1431,12 +1611,44 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
                 Nghe nhịp nhạc · Gõ từ vựng tiếng Anh · Nhấn Space đúng vùng sáng để nhảy &amp; thi đấu!
               </p>
             </div>
-            {bestScore != null ? (
-              <div className="rounded-xl bg-amber-400/20 border border-amber-300/40 px-3 py-1.5 text-xs font-extrabold text-amber-200 inline-flex items-center gap-1.5">
-                <Award className="w-3.5 h-3.5" />
-                <span>Kỷ lục: {bestScore.toLocaleString('vi-VN')} đ</span>
-              </div>
-            ) : null}
+
+            <div className="flex flex-wrap items-center gap-1.5 pointer-events-auto">
+              {bestScore != null ? (
+                <div className="rounded-xl bg-amber-400/20 border border-amber-300/40 px-3 py-1.5 text-xs font-extrabold text-amber-200 inline-flex items-center gap-1.5">
+                  <Award className="w-3.5 h-3.5" />
+                  <span>Kỷ lục: {bestScore.toLocaleString('vi-VN')} đ</span>
+                </div>
+              ) : null}
+
+              <button
+                type="button"
+                onClick={toggleFullscreen}
+                aria-label={isFullscreen ? 'Thu nhỏ màn hình' : 'Toàn màn hình'}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-cyan-500/25 hover:bg-cyan-500/40 backdrop-blur-md border border-cyan-300/40 text-xs font-bold text-cyan-100 transition-colors"
+              >
+                {isFullscreen ? (
+                  <>
+                    <Minimize2 className="w-3.5 h-3.5" />
+                    <span>Thu nhỏ</span>
+                  </>
+                ) : (
+                  <>
+                    <Maximize2 className="w-3.5 h-3.5" />
+                    <span>Toàn màn hình</span>
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleExitGame}
+                aria-label="Thoát về Kho Game"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-500/25 hover:bg-rose-500/40 backdrop-blur-md border border-rose-400/40 text-xs font-bold text-rose-100 transition-colors"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>Thoát</span>
+              </button>
+            </div>
           </div>
         </div>
 
@@ -1883,23 +2095,41 @@ export const VocabAuditionGame: React.FC<VocabAuditionGameProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-white/10">
             <button
               type="button"
-              onClick={onBackToArcade}
-              className="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-bold text-white"
+              onClick={handleExitGame}
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-bold text-white"
             >
-              Quay lại Kho Game
+              <LogOut className="w-3.5 h-3.5" />
+              <span>Thoát về Kho Game</span>
             </button>
 
-            <button
-              type="button"
-              onClick={handleStartGame}
-              className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-gradient-to-r from-pink-500 via-violet-500 to-cyan-400 hover:brightness-110 text-white text-sm font-black shadow-[0_0_28px_rgba(236,72,153,0.45)] transition-all"
-            >
-              <Gamepad2 className="w-4 h-4" />
-              <span>Bắt đầu lên sàn nhảy!</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              {!isFullscreen ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    enterFullscreen();
+                    handleStartGame();
+                  }}
+                  className="inline-flex items-center gap-2 px-4 py-3 rounded-2xl bg-cyan-500/25 hover:bg-cyan-500/35 border border-cyan-300/45 text-cyan-100 text-xs sm:text-sm font-extrabold transition-all"
+                >
+                  <Maximize2 className="w-4 h-4" />
+                  <span>Chơi Toàn màn hình</span>
+                </button>
+              ) : null}
+
+              <button
+                type="button"
+                onClick={handleStartGame}
+                className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-gradient-to-r from-pink-500 via-violet-500 to-cyan-400 hover:brightness-110 text-white text-sm font-black shadow-[0_0_28px_rgba(236,72,153,0.45)] transition-all"
+              >
+                <Gamepad2 className="w-4 h-4" />
+                <span>Bắt đầu lên sàn nhảy!</span>
+              </button>
+            </div>
           </div>
         </div>
       </div>
+      ) : null}
     </div>
   );
 };

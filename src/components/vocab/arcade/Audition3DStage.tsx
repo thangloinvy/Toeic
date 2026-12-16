@@ -51,6 +51,7 @@ interface Audition3DStageProps {
   getBeatPulse: () => number;
   hitBurstNonce: number;
   lastGrade: AuditionGrade | null;
+  isFullscreen?: boolean;
   customDanceClips?: Partial<Record<AuditionDanceState, string>>;
   onMixamoStatusChange?: (loadedSlots: AuditionDanceState[]) => void;
 }
@@ -386,9 +387,14 @@ const LiteNeonStage2D: React.FC<Audition3DStageProps> = ({
   rivalDanceState = 'groove',
   isFever,
   combo,
+  isFullscreen = false,
 }) => {
   return (
-    <div className="relative w-full h-full overflow-hidden rounded-2xl bg-gradient-to-b from-[#080d22] via-[#13123a] to-[#0b1024] border border-white/10 flex flex-col justify-between p-4">
+    <div
+      className={`relative w-full h-full overflow-hidden bg-gradient-to-b from-[#080d22] via-[#13123a] to-[#0b1024] flex flex-col justify-between p-4 ${
+        isFullscreen ? 'rounded-none border-0' : 'rounded-2xl border border-white/10'
+      }`}
+    >
       <div
         className="absolute inset-0 opacity-30 pointer-events-none"
         style={{
@@ -484,6 +490,7 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
     getBeatFloat,
     getBeatPulse,
     hitBurstNonce,
+    isFullscreen = false,
     customDanceClips,
     onMixamoStatusChange,
   } = props;
@@ -1062,7 +1069,11 @@ export const Audition3DStage: React.FC<Audition3DStageProps> = (props) => {
   }
 
   return (
-    <div className="relative w-full h-full overflow-hidden rounded-2xl bg-[#090d24] border border-white/15">
+    <div
+      className={`relative w-full h-full overflow-hidden bg-[#090d24] ${
+        isFullscreen ? 'rounded-none border-0' : 'rounded-2xl border border-white/15'
+      }`}
+    >
       <div
         ref={containerRef}
         className="w-full h-full"
